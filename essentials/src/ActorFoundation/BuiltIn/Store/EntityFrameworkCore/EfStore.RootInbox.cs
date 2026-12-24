@@ -8,7 +8,7 @@ public sealed partial class EfStore
     // This reserve covers the escaped, name-limited direct and operator headers.
     internal const int MaxRootInboxHeaderBytes = 24 * 1024;
 
-    internal sealed record InboxProjection(long AsOf, int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp, bool SourceReady,
+    internal sealed record InboxProjection(long AsOf, int? StoreSchema, int? MessageProtocol, int? JournalCodec,
         long? Seq, string? Occurrence, string? Kind, string? Header, long? Due, int? Attempts, long? Size, bool? HasReply,
         bool? SupportedShape, short? KeptBy);
 
@@ -16,10 +16,10 @@ public sealed partial class EfStore
         int limit, CancellationToken cancellationToken)
     {
         await using var db = create();
-        if (!postgres && Engine is null && db.UsesSqliteRootRuntime)
+        if (!postgres && Engine is null && db.Database.IsSqlite())
             return await RootActorStatements.For(db).ReadInboxAsync(db, tenant, reference, afterSeq, afterOccurrence, limit, cancellationToken);
         if (!postgres || Engine is not null || !db.Database.IsNpgsql())
-            throw new NotSupportedException("Inbox inspection requires a PostgreSQL direct-input root profile.");
+            throw new NotSupportedException("Inbox inspection requires PostgreSQL or SQLite.");
         var statements = RootActorStatements.For(db);
         try
         {

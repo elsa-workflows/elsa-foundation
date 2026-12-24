@@ -8,60 +8,21 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal static string ParkInputScopes(KernelDb db) => db.UsesRootPrivateParkInputs
-        ? $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}" : $"{InboxKey.FoundationOccurrenceScope}";
+    internal static string ParkInputScopes() => $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}";
 
-    internal static string ParkInputPredicate(KernelDb db, string column) => db.UsesRootPrivateParkInputs
-        ? $"{column} IN ({ParkInputScopes(db)})" : $"{column} = {InboxKey.FoundationOccurrenceScope}";
+    internal static string ParkInputPredicate(string column) => $"{column} IN ({ParkInputScopes()})";
 
-    internal static string PostgresKeptParkInput(KernelDb db, string row)
+    internal static string PostgresKeptParkInput(string row)
     {
-        var ordinary = ParkInputPredicate(db, $"""{row}."InboxScope" """.TrimEnd());
-        return db.UsesRootChildren ? $"({ordinary} OR {KeptRootCreator(db, row)})" : ordinary;
+        var ordinary = ParkInputPredicate($"""{row}."InboxScope" """.TrimEnd());
+        return $"({ordinary} OR {KeptRootCreator(row)})";
     }
 
-    private static string WithParkInputScopes(KernelDb db, string sql) =>
-        sql.Replace("/*park-input-scopes*/", ParkInputScopes(db), StringComparison.Ordinal);
+    private static string WithParkInputScopes(string sql) =>
+        sql.Replace("/*park-input-scopes*/", ParkInputScopes(), StringComparison.Ordinal);
 
-    internal static FormattableString WithParkInputScopeParameters(KernelDb db, FormattableString query) =>
-        FormattableStringFactory.Create(WithParkInputScopes(db, query.Format), query.GetArguments());
-
-    // Protocol 22 resolves a qualified root's Park in one page with Recover (Resume). A released row carries the
-    // generation of the recover that restored it, and the root's current generation names the cohort that goes first.
-    // An outcome entry commits only with the checkpoint write at its revision, because a lone entry would wedge the root. The
-    // operator paths compare the entry with their command and write it in the checkpoint's transaction, whose update must count.
-    internal static Task InstallRootParkRecoveryAsync(KernelDb db, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "Instances" ADD COLUMN IF NOT EXISTS "FoundationParkGeneration" bigint NOT NULL DEFAULT 0
-                CHECK ("FoundationParkGeneration" >= 0);
-            /*consumed-job-result-definitions*/
-            ALTER TABLE "Messages" ADD COLUMN IF NOT EXISTS "FoundationReleasedBy" bigint
-                CHECK ("FoundationReleasedBy" IS NULL OR ("FoundationReleasedBy" > 0 AND /*park-input-scope*/));
-            CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_Released" ON "Messages" ("Partition", "Target", "FoundationReleasedBy", "Seq")
-                WHERE /*park-input-scope*/ AND "EventMatch" IS NULL AND NOT "Done" AND "FoundationReleasedBy" IS NOT NULL;
-            /*recovery-kept-index*/
-            /*composed-waiting-index*/
-            CREATE INDEX IF NOT EXISTS "IX_FoundationRootJournal_Outcome" ON "Journal" ("Partition", "Instance", "Revision")
-                WHERE {RootOutcomeEntry};
-            """.Replace("{RootOutcomeEntry}", RootOutcomeEntry, StringComparison.Ordinal)
-            .Replace("/*park-input-scope*/", ParkInputPredicate(db, "\"InboxScope\""), StringComparison.Ordinal)
-            .Replace("/*consumed-job-result-definitions*/", RecordsConsumedRootJob(db)
-                ? $"""
-                    ALTER TABLE "Instances" ADD COLUMN IF NOT EXISTS "FoundationParkJobResult" text,
-                        ADD COLUMN IF NOT EXISTS "FoundationParkLiveJob" text;
-                    CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_RecordedJobResult" ON "Messages" {RecordedJobResultIndex};
-                    CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_LiveJob" ON "Messages" {LiveRootJobIndex};
-                    {PostgresProtectedTimedJobs}
-                    """ : "", StringComparison.Ordinal)
-            .Replace("/*recovery-kept-index*/", $"""
-                CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_RecoveryKept" ON "Messages"
-                    {RecoveryKeptIndex.Replace("/*park-input-scope*/", ParkInputPredicate(db, "\"InboxScope\""), StringComparison.Ordinal)};
-                """, StringComparison.Ordinal)
-            .Replace("/*composed-waiting-index*/", db.UsesRootComposedParkRecovery ? $"""
-                CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_CohortGroups" ON "Messages" ("Partition", "Seen", "Due", "Seq")
-                    INCLUDE ("Target")
-                    WHERE {CohortWaitingWork};
-                """ : "", StringComparison.Ordinal), token);
+    internal static FormattableString WithParkInputScopeParameters(FormattableString query) =>
+        FormattableStringFactory.Create(WithParkInputScopes(query.Format), query.GetArguments());
 
     // Operator outcome entries, the only journal entries that are JSON objects. The operator reads find them
     // through the partial index above, so its predicate repeats this text exactly. Both raw commands are formatted,
@@ -69,20 +30,18 @@ public sealed partial class EfStore
     private const string RootOutcomeEntry = "\"Entries\" LIKE '{{\"Outcome\":%'";
 
     // While released rows of the current generation are pending, the poll offers only them, in Seq order.
-    internal static string RootReleasedCohortFilter(KernelDb db) => " AND " + WithParkInputScopes(db, NoEarlierReleasedCohort);
+    internal static string RootReleasedCohortFilter() => " AND " + WithParkInputScopes(NoEarlierReleasedCohort);
     private const string NoEarlierReleasedCohort = """
         NOT EXISTS (SELECT 1 FROM "Messages" c WHERE c."Partition" = m."Partition" AND c."Target" = m."Target"
             AND c."InboxScope" IN (/*park-input-scopes*/) AND c."EventMatch" IS NULL AND NOT c."Done" AND c."FoundationReleasedBy" = i."FoundationParkGeneration"
             AND m."FoundationReleasedBy" IS DISTINCT FROM i."FoundationParkGeneration")
         """;
 
-    private bool SamplesAuthoredCohortWithholding(KernelDb db) => db.UsesRootComposedParkRecovery &&
+    private bool SamplesAuthoredCohortWithholding(KernelDb db) => db.HoldsRoots &&
         _ordinaryRoots is { Discover: true, AuthoredWithholds: not null };
 
     internal string RootPollCohortFilter(KernelDb db)
     {
-        if (!db.UsesRootParkRecovery) return "";
-        if (!db.UsesRootComposedParkRecovery) return RootReleasedCohortFilter(db);
         var withheld = SamplesAuthoredCohortWithholding(db) ? $$"""
             OR (m."InboxScope" = {{InboxKey.FoundationOccurrenceScope}} AND m."Id" LIKE 'operator/%'
                 AND EXISTS (SELECT 1 FROM unnest({4}::text[], {5}::bigint[]) AS withheld("Actor", "Revision")
@@ -91,7 +50,7 @@ public sealed partial class EfStore
         return $"""
             AND (i."FoundationParkAt" IS NOT NULL
                 OR (i."Suspended" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" LIKE 'operator/%')
-                {withheld} OR {WithParkInputScopes(db, NoEarlierReleasedCohort)})
+                {withheld} OR {WithParkInputScopes(NoEarlierReleasedCohort)})
             """;
     }
 
@@ -145,7 +104,7 @@ public sealed partial class EfStore
         }
         if (windows.Count == 0) return ([], []);
         var template = RootCohortStatements.For(db).Candidates(windows, limit / width);
-        var sql = FormattableStringFactory.Create(WithParkInputScopes(db, template.Format), template.GetArguments());
+        var sql = FormattableStringFactory.Create(WithParkInputScopes(template.Format), template.GetArguments());
         var candidates = await db.Database.SqlQuery<CohortCandidate>(sql).ToArrayAsync(token);
         foreach (var page in candidates.GroupBy(candidate => candidate.Partition))
         {
@@ -188,16 +147,16 @@ public sealed partial class EfStore
 
     // The kept envelope digest: the fields a restore keeps, read the same way when polled and when bound. The envelope
     // digest leaves out KeepUntil, which a restore sets to the ordinary window from now.
-    internal static string KeptDigestOf(KernelDb db, string keepUntil, string keptBy) => $"""
+    internal static string KeptDigestOf(string keepUntil, string keptBy) => $"""
         encode(sha256(convert_to(ROW(k."Seq", k."Kind", k."Start", k."Payload", k."Due", k."ReplyTo", {keepUntil}, {keptBy}
-            {(db.UsesRootPrivateParkInputs ? """, k."InboxScope", k."Sender", k."JobGeneration" """ : "")}
+            , k."InboxScope", k."Sender", k."JobGeneration" 
             )::text, 'UTF8')), 'hex')
         """;
-    internal static string KeptDigest(KernelDb db) => KeptDigestOf(db, """k."KeepUntil" """, """k."FoundationKeptBy" """);
-    internal static string KeptEnvelopeDigest(KernelDb db) => KeptDigestOf(db, "NULL::bigint", """k."FoundationKeptBy" """);
+    internal static string KeptDigest() => KeptDigestOf("""k."KeepUntil" """, """k."FoundationKeptBy" """);
+    internal static string KeptEnvelopeDigest() => KeptDigestOf("NULL::bigint", """k."FoundationKeptBy" """);
 
     // Each row's stored size, measured as the inbox inspection measures it: metadata plus payload in the stored encoding.
-    internal static string KeptBytes(KernelDb db) => $"""
+    internal static string KeptBytes() => $"""
         (CAST(octet_length(k."Id") AS bigint) + octet_length(k."Kind") + coalesce(octet_length(k."Start"), 0) + coalesce(octet_length(k."Payload"), 0))
         """;
 
@@ -222,12 +181,6 @@ public sealed partial class EfStore
         return count;
     }
 
-    // The arrival quote can stop at its limit without scanning pending rows or the consumed reason.
-    private const string RecoveryKeptIndex = """
-        ("Partition", "Target" COLLATE "C", "FoundationKeptBy", "Seq", "Id" COLLATE "C")
-        WHERE /*park-input-scope*/ AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" IN (0, 1)
-        """;
-
     // Each field is framed by its UTF-8 length, so no id can run into the next row.
     internal static string KeptSetDigest(IEnumerable<KeptRow> kept)
     {
@@ -243,14 +196,14 @@ public sealed partial class EfStore
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    internal static bool KeepsQueuedRootCreator(KernelDb db, string actor, IEnumerable<KeptRow> kept) =>
-        db.UsesRootInlinePromotion && kept.Any(row =>
+    internal static bool KeepsQueuedRootCreator(string actor, IEnumerable<KeptRow> kept) =>
+        kept.Any(row =>
             row.Scope == 0 && row.KeptBy == (short)ParkKeepReason.Consumed && row.Id == "root:" + actor);
 
     internal static async Task<(bool Kept, Message? Input)> ReadInlineRetryAsync(KernelDb db, string actor, int partition, IReadOnlyList<KeptRow> kept,
         FoundationSelfIssuer? issuer, CancellationToken token)
     {
-        if (!db.UsesRootInlinePromotion || issuer is null) return default;
+        if (issuer is null) return default;
         var key = FoundationInlineRetry.Key(issuer, actor);
         var retained = kept.SingleOrDefault(row => row.Id == key.Id && row.Scope == RootSelfScope);
         if (retained is null) return default;
@@ -266,15 +219,14 @@ public sealed partial class EfStore
     private async Task<Polled> WithRootParkFactsAsync(KernelDb db, Polled polled, CancellationToken token)
     {
         // S5b: a Terminate that names a parked root's Park reads the same facts in a parked-operator set.
-        if (!db.UsesRootParkRecovery && !db.UsesRootParkedOperators ||
-            !polled.Messages.Any(item => item.Message.Operator?.RootParkMark is not null || db.UsesRootChildren && IsRootChildTerminate(item.Message)))
+        if (!polled.Messages.Any(item => item.Message.Operator?.RootParkMark is not null || IsRootChildTerminate(item.Message)))
             return polled;
         var messages = new List<Stored>(polled.Messages.Count);
         foreach (var item in polled.Messages)
         {
             var message = item.Message;
-            var childTerminate = db.UsesRootChildren && IsRootChildTerminate(message);
-            var endsAttachedChild = db.UsesRootChildren && message.Kind == Kinds.Terminate && message.Operator?.RootThenDelete != true;
+            var childTerminate = IsRootChildTerminate(message);
+            var endsAttachedChild = message.Kind == Kinds.Terminate && message.Operator?.RootThenDelete != true;
             if (message.Operator is not { RootParkMark: not null } && !childTerminate)
             {
                 messages.Add(item);
@@ -294,7 +246,7 @@ public sealed partial class EfStore
             }
             if (command is null) throw RootShape();
             var recover = message.Kind == Kinds.Recover;
-            var omitsPinnedJob = db.UsesSqliteRootRuntime && endsAttachedChild &&
+            var omitsPinnedJob = db.Database.IsSqlite() && endsAttachedChild &&
                 park is { Outstanding: false, ParkJobResult: not null };
             var (quoteFits, kept) = await ParkCheckpointStatements.For(db).ReadKeptFactsAsync(db, message.Target.Id,
                 message.Target.Partition, recover, command.RootParkClear, omitsPinnedJob, token);
@@ -320,11 +272,11 @@ public sealed partial class EfStore
             var facts = new FoundationRootParkFacts(mark,
                 kept.Count(row => row.KeptBy == (short)ParkKeepReason.Arrived),
                 kept.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed) +
-                    (omitsPinnedJob || !db.UsesSqliteRootRuntime && job?.ConsumedId is not null ? 1 : 0),
-                fits, KeptSetDigest(kept)) { Outstanding = park?.Outstanding ?? false, Residue = park?.Residue ?? false, Rereads = RereadsParkFacts(db), Clearing = park?.Clearing, Cleared = park?.Cleared ?? 0, Page = page,
-                    ClearsInPages = db.UsesSqliteRootRuntime || ClearsParkInPages(db), ProtectionRefusals = refusals,
+                    (omitsPinnedJob || !db.Database.IsSqlite() && job?.ConsumedId is not null ? 1 : 0),
+                fits, KeptSetDigest(kept)) { Outstanding = park?.Outstanding ?? false, Residue = park?.Residue ?? false, Rereads = true, Clearing = park?.Clearing, Cleared = park?.Cleared ?? 0, Page = page,
+                    ClearsInPages = true, ProtectionRefusals = refusals,
                     RecoverableJobRegistry = job is null ? null : park?.Jobs, RecoveredJobRegistry = job?.LiveRegistry,
-                    RestorableTimers = timers, KeepsQueuedCreator = recover && KeepsQueuedRootCreator(db, message.Target.Id, kept),
+                    RestorableTimers = timers, KeepsQueuedCreator = recover && KeepsQueuedRootCreator(message.Target.Id, kept),
                     KeepsInlineRetry = inlineRetry.Kept, InlineRetry = inlineRetry.Input,
                     FailedInput = failed, RetryFitsPage = failed is not null && FitsRetryPage(kept, failed) };
             messages.Add(item with { Message = message with { Operator = command with { RootParkFacts = facts } } });
@@ -340,7 +292,6 @@ public sealed partial class EfStore
             command.Operator is not { RootParkMark: { } mark, RootParkWindow: >= 0, RootParkFacts: { } facts } || turn.Done is not [var key] ||
             key != command.InboxKey || !root.Owns(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
             turn.Consumed.Count + turn.Sent.Count + turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
-            turn.Subscribed.Count != 0 && _ordinaryRoots?.TakesLiveEventWaits != true ||
             turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
                 turn.Journal, Held: turn.Held) { FoundationRootOperator = command, FoundationRootTimerRearms = rearms })
             throw RootShape();
@@ -386,7 +337,6 @@ public sealed partial class EfStore
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootParkRecovery) return false;
             return await ParkCheckpointStatements.For(db).BindRecoverAsync(db, this, token);
         }
     }

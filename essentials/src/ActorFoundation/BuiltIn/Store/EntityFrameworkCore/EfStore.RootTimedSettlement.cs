@@ -10,7 +10,6 @@ public sealed partial class EfStore
     internal async ValueTask<long> ReadRootTimedJobPublicationTimeAsync(CancellationToken token)
     {
         await using var db = create();
-        if (!RootTimedJobSettlementEnabled || !db.UsesRootTimedJobSettlement) throw RootShape();
         await RequireSqliteOperationalFormatAsync(db, token);
         return await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
     }
@@ -48,7 +47,7 @@ public sealed partial class EfStore
     {
         // Running roots issue authenticated ticket and deadline pairs. A Faulted root issues neither.
         var sent = RootSelfIssuer is null ? turn.Sent : turn.Sent.Where(RootJobTicket.IsTimedSend).ToArray();
-        if (sent.Count != 0 && (row.Status == InstanceStatus.Faulted || !RootJobTicket.StartsTimedJobs(sent, row.Id, row.Model, RootMultiTimedJobsEnabled)))
+        if (sent.Count != 0 && (row.Status == InstanceStatus.Faulted || !RootJobTicket.StartsTimedJobs(sent, row.Id, row.Model, true)))
             throw RootShape();
     }
 
@@ -59,7 +58,7 @@ public sealed partial class EfStore
             row.Suspended || current.Suspended || turn.Consumed.Count is < 1 or > 2 ||
             turn.Consumed.Distinct().Count() != turn.Consumed.Count) throw RootShape();
         var jobs = JobRegistry.Read(current.Jobs);
-        if (jobs.Count == 0 || !RootMultiTimedJobsEnabled && jobs.Count != 1) throw RootShape();
+        if (jobs.Count == 0) throw RootShape();
         var ids = turn.Consumed.Select(StoredJobId).ToArray();
         await using var owned = pinnedScope is null ? create() : null;
         var db = pinnedScope ?? owned!;
@@ -75,28 +74,18 @@ public sealed partial class EfStore
             if (!recorded.FoundationJobResult || recorded.Read<JobFinished>() is not { } result || completion is not null ||
                 !jobs.Remove(new(result.Key, recorded.JobGeneration))) throw RootShape();
             var survivors = JobRegistry.Write(jobs);
-            if (RootMultiTimedJobsEnabled && turn.FoundationCascade is { } cascade)
+            if (turn.FoundationCascade is { } cascade)
             {
                 if (row.Status is not (InstanceStatus.Finished or InstanceStatus.Faulted) ||
                     cascade is not { Entries.Children.IsEmpty: true, Entries.Jobs.IsEmpty: false, Input: null } ||
                     !jobs.SequenceEqual(cascade.Entries.Jobs) || row.Jobs is not null || wires.Length != 0 ||
                     row.NextJobGeneration != current.NextJobGeneration) throw RootShape();
-
-                // The normal timed-input write consumes the authenticated result. The assignment qualification
-                // discharges the other jobs through its bounded cascade. Older profiles remove them here.
-                if (!db.UsesRootWorkerAssignments)
-                {
-                    settledJobs = await db.Messages.AsNoTracking().Where(message => message.Target == root.Actor &&
-                        message.Partition == root.Partition && message.InboxScope == RootTimedJobScope && !message.Done &&
-                        !ids.Contains(message.Id)).Select(message => message.Id).ToArrayAsync(token);
-                    if (settledJobs.Length == 0) throw RootShape();
-                }
             }
-            else if (RootTimedJobPreviewEnabled && turn.Sent.Count != 0)
+            else if (turn.Sent.Count != 0)
             {
                 // A result frees only the registration it names. Survivors keep their original tickets.
                 RequireRootTimedIssuance(turn, row);
-                ValidateRootJobChange(current with { Jobs = survivors }, row, [], turn.Sent, null, timed: true);
+                ValidateRootJobChange(current with { Jobs = survivors }, row, [], turn.Sent, null);
             }
             else if (row.Jobs != survivors || wires.Length != 0 || row.NextJobGeneration != current.NextJobGeneration ||
                 survivors is not null && row.Status != InstanceStatus.Running)
@@ -132,7 +121,6 @@ public sealed partial class EfStore
     internal static async Task<bool> ConsumeRootTimedInputsAsync(KernelDb db, CreationAddress actor, Message[] expected,
         RootJobCompletion? completion, CancellationToken token)
     {
-        if (!db.UsesRootTimedJobSettlement) return false;
         var ids = expected.Select(message => StoredJobId(message.InboxKey)).ToArray();
         var statements = RootSelfStatements.For(db);
         var rows = await statements.ReadTimedInputsAsync(db, actor, ids, token);

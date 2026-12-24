@@ -8,7 +8,6 @@ using Kernel.Native.Preview;
 using Kernel.WorkflowActor;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using PublicModel = Kernel.Model.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
@@ -54,8 +53,8 @@ internal static class PostgresRootTerminateChecks
         var actor = (await runtime.StartAsync(tenant, "start", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
         var authorized = actor;
         var allowSelected = true;
-        var selectedIngress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-            (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized, stop);
+        var selectedIngress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized);
         var selectedRuntime = new WorkflowRuntime(selectedIngress, reads);
         Contract.ActorView? chosen = null;
         Contract.ActorView? competing = null;
@@ -159,15 +158,8 @@ internal static class PostgresRootTerminateChecks
             await latePause.WaitUntilPausedAsync(lateReceipt, stop);
 
             await using var db = Open();
-            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA operator_parallel", stop);
-            var installationSchema = await SourceSchema(db);
-            using var identifiers = new NpgsqlCommandBuilder();
-            var secondaryRoute = new NpgsqlConnectionStringBuilder(connection)
-            {
-                SearchPath = "operator_parallel," + identifiers.QuoteIdentifier(installationSchema)
-            };
             var firstPause = new CommandPause("""INSERT INTO "Messages" """.TrimEnd());
-            var first = await SelectedRuntime(secondaryRoute.ConnectionString, firstPause);
+            var first = await SelectedRuntime(connection, firstPause);
             var original = contenders.Start(token => first.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await firstPause.WaitUntilPausedAsync(original, stop);
 
@@ -177,9 +169,6 @@ internal static class PostgresRootTerminateChecks
             var competingOperation = contenders.Start(token => competingRuntime.TerminateAsync(tenant, operation, competing!, cancellationToken: token));
             await otherPause.WaitUntilPausedAsync(competingOperation, stop);
 
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE operator_parallel."Messages" (LIKE "Messages" INCLUDING ALL)
-                """, stop);
             firstPause.Release.SetResult();
             var accepted = await original;
             otherPause.Release.SetResult();
@@ -192,9 +181,8 @@ internal static class PostgresRootTerminateChecks
             var duplicates = await Task.WhenAll(Control(tenant, operation, Contract.Kinds.Terminate).AsTask(),
                 Control(tenant, operation, Contract.Kinds.Terminate).AsTask());
             Check(duplicates.All(attempt => attempt is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var identity } && identity == actor) &&
-                  await db.Messages.CountAsync(row => row.Target == prior.Actor.Id && row.Kind == Kinds.Terminate && !row.Done, stop) == 1 &&
-                  await db.Database.SqlQueryRaw<long>("""SELECT count(*) AS "Value" FROM operator_parallel."Messages" """).SingleAsync(stop) == 0,
-                "selected admission keeps the command in its source schema while another schema is created");
+                  await db.Messages.CountAsync(row => row.Target == prior.Actor.Id && row.Kind == Kinds.Terminate && !row.Done, stop) == 1,
+                "repeated selected admissions return the accepted receipt and leave one command");
         }
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop))!;
         if (fallback) priorEpoch = await ProveExpandedWriteRefused();
@@ -287,17 +275,10 @@ internal static class PostgresRootTerminateChecks
         async Task<WorkflowRuntime> SelectedRuntime(string route, IInterceptor interceptor)
         {
             var testOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(route).AddInterceptors(interceptor).Options;
-            var provider = new EfStore(() => ProductStore.OpenPostgres(testOptions), postgres: true);
-            var ingress = await provider.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-                (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized, stop);
+            var ingress = ProductStore.OpenIngress(() => ProductStore.OpenPostgres(testOptions), PublicActor.ActorType,
+                (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized);
             return new(ingress, reads);
         }
-
-        Task<string> SourceSchema(KernelDb db) => db.Database.SqlQueryRaw<string>("""
-            SELECT ns.nspname AS "Value" FROM pg_catalog.pg_class relation
-            JOIN pg_catalog.pg_namespace ns ON ns.oid = relation.relnamespace
-            WHERE relation.oid = to_regclass('"Instances"')
-            """).SingleAsync(stop);
 
         async Task CheckTerminalSelections()
         {
@@ -318,28 +299,6 @@ internal static class PostgresRootTerminateChecks
                 "the selection is qualified to the actor, scope and complete terminal mark");
 
             var instant = (await runtime.StartAsync(tenant, "instant", NativeExecutionModel.Start(instantDefinition), cancellationToken: stop)).Actor!.Value;
-            string installationSchema;
-            await using (var db = Open())
-            {
-                installationSchema = await SourceSchema(db);
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE SCHEMA selection_shadow;
-                    CREATE TABLE selection_shadow."FoundationActorList" (LIKE "FoundationActorList" INCLUDING ALL);
-                    INSERT INTO selection_shadow."FoundationActorList" SELECT * FROM "FoundationActorList";
-                    """, stop);
-            }
-            using var identifiers = new NpgsqlCommandBuilder();
-            var shadowConnection = new NpgsqlConnectionStringBuilder(connection)
-            {
-                SearchPath = "selection_shadow," + identifiers.QuoteIdentifier(installationSchema)
-            };
-            var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(shadowConnection.ConnectionString).Options;
-            KernelDb ShadowDb() => ProductStore.OpenPostgres(shadowOptions);
-            var shadow = new EfStore(ShadowDb, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-            var shadowReads = new RootReads(shadow, cursor, 12);
-            await RequireUnavailable(async () => { _ = await shadowReads.GetAsync(tenant, actor, stop); });
-            await RequireUnavailable(async () => { _ = await shadowReads.ListAsync(tenant, new(), cancellationToken: stop); });
-
             await using (var worker = await Own("instant-worker", upgradedActor))
             {
                 var ended = await Drive(worker, image => image is { Status: InstanceStatus.Finished }, instant);
@@ -350,83 +309,6 @@ internal static class PostgresRootTerminateChecks
                       RootSelection.MatchesTerminal(cursor, firstListed.Selection, tenant.Tenant, instant.Id, 1, at),
                     "a run that ends in its first checkpoint selects revision one");
             }
-            await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP TABLE selection_shadow."FoundationActorList";
-                    CREATE TABLE selection_shadow."KernelStoreVersions" (LIKE "KernelStoreVersions" INCLUDING ALL);
-                    INSERT INTO selection_shadow."KernelStoreVersions" SELECT * FROM "KernelStoreVersions";
-                    """, stop);
-            await RequireUnavailable(async () => { _ = await shadowReads.GetAsync(tenant, instant, stop); });
-            await RequireUnavailable(async () => { _ = await shadowReads.ListAsync(tenant, new(), cancellationToken: stop); });
-
-            await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP TABLE selection_shadow."KernelStoreVersions";
-                    CREATE FUNCTION selection_shadow.kernel_actor_list_filter(text, integer DEFAULT 0)
-                        RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT '[]'::jsonb $$;
-                    """, stop);
-            var requiredLabels = new Dictionary<string, string> { ["definition"] = instantDefinition };
-            var shadowFiltered = await shadowReads.ListAsync(tenant,
-                new(Type: PublicActor.ActorType, Status: Contract.ActorStatus.Finished, Labels: requiredLabels), cancellationToken: stop);
-            var otherLabels = new Dictionary<string, string> { ["definition"] = instantDefinition[..^1] };
-            var notMatched = await shadowReads.ListAsync(tenant,
-                new(Type: PublicActor.ActorType, Labels: otherLabels), cancellationToken: stop);
-            Check((await shadowReads.GetAsync(tenant, instant, stop))?.Header.Ref == instant &&
-                  shadowFiltered.Items.Single().Header.Ref == instant &&
-                  shadowFiltered.Items.Single().Header.Labels["definition"] == instantDefinition && notMatched.Items.Count == 0,
-                "a conflicting filter overload cannot alter canonical matching of NUL and literal escape labels");
-
-            await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE TABLE selection_shadow."FoundationRootIssuer" (LIKE "FoundationRootIssuer" INCLUDING ALL);
-                    INSERT INTO selection_shadow."FoundationRootIssuer" SELECT true, decode(repeat('23', 32), 'hex'), 1;
-                    """, stop);
-            await RequireUnavailable(async () => { _ = await shadow.OpenPreviewRootReadsAsync(cancellationToken: stop); });
-
-            await InvalidSchemaRefuses(
-                """ALTER TABLE "FoundationOperatorReceipts" RENAME TO "HiddenOperatorReceipts" """,
-                """SELECT pg_catalog.to_regclass('"HiddenOperatorReceipts"') IS NOT NULL AS "Value" """,
-                """ALTER TABLE "HiddenOperatorReceipts" RENAME TO "FoundationOperatorReceipts" """);
-            await InvalidSchemaRefuses(
-                """ALTER TABLE "KernelStoreVersions" RENAME TO "HiddenStoreVersions" """,
-                """SELECT pg_catalog.to_regclass('"HiddenStoreVersions"') IS NOT NULL AS "Value" """,
-                """ALTER TABLE "HiddenStoreVersions" RENAME TO "KernelStoreVersions" """);
-            await InvalidSchemaRefuses(
-                """ALTER TABLE "FoundationOperatorReceipts" RENAME COLUMN "Until" TO "HiddenUntil" """,
-                """
-                SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
-                    WHERE attrelid = pg_catalog.to_regclass('"FoundationOperatorReceipts"')
-                    AND attname = 'HiddenUntil' AND NOT attisdropped) AS "Value"
-                """,
-                """ALTER TABLE "FoundationOperatorReceipts" RENAME COLUMN "HiddenUntil" TO "Until" """);
-        }
-
-        async Task InvalidSchemaRefuses(string hide, string changed, string restore)
-        {
-            try
-            {
-                await using var formatDb = Open();
-                await formatDb.Database.ExecuteSqlRawAsync(hide, stop);
-                await RequireUnavailable(async () => { _ = await Control(tenant, operation, Contract.Kinds.Terminate); });
-            }
-            finally
-            {
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await using var formatDb = Open();
-                if (await formatDb.Database.SqlQueryRaw<bool>(changed).SingleAsync(cleanup.Token))
-                    await formatDb.Database.ExecuteSqlRawAsync(restore, cleanup.Token);
-            }
-        }
-
-        static async Task RequireUnavailable(Func<Task> read)
-        {
-            try { await read(); }
-            catch (StoreFormatException)
-            {
-                Console.WriteLine("ok the read refuses an unavailable or inconsistent terminal projection");
-                return;
-            }
-            throw new InvalidOperationException("A read accepted a disabled terminal-mark projection.");
         }
 
         async Task<long> ProveExpandedWriteRefused()
@@ -496,7 +378,7 @@ internal static class PostgresRootTerminateChecks
         async Task<IScopeActivation> Own(string node, PublicActor model, EfStore? existingStore = null, bool selected = false)
         {
             var store = existingStore ?? Store();
-            await ProductStore.EnableOwnerAsync(store, stop);
+            await store.PrepareOwnerAsync(stop);
             var roots = selected ? await store.BindWorkerRootsAsync([(tenant.Tenant, actor.Id)], stop)
                 : (await store.BindWorkerPartitionAsync(0, stop)).Scope;
             IActorType adapter = ProductStore.Adapter(store, roots, model);

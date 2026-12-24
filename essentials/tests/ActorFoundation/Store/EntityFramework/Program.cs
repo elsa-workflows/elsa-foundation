@@ -22,23 +22,11 @@ using Npgsql;
 string[] flags = ["--fence-in-batch", "--checked-fence", "--m5", "--rcsi-off", "--rc", "--ef-commit", "--owned-commit", "--fence-ignores-count"];
 switch (args)
 {
-    case ["postgres-rehearsal", .. var role]:
-        return await FormatRehearsalProcess.RunAsync(role, (store, token) => store.UpgradeJobGenerationFormatAsync(token));
-    case ["postgres-profile-upgrade"]:
-    {
-        var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
-            ?? throw new ArgumentException("Supply the dedicated profile fixture database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        var store = new EfStore(() => new KernelDb(options), postgres: true);
-        Console.WriteLine(await store.UpgradeJobGenerationFormatAsync() ? "advanced" : "already current");
-        return 0;
-    }
-    case [var engine and ("sqlserver" or "mysql"), var check and ("provider-baseline" or "provider-definitions"), .. var options]:
+    case [var engine and ("sqlserver" or "mysql"), "provider-baseline", .. var options]:
     {
         var connection = Environment.GetEnvironmentVariable("ELSA_KERNEL_BASELINE_CONNECTION")
             ?? throw new ArgumentException("Supply the local disposable server through ELSA_KERNEL_BASELINE_CONNECTION.");
-        var definitions = check == "provider-definitions";
-        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, options.Length == 0 ? ["--owned-commit"] : options, definitions), definitions);
+        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, options.Length == 0 ? ["--owned-commit"] : options));
         return 0;
     }
     case ["sqlite", "timed-job-worker", .. var options]:
@@ -59,12 +47,6 @@ switch (args)
         return 0;
     case ["sqlite", "release-set", .. var options]:
         await new EfProvider("sqlite", null, options).CheckFullReleaseSetAsync();
-        return 0;
-    case ["sqlite", "job-generation-format", .. var options]:
-        await new EfProvider("sqlite", null, options).CheckJobGenerationFormatAsync();
-        return 0;
-    case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "job-generation-format", .. var options]:
-        await new EfProvider(engine, connection, options).CheckJobGenerationFormatAsync();
         return 0;
     case ["mysql", var connection, "stalled-commit", .. var options]:
         await new EfProvider("mysql", connection, options).CheckStalledCommitAsync();
@@ -92,37 +74,8 @@ switch (args)
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "version-services", .. var options]:
         await new EfProvider(engine, connection, options).CheckServiceVersionsAsync();
         return 0;
-    case ["sqlite", "format-migration", .. var options]:
-        await new EfProvider("sqlite", null, options).CheckFormatMigrationAsync();
-        return 0;
-    case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "format-migration", .. var options]:
-        await new EfProvider(engine, connection, options).CheckFormatMigrationAsync();
-        return 0;
     case ["commit-group"]:
         return await CommitGroupChecks.RunAsync();
-    case ["root-admission-writer"]:
-        return await GeneratedRootChecks.WriteFromChildAsync();
-    case ["postgres", var connection, "root-set", .. var options]:
-        await new EfProvider("postgres", connection, options).CheckRootSetAsync();
-        return 0;
-    case ["postgres", var connection, "root-journal"]:
-        await new EfProvider("postgres", connection, []).CheckRootJournalAsync();
-        return 0;
-    case ["postgres", var connection, "root-direct-send", .. var options]:
-        await new EfProvider("postgres", connection, options).CheckDirectSendAsync();
-        return 0;
-    case ["postgres", var connection, "root-turn", .. var options]:
-        await new EfProvider("postgres", connection, options).CheckRootTurnAsync();
-        return 0;
-    case ["postgres", var connection, "root-checkpoint-limit", .. var options]:
-        await new EfProvider("postgres", connection, options).CheckRootCheckpointLimitAsync();
-        return 0;
-    case ["postgres", var connection, "root-checkpoint", .. var options]:
-        await new EfProvider("postgres", connection, options).CheckFirstRootAsync();
-        return 0;
-    case ["postgres", var connection, "root-admission"]:
-        await new EfProvider("postgres", connection, []).CheckRootAdmissionAsync();
-        return 0;
     case ["sqlite", "commit-texts", .. var options]:
         return await CommitTextChecks.RunAsync(new EfProvider("sqlite", null, options), options);
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "commit-texts", .. var options]:
@@ -141,7 +94,7 @@ switch (args)
 }
 
 /// <summary>The suite's plug for <see cref="EfStore"/>: SQLite in a file; PostgreSQL, SQL Server or MySQL in a database of its own per store.</summary>
-internal sealed class EfProvider(string engine, string? server, string[] flags, bool providerDefinitions = false) : IStoreProvider
+internal sealed class EfProvider(string engine, string? server, string[] flags) : IStoreProvider
 {
     // The fence flag, else the engine's default (EfStore.FenceInBatch).
     private bool FenceInBatch => flags.Contains("--fence-in-batch") || !flags.Contains("--checked-fence") && (Dialect()?.FenceInBatchByDefault(Commit != CommitSql.EntityFramework) ?? true);
@@ -227,61 +180,6 @@ internal sealed class EfProvider(string engine, string? server, string[] flags, 
         await CheckpointByteChecks.Run(engine, fixture.CreateContext, fixture.Store, fixture.NewClient());
     }
 
-    internal async Task CheckRootSetAsync()
-    {
-        await using var provided = (Provided)await CreateAsync(2, new());
-        await RootSetChecks.Run(provided.CreateContext, (EfStore)provided.Store);
-    }
-
-    internal async Task CheckRootJournalAsync()
-    {
-        await using var provided = (Provided)await CreateAsync(2, new());
-        await RootJournalChecks.Run(provided.CreateContext, (EfStore)provided.Store, (EfStore)provided.NewClient());
-    }
-
-    internal async Task CheckDirectSendAsync()
-    {
-        await using var provided = (Provided)await CreateAsync(2, new());
-        await DirectSendChecks.Run(provided.CreateContext, (EfStore)provided.Store);
-        await using var manual = (Provided)await CreateAsync(2, new());
-        await RootPreparationDeadlineChecks.RunManual(manual.CreateContext,
-            delay => Store(manual.CreateAdmin(delay), FenceInBatch), (EfStore)manual.Store);
-        await CheckDeadline(false);
-        if (((EfStore)provided.Store).OwnedSetsAvailable) await CheckDeadline(true);
-
-        async Task CheckDeadline(bool grouped)
-        {
-            await using var deadline = (Provided)await CreateAsync(2, new());
-            await RootPreparationDeadlineChecks.Run(deadline.CreateContext,
-                delay => Store(deadline.CreateAdmin(delay), FenceInBatch), (EfStore)deadline.Store, grouped);
-        }
-    }
-
-    internal async Task CheckRootTurnAsync()
-    {
-        await using var provided = (Provided)await CreateAsync(2, new());
-        await RootTurnChecks.Run(provided.CreateContext, (EfStore)provided.Store, (EfStore)provided.NewClient());
-    }
-
-    internal async Task CheckRootCheckpointLimitAsync()
-    {
-        await using var fixture = (Provided)await CreateAsync(1, new());
-        Console.WriteLine(Name);
-        await RootCheckpointLimitChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient(), flags.Contains("--mixed-text"), flags.Contains("--unrepresentable-text"));
-    }
-
-    internal async Task CheckFirstRootAsync()
-    {
-        await using var provided = (Provided)await CreateAsync(2, new());
-        await FirstRootChecks.Run(provided.CreateContext, (EfStore)provided.Store, (EfStore)provided.NewClient());
-    }
-
-    internal async Task CheckRootAdmissionAsync()
-    {
-        await using var provided = (Provided)await CreateAsync(2, new());
-        await GeneratedRootChecks.Run(provided.CreateContext, provided.Store, provided.NewClient());
-    }
-
     public Func<KernelDb> Factory(string connection, params IInterceptor[] interceptors)
     {
         var builder = new DbContextOptionsBuilder<KernelDb>();
@@ -293,8 +191,6 @@ internal sealed class EfProvider(string engine, string? server, string[] flags, 
             _ => builder.UseSqlite(connection),
         };
         var options = builder.AddInterceptors(interceptors).Options;
-        if (providerDefinitions)
-            return () => KernelDb.ForSqlServerMySqlDefinitionsQualification(options);
         return () => new KernelDb(options);
     }
 
@@ -385,21 +281,6 @@ internal sealed class EfProvider(string engine, string? server, string[] flags, 
     {
         await using var fixture = (Provided)await CreateAsync(2, new StoreSetup());
         await VersionServiceChecks.Run(fixture.CreateContext, fixture.Store);
-    }
-
-    internal async Task CheckJobGenerationFormatAsync()
-    {
-        await using var fixture = (Provided)await CreateAsync(2, new StoreSetup());
-        await JobGenerationFormatChecks.Run(fixture.CreateAdmin(), fixture, () => Store(fixture.CreateAdmin(), FenceInBatch));
-    }
-
-    internal async Task CheckFormatMigrationAsync()
-    {
-        await using (var fixture = (Provided)await CreateAsync(2, new StoreSetup()))
-            await FormatMigrationChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient());
-        await using var race = (Provided)await CreateAsync(2, new StoreSetup());
-        await FormatMigrationRaceChecks.Run(race.CreateContext,
-            interceptor => Store(race.CreateAdmin(interceptor), FenceInBatch), (EfStore)race.Store);
     }
 
     public Task<ProvidedStore> CreateAsync(int partitions, StoreSetup setup) => CreateAsync(partitions, setup, []);

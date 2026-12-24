@@ -14,35 +14,14 @@ public sealed partial class EfStore
     private const string PlaybackFields = "'NativeStructure', 'Kind', 'At', 'Frame', 'Node', 'Parent'";
     private const string PlaybackDiagnosticFields = "'Code', 'Message', 'Open', 'Severity', 'Details'";
 
-    private static string PlaybackColumns(string integer, string text) => $"""
-        "Partition" integer NOT NULL, "Actor" {text} NOT NULL, "Position" {integer} NOT NULL,
-        "Activity" {text} NOT NULL, "Ordinal" {integer} NOT NULL CHECK ("Ordinal" >= 0),
-        "Sequence" {integer} NOT NULL CHECK ("Sequence" > 0),
-        "Revision" {integer} NOT NULL CHECK ("Revision" > 0),
-        "CommitOrdinal" integer NOT NULL CHECK ("CommitOrdinal" >= 0),
-        "Observation" text NOT NULL, "RecordedAt" {integer} NOT NULL, "Parent" {text},
-        PRIMARY KEY ("Partition", "Actor", "Activity"),
-        UNIQUE ("Partition", "Actor", "Ordinal"),
-        UNIQUE ("Partition", "Actor", "Sequence"),
-        FOREIGN KEY ("Partition", "Position") REFERENCES "{SequencedJournalName}" ("Partition", "Position") ON DELETE CASCADE
-        """;
-
-    private static string PlaybackInvalidColumns(string integer, string text) => $"""
-        "Partition" integer NOT NULL, "Actor" {text} NOT NULL, "Position" {integer} NOT NULL,
-        "Sequence" {integer} NOT NULL CHECK ("Sequence" > 0),
-        PRIMARY KEY ("Partition", "Actor", "Sequence"),
-        UNIQUE ("Partition", "Position"),
-        FOREIGN KEY ("Partition", "Position") REFERENCES "{SequencedJournalName}" ("Partition", "Position") ON DELETE CASCADE
-        """;
-
     // The history audit's independent SQL (EfStore.RootHistoryAudit.cs): NEW is the sequenced
     // journal row being checked. The Native writer reserves version 1 JSON objects for structural facts. Public authored
     // diagnostics remain JSON strings. Select one eligible first observation per exact execution in commit order.
-    private static string PlaybackFirstRows(string entriesSql, bool bounded) => $"""
+    private static string PlaybackFirstRows(string entriesSql) => $"""
         SELECT NEW."Partition", NEW."Actor", NEW."Position", fresh."Activity",
             COALESCE((SELECT "Ordinal" FROM "{PlaybackName}" prior
-                WHERE prior."Partition" = NEW."Partition" AND prior."Actor" = NEW."Actor"{(bounded ? """ AND prior."Sequence" < NEW."FirstSequence" """ : "")}
-                ORDER BY "{(bounded ? "Sequence" : "Ordinal")}" DESC LIMIT 1), -1) + ROW_NUMBER() OVER (ORDER BY fresh."Slot"),
+                WHERE prior."Partition" = NEW."Partition" AND prior."Actor" = NEW."Actor" AND prior."Sequence" < NEW."FirstSequence" 
+                ORDER BY "Sequence" DESC LIMIT 1), -1) + ROW_NUMBER() OVER (ORDER BY fresh."Slot"),
             NEW."FirstSequence" + fresh."Slot", NEW."Revision", fresh."Slot", fresh."Observation", NEW."RecordedAt"
         FROM (
             SELECT observation.*, ROW_NUMBER() OVER (PARTITION BY "Activity" ORDER BY "Slot") AS "First"
@@ -51,7 +30,7 @@ public sealed partial class EfStore
         ) fresh
         WHERE fresh."First" = 1 AND NOT EXISTS (
             SELECT 1 FROM "{PlaybackName}" existing WHERE existing."Partition" = NEW."Partition"
-                AND existing."Actor" = NEW."Actor" AND existing."Activity" = fresh."Activity"{(bounded ? """ AND existing."Sequence" < NEW."FirstSequence" """ : "")})
+                AND existing."Actor" = NEW."Actor" AND existing."Activity" = fresh."Activity" AND existing."Sequence" < NEW."FirstSequence" )
         """;
 
     private static string PlaybackInvalidRows(string observations) => $"""
@@ -113,51 +92,9 @@ public sealed partial class EfStore
             """;
     }
 
-    // The writer writes the Playback rows (EfStore.RootHistoryWriter.cs, #6350); the definitions are tables and indexes only.
-    private static string PostgresPlaybackDefinitions(bool descendants) => $"""
-        CREATE TABLE "{PlaybackName}" ({PlaybackColumns("bigint", """text COLLATE "C" """)});
-        CREATE TABLE "{PlaybackInvalidName}" ({PlaybackInvalidColumns("bigint", """text COLLATE "C" """)});
-        CREATE INDEX kernel_playback_commit ON "{PlaybackName}" ("Partition", "Position");
-        {(descendants ? PostgresPlaybackScopes : "")}
-        """;
-
-    private static IEnumerable<SqliteDefinition> SqlitePlaybackDefinitions(bool descendants)
-    {
-        yield return Table(PlaybackName, PlaybackColumns("INTEGER", "TEXT COLLATE BINARY"));
-        yield return Table(PlaybackInvalidName, PlaybackInvalidColumns("INTEGER", "TEXT COLLATE BINARY"));
-        yield return Index("kernel_playback_commit", PlaybackName, """("Partition", "Position")""");
-        if (descendants)
-            foreach (var definition in SqlitePlaybackScopes()) yield return definition;
-    }
-
-    internal static string PostgresPlaybackReady(string marker, bool descendants) => $"""
-        EXISTS (SELECT 1 FROM pg_catalog.pg_class format
-            JOIN pg_catalog.pg_class playback ON playback.oid = pg_catalog.to_regclass('"{PlaybackName}"')
-                AND playback.relnamespace = format.relnamespace AND playback.relkind = 'r'
-            JOIN pg_catalog.pg_attribute parent ON parent.attrelid = playback.oid AND parent.attname = 'Parent' AND NOT parent.attisdropped
-                AND parent.atttypid = 'pg_catalog.text'::pg_catalog.regtype AND NOT parent.attnotnull AND parent.attgenerated = ''
-                AND parent.attcollation = pg_catalog.to_regcollation('pg_catalog."C"')::oid
-            JOIN pg_catalog.pg_class invalid ON invalid.oid = pg_catalog.to_regclass('"{PlaybackInvalidName}"')
-                AND invalid.relnamespace = format.relnamespace AND invalid.relkind = 'r'
-            WHERE format.oid = {marker}
-            {(descendants ? PostgresPlaybackScopeReady : "")})
-        """;
-
-    internal static async Task RequirePostgresPlaybackAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.UsesMigrations) return;
-        var check = FormattableStringFactory.Create($$"""
-            SELECT {{PostgresPlaybackReady("marker.tableoid", db.UsesRootPlaybackDescendants)}} AS "Value"
-            FROM "KernelStoreVersions" marker WHERE marker."Id" = {0}
-            """, StoreVersionEntity.MarkerId);
-        if (!await db.Database.SqlQuery<bool>(check).SingleOrDefaultAsync(token))
-            throw new StoreFormatException("The installed playback projection is incomplete.");
-    }
-
     private sealed record PlaybackRoot(int Partition, string Actor, long RetainedAfter, long Latest, long? LastRecordedAt);
     private sealed record PlaybackOrdinal(long Ordinal);
     private sealed record PlaybackInvalid(long Sequence);
-    internal sealed record PlaybackSource(string? Stamp);
     private sealed record PlaybackRow(string Activity, long Ordinal, long Sequence, long Revision, int CommitOrdinal,
         string Observation, long RecordedAt);
     private const string PlaybackRowsSql = """
@@ -173,28 +110,12 @@ public sealed partial class EfStore
         if (query.Position < 0 || query.UpperSequence < 0 || query.RetainedAfterSequence < 0)
             throw new ArgumentOutOfRangeException(nameof(query));
         await using var db = create();
-        if (Engine is not null || !db.UsesRootPlayback)
+        if (Engine is not null)
             throw new NotSupportedException("This store does not carry the playback projection.");
         if (query.IncludeDescendants && query.Activity is null)
             throw new ArgumentException("Descendant playback requires an exact activity scope.", nameof(query));
-        if (query.IncludeDescendants && !db.UsesRootPlaybackDescendants)
-            throw new NotSupportedException("This store does not carry the descendant playback projection.");
-        string? source = null;
-        RootPlaybackStatements statements;
-        if (db.UsesSqliteRootRuntime)
-        {
-            statements = RootPlaybackStatements.For(db);
-            return await statements.ReadPageAsync(db, ReadPinnedAsync, token);
-        }
-        if (!postgres) throw new NotSupportedException("The playback projection requires a physical foundation store.");
-        statements = RootPlaybackStatements.For(db);
-        return await statements.ReadPageAsync(db, ReadPinnedAsync, token);
-
-        Task<ActorPlaybackPage?> ReadPinnedAsync(string? pinned, long readAt)
-        {
-            source = pinned;
-            return ReadAsync(readAt);
-        }
+        var statements = RootPlaybackStatements.For(db);
+        return await statements.ReadPageAsync(db, ReadAsync, token);
 
         async Task<ActorPlaybackPage?> ReadAsync(long asOf)
         {
@@ -292,7 +213,7 @@ public sealed partial class EfStore
             // provider from choosing the range index and scanning the frozen prefix for an anchor.
             async Task<PlaybackRow?> FindMemberAsync(string activity) =>
                 (await ReadRowsAsync<PlaybackRow>(FormattableStringFactory.Create(
-                    "/* playback exact anchor */\n" + PlaybackRowsSql + """ AND "Activity" = {2} LIMIT 2""",
+                    PlaybackRowsSql + """ AND "Activity" = {2} LIMIT 2""",
                     root.Partition, root.Actor, activity))).SingleOrDefault() is { } row &&
                     row.Sequence > root.RetainedAfter && row.Sequence <= upper ? row : null;
 
@@ -308,18 +229,7 @@ public sealed partial class EfStore
                     total, target, items, asOf);
         }
 
-        async Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class
-        {
-            try
-            {
-                return await statements.ReadRowsAsync<T>(db, query, source, token);
-            }
-            // Only the read guarded by the pinned source maps a changed source; a read without one keeps its own error.
-            catch (Exception error) when (source is not null && statements.IsChangedSource(error))
-            {
-                throw new StoreFormatException("The playback read changed its physical source.", error);
-            }
-        }
+        Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class => db.Database.SqlQuery<T>(query).ToArrayAsync(token);
 
         static ActorPlaybackEntry Entry(PlaybackRow row, long position, string? previous, string? next) =>
             new(position, row.Sequence, row.Revision, row.CommitOrdinal, row.Observation, row.RecordedAt, previous, next);

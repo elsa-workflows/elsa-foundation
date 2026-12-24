@@ -46,8 +46,7 @@ internal sealed class SqliteRetentionStatements : RetentionStatements
         return change;
     }
 
-    internal override async Task<RetentionAdmissionPolicy> ReadAdmissionPolicyAsync(KernelDb db, string tenant, long? marker,
-        long? now, CancellationToken token)
+    internal override async Task<RetentionAdmissionPolicy> ReadAdmissionPolicyAsync(KernelDb db, string tenant, long? now, CancellationToken token)
     {
         var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
         var row = await ReadPolicyRowAsync(db, tenant, token);
@@ -55,7 +54,7 @@ internal sealed class SqliteRetentionStatements : RetentionStatements
     }
 
     // SQLite already reserves the writer for the enclosing commit.
-    internal override async Task<BatchPolicyReader> OpenBatchAsync(KernelDb db, uint? marker, CancellationToken token)
+    internal override async Task<BatchPolicyReader> OpenBatchAsync(KernelDb db, CancellationToken token)
     {
         var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
         var now = await ReadClockAsync(db, token);

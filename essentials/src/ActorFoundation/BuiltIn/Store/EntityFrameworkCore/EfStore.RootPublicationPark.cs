@@ -9,7 +9,6 @@ public sealed partial class EfStore
     {
         internal async Task<bool> KeepAsync(KernelDb db, WorkerRoot root, CancellationToken token)
         {
-            if (!db.UsesRootPagedPublicEvents) return false;
             var row = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message =>
                 message.Id == Input.Id && message.InboxScope == RootPublicEventTicket.Scope && message.Kind == Kinds.Publish &&
                 message.Target == root.Actor && message.Partition == root.Partition && message.Seq == Sequence &&
@@ -22,30 +21,22 @@ public sealed partial class EfStore
 
     internal static async Task<bool> RequeueParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
-        if (!db.UsesRootPagedPublicEvents) return true;
-        var bind = await PinParkPublicationSourceAsync(db, token);
         // The author can have just one publication reopen its current Park. This ticket has no actor inbox cohort.
-        if (await ReadParkPublicationAsync(db, root, bind, token) is not { } row) return true;
-        return await ParkPublicationStatements.For(db).RequeueAsync(db, row, bind, token) == 1;
+        if (await ReadParkPublicationAsync(db, root, token) is not { } row) return true;
+        return await ParkPublicationStatements.For(db).RequeueAsync(db, row, token) == 1;
     }
 
     internal static async Task<bool> AbandonParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
-        if (!db.UsesRootPagedPublicEvents) return true;
-        var bind = await PinParkPublicationSourceAsync(db, token);
-        if (await ReadParkPublicationAsync(db, root, bind, token) is not { } row) return true;
-        return await row.Decode().DeadLetterAuthoredAsync(db, row.Seq!.Value, row.Attempts!.Value, fromPark: true, bind, token);
+        if (await ReadParkPublicationAsync(db, root, token) is not { } row) return true;
+        return await row.Decode().DeadLetterAuthoredAsync(db, row.Seq, row.Attempts, fromPark: true, token);
     }
 
-    private static Task<Func<FormattableString, FormattableString>?> PinParkPublicationSourceAsync(KernelDb db, CancellationToken token) =>
-        ParkPublicationStatements.For(db).PinSourceAsync(db, token);
-
-    private static async Task<KeptPublication?> ReadParkPublicationAsync(KernelDb db, WorkerRoot root,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    private static async Task<KeptPublication?> ReadParkPublicationAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
-        var rows = await ParkPublicationStatements.For(db).ReadKeptAsync(db, root, bind, token);
-        if (rows is not [{ SourceReady: true } row]) throw PublicationShape();
-        if (row.Id is null) return null;
+        var rows = await ParkPublicationStatements.For(db).ReadKeptAsync(db, root, token);
+        if (rows.Count == 0) return null;
+        if (rows is not [var row]) throw PublicationShape();
         if (row.Decode().Author?.Tenant != root.Tenant) throw PublicationShape();
         return row;
     }

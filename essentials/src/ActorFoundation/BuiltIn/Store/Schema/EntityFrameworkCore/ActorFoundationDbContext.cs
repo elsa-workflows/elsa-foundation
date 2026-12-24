@@ -10,7 +10,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// </summary>
 /// <remarks>
 /// The migrations create the tables of the store that Elsa ships (ADR 0102). The engine reads and writes them through its own context,
-/// <c>KernelDb</c>. The store profiles that only tests use still create their tables themselves.
+/// <c>KernelDb</c>. The store without runs, which only tests use, creates its tables itself.
 /// </remarks>
 public abstract class ActorFoundationDbContext(DbContextOptions options) : DbContext(options)
 {

@@ -8,12 +8,10 @@ public sealed partial class EfStore
             AND (NOT "Done" OR "FoundationKeptBy" IS NOT NULL)
         """;
 
-    private static readonly string ParkTimerIndex = $"""("Partition", "Target", "Id") WHERE {ParkTimerRowPredicate}""";
-
     internal static async Task<string?> ReadRootParkTimersAsync(KernelDb db, string actor, int partition,
         FoundationSelfIssuer? issuer, bool lockRows, CancellationToken token)
     {
-        if (!db.UsesRootPrivateParkInputs || issuer is null) return null;
+        if (issuer is null) return null;
         var rows = await RootSelfStatements.For(db).ReadParkTimersAsync(db, actor, partition, lockRows, token);
         if (!rows[0].Fits) return null;
         return DurableKeyJson.Write(rows.Where(row => row.Id is not null).Select(row =>

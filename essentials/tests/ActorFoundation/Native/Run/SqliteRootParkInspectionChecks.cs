@@ -26,7 +26,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await using var utf16 = OpenFoundationDb(file, publicEventHost: new(ParkKind, ProtectsStarts: false));
                 await utf16.Database.OpenConnectionAsync(token);
                 await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'; CREATE TABLE kept (id); DROP TABLE kept", token);
-                await ProductStore.InstallSqliteAsync(utf16, 1, token);
+                await ProductStore.PrepareAsync(utf16, token);
                 Require(await utf16.Database.SqlQueryRaw<string>("""SELECT encoding AS "Value" FROM pragma_encoding""")
                     .SingleAsync(token) == "UTF-16le", "the in-batch inspection fixture uses a UTF-16 SQLite file");
             }
@@ -42,8 +42,7 @@ internal static partial class SqliteHostLifetimeChecks
             await using var db = OpenFoundationDb(file);
             var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
             var probe = new ParkOpeningActor();
-            var definitions = new SqliteAdmissionDefinitions();
-            var raw = new EfStore(() => OpenFoundationDb(file, definitions), postgres: false, fenceInBatch);
+            var raw = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             Contract.ActorView park;
             Contract.Page<Contract.DeliveryView> first;
             long earlierEpoch;
@@ -56,7 +55,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
                 var observation = new ParkReadObservation();
-                var observing = new EfStore(() => OpenFoundationDb(file, definitions, observation), postgres: false, fenceInBatch);
+                var observing = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch);
                 var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
                 var later = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;

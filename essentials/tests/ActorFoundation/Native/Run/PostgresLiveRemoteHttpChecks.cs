@@ -196,7 +196,7 @@ internal static class PostgresLiveRemoteHttpChecks
 
         KernelDb OpenOwner()
         {
-            var context = KernelDb.ForPostgresRootShipped(ownerOptions);
+            var context = KernelDb.ForRoots(ownerOptions);
             try
             {
                 context.Database.OpenConnection();

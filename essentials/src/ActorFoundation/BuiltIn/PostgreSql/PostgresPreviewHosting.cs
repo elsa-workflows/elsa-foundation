@@ -11,9 +11,8 @@ namespace Kernel.Foundation.Postgres;
 /// <summary>Starts the Built-in Actor Foundation on an installed PostgreSQL Core Preview store.</summary>
 public static partial class PostgresPreviewHosting
 {
-
     /// <summary>Opens the PostgreSQL store that the EF migrations of the Actor Foundation create, for reads and requests.</summary>
-    public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options) => KernelDb.ForPostgresRootShipped(options);
+    public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options) => KernelDb.ForRoots(options);
 
     /// <summary>Opens the store for the configured primary actor and root start protection.</summary>
     public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts) =>
@@ -23,15 +22,8 @@ public static partial class PostgresPreviewHosting
     public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
         Contract.BoundScope? publisherScope)
     {
-        return KernelDb.ForPostgresRootShipped(options, CreateEventHost(actorType, protectsStarts, publisherScope));
+        return KernelDb.ForRoots(options, CreateEventHost(actorType, protectsStarts, publisherScope));
     }
-
-    internal static KernelDb CreateParkedTimedJobsQualificationContext(DbContextOptions<KernelDb> options, string actorType) =>
-        KernelDb.ForPostgresParkedTimedJobsQualification(options, CreateEventHost(actorType, protectsStarts: true, publisherScope: null));
-
-    internal static Task InstallParkedTimedJobsQualificationAsync(DbContextOptions<KernelDb> options, string actorType,
-        CancellationToken cancellationToken) =>
-        InstallPreviewFormatAsync(() => CreateParkedTimedJobsQualificationContext(options, actorType), cancellationToken);
 
     private static RootPublicEventHost CreateEventHost(string actorType, bool protectsStarts, Contract.BoundScope? publisherScope)
     {
@@ -83,75 +75,6 @@ public static partial class PostgresPreviewHosting
         await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
     }
 
-    private static async Task InstallPreviewFormatAsync(Func<KernelDb> open, CancellationToken cancellationToken)
-    {
-        await using var guard = open();
-        if (guard.UsesMigrations) throw new NotSupportedException("The EF migrations create this store.");
-        if (!guard.Database.IsNpgsql())
-            throw new NotSupportedException("This Actor Foundation store format requires PostgreSQL.");
-        // One install at a time: a session lock held on its own connection around the whole check and install. Its key is
-        // apart from the transaction lock the install steps take themselves.
-        await guard.Database.OpenConnectionAsync(cancellationToken);
-        await guard.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(48602345, 2)", cancellationToken);
-        try
-        {
-            await using (var db = open())
-            {
-                if (await db.Database.SqlQueryRaw<bool>("""SELECT pg_catalog.current_schema() IS NULL AS "Value" """).SingleAsync(cancellationToken))
-                    throw new InvalidOperationException(
-                        "The Actor Foundation PostgreSQL search path has no schema. Configure a dedicated database with an empty schema.");
-                var found = await ObjectsAsync(db, cancellationToken);
-                var installed = found.Count > 0 &&
-                    await db.Database.SqlQueryRaw<bool>("""SELECT to_regclass('"KernelStoreVersions"') IS NOT NULL AS "Value" """).SingleAsync(cancellationToken);
-                if (found.Count > 0)
-                {
-                    if (!installed)
-                        throw new InvalidOperationException(
-                            $"The PostgreSQL database holds {string.Join(", ", found.Take(5))}{(found.Count > 5 ? " and more" : "")} without an Actor Foundation store. " +
-                            "Configure a dedicated empty database for Actor Foundation.");
-                    try { await EfStore.RequireStoreVersionsAsync(db, cancellationToken); }
-                    catch (StoreFormatException refused)
-                    {
-                        throw new InvalidOperationException(
-                            $"The Actor Foundation database holds another store format ({refused.Message}). " +
-                            "Use an empty dedicated database for this version, or open the existing database with its matching version.",
-                            refused);
-                    }
-                }
-            }
-            // Complete a fresh install or one interrupted before the shipped history marker committed.
-            var store = new EfStore(open, postgres: true);
-            await store.CreateAsync();
-            await store.InstallPreviewRootSchemaAsync(cancellationToken);
-        }
-        finally
-        {
-            await guard.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(48602345, 2)", CancellationToken.None);
-            await guard.Database.CloseConnectionAsync();
-        }
-    }
-
-    // The objects in the database's own schemas, described, apart from PostgreSQL extensions and what they own: none means
-    // the database is empty, so nothing is refused.
-    private static Task<List<string>> ObjectsAsync(KernelDb database, CancellationToken cancellationToken) =>
-        database.Database.SqlQueryRaw<string>("""
-            WITH user_schema AS (
-                SELECT ns.oid FROM pg_catalog.pg_namespace ns
-                WHERE ns.nspname <> 'information_schema' AND ns.nspname !~ '^pg_' AND NOT EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_depend owned
-                    WHERE owned.classid = 'pg_catalog.pg_namespace'::pg_catalog.regclass AND owned.objid = ns.oid AND owned.deptype = 'e')
-            )
-            SELECT pg_catalog.pg_describe_object(dependency.classid, dependency.objid, 0) AS "Value"
-            FROM pg_catalog.pg_depend dependency
-            JOIN user_schema ns ON ns.oid = dependency.refobjid
-            WHERE dependency.refclassid = 'pg_catalog.pg_namespace'::pg_catalog.regclass
-                AND dependency.classid <> 'pg_catalog.pg_extension'::pg_catalog.regclass
-                AND NOT EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_depend owned
-                    WHERE owned.classid = dependency.classid AND owned.objid = dependency.objid AND owned.deptype = 'e')
-            ORDER BY 1 LIMIT 6
-            """).ToListAsync(cancellationToken);
-
     /// <summary>
     /// Opens the Foundation's ingress and reads on an installed PostgreSQL store that a workflow host can open, for the configured actor type.
     /// With <paramref name="requests"/> (<see cref="CreateRequests"/>),
@@ -180,36 +103,26 @@ public static partial class PostgresPreviewHosting
     {
         ArgumentNullException.ThrowIfNull(create);
         PostgresRootAdmission.RequireActorType(actorType);
-        requests?.RequireRootStartProtectionBinding(create, actorType);
-        requests?.RequirePublicEventBinding(create, actorType);
-        if (authorizeOperator is not null) requests?.RequireOperatorBinding(create, actorType);
+        requests?.RequireSharedStore(create, actorType);
         if (requests is not null && deduplicationWindow is { } asked && asked != requests.DeduplicationWindow)
             throw new ArgumentException("Held requests carry their own deduplication window.", nameof(deduplicationWindow));
         var window = requests?.DeduplicationWindow ?? deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
-        var pressure = requests?.Pressure;
-        bool usesPressure, takesKeyedRequests;
         await using (var db = create())
         {
-            if (!db.Database.IsNpgsql() || !db.UsesRootReplyProtocol)
+            if (!db.Database.IsNpgsql())
                 throw new NotSupportedException("The Foundation requires a PostgreSQL store that a workflow host can open.");
-            takesKeyedRequests = db.UsesRootKeyedStarts;
-            requests?.RequireKeyBinding(create, actorType, takesKeyedRequests);
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-            await PostgresRootAdmission.RequireIngressIssuerAsync(db, cancellationToken);
-            if (db.UsesRootPublicEventHost)
-                await PostgresRootAdmission.RequirePublicEventHostAsync(db,
+            await PostgresRootAdmission.RequirePublicEventHostAsync(db,
                     new(actorType, requests?.ProtectsRootStarts ?? db.PublicEventHost?.ProtectsStarts ?? false),
                     cancellationToken);
             await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
-            usesPressure = db.UsesRootDueBacklog;
         }
-        if (usesPressure && pressure is null)
-            pressure = await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
-        var admission = new PostgresRootAdmission(create, window, lockOrdinaryWrites: true, pressure: pressure, wake: requests?.Wake);
+        var pressure = requests?.Pressure ?? await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
+        var admission = new PostgresRootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
         var store = new EfStore(create, postgres: true);
         return new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
-            actorType, directRequests: requests, authorizeExactOperator: authorizeOperator, takesKeyedRequests: takesKeyedRequests);
+            actorType, directRequests: requests, authorizeExactOperator: authorizeOperator);
     }
 
     /// <summary>
@@ -236,12 +149,10 @@ public static partial class PostgresPreviewHosting
         var window = deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         using var db = create();
-        if (protectRootStart is not null && (!db.UsesRootReplyProtocol || !db.UsesRootPreparedStarts))
-            throw new NotSupportedException("Held root protection requires an installed PostgreSQL prepared-start profile.");
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType, protectRootStart is not null)))
             throw new ArgumentException("Held requests must match the public Event host actor type and root start protection.");
-        if (db.UsesRootDueBacklog) pressure ??= RootAdmissionPressure.CreateDefault();
-        var admission = new PostgresRootAdmission(create, window, lockOrdinaryWrites: true, pressure: pressure, wake: new OwnerWake());
+        pressure ??= RootAdmissionPressure.CreateDefault();
+        var admission = new PostgresRootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
         return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart) { DeduplicationWindow = window };
     }
 
@@ -280,8 +191,7 @@ public static partial class PostgresPreviewHosting
             throw new ArgumentException("Invalid PostgreSQL node name.", nameof(node));
         PostgresRootAdmission.RequireActorType(actor.Type);
         var requestEdge = replies as PostgresDirectRequests ?? localRequests;
-        requestEdge?.RequireRootStartProtectionBinding(create, actor.Type);
-        requestEdge?.RequirePublicEventBinding(create, actor.Type);
+        requestEdge?.RequireSharedStore(create, actor.Type);
         if (requestEdge is not null && requestEdge.Node != node)
             throw new ArgumentException("The local reply registry must belong to the owner node.", nameof(replies));
         if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
@@ -294,34 +204,18 @@ public static partial class PostgresPreviewHosting
             throw new ArgumentException("Configure positive millisecond loop intervals and a membership window of at least two balance rounds.", nameof(options));
 
         int partitions;
-        bool nativeJobs, selfSends, liveReplyRelay, publicEventMaintenance;
         string? wakeConnection = null;
-        int terminalOutputLimit;
         await using (var db = create())
         {
             if (jobWorkers is not null) workerResults ??= new();
-            JobWorkers.RequireStore(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments, jobWorkers, workerResults is not null);
-            nativeJobs = db.UsesRootJobProtocol;
-            publicEventMaintenance = db.UsesRootPublicEventStarts;
-            liveReplyRelay = db.UsesRootPlaybackDescendants;
-            selfSends = db.UsesRootSelfProtocol;
-            if (auxiliaryActor is not null && (!db.UsesRootScheduleInventory || !db.UsesRootTimedJobSettlement))
-                throw new NotSupportedException("This PostgreSQL root profile does not host an auxiliary actor.");
-            terminalOutputLimit = db.UsesRootTerminalOutput ? EfStore.RootContentBytes : 0;
-            if (!db.Database.IsNpgsql() || !(db.SupportsCorePreview || db.UsesRootReplyProtocol))
+            if (!db.Database.IsNpgsql())
                 throw new NotSupportedException("Hosting requires a PostgreSQL Core Preview format.");
-            if (db.UsesRootReplyProtocol != (replies is not null))
-                throw new NotSupportedException(replies is null
-                    ? "A store with held replies needs the reply transport its callers wait on."
-                    : "Only a store with held replies answers held callers.");
-            requestEdge?.RequireKeyBinding(create, actor.Type, db.UsesRootKeyedStarts);
+            if (replies is null)
+                throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
             await PostgresRootAdmission.RequirePublicEventHostAsync(db, new(actor.Type, requestEdge?.ProtectsRootStarts == true),
                 cancellationToken);
             await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
-            if (db.UsesRootSequencedJournal) await EfStore.RequirePostgresSequencedJournalAsync(db, cancellationToken);
-            if (db.UsesRootPlaybackDescendants) await EfStore.RequirePostgresPlaybackAsync(db, cancellationToken);
-            if (db.UsesRootScheduleControls) await RootScheduleControls.RequirePostgresDefinitionsAsync(db, cancellationToken);
             partitions = await PostgresRootAdmission.ReadInstalledPartitionCountAsync(db, cancellationToken);
             await PostgresRootAdmission.BindScheduleOwnerAsync(db, auxiliaryActor?.Type, cancellationToken);
             if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
@@ -330,33 +224,31 @@ public static partial class PostgresPreviewHosting
         var pressure = requestEdge?.Pressure;
         var store = new EfStore(create, postgres: true, fenceInBatch: fenceInBatch)
             { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
-        if (selfSends) await store.EnableRootSelfSendsAsync(cancellationToken);
-        if (nativeJobs) await store.EnableRootJobsAsync(cancellationToken);
-        await store.EnableRootChildrenAsync(cancellationToken);
+        await store.PrepareOwnerAsync(cancellationToken);
         if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
         var scope = store.BindWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor));
         await store.PrimeAdmissionPressureAsync(cancellationToken);
         var watchdog = new Watchdog(Defaults.Lease, endProcess);
         var watched = watchdog.Watch(store);
         var adapter = new ActorAdapter(store.WorkerHeaders(scope), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
-            rootTimedJobClock: store.RootTimedJobSettlementEnabled ? store.ReadRootTimedJobPublicationTimeAsync : null,
-            rootHeldReplies: replies is not null, retentionWindow: retentionWindow, rootTerminalOutputLimit: terminalOutputLimit, auxiliaryActor: auxiliaryActor,
-            local: publicEventMaintenance && requestEdge is not null ? (requestEdge.Pending, node) : null);
+            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync,
+            rootHeldReplies: true, retentionWindow: retentionWindow, rootTerminalOutputLimit: EfStore.RootContentBytes, auxiliaryActor: auxiliaryActor,
+            local: requestEdge is not null ? (requestEdge.Pending, node) : null);
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.
         RuntimeNode? reporter = null;
-        var publicEvents = publicEventMaintenance ? new PostgresRootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake) : null;
-        var edge = liveReplyRelay ? requestEdge : null;
-        var relay = edge is null ? null : await edge.OpenLiveRepliesAsync(create,
+        var publicEvents = new PostgresRootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake);
+        var relay = requestEdge is null ? null : await requestEdge.OpenLiveRepliesAsync(create,
             RecordLoopError, cancellationToken);
         var workers = new WorkerOptions
         {
             Partitions = partitions, Backlog = pressure?.Backlog,
             WakeInboxes = partitions => requestEdge?.Wake?.Send(partitions),
             WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
-            OnDrainStoreError = RecordLoopError
+            OnDrainStoreError = RecordLoopError,
+            Transport = replies
         };
-        var host = DurableHost.ForNode(node, watched, adapter, partitions, replies is null ? workers : workers with { Transport = replies });
+        var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
         var relayStop = relay is null ? null : new CancellationTokenSource();
         Task? relaying = null;
         var relayStopping = 0;
@@ -377,7 +269,7 @@ public static partial class PostgresPreviewHosting
         {
             if (relay is not null)
             {
-                edge!.AttachLiveReplies(relay);
+                requestEdge!.AttachLiveReplies(relay);
                 relaying = Task.Run(() => relay.RunAsync(relayStop!.Token), CancellationToken.None);
                 await relay.ReadyAsync(cancellationToken);
             }
@@ -411,10 +303,13 @@ public static partial class PostgresPreviewHosting
             var waking = wake is null ? Task.CompletedTask : RunWakeAsync(wake, stop);
             try
             {
-                List<Task> loops = [watchdog.RunAsync(stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
+                List<Task> loops =
+                [
+                    watchdog.RunAsync(stop),
+                    ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
+                    RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
+                ];
                 if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
-                if (publicEvents is not null)
-                    loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
                 await Task.WhenAll(loops);
             }
             finally
@@ -445,7 +340,7 @@ public static partial class PostgresPreviewHosting
         void StopRelay()
         {
             if (relay is null || Interlocked.Exchange(ref relayStopping, 1) != 0) return;
-            edge!.DetachLiveReplies(relay);
+            requestEdge!.DetachLiveReplies(relay);
             // The relay does not own durable work. Its connection cancellation must never hold up the watchdog.
             if (relaying is { } running) _ = StopRelayAsync(relayStop!, running);
             else relayStop!.Dispose();

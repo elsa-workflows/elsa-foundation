@@ -14,36 +14,7 @@ public sealed partial class EfStore
     private const int MaximumSequencedJournalPageSize = 500;
     internal const string PostgresJournalClock = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
-    // Store one range per physical commit. The original entries remain in Journal, and retirement
-    // removes their ranges through the foreign key in the same transaction.
-    private static string SequencedJournalColumns(string integer, string actor) => $"""
-        "Partition" integer NOT NULL, "Position" {integer} NOT NULL,
-        "Actor" {actor} NOT NULL, "Revision" {integer} NOT NULL CHECK ("Revision" > 0),
-        "FirstSequence" {integer} NOT NULL CHECK ("FirstSequence" > 0),
-        "LastSequence" {integer} NOT NULL CHECK ("LastSequence" BETWEEN "FirstSequence" AND {MaximumJournalSequence}
-            AND "LastSequence" - "FirstSequence" < 2147483647),
-        "EntryBytes" {integer} NOT NULL CHECK ("EntryBytes" > 0),
-        "RecordedAt" {integer} NOT NULL,
-        PRIMARY KEY ("Partition", "Actor", "LastSequence"),
-        UNIQUE ("Partition", "Position"),
-        UNIQUE ("Partition", "Actor", "Revision"),
-        FOREIGN KEY ("Partition", "Position") REFERENCES "Journal" ("Partition", "Position") ON DELETE CASCADE
-        """;
-
     private const string SequencedJournalName = "FoundationSequencedJournal";
-
-    // The writer that appends a qualified journal row writes its range in the same transaction (#6350, owner decision of
-    // 2 December): one statement over the rows it has just appended, with the entry count it counted in the host. A
-    // qualified row is a positive revision of an actor born as a root; each takes the actor's next sequences. The
-    // checkpoint in the same transaction expects the revision before it, which keeps an actor's revisions increasing.
-    private static readonly string PostgresSequencedJournal = $"""
-        CREATE TABLE "{SequencedJournalName}" ({SequencedJournalColumns("bigint", """text COLLATE "C" """)});
-        """;
-
-    private static IEnumerable<SqliteDefinition> SqliteSequencedJournalDefinitions()
-    {
-        yield return Table(SequencedJournalName, SequencedJournalColumns("INTEGER", "TEXT COLLATE BINARY"));
-    }
 
     /// <summary>
     /// The ranges of the journal rows a writer has just appended: <paramref name="rows"/> is a derived table <c>r</c> with
@@ -95,34 +66,10 @@ public sealed partial class EfStore
         }
     }
 
-    internal static string PostgresSequencedJournalReady(string physicalMarker) => $"""
-        EXISTS (SELECT 1 FROM pg_catalog.pg_class selected
-            WHERE selected.oid = {physicalMarker} AND selected.relkind = 'r'
-                AND (SELECT count(*) FROM (VALUES ('"Journal"'), ('"FoundationSequencedJournal"'),
-                    ('"Instances"'), ('"FoundationRootBirths"')) named(relation)
-                    JOIN pg_catalog.pg_class source ON source.oid = pg_catalog.to_regclass(named.relation)
-                        AND source.relnamespace = selected.relnamespace AND source.relkind = 'r') = 4
-                -- The unique key that refuses a second range at one revision.
-                AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint unique_revision
-                    WHERE unique_revision.conrelid = pg_catalog.to_regclass('"FoundationSequencedJournal"')
-                        AND unique_revision.contype = 'u' AND unique_revision.conkey = ARRAY[1, 3, 4]::smallint[]))
-        """;
-
-    internal static async Task RequirePostgresSequencedJournalAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.UsesMigrations) return;
-        var check = FormattableStringFactory.Create($$"""
-            SELECT {{PostgresSequencedJournalReady("v.tableoid")}} AS "Value"
-            FROM "KernelStoreVersions" v WHERE v."Id" = {0}
-            """, StoreVersionEntity.MarkerId);
-        if (!await db.Database.SqlQuery<bool>(check).SingleOrDefaultAsync(token))
-            throw new StoreFormatException("The installed sequenced journal projection is incomplete.");
-    }
-
-    internal sealed record SequencedJournalRow(long AsOf, bool SourceReady, long? RootRevision, int? History, long? FirstRevision, long? ExpectedFirstRevision,
+    internal sealed record SequencedJournalRow(long AsOf, long? RootRevision, int? History, long? FirstRevision, long? ExpectedFirstRevision,
         long? RetainedFromSequence, long? LatestSequence, long? LastRecordedAt, long? FirstSequence, long? LastSequence,
         long? Revision, long? RecordedAt, long? BodyBytes, string? Entries,
-        int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp);
+        int? StoreSchema, int? MessageProtocol, int? JournalCodec);
 
     internal async Task<ActorSequencedJournalPage?> ReadRootSequencedJournalAsync(string tenant, string reference, long after,
         long? upper, int limit, CancellationToken token)
@@ -137,9 +84,9 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MaximumSequencedJournalPageSize);
         await using var db = create();
-        if (Engine is not null || !db.UsesRootSequencedJournal)
+        if (Engine is not null)
             throw new NotSupportedException("This store does not carry the sequenced journal projection.");
-        var sqlite = db.UsesSqliteRootRuntime;
+        var sqlite = db.Database.IsSqlite();
         if (!sqlite && !postgres) throw new NotSupportedException("The sequenced journal requires a physical foundation store.");
 
         var expected = db.RequiredFormat;
@@ -149,7 +96,7 @@ public sealed partial class EfStore
         FormattableString query = $"""
             /* root-sequenced-journal */
             WITH marker AS (
-                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" /* marker-identity */
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
                 FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
             ), root AS (
                 SELECT b."Actor", b."Partition", i."Revision", i."History", /*first-revision*/ AS "ExpectedFirstRevision"
@@ -203,7 +150,7 @@ public sealed partial class EfStore
                 FROM quoted q
                 WHERE q."PageBytes" <= {SequencedJournalPageBytes}
             )
-            SELECT /* journal-clock */ AS "AsOf", /* journal-ready */ AS "SourceReady",
+            SELECT /* journal-clock */ AS "AsOf",
                 h."Revision" AS "RootRevision", h."History", h."FirstRevision", h."ExpectedFirstRevision",
                 h."RetainedFromSequence", h."LatestSequence",
                 (SELECT s."RecordedAt" FROM "FoundationSequencedJournal" s
@@ -212,12 +159,12 @@ public sealed partial class EfStore
                         AND coalesce({upper}, h."LatestSequence") > 0
                     ORDER BY s."LastSequence" LIMIT 1) AS "LastRecordedAt",
                 p."FirstSequence", p."LastSequence", p."Revision", p."RecordedAt", p."BodyBytes", p."Entries",
-                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp"
+                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec"
             FROM (SELECT 1) sentinel LEFT JOIN head h ON true LEFT JOIN marker ON true LEFT JOIN page p ON true
             ORDER BY p."LastSequence"
             """;
         var sql = query.Format
-            .Replace("/*first-revision*/", db.UsesRootInlinePromotion ? """b."FirstRevision" """ : "CAST(1 AS bigint)", StringComparison.Ordinal);
+            .Replace("/*first-revision*/", """b."FirstRevision" """, StringComparison.Ordinal);
         var statements = RootJournalStatements.For(db);
         try
         {

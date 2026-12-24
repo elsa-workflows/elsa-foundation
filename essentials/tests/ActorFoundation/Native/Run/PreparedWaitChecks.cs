@@ -73,7 +73,7 @@ internal static class PreparedWaitChecks
                 {
                     DataSource = path, Pooling = false, DefaultTimeout = 8
                 }.ToString()).Options;
-                KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
+                KernelDb Open() => KernelDb.ForRoots(options);
                 await foundation.InstallAsync(token);
                 await using (var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
                     _ => null, loop, fenceInBatch))

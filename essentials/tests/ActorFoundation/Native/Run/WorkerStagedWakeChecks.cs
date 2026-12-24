@@ -91,7 +91,7 @@ internal static partial class WorkerStagedWakeChecks
         internal ConcurrentQueue<int> Pages { get; } = new();
         internal ConcurrentQueue<(WorkerJobIdentity Job, int Scans)> Applications { get; } = new();
         public bool SupportsWorkerScopeHints => true;
-        public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value, SupportsTimers: true);
+        public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value);
 
         internal void StageRemote() => _staged.TryAdd(Remote, Grant(Remote, "remote-worker"));
 

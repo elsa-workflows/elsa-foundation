@@ -11,7 +11,7 @@ public sealed partial class EfStore
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootParkedTimedJobs || db.Database.CurrentTransaction is null) return false;
+            if (db.Database.CurrentTransaction is null) return false;
             var checkpoint = await ReadParkedCheckpointAsync(db, Root, Winner.Revision, token);
             if (checkpoint is null || ParkedRegistry(WithoutConsumedJob(checkpoint.Jobs, Root.Actor, checkpoint.Result)) is not { } jobs ||
                 ReadParkedMembership(checkpoint.Proof, Root.Actor, jobs) is not { } members) return false;

@@ -39,28 +39,19 @@ internal static class WorkerReceiptCleanupChecks
                     throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ToString());
-            var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, true);
-            var format = StoreFormat.RootWorkerPickupQualification;
-            KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerPickupQualification(options.Options, eventHost)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, format, eventHost);
+            KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             IWorkerJobStore jobs = store;
 
             await using (var db = Open())
             {
-                if (postgres)
-                {
-                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
-                    await store.CreateAsync(1);
-                    await store.InstallPreviewRootSchemaAsync(token);
-                }
-                else await ProductStore.InstallSqliteAsync(db, 1, token);
+                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                await ProductStore.PrepareAsync(db, token);
 
                 await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
                 await SeedReceiptsAsync(db, OtherTenant, "due", Due, 1, token);
                 await SeedReceiptsAsync(db, Tenant, "future", Future, 1, token);
-                await CheckIndexGuardsAsync(db, jobs, postgres, token);
                 if (postgres) await CheckPostgresStartupIndexGuardsAsync(Open, db, token);
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 64 &&
                     await CountReceiptsAsync(db, Tenant, Due, token) == 1, "one cleanup call removes at most one page");
@@ -79,9 +70,7 @@ internal static class WorkerReceiptCleanupChecks
                     "the last page drains exactly once and preserves a live receipt and the same key in another tenant");
             }
 
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
+            await store.PrepareOwnerAsync(token);
             var actor = new ProbeActor();
             var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
@@ -95,7 +84,7 @@ internal static class WorkerReceiptCleanupChecks
             var starts = postgres
                 ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, "receipt-owner", Kind, Protect)
                     .BindProtectedRootStarts(scope)
-                : SqliteEmbeddedHosting.CreateRequests(path!, "receipt-owner", Kind, qualificationFormat: format, protectRootStart: Protect)
+                : SqliteEmbeddedHosting.CreateRequests(path!, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope);
             var startSpec = new Contract.StartSpec(Kind, "initial", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync("receipt-expiry", startSpec, token);
@@ -327,39 +316,6 @@ internal static class WorkerReceiptCleanupChecks
             SELECT COUNT(*) AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant"={tenant} AND "ReceiptUntil"={cutoff}
             """).SingleAsync(token);
 
-    private static async Task CheckIndexGuardsAsync(KernelDb db, IWorkerJobStore jobs, bool postgres, CancellationToken token)
-    {
-        // These are fixed DDL alternatives in a fresh test database. A matching name is insufficient.
-        string[] variants =
-        [
-            """ "Tenant", "Actor" """,
-            """ "Tenant", "ReceiptUntil" DESC """,
-            postgres ? """ "Tenant" COLLATE "default", "ReceiptUntil" """ : """ "Tenant" COLLATE NOCASE, "ReceiptUntil" """
-        ];
-        if (postgres) variants = [..variants, """ "Tenant" text_pattern_ops, "ReceiptUntil" """];
-        var installedSql = postgres
-            ? """CREATE INDEX "IX_FoundationWorkerAssignments_ReceiptDue" ON "FoundationWorkerAssignments" ("Tenant", "ReceiptUntil") WHERE "ReceiptUntil" IS NOT NULL"""
-            : await db.Database.SqlQueryRaw<string>("""
-                SELECT sql AS "Value" FROM sqlite_schema WHERE name='IX_FoundationWorkerAssignments_ReceiptDue'
-                """).SingleAsync(token);
-        foreach (var columns in variants)
-        {
-            await ReplaceIndexAsync($"""
-                CREATE INDEX "IX_FoundationWorkerAssignments_ReceiptDue" ON "FoundationWorkerAssignments" ({columns})
-                    WHERE "ReceiptUntil" IS NOT NULL
-                """);
-            var refused = false;
-            try { await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token); }
-            catch (StoreFormatException) { refused = true; }
-            Check(refused && await CountReceiptsAsync(db, Tenant, Due, token) == 65,
-                $"cleanup refuses the invalid index before deleting receipts ({columns.Trim()})");
-        }
-        await ReplaceIndexAsync(installedSql);
-
-        Task ReplaceIndexAsync(string create) => db.Database.ExecuteSqlRawAsync(
-            """DROP INDEX "IX_FoundationWorkerAssignments_ReceiptDue";""" + create, token);
-    }
-
     private static async Task CheckPostgresStartupIndexGuardsAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
     {
         (string Name, string Shape)[] indexes =
@@ -390,7 +346,6 @@ internal static class WorkerReceiptCleanupChecks
             {
                 var altered = await ReadDefinitionAsync();
                 Check(original != altered, $"{name} keeps its name with a different definition");
-                await RequireRefusalAsync(async () => { _ = await EfStore.VerifyInstalledShippedRootAsync(db, token); }, "cold install");
                 await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token),
                     "standalone ingress");
                 await using var hosted = new PostgresPreviewHostedService(open, node, new ProbeActor(),

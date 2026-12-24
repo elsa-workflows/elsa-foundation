@@ -6,7 +6,7 @@ public sealed partial class EfStore
 {
     internal static async Task<bool> BindSqliteParkOpeningAsync(KernelDb db, RootParkOpening park, CancellationToken token)
     {
-        if (park.Opening ? park.Reason != ParkKeepReason.Consumed && !park.RetriesInitialTurn : !db.UsesRootParkArrivals) return false;
+        if (park.Opening && park.Reason != ParkKeepReason.Consumed && !park.RetriesInitialTurn) return false;
         var root = park.Root;
         var recorded = park.Inputs is [{ FoundationJobResult: true }];
         var at = await db.Database.SqlQueryRaw<long>($"SELECT {SqliteCommitDialect.MillisecondClock} AS \"Value\"").SingleAsync(token);
@@ -17,7 +17,7 @@ public sealed partial class EfStore
         var parkAt = prior?.At ?? at;
         var openRevision = prior?.Revision ?? revision;
         var priorStatus = park.Opening ? InstanceStatus.Running : InstanceStatus.Faulted;
-        var pinsResult = recorded && RecordsConsumedRootJob(db);
+        var pinsResult = recorded;
         var consumedId = pinsResult ? ParkStorageId(park.Inputs[0]) : null;
         var live = park.Opening && WithoutConsumedJob(park.Jobs, root.Actor, consumedId) is { } liveJobs
             ? await ReadLiveRootJobAsync(db, root.Actor, root.Partition, park.Model, liveJobs, token) : null;
@@ -52,21 +52,20 @@ public sealed partial class EfStore
         await WriteRootListAsync(db, root.Actor, null, token);
         if (park.Publication is { } publication && !await publication.KeepAsync(db, root, token)) return false;
 
-        if (park.Returned.Length != 0 && await db.Database.ExecuteSqlInterpolatedAsync(WithSqliteOperatorPredicate(db, $"""
+        if (park.Returned.Length != 0 && await db.Database.ExecuteSqlInterpolatedAsync(WithSqliteOperatorPredicate($"""
             UPDATE "Messages" SET "Seen" = 0
             WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                 AND "EventMatch" IS NULL AND NOT "Done" AND (/*supported-operator*/)
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(park.Returned)}))
             """), token) != park.Returned.Length) return false;
 
-        if (!park.Opening && RereadsParkFacts(db))
-            await db.Database.ExecuteSqlInterpolatedAsync(WithSqliteOperatorPredicate(db, $"""
+        if (!park.Opening)
+            await db.Database.ExecuteSqlInterpolatedAsync(WithSqliteOperatorPredicate($"""
                 UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                     AND "EventMatch" IS NULL AND NOT "Done" AND (/*supported-operator*/) AND "Start" LIKE {ParkSelectedOperator}
                 """), token);
-        if (db.UsesRootChildren)
-            await db.Database.ExecuteSqlRawAsync($"""
+        await db.Database.ExecuteSqlRawAsync($"""
                 UPDATE "Messages" AS m SET "Seen" = 0, "Trial" = 0
                 WHERE m."Target" = {"{0}"} AND m."Partition" = {"{1}"} AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
                     AND m."EventMatch" IS NULL AND NOT m."Done" AND {RootChildNoticePredicate("m")}

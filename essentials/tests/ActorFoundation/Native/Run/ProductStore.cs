@@ -1,3 +1,5 @@
+using Kernel.Foundation.Hosting;
+using System.Text.Json;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Kernel.EntityFramework;
@@ -17,19 +19,11 @@ internal static class ProductStore
     internal static KernelDb OpenPostgres(DbContextOptions<KernelDb> options, bool protectsStarts = false) =>
         PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts);
 
-    /// <summary>Initializes what an owner of the shipped store needs before it binds its first partition.</summary>
-    internal static async Task EnableOwnerAsync(EfStore store, CancellationToken token)
-    {
-        await store.EnableRootSelfSendsAsync(token);
-        await store.EnableRootJobsAsync(token);
-        await store.EnableRootChildrenAsync(token);
-    }
-
     /// <summary>Binds partition 0 of a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
     internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null)
     {
-        await EnableOwnerAsync(store, token);
+        await store.PrepareOwnerAsync(token);
         var (roots, _) = await store.BindWorkerPartitionAsync(0, token);
         return Adapter(store, roots, actor, retentionWindow);
     }
@@ -76,15 +70,23 @@ internal static class ProductStore
     internal static async Task PrepareAsync(Func<KernelDb> open, CancellationToken token, int partitions = 1)
     {
         await using var db = open();
-        if (db.UsesMigrations)
-        {
-            await PrepareAsync(db, token, partitions);
-            return;
-        }
-        // A PostgreSQL qualification profile still brings its own installer.
-        var store = new EfStore(open, postgres: true);
-        await store.CreateAsync(partitions);
-        await store.InstallPreviewRootSchemaAsync(token);
+        await PrepareAsync(db, token, partitions);
+    }
+
+    /// <summary>Public reads of an installed PostgreSQL store.</summary>
+    internal static async Task<RootReads> OpenReadsAsync(EfStore store, Func<KernelDb> open, CancellationToken token, int pageSize = 64) =>
+        new(store, await new PostgresRootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
+
+    /// <summary>Public ingress of an installed PostgreSQL store whose caller may use the authorized operator commands.</summary>
+    internal static PostgresRootIngress OpenIngress(Func<KernelDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
+        Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
+        new(new(open, TimeSpan.FromHours(1)), actorType, authorizeTerminate, authorizeDelete, heldOperators);
+
+    /// <summary>The text of a journal entry that holds a string, or an empty string for any other entry.</summary>
+    internal static string Decode(Contract.JournalEntry entry)
+    {
+        using var document = JsonDocument.Parse(entry.Entry);
+        return document.RootElement.ValueKind == JsonValueKind.String ? document.RootElement.GetString()! : "";
     }
 
     /// <summary>Records which schedule actor the store belongs to, as the first owner to start does.</summary>
@@ -100,10 +102,6 @@ internal static class ProductStore
 
     internal static Task InstallSqliteAsync(string path, string actorType, bool protectsStarts, CancellationToken token) =>
         SqliteEmbeddedHosting.PrepareStoreAsync(path, actorType, protectsStarts, publisherScope: null, MigrateSqliteAsync, token);
-
-    /// <summary>Installs a SQLite store: the product's through its migrations, a qualification profile's through its own installer.</summary>
-    internal static Task InstallSqliteAsync(KernelDb db, int partitions, CancellationToken token) =>
-        db.UsesMigrations ? PrepareAsync(db, token, partitions) : EfStore.InstallSqliteShippedAsync(db, partitions, token);
 
     internal static Task MigrateSqliteAsync(string connection, CancellationToken token) =>
         ActorFoundationMigrations.ApplySqliteAsync(connection, Migrate, token);

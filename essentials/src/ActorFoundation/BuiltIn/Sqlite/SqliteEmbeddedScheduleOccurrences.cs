@@ -43,7 +43,7 @@ public sealed partial class SqliteEmbeddedFoundation
             var selected = RootScheduleOccurrence.FromContract(occurrence);
             var start = RootScheduleOccurrence.WorkflowStart(workflow, workflowType);
             return WithStoreAsync(admission => admission.IsScheduledOccurrenceRetiredAsync(scope.Tenant, selected, start, actor.Id,
-                cancellationToken, requireLineage: true), cancellationToken);
+                cancellationToken), cancellationToken);
         }
 
         private ValueTask<T> WithStoreAsync<T>(Func<SqliteRootAdmission, Task<T>> operation, CancellationToken token) =>
@@ -60,8 +60,7 @@ public static partial class SqliteEmbeddedHosting
         using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token,
             out _, holdReplyEdge: false)!;
         requests.RequireBinding(file.Path, workflowType);
-        await using var db = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            qualificationFormat: requests.QualificationFormat, publicEventHost: requests.PublicEventHost);
+        await using var db = KernelDb.ForRoots(file.Options, requests.PublicEventHost);
         return await EfStore.ReadSqliteRootSnapshotAsync(db, _ =>
             RootScheduleInventory.MatchesAsync(db, job.Tenant, new(schedule.Definition, schedule.Key), scheduleActorType, actor.Id, job.Actor, job.Partition, token), token);
     }
@@ -73,8 +72,8 @@ public static partial class SqliteEmbeddedHosting
         {
             using var file = AcquireFile(databasePath, requests: requests);
             requests.RequireBinding(file.Path, workflowType);
-            var admission = new SqliteRootAdmission(() => KernelDb.ForSqliteRootShipped(file.Options, requests.QualificationFormat),
-                requests.DeduplicationWindow, file.AdmissionDefinitions, requests.Pressure, scheduleActorType);
+            var admission = new SqliteRootAdmission(() => KernelDb.ForRoots(file.Options),
+                requests.DeduplicationWindow, requests.Pressure, scheduleActorType);
             return await operation(admission);
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)

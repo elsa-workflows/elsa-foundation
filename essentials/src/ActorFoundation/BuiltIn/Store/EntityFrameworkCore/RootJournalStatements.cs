@@ -27,7 +27,7 @@ internal abstract class RootJournalStatements
 
     /// <summary>
     /// The sequenced journal page of the shared page query <paramref name="sql"/> with its <paramref name="arguments"/>: the
-    /// engine fills in its clock, marker identity, source readiness and definitions stamp. Null when the root is not found.
+    /// engine fills in its clock. Null when the root is not found.
     /// </summary>
     internal abstract Task<ActorSequencedJournalPage?> ReadSequencedPageAsync(KernelDb db, string sql, object?[] arguments,
         long after, long? upper, int limit, CancellationToken token);
@@ -42,7 +42,7 @@ internal abstract class RootJournalStatements
     internal abstract bool IsRejectedSchema(Exception error);
 }
 
-/// <summary>The PostgreSQL journal pages: one statement each with the store marker and definitions stamp.</summary>
+/// <summary>The PostgreSQL journal pages: one statement each, with the store versions.</summary>
 internal sealed class PostgresRootJournalStatements : RootJournalStatements
 {
     internal static readonly PostgresRootJournalStatements Instance = new();
@@ -60,7 +60,7 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
         int limit, CancellationToken token)
     {
         var expected = db.RequiredFormat;
-        var sampled = await db.Database.SqlQuery<JournalProjection>(StoreDefinitionsRevision.AddPostgresStamp($"""
+        var sampled = await db.Database.SqlQuery<JournalProjection>($"""
             WITH marker AS (
                 SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
                 FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
@@ -84,11 +84,11 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
             SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
                 page."Position", page."Revision", page."Entries", root."Revision" AS "HeadRevision",
                 root."HeadPosition", root."CancellationRevision", root."CancellationAt",
-                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp"
+                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec"
             FROM (VALUES (1)) stamp(id) LEFT JOIN root ON true LEFT JOIN page ON true LEFT JOIN marker ON true
-            """)).ToListAsync(token);
+            """).ToListAsync(token);
         var first = sampled[0];
-        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
+        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec);
         return BuildRootJournalPage(sampled);
     }
 
@@ -96,14 +96,11 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
         long after, long? upper, int limit, CancellationToken token)
     {
         sql = sql
-            .Replace("/* journal-clock */", "floor(extract(epoch from statement_timestamp()) * 1000)::bigint", StringComparison.Ordinal)
-            .Replace("/* marker-identity */", """, tableoid AS "PhysicalMarker" """, StringComparison.Ordinal)
-            .Replace("/* journal-ready */", db.UsesMigrations ? "true" : PostgresSequencedJournalReady("""marker."PhysicalMarker" """), StringComparison.Ordinal);
-        var rows = await db.Database.SqlQuery<SequencedJournalRow>(StoreDefinitionsRevision.AddPostgresStamp(
-            FormattableStringFactory.Create(sql, arguments))).ToListAsync(token);
+            .Replace("/* journal-clock */", "floor(extract(epoch from statement_timestamp()) * 1000)::bigint", StringComparison.Ordinal);
+        var rows = await db.Database.SqlQuery<SequencedJournalRow>(
+            FormattableStringFactory.Create(sql, arguments)).ToListAsync(token);
         var format = rows[0];
-        RequireSnapshotFormat(db, format.StoreSchema, format.MessageProtocol, format.JournalCodec, format.DefinitionStamp);
-        if (!format.SourceReady) throw new StoreFormatException("The installed sequenced journal projection is incomplete.");
+        RequireSnapshotFormat(db, format.StoreSchema, format.MessageProtocol, format.JournalCodec);
         return BuildSequencedJournalPage(rows, after, upper, limit, format.AsOf);
     }
 }
@@ -142,7 +139,7 @@ internal sealed class SqliteRootJournalStatements : RootJournalStatements
             )
             SELECT {at} AS "AsOf", page."Position", page."Revision", page."Entries", root."Revision" AS "HeadRevision",
                 root."HeadPosition", root."CancellationRevision", root."CancellationAt",
-                NULL AS "StoreSchema", NULL AS "MessageProtocol", NULL AS "JournalCodec", NULL AS "DefinitionStamp"
+                NULL AS "StoreSchema", NULL AS "MessageProtocol", NULL AS "JournalCodec"
             FROM (SELECT 1) stamp LEFT JOIN root ON true LEFT JOIN page ON true
             """).ToListAsync(token);
         return BuildRootJournalPage(rows);
@@ -152,11 +149,9 @@ internal sealed class SqliteRootJournalStatements : RootJournalStatements
         long after, long? upper, int limit, CancellationToken token)
     {
         sql = sql
-            .Replace("/* journal-clock */", SqliteCommitDialect.MillisecondClock, StringComparison.Ordinal)
-            .Replace("/* marker-identity */", "", StringComparison.Ordinal)
-            .Replace("/* journal-ready */", "true", StringComparison.Ordinal);
+            .Replace("/* journal-clock */", SqliteCommitDialect.MillisecondClock, StringComparison.Ordinal);
         // The admission policy, install stamp, actor head and page are pinned to one read snapshot.
-        var sqliteQuery = FormattableStringFactory.Create(sql.Replace("/*definitions-stamp*/", "NULL", StringComparison.Ordinal),
+        var sqliteQuery = FormattableStringFactory.Create(sql,
             arguments);
         return await ReadSqliteRootSnapshotAsync(db, async at =>
             BuildSequencedJournalPage(await db.Database.SqlQuery<SequencedJournalRow>(sqliteQuery).ToListAsync(token),

@@ -22,13 +22,9 @@ public sealed partial class EfStore
 
     private static readonly WorkerIndex[] WorkerIndexes = [OriginSlotIndex, PendingResultIndex, QueuedIndex, ReceiptDueIndex];
 
-    private static WorkerIndex[] WorkerIndexesFor(KernelDb db) =>
-        db.UsesRootWorkerPickup ? WorkerIndexes : [OriginSlotIndex, PendingResultIndex];
-
     // The migrations create these indexes in every store.
     internal static async Task RequireWorkerIndexesAsync(KernelDb db, CancellationToken token)
     {
-        if (!db.UsesRootWorkerPickup) return;
         if (db.Database.IsNpgsql())
         {
             await RequirePostgresWorkerIndexesAsync(db, WorkerIndexes, token);
@@ -37,9 +33,6 @@ public sealed partial class EfStore
         var installed = await ReadSqliteDefinitionsAsync(db, token);
         RequireWorkerIndexes(WorkerIndexes, index => installed.Contains(SqliteWorkerIndex(index)));
     }
-
-    private static Task RequirePostgresWorkerIndexAsync(KernelDb db, WorkerIndex index, CancellationToken token) =>
-        RequirePostgresWorkerIndexesAsync(db, [index], token);
 
     // PostgreSQL renders each key with the order, collation and operator class that differ from its column's defaults. The columns
     // themselves must sort by "C", as the store's queries do. Storage options do not matter here.
@@ -65,9 +58,7 @@ public sealed partial class EfStore
                 $"The worker index {index.Name} is missing or differs from this build. Create it again as this build's engine migration defines it, then restart.");
     }
 
-    private static string CreatePostgresWorkerIndex(WorkerIndex index) =>
-        $"""CREATE {(index.Unique ? "UNIQUE " : "")}INDEX IF NOT EXISTS "{index.Name}" ON "{RootWorkerAssignmentsTable}" {index.Columns};""";
-
     private static SqliteDefinition SqliteWorkerIndex(WorkerIndex index) =>
-        Index(index.Name, RootWorkerAssignmentsTable, index.Columns, index.Unique);
+        new("index", index.Name, RootWorkerAssignmentsTable,
+            $"""CREATE {(index.Unique ? "UNIQUE " : "")}INDEX "{index.Name}" ON "{RootWorkerAssignmentsTable}" {index.Columns}""");
 }

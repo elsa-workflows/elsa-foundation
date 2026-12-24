@@ -5,7 +5,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-
     // Staging is authorized by the exact worker grant. Only the serialized workflow owner can accept it.
     internal async Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
     {
@@ -72,7 +71,6 @@ public sealed partial class EfStore
         await using var db = create();
         if (db.Database.IsSqlite())
         {
-            if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker assignments require the qualification profile.");
             return await ReadSqliteRootSnapshotAsync(db, ReadPageAsync, token);
         }
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);

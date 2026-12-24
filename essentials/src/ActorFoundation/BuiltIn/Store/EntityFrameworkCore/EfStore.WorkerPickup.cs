@@ -16,8 +16,8 @@ public sealed partial class EfStore
     async ValueTask<int[]?> IWorkerJobStore.ReadSparseWorkerScopesAsync(string tenant, WorkerScan scan, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootWorkerPickup || !db.Database.IsNpgsql())
-            throw new StoreFormatException("Worker scope hints require PostgreSQL's pickup qualification profile.");
+        if (!db.Database.IsNpgsql())
+            throw new StoreFormatException("Worker scope hints require PostgreSQL.");
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
 
         // Bound raw index entries, including duplicates. Never deduplicate a tenant-sized result in SQL.
@@ -41,8 +41,8 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfGreaterThan(scopes.Length, JobWorkers.ScopeBatchSize);
 
         await using var db = create();
-        if (!db.UsesRootWorkerPickup || !db.Database.IsNpgsql())
-            throw new StoreFormatException("Worker scope hints require PostgreSQL's pickup qualification profile.");
+        if (!db.Database.IsNpgsql())
+            throw new StoreFormatException("Worker scope hints require PostgreSQL.");
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
 
         var predicate = scan switch
@@ -65,7 +65,6 @@ public sealed partial class EfStore
     async Task<WorkerJobCount> IWorkerJobStore.CountWorkerJobsAsync(string tenant, int limit, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Worker pickup requires the pickup qualification profile.");
         if (db.Database.IsSqlite()) return await ReadSqliteRootSnapshotAsync(db, _ => CountAsync(), token);
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         return await CountAsync();
@@ -87,7 +86,6 @@ public sealed partial class EfStore
         if (after is not null && (after.Tenant != tenant || after.Partition != partition))
             throw new ArgumentException("The pickup cursor must use the requested tenant and partition.", nameof(after));
         await using var db = create();
-        if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Worker pickup requires the pickup qualification profile.");
         if (db.Database.IsSqlite()) return await ReadSqliteRootSnapshotAsync(db, ReadPageAsync, token);
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         return await ReadPageAsync(await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token));
@@ -118,7 +116,6 @@ public sealed partial class EfStore
     async Task<QueuedWorkerDispatch?> IWorkerJobStore.ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Worker pickup requires the pickup qualification profile.");
         if (db.Database.IsSqlite()) return await ReadSqliteRootSnapshotAsync(db, ReadDispatchAsync, token);
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         return await ReadDispatchAsync(await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token));
@@ -190,7 +187,6 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 500);
         await using var db = create();
-        if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Worker pickup requires the pickup qualification profile.");
         if (db.Database.IsSqlite()) return await ReadSqliteRootSnapshotAsync(db, ReadPageAsync, token);
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         return await ReadPageAsync(await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token));

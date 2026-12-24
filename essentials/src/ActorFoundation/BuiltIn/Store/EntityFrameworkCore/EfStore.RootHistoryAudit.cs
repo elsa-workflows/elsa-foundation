@@ -22,7 +22,6 @@ public sealed partial class EfStore
     internal static async Task<IReadOnlyList<RootHistoryMismatch>> AuditRootHistoryAsync(KernelDb db, long fromPosition, long toPosition,
         CancellationToken token)
     {
-        if (!db.UsesRootSequencedJournal) throw new InvalidOperationException("The store's profile has no sequenced journal to audit.");
         var sqlite = !db.Database.IsNpgsql();
         var statements = WorkflowHistoryStatements.For(db);
         // One snapshot: the caller's transaction, or a read-only one of the audit's own (on SQLite a deferred one, which takes
@@ -76,19 +75,15 @@ public sealed partial class EfStore
             {
                 ("range", "SELECT 1 AS \"Valid\"", RangeRederived(statements.AuditEntryCount))
             };
-            if (db.UsesRootPlayback)
-            {
-                checks.Add(("playback", PlaybackFirstRows(observations, bounded: true), $"""
-                    SELECT "Partition", "Actor", "Position", "Activity", "Ordinal", "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt"
-                    FROM "{PlaybackName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
-                    """));
-                checks.Add(("invalid", PlaybackInvalidRows(observations), $"""
-                    SELECT "Partition", "Actor", "Position", "Sequence" FROM "{PlaybackInvalidName}"
-                    WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
-                    """));
-            }
-            if (db.UsesRootPlaybackDescendants)
-                checks.Add(("scopes", statements.AuditScopeRows, $"""
+            checks.Add(("playback", PlaybackFirstRows(observations), $"""
+                SELECT "Partition", "Actor", "Position", "Activity", "Ordinal", "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt"
+                FROM "{PlaybackName}" WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
+                """));
+            checks.Add(("invalid", PlaybackInvalidRows(observations), $"""
+                SELECT "Partition", "Actor", "Position", "Sequence" FROM "{PlaybackInvalidName}"
+                WHERE "Partition" = NEW."Partition" AND "Position" = NEW."Position"
+                """));
+            checks.Add(("scopes", statements.AuditScopeRows, $"""
                     SELECT p."Partition", p."Actor", member."Scope", p."Activity", member."Ordinal", member."Sequence", member."Known"
                     FROM "{PlaybackName}" p JOIN "{PlaybackScopesName}" member ON member."Partition" = p."Partition"
                         AND member."Actor" = p."Actor" AND member."Activity" = p."Activity"

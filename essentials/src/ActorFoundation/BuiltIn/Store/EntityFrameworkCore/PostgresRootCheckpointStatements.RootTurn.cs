@@ -11,14 +11,12 @@ internal sealed partial class PostgresRootCheckpointStatements
     /// </summary>
     internal override async Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken cancellationToken)
     {
-        var family = EfStore.RootStatePrefix(db);
+        var family = RootState.Prefix;
         var jobs = turn.JobState is null ? turn.Current.Jobs : turn.JobState.Jobs;
-        var terminalHeader = db.UsesRootTermination && turn.Status == InstanceStatus.Running
+        var terminalHeader = turn.Status == InstanceStatus.Running
             ? EfStore.RootTerminalHeaderBytes(turn.Current.Model, turn.Current.Definition) : 0;
         var reserve = Math.Max(0, terminalHeader - System.Text.Encoding.UTF8.GetByteCount(turn.Header));
-        var projectedBytes = db.UsesRootStableBody ? EfStore.StableContentBytes(family, turn.State, turn.Header, turn.Wire, jobs, reserve, turn.Status == InstanceStatus.Running ? turn.Growth : 0)
-            : await EfStore.MeasureRootContentAsync(db, family.Length + reserve, turn.State, turn.Header, jobs, cancellationToken,
-                comparePriorSize: true);
+        var projectedBytes = EfStore.StableContentBytes(family, turn.State, turn.Header, turn.Wire, jobs, reserve, turn.Status == InstanceStatus.Running ? turn.Growth : 0);
         var overBudget = projectedBytes > EfStore.RootContentBytes;
 
         var home = new InstanceRef(turn.Current.Actor.Id).Partition;
@@ -45,12 +43,8 @@ internal sealed partial class PostgresRootCheckpointStatements
         // physical write and its projection may each stay put or shrink.
         var contentBytes = projectedBytes - reserve;
         var priorProjection = prior.ContentBytes + Math.Max(0, terminalHeader - prior.HeaderBytes);
-        if (overBudget && (db.UsesRootStableBody || contentBytes > Math.Max(EfStore.RootContentBytes, prior.ContentBytes) ||
-            projectedBytes > Math.Max(EfStore.RootContentBytes, priorProjection)))
+        if (overBudget)
             throw new StoreException(Failure.Definite, EfStore.RootContentFailure);
-
-        if (turn.OperatorSuspension is not null && !db.UsesRootOperatorProtocol || turn.OperatorTermination && !db.UsesRootTermination)
-            return false;
         var ended = turn.Status is InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled;
         var nextJobGeneration = turn.JobState is null ? turn.Current.NextJobGeneration : turn.JobState.NextGeneration;
         if (turn.ConsumesOnlyOwnInputs && await BindOwnInputsAsync(db, turn, family, home, jobs, nextJobGeneration, ended, cancellationToken) is { } bound)
@@ -72,7 +66,7 @@ internal sealed partial class PostgresRootCheckpointStatements
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM "Messages" WHERE "InboxScope" = {EfStore.RootSelfScope} AND "Id" = ANY({turn.Recalls})
                     AND "Target" = {turn.Current.Actor.Id} AND "Sender" = {turn.Current.Actor.Id} AND "Partition" = {home}
-                    AND ("Kind" = {EfStore.RootSelfWire} OR {db.UsesRootPrivateParkInputs} AND "Kind" = {EfStore.RootSelfTimerWire})
+                    AND "Kind" IN ({EfStore.RootSelfWire}, {EfStore.RootSelfTimerWire})
                     AND "EventMatch" IS NULL AND "KeepUntil" IS NULL AND NOT "Done"
                 """, cancellationToken);
         }
@@ -83,7 +77,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         // This preview cannot create or discharge qualified waits. A terminal commit may fulfil
         // UnsubscribeAll here only when the exact root has no physical subscriptions.
         var encoded = family + turn.State;
-        var updated = await db.Database.ExecuteSqlInterpolatedAsync(EfStore.AddRootWire(db, $"""
+        var updated = await db.Database.ExecuteSqlInterpolatedAsync(EfStore.AddRootWire($"""
             UPDATE "Instances" SET "State" = {encoded}, "FoundationHeader" = {turn.Header}, "StateVersion" = {turn.StateVersion}, /*root-wire*/
                 "Status" = {(int)turn.Status}, "Revision" = {turn.JournalRevision}, "FoundationWriteRevision" = {turn.JournalRevision},
                 "Suspended" = {turn.OperatorSuspension ?? turn.Current.Suspended},
@@ -117,11 +111,10 @@ internal sealed partial class PostgresRootCheckpointStatements
         if (turn.Inputs.Any(input => input.InboxKey.Id.StartsWith(EfStore.ChildCascadePrefix(turn.Reference), StringComparison.Ordinal))) return null;
         var consumed = turn.Inputs.Select(input => input.InboxKey.Id).ToArray();
         var origin = CreationProtocol.Origin(turn.Current.Actor.Id, turn.Current.Actor.Creation);
-        var cohort = db.UsesRootParkRecovery
-            ? $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {EfStore.RootReleasedCohortFilter(db)})""" : "";
+        var cohort = $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {EfStore.RootReleasedCohortFilter()})""";
         // A root that ends clears its remaining timers page by page with an authenticity check in the process. When
         // it has none, which is the usual case, there is nothing to clear.
-        var residual = ended && db.UsesRootPrivateParkInputs ? $"""
+        var residual = ended ? $"""
             SELECT 1 FROM "Messages" r WHERE r."Target" = /*actor*/ AND r."Partition" = /*home*/ AND {EfStore.UnkeptRootSelf}
                 AND r."Sender" = /*actor*/ AND r."Start" IS NULL AND r."KeepUntil" IS NULL AND r."ReplyTo" IS NULL AND r."JobGeneration" = 0
                 AND r."Kind" = '{EfStore.RootSelfTimerWire}' AND r."Payload" IS NOT NULL
@@ -169,8 +162,7 @@ internal sealed partial class PostgresRootCheckpointStatements
                 .Replace("/*origin-from*/", Argument(origin + "#"), StringComparison.Ordinal)
                 .Replace("/*origin-until*/", Argument(origin + "$"), StringComparison.Ordinal)
                 .Replace("/*consumed*/", Argument(consumed), StringComparison.Ordinal);
-        var rows = await db.Messages.FromSqlInterpolated(EfStore.AddRootWire(db,
-            System.Runtime.CompilerServices.FormattableStringFactory.Create(format, [.. arguments]), turn.Wire))
+        var rows = await db.Messages.FromSqlInterpolated(EfStore.AddRootWire(System.Runtime.CompilerServices.FormattableStringFactory.Create(format, [.. arguments]), turn.Wire))
             .AsNoTracking().ToListAsync(cancellationToken);
         if (rows.Count == 0) return null;
         await EfStore.WriteRootListAsync(db, turn.Current.Actor.Id, turn.Header, cancellationToken);

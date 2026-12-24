@@ -5,40 +5,6 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     internal const string PlaybackScopesName = "FoundationJournalPlaybackScopes";
-    private const string PlaybackScopeActivity = "kernel_playback_scope_activity";
-    private const string PlaybackScopeKey = "kernel_playback_scope_key";
-    private const string PlaybackScopeRank = "kernel_playback_scope_rank";
-    private const string PlaybackScopeSequence = "kernel_playback_scope_sequence";
-    private const string PlaybackScopeMemberIndex = "kernel_playback_scope_member";
-    private const string PlaybackUnknownScopeIndex = "kernel_playback_scope_unknown";
-
-    private static string PlaybackScopeColumns(string integer, string text) => $"""
-        "Partition" integer NOT NULL, "Actor" {text} NOT NULL, "Scope" {text} NOT NULL, "Activity" {text} NOT NULL,
-        "Ordinal" {integer} NOT NULL CHECK ("Ordinal" >= 0),
-        "Sequence" {integer} NOT NULL CHECK ("Sequence" > 0),
-        "Known" integer NOT NULL CHECK ("Known" = 1 OR ("Known" = 0 AND "Scope" = "Activity")),
-        CONSTRAINT {PlaybackScopeKey} PRIMARY KEY ("Partition", "Actor", "Scope", "Activity"),
-        CONSTRAINT {PlaybackScopeRank} UNIQUE ("Partition", "Actor", "Scope", "Ordinal"),
-        CONSTRAINT {PlaybackScopeSequence} UNIQUE ("Partition", "Actor", "Scope", "Sequence"),
-        CONSTRAINT {PlaybackScopeActivity} FOREIGN KEY ("Partition", "Actor", "Activity")
-            REFERENCES "{PlaybackName}" ("Partition", "Actor", "Activity") ON DELETE CASCADE
-        """;
-
-    private const string PlaybackScopeMemberColumns = """("Partition", "Actor", "Activity")""";
-    private const string PlaybackUnknownScopeColumns = """("Partition", "Actor", "Sequence") WHERE "Known" = 0""";
-
-    private static readonly string PostgresPlaybackScopes = $"""
-        CREATE TABLE "{PlaybackScopesName}" ({PlaybackScopeColumns("bigint", """text COLLATE "C" """)});
-        CREATE INDEX {PlaybackScopeMemberIndex} ON "{PlaybackScopesName}" {PlaybackScopeMemberColumns};
-        CREATE INDEX {PlaybackUnknownScopeIndex} ON "{PlaybackScopesName}" {PlaybackUnknownScopeColumns};
-        """;
-
-    private static IEnumerable<SqliteDefinition> SqlitePlaybackScopes()
-    {
-        yield return Table(PlaybackScopesName, PlaybackScopeColumns("INTEGER", "TEXT COLLATE BINARY"));
-        yield return Index(PlaybackScopeMemberIndex, PlaybackScopesName, PlaybackScopeMemberColumns);
-        yield return Index(PlaybackUnknownScopeIndex, PlaybackScopesName, PlaybackUnknownScopeColumns);
-    }
 
     // Each first observation's immutable path, using only earlier observations of the same actor (the audit's oracle, as
     // above). An unresolved or overlong path records an unknown self row. A later parent arrival cannot make an older
@@ -76,13 +42,6 @@ public sealed partial class EfStore
     internal static readonly string SqlitePlaybackScopeRows = PlaybackScopeRows(
         """json_extract(p."Observation", '$.Parent') COLLATE BINARY""",
         """json_extract(parent."Observation", '$.Parent') COLLATE BINARY""");
-
-    private static string PostgresPlaybackScopeReady => $"""
-        AND EXISTS (SELECT 1 FROM pg_catalog.pg_class scopes
-                WHERE scopes.oid = pg_catalog.to_regclass('"{PlaybackScopesName}"')
-                    AND scopes.relnamespace = format.relnamespace AND scopes.relkind = 'r'
-                    AND {PostgresPlaybackScopeLayout})
-        """;
 
     internal const string ExactPlaybackObservation = """
         p."Partition" = member."Partition" AND p."Actor" = member."Actor"

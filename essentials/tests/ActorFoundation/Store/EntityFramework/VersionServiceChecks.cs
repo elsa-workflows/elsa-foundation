@@ -42,7 +42,7 @@ internal static class VersionServiceChecks
             await CheckUnchangedAsync(unsupported);
         }
 
-        var current = StoreFormat.Current;
+        var current = StoreFormat.Plain;
         var higherCodec = current with { JournalCodec = current.JournalCodec + 1 };
         await VersionTakeChecks.SetFormatAsync(create, higherCodec);
         var reports = new List<StoreFormatException>();

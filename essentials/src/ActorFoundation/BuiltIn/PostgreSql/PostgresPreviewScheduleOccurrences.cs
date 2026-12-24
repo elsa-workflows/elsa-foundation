@@ -18,23 +18,18 @@ public static partial class PostgresPreviewHosting
         RootScheduleInventory.RequireActorType(scheduleActorType);
         if (workflowType == scheduleActorType)
             throw new ArgumentException("The workflow type must differ from the schedule actor type.", nameof(scheduleActorType));
-        requests?.RequireScheduleBinding(create, workflowType);
+        requests?.RequireSharedStore(create, workflowType);
         var pressure = requests?.Pressure;
-        bool usesPressure;
         await using (var db = create())
         {
-            if (!db.Database.IsNpgsql() || !db.UsesRootScheduleSettlement)
+            if (!db.Database.IsNpgsql())
                 throw new NotSupportedException("The PostgreSQL store profile does not admit scheduled workflow occurrences.");
             await PostgresRootAdmission.VerifyScheduleOccurrenceStoreAsync(db, cancellationToken);
-            usesPressure = db.UsesRootDueBacklog;
         }
-        if (usesPressure)
-        {
-            if (pressure is null)
-                pressure = await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
-            else
-                await new EfStore(create, postgres: true) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(cancellationToken);
-        }
+        if (pressure is null)
+            pressure = await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
+        else
+            await new EfStore(create, postgres: true) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(cancellationToken);
         return new ScheduleOccurrenceAdmissions(new PostgresRootAdmission(create, TimeSpan.Zero,
             pressure: pressure, scheduleActorType: scheduleActorType, wake: requests?.Wake), tenant, workflowType);
     }
@@ -56,6 +51,6 @@ public static partial class PostgresPreviewHosting
         public ValueTask<bool> ConfirmRetiredAsync(Contract.AcceptedScheduleOccurrence occurrence, Contract.StartSpec workflow,
             Contract.ActorRef actor, CancellationToken cancellationToken = default) =>
             new(admission.IsScheduledOccurrenceRetiredAsync(scope.Tenant, RootScheduleOccurrence.FromContract(occurrence),
-                RootScheduleOccurrence.WorkflowStart(workflow, workflowType), actor.Id, cancellationToken, requireLineage: true));
+                RootScheduleOccurrence.WorkflowStart(workflow, workflowType), actor.Id, cancellationToken));
     }
 }

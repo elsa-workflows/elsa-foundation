@@ -25,7 +25,7 @@ internal abstract class RootRetirementStatements
     internal abstract string LiveRootLock { get; }
 }
 
-/// <summary>The PostgreSQL root retirement: row locks, the retention marker's namespace and the pinned root source.</summary>
+/// <summary>The PostgreSQL root retirement: row locks and the database clock.</summary>
 internal sealed class PostgresRootRetirementStatements : RootRetirementStatements
 {
     internal static readonly PostgresRootRetirementStatements Instance = new();
@@ -37,7 +37,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         var running = retirement.Current.Status == InstanceStatus.Running;
         var ending = running || retirement.Park is not null;
         var occurrence = InboxKey.FoundationOccurrenceScope;
-        var clearsPrivate = retirement.Park is null && db.UsesRootPrivateParkInputs;
+        var clearsPrivate = retirement.Park is null;
         var rows = await db.Database.SqlQuery<long>($"""
             SELECT i."Revision" AS "Value" FROM "Instances" i
             JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
@@ -45,26 +45,22 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             WHERE b."Tenant" = {retirement.Root.Tenant} AND b."Reference" = {retirement.Root.Reference} AND b."Creation" = {retirement.Current.Actor.Creation}
                 AND i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
                 AND i."Status" = {(int)retirement.Current.Status} AND NOT i."Retired"
-                AND ({retirement.RetentionMarker}::bigint IS NULL OR EXISTS (SELECT 1 FROM pg_catalog.pg_class marker
-                    JOIN pg_catalog.pg_class source ON source.oid = i.tableoid AND source.relnamespace = marker.relnamespace
-                    WHERE marker.oid::bigint = {retirement.RetentionMarker} AND marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')))
                 AND i."Suspended" = {retirement.Current.Suspended}
                 AND i."FoundationTerminalRevision" IS NOT DISTINCT FROM {retirement.Current.TerminalRevision}
                 AND i."FoundationTerminalAt" IS NOT DISTINCT FROM {retirement.Current.TerminalAt}
                 AND i."Jobs" IS NULL AND i."Children" IS NULL AND i."CustomHandles" IS NULL
-                AND (i."Parent" IS NULL OR {db.UsesRootChildren && !ending} AND i."FoundationTerminalRevision" = i."Revision")
+                AND (i."Parent" IS NULL OR {!ending} AND i."FoundationTerminalRevision" = i."Revision")
                 AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = i."Id")
                 AND ({clearsPrivate} OR NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
                     AND NOT m."Done" AND (m."InboxScope" <> {occurrence} OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)))
             FOR UPDATE OF i
             """).ToListAsync(token);
         var thenDelete = retirement.Command.Operator?.RootThenDelete == true;
-        if (rows.Count != 1 || retirement.Park is { } parked && (!db.UsesRootParkedOperators || thenDelete && !db.UsesRootTerminateThenDelete ||
-                !await ClearParkedAsync(parked))) return false;
+        if (rows.Count != 1 || retirement.Park is { } parked && (!await ClearParkedAsync(parked))) return false;
         // A parked root without Park arrivals, or one being cleared, receives only its operator rows.
         if (!await SettleRootInputsAsync(db, retirement.Root.Reference, retirement.Current.Actor, [retirement.Command.InboxKey], [retirement.Command], null,
-                retirement.Park is null ? running && (retirement.Current.Suspended || retirement.WithheldInputs) : !db.UsesRootParkArrivals || retirement.Park.Clearing is not null,
-                token, parked: retirement.Park is not null, retentionMarker: retirement.RetentionMarker))
+                retirement.Park is null ? running && (retirement.Current.Suspended || retirement.WithheldInputs) : retirement.Park.Clearing is not null,
+                token, parked: retirement.Park is not null))
             return false;
 
         if (retirement.RetentionEligible == false) return true;
@@ -89,9 +85,6 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                 "FoundationTerminalAt" = terminal."At"
             FROM terminal
             WHERE i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
-                AND ({retirement.RetentionMarker}::bigint IS NULL OR EXISTS (SELECT 1 FROM pg_catalog.pg_class marker
-                    JOIN pg_catalog.pg_class source ON source.oid = i.tableoid AND source.relnamespace = marker.relnamespace
-                    WHERE marker.oid::bigint = {retirement.RetentionMarker} AND marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')))
             RETURNING terminal."At" AS "Value"
             """;
         var updated = await db.Database.SqlQuery<long>(FormattableStringFactory.Create(retire.Format.Replace("/*park*/", retirement.Park is null ? "" : """
@@ -102,40 +95,35 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         // The retired root leaves the actor list (EfStore.RootListWriter.cs).
         await WriteRootListAsync(db, retirement.Root.Actor, null, token);
 
-        if (db.UsesRootOperatorReplies)
+        // Admission holds a shared lock on this root. The retirement lock fixes the set of remaining callers.
+        var waiting = await db.Messages.FromSqlInterpolated($"""
+            SELECT * FROM "Messages" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
+                AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
+                AND "Id" LIKE 'operator/%' AND "Payload" IS NULL
+            ORDER BY "Seq" FOR UPDATE
+            """).AsNoTracking().ToListAsync(token);
+        foreach (var row in waiting)
         {
-            // Admission holds a shared lock on this root. The retirement lock fixes the set of remaining callers.
-            var waiting = await db.Messages.FromSqlInterpolated($"""
-                SELECT * FROM "Messages" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
-                    AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                    AND "Id" LIKE 'operator/%' AND "Payload" IS NULL
-                ORDER BY "Seq" FOR UPDATE
-                """).AsNoTracking().ToListAsync(token);
-            foreach (var row in waiting)
-            {
-                var message = PostgresRootAdmission.DecodeOperator(db, row, retirement.Root.Reference);
-                if (message.ReplyTo is { } route)
-                    (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
-            }
+            var message = PostgresRootAdmission.DecodeOperator(row, retirement.Root.Reference);
+            if (message.ReplyTo is { } route)
+                (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
         }
-        if (db.UsesRootReplyProtocol)
+
+        // #5756: a held direct input still pending here is answered once, as an operator command is: the in-memory
+        // reference refuses an input that reaches a retired row (RetiredCreation), which its caller reads as "missing".
+        // Direct admission also share-locks the root, so this lock fixes these callers too.
+        var held = await db.Messages.FromSqlInterpolated($"""
+            SELECT * FROM "Messages" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
+                AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
+                AND "Id" NOT LIKE 'operator/%'
+            ORDER BY "Seq" FOR UPDATE
+            """).AsNoTracking().ToListAsync(token);
+        foreach (var row in held)
         {
-            // #5756: a held direct input still pending here is answered once, as an operator command is: the in-memory
-            // reference refuses an input that reaches a retired row (RetiredCreation), which its caller reads as "missing".
-            // Direct admission also share-locks the root, so this lock fixes these callers too.
-            var held = await db.Messages.FromSqlInterpolated($"""
-                SELECT * FROM "Messages" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
-                    AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                    AND "Id" NOT LIKE 'operator/%'
-                ORDER BY "Seq" FOR UPDATE
-                """).AsNoTracking().ToListAsync(token);
-            foreach (var row in held)
-            {
-                var message = PostgresRootAdmission.DecodeDirect(row, retirement.Root.Reference, replies: true, liveEventWaits: db.UsesRootLiveEventWaits, scheduleControls: db.UsesRootScheduleControls,
-                    authoredEvents: db.UsesRootAuthoredEvents, publicEvents: db.UsesRootPublicEventStarts, keyedStarts: db.UsesRootKeyedStarts);
-                if (message.ReplyTo is { } route)
-                    (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
-            }
+            var message = PostgresRootAdmission.DecodeDirect(row, retirement.Root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
+                authoredEvents: true, publicEvents: true, keyedStarts: true);
+            if (message.ReplyTo is { } route)
+                (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -143,38 +131,27 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition} AND NOT "Done";
             DELETE FROM "Journal" WHERE "Instance" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition} AND "Revision" > 0;
             """, token);
-        // A composed set may carry workflow history. The checkpoint update above holds the lock that a history install
-        // needs, so the table either exists now or appears only after this commit, when no history row can name the root.
-        var history = db.SupportsRootWorkflowHistory && await db.Database.SqlQueryRaw<bool>("""
-            SELECT to_regclass('"FoundationWorkflowHistory"') IS NOT NULL AS "Value"
-            """).SingleAsync(token);
-        if (history)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
-                """, token);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
+            """, token);
         await ClearSkippedParkEventsAsync(db, retirement.Root.Reference, token);
-        FormattableString marker = $"""
+        var marked = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "Journal" ("Instance", "Partition", "Position", "Revision", "Entries")
             SELECT {retirement.Root.Actor}, {retirement.Root.Partition}, {retirement.Position}, -1, '["delete"]'
-            WHERE ({retirement.RetentionMarker}::bigint IS NULL OR pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint = {retirement.RetentionMarker})
-                AND EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
+            WHERE EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
                 AND "FoundationTenant" = {retirement.Root.Tenant} AND "FoundationReference" = {retirement.Root.Reference}
                 AND "Revision" = {revision} AND "FoundationWriteRevision" = {revision}
                 AND "Retired" AND "Status" = {(int)status} AND "State" = 'null'
                 AND "FoundationHeader" IS NULL AND "FoundationStateWire" IS NULL
                 AND "FoundationTerminalRevision" = {terminalRevision} AND "FoundationTerminalAt" = {terminalAt})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})/*history-residue*/
+                AND NOT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
+                AND NOT EXISTS (SELECT 1 FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
                 AND NOT EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition})
                 AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))
-            """;
-        // The residue check that guards the deletion marker covers the history row too.
-        if (history)
-            marker = FormattableStringFactory.Create(marker.Format.Replace("/*history-residue*/", $$"""
-                AND NOT EXISTS (SELECT 1 FROM "FoundationWorkflowHistory" WHERE "Tenant" = {{{marker.ArgumentCount}}} AND "Reference" = {{{marker.ArgumentCount + 1}}})
-                """, StringComparison.Ordinal), [.. marker.GetArguments(), retirement.Root.Tenant, retirement.Root.Reference]);
-        return await db.Database.ExecuteSqlInterpolatedAsync(marker, token) == 1 &&
-            (!db.UsesRootScheduleLineage || await RootScheduleLineage.MarkRetiredAsync(db, retirement.Root.Tenant, retirement.Root.Reference,
+            """, token);
+        return marked == 1 &&
+            (await RootScheduleLineage.MarkRetiredAsync(db, retirement.Root.Tenant, retirement.Root.Reference,
                 retirement.Root.Actor, retirement.Root.Partition, retirement.Position, token));
 
         // The Park, its clearing and its kept set as decided; the last kept rows are cleared as format 22 clears them.
