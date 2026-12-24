@@ -59,6 +59,42 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         Assert.Equal((pushes, state), (Feed.Pushes.Count, OriginStateTip));
     }
 
+    [Fact]
+    public async Task A_released_candidate_is_recorded_once_and_mains_next_preview_follows_it()
+    {
+        await BootstrapAsync();
+        CommitReleaseList("Elsa.Tasks");
+        var candidate = PlanAndPack(reference: ReleaseBranch, candidate: true);
+
+        RecordRelease(candidate, checkOnly: true);
+        Assert.Equal(candidate.Plan.StateCommit, OriginStateTip);
+
+        RecordRelease(candidate);
+        var recorded = OriginStateTip;
+        RecordRelease(candidate);
+        Assert.Equal(recorded, OriginStateTip);
+
+        Edit("src/Tasks/Scheduler.cs");
+        CommitAndPush();
+        var next = await RunAsync();
+        Assert.Equal(["Elsa.Tasks 4.0.2-preview"], next.Report!.Packages.Select(package => $"{package.PackageId} {package.Version}"));
+    }
+
+    [Fact]
+    public async Task A_candidate_is_stale_once_a_preview_is_published_after_it()
+    {
+        await BootstrapAsync();
+        CommitReleaseList("Elsa.Tasks");
+        var candidate = PlanAndPack(reference: ReleaseBranch, candidate: true);
+        Edit("src/Http/Http.cs");
+        CommitAndPush();
+        await RunAsync();
+        var state = OriginStateTip;
+
+        Assert.Throws<PublishRefusedException>(() => RecordRelease(candidate));
+        Assert.Equal(state, OriginStateTip);
+    }
+
     [Theory]
     [InlineData(PublishPlan.MainRef, false, true)]
     [InlineData(ReleaseBranch, true, true)]
@@ -118,6 +154,9 @@ public sealed class ReleaseCandidateTests : PublishingHistory
 
         Assert.Empty(ids.Except(candidate.Packages.Select(package => package.PackageId), StringComparer.OrdinalIgnoreCase));
     }
+
+    private void RecordRelease(WorkflowRun candidate, bool checkOnly = false) =>
+        RecordReleaseCommand.Run(Repo.Root, candidate.Directory, checkOnly, State, TextWriter.Null);
 
     private void CommitReleaseList(string list)
     {

@@ -55,10 +55,10 @@ public sealed class PackagesWorkflowTests
 
     /// <summary>
     /// Only the publish job holds the feed's key or may write to the repository. An explicit manual input
-    /// must match the plan from main before either attestation or publication can run.
+    /// must match the plan from main before publication can run.
     /// </summary>
     [Fact]
-    public void Only_an_explicit_manual_main_publish_can_attest_or_write()
+    public void Only_an_explicit_manual_main_publish_can_write()
     {
         var serializer = new SerializerBuilder().Build();
         Assert.Equal(["publish"], Jobs.Where(job => serializer.Serialize(job.Value).Contains("secrets.", StringComparison.Ordinal)).Select(job => job.Key));
@@ -72,7 +72,6 @@ public sealed class PackagesWorkflowTests
                      "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') " +
                      "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')) " +
                      "&& needs.pack.outputs.affected != '0' }}", condition);
-        Assert.Equal(condition, Jobs["attest"]["if"]);
     }
 
     /// <summary>The pack job builds exactly what the plan names, through the plan's own files.</summary>
@@ -131,7 +130,6 @@ public sealed class PackagesWorkflowTests
         Assert.Equal("${{ github.event_name != 'release' }}", Jobs["pack"]["if"]);
         Assert.Equal("pack", Jobs["attest"]["needs"]);
         Assert.Equal(["pack", "attest"], ((List<object>)Jobs["publish"]["needs"]).Cast<string>());
-        Assert.Equal(Jobs["publish"]["if"], Jobs["attest"]["if"]);
         Assert.Contains("&& github.event_name == 'workflow_dispatch' &&",
             (string)Jobs["publish"]["if"], StringComparison.Ordinal);
 
