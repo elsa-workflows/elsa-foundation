@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1201: RabbitMQ ingestion with manual acknowledgements through the real worker and store, on a test consumer.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlRabbitMqSourceJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task A_queue_is_drained_into_records_and_acknowledged_only_after_the_prepared_run_is_recorded()

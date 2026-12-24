@@ -13,10 +13,8 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1191: CSV routes through the real worker, store and child worker processes.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlCsvJourneyTests : EtlJourneyTestBase
 {
-    private const string CsvJourneySource = "id,name\n1,Ada\n2,skip\n99,unknown\n3,Bram\n";
-
     [Theory]
     [InlineData("csv", "csv", "csv")]
     [InlineData("jsonl", "csv", "csv")]
@@ -167,28 +165,6 @@ public sealed partial class EtlRuntimeJourneyTests
                 return;
             await Task.Delay(100, cancellationToken);
         }
-    }
-
-    private static EtlPipelineV2 CsvRoutePipeline(string sourceKind, bool csvErrors, bool csvMain = true)
-    {
-        var baseline = EtlV2TestPipelines.Create();
-        EtlSource source = sourceKind switch
-        {
-            "csv" => new EtlCsvSource("source", EtlTestPipelines.Create().SourceSchema),
-            "jsonl" => new EtlJsonlSource("source", [new EtlJsonField("id", "/id", EtlColumnType.Int64, Required: true),
-                new EtlJsonField("name", "/name", EtlColumnType.String, Required: true)]),
-            _ => baseline.Source
-        };
-        return baseline with
-        {
-            Source = source,
-            Lookup = new("lookup", EtlTestPipelines.Create().LookupSchema, "id", "id"),
-            Routes = new(csvMain ? new EtlCsvDestination("output") : new EtlJsonlDestination("output"),
-                csvErrors ? new EtlCsvDestination("errors") : new EtlJsonlDestination("errors")),
-            Mapping = [new("name", EtlFieldOrigin.Source, "name"), new("category", EtlFieldOrigin.Lookup, "category")],
-            Filters = [new("name", EtlComparison.NotEqual, JsonSerializer.SerializeToElement("skip"))],
-            Limits = baseline.Limits with { FilePartitionCount = 2, MaxBatchRecords = 1 }
-        };
     }
 
     private static (int Files, IReadOnlyList<string> Rows) ReadCsvRoute(string directory, string header)

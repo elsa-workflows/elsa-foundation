@@ -13,7 +13,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlMaterializationJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Terminal_materialization_replays_both_routes_in_manifest_order_and_ignores_unaccepted_orphans()

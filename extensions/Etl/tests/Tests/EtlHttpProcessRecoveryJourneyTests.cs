@@ -17,7 +17,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlHttpProcessRecoveryJourneyTests : EtlJourneyTestBase
 {
     private const string ProcessHttpPage = "{\"records\":[{\"id\":1,\"name\":\"Ada\"},{\"id\":99,\"name\":\"unknown\"}],\"next\":null}";
 
@@ -467,41 +467,6 @@ public sealed partial class EtlRuntimeJourneyTests
         return (host, invocation, bindings);
     }
 
-    private static void AssertReplacementWorker(EtlConnectorWorkerCheckpoint previous,
-        EtlConnectorWorkerCheckpoint recovered, EtlWorkerProcess survivor)
-    {
-        Assert.Equal(EtlConnectorWorkerGate.BeforeAcceptance, recovered.Gate);
-        Assert.Equal(survivor.ProcessId, recovered.ProcessId);
-        Assert.NotEqual(previous.ProcessId, recovered.ProcessId);
-        Assert.NotEqual(Environment.ProcessId, recovered.ProcessId);
-        Assert.Equal(previous.Lease.Scope, recovered.Lease.Scope);
-        Assert.Equal(previous.Lease.RunId, recovered.Lease.RunId);
-        Assert.Equal(previous.Lease.PartitionOrdinal, recovered.Lease.PartitionOrdinal);
-        Assert.NotEqual(previous.Lease.Owner, recovered.Lease.Owner);
-        Assert.True(recovered.Lease.Fence > previous.Lease.Fence);
-    }
-
-    private static async Task<EtlCachedHttpPage> ReadProcessPageAsync(IServiceProvider services, RuntimeFiles files,
-        EtlInvocation invocation, CancellationToken cancellationToken)
-    {
-        await using var operation = services.CreateAsyncScope();
-        var run = Assert.IsType<EtlConnectorRunView>(await operation.ServiceProvider.GetRequiredService<IEtlConnectorRuntimeStore>()
-            .FindConnectorRunAsync(files.Scope, invocation.RunId, cancellationToken));
-        var cache = new EtlHttpPageCache(files.SnapshotRoot, new(invocation, run.Bindings), 0);
-        return Assert.IsType<EtlCachedHttpPage>(await cache.ReadAsync(0, new("page", null), cancellationToken));
-    }
-
-    private static async Task<HttpProcessState> ReadHttpProcessStateAsync(IServiceProvider services, CancellationToken cancellationToken)
-    {
-        await using var operation = services.CreateAsyncScope();
-        var db = operation.ServiceProvider.GetRequiredService<EtlRuntimeDbContext>();
-        return new(await db.Runs.AsNoTracking().SingleAsync(cancellationToken),
-            await db.ConnectorPartitions.AsNoTracking().SingleAsync(cancellationToken),
-            await db.ConnectorBatches.AsNoTracking().SingleOrDefaultAsync(cancellationToken),
-            await db.ConnectorHttpPages.AsNoTracking().SingleOrDefaultAsync(cancellationToken),
-            await db.ConnectorHttpRequests.AsNoTracking().SingleAsync(cancellationToken));
-    }
-
     private static void AssertRecordedRequestsMatchRetainedOutput(EtlHttpLoopbackServer endpoint, EtlConnectorBatchRecord batch)
     {
         var output = EtlConnectorRecordCodec.Read<EtlConnectorBatchOutput>(batch.OutputJson!);
@@ -535,7 +500,4 @@ public sealed partial class EtlRuntimeJourneyTests
         Assert.Null(outbox.AcknowledgedAtUtcTicks);
         Assert.Equal(0, outbox.Attempts); // No native consumer is installed in this process fixture.
     }
-
-    private sealed record HttpProcessState(EtlRuntimeRunRecord Run, EtlConnectorPartitionRecord Partition,
-        EtlConnectorBatchRecord? Batch, EtlConnectorHttpPageRecord? Page, EtlConnectorHttpRequestRecord Request);
 }
