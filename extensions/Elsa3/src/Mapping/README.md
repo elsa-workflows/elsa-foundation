@@ -401,8 +401,11 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - Joins: an implicit join and `WaitAllActive` convert. `WaitAny` converts when its branches cannot run at the same
     time; `WaitAll` when every branch provably runs. Otherwise `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`: Elsa 4 has no
     join that cancels the other branches, nor one that skips when a branch did not run.
-  - A loop converts only back to the start node when nothing else leads into it; otherwise
-    `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED` (use a While, For or ForEach).
+  - A loop converts wherever it starts, also with several ways back and inside another loop. Refused with
+    `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED`: a join in or behind the loop that a path reaches without passing the loop's
+    first activity (Elsa 3 did not run that join after the first pass), two ways back to one activity that one
+    completion follows together (Elsa 3 ran it twice), and a way back into a fork or join that does not lead to exactly
+    one activity.
   - Other refusals: `ELS3-ACTIVITY-GRAPH-DUPLICATE-NODE-ID` (two activities of a flowchart share an id),
     `ELS3-ACTIVITY-GRAPH-CONNECTION-INVALID` (unknown node, or connections on a non-flowchart),
     `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` (a port the Elsa 4 activity does not emit, or a case-variant port into a

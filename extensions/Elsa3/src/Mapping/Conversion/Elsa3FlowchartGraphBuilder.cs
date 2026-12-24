@@ -504,8 +504,7 @@ internal static class Elsa3FlowchartGraphBuilder
 
         /// <summary>
         /// Classifies back edges by a depth-first walk from the entry points (the start candidate, then every other child
-        /// with no inbound connection). Elsa 4 accepts a loop only back to the start node when that is its only inbound
-        /// connection (R-8); any other loop is reported. Returns the forward edges.
+        /// with no inbound connection), and refuses the loops both engines do not run alike. Returns the forward edges.
         /// </summary>
         private List<Edge> RemoveLoops(List<Edge> edges, Elsa3Activity? start)
         {
@@ -519,17 +518,65 @@ internal static class Elsa3FlowchartGraphBuilder
             foreach (var entry in entries)
                 Walk(entry, edges, state, back);
 
+            var forward = edges.Where(edge => !back.Contains(edge)).ToList();
             foreach (var edge in back)
+                CheckLoop(edge, back, forward);
+            return forward;
+        }
+
+        /// <summary>
+        /// A loopback runs its target again at once in both engines, and a join counts only its other connections. Refused:
+        /// a loop into a construct that leads to several activities; two loopbacks one completion follows, which Elsa 3 ran
+        /// twice; and a join a branch reaches around the loop, whose arrivals no longer match up after the first pass.
+        /// </summary>
+        private void CheckLoop(Edge loopback, HashSet<Edge> back, List<Edge> forward)
+        {
+            var head = loopback.Target;
+            if (Construct(head) is not null && forward.Count(edge => ReferenceEquals(edge.Source, head)) != 1)
+                EdgeError(GraphLoopUnsupported, loopback,
+                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}' ({head.Type}), which does not lead to exactly one activity. Elsa 4 has no activity there to loop back to.",
+                    "In Elsa 3, put one activity where the loop starts and connect the loop to it, and run the migration again.");
+            else if (back.Any(other => other.Index < loopback.Index && ReferenceEquals(other.Source, loopback.Source) && ReferenceEquals(other.Target, head) && FollowedTogether(other, loopback)))
+                EdgeError(GraphLoopUnsupported, loopback,
+                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}', as another connection does that '{NodeId(loopback.Source)}' can follow at the same time. Elsa 3 then ran '{NodeId(head)}' twice; Elsa 4 runs it once.",
+                    "In Elsa 3, keep only one of the connections, and run the migration again.");
+            else if (JoinReachedAround(head, forward) is { } join)
+                EdgeError(GraphLoopUnsupported, loopback,
+                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}', and '{NodeId(join)}' has a connection from that loop and one from a path that does not pass '{NodeId(head)}'. The two no longer match up once the loop repeats: Elsa 3 did not run '{NodeId(join)}' then.",
+                    $"In Elsa 3, give the path that does not pass '{NodeId(head)}' its own copy of '{NodeId(join)}' and what follows it, or use a While, For or ForEach activity for the loop. Then run the migration again.");
+        }
+
+        /// <summary>Whether one completion can follow both connections: they share an Elsa 4 port, or leave a switch that can match several cases.</summary>
+        private static bool FollowedTogether(Edge first, Edge second) =>
+            StringComparer.Ordinal.Equals(first.Source.Type, FlowSwitchType) ||
+            first.Elsa4Ports.Intersect(second.Elsa4Ports, StringComparer.Ordinal).Any();
+
+        /// <summary>The first join inside or behind the loop at <paramref name="head"/> that a path reaches without passing the head; Elsa 4 refuses such a graph.</summary>
+        private Elsa3Activity? JoinReachedAround(Elsa3Activity head, List<Edge> forward)
+        {
+            if (!forward.Any(edge => ReferenceEquals(edge.Target, head)))
+                return null;
+
+            var behind = Reach(head, node => forward.Where(edge => ReferenceEquals(edge.Source, node)).Select(edge => edge.Target));
+            return _children.FirstOrDefault(node =>
+                !ReferenceEquals(node, head) && behind.Contains(node) &&
+                forward.Count(edge => ReferenceEquals(edge.Target, node)) > 1 &&
+                Reach(node, current => ReferenceEquals(current, head) ? [] : forward.Where(edge => ReferenceEquals(edge.Target, current)).Select(edge => edge.Source))
+                    .Any(ancestor => !ReferenceEquals(ancestor, head) && !forward.Any(edge => ReferenceEquals(edge.Target, ancestor))));
+        }
+
+        /// <summary>Every activity <paramref name="next"/> leads to from <paramref name="from"/>, which is included.</summary>
+        private static HashSet<Elsa3Activity> Reach(Elsa3Activity from, Func<Elsa3Activity, IEnumerable<Elsa3Activity>> next)
+        {
+            var reached = new HashSet<Elsa3Activity>(ReferenceEqualityComparer.Instance) { from };
+            var pending = new Queue<Elsa3Activity>([from]);
+            while (pending.TryDequeue(out var node))
             {
-                var inbound = edges.Count(candidate => ReferenceEquals(candidate.Target, edge.Target));
-                var supported = ReferenceEquals(edge.Target, start) && Construct(edge.Target) is null && inbound == 1;
-                if (!supported)
-                    EdgeError(GraphLoopUnsupported, edge,
-                        $"Connection {edge.Index} from '{NodeId(edge.Source)}' loops back to '{NodeId(edge.Target)}'. An Elsa 4 flowchart loops only back to its start node, and only when nothing else leads into it.",
-                        "Use a While, For or ForEach activity for the loop before converting.");
+                foreach (var following in next(node).Where(reached.Add))
+                    pending.Enqueue(following);
             }
 
-            return edges.Where(edge => !back.Contains(edge)).ToList();
+            return reached;
         }
 
         private static void Walk(Elsa3Activity entry, List<Edge> edges, Dictionary<Elsa3Activity, int> state, HashSet<Edge> back)

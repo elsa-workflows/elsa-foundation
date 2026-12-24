@@ -101,7 +101,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>A FlowJoin Elsa 4 cannot express exactly: WaitAny with concurrent inbound paths, WaitAll with a path that may not run, or a mode set by expression.</summary>
     public const string GraphJoinUnsupported = "ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED";
 
-    /// <summary>A loop (back connection) whose shape Elsa 4's flowchart rejects.</summary>
+    /// <summary>A loop (back connection) that Elsa 4's flowchart refuses or would run differently.</summary>
     public const string GraphLoopUnsupported = "ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED";
 
     /// <summary>A Start activity or a FlowFork at the start leads to more than one node; an Elsa 4 flowchart starts at one.</summary>

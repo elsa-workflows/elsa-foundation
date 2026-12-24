@@ -244,11 +244,12 @@ the node or connection and say what to change. Nothing throws; nothing is droppe
 3. **Given** a connection on a port that is neither mapped nor an outcome the Elsa 4 activity declares (including a
    reusable reference's contract outcomes and dynamic outcomes such as status codes), **When** converted, **Then**
    `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` names the connection and the port.
-4. **Given** a back connection (a loop), **When** converted, **Then** it converts only when it returns to the start
-   node and the start node has no other inbound connection; otherwise `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED`, with
-   guidance to use a While, For or ForEach loop.
-5. **Given** a back connection into a FlowFork or FlowJoin, **When** converted, **Then**
-   `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED`.
+4. **Given** a back connection (a loop), **When** converted, **Then** it converts, wherever the loop starts, with several
+   ways back and inside another loop. It is refused with `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED` when a join inside or
+   behind the loop is also reached by a path that does not pass the loop's first activity, or when one completion
+   follows two ways back to the same activity.
+5. **Given** a back connection into a FlowFork, FlowJoin or `Start` that does not lead to exactly one activity, **When**
+   converted, **Then** `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED`.
 6. **Given** `connections` on an Elsa 3 container that is not a flowchart, **When** converted, **Then**
    `ELS3-ACTIVITY-GRAPH-CONNECTION-INVALID`.
 7. **Given** several causes in one definition, **When** converted, **Then** every cause is reported in deterministic
@@ -303,8 +304,10 @@ the node or connection and say what to change. Nothing throws; nothing is droppe
 - **FR-007**: A `Start` activity MUST be removed and its single `Done` target used as `startNodeId`.
 - **FR-008**: A FlowFork or `Start` that would be the start node and leads to more than one node MUST fail with
   `GRAPH-START-AMBIGUOUS`.
-- **FR-009**: A back connection MUST convert only when it targets the start node and the start node has no other
-  inbound connection; otherwise, and for any back connection into a FlowFork or FlowJoin, `GRAPH-LOOP-UNSUPPORTED`.
+- **FR-009**: A back connection MUST convert (decision of 24 December 2026), except with `GRAPH-LOOP-UNSUPPORTED` where
+  Elsa 3 and Elsa 4 differ: a join in or behind the loop that a path reaches without passing the loop's first activity,
+  two ways back to one activity that one completion follows together, and a way back into a construct that does not lead
+  to exactly one activity.
 - **FR-010**: Connections leaving a `Complete`, `End` or `Break` node MUST be removed with
   `DEAD-CONNECTION-REMOVED`.
 - **FR-011**: `End` MUST convert only in the definition's root flowchart (plain: `finish`; reusable: `Complete` with

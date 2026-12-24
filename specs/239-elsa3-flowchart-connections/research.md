@@ -86,7 +86,8 @@ Target ports and `vertices` are never read. Connection ids are not emitted; Elsa
   executes nothing.
 - **Start** `S`: removed; its `Done` target becomes the start candidate (R-7).
 - Chains (fork into join, join into join) collapse to a fixed point, processing constructs in document order.
-- A back edge into a fork or join → `GRAPH-LOOP-UNSUPPORTED` (FR-009), checked before collapsing.
+- A back edge into a construct that does not lead to exactly one node → `GRAPH-LOOP-UNSUPPORTED` (FR-009), checked
+  before collapsing.
 
 ## R-6 Join checks (G-4, G-5)
 
@@ -128,8 +129,10 @@ Computed on the Elsa 3 graph before collapsing, over forward edges only (R-8).
 - Forward edges: a depth-first walk from the entry points (the start node, then every other child with no inbound
   connection, in document order); an edge to a node on the current walk stack is a back edge. This mirrors Elsa 4's
   `FlowchartReachabilityAnalyzer` and, with spec 238, its loop classification from each trigger (238 D7).
-- A back edge converts only when its target is the start node and the start node has no other inbound connection
-  (Elsa 4 rejects a loop target with several inbound connections at run time). Else `GRAPH-LOOP-UNSUPPORTED`.
+- Both engines run a back edge's target at once and count only forward edges at a join (Elsa 3.6.3 `FlowGraph` and
+  `FlowScope`; Elsa 4 `FlowchartJoinCoordinator`). They stop agreeing at a join that a path reaches around the loop:
+  Elsa 3's visit counts no longer match from the second pass, so it never runs the join, and Elsa 4 refuses the graph
+  (`FlowchartReachabilityAnalyzer.ValidateLoopJoins`). Such a loop is `GRAPH-LOOP-UNSUPPORTED`.
 
 ## R-9 IElsa3NodeConverter after this spec
 

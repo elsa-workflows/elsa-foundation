@@ -21,7 +21,9 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         { "unknown-target", Elsa3ActivityDiagnosticCodes.GraphConnectionInvalid, "$.root.connections[0]", "a" },
         { "unsupported-port", Elsa3ActivityDiagnosticCodes.NoCounterpart, "$.root.connections[0]", "endpoint" },
         { "unmapped-port", Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped, "$.root.connections[0]", "a" },
-        { "loop-into-entered-node", Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported, "$.root.connections[2]", "b" },
+        { "join-reached-around-a-loop", Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported, "$.root.connections[3]", "gate" },
+        { "loop-entered-in-its-middle", Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported, "$.root.connections[3]", "gate" },
+        { "two-loopbacks-at-once", Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported, "$.root.connections[2]", "call" },
         { "fork-branches-expression", Elsa3ActivityDiagnosticCodes.UnsupportedMode, "$.root.activities[0].branches", "fork" },
         { "start-into-two", Elsa3ActivityDiagnosticCodes.GraphStartAmbiguous, "$.root.activities[0]", "start" },
         { "connections-on-sequence", Elsa3ActivityDiagnosticCodes.GraphConnectionInvalid, "$.root.connections", "root" },
@@ -82,6 +84,26 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal(["a:Done->b", "b:Done->a"], Connections(result.Value!.State.RootActivity!));
         Assert.Equal("a", StartNodeId(result.Value.State.RootActivity!));
+    }
+
+    /// <summary>
+    /// Elsa 3 schedules the target of a loopback at once and counts only the other connections at a join, as Elsa 4 does, so a
+    /// loop converts wherever it starts, with several ways back, inside another loop, or back into a join.
+    /// </summary>
+    [Fact]
+    public async Task Loops_in_the_middle_of_a_flowchart_convert()
+    {
+        var chart = Flowchart("root", Write("start"), Activity("join", "Elsa.FlowJoin"), Write("head"), Decision("first"), Decision("second"), Write("end"));
+        chart.Connections = [Connect("start", "Done", "join"), Connect("join", "Done", "head"), Connect("head", "Done", "first"),
+            Connect("first", "True", "first"), Connect("first", "False", "second"),
+            Connect("second", "True", "join"), Connect("second", "False", "end"), Connect("end", "Done", "head")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["start:Done->head", "head:Done->first", "first:True->first", "first:False->second", "second:True->head", "second:False->end", "end:Done->head"],
+            Connections(result.Value!.State.RootActivity!));
+        Assert.Equal("start", StartNodeId(result.Value.State.RootActivity!));
     }
 
     [Fact]
@@ -337,9 +359,20 @@ public sealed class Elsa3FlowchartDiagnosticsTests
                     Write("ok"));
                 chart.Connections = [Connect("call", "200", "ok")];
                 break;
-            case "loop-into-entered-node":
-                chart = Flowchart("root", Write("start"), Write("a"), Write("b"));
-                chart.Connections = [Connect("start", "Done", "a"), Connect("a", "Done", "b"), Connect("b", "Done", "a")];
+            case "join-reached-around-a-loop":
+                chart = Flowchart("root", Decision("start"), Write("head"), Decision("gate"), Write("end"));
+                chart.Connections = [Connect("start", "True", "head"), Connect("start", "False", "end"), Connect("head", "Done", "gate"),
+                    Connect("gate", "True", "head"), Connect("gate", "False", "end")];
+                break;
+            case "loop-entered-in-its-middle":
+                chart = Flowchart("root", Decision("start"), Write("head"), Decision("gate"));
+                chart.Connections = [Connect("start", "True", "head"), Connect("start", "False", "gate"), Connect("head", "Done", "gate"),
+                    Connect("gate", "True", "head")];
+                break;
+            case "two-loopbacks-at-once":
+                chart = Flowchart("root", Write("start"), Activity("call", "Elsa.FlowSendHttpRequest",
+                    ("url", Literal("https://example.org")), ("expectedStatusCodes", Expression("Object", "[404]", "Int32[]"))));
+                chart.Connections = [Connect("start", "Done", "call"), Connect("call", "404", "call"), Connect("call", "Done", "call")];
                 break;
             case "fork-branches-expression":
                 chart = Flowchart("root", Activity("fork", "Elsa.FlowFork", ("branches", Expression("JavaScript", "branches()", "String[]"))), Write("a"));
@@ -371,8 +404,8 @@ public sealed class Elsa3FlowchartDiagnosticsTests
                 chart.Connections = [Connect("fork", "l", "left"), Connect("fork", "r", "right")];
                 break;
             case "loop-into-fork":
-                chart = Flowchart("root", Write("a"), Activity("fork", "Elsa.FlowFork", ("branches", Expression("Object", "[\"b\"]", "String[]"))), Write("x"));
-                chart.Connections = [Connect("a", "Done", "fork"), Connect("fork", "b", "x"), Connect("x", "Done", "fork")];
+                chart = Flowchart("root", Write("a"), Activity("fork", "Elsa.FlowFork", ("branches", Expression("Object", "[\"b\",\"c\"]", "String[]"))), Write("x"), Write("y"));
+                chart.Connections = [Connect("a", "Done", "fork"), Connect("fork", "b", "x"), Connect("x", "Done", "fork"), Connect("fork", "c", "y")];
                 break;
             case "start-trigger-with-inbound":
                 // Spec 238 D8: a run started by 'second' cannot begin there, because 'a' leads into it.
@@ -399,6 +432,8 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
         return endpoint;
     }
+
+    private static Elsa3Activity Decision(string nodeId) => Activity(nodeId, "Elsa.FlowDecision", ("condition", Expression("JavaScript", "true", "Boolean")));
 
     internal static Elsa3Activity Write(string nodeId) => Activity(nodeId, "Elsa.WriteLine", ("text", Literal(nodeId)));
 
