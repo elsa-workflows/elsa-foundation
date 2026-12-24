@@ -1,8 +1,8 @@
+using Elsa.Secrets.Core.Encryption;
 using Elsa.Weaver.Extensions;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Secrets.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

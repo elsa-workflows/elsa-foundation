@@ -226,7 +226,6 @@
 		<ProjectReference Include="../../../essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj" />
 		<ProjectReference Include="../../../essentials/src/Preferences/Core/Elsa.Studio.Preferences.Core.csproj" />
 		<ProjectReference Include="../../../essentials/src/Preferences/Api/Elsa.Studio.Preferences.Api.csproj" />
-		<ProjectReference Include="../../../extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj" />
 		<ProjectReference Include="../../../extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj" />
 		<ProjectReference Include="../../../extensions/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
 		<ProjectReference Include="../../../extensions/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj" />
