@@ -7,5 +7,5 @@ namespace Kernel.Foundation.Hosting;
 public sealed class SharedStoreTransaction(object providerTransaction)
 {
     /// <summary>The transaction as the provider that opened it knows it.</summary>
-    internal object ProviderTransaction { get; } = providerTransaction ?? throw new ArgumentNullException(nameof(providerTransaction));
+    public object ProviderTransaction { get; } = providerTransaction ?? throw new ArgumentNullException(nameof(providerTransaction));
 }

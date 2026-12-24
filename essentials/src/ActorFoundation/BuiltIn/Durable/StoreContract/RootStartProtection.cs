@@ -19,9 +19,9 @@ public delegate ValueTask<bool> ProtectRootStartAsync(PendingRootStart start, Ca
 
 /// <summary>
 /// Protects the selected executable and admits its root on the protector's own transaction. The protector
-/// calls <paramref name="admit"/> with that transaction after it holds its publication locks. A false result, from
+/// calls <paramref name="admit"/> with that transaction once nobody else can change what it protects. A false result, from
 /// <paramref name="admit"/> or from the protector, means nothing was committed. <paramref name="budget"/> bounds the work
-/// before COMMIT, and COMMIT observes <paramref name="caller"/>. An exception means the outcome is not known.
+/// before the commit, and the commit observes <paramref name="caller"/>. An exception means the outcome is not known.
 /// </summary>
 public delegate ValueTask<bool> ProtectAndAdmitRootStartAsync(PendingRootStart start,
     Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken budget, CancellationToken caller);
@@ -144,7 +144,7 @@ public sealed record PreparedWaitDelivery(string Key, string? Payload, string? R
 /// <summary>The provider found incompatible physical waits and did not commit any part of the requested cohort.</summary>
 public sealed class PreparedWaitAuthorityConflictException : NotSupportedException
 {
-    internal PreparedWaitAuthorityConflictException()
+    public PreparedWaitAuthorityConflictException()
         : base("A committed wait lacks the exact route authority required by the source.") { }
 }
 

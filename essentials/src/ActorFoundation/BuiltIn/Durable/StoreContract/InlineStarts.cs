@@ -5,7 +5,7 @@ namespace Kernel.Foundation.Hosting;
 /// <summary>
 /// Protects the executables of inline starts whose first turn already ran, and commits their checkpoints on the
 /// protector's own transaction. The protector calls <paramref name="write"/> with that transaction and asks
-/// <paramref name="canCommit"/> just before COMMIT. False means nothing was committed.
+/// <paramref name="canCommit"/> just before it commits. False means nothing was committed.
 /// </summary>
 public delegate ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
     Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token);

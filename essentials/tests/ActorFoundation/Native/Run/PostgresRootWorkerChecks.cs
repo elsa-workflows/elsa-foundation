@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using System.Text;
 using System.Text.Json;
 using Elsa.ActorFoundation.TestSupport;
