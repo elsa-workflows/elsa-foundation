@@ -1,3 +1,4 @@
+using System.Reflection;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -17,6 +18,7 @@ internal static class CatalogIds
     }
 
     public static string TypeKeyOf(Type activityType) =>
+        activityType.GetCustomAttribute<Elsa.Activities.ActivityAttribute>()?.Type ??
         ActivityTypeMetadata.GetDeclaredActivityType(activityType) ?? activityType.FullName!;
 
     public static string VersionIdOf(string activityTypeKey, string version) =>

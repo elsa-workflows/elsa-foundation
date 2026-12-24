@@ -92,7 +92,7 @@ public sealed class NativeGraphOwnerVerificationTests
             var payload = providerSite ? JsonSerializer.SerializeToElement(new { versionId = member.Key.Identity }) : JsonSerializer.SerializeToElement(new { nodeId });
             var result = await inspector.InspectAsync(new(member.Key, [], nodeId, null, key, payload), reader);
             Assert.Equal(status, result.Status); Assert.Contains(result.Diagnostics, value => value.Code == code);
-        });
+        }, acceptsNull: change != "provider-null");
     }
 
     [Fact]
@@ -143,9 +143,9 @@ public sealed class NativeGraphOwnerVerificationTests
     }
 
     private static IReleaseOccurrenceInspector Graph(PublishedNativeFixture f) => f.ServicesOf<IReleaseOccurrenceInspector>().Single(value => value.Identity.Name == "elsa.graph-release-profile");
-    private static async Task WithCaptured(string schema, Func<PublishedNativeFixture, IReleaseContentReader, Task> check)
+    private static async Task WithCaptured(string schema, Func<PublishedNativeFixture, IReleaseContentReader, Task> check, bool acceptsNull = true)
     {
-        await using var f = await PublishedNativeFixture.Create(graphOwner: true); var child = await f.PublishWriteLineCatalog(); var graph = await f.PublishReusableGraph(child, schema);
+        await using var f = await PublishedNativeFixture.Create(graphOwner: true); var child = await f.PublishWriteLineCatalog(acceptsNull); var graph = await f.PublishReusableGraph(child, schema);
         await f.SeedWorkflow(graph); await f.Publish("actual-workflow-version");
         await f.Source().ExecuteAsync([new(Elsa.Workflows.Publishing.Core.Contracts.NativeReleaseCaptureSelections.WorkflowDefinitionVersion, "actual-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
         {

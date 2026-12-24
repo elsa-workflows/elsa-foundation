@@ -70,7 +70,7 @@ internal sealed partial class PublishedNativeFixture
         public ValueTask<ExecutableActivityTemplate?> FindByHashAsync(string hash, CancellationToken token = default) => actual.FindByHashAsync(hash, token);
         public ValueTask<RuntimeStorePage<ExecutableActivityTemplate>> ListPageAsync(RuntimeStorePageRequest request, CancellationToken token = default) => actual.ListPageAsync(request, token);
     }
-    public async Task<string> PublishWriteLineCatalog()
+    public async Task<string> PublishWriteLineCatalog(bool acceptsNull = true)
     {
         const string id = "actual-write-line-version"; var types = Service<IWellKnownTypeRegistry>();
         await using var module = new ServiceCollection().AddActivity<WriteLine>().BuildServiceProvider();
@@ -82,12 +82,12 @@ internal sealed partial class PublishedNativeFixture
         var publications = Service<IActivityDefinitionVersionPublicationStore>();
         var command = new EfSourceActivityPublicationCommand(new EfExecutableActivityTemplateStore(Runtime, new Accessor(), new Cursor()), References, publications, new Accessor());
         var definition = new ActivityDefinition { Id = "actual-write-line-definition", ActivityTypeKey = row.ActivityTypeKey, Category = "Tests" };
-        var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
+        var version = new ActivityDefinitionVersion(row.Version, definition.Id)
         {
             Id = id, Definition = definition, ProviderKey = row.ProviderKey, ProviderSchemaVersion = row.ProviderSchemaVersion, ConsumerKey = row.ConsumerKey,
             ConsumerSchemaVersion = row.ConsumerSchemaVersion, DescriptorPayload = Service<IPayloadSerializer>().SerializeToElement(row.Descriptor),
             SourceKind = "CLR", SourceId = row.ActivityTypeKey, Hash = "source-owned-content-fingerprint",
-            Inputs = row.Inputs, Outputs = row.Outputs, DesignFacets = row.DesignFacets
+            Inputs = row.Inputs.Select(input => input with { IsNullable = acceptsNull && input.IsNullable }).ToArray(), Outputs = row.Outputs, DesignFacets = row.DesignFacets
         };
         var result = await new SourceOwnedActivityVersionPublisher(command, publications, nodes, TimeProvider.System,
             NullLogger<SourceOwnedActivityVersionPublisher>.Instance).PublishAsync(definition, version);

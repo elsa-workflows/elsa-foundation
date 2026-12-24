@@ -83,19 +83,19 @@ public sealed class RuntimeRequirementCheckerTests
 
         var result = checker.Check(new("artifact-3", [], [],
         [
-            RegisteredNode("node-installed", "sample.installed", "1.0.0"),
-            RegisteredNode("node-newer-major", "sample.installed", "2.0.0"),
+            RegisteredNode("node-installed", "Sample.Installed", "1.0.0"),
+            RegisteredNode("node-newer-major", "Sample.Installed", "2.0.0"),
             RegisteredNode("node-unknown", "sample.unknown", "1.0.0")
         ]));
 
         Assert.Collection(
             result.ActivityTypes,
-            entry => AssertActivityType(entry, "sample.installed", ["node-installed"], RuntimeRequirementStatus.Available),
-            entry => AssertActivityType(entry, "sample.installed", ["node-newer-major"], RuntimeRequirementStatus.MissingActivityType),
+            entry => AssertActivityType(entry, "Sample.Installed", ["node-installed"], RuntimeRequirementStatus.Available),
+            entry => AssertActivityType(entry, "Sample.Installed", ["node-newer-major"], RuntimeRequirementStatus.MissingActivityType),
             entry => AssertActivityType(entry, "sample.unknown", ["node-unknown"], RuntimeRequirementStatus.MissingActivityType));
     }
 
-    [Activity("sample.installed")]
+    [Activity("Sample.Installed")]
     [Version("1.0.0")]
     private sealed class InstalledActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
     {

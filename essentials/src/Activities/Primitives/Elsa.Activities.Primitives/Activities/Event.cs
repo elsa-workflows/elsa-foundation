@@ -135,19 +135,17 @@ internal sealed class EventReceivedJsonConverter : JsonConverter<EventReceived>
 }
 
 /// <summary>Reads the match deadline, so a value that is not a date and time faults the Event with its own code.</summary>
-internal sealed class MatchDeadlineConverter : JsonConverter<DateTimeOffset?>
+internal sealed class MatchDeadlineConverter : JsonConverter<DateTimeOffset>
 {
-    public override DateTimeOffset? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         using var document = JsonDocument.ParseValue(ref reader);
         var value = document.RootElement;
-        if (value.ValueKind == JsonValueKind.Null)
-            return null;
         return value.ValueKind == JsonValueKind.String && value.TryGetDateTimeOffset(out var deadline) ? deadline : throw new InvalidDeadline(value);
     }
 
-    public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options) =>
-        JsonSerializer.Serialize(writer, value, options);
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value);
 
     private sealed class InvalidDeadline(JsonElement value) : JsonException($"The match deadline '{value.GetRawText()}' is not a date and time."), IRuntimeFaultClassification
     {
