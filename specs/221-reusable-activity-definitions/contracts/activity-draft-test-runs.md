@@ -53,6 +53,7 @@ A host that dispatches Test Runs directly, such as the default kernel host, runs
 [published graph activity](authoring-api.md#published-graph-activity-test-run). The differences from the sections
 above and below are:
 
+- Direct dispatch is used whenever the host offers it, also when the queued Runtime services are registered.
 - The run is bound to the exact saved revision through a candidate version derived from the draft and its revision.
 - `workflowExecutionId` stays null until the Test Run scope has a committed execution binding. It is then the actual
   Runtime identity. The Test Run scope, not a predicted execution identity, reconciles a lost acknowledgement.

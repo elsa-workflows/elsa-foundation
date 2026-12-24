@@ -61,10 +61,15 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.includes("/publishing/activity-") && new URL(response.url()).pathname.endsWith("/test-runs"));
     await activate(control, name);
     const started = await response; expect(started.ok(), await started.text()).toBe(true);
-    const initial = await started.json() as { testRunId: string; workflowExecutionId: string };
-    const execution = await completed(initial.workflowExecutionId);
-    const receipt = await api<{ testRunId: string; workflowExecutionId: string; failure?: unknown }>(`/publishing/activity-test-runs/${initial.testRunId}`);
+    const initial = await started.json() as { testRunId: string };
+    const read = () => api<{ testRunId: string; workflowExecutionId?: string; failure?: unknown; resultStatus?: string; outputs?: unknown; outcome?: string }>(`/publishing/activity-test-runs/${initial.testRunId}`);
+    // The execution identity stays empty until the Test Run scope has a committed binding.
+    await expect.poll(async () => Boolean((await read()).workflowExecutionId), { timeout: 30_000 }).toBe(true);
+    const execution = await completed((await read()).workflowExecutionId!);
+    const receipt = await read();
     expect(receipt.testRunId).toBe(initial.testRunId); expect(receipt.failure ?? null).toBeNull();
+    // Only a run that keeps its root result has committed outputs and an outcome to show.
+    expect(receipt).toMatchObject({ resultStatus: "Available", outputs: expect.any(Object), outcome: "Done" });
     const result = page.getByRole("dialog").getByRole("region", { name: "Test run result", exact: true });
     await expect.poll(async () => {
       if (await result.count() === 0) return null;
