@@ -86,26 +86,6 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task What_a_scripts_result_loses_is_a_warning_on_the_step(bool isProtected)
-    {
-        // Spec 1232: a dropped undefined property, an array hole and a computed NaN; a protected input keeps the member's name out.
-        var warnings = new List<Native.NativeWarning>();
-        var result = await RunRegisteredScriptAsync(new JsonObject
-        {
-            ["script"] = "return { customer: { privateKey: undefined }, n: NaN, items: [1, , 2] };"
-        }, warnings, isProtected);
-
-        Assert.True(result.Kind == Native.TransitionKind.Complete, result.Fault?.Message);
-        Assert.Equal(["VF-NUM-001", "VF-UNDEF-002", "VF-UNDEF-003"], warnings.Select(warning => warning.Code).Order(StringComparer.Ordinal));
-        Assert.Equal(!isProtected, warnings.Any(Names));
-
-        static bool Names(Native.NativeWarning warning) => warning.Message.Contains("privateKey", StringComparison.Ordinal) ||
-            warning.Details?.Values.Any(value => value.Contains("privateKey", StringComparison.Ordinal)) == true;
-    }
-
     [Fact]
     public async Task The_registered_module_preserves_a_numeric_outcome_as_its_authored_name()
     {
@@ -150,8 +130,25 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
             new Elsa.Activities.ActivityRegistry([legacy, registration])).Message, StringComparison.Ordinal);
     }
 
-    private async Task<Native.Transition> RunRegisteredScriptAsync(JsonObject inputs, List<Native.NativeWarning>? warnings = null,
-        bool protectArguments = false)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_scripts_value_warnings_are_recorded_on_its_step(bool protectedArguments)
+    {
+        // Spec 1232: a dropped property, an array hole and a computed NaN are each reported, never silently changed.
+        var warnings = new List<Native.NativeWarning>();
+        var completed = await RunRegisteredScriptAsync(new JsonObject
+        {
+            ["script"] = "return { customer: { privateKey: undefined }, n: NaN, items: [undefined] };"
+        }, warnings.Add, protectedArguments ? ["arguments"] : []);
+
+        Assert.Equal(Native.TransitionKind.Complete, completed.Kind);
+        Assert.Equal(["VF-NUM-001", "VF-UNDEF-002", "VF-UNDEF-003"], warnings.Select(warning => warning.Code).Order());
+        Assert.Equal(!protectedArguments, JsonSerializer.Serialize(warnings).Contains("privateKey", StringComparison.Ordinal));
+    }
+
+    private async Task<Native.Transition> RunRegisteredScriptAsync(JsonObject inputs, Action<Native.NativeWarning>? onWarning = null,
+        IReadOnlyList<string>? protectedInputs = null)
     {
         using var scope = _provider.CreateScope();
         var registration = ScriptRegistration(scope.ServiceProvider);
@@ -160,15 +157,15 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         {
             ActivationRegistration = registration,
             UsesScripts = true,
-            ProtectedInputs = protectArguments ? ["arguments"] : [],
             PinnedVersion = registration.Descriptor.Version,
+            ProtectedInputs = protectedInputs,
             Outcomes = ["Done", "Audit", "Approved", "7"]
         };
         var invocation = new RegisteredLeafInvocation();
         var context = new Native.ActivityContext(new Contract.ActorRef("inline-script"), "frame", "run", 0,
             CancellationToken.None, "", "effect")
         {
-            OnWarning = warning => warnings?.Add(warning),
+            OnWarning = onWarning,
             RunRegisteredLeaf = (call, token) => invocation.RunInScopeAsync(_provider.CreateAsyncScope(), call, token, appliesConnections: false)
         };
 

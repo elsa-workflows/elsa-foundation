@@ -72,27 +72,38 @@ public sealed class FlowchartConformanceCorpusTests
         Assert.Equal(GraphRunStatus.Completed, run.Status);
     }
 
-    /// <summary>C3: nested loops are rejected structurally, before any join semantics apply (an inner loop head has two inbound).</summary>
-    [Fact]
-    public void C3_NestedLoops_AreRejectedStructurallyBeforeAnyJoinSemanticsApply()
+    /// <summary>C3: a loop inside a loop. Each pass of the outer loop runs the inner one afresh.</summary>
+    [Theory]
+    [MemberData(nameof(JoinPolicies))]
+    public void C3_NestedLoops_RunTheInnerLoopAfreshInEveryOuterPass(string joinPolicyKind)
     {
-        var graph = FlowchartGraph.From(
-            [new("node-outer-head"), new("node-inner-head"), new("node-body"), new("node-inner-gate"), new("node-outer-gate"), new("node-end")],
-            new FlowchartStructure(
+        var inner = new ScriptedPolicy("corpus/inner", "node-inner-head", "node-outer-gate", "node-inner-head", "node-outer-gate");
+        var outer = new ScriptedPolicy("corpus/outer", "node-outer-head", "node-end");
+        var run = Run(joinPolicyKind,
+            [new("node-outer-head"), new("node-inner-head"), new("node-inner-gate"), new("node-outer-gate"), new("node-end")],
             [
                 Connection("node-outer-head", "node-inner-head"),
-                Connection("node-inner-head", "node-body"),
-                Connection("node-body", "node-inner-gate"),
+                Connection("node-inner-head", "node-inner-gate"),
                 Connection("node-inner-gate", "node-inner-head", "again"),
                 Connection("node-inner-gate", "node-outer-gate", "done"),
                 Connection("node-outer-gate", "node-outer-head", "again"),
                 Connection("node-outer-gate", "node-end", "done")
-            ], "node-outer-head"));
+            ],
+            startNodeId: "node-outer-head",
+            nodeMetadata: new Dictionary<string, FlowchartNodeMetadata>
+            {
+                ["node-inner-gate"] = new(inner.PolicyKind),
+                ["node-outer-gate"] = new(outer.PolicyKind)
+            },
+            policies: [inner, outer]);
 
-        var exception = Assert.Throws<FlowchartExecutionException>(() => new FlowchartReachabilityAnalyzer().ValidateNoAmbiguousLoopbacks(graph));
-
-        Assert.Contains("node-inner-head", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("ambiguous", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+        [
+            "node-outer-head", "node-inner-head", "node-inner-gate", "node-inner-head", "node-inner-gate", "node-outer-gate",
+            "node-outer-head", "node-inner-head", "node-inner-gate", "node-inner-head", "node-inner-gate", "node-outer-gate",
+            "node-end"
+        ], run.Order);
+        Assert.Equal(GraphRunStatus.Completed, run.Status);
     }
 
     /// <summary>

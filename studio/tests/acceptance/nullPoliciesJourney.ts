@@ -18,7 +18,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   const keyboardActions: string[] = [];
   proof.keyboardActions = keyboardActions;
   async function captureAt(target: Locator, name: string) {
-    await target.scrollIntoViewIfNeeded();
+    // Centred, because the least scroll can leave a field cut off by part of a pixel at the edge of its panel.
+    await target.evaluate(element => element.scrollIntoView({ block: "center", inline: "nearest" }));
     await expect(target).toBeInViewport({ ratio: 1 });
     await capture(page, info, name);
   }

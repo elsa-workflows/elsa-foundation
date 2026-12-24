@@ -20,12 +20,11 @@ internal sealed class RegisteredActivationServices(IServiceProvider services, Wo
     bool Contracts.IActivityExecutionSettings.UndefinedAsNull => Volatile.Read(ref _disposed) == 0
         ? call.UndefinedAsNull : throw new InvalidOperationException("The activity invocation has ended.");
 
-    // Recorded on the step. A member path can carry a key of a protected value, so such a step keeps the protected form.
     void IExecutionWarningSink.Report(ExecutionWarning warning)
     {
         if (Volatile.Read(ref _disposed) != 0) throw new InvalidOperationException("The activity invocation has ended.");
-        var kept = call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0 ? warning.ProtectedForm ?? warning : warning;
-        call.Warn?.Invoke(new Native.NativeWarning(kept.Code, kept.Message, kept.Severity == ExecutionWarningSeverity.Information, kept.Details));
+        // The activity may have read any of its inputs, so one protected or secret input keeps every warning in its protected form.
+        call.Warn?.Invoke(RegisteredLeafInvocation.ToNative(call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0 ? warning.ProtectedForm ?? warning : warning));
     }
 
     object? IServiceProvider.GetService(Type serviceType)

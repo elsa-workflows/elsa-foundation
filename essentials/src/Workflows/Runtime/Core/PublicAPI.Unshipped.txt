@@ -9076,7 +9076,7 @@ static Elsa.Workflows.Runtime.Core.Models.TestRunWaitPrepareContext.operator ==(
 static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.CanRecursivelyWidenCollection(Elsa.Primitives.Models.ValueTypeDescriptor! source, Elsa.Primitives.Models.ValueTypeDescriptor! target) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.CanSafelyWidenElement(Elsa.Primitives.Models.ValueTypeDescriptor! source, Elsa.Primitives.Models.ValueTypeDescriptor! target) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.IsCanonicalAnyTarget(Elsa.Primitives.Models.ValueTypeDescriptor! target) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.IsJsonObjectTarget(Elsa.Primitives.Models.ValueTypeDescriptor! target) -> bool
+static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.IsShapedJsonTarget(Elsa.Primitives.Models.ValueTypeDescriptor! target) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.IsNullable(string! alias) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.IsNullableCompatibility(Elsa.Primitives.Models.ValueTypeDescriptor! source, Elsa.Primitives.Models.ValueTypeDescriptor! target) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ValueConversionCompatibility.IsNullableElementCompatibility(Elsa.Primitives.Models.ValueTypeDescriptor! source, Elsa.Primitives.Models.ValueTypeDescriptor! target) -> bool

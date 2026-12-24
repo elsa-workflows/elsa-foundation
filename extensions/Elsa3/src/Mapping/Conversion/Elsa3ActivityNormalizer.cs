@@ -83,7 +83,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         // Graph conversion needs every child's Elsa 4 outcomes, so it runs once the tree is normalized, innermost
         // flowchart first (spec 239 R-1). Plans are added in visiting order, so reversing it puts children first.
         foreach (var flowchart in plan.Nodes.Values.Reverse().Where(Elsa3FlowchartGraphBuilder.IsFlowchart).ToArray())
-            Elsa3FlowchartGraphBuilder.Build(plan, flowchart);
+            await Elsa3FlowchartGraphBuilder.BuildAsync(plan, flowchart, resolver, cancellationToken);
+        Elsa3FirstBranchWins.SettleForks(plan);
         return plan;
     }
 
@@ -414,7 +415,12 @@ internal sealed partial class Elsa3ActivityNormalizer(
             ApplyCustomProperties(context, entry, result);
             ApplyEntryWarnings(context, entry);
         }
-        else if (context.Activity.Activities is { Count: > 0 })
+        else
+        {
+            CheckBackgroundPlacement(context);
+        }
+
+        if (entry is null && context.Activity.Activities is { Count: > 0 })
         {
             context.Error(UnknownMember,
                 $"Elsa 3 activity '{context.Activity.Type}' holds child activities, but the Elsa 4 activity it converts to cannot hold activities, so they have no place to go.",
@@ -760,6 +766,19 @@ internal sealed partial class Elsa3ActivityNormalizer(
         }
     }
 
+    /// <summary>
+    /// Warns when an activity from another module has <c>runAsynchronously</c> on. Elsa 3 read it only for an activity of
+    /// kind Task. Of the built-in ones those are the HTTP requests and the workflow dispatches, which Elsa 4 never runs in
+    /// line, so they need no finding; nor does a reusable workflow, whose kind is Action.
+    /// </summary>
+    private static void CheckBackgroundPlacement(Elsa3RewriteContext context)
+    {
+        if (context.Activity.CustomProperties?.RunAsynchronously == true && context.Node.Resolved!.Source != Elsa3ResolvedSource.Replacement)
+            context.Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Warning(context.Plan, context.Node, RunAsynchronouslyNotCarried,
+                $"Elsa 3 activity '{context.Activity.Type}' has runAsynchronously on. In Elsa 4 the activity's own class decides whether it runs in the background, so the setting is not carried over.",
+                "If the activity must run in the background, declare [Background] on its Elsa 4 class. Otherwise no action is needed: the workflow waits for the activity either way."));
+    }
+
     private static void ApplyCustomProperties(Elsa3RewriteContext context, Elsa3ActivityMapEntry entry, Dictionary<string, JsonElement> result)
     {
         var custom = context.Activity.CustomProperties;
@@ -785,12 +804,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             // A non-trigger: Elsa 3 only uses the flag to pick a flowchart's start when no trigger fired. Graph
             // conversion reads it for the start node; the Elsa 4 activity gets nothing.
         }
-
-        if (custom?.RunAsynchronously == true)
-            context.Error(RemovedInputBound,
-                $"Elsa 3 activity '{context.Activity.Type}' has runAsynchronously on, so Elsa 3 ran it in the background. Elsa 4 has no such setting on an activity.",
-                "In Elsa 3, turn runAsynchronously off on this activity (customProperties.runAsynchronously in the definition's JSON) and run the migration again.",
-                "customProperties.runAsynchronously");
     }
 
     /// <summary>The entry's <c>customProperties.canStartWorkflow</c> rule; only Elsa 3 triggers declare one.</summary>

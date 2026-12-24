@@ -38,7 +38,7 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
     /// US2 scenario 4: with expected status codes Elsa 4 has no <c>Done</c>; the Elsa 3 <c>Done</c> connection becomes one
     /// per code and one for the unmatched status code, so its target runs for each expected code and an unexpected one.
     /// </summary>
-    [Fact(Skip = "#6664: the kernel activity timeline carries no outcome names ('call' OutcomeNames is empty where '200' is expected).")]
+    [Fact]
     public async Task A_send_http_request_done_connection_runs_its_target_for_every_response()
     {
         await using var stub = await StatusStub.StartAsync();
