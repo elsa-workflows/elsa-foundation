@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
@@ -24,6 +26,8 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// <summary>Real shell composition from durable publication through schedule delivery and committed workflow history.</summary>
 public sealed class KernelShellManagedScheduleTests
 {
+    private const System.Reflection.BindingFlags Fields = System.Reflection.BindingFlags.Public |
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     private const string Trigger = "trigger";
     private const string After = "after-trigger";
     private static readonly TimeSpan TimerInterval = TimeSpan.FromSeconds(5);
@@ -31,6 +35,10 @@ public sealed class KernelShellManagedScheduleTests
 
     [Fact]
     public Task Sqlite_shell_reloads_and_fires_durable_schedules() => RunAsync(postgres: false);
+
+    [Fact]
+    public Task Sqlite_managed_replacement_fails_precommit_then_old_schedule_fires() =>
+        RunAsync(postgres: false, rejectReplacement: true);
 
     [SkippableFact]
     public Task PostgreSql_shell_reloads_and_fires_durable_schedules()
@@ -41,7 +49,7 @@ public sealed class KernelShellManagedScheduleTests
         return RunAsync(postgres: true);
     }
 
-    private static async Task RunAsync(bool postgres)
+    private static async Task RunAsync(bool postgres, bool rejectReplacement = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
@@ -59,12 +67,12 @@ public sealed class KernelShellManagedScheduleTests
                 Require(new NpgsqlConnectionStringBuilder(foundation).Database != new NpgsqlConnectionStringBuilder(runtime).Database,
                     "PostgreSQL qualification requires separate dedicated Foundation and Runtime databases");
             var path = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
-            await RunCoreAsync(provider, foundation, runtime, path, token);
+            await RunCoreAsync(provider, foundation, runtime, path, token, rejectReplacement);
         }
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task RunCoreAsync(string provider, string? foundation, string runtime, string? path, CancellationToken token)
+    private static async Task RunCoreAsync(string provider, string? foundation, string runtime, string? path, CancellationToken token, bool rejectReplacement)
     {
         var material = ExecutableOf("managed-timer-v1", "original-timer-source", Sequence("sequence",
             Node(Trigger, Types.Timer, [Literal("Interval", "PT5S", "String")]), Completion(marker: "timer")));
@@ -94,6 +102,28 @@ public sealed class KernelShellManagedScheduleTests
             cronPublication = await PublishAsync(publishingScopes, cron, tenant: PersistenceScope.DefaultValue);
         }
 
+        var timerScope = new TriggerScope(Persistence, null);
+        var timerKey = $"schedule:{timer.Identity.DefinitionId}:{Trigger}";
+        RuntimeKernelScheduleControl? originalControl = null;
+        RuntimeIngressReservation? originalClaim = null;
+        if (rejectReplacement)
+        {
+            await using var rejecting = OpenShell(new RefuseReplacement("managed-rejected-v2", timerPublication.Slot.Revision + 1));
+            var scopes = rejecting.GetRequiredService<IServiceScopeFactory>();
+            (originalControl, originalClaim) = await AuthorityAsync(rejecting);
+            Assert.Equal(timerPublication.Slot.ActiveActivationId, originalControl.Owner?.ActivationId);
+            Assert.Equal(timerPublication.Slot.Revision, originalClaim.OwnerRevision);
+            var candidateMaterial = ExecutableOf("managed-rejected-v2", timer.Identity.DefinitionId, Sequence("sequence",
+                Node(Trigger, Types.Timer, [Literal("Interval", "PT1S", "String")]), Completion(marker: "rejected")));
+            var candidate = PublishedVersion(candidateMaterial, timer.Identity.DefinitionId, "3");
+            var gate = rejecting.GetRequiredService<RefuseReplacement>();
+            var refused = await PublishAsync(scopes, candidate, null, timerPublication.Slot.Revision, gate);
+            Assert.True(gate.Refused, refused.Diagnostic);
+            Assert.False(refused.Succeeded);
+            Assert.Equal(WorkflowActivationStep.SlotTransition, refused.FailedStep);
+            Assert.Contains("fixture rejected the written managed replacement", refused.Diagnostic);
+        }
+
         await using (var host = OpenShell())
         {
             var serving = host.GetRequiredService<KernelServing>();
@@ -106,13 +136,31 @@ public sealed class KernelShellManagedScheduleTests
                 Require(serving.Slots.Select(slot => slot.ActivationId).ToHashSet(StringComparer.Ordinal)
                         .SetEquals([timerPublication.Slot.ActiveActivationId!, shadowPublication.Slot.ActiveActivationId!, cronPublication.Slot.ActiveActivationId!]),
                     "the cold shell restored both logical Timer publications and the Flowchart Cron");
+                if (rejectReplacement)
+                {
+                    var (control, claim) = await AuthorityAsync(host);
+                    Assert.Equal(JsonSerializer.Serialize(originalControl), JsonSerializer.Serialize(control));
+                    Assert.Equal(JsonSerializer.Serialize(originalClaim), JsonSerializer.Serialize(claim));
+                }
                 var timerRun = await VerifyAsync(host, timer, material.Identity, timerPublication, tenant: null);
+                if (rejectReplacement)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), token);
+                    await using var read = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
+                    var store = read.ServiceProvider.GetRequiredService<IRuntimeKernelScheduleOccurrenceRetirementStore>();
+                    var observed = (await store.ListMaterializedAsync(timerScope, null, 32, token))
+                        .Where(x => x.Occurrence.ScheduleKey == timerKey).ToArray();
+                    Assert.All(observed, x => Assert.Equal(timerPublication.Slot.ActiveActivationId, x.Occurrence.ActivationId));
+                    Assert.Single(observed, x => x.Occurrence.Due == timerRun.Occurrence.Due);
+                    Console.WriteLine($"rollback: original control and claim byte-equivalent, slot={timerPublication.Slot.ActiveActivationId}, revision={originalClaim!.OwnerRevision}, original delivery={timerRun.ActorReference}, due={timerRun.Occurrence.Due:O}; one materialized delivery for that due and one continuation");
+                    return;
+                }
                 var shadowRun = await VerifyAsync(host, shadow, material.Identity, shadowPublication, tenant: PersistenceScope.DefaultValue);
                 Require(timerRun.Occurrence.ScheduleReference != shadowRun.Occurrence.ScheduleReference && timerRun.ActorReference != shadowRun.ActorReference,
                     "both logical definitions sharing a canonical artifact keep independent timers and workflow births");
                 await VerifyAsync(host, cron, cron.Identity, cronPublication, tenant: PersistenceScope.DefaultValue);
             }
-            finally { await StopAsync(shell); }
+            finally { await StopAsync(shell, "initial-cold"); }
         }
 
         // Let one Timer become due with the Foundation owner down, then replace its Runtime publication before a new owner starts.
@@ -145,7 +193,7 @@ public sealed class KernelShellManagedScheduleTests
                     "the installed shell carried the old due Timer by the Foundation clock despite the Runtime process clock skew");
                 Console.WriteLine($"ok {provider} republish carried old timer due {carried.Occurrence.Due:O} at Foundation cutover {active!.Owner!.Continuity!.FoundationActivatedAt:O}");
             }
-            finally { await StopAsync(shell); }
+            finally { await StopAsync(shell, "replacement-cold"); }
         }
 
         async Task<RuntimeKernelScheduleMaterializedOccurrence> VerifyAsync(ServiceProvider host, WorkflowExecutable executable,
@@ -195,13 +243,67 @@ public sealed class KernelShellManagedScheduleTests
             }
         }
 
-        static async Task StopAsync(KernelShellRuntime shell)
+        static async Task StopAsync(KernelShellRuntime shell, string phase)
         {
+            var owner = Field(shell, "_owner");
+            var hosted = Field(owner, "_service");
+            var startup = Field(hosted, "_startup") as Task<Kernel.Runtime.Hosting.RuntimeNode>;
+            var node = startup?.IsCompletedSuccessfully == true ? startup.Result : null;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await new StopKernelShell(shell).TerminateAsync(stop.Token);
+            using var observation = stop.Token.UnsafeRegister(_ => Snapshot("deadline"), null);
+            Snapshot("enter");
+            try { await new StopKernelShell(shell).TerminateAsync(stop.Token); }
+            finally { Snapshot("exit"); }
+
+            void Snapshot(string stage)
+            {
+                try
+                {
+                    var halt = Field(node, "_halted") as Task;
+                    var runtime = node?.Runtime;
+                    var line = $"stop-probe owner={phase}/{node?.Node ?? "unavailable"} stage={stage} elapsed-ms={watch.ElapsedMilliseconds} " +
+                        $"maintenance={Status(shell, "_maintenance")} startup={startup?.Status} host-stop={Status(hosted, "_shutdown")} " +
+                        $"halt={halt?.Status} pass-loop={Status(node, "_loop")} releases={Status(node, "_releases")} " +
+                        $"heartbeat={Status(node, "_heartbeats")} beside={Status(node, "_besideRun")} " +
+                        $"runtime-stop={Status(runtime, "_stopping")} runtime-joined={Status(runtime, "_stopJoined")} " +
+                        $"runtime-idle={Status(Field(runtime, "_idle"), "m_task")} " +
+                        $"kill={Cancelled(node, "_kill")} heartbeat-end={Cancelled(node, "_heartbeatsExit")} beside-end={Cancelled(node, "_besideEnd")}";
+                    if (stage == "deadline") line += $" halt-await={AwaitChain(halt, 3)}";
+                    Console.Error.WriteLine(line);
+                }
+                catch (Exception error) { Console.Error.WriteLine($"stop-probe owner={phase} stage={stage} observer-error={error.GetType().Name}"); }
+            }
+
+            // Pinned local diagnostic. The runtime can advance the state while it is being sampled.
+            static string AwaitChain(Task? task, int depth)
+            {
+                if (task is null) return "unavailable";
+                var machine = Field(task, "StateMachine");
+                if (machine is null || depth == 0) return $"{task.GetType().Name}:{task.Status}";
+                var state = Field(machine, "<>1__state");
+                var awaited = machine.GetType().GetFields(Fields)
+                    .Where(field => field.Name.StartsWith("<>u__", StringComparison.Ordinal))
+                    .Select(field => Field(field.GetValue(machine), "m_task") as Task)
+                    .FirstOrDefault(candidate => candidate is not null);
+                return $"{machine.GetType().Name}[{state}]:{task.Status}/{AwaitChain(awaited, depth - 1)}";
+            }
+
+            static string Status(object? target, string name) => (Field(target, name) as Task)?.Status.ToString() ?? "unavailable";
+            static bool? Cancelled(object? target, string name) => (Field(target, name) as CancellationTokenSource)?.IsCancellationRequested;
+            static object? Field(object? target, string name) => target?.GetType().GetField(name, Fields)?.GetValue(target);
         }
 
-        ServiceProvider OpenShell()
+        async Task<(RuntimeKernelScheduleControl, RuntimeIngressReservation)> AuthorityAsync(ServiceProvider provider)
+        {
+            await using var read = await provider.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
+            return (Assert.IsType<RuntimeKernelScheduleControl>(await read.ServiceProvider.GetRequiredService<IRuntimeKernelScheduleControlReader>()
+                    .FindAsync(timerScope, timerKey, token)),
+                Assert.IsType<RuntimeIngressReservation>(await read.ServiceProvider.GetRequiredService<IRuntimeIngressReservationReader>()
+                    .FindAsync(timerScope, RuntimeKernelScheduleOccurrence.ReservationType, RuntimeKernelScheduleOccurrence.ReservationKey(timerKey), token)));
+        }
+
+        ServiceProvider OpenShell(RefuseReplacement? gate = null)
         {
             var storage = KernelShellStorage.CreateManagedSchedulesQualification(provider, path, foundation);
             var services = new ServiceCollection();
@@ -209,6 +311,11 @@ public sealed class KernelShellManagedScheduleTests
             services.AddSingleton<TimeProvider>(new SkewedRuntimeClock());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             KernelRuntimeFixture.Add(services, provider, runtime);
+            if (gate is not null)
+            {
+                services.AddSingleton(gate);
+                services.ConfigureDbContext<RuntimeSqliteDbContext>(options => options.AddInterceptors(gate));
+            }
             new WorkflowsRuntimeKernelHostingFeature().ConfigureServices(services, storage);
             Compiled.RegisterFixtureActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
@@ -216,7 +323,7 @@ public sealed class KernelShellManagedScheduleTests
         }
 
         async Task<WorkflowActivationResult> PublishAsync(IServiceScopeFactory publishingScopes, WorkflowExecutable executable, string? tenant,
-            long expectedRevision = 0)
+            long expectedRevision = 0, RefuseReplacement? gate = null)
         {
             await using var scope = await publishingScopes.CreateAsyncScopeAsync(Persistence);
             var provider = scope.ServiceProvider;
@@ -226,10 +333,44 @@ public sealed class KernelShellManagedScheduleTests
             var source = new WorkflowExecutableSourceReference("candidate", identity.ArtifactId, "definition", identity.DefinitionId,
                 identity.ArtifactVersion, identity.DefinitionId, identity.DefinitionVersionId, identity.ArtifactVersion, now, now,
                 WorkflowExecutableReferenceScope.Published, TenantId: tenant);
+            if (gate is not null) gate.Armed = true;
             var result = await provider.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(new(executable, source,
                 KernelServing.DefaultSlotName, $"publish-{identity.DefinitionId}-{identity.ArtifactId}", WorkflowActivationSource.Publishing, expectedRevision), token);
-            Require(result.Succeeded, $"publication of {identity.ArtifactId} failed at {result.FailedStep}: {result.Diagnostic}");
+            if (gate is null) Require(result.Succeeded, $"publication of {identity.ArtifactId} failed at {result.FailedStep}: {result.Diagnostic}");
             return result;
+        }
+    }
+
+    private sealed class RefuseReplacement(string artifact, long revision) : DbTransactionInterceptor
+    {
+        public bool Armed { get; set; }
+        public bool Refused { get; private set; }
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
+            TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!Armed || Refused) return result;
+            var entities = eventData.Context!.Model.GetEntityTypes().ToArray();
+            var control = entities.Single(e => e.ClrType.Name == "RuntimeKernelScheduleControlEntity").GetTableName()!;
+            var claim = entities.Single(e => e.ClrType.Name == "RuntimeIngressReservationEntity").GetTableName()!;
+            await using var command = transaction.Connection!.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = $"""SELECT count(*) FROM "{control}" WHERE instr("ContentJson", $candidate) > 0""";
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "$candidate";
+            parameter.Value = artifact;
+            command.Parameters.Add(parameter);
+            if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) != 1) return result;
+            command.Parameters.Clear();
+            command.CommandText = $"""SELECT count(*) FROM "{claim}" WHERE coalesce(json_extract("ContentJson", '$.OwnerRevision'), json_extract("ContentJson", '$.ownerRevision')) = $revision""";
+            parameter = command.CreateParameter();
+            parameter.ParameterName = "$revision";
+            parameter.Value = revision;
+            command.Parameters.Add(parameter);
+            Assert.Equal(1, Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)));
+            Refused = true;
+            Console.WriteLine($"rollback boundary: same uncommitted EF transaction contains candidate control {artifact} and replacement reservation revision {revision}");
+            throw new InvalidOperationException("The fixture rejected the written managed replacement before commit.");
         }
     }
 
