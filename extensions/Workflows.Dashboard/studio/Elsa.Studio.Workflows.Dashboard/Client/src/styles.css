@@ -6,8 +6,6 @@
 
 .workflow-run-health {
   container-type: inline-size;
-  /* Holds the visually hidden text, which would otherwise lengthen the page below the app. */
-  position: relative;
 }
 
 .workflow-dashboard-metrics {

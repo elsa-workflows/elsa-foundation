@@ -93,7 +93,7 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
         </section>
       </div>
       <p className="workflow-dashboard-note" role="note">
-        {countsIncidents ? "Incident counts include historical incidents attached to runs started in this window. " : null}“Running now” is current state. It includes runs that wait and is not limited to the selected start window.
+        {countsIncidents ? "Incident counts include historical incidents attached to runs started in this window. " : null}“Running now” is current state. It includes runs that wait and is not limited to the selected start window. All figures count only runs you may inspect.
       </p>
     </div>
   );
