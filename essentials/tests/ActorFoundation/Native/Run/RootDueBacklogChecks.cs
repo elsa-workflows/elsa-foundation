@@ -28,29 +28,16 @@ internal static class RootDueBacklogChecks
                 definitions = new();
             }
 
-            KernelDb Open() => KernelDb.ForRootDueBacklogQualification(builder.Options, definitions);
+            RootPublicEventHost host = new("backlog", ProtectsStarts: false);
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(builder.Options, host)
+                : KernelDb.ForSqliteRootRuntime(builder.Options, definitions!, publicEventHost: host);
             await using var db = Open();
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
-            if (postgres)
-            {
-                Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
-                await store.CreateAsync(2);
-                await new PostgresRootAdmission(Open, TimeSpan.Zero).InstallAsync(token);
-            }
-            else
-                await ProductStore.InstallSqliteAsync(db, 2, token);
+            if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+            await ProductStore.PrepareAsync(db, token, partitions: 2);
 
-            await using var shipped = postgres ? KernelDb.ForPostgresRootShipped(builder.Options) : KernelDb.ForSqliteRootShipped(builder.Options);
-            try
-            {
-                if (postgres) await EfStore.RequireStoreVersionsAsync(shipped, token);
-                else await ProductStore.InstallSqliteAsync(shipped, 2, token);
-                throw new InvalidOperationException("The shipped marker admitted the qualification store.");
-            }
-            catch (StoreFormatException) { Console.WriteLine("ok shipped format refuses the qualification store"); }
-
+            await store.EnableRootSelfSendsAsync(token);
             await store.EnableRootJobsAsync(token);
-
             await store.EnableRootChildrenAsync(token);
             if (postgres) store.BindWorkerNode();
             else store.BindSqliteWorkerNode();

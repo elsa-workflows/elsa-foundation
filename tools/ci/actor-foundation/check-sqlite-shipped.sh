@@ -6,7 +6,7 @@ dotnet "$runner" sqlite-shipped-install
 dotnet "$runner" sqlite-root-ingress
 dotnet "$runner" shipped-child-workflows sqlite in-batch
 # A restarted owner settles a protected parent from its child's store-written completion notice (#6350).
-dotnet "$runner" inline-root-promotion sqlite in-batch 125
+dotnet "$runner" inline-root-promotion sqlite in-batch
 dotnet "$runner" root-failed-delivery-retry sqlite in-batch
 dotnet "$runner" kernel-public-event-failed-delivery sqlite retry
 dotnet "$runner" kernel-public-event-failed-delivery sqlite resume
@@ -19,7 +19,7 @@ for fence in checked in-batch; do
   dotnet "$runner" root-timed-job-overlap sqlite "$fence" overlap
   for check in sqlite-root-timed-jobs sqlite-root-held-replies sqlite-root-terminate sqlite-root-retirement \
       sqlite-root-held-operators sqlite-root-park-opening sqlite-root-park-arrivals sqlite-root-park-inspection sqlite-root-parked-operators \
-      sqlite-root-park-recovery sqlite-root-park-shipped sqlite-root-park-cohort sqlite-root-actor-reads sqlite-root-workflow-history; do
+      sqlite-root-park-recovery sqlite-root-park-cohort sqlite-root-actor-reads sqlite-root-workflow-history; do
     dotnet "$runner" "$check" "$fence"
   done
 done

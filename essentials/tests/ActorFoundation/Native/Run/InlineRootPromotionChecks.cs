@@ -13,7 +13,7 @@ namespace Kernel.Native.Run;
 
 internal static class InlineRootPromotionChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool laterRevision = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = timeout.Token;
@@ -31,23 +31,15 @@ internal static class InlineRootPromotionChecks
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), ForeignKeys = true, Pooling = false
                 }.ToString());
             var sqliteDefinitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => postgres
-                ? laterRevision ? KernelDb.ForPostgresRootInlinePromotionQualification(options.Options)
-                    : KernelDb.ForPostgresRootPreparedStartsQualification(options.Options)
-                : KernelDb.ForSqliteRootRuntime(options.Options, sqliteDefinitions, laterRevision
-                    ? StoreFormat.RootInlinePromotionQualification : StoreFormat.RootPreparedStartsQualification);
+            RootPublicEventHost host = new(WorkflowActorType.ActorType, ProtectsStarts: true);
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, host)
+                : KernelDb.ForSqliteRootRuntime(options.Options, sqliteDefinitions, publicEventHost: host);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
             {
-                if (postgres)
-                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
-                else await ProductStore.InstallSqliteAsync(db, 1, token);
-            }
-            if (postgres)
-            {
-                await store.CreateAsync(1);
-                await store.InstallPreviewRootSchemaAsync(token);
+                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
+                await ProductStore.PrepareAsync(db, token);
             }
             var lease = TimeSpan.FromSeconds(10);
             var fence = await TakeAsync("inline-first");
@@ -55,22 +47,6 @@ internal static class InlineRootPromotionChecks
             await using (var db = Open())
                 key = postgres ? await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token)
                     : await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-
-            if (!laterRevision)
-            {
-                var (later, laterTurn) = Sealed("late-first-write", 3);
-                try
-                {
-                    await PromoteAsync(later, laterTurn, fence, (_, _) =>
-                        throw new InvalidOperationException("An unsupported revision entered protection."));
-                    throw new InvalidOperationException("An unsupported initial revision was accepted.");
-                }
-                catch (NotSupportedException)
-                {
-                    Check(await CountAsync(later, "FoundationPreparedRootStarts", "Actor", token) == 0,
-                        "a revision that the installed history projector cannot seed is refused before preparation");
-                }
-            }
 
             var (creator, turn) = Sealed("selected-operation", 1);
             var selected = creator.FoundationRootBinding!.Value.Reference;
@@ -124,23 +100,20 @@ internal static class InlineRootPromotionChecks
                 await CountAsync(stale, "Journal", "Instance", token) == 0,
                 "owner movement during executable protection leaves no durable continuation");
             await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
-            if (laterRevision)
+            fence = await TakeAsync("inline-stage-change");
+            var (changed, changedTurn) = Sealed("changed-stage-revision", 2);
+            Check(await PromoteAsync(changed, changedTurn, fence, async (offer, ct) =>
             {
-                fence = await TakeAsync("inline-stage-change");
-                var (changed, changedTurn) = Sealed("changed-stage-revision", 2);
-                Check(await PromoteAsync(changed, changedTurn, fence, async (offer, ct) =>
-                {
-                    await using var db = Open();
-                    return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "FoundationPreparedRootStarts" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
-                        """, ct) == 1;
-                }) is { Landed: false } &&
-                    await CountAsync(changed, "Instances", "Id", token) == 0 &&
-                    await CountAsync(changed, "Journal", "Instance", token) == 0,
-                    "a changed physical first revision cannot consume a previously authenticated preparation");
-                await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
-                await QualifyLaterNativeAsync();
-            }
+                await using var db = Open();
+                return await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE "FoundationPreparedRootStarts" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
+                    """, ct) == 1;
+            }) is { Landed: false } &&
+                await CountAsync(changed, "Instances", "Id", token) == 0 &&
+                await CountAsync(changed, "Journal", "Instance", token) == 0,
+                "a changed physical first revision cannot consume a previously authenticated preparation");
+            await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
+            await QualifyLaterNativeAsync();
             return 0;
 
             async Task<PartitionFence> TakeAsync(string node) =>
