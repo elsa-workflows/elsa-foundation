@@ -22,7 +22,7 @@ public sealed class ScopedVariableResolver(IActivityStructureService structureSe
     /// <param name="includeIterationScopes">
     /// Also adds each loop's iteration values (ForEach's <c>currentItem</c> and <c>currentIndex</c>, For's <c>index</c>)
     /// as the innermost scope of every node in its body, declared by the loop node (spec 1222 FR-004a). Script read
-    /// resolution asks for them; pickers and reference validators, which work with container variables, do not.
+    /// resolution and publication ask for them; pickers, which offer container variables, do not.
     /// </param>
     public ScopedVariableVisibility Resolve(IEnumerable<VariableDefinition> workflowVariables, ActivityNode? root, int maxDepth, bool includeIterationScopes = false)
     {

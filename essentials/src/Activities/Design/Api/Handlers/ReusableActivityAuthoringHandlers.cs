@@ -957,8 +957,8 @@ public sealed class ReusableActivityAuthoringService(
             var value = contract.ToDomain();
             return value with
             {
-                Inputs = value.Inputs.Select(input => input with { IsNullable = contractAuthoringValidator.AllowsNull(input.Type) }).ToArray(),
-                Outputs = value.Outputs.Select(output => output with { IsNullable = contractAuthoringValidator.AllowsNull(output.Type) }).ToArray()
+                Inputs = value.Inputs.Select(input => input with { IsNullable = true }).ToArray(),
+                Outputs = value.Outputs.Select(output => output with { IsNullable = true }).ToArray()
             };
         }
         catch (ArgumentException exception)

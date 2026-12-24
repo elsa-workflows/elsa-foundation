@@ -265,7 +265,7 @@ internal sealed record NativeSecretReference(string Name, string? TypeName = nul
 
 /// <summary>
 /// An installed activity's background placement (spec 1263): it runs as a background job. All null and 0 for a node an author placed in the
-/// background whose activity declares no placement: no deadline. Internal, as <see cref="NativeSecretReference"/> is.
+/// background whose activity declares no placement: no time limit. Internal, as <see cref="NativeSecretReference"/> is.
 /// </summary>
 internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
 
@@ -460,7 +460,7 @@ public interface INativeScripts
 /// <summary>
 /// The workflow state one script step sees (#6792, spec 1264; ADR 0090 kept by ADR 0099). Reads give the committed value
 /// of the variable visible where the step runs, nearest scope first, or what this step already wrote. Writes are kept by
-/// the engine and applied in the step's own commit, before its captures, with the variable's null contract and the node's
+/// the engine and applied in the step's own commit, before its captures, with the node's
 /// lost-update mode; a step that faults or is cancelled applies none. Names are the author's.
 /// </summary>
 /// <remarks>Interim piece of ADR 0101 slice 3 (#6779): slice 3 owns the final shape of this surface.</remarks>

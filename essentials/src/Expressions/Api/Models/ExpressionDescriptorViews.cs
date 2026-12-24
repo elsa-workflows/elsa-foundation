@@ -50,7 +50,6 @@ internal sealed record VariableTypeDescriptorView(
     string? Category,
     string? DefaultEditor,
     IReadOnlyCollection<CollectionKind> SupportedCollectionKinds,
-    bool SupportsNull,
     bool SupportsDurability,
     IReadOnlyCollection<string> CompatibleStorageDriverKeys);
 

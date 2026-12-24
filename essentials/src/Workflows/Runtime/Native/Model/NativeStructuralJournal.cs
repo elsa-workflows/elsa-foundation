@@ -42,6 +42,10 @@ internal sealed record NativeStructuralJournal(int NativeStructure, NativeJourna
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? WorkflowStateReceipt { get; init; }
 
+    /// <summary>When a host started a background activity that ended (Unix ms); absent on every other record.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? StartedAt { get; init; }
+
     private const int Version = 1;
 
     internal static string IncidentId(string frame, int ordinal) => $"{frame}:incident:{ordinal}";

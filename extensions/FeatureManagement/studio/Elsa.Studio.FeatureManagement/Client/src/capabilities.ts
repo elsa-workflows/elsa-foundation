@@ -19,7 +19,7 @@ const capabilityDefinitions = [
   {
     id: "bpmn",
     label: "BPMN",
-    description: "Author, execute, and exchange BPMN processes.",
+    description: "Draw BPMN processes and exchange them as XML.",
     categories: ["bpmn"]
   },
   {

@@ -19,10 +19,6 @@ internal static partial class ReleasePackages
 
     private static readonly JsonDocumentOptions SettingsJson = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
-    /// <summary>Reads the package ids from the files committed at <paramref name="commit"/>.</summary>
-    public static IReadOnlyList<string> Read(GitRepository git, string commit) =>
-        ReadBuiltFromSource(git, commit).Union(ReadDefaultFeed(git, commit), StringComparer.OrdinalIgnoreCase).ToArray();
-
     /// <summary>The packages the profiles install, the ones the Foundation host is compiled with, and the additions.</summary>
     public static IReadOnlyList<string> ReadBuiltFromSource(GitRepository git, string commit)
     {
@@ -42,7 +38,7 @@ internal static partial class ReleasePackages
     /// The packages the Foundation host downloads by default. It pins published versions, so between releases it can
     /// name a package the source no longer has.
     /// </summary>
-    private static IEnumerable<string> ReadDefaultFeed(GitRepository git, string commit)
+    public static IReadOnlyList<string> ReadDefaultFeed(GitRepository git, string commit)
     {
         using var settings = JsonDocument.Parse(ReadText(git, commit, HostSettingsPath), SettingsJson);
         return settings.RootElement.GetProperty("Nuplane").GetProperty("Setup").GetProperty("Feeds").EnumerateArray()

@@ -8,6 +8,7 @@ using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
+using Elsa.Secrets.Management.Update;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFramework.SchemaFinalization;
 using Elsa.Persistence.Schema.SchemaFinalization;
@@ -100,10 +101,9 @@ public sealed class SecretsPersistenceHostJourneyTests
                 Assert.True(resolved.Succeeded);
                 Assert.Equal(SecretValue, resolved.Value);
 
-                var updated = await manager.UpdateAsync(
-                    SecretsHostCatalog.TenantId,
-                    SecretName,
-                    new UpdateSecretMetadataRequest { DisplayName = "Journey secret updated" });
+                var updated = await scope.ServiceProvider
+                    .GetRequiredService<UpdateSecret>()
+                    .HandleAsync(SecretsHostCatalog.TenantId, SecretName, "Journey secret updated", description: null, CancellationToken.None);
                 Assert.Equal("Journey secret updated", updated.DisplayName);
 
                 await AssertRevisionConflictAsync(scope.ServiceProvider);

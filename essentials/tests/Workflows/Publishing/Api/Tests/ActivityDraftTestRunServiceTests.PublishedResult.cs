@@ -1,6 +1,7 @@
 using Elsa.Workflows.Publishing.Api.Models;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 
@@ -15,7 +16,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
     [InlineData(true, true)]
     public async Task Activity_run_reconciles_committed_result_and_distinguishes_retirement(bool draft, bool loseAcknowledgement)
     {
-        var kernel = new PublishedTestRuntime(loseAcknowledgement);
+        var kernel = new PublishedTestRuntime(loseAcknowledgement ? new IOException("Synthetic lost acknowledgement.") : null);
         var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: kernel);
         var version = fixture.PublishedVersion!.DefinitionVersionId;
         const string key = "activity-committed";
@@ -86,15 +87,15 @@ public sealed partial class ActivityDraftTestRunServiceTests
     }
 
     [Fact]
-    public async Task Draft_run_refuses_a_null_for_a_member_that_accepts_none_before_dispatch()
+    public async Task Draft_run_refuses_a_value_of_the_wrong_type_before_dispatch()
     {
-        var kernel = new PublishedTestRuntime(false);
+        var kernel = new PublishedTestRuntime();
         var contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1",
             [new("count", "Count", new("Int32"), IsRequired: false, IsNullable: false, null, "elsa.json")], [], []);
         var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), publicContract: contract, publishedRuntime: kernel);
 
-        var refused = await fixture.Service.StartAsync(new(fixture.Draft.Id, fixture.Draft.Revision, "null-count",
-            new Dictionary<string, ActivityDraftTestRunInput> { ["count"] = new("Present", Json("null")) }));
+        var refused = await fixture.Service.StartAsync(new(fixture.Draft.Id, fixture.Draft.Revision, "text-count",
+            new Dictionary<string, ActivityDraftTestRunInput> { ["count"] = new("Present", Json("\"text\"")) }));
 
         Assert.Equal("ValidationRejected", refused.Status);
         Assert.Equal("Failed", refused.ResultStatus);
@@ -103,7 +104,40 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.False(kernel.WasCalled);
     }
 
-    private sealed class PublishedTestRuntime(bool loseAcknowledgement) : ITestRunDispatcher, IWorkflowDirectTestRunDispatcher,
+    [Fact]
+    public async Task A_version_the_runtime_cannot_run_is_refused_with_its_reason_and_not_offered_again()
+    {
+        const string reason = "This host runs Acme.Lookup 1.1.0, not the selected version 1.0.0.";
+        var kernel = new PublishedTestRuntime(new WorkflowExecutableStartRejectedException(
+            WorkflowExecutableStartRejectionCategory.Policy, "activity-test.refused", reason));
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: kernel);
+        var request = new StartActivityVersionTestRun(fixture.PublishedVersion!.DefinitionVersionId, "not-installed");
+
+        var refused = await fixture.Service.StartVersionAsync(request);
+        var repeated = await fixture.Service.StartVersionAsync(request);
+
+        Assert.Equal("Failed", refused.ResultStatus);
+        Assert.Equal("runtime.start.activity-test.refused", refused.Failure!.Code);
+        Assert.Equal(reason, refused.Failure.Message);
+        Assert.Null(refused.WorkflowExecutionId);
+        Assert.Equal(refused.TestRunId, repeated.TestRunId);
+        Assert.Equal(1, kernel.DispatchCount);
+    }
+
+    [Fact]
+    public async Task An_activity_catalogued_for_the_shell_starts_from_any_tenant()
+    {
+        var kernel = new PublishedTestRuntime();
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: kernel,
+            cataloguedForShell: true);
+
+        var started = await fixture.Service.StartVersionAsync(new(fixture.PublishedVersion!.DefinitionVersionId, "shell-catalogue"));
+
+        Assert.Equal("DispatchAccepted", started.Status);
+        Assert.Equal(1, kernel.DispatchCount);
+    }
+
+    private sealed class PublishedTestRuntime(Exception? dispatchFailure = null) : ITestRunDispatcher, IWorkflowDirectTestRunDispatcher,
         IPublishedActivityTestRunReader
     {
         public PublishedActivityTestRunEvidence? Evidence { get; set; }
@@ -119,7 +153,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         {
             LastRequest = request;
             DispatchCount++;
-            if (loseAcknowledgement) throw new IOException("Synthetic lost acknowledgement.");
+            if (dispatchFailure is not null) throw dispatchFailure;
             var admittedId = request.TestScope!.ScopeId;
             return ValueTask.FromResult(new WorkflowExecutionStartDispatchResult(
                 admittedId, new(request.ArtifactId, "def", "version", "1.0", "hash"),

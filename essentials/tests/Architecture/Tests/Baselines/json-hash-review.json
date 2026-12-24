@@ -103,7 +103,7 @@
       ]
     },
     {
-      "identity": "Elsa.Activities.Bpmn.Interchange|Elsa.Activities.Bpmn.Interchange.Services.BpmnAuthoredDirectPublisher+<PublishCoreAsync>d__22::MoveNext()->System.Void",
+      "identity": "Elsa.Activities.Bpmn.Interchange|Elsa.Activities.Bpmn.Interchange.Services.BpmnAuthoredDirectPublisher+<PublishCoreAsync>d__20::MoveNext()->System.Void",
       "classification": "json_routed",
       "reason": "Two JSON inputs: tenant/actor/request publication ID array and publication-intent object; shared routing retains prefix, supplied-intent flag and nullable expectations.",
       "sources": [
@@ -7045,7 +7045,6 @@
         "essentials/src/Workflows/Runtime/Core/Models/RuntimeExecutionMaterial.cs"
       ],
       "goldenEvidence": [
-        "extensions/Bpmn/tests/Tests/BpmnServiceFaultPolicyTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/RuntimeModelMaterialTests.cs",
         "specs/1207-json-data-integrity-baseline/evidence/generate-model-material-hash-vectors.py",
         "specs/1207-json-data-integrity-baseline/evidence/model-material-hash-vectors.json"

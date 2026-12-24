@@ -143,7 +143,7 @@ public sealed class ReadableResultsKernelTests
     [Theory]
     [InlineData(null, 60_000)]
     [InlineData("PT2S", 2_000)]
-    public async Task Send_http_request_starts_the_registered_worker_with_the_declared_deadline(string? timeout, int milliseconds)
+    public async Task Send_http_request_starts_the_registered_worker_with_the_declared_time_limit(string? timeout, int milliseconds)
     {
         using var handler = new Answers(true);
         using var services = HttpServices(handler);
@@ -158,8 +158,8 @@ public sealed class ReadableResultsKernelTests
         var model = HttpModel(workflow, services);
 
         var waiting = await NativeTurn.StartAsync(model, workflow);
-        Assert.Single(waiting.Jobs);
-        Assert.Equal(NativeTurn.DefaultNow + milliseconds, Assert.Single(waiting.Native.Waits).Value.Job!.Deadline);
+        var arguments = JsonSerializer.Deserialize<Native.BackgroundArgs>(Assert.Single(waiting.Jobs).Arguments!)!;
+        Assert.Equal(milliseconds, arguments.TimeLimit);
 
         var completed = await waiting.FinishJobsAsync(model);
         Assert.Equal(Contract.ActorStatus.Finished, completed.Status);

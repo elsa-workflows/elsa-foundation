@@ -62,7 +62,7 @@ public static partial class SqliteEmbeddedHosting
 
     /// <summary>Starts a node over a local database file. The process policy must terminate the process if the watchdog
     /// cannot clear a stuck owner call. A clean stop releases the file for another host.</summary>
-    public static Task<RuntimeNode> StartAsync(string databasePath, string node, IActorType actor,
+    internal static Task<RuntimeNode> StartAsync(string databasePath, string node, IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true,
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null)
     {
@@ -76,7 +76,7 @@ public static partial class SqliteEmbeddedHosting
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
-        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
+        QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         RequireFoundationActorType(actor.Type);
@@ -89,14 +89,14 @@ public static partial class SqliteEmbeddedHosting
                 local: requests is null ? null : (requests.Pending, node)),
             actor.Type, endProcess, options, fenceInBatch, cancellationToken, onFault, requests,
             auxiliaryActorType: auxiliaryActor?.Type, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
-            workerResults: workerResults, workerPickup: workerPickup);
+            workerResults: workerResults, jobWorkers: jobWorkers);
     }
 
     private static async Task<RuntimeNode> StartCoreAsync(string databasePath, string node, Func<EfStore, int, IActorType> createActor,
         string? rootType, Action<string> endProcess, LoopOptions? options, bool fenceInBatch, CancellationToken cancellationToken,
         Action<Exception>? onFault, SqliteDirectRequests? requests, string? auxiliaryActorType = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
-        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
+        QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -116,16 +116,15 @@ public static partial class SqliteEmbeddedHosting
             var shipped = rootType is not null;
             var eventHost = requests?.PublicEventHost ?? (requests is null && rootType is not null ? new(rootType, false) : null);
             KernelDb Open() => shipped ? KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-                qualificationFormat: requests?.QualificationFormat, publicEventHost: eventHost, workerTenant: workerPickup?.Tenant) : new(file.Options);
+                qualificationFormat: requests?.QualificationFormat, publicEventHost: eventHost) : new(file.Options);
 
             int partitions;
             bool selfSends, publicEventMaintenance;
             int terminalOutputLimit;
             await using (var db = Open())
             {
-                if (workerPickup is not null) workerResults ??= new();
-                QualifiedWorkerPickup.RequireOwner(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments,
-                    workerPickup, workerResults is not null);
+                if (jobWorkers is not null) workerResults ??= new();
+                JobWorkers.RequireStore(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments, jobWorkers, workerResults is not null);
                 selfSends = db.UsesRootSelfProtocol;
                 publicEventMaintenance = db.UsesRootPublicEventStarts;
                 if (auxiliaryActorType is not null && (!db.UsesRootScheduleInventory || !db.UsesRootTimedJobSettlement))
@@ -148,7 +147,7 @@ public static partial class SqliteEmbeddedHosting
 
             var pressure = requests?.Pressure;
             var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch)
-                { CommitSql = CommitSql.Owned, AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths };
+                { CommitSql = CommitSql.Owned, AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
             if (shipped)
             {
                 if (selfSends) await store.EnableRootSelfSendsAsync(cancellationToken);
@@ -173,7 +172,7 @@ public static partial class SqliteEmbeddedHosting
             var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
             await store.PrimeAdmissionPressureAsync(cancellationToken);
             var publicEvents = publicEventMaintenance ? new SqliteRootAdmission(OpenMaintenance, TimeSpan.Zero, file.AdmissionDefinitions) : null;
-            var pickupReady = workerPickup is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var workersReady = jobWorkers is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
                 beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
             {
@@ -192,7 +191,7 @@ public static partial class SqliteEmbeddedHosting
                     runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
                     workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
                 }
-                pickupReady?.SetResult();
+                workersReady?.SetResult();
                 return runtime;
             }
             catch
@@ -209,7 +208,7 @@ public static partial class SqliteEmbeddedHosting
                 try
                 {
                     List<Task> loops = [watchdog.RunAsync(stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
-                    if (pickupReady is not null) loops.Add(RunPickupAsync(stop));
+                    if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
                     if (publicEvents is not null)
                         loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
                     await Task.WhenAll(loops);
@@ -220,10 +219,10 @@ public static partial class SqliteEmbeddedHosting
                 }
             }
 
-            async Task RunPickupAsync(CancellationToken stop)
+            async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
             {
-                await pickupReady!.Task.WaitAsync(stop);
-                await workerPickup!.RunAsync(store, (ActorAdapter)adapter, workerResults!.AcceptStagedAsync, partitions,
+                await workersReady!.Task.WaitAsync(stop);
+                await workers.RunAsync(store, (ActorAdapter)adapter, workerResults!.AcceptStagedAsync, partitions,
                     scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                     RecordLoopError, options.PollInterval, stop);
             }
@@ -308,9 +307,10 @@ public static partial class SqliteEmbeddedHosting
     }
 
     private static FileLease? AcquireResolvedFile(string path, bool forRuntime, SqliteDirectRequests? requests,
-        CancellationToken cancellationToken, out Task? retiredReplies)
+        CancellationToken cancellationToken, out Task? retiredReplies, bool holdReplyEdge = true)
     {
         retiredReplies = null;
+        var forReplies = !forRuntime && requests is not null && holdReplyEdge;
         lock (FileGate)
         {
             // A canceled write that has yet to take a lease must not recreate a retired reply edge.
@@ -350,11 +350,14 @@ public static partial class SqliteEmbeddedHosting
             else if (requests is not null)
             {
                 file.RequireReplyEdge(requests);
-                file.ReplyUsers++;
-                file.ReplyEdge = requests;
+                if (forReplies)
+                {
+                    file.ReplyUsers++;
+                    file.ReplyEdge = requests;
+                }
             }
             file.Users++;
-            return new(file, forRuntime, forReplies: !forRuntime && requests is not null);
+            return new(file, forRuntime, forReplies);
         }
     }
 

@@ -12,6 +12,8 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
   if (!snapshot) return null;
 
   if (snapshot.status === "unavailable") {
+    if (snapshot.errorCode === "WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED")
+      return <StudioResultState headingLevel={3} title="You cannot view these workflow runs." description="Counting runs needs permission to inspect them. Ask an administrator for access." />;
     return <WorkflowDashboardUnavailable title="Run statistics are unavailable." errorCode={snapshot.errorCode} />;
   }
 
@@ -21,8 +23,9 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
     ? `${formatPercentage(snapshot.failurePercentage)} of starts`
     : "No starts in the selected window";
   const incidentBearingDetail = hasStarts
-    ? `${formatPercentage(snapshot.incidentBearingPercentage)} of starts`
+    ? `${formatPercentage(snapshot.incidentBearingPercentage ?? 0)} of starts`
     : "No starts in the selected window";
+  const countsIncidents = typeof snapshot.incidentCount === "number";
 
   return (
     <div className="workflow-run-health">
@@ -32,8 +35,12 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
           <WorkflowDashboardMetric label="Succeeded" value={snapshot.succeededCount} detail="Completed successfully" tone="success" />
         )}
         <WorkflowDashboardMetric label="Failed" value={snapshot.failedCount} detail={failureDetail} tone="danger" />
-        <WorkflowDashboardMetric label="Runs with incidents" value={snapshot.incidentBearingRunCount} detail={incidentBearingDetail} tone="warning" />
-        <WorkflowDashboardMetric label="Incidents" value={snapshot.incidentCount} detail="Historical records" tone="warning" />
+        {typeof snapshot.incidentBearingRunCount === "number" && (
+          <WorkflowDashboardMetric label="Runs with incidents" value={snapshot.incidentBearingRunCount} detail={incidentBearingDetail} tone="warning" />
+        )}
+        {typeof snapshot.incidentCount === "number" && (
+          <WorkflowDashboardMetric label="Incidents" value={snapshot.incidentCount} detail="Historical records" tone="warning" />
+        )}
         <WorkflowDashboardMetric label="Running now" value={snapshot.runningCount} detail="Across all start times" tone="accent" />
       </div>
 
@@ -86,7 +93,7 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
         </section>
       </div>
       <p className="workflow-dashboard-note" role="note">
-        Incident counts include historical incidents attached to runs started in this window. “Running now” is current state and is not limited to the selected start window.
+        {countsIncidents ? "Incident counts include historical incidents attached to runs started in this window. " : null}“Running now” is current state. It includes runs that wait and is not limited to the selected start window. All figures count only runs you may inspect.
       </p>
     </div>
   );
@@ -139,6 +146,7 @@ function RunBucketChart({ buckets, timeZone, granularity, totalStarted }: { buck
 
 function BucketDetails({ buckets, timeZone }: { buckets: RunBucket[]; timeZone: string }) {
   if (buckets.length === 0) return null;
+  const countsIncidents = buckets.some(bucket => typeof bucket.incidentBearingRunCount === "number");
 
   return (
     <TechnicalDetails label="View exact bucket counts">
@@ -150,7 +158,7 @@ function BucketDetails({ buckets, timeZone }: { buckets: RunBucket[]; timeZone: 
               <th scope="col">Bucket</th>
               <th scope="col">Started</th>
               <th scope="col">Failed</th>
-              <th scope="col">Incident-bearing runs</th>
+              {countsIncidents ? <th scope="col">Incident-bearing runs</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -162,7 +170,7 @@ function BucketDetails({ buckets, timeZone }: { buckets: RunBucket[]; timeZone: 
                 </th>
                 <td>{bucket.startedCount.toLocaleString()}</td>
                 <td>{bucket.failedCount.toLocaleString()}</td>
-                <td>{bucket.incidentBearingRunCount.toLocaleString()}</td>
+                {countsIncidents ? <td>{bucket.incidentBearingRunCount?.toLocaleString()}</td> : null}
               </tr>
             ))}
           </tbody>

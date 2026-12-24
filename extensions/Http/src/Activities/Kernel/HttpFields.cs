@@ -1,8 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace Elsa.Activities.Http.Kernel;
 
@@ -35,8 +33,7 @@ internal static class HttpFields
 
     /// <summary>
     /// Response headers a workflow does not set: the content type is the response's own field, the framing and
-    /// hop-by-hop headers belong to the edge, and <c>set-cookie</c> needs one field per cookie, which one value per name
-    /// cannot carry.
+    /// hop-by-hop headers belong to the edge, and <c>set-cookie</c> carries credentials.
     /// </summary>
     public static readonly FrozenSet<string> Reserved = new[]
     {
@@ -50,13 +47,18 @@ internal static class HttpFields
     public static IReadOnlyDictionary<string, string> RequestHeaders(IEnumerable<KeyValuePair<string, string>>? fields) =>
         Headers(fields?.Where(field => !Credentials.Contains(field.Key)), "request", joinRepeats: true);
 
-    /// <summary>The response headers as the model sends them: lower-case names, one value each, no reserved name, bounded.</summary>
-    public static IReadOnlyDictionary<string, string> ResponseHeaders(IEnumerable<KeyValuePair<string, string>>? fields)
+    /// <summary>
+    /// Checks the response headers a workflow writes, each with one or more values: names are HTTP tokens and none is
+    /// reserved, two names do not differ only in case, and the whole is bounded.
+    /// </summary>
+    public static void CheckResponseHeaders(IDictionary<string, string[]> authored)
     {
-        var headers = Headers(fields, "response", joinRepeats: false);
+        foreach (var (name, values) in authored)
+            if (values is null || values.Any(value => value is null))
+                throw new HttpFieldsException($"The response header '{name}' must have text values.");
+        var headers = Headers(authored.Select(field => KeyValuePair.Create(field.Key, string.Join(", ", field.Value))), "response", joinRepeats: false);
         foreach (var name in headers.Keys)
             if (Reserved.Contains(name)) throw new HttpFieldsException($"The response header '{name}' cannot be set by a workflow.");
-        return headers;
     }
 
     /// <summary>The query parameters as the model keeps them: names exactly as sent, bounded. A parameter without a name is left out.</summary>
@@ -82,41 +84,6 @@ internal static class HttpFields
                 throw new HttpFieldsException($"The route value '{name}' is given twice.");
         return Bounded(values, "route values");
     }
-
-    /// <summary>A JSON object's scalar values as strings: route values or headers a workflow binds.</summary>
-    internal static List<KeyValuePair<string, string>> Scalars(JsonObject input, string what, bool allowSingleStringArrays = false)
-    {
-        var fields = new List<KeyValuePair<string, string>>(input.Count);
-        foreach (var (name, field) in input)
-        {
-            var value = allowSingleStringArrays && field is JsonArray { Count: 1 } array &&
-                array[0] is JsonValue item && item.GetValueKind() == JsonValueKind.String
-                ? item
-                : field;
-            var text = value is JsonValue scalar ? scalar.GetValueKind() switch
-            {
-                JsonValueKind.String => scalar.TryGetValue<string>(out var s) ? s : JsonSerializer.Deserialize<string>(scalar.ToJsonString()),
-                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => scalar.ToJsonString(),
-                _ => null,
-            } : null;
-            if (text is null) throw new HttpFieldsException($"The {what} '{name}' must be a string, number or boolean.");
-            fields.Add(new(name, text));
-        }
-        return fields;
-    }
-
-    /// <summary>
-    /// Response headers from a workflow's input: a JSON object whose values are strings, numbers or booleans. Anything
-    /// else is refused, as are names that are not HTTP tokens, two names that differ only in case, and values outside
-    /// visible ASCII, space and tab.
-    /// </summary>
-    public static IReadOnlyDictionary<string, string> ResponseHeaders(JsonObject? input)
-    {
-        return input is null ? None : ResponseHeaders(Scalars(input, "response header"));
-    }
-
-    internal static IReadOnlyDictionary<string, string> AuthoredResponseHeaders(JsonObject? input) =>
-        input is null ? None : ResponseHeaders(Scalars(input, "response header", allowSingleStringArrays: true));
 
     private static IReadOnlyDictionary<string, string> Headers(IEnumerable<KeyValuePair<string, string>>? fields, string side, bool joinRepeats)
     {

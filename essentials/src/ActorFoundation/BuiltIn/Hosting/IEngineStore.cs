@@ -1,3 +1,4 @@
+using JobWorkerSettings = Kernel.Durable.JobWorkerSettings;
 using Kernel.Foundation.Contracts;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ namespace Kernel.Foundation.Hosting;
 /// </summary>
 public interface IEngineStoreProvider
 {
-    /// <summary>The name that selects this provider. Case is ignored.</summary>
+    /// <summary>The name that selects this provider. Case and surrounding spaces are ignored.</summary>
     string Name { get; }
 
     /// <summary>Creates the store of one host. It does not connect yet.</summary>
@@ -69,7 +70,7 @@ public interface ITransactionSharingEngineStore : IEngineStore
     /// <summary>The connection string of this store, or null until <see cref="UseConnection"/> gives it one.</summary>
     string? ConnectionString { get; }
 
-    /// <summary>Gives a store that was configured without a connection string the Runtime store's. Call it before the store is prepared.</summary>
+    /// <summary>Gives a store without a connection string one: the shell's, or else the Runtime store's. Call it before the store is prepared.</summary>
     void UseConnection(string connectionString);
 
     /// <summary>How long a published start's receipt answers a repeated operation. Read it after the store is installed.</summary>
@@ -81,11 +82,7 @@ public interface ITransactionSharingEngineStore : IEngineStore
 
 /// <summary>What a host reads and admits through an opened engine store.</summary>
 public sealed record EngineStoreAccess(IIngress Ingress, IActorReads Reads, IActorRetentionPolicies RetentionPolicies,
-    Func<BoundScope, ActorRef, string, CancellationToken, ValueTask<Admission>> AdmitRetentionDelete)
-{
-    /// <summary>Whether the store commits job admissions for an attached worker that acquires execution slots separately.</summary>
-    public bool AssignmentBackedJobAdmission { get; init; }
-}
+    Func<BoundScope, ActorRef, string, CancellationToken, ValueTask<Admission>> AdmitRetentionDelete);
 
 /// <summary>Runs the actors of an engine store for the lifetime of a host.</summary>
 public interface IEngineOwner : IHostedService, IAsyncDisposable;
@@ -96,5 +93,6 @@ public interface IEngineOwner : IHostedService, IAsyncDisposable;
 /// <param name="InlineStarts">The host's local starts. <see cref="InlineRootRequests.CommitOwners"/> says how many owners to run.</param>
 /// <param name="RetentionWindow">How long a finished actor is kept.</param>
 /// <param name="EndProcess">Ends the process when a stuck owner cannot be stopped.</param>
+/// <param name="Jobs">How the host runs background jobs, of its own actors and of those that other hosts own.</param>
 public sealed record EngineOwnerSettings(IActorType Actor, IActorType? Schedule, ProtectChildBirthsAsync ProtectChildBirths,
-    InlineRootRequests InlineStarts, Func<ActorHeader, TimeSpan?> RetentionWindow, Action<string> EndProcess, ILoggerFactory Logs);
+    InlineRootRequests InlineStarts, Func<ActorHeader, TimeSpan?> RetentionWindow, Action<string> EndProcess, ILoggerFactory Logs, JobWorkerSettings Jobs);

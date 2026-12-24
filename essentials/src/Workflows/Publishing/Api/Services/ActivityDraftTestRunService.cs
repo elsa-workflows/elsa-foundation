@@ -70,7 +70,8 @@ public sealed class ActivityDraftTestRunService(
     IActivityDefinitionVersionPublicationStore? versionPublications = null,
     IPublishedActivityTestRunReader? publishedResults = null,
     IWorkflowExecutableInputValidator? inputValidator = null,
-    IWorkflowDirectTestRunDispatcher? directTestRuns = null) : IActivityDraftTestRunService
+    IWorkflowDirectTestRunDispatcher? directTestRuns = null,
+    IGlobalClrActivityMaterialReader? globalClrMaterials = null) : IActivityDraftTestRunService
 {
     // Preserve the original CLR constructor. Direct callers retain the built-in lease defaults;
     // DI uses the additive constructor and the host's selected coordinator/options.
@@ -451,6 +452,10 @@ public sealed class ActivityDraftTestRunService(
 
         var template = await activityTemplates.FindAsync(version.TemplateId, cancellationToken);
         var sourceReference = await sourceReferences.FindAsync(version.SourceReferenceId, cancellationToken);
+        // An installed activity is catalogued once for the shell, outside the caller's tenant partition.
+        if ((template is null || sourceReference is null) && globalClrMaterials is not null &&
+            await globalClrMaterials.FindAsync(version, cancellationToken) is { } global)
+            (template, sourceReference) = global;
         if (template is null || sourceReference is null ||
             !StringComparer.Ordinal.Equals(template.TemplateId, version.TemplateId) ||
             !StringComparer.Ordinal.Equals(template.TemplateHash, version.TemplateHash) ||
@@ -511,10 +516,6 @@ public sealed class ActivityDraftTestRunService(
                 "The published activity version could not be prepared for a Test Run.", [], cancellationToken);
         }
 
-        if (direct && placement.Root.DescriptorType != WellKnownRuntimeActivityConsumers.GraphActivity)
-            return await RejectValidationAsync(receipt, "activity.test-run.version-not-runnable",
-                "Only a published graph activity can start a direct activity Test Run.", [], cancellationToken);
-
         var artifactHash = hasher.ComputeHash(placement.Root);
         var artifactId = hasher.CreateArtifactId("artifact-", artifactHash);
         var wrapperDefinitionId = $"activity-test-wrapper:{definition.Id}";
@@ -551,8 +552,8 @@ public sealed class ActivityDraftTestRunService(
         return await PersistAndDispatchAsync(receipt, executable, wrapperReference, request.CorrelationId, cancellationToken);
     }
 
-    // Placement checks required/absent inputs with their compiled defaults. Here only validate
-    // supplied values: nullability and required presence are independent in an activity contract.
+    // Placement checks required/absent inputs with their compiled defaults, and compiling the supplied inputs
+    // checked nullability. Here only validate the supplied values against their types.
     private IReadOnlyList<ActivityDiagnostic> ValidateSuppliedValues(ActivityContract contract,
         IReadOnlyDictionary<string, ActivityDraftTestRunInput>? inputs,
         IReadOnlyDictionary<string, RuntimeInputBinding> suppliedInputs,
@@ -561,8 +562,7 @@ public sealed class ActivityDraftTestRunService(
         if (inputValidator is not { } validator || inputs is not { Count: > 0 })
             return [];
         var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
-            contract.Inputs.Select(x => new WorkflowDeclaredInput(x.ReferenceKey, x.Type, isRequired: false,
-                isNullable: x.IsNullable)).ToArray());
+            contract.Inputs.Select(x => new WorkflowDeclaredInput(x.ReferenceKey, x.Type, isRequired: false)).ToArray());
         return validator.ValidateKnownInputs(inputContract, inputs
                 .Where(x => suppliedInputs.ContainsKey(x.Key))
                 .Select(x => new KeyValuePair<string, JsonElement>(x.Key, x.Value.Value!.Value)))
@@ -777,7 +777,7 @@ public sealed class ActivityDraftTestRunService(
             receipt = await RuntimeRejectAsync(
                 receipt,
                 $"runtime.start.{exception.ReasonCode}",
-                "Runtime rejected the Test Run start request.",
+                direct is null ? "Runtime rejected the Test Run start request." : exception.Message,
                 cancellationToken);
         }
         catch (WorkflowExecutableReferenceRejectedException exception)
@@ -1269,6 +1269,8 @@ public sealed class ActivityDraftTestRunService(
             }
             if (!StringComparer.OrdinalIgnoreCase.Equals(value.State, "Present") || !value.Value.HasValue)
                 throw Reject("activity.test-run.input-state-invalid", $"Activity input '{input.ReferenceKey}' has an invalid state/value combination.");
+            if (value.Value.Value.ValueKind == JsonValueKind.Null && !input.IsNullable)
+                throw Reject("activity.test-run.input-invalid", $"Activity input '{input.ReferenceKey}' cannot be null.");
             var targetType = new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind);
             // The contract driver encodes the boundary snapshot; it is not an external payload profile.
             var policy = ValueProtectionPolicy.InstanceInline;

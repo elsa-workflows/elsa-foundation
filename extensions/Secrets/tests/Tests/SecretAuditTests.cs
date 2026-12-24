@@ -32,7 +32,7 @@ public sealed class SecretAuditTests : IDisposable
     public async Task Lifecycle_And_Resolve_Emit_Audit_Records_Without_Values()
     {
         await _manager.CreateAsync(TenantId, new CreateSecretRequest { Name = "payments.api", Value = "audit-secret-value" });
-        await _manager.TestAsync(TenantId, "payments.api");
+        await new SecretOperations(_provider).TestAsync(TenantId, "payments.api");
         await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"));
 
         Assert.Contains(_auditSink.Records, x => x.Operation == "create" && x.Outcome == "succeeded");

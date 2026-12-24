@@ -108,7 +108,12 @@ jobs:
           $SIM --seeds 10000
           $SIM --native --seeds 10000
           $SIM --lease-check
-          dotnet ../../essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll --retention-pass-check
+          MIGRATION="dotnet ../../essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll"
+          $MIGRATION --retention-pass-check
+          # The migration witnesses take a second or two each, and nothing else runs them.
+          for mode in --native-migration-validation --native-migration-apply --migration-plan-actor --migration-plan-runner --migration-plan-reads --migration-plan-dispatch; do
+            $MIGRATION "$mode"
+          done
           $SIM --landed-check
           # K5: tenancy case T12, host-admin release and drain, then a kill and a takeover after lease expiry.
           $SIM --host-t12-check
@@ -387,6 +392,15 @@ jobs:
             echo "::endgroup::"
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
+
+      # Several host processes share the background jobs of one PostgreSQL database: spread, lost connection, kill, restart (#6993).
+      - name: Background jobs in a cluster
+        env:
+          KERNEL_EXECUTE_SHARED_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
+        run: |
+          tests=../../essentials/tests/Workflows/Runtime/KernelHost/Tests
+          dotnet restore "$tests" --locked-mode
+          dotnet test "$tests" -c Release --no-restore --filter 'FullyQualifiedName~KernelWorkerClusterTests'
 
       - name: Native model, smoke and cost
         run: |
@@ -714,14 +728,13 @@ jobs:
           failed=()
           for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake \
               worker-grant-renewal worker-completion-staging worker-discovery-boundaries worker-receipt-cleanup \
-              qualified-parked-worker-result qualified-job-cascade migrated-worker-pair worker-owner-mode; do
+              qualified-parked-worker-result qualified-job-cascade migrated-worker-pair; do
             for fence in checked in-batch; do
               case "$check" in
                 worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
                 worker-discovery-boundaries) scenarios=("" sparse) ;;
-                qualified-parked-worker-result) scenarios=(timely staged renewal-refusal) ;;
-                worker-owner-mode) scenarios=(direct assigned) ;;
-                qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park) ;;
+                qualified-parked-worker-result) scenarios=(timely staged renewal broken-result) ;;
+                qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park attached-park-result) ;;
                 *) scenarios=("") ;;
               esac
               for scenario in "${scenarios[@]}"; do
@@ -733,6 +746,7 @@ jobs:
                   qualified-job-cascade/authored-boundary) arguments=("$check" 1000 1 authored normal "$fence") ;;
                   qualified-job-cascade/operator-retained) arguments=("$check" 1001 1 operator retained "$fence") ;;
                   qualified-job-cascade/attached-park) arguments=("$check" 1001 1 operator park-attached "$fence") ;;
+                  qualified-job-cascade/attached-park-result) arguments=("$check" 1001 1 operator park-attached-result "$fence") ;;
                   *)
                     arguments=("$check" postgres "$fence")
                     if [ -n "$scenario" ]; then arguments+=("$scenario"); fi

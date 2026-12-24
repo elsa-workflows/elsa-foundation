@@ -273,24 +273,16 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(2, turn.Native.Variables["Answer"]!.GetValue<int>());
     }
 
-    [Fact]
-    public async Task A_null_written_to_a_number_variable_meets_its_null_contract()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_null_written_to_a_number_variable_is_kept_and_DefaultOnNull_does_not_replace_it(bool defaultOnNull)
     {
-        var turn = await RunAsync(Sequence("root", Script("clear", "variables.Count = null;")), Variable("v-count", "Count", 3, "Int32"));
-
-        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
-        Assert.Equal("VF-ACT-004", (string?)turn.Output!["Code"]);
-        Assert.Equal(3, turn.Native.Variables["Count"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public async Task Under_DefaultOnNull_a_null_written_to_a_number_variable_writes_its_default()
-    {
-        var turn = await RunAsync(Sequence("root", Script("clear", "variables.Count = null;")), new WorkflowValuePolicies(DefaultOnNull: true),
+        var turn = await RunAsync(Sequence("root", Script("clear", "variables.Count = null;")), new WorkflowValuePolicies(DefaultOnNull: defaultOnNull),
             Variable("v-count", "Count", 3, "Int32"));
 
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-        Assert.Equal(0, turn.Native.Variables["Count"]!.GetValue<int>());
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Null(turn.Native.Variables["Count"]);
     }
 
     [Fact]

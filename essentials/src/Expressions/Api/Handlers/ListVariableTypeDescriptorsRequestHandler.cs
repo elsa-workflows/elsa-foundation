@@ -20,7 +20,6 @@ internal sealed class ListVariableTypeDescriptorsRequestHandler(IVariableTypeDes
                 descriptor.Category,
                 descriptor.DefaultEditor,
                 descriptor.SupportedCollectionKinds.Order().ToArray(),
-                descriptor.SupportsNull,
                 descriptor.SupportsDurability,
                 descriptor.CompatibleStorageDriverKeys.Order(StringComparer.Ordinal).ToArray()))
             .ToArray();

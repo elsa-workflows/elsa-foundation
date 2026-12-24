@@ -23,10 +23,6 @@ for fence in checked in-batch; do
   # Also refuses a changed deadline, a reused job generation and a job counter that goes back.
   dotnet "$runner" root-timed-job-overlap sqlite "$fence" overlap
   dotnet "$runner" migrated-worker-pair sqlite "$fence"
-  # A store keeps the worker tenant, or the absence of one, of its first owner.
-  for role in direct assigned; do
-    dotnet "$runner" worker-owner-mode sqlite "$fence" "$role"
-  done
   for check in sqlite-root-timed-jobs sqlite-root-held-replies sqlite-root-terminate sqlite-root-retirement \
       sqlite-root-held-operators sqlite-root-park-opening sqlite-root-park-arrivals sqlite-root-park-inspection sqlite-root-parked-operators \
       sqlite-root-park-recovery sqlite-root-park-cohort sqlite-root-actor-reads sqlite-root-workflow-history; do
@@ -46,16 +42,16 @@ done
 for fence in checked in-batch; do
   dotnet "$runner" sqlite-worker-pickup-routes "$fence"
   dotnet "$runner" sqlite-worker-pickup-held-reads "$fence"
-  dotnet "$runner" sqlite-worker-pickup-route-refill "$fence"
   dotnet "$runner" sqlite-worker-pickup-capacity "$fence"
   dotnet "$runner" sqlite-worker-pickup-synchronous "$fence"
   for scenario in normal kill-queued kill-before kill-after dispose-held-turn contended-admission; do
     dotnet "$runner" worker-result-bound-wake sqlite "$fence" "$scenario"
   done
-  for scenario in timely staged renewal-refusal; do
+  for scenario in timely staged renewal broken-result; do
     dotnet "$runner" qualified-parked-worker-result sqlite "$fence" "$scenario"
   done
   env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1000 1 authored normal "$fence"
   env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator retained "$fence"
   env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached "$fence"
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached-result "$fence"
 done

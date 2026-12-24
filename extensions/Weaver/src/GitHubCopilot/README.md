@@ -119,7 +119,7 @@ the trusted owner. A missing owner never falls back to a shared or diagnostics s
 
 This is deliberate: the current Weaver facade has proposal approval
 semantics, but it does not yet have a durable provider-neutral pending SDK tool
-approval lifecycle. See `docs/adr/0021-copilot-provider-keeps-tool-mutation-elsa-owned.md`.
+approval lifecycle. See `docs/adr/0081-mediate-agent-harness-capabilities.md`.
 
 ## Security notes
 

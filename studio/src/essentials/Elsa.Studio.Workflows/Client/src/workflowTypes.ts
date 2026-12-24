@@ -324,68 +324,6 @@ export interface SaveActivityAvailabilitySettingsRequest {
   rules: ActivityAvailabilityRuleSet;
 }
 
-export type RuntimeDiagnosticsEvidenceLevel = "Off" | "Metadata" | "DiagnosticSnapshot" | "Payload";
-
-export type RuntimeDiagnosticsSubject =
-  | "workflowInputs"
-  | "workflowOutputs"
-  | "activityInputs"
-  | "activityOutputs"
-  | "incidents"
-  | "diagnostics"
-  | "containerVariables"
-  | "durableValues"
-  | "variableWrites";
-
-export type RuntimeDiagnosticsSubjectOverrides = Partial<Record<RuntimeDiagnosticsSubject, RuntimeDiagnosticsEvidenceLevel>>;
-
-export interface RuntimeDiagnosticsSettings {
-  scope?: string | null;
-  defaultLevel: RuntimeDiagnosticsEvidenceLevel;
-  subjectOverrides?: RuntimeDiagnosticsSubjectOverrides | null;
-  updatedAt?: string | null;
-  updatedBy?: string | null;
-}
-
-export interface EffectiveRuntimeDiagnosticsSettings {
-  defaultLevel: RuntimeDiagnosticsEvidenceLevel;
-  subjectOverrides?: RuntimeDiagnosticsSubjectOverrides | null;
-  limitationReasons?: string[] | null;
-}
-
-export interface RuntimeDiagnosticsSnapshotLimits {
-  maxDepth: number;
-  maxObjectProperties: number;
-  maxArrayItems: number;
-  maxStringLength: number;
-  maxTotalBytes: number;
-}
-
-export interface RuntimeDiagnosticsHostPolicy {
-  maximumLevel: RuntimeDiagnosticsEvidenceLevel;
-  subjectMaximums?: RuntimeDiagnosticsSubjectOverrides | null;
-  limitationReasons?: string[] | null;
-  snapshotLimits?: RuntimeDiagnosticsSnapshotLimits | null;
-}
-
-export interface RuntimeDiagnosticsPermissions {
-  canManage: boolean;
-  canEnableFullPayloads: boolean;
-}
-
-export interface RuntimeDiagnosticsSettingsView {
-  requested: RuntimeDiagnosticsSettings;
-  effective: EffectiveRuntimeDiagnosticsSettings;
-  hostPolicy: RuntimeDiagnosticsHostPolicy;
-  permissions: RuntimeDiagnosticsPermissions;
-}
-
-export interface SaveRuntimeDiagnosticsSettingsRequest {
-  scope?: string | null;
-  defaultLevel: RuntimeDiagnosticsEvidenceLevel;
-  subjectOverrides?: RuntimeDiagnosticsSubjectOverrides | null;
-}
-
 export interface ActivityDescriptorsResponse {
   items?: ActivityDescriptor[];
   activities?: ActivityDescriptor[];
@@ -551,7 +489,6 @@ export interface WorkflowOutput {
 // default-value editor (text/number/checkbox/date/none — tolerate unknown values). `typeName` is a
 // legacy fallback for older backends that returned it instead of `alias`.
 export interface VariableTypeDescriptor {
-  supportsNull?: boolean;
   alias: string;
   displayName?: string | null;
   category?: string | null;
@@ -638,8 +575,6 @@ export interface WorkflowTestRunInputContract {
     name: string;
     type: ArgumentType;
     isRequired: boolean;
-    isNullable?: boolean;
-    supportsNull?: boolean;
     defaultValue?: unknown | null;
     hasDefaultValue?: boolean;
   }>;

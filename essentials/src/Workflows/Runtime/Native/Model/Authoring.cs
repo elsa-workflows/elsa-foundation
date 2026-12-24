@@ -146,21 +146,16 @@ public sealed record GraphVariable(string Name, Binding? Value = null);
 public sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false);
 
 /// <summary>The value contract pinned on a Set Output assignment in a placed reusable activity.</summary>
-/// <summary>
-/// A write target that does not accept null (spec 1232): <paramref name="Target"/> names it in the fault,
-/// "<c>VF-ACT-004: {Target} does not accept null.</c>"; <paramref name="Default"/>, when DefaultOnNull applies and the type has
-/// one, is written instead.
-/// </summary>
-public sealed record NullContract(string Target, JsonNode? Default = null)
+public sealed record GraphOutputAssignment(string TypeAlias, string CollectionKind);
+
+/// <summary>The codes of a null bound to a .NET activity's input that does not accept null (spec 1232).</summary>
+public static class NullInputCodes
 {
-    public const string RefusedCode = "VF-ACT-004";
-    public const string DefaultedCode = "VF-NULL-001";
-
-    public bool Equals(NullContract? other) => other is not null && Target == other.Target && JsonNode.DeepEquals(Default, other.Default);
-    public override int GetHashCode() => Target.GetHashCode();
+    /// <summary>The input refused the null.</summary>
+    public const string Refused = "VF-ACT-004";
+    /// <summary>The input took its type's default, because DefaultOnNull is on.</summary>
+    public const string Defaulted = "VF-NULL-001";
 }
-
-public sealed record GraphOutputAssignment(string TypeAlias, string CollectionKind, bool IsNullable);
 
 /// <summary>A flowchart connection from a source's outcome to a target.</summary>
 public sealed record Connection(string Source, string Target, string Outcome = "Done");
@@ -193,11 +188,6 @@ public sealed class Node(string id, Type type)
     /// A value that does not convert faults the activity, and none of its captures is written.
     /// </summary>
     public Dictionary<string, Conversion> CaptureConversions { get; } = new(StringComparer.Ordinal);
-    /// <summary>
-    /// The null contracts of the variables this node writes, by variable name: its Set's target or its captures (spec 1232,
-    /// #6794). A null written to one faults the node with <c>VF-ACT-004</c>, or writes the contract's default.
-    /// </summary>
-    public Dictionary<string, NullContract> NullContracts { get; } = new(StringComparer.Ordinal);
     /// <summary>The named child slot this node fills in its parent, where the parent has slots (If: Then, Else).</summary>
     public string? Slot { get; set; }
     /// <summary>The time allowed for a background activity's job.</summary>
@@ -210,10 +200,9 @@ public sealed class Node(string id, Type type)
     /// step, and none of its writes apply. Set by the activity type or by an engineer through the design API.
     /// </summary>
     public bool FaultsOnLostUpdate { get; init; }
-    /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
-    public TestRunChildSelection? TestRunChild { get; init; }
-    internal IReadOnlyDictionary<string, TestRunChildSelection> WorkflowReferencePins { get; init; } =
-        new Dictionary<string, TestRunChildSelection>(StringComparer.Ordinal);
+    /// <summary>The exact child that publication pinned for each input that names a workflow by a fixed id.</summary>
+    internal IReadOnlyDictionary<string, ChildSelection> WorkflowReferencePins { get; init; } =
+        new Dictionary<string, ChildSelection>(StringComparer.Ordinal);
     /// <summary>For a registered leaf or composite: the .NET activity it runs.</summary>
     internal HostedActivityRef? Hosted { get; init; }
     // The pinned registration can decline the compiled binding sources before the turn reads an input.
@@ -241,8 +230,8 @@ public sealed class Node(string id, Type type)
 /// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
 internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue);
 
-/// <summary>Identifies the compiled executable that one isolated Dispatch Workflow may start.</summary>
-public sealed record TestRunChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
+/// <summary>Identifies the exact compiled executable a child starts on.</summary>
+internal sealed record ChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
 
 public sealed class Workflow
 {
@@ -307,8 +296,12 @@ public sealed class Workflow
     // Private M0 experiment; this request is not a product incident-strategy setting.
     internal bool InterventionRequested { get; set; }
 
-    // The host selects this only for private published graph activity test material.
-    internal bool ReturnGraphRootResult { get; init; }
+    // The host selects this only for private published activity test material.
+    internal bool ReturnRootResult { get; init; }
+
+    /// <summary>For an installed activity as the tested root: where each declared output is in its result ("" is the whole
+    /// result). Null for a graph activity, whose result already is its declared outputs.</summary>
+    internal IReadOnlyDictionary<string, string>? RootOutputPaths { get; init; }
 
     /// <summary>The workflow's id: on a publishing host, the published artifact's id, which an instance runs.</summary>
     public string Id { get; }
@@ -340,8 +333,7 @@ public sealed class Workflow
     /// <summary>
     /// The published executable's DefaultOnNull policy (spec 1232, #6794). On, a null bound to an activity input that does not
     /// accept null takes the input type's default where it has one (Boolean, a number, an enum); off, or without a default,
-    /// the activity faults with <c>VF-ACT-004</c> before it runs. Writes to typed variables follow
-    /// <see cref="Node.NullContracts"/>, which the mapper pins with this policy applied.
+    /// the activity faults with <c>VF-ACT-004</c> before it runs. A variable or an output accepts null whatever its type.
     /// </summary>
     public bool DefaultOnNull { get; init; }
 
@@ -480,8 +472,8 @@ internal static class Hydrator
             substituted?.Invoke(target);
             return fallback;
         }
-        throw new NativeExpressionException($"{NullContract.RefusedCode}: {property.DeclaringType!.Name}'s input '{property.Name}' does not accept null.")
-            { Code = NullContract.RefusedCode };
+        throw new NativeExpressionException($"{NullInputCodes.Refused}: {property.DeclaringType!.Name}'s input '{property.Name}' does not accept null.")
+            { Code = NullInputCodes.Refused };
     }
 
     /// <summary>The default of a Boolean, a number or an enum, as spec 1232 gives one; null for any other type.</summary>
@@ -527,8 +519,8 @@ internal static class Hydrator
                 var value = evaluate(binding);
                 if ((value is null || value.GetValueKind() == System.Text.Json.JsonValueKind.Null) &&
                     node.Hosted!.RequiredNullRefusals.TryGetValue(name, out var target))
-                    throw new NativeExpressionException($"{NullContract.RefusedCode}: {target} does not accept null.")
-                        { Code = NullContract.RefusedCode };
+                    throw new NativeExpressionException($"{NullInputCodes.Refused}: {target} does not accept null.")
+                        { Code = NullInputCodes.Refused };
                 inputs[name] = value?.DeepClone();
             }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(name); }

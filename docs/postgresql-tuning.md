@@ -30,6 +30,8 @@ Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different data
 | `AtomicFirstTurn` | Follows atomic admission | `false` turns it off. `true` requires atomic admission. |
 | `AtomicFirstTurnOwners` | 4 with the atomic first turn, otherwise 1 | One to four. More than one requires the atomic first turn. Four owners also served two-core hosts best when measured. Each owner is a node with connections of its own: on a database with a low connection limit (a small managed tier), set 1 or 2. |
 | `AtomicGroupCommit` | On | With more than one owner, the owners' first turns that queue behind two commits in flight go in one transaction. A host under light load commits each first turn at once. `false` commits each owner's first turns on their own. |
+| `JobsPerHost` | 64 | Background jobs this host runs at once. A running job holds no connection, but starting, renewing and finishing one uses some: a host under a full load of jobs had 58 connections open at its peak. |
+| `JobsPerWorkflow` | 2 | Background jobs of one workflow that run at once, over all hosts. |
 
 Every Elsa EF module and the kernel add the following Npgsql settings to the PostgreSQL connection string, unless the string already sets them under any spelling:
 
@@ -39,6 +41,8 @@ Every Elsa EF module and the kernel add the following Npgsql settings to the Pos
 | `Auto Prepare Min Usages` | 2 | Prepares a statement on its second use. |
 | `Minimum Pool Size` | 4 | Keeps the local owners' connections open while idle. Not added when the string sets a `Maximum Pool Size`. |
 | `Options` | `-c jit=off` | Turns JIT compilation off for Elsa's connections. PostgreSQL compiles a statement whose estimated cost passes `jit_above_cost` again on every run, which costs far more than the short statements of the stores take to run. Set `Options=` to send no server options, for example behind a PgBouncer that does not accept them, and turn JIT off on the server instead with `ALTER DATABASE <name> SET jit = off` or `ALTER ROLE <name> SET jit = off`. Not added where the process sets `PGOPTIONS`: Npgsql sends that only when the connection string has no `Options`, so put `-c jit=off` in it there. |
+
+The host-wide [schema](../essentials/src/Persistence/EntityFramework/README.md#putting-elsa-in-its-own-schema-operator-setting) also becomes the connection's `Search Path`, in place of any that the string sets.
 
 All Elsa modules and the kernel apply the same defaults to the same connection string. They therefore keep one pool, and the kernel still sees the same connection string as the Runtime store.
 

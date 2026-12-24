@@ -19,6 +19,8 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellStorage(BoundScope? publisherScope)
 {
     private IEngineStore? _store;
+    private string? _postgresConnectionString;
+    private string? _schema;
     private IEngineStore Store => _store ?? throw new InvalidOperationException("The shell has not selected a kernel store yet.");
     private ITransactionSharingEngineStore SharingStore => Store as ITransactionSharingEngineStore ??
         throw new InvalidOperationException("Atomic admission requires a kernel store that supports it.");
@@ -45,11 +47,9 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
         {
             if (!string.IsNullOrWhiteSpace(sqlitePath))
                 throw new InvalidOperationException("Leave SqlitePath empty for the PostgreSQL kernel.");
-            // Without a connection string of its own, the kernel shares the Runtime store's (bound at start). A string of its own
-            // gets the defaults every Elsa EF module applies, so a string shared with the Runtime store stays one string.
-            storage.Select(new PostgresEngineStoreProvider(
-                string.IsNullOrWhiteSpace(postgresConnectionString) ? null : EfPostgresConnectionDefaults.Apply(postgresConnectionString),
-                (connection, token) => ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, storage.MigrateOptions, token)));
+            storage._postgresConnectionString = postgresConnectionString;
+            storage.Select(new PostgresEngineStoreProvider((connection, token) =>
+                ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, storage.MigrateOptions, storage._schema, token)));
         }
         return storage;
     }
@@ -67,16 +67,16 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
         if (registered.FirstOrDefault(candidate => Names(candidate.Name, SqliteEngineStoreProvider.ProviderName) ||
                 Names(candidate.Name, PostgresEngineStoreProvider.ProviderName)) is { } reserved)
             throw new InvalidOperationException($"The kernel store provider name '{reserved.Name}' is built in. Register yours under another name.");
+        if (registered.GroupBy(candidate => candidate.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(named => named.Count() > 1) is { } shared)
+            throw new InvalidOperationException($"More than one kernel store provider is named '{shared.Key}'.");
         if (IsSelected) return;
-        var matches = registered.Where(candidate => Names(provider, candidate.Name)).ToArray();
-        if (matches.Length > 1) throw new InvalidOperationException($"More than one kernel store provider is named '{matches[0].Name}'.");
-        Select(matches.SingleOrDefault() ?? throw new InvalidOperationException(
+        Select(registered.SingleOrDefault(candidate => Names(provider, candidate.Name)) ?? throw new InvalidOperationException(
             $"No kernel store provider is named '{provider}'. Use one of: " + string.Join(", ",
                 registered.Select(candidate => candidate.Name).Prepend(PostgresEngineStoreProvider.ProviderName)
                     .Prepend(SqliteEngineStoreProvider.ProviderName)) + "."));
     }
 
-    private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider, StringComparison.OrdinalIgnoreCase);
+    private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private void Select(IEngineStoreProvider provider) => _store = provider.Create(new($"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}",
         WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope));
@@ -157,10 +157,10 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
             as Elsa.Workflows.Runtime.Core.Contracts.IAtomicPublishedExecutablePins;
         if (store.ConnectionString is null)
         {
-            if (pins?.SharedConnectionString is not { Length: > 0 } runtimeConnection)
-                throw new InvalidOperationException(
-                    "Set PostgresConnectionString for the PostgreSQL kernel, or put the Runtime store on PostgreSQL so the kernel shares its connection.");
-            store.UseConnection(runtimeConnection);
+            _schema = EfSchema.Resolve(runtime.ServiceProvider, ActorFoundationEfModule.ModuleName, PostgresEngineStoreProvider.ProviderName, schema: null);
+            store.UseConnection(OwnConnectionString(runtime.ServiceProvider) ??
+                (pins?.SharedConnectionString is { Length: > 0 } runtimeConnection ? runtimeConnection : throw new InvalidOperationException(
+                    "Set PostgresConnectionString for the PostgreSQL kernel, or put the Runtime store on PostgreSQL so the kernel shares its connection.")));
         }
         SharesRuntimeConnection = pins is not null && pins.CanShareTransaction(store.ConnectionString!);
         if (AtomicAdmissionSetting == true && !SharesRuntimeConnection)
@@ -182,6 +182,11 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
                 SharesRuntimeConnection ? "has atomic admission turned off" : "uses another connection string than the Runtime store");
         _resolved = true;
     }
+
+    // Resolved as every EF module resolves its own, so a string that the Runtime store names too stays one string.
+    private string? OwnConnectionString(IServiceProvider services) => string.IsNullOrWhiteSpace(_postgresConnectionString) ? null
+        : EfConnectionDefaults.ResolveConnectionString(services, ActorFoundationEfModule.ModuleName, PostgresEngineStoreProvider.ProviderName,
+            _postgresConnectionString, connectionName: null);
 
     /// <summary>
     /// The owners a host runs for the atomic first turn by default: four, whatever the core count. Measured on two-core

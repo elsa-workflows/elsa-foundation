@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using CShells.Lifecycle;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
@@ -25,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, KernelEventPublicationRelay? events = null,
+    BoundScope testTenant, KernelJobLimits jobs, KernelEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null)
     : IAsyncDisposable
 {
@@ -95,6 +96,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var schedules = _schedules;
         if (events is not null) await events.RestoreAsync(token);
 
+        var queue = new KernelJobQueue(logs.CreateLogger<KernelJobQueue>());
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             RunRegisteredLeaf = RunRegisteredLeafAsync,
@@ -102,6 +104,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             // One rule with the activities: milliseconds or a time span, at most a day.
             ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
             DetachedRegisteredWork = true,
+            JobQueueIsFull = () => queue.IsFull,
             HostedComposites = new InstalledComposites(scopes),
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             AssignmentCapture = assignmentCapture,
@@ -110,12 +113,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             RepeatableRegisteredInputs = true, // Portable bindings admit the read-only, effect-free function contract.
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
-            MaxOutstandingJobs = 1,
-            AssignmentBackedJobAdmission = Foundation.AssignmentBackedJobAdmission,
-            UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
+            UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads,
             ServedWorkflow = serving.ServedWorkflow,
-            PrepareTestRunChildStart = PrepareTestRunChildStartAsync,
-            PreparePublishedChildStart = PreparePublishedChildStartAsync,
+            PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
         bool recordCompletion;
@@ -135,9 +135,11 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
+        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        _owner = storage.CreateOwner(new(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), auxiliary,
-            protection.ProtectAsync, inline, retention.Window, Environment.FailFast, logs));
+        var handlers = new KernelJobHandlers(scopes, persistenceScope, tenant, serving, model, actor, auxiliary);
+        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, retention.Window, Environment.FailFast, logs,
+            new(handlers, [tenant, testTenant], jobs.PerHost, jobs.PerWorkflow, queue.Changed)));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));
@@ -504,34 +506,25 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
-    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareTestRunChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        PrepareChildStartAsync(selection, supplied, testRun: true, token);
-
-    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PreparePublishedChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        PrepareChildStartAsync(selection, supplied, testRun: false, token);
-
     private async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
+        ChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
-        var unavailable = testRun ? "dispatch.test.material-unavailable" : "dispatch.material-unavailable";
         var executable = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(selection.ArtifactId, token);
         if (executable is null || executable.Identity != NativeExecutableMapper.ReadMaterialSelection(selection.ExecutableSelection, selection.ArtifactId) ||
             executable.InputContract is not { Version: WorkflowExecutableInputContract.CurrentVersion } contract)
-            return (null, null, new(unavailable, "The selected child executable does not carry an available input contract."));
+            return (null, null, new(WorkflowTargetFault.Code, WorkflowTargetFault.RepublishNeeded(selection.Definition)));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
-        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs, executable.ValuePolicies);
+        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs);
         if (!result.IsValid)
             return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
                 string.Join(" ", result.Findings.Select(finding => finding.Message))));
 
         var mode = KernelPersistenceMode.Resolve(services, executable);
         if (!testRun && mode is not (PersistenceMode.Balanced or PersistenceMode.Durable))
-            return (null, null, new(unavailable, $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
+            return (null, null, new("dispatch.persistence-mode-unsupported", $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
         var normalized = new JsonObject();
         foreach (var input in result.NormalizedInputs)
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));

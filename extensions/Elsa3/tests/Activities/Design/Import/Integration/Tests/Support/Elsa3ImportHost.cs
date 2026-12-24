@@ -836,6 +836,22 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         return header.Fault ?? faulted.Run.SubStatus;
     }
 
+    /// <summary>
+    /// The fault a run ended with and the messages of its faulted steps. The run read gives only the fault's code; the
+    /// message is on the incident the faulted step raised (#6727), read from its inspection.
+    /// </summary>
+    public async Task<string> ReadFaultMessagesAsync(RunState run)
+    {
+        var fault = await ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
+        var messages = new List<string> { fault };
+        foreach (var activity in run.Activities.Where(activity => activity.Status == ActivityExecutionStatus.Faulted))
+        {
+            var detail = await GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(activity.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(activity.ActivityExecutionId)}");
+            messages.AddRange((detail["incidents"]?.AsArray() ?? []).Select(incident => (string?)incident?["message"]).OfType<string>());
+        }
+        return string.Join("\n", messages);
+    }
+
     /// <summary>The run's committed journal entries, in order.</summary>
     public async Task<IReadOnlyList<string>> ReadJournalAsync(string workflowExecutionId)
     {

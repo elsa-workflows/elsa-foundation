@@ -203,11 +203,4 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
   await lifecycle.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(lifecycle.getByRole("status")).toContainText("they do not run the same workflow version", { timeout: 30_000 });
   await capture(page, info, "compare-refused");
-
-  // The write history's values are opt-in.
-  await page.goto("/workflows/runtime-diagnostics");
-  const row = page.locator(".runtime-diagnostics-subject").filter({ hasText: "Variable writes" });
-  await expect(row).toContainText("Runtime applies: Off", { timeout: 30_000 });
-  await row.scrollIntoViewIfNeeded();
-  await capture(page, info, "diagnostics-variable-writes");
 }

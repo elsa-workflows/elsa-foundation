@@ -1,3 +1,4 @@
+using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
@@ -7,30 +8,26 @@ using Microsoft.Extensions.Logging;
 namespace Kernel.Foundation.Postgres;
 
 /// <summary>Keeps the engine's state in a PostgreSQL database that several hosts can use.</summary>
-/// <param name="connectionString">The engine's database, or null to use the Runtime store's connection.</param>
 /// <param name="migrate">Applies or checks the engine's migrations on a connection string.</param>
-public sealed class PostgresEngineStoreProvider(string? connectionString, Func<string, CancellationToken, Task> migrate) : IEngineStoreProvider
+public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, Task> migrate) : IEngineStoreProvider
 {
     /// <summary>The name that selects PostgreSQL.</summary>
     public const string ProviderName = "PostgreSQL";
 
     public string Name => ProviderName;
 
-    public IEngineStore Create(EngineStoreHost host) => new Store(connectionString, migrate, host);
+    public IEngineStore Create(EngineStoreHost host) => new Store(migrate, host);
 
     private sealed class Store : ITransactionSharingEngineStore
     {
         private readonly Func<string, CancellationToken, Task> _migrate;
         private readonly EngineStoreHost _host;
-        private DbContextOptions<KernelDb> _options;
+        // Until a connection is bound, contexts serve capability reads only and never connect.
+        private DbContextOptions<KernelDb> _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql().Options;
         private PostgresDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
 
-        public Store(string? connectionString, Func<string, CancellationToken, Task> migrate, EngineStoreHost host)
-        {
-            (ConnectionString, _migrate, _host) = (connectionString, migrate, host);
-            _options = Options(connectionString);
-        }
+        public Store(Func<string, CancellationToken, Task> migrate, EngineStoreHost host) => (_migrate, _host) = (migrate, host);
 
         public bool TakesSeveralHosts => true;
         public string? ConnectionString { get; private set; }
@@ -39,13 +36,8 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         {
             if (ConnectionString is not null) throw new InvalidOperationException("The PostgreSQL kernel store has a connection string already.");
             ConnectionString = connectionString;
-            _options = Options(connectionString);
+            _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
         }
-
-        // Before a shared connection is bound, contexts serve capability reads only and never connect.
-        private static DbContextOptions<KernelDb> Options(string? connectionString) => connectionString is null
-            ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql().Options
-            : new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
 
         private KernelDb OpenDatabase() =>
             PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, protectsStarts: true, _host.PublisherScope);
@@ -56,7 +48,8 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         public async Task PrepareAsync(CancellationToken token)
         {
             await _migrate(ConnectionString ?? throw new InvalidOperationException("The PostgreSQL kernel store has no connection string."), token);
-            await PostgresPreviewHosting.PrepareStoreAsync(_options, _host.ActorType, protectsStarts: true, _host.PublisherScope, token);
+            await using var db = OpenDatabase();
+            await EfStore.PrepareMigratedStoreAsync(db, Kernel.Runtime.Defaults.ServerPartitions, token);
         }
 
         public async Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
@@ -110,59 +103,38 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         public async ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(OpenDatabase, scope, _host.ActorType, _host.ScheduleActorType, Requests, token);
 
+        private async ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorRef reference,
+            JobSchedule schedule, CancellationToken token)
+        {
+            await using var db = OpenDatabase();
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
+            var statements = RootAdmissionStatements.For(db);
+            var pin = await statements.PinScheduleSourceAsync(db, writing: false, token);
+            return await RootScheduleInventory.MatchesAsync(db, job.Tenant, new(schedule.Definition, schedule.Key),
+                _host.ScheduleActorType, reference.Id, job.Actor, job.Partition, token,
+                sql => statements.BindScheduleRootSource(sql, pin));
+        }
+
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)
         {
             var logger = settings.Logs.CreateLogger<PostgresPreviewHostedService>();
-            var first = Create(_host.Node, Requests);
-            if (settings.InlineStarts.CommitOwners == 1) return first;
+            var workers = JobWorkers.Create(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
-            var owners = new List<PostgresPreviewHostedService> { first };
+            var owners = new List<IEngineOwner> { Create(_host.Node, Requests) };
             for (var index = 1; index < settings.InlineStarts.CommitOwners; index++)
             {
                 var node = $"{_host.Node}-local-{index}";
                 owners.Add(Create(node, CreateRequests(node, _protectRootStart!)));
             }
-            return new ParallelLocalOwners(owners);
+            return new LocalOwners(owners, workers);
 
-            PostgresPreviewHostedService Create(string node, PostgresDirectRequests requests) =>
-                PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, settings.Actor, settings.Schedule, requests,
-                    settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
-        }
-    }
-
-    private sealed class ParallelLocalOwners(IReadOnlyList<PostgresPreviewHostedService> owners) : IEngineOwner
-    {
-        public async Task StartAsync(CancellationToken token)
-        {
-            var started = new List<PostgresPreviewHostedService>();
-            try
+            PostgresPreviewHostedService Create(string node, PostgresDirectRequests requests)
             {
-                foreach (var owner in owners)
-                {
-                    await owner.StartAsync(token);
-                    started.Add(owner);
-                }
+                var owner = PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, settings.Actor, settings.Schedule,
+                    requests, settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+                owner.JobWorkers = workers;
+                return owner;
             }
-            catch
-            {
-                // Do not leave a part of the group owning partitions for a host that failed to start. The owner
-                // that failed may have started in part, so it is stopped too. A failing stop must not hide the
-                // start failure, and each stop is bounded.
-                foreach (var owner in owners.Take(started.Count + 1))
-                {
-                    using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    try { await owner.StopAsync(limit.Token); }
-                    catch (Exception) { }
-                }
-                throw;
-            }
-        }
-
-        public Task StopAsync(CancellationToken token) => Task.WhenAll(owners.Select(owner => owner.StopAsync(token)));
-
-        public async ValueTask DisposeAsync()
-        {
-            foreach (var owner in owners.Reverse()) await owner.DisposeAsync();
         }
     }
 }

@@ -40,7 +40,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_registered_leaf_honors_credential_and_background_placement(bool timesOut, string expected)
     {
         var resolver = new FakeResolver();
-        var log = new SecretLog();
+        var log = new SecretLog { Hangs = timesOut };
         var services = new ServiceCollection()
             .AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log)
             .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>();
@@ -75,20 +75,18 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         var first = await NativeTurn.StartAsync(model, workflow);
         var (key, arguments) = Assert.Single(first.Jobs);
-        Assert.Equal(NativeTurn.DefaultNow + 5_000, Assert.Single(first.Native.Waits).Value.Job!.Deadline);
+        Assert.Equal(5_000, TimeLimit(first));
         Assert.DoesNotContain(SecretName, arguments, StringComparison.Ordinal);
         Assert.Empty(resolver.Requests);
 
-        var done = timesOut
-            ? await first.DeliverAsync(model, new Contract.Message("timeout", Contract.Kinds.JobFinished,
-                JsonSerializer.Serialize(new Contract.JobFinished(key, null, "timeout"))))
-            : await first.FinishJobsAsync(model);
+        if (timesOut) first.Jobs[0] = (key, JsonSerializer.Serialize(JsonSerializer.Deserialize<Native.BackgroundArgs>(arguments!)! with { TimeLimit = 200 }));
+        var done = await first.FinishJobsAsync(model);
 
         Assert.Equal(Contract.ActorStatus.Finished, done.Status);
         Assert.Equal(expected, output.ToString().Trim());
-        Assert.Equal(timesOut ? null : SecretValue, log.Seen);
-        Assert.Equal(timesOut ? null : connection, log.Connection);
-        Assert.Equal(timesOut ? [] : [(Tenant, SecretName)], resolver.Requests);
+        Assert.Equal(SecretValue, log.Seen);
+        Assert.Equal(connection, log.Connection);
+        Assert.Equal([(Tenant, SecretName)], resolver.Requests);
     }
 
     [Declared.Activity(RegisteredAlias), Declared.Version("1.0.0")]
@@ -103,11 +101,12 @@ public sealed class InstalledCredentialAndBackgroundTests
         [Declared.ActivityConnection(ConnectionType = "http")]
         public ConnectionReference? Connection { get; set; }
 
-        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
+        protected override async ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
             log.Seen = ApiKey;
             log.Connection = Connection;
-            return ValueTask.FromResult(Complete("received"));
+            if (log.Hangs) await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
+            return Complete("received");
         }
     }
 
@@ -423,7 +422,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [InlineData("86400001", 5_000)]
     [InlineData("0", 5_000)]
     [InlineData("true", 5_000)]
-    public async Task A_declared_placement_sets_the_jobs_deadline_from_its_timeout_input_or_default(string? timeoutJson, long milliseconds)
+    public async Task A_declared_placement_sets_the_time_limit_from_its_timeout_input_or_default(string? timeoutJson, long milliseconds)
     {
         var node = HostedBackground(timeout: null);
         if (timeoutJson is not null)
@@ -431,11 +430,11 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
-        Assert.Equal(NativeTurn.DefaultNow + milliseconds, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
+        Assert.Equal(milliseconds, TimeLimit(turn));
     }
 
     [Fact]
-    public async Task A_declared_default_sets_the_deadline_when_the_activity_declares_no_timeout_input()
+    public async Task A_declared_default_sets_the_time_limit_when_the_activity_declares_no_timeout_input()
     {
         var node = new Native.Node("partner", typeof(Native.RegisteredLeaf))
         {
@@ -444,43 +443,95 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
-        Assert.Equal(NativeTurn.DefaultNow + 3_000, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
+        Assert.Equal(3_000, TimeLimit(turn));
     }
 
-    [Fact]
-    public async Task A_deadline_that_passes_completes_on_the_declared_timeout_outcome()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_activity_that_runs_past_its_time_limit_completes_on_the_declared_timeout_outcome(bool ignoresCancellation)
     {
         var output = new StringWriter();
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var workflow = Native.Wf.Workflow("background", Native.TestWf.Flowchart("flow",
-            [HostedBackground(timeout: null), Native.TestWf.WriteLine("late", "timed out"), Native.TestWf.WriteLine("ok", "done")],
+            [HostedBackground(timeout: 50), Native.TestWf.WriteLine("late", "timed out"), Native.TestWf.WriteLine("ok", "done")],
             [new Native.Connection("partner", "late", "TimedOut"), new Native.Connection("partner", "ok", "Done")]));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions { ConsoleOutput = output });
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { ConsoleOutput = output, RunRegisteredLeaf = Hang(ignoresCancellation, told) });
         var first = await NativeTurn.StartAsync(model, workflow);
-        var key = Assert.Single(first.Jobs).Key;
 
-        var done = await first.DeliverAsync(model, new Contract.Message("finished", Contract.Kinds.JobFinished,
-            JsonSerializer.Serialize(new Contract.JobFinished(key, null, "timeout"))));
+        // A host runs its jobs without xUnit's synchronization context, which changes the order of cancellation callbacks.
+        var done = await Task.Run(() => first.FinishJobsAsync(model));
 
         Assert.Equal(Contract.ActorStatus.Finished, done.Status);
         Assert.Equal("timed out", output.ToString().Trim());
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
-    public async Task A_deadline_that_passes_without_a_declared_timeout_outcome_faults_the_step()
+    public async Task An_activity_that_runs_past_its_time_limit_without_a_declared_timeout_outcome_faults()
     {
         var node = new Native.Node("partner", typeof(Native.RegisteredLeaf))
         {
-            Hosted = new Native.HostedActivityRef(Alias) { Background = new(DefaultTimeoutMilliseconds: 5_000) }
+            Hosted = new Native.HostedActivityRef(Alias) { Background = new(DefaultTimeoutMilliseconds: 50) }
         };
         var workflow = Native.Wf.Workflow("background", node);
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow));
-        var first = await NativeTurn.StartAsync(model, workflow);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { RunRegisteredLeaf = Hang(ignoresCancellation: false) });
 
-        var done = await first.DeliverAsync(model, new Contract.Message("finished", Contract.Kinds.JobFinished,
-            JsonSerializer.Serialize(new Contract.JobFinished(Assert.Single(first.Jobs).Key, null, "timeout"))));
+        var done = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
         Assert.Equal(Contract.ActorStatus.Faulted, done.Status);
         Assert.Equal("job", done.Output?["Code"]?.GetValue<string>());
+        Assert.Equal("timeout", done.Output?["Message"]?.GetValue<string>());
+    }
+
+    // The host gives a cancelled job back, or its workflow is gone. Neither is a timeout.
+    [Fact]
+    public async Task A_cancelled_job_does_not_time_out()
+    {
+        var workflow = Native.Wf.Workflow("background", HostedBackground(timeout: 60_000));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { RunRegisteredLeaf = Hang(ignoresCancellation: false) });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+        using var cancelled = new CancellationTokenSource(50);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), cancelled.Token));
+    }
+
+    // Its code still runs, so giving the job back would run it twice at the same time.
+    [Fact]
+    public async Task A_cancelled_job_whose_code_runs_past_its_time_limit_times_out()
+    {
+        var workflow = Native.Wf.Workflow("background", HostedBackground(timeout: 200));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { RunRegisteredLeaf = Hang(ignoresCancellation: true) });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+
+        var result = await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), new CancellationToken(canceled: true));
+
+        Assert.Equal("TimedOut", Assert.IsType<Native.BackgroundResult>(result).Outcome);
+    }
+
+    [Fact]
+    public async Task The_wait_for_a_host_costs_no_time_limit_and_is_recorded()
+    {
+        var workflow = Native.Wf.Workflow("background", HostedBackground(timeout: 1_000));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { UseStructuralJournal = true, RunRegisteredLeaf = new Recording([]).ExecuteAsync });
+        // The turn's clock is years behind, so the job has waited far longer than its limit.
+        var first = await NativeTurn.StartAsync(model, workflow);
+        Assert.True(Assert.Single(first.Native.Waits).Value.Job!.Deadline > DateTimeOffset.UtcNow.AddYears(50).ToUnixTimeMilliseconds());
+        var before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        var done = await first.FinishJobsAsync(model);
+
+        Assert.Equal(Contract.ActorStatus.Finished, done.Status);
+        Assert.Contains(done.Recorded, entry => Native.NativeStructuralJournal.Read(entry, out var record) &&
+            record is { Kind: Native.NativeJournalKind.Completed, Node: "partner" } && record.StartedAt >= before);
     }
 
     [Fact]
@@ -543,7 +594,7 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
-        Assert.Equal(NativeTurn.DefaultNow + 5_000, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
+        Assert.Equal(5_000, TimeLimit(turn));
     }
 
     [Theory]
@@ -573,6 +624,18 @@ public sealed class InstalledCredentialAndBackgroundTests
             return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
         }
     }
+
+    private static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> Hang(bool ignoresCancellation,
+        TaskCompletionSource? told = null) =>
+        async (_, token) =>
+        {
+            token.Register(() => told?.TrySetResult());
+            await Task.Delay(Timeout.InfiniteTimeSpan, ignoresCancellation ? CancellationToken.None : token);
+            throw new InvalidOperationException("Unreachable.");
+        };
+
+    private static long? TimeLimit(NativeTurn turn) =>
+        JsonSerializer.Deserialize<Native.BackgroundArgs>(Assert.Single(turn.Jobs).Arguments!)!.TimeLimit;
 
     private static Native.Node HostedBackground(int? timeout)
     {
@@ -620,6 +683,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         public string? Seen { get; set; }
         public ConnectionReference? Connection { get; set; }
+        public bool Hangs { get; init; }
     }
 
     private sealed class FakeResolver : IRuntimeSecretResolver

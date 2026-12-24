@@ -51,7 +51,7 @@ internal static class WorkerIndexStartupChecks
         if (postgres)
         {
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the check uses a fresh PostgreSQL database");
-            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, token);
+            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, cancellationToken: token);
         }
         else await ProductStore.MigrateSqliteAsync(connection, token);
 
@@ -74,15 +74,15 @@ internal static class WorkerIndexStartupChecks
         Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
 
         KernelDb Open() => postgres
-            ? KernelDb.ForPostgresRootShipped(options.Options, host, Tenant)
-            : KernelDb.ForSqliteRootRuntime(options.Options, new SqliteAdmissionDefinitions(), publicEventHost: host, workerTenant: Tenant);
+            ? KernelDb.ForPostgresRootShipped(options.Options, host)
+            : KernelDb.ForSqliteRootRuntime(options.Options, new SqliteAdmissionDefinitions(), publicEventHost: host);
 
         // The host validates the migration history first, so a refusal here is about the index alone.
         async Task PrepareAsync()
         {
             if (postgres)
             {
-                await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Validate, token);
+                await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Validate, cancellationToken: token);
                 await PostgresPreviewHosting.PrepareStoreAsync(options.Options, actor.Type, false, null, token, partitions: 1);
             }
             else
@@ -92,12 +92,12 @@ internal static class WorkerIndexStartupChecks
 
         async Task StartOwnerAsync()
         {
-            var pickup = new QualifiedWorkerPickup(Tenant, (_, _) => ValueTask.FromResult(false));
+            var workers = CheckJobWorkers.For(Tenant);
             await using var owner = postgres
                 ? await PostgresPreviewHosting.StartAsync(Open, Node, actor, Escalate, null, token, null,
-                    PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type), workerPickup: pickup)
+                    PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type), jobWorkers: workers)
                 : await SqliteEmbeddedHosting.StartFoundationAsync(path, Node, actor, Escalate, cancellationToken: token,
-                    requests: SqliteEmbeddedHosting.CreateRequests(path, Node, actor.Type), workerPickup: pickup);
+                    requests: SqliteEmbeddedHosting.CreateRequests(path, Node, actor.Type), jobWorkers: workers);
         }
 
         async Task CheckAsync(string index, string damage, string store, Func<Task> open)

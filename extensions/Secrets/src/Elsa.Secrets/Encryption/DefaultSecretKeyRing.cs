@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Encryption;
 using Microsoft.Extensions.Options;
 

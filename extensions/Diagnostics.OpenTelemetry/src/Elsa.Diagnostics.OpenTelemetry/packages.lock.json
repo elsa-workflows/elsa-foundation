@@ -24,9 +24,9 @@
       },
       "Elsa.Specifications.PackageManifest.Generator": {
         "type": "Direct",
-        "requested": "[0.0.1-preview.8, )",
-        "resolved": "0.0.1-preview.8",
-        "contentHash": "2oIY7sSleqZv2y1wfBPZxa4GcaR3+PVsxuo3Pd2bXMRpsUAWzAMYf83eAKrzp3FIX6OE5e89lawTaiALKT8/hQ=="
+        "requested": "[0.0.2, )",
+        "resolved": "0.0.2",
+        "contentHash": "fIGua52SvhGcvBC3nQpgUnGHoQtLiNHXhZMOxdGYyctfZUX6f2qnMkJFa4i6aMpqnSE8mFvKmW2EMsrk563CoQ=="
       },
       "ValenceWorks.MinimalEndpoints": {
         "type": "Direct",

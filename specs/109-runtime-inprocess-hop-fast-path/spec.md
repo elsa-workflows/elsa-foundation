@@ -2,7 +2,7 @@
 
 **Feature Branch**: `claude/elsa-engine-performance-bd4eee`
 **Created**: 2026-07-20
-**Program**: Runtime Execution Seam ([ADR 0031](../../docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md), accepted 2026-07-19)
+**Program**: Runtime Execution Seam ([ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md), accepted 2026-07-19)
 **Work unit**: WU-3 — implements ADR 0031 follow-up items **(a)** the in-process-hop payload short-circuit and **(c)** the
 memory-is-never-correctness guardrail; documents **(d)** burst-affinity/single-writer interaction. Follows WU-1
 ([spec 105](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/105-drain-step-single-transaction/spec.md)) and WU-2 ([spec 106](../106-runtime-live-drain-delivery/spec.md)).

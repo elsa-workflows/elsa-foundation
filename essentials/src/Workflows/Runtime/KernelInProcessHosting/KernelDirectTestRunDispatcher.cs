@@ -76,6 +76,11 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         await WorkflowStartAdmission.EnforceStartPolicyAsync(request, executable.Identity, test.Partition, policy, cancellationToken);
 
         var provenance = WorkflowExecutableSourceProvenance.From(source);
+        var registry = services.GetService<IActivityRegistry>();
+        if (registry is not null && NativeExecutableMapper.InstalledActivityTestRefusal(executable, registry) is { } refusal)
+            throw new WorkflowExecutableStartRejectedException(WorkflowExecutableStartRejectionCategory.Policy,
+                NativeExecutableMapper.InstalledActivityTestRefusedCode, refusal);
+
         // An activity result needs an inspectable, committed root. Keep the existing
         // host choice for ordinary workflow Test Runs.
         var mode = IPublishedActivityTestRunReader.IsActivitySource(source.SourceKind)
@@ -99,7 +104,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             // Fire once runs on the selected test root and creates no recurring schedule.
             var capabilities = serving.Capabilities with { Children = true, Schedules = true };
             workflow = NativeExecutableMapper.MapForRun(executable, capabilities, source.DefinitionId,
-                services.GetService<IActivityRegistry>(), requireTestRunChildren: true);
+                registry);
         }
         catch (NativeMappingRefusedException error)
         {

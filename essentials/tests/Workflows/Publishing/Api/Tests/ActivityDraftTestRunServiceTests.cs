@@ -301,7 +301,8 @@ public sealed partial class ActivityDraftTestRunServiceTests
         string? publishedVersionTenantId = null,
         Elsa.Activities.Design.Core.Models.ActivityContract? publicContract = null,
         Elsa.Activities.Runtime.Core.Models.ActivityContract? rootRuntimeContract = null,
-        PublishedTestRuntime? publishedRuntime = null)
+        PublishedTestRuntime? publishedRuntime = null,
+        bool cataloguedForShell = false)
     {
         var now = new DateTimeOffset(2026, 10, 17, 9, 0, 0, TimeSpan.Zero);
         var clock = runtimeServices is null ? new FakeTimeProvider(now) : (FakeTimeProvider)runtimeServices.GetRequiredService<TimeProvider>();
@@ -346,6 +347,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
             DisplayName = "Activity under test"
         };
         ActivityDefinitionVersionPublication? publishedVersion = null;
+        ShellCatalog? shellCatalog = null;
         if (includePublishedVersion)
         {
             publishedVersion = Publication(definition.Id, "published-version-1", definition.ActivityTypeKey,
@@ -362,8 +364,13 @@ public sealed partial class ActivityDraftTestRunServiceTests
                 now,
                 now,
                 WorkflowExecutableReferenceScope.Published);
-            await innerTemplates.SaveAsync(rootTemplate);
-            await sourceReferences.SaveAsync(publishedReference);
+            if (cataloguedForShell)
+                shellCatalog = new(rootTemplate, publishedReference);
+            else
+            {
+                await innerTemplates.SaveAsync(rootTemplate);
+                await sourceReferences.SaveAsync(publishedReference);
+            }
         }
         var layout = new ActivityDefinitionDraftLayout { Id = "layout-1", DraftId = draft.Id, Revision = draft.Revision };
         receipts ??= new InMemoryActivityDraftTestRunStore();
@@ -406,9 +413,17 @@ public sealed partial class ActivityDraftTestRunServiceTests
             versionPublications: publications,
             publishedResults: publishedRuntime,
             inputValidator: publishedRuntime is null ? null : new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()),
-            directTestRuns: publishedRuntime);
+            directTestRuns: publishedRuntime,
+            globalClrMaterials: shellCatalog);
         return new(service, draft, new(draft.Id, draft.Revision, "placement-fails"), receipts, dispatcher, templates, sourceReferences, artifacts, clock,
             rootTemplate, draftStore, publishedVersion);
+    }
+
+    private sealed class ShellCatalog(ExecutableActivityTemplate template, WorkflowExecutableSourceReference reference) : IGlobalClrActivityMaterialReader
+    {
+        public ValueTask<(ExecutableActivityTemplate Template, WorkflowExecutableSourceReference Reference)?> FindAsync(
+            ActivityDefinitionVersionPublication publication, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<(ExecutableActivityTemplate, WorkflowExecutableSourceReference)?>((template, reference));
     }
 
     private static ExecutableActivityTemplate RequiredInputTemplate() => ChildTemplate(includeRequiredInput: true);

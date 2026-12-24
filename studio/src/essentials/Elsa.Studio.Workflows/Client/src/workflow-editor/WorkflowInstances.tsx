@@ -182,7 +182,6 @@ export function WorkflowInstances({ context, navigate }: {
   navigate(path: string): void;
 }) {
   useStudioTimeZone();
-  const healthFilterHelpId = useId();
   const [location, setLocation] = useState<RunHistoryLocation>(readRunHistoryLocation);
   const [draftFilters, setDraftFilters] = useState<RunHistoryFilters>(location.filters);
   const [state, setState] = useState<"loading" | "ready" | "failed" | "unsupported">("loading");
@@ -498,19 +497,17 @@ export function WorkflowInstances({ context, navigate }: {
         <div className="studio-collection-toolbar">
           <RunWorkflowPicker context={context} definitionId={location.filters.definitionId} onChange={definitionId => updateAppliedFilter("definitionId", definitionId)} />
           <div className="wf-run-primary-controls" aria-label="Primary workflow run filters">
-            <StudioButton
+            {canFilterByHealth ? <StudioButton
               type="button"
               aria-pressed={location.filters.incidentHealth === "active"}
-              aria-describedby={healthFilterSupported === false ? healthFilterHelpId : undefined}
-              disabled={healthFilterSupported === false && location.filters.incidentHealth !== "active"}
               onClick={() => updateAppliedFilter("incidentHealth", location.filters.incidentHealth === "active" ? "" : "active")}
-            >Needs attention</StudioButton>
-            <StudioButton
+            >Needs attention</StudioButton> : null}
+            {quickStatuses.map(status => <StudioButton
+              key={status}
               type="button"
-              aria-pressed={location.filters.status === "Running"}
-              onClick={() => updateAppliedFilter("status", location.filters.status === "Running" ? "" : "Running")}
-            >Running</StudioButton>
-            {healthFilterSupported === false ? <small id={healthFilterHelpId}>Current incident health filtering is not available from this host.</small> : null}
+              aria-pressed={location.filters.status === status}
+              onClick={() => updateAppliedFilter("status", location.filters.status === status ? "" : status)}
+            >{status}</StudioButton>)}
           </div>
           <StudioButton type="button" onClick={clearFilters} disabled={activeFilterCount === 0 && !hasDraftFilters}>Clear filters</StudioButton>
         </div>
@@ -797,9 +794,12 @@ function buildRunFilterChips(filters: RunHistoryFilters, definitionNames: Map<st
   return chips;
 }
 
+// Statuses with their own button above More filters.
+const quickStatuses = ["Faulted", "Running"];
+
 function countAdvancedRunFilters(filters: RunHistoryFilters) {
   // Run Kind has no control under More filters; its chip shows and removes it.
-  return Number(Boolean(filters.status) && filters.status !== "Running")
+  return Number(Boolean(filters.status) && !quickStatuses.includes(filters.status))
     + Number(Boolean(filters.workflowExecutionId))
     + Number(Boolean(filters.artifactId))
     + Number(Boolean(filters.correlationId))

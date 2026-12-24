@@ -42,8 +42,7 @@ Shipped implementations are `PortableJavaScriptExpressionHandler` and
 
 - **Kind:** a host-side lookup passed with one `ExpressionEvaluationRequest`, not a registered service (spec 1222
   FR-008). An evaluator reads computed and opaque variable reads through it; the host records each read.
-- **Implementations:** `RuntimeVariableReadFallback` (`Elsa.Workflows.Runtime`, the recorded run-time lookup for
-  expressions publish marked with a `VariableReadFallback`), `GraphVariableReader` (`Elsa.Activities.Graph.Runtime`,
+- **Implementations:** `GraphVariableReader` (`Elsa.Activities.Graph.Runtime`,
   a graph expression's own variables) and `KernelVariableReads` (`Elsa.Workflows.Runtime.KernelInProcessHosting`, the
   kernel host's expressions: the candidates of an expression publish marked with a `VariableReadFallback`, served from
   the variables visible to the node; it records no read, since the kernel keeps no input read set).

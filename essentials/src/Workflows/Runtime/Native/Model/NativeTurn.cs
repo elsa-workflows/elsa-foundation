@@ -4,21 +4,19 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native;
 
-internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selected = null, TestRunChildSelection? TestRunChild = null)
+/// <summary>The workflow a child start reaches, with its exact executable where the host knows one.</summary>
+internal readonly record struct ChildWorkflowTarget(string Id, string? Definition = null, string? ExecutableSelection = null)
 {
-    internal TestRunChildSelection? PublishedPin { get; init; }
-    internal TestRunChildSelection? InputSelection => TestRunChild ?? PublishedPin ??
-        (Selected is { ExecutableSelection: { } selection } selected ? new(Id, selected.Definition, selection) : null);
     /// <summary>The correlation id the child starts with; null leaves it without one.</summary>
     internal string? CorrelationId { get; init; }
 
+    internal ChildSelection? Selection => ExecutableSelection is { } exact ? new(Id, Definition ?? Id, exact) : null;
+
+    internal static ChildWorkflowTarget Of(Workflow workflow) => new(workflow.Id, workflow.Definition, workflow.ExecutableSelection);
+
     internal Models.WorkflowStart Start(string mode, JsonObject? input)
     {
-        var start = (TestRunChild ?? PublishedPin) is { } exact
-            ? NativeExecutionModel.Start(exact.ArtifactId, mode, input, definition: exact.Definition) with { ExecutableSelection = exact.ExecutableSelection }
-            : Selected is { } workflow
-            ? NativeExecutionModel.Start(workflow, mode, input)
-            : NativeExecutionModel.Start(Id, mode, input);
+        var start = NativeExecutionModel.Start(Id, mode, input, definition: Definition) with { ExecutableSelection = ExecutableSelection };
         return CorrelationId is null
             ? start
             : start with { Input = System.Text.Json.JsonSerializer.Serialize(new NativeStart(mode, input) { CorrelationId = CorrelationId }) };

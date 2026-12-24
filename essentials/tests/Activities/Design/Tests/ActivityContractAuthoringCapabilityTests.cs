@@ -16,7 +16,7 @@ namespace Elsa.Activities.Design.Tests;
 public sealed class ActivityContractAuthoringCapabilityTests
 {
     [Fact]
-    public void Mutable_contract_validation_uses_type_nullability_and_rejects_unavailable_types_collection_kinds_and_drivers()
+    public void Mutable_contract_validation_accepts_null_for_every_type_and_rejects_unavailable_types_collection_kinds_and_drivers()
     {
         var validator = new ActivityContractAuthoringValidator(new Catalog([
             new(
@@ -25,7 +25,6 @@ public sealed class ActivityContractAuthoringCapabilityTests
                 "Primitives",
                 "text",
                 new HashSet<CollectionKind> { CollectionKind.Single },
-                SupportsNull: true,
                 SupportsDurability: true,
                 new HashSet<string>(StringComparer.Ordinal) { "elsa.json" }),
             new(
@@ -34,7 +33,6 @@ public sealed class ActivityContractAuthoringCapabilityTests
                 "Primitives",
                 "number",
                 new HashSet<CollectionKind> { CollectionKind.Single },
-                SupportsNull: false,
                 SupportsDurability: true,
                 new HashSet<string>(StringComparer.Ordinal) { "elsa.json" })
         ]));
@@ -55,7 +53,6 @@ public sealed class ActivityContractAuthoringCapabilityTests
 
         Assert.Equal([
             "activity.contract.collection-kind-unavailable",
-            "activity.contract.null-default-not-allowed",
             "activity.contract.storage-driver-unavailable",
             "activity.contract.type-unavailable"
         ], diagnostics.Select(x => x.Code).Order(StringComparer.Ordinal));
@@ -114,7 +111,6 @@ public sealed class ActivityContractAuthoringCapabilityTests
                 "text",
                 new HashSet<CollectionKind> { CollectionKind.Single, CollectionKind.List },
                 true,
-                true,
                 new HashSet<string>(StringComparer.Ordinal) { "elsa.json" })
         ]);
         var registry = new ActivityProviderRegistry([new Provider("allowed.provider"), new Provider("hidden.provider")]);
@@ -153,7 +149,6 @@ public sealed class ActivityContractAuthoringCapabilityTests
             "Primitives",
             "text",
             new HashSet<CollectionKind> { CollectionKind.Single },
-            true,
             true,
             new HashSet<string>(StringComparer.Ordinal) { "elsa.json", "missing.driver" });
         var catalog = new ExpressionActivityContractCapabilityCatalog(

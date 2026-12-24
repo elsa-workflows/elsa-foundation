@@ -4605,7 +4605,6 @@ function authoringCapabilities() {
       category: "Primitives",
       defaultEditor: "text",
       supportedCollectionKinds: ["Single"],
-      supportsNull: true,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.json"]
     }], storageDriverKeys: ["elsa.json"], snapshotFingerprint: "sha256:browser"

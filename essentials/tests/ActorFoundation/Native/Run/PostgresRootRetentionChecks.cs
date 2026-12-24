@@ -212,8 +212,8 @@ internal static class PostgresRootRetentionChecks
                 Check(list is { Items: [var view], Next: null } && point is not null && view.Header.Ref == expired &&
                     view.Header.Type == PublicActor.ActorType && view.Header.Labels["definition"] == Expiring &&
                     view.Header.EndedAt == terminalAt && point.Header.EndedAt == terminalAt && view.AsOf == list.AsOf &&
-                    PostgresRootSelection.MatchesTerminal(cursor, view.Selection, blue.Tenant, expired.Id, terminalRevision, terminalAt) &&
-                    PostgresRootSelection.MatchesTerminal(cursor, point.Selection, blue.Tenant, expired.Id, terminalRevision, terminalAt),
+                    RootSelection.MatchesTerminal(cursor, view.Selection, blue.Tenant, expired.Id, terminalRevision, terminalAt) &&
+                    RootSelection.MatchesTerminal(cursor, point.Selection, blue.Tenant, expired.Id, terminalRevision, terminalAt),
                     "public list and point reads return the definition, end time and exact terminal selection from the projection");
                 Check((await runtime.ListAsync(blue, query with
                     { Labels = new Dictionary<string, string> { ["definition"] = "missing" } }, cancellationToken: stop)).Items.Count == 0 &&

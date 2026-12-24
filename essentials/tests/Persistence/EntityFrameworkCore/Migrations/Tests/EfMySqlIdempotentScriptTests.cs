@@ -17,18 +17,25 @@ public sealed class EfMySqlIdempotentScriptTests
 {
     private const string Module = "Acme.Widgets";
 
-    /// <summary>
-    /// EF's own output shape, reduced to one migration: a history table that is already idempotent, then the
-    /// top-level <c>IF NOT EXISTS(…)</c> / <c>BEGIN</c> / <c>END;</c> copied from the SQL Server generator,
-    /// inside a transaction MySQL cannot honour for DDL.
-    /// </summary>
-    private static readonly string Generated =
+    private const string HistoryTable = "__EFMigrationsHistory_AcmeWidgets";
+
+    private static readonly string History =
         """
         CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory_AcmeWidgets` (
             `MigrationId` varchar(150) NOT NULL,
             `ProductVersion` varchar(32) NOT NULL,
             PRIMARY KEY (`MigrationId`)
         );
+
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// EF's own output shape, reduced to one migration: a history table that is already idempotent, then the
+    /// top-level <c>IF NOT EXISTS(…)</c> / <c>BEGIN</c> / <c>END;</c> copied from the SQL Server generator,
+    /// inside a transaction MySQL cannot honour for DDL.
+    /// </summary>
+    private static readonly string Generated = History +
+        """
 
         START TRANSACTION;
         IF NOT EXISTS(SELECT * FROM `__EFMigrationsHistory_AcmeWidgets` WHERE `MigrationId` = '20260101000000_Initial')
@@ -51,12 +58,6 @@ public sealed class EfMySqlIdempotentScriptTests
 
     private static readonly string Rewritten =
         """
-        CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory_AcmeWidgets` (
-            `MigrationId` varchar(150) NOT NULL,
-            `ProductVersion` varchar(32) NOT NULL,
-            PRIMARY KEY (`MigrationId`)
-        );
-
         -- The migration guards below run inside a stored procedure: MySQL accepts IF ... THEN only within a
         -- routine (MySQL Bug #121043). Applying this file therefore needs CREATE ROUTINE and ALTER ROUTINE on
         -- this database, alongside the usual DDL rights; the procedure is dropped again on the way out.
@@ -66,6 +67,28 @@ public sealed class EfMySqlIdempotentScriptTests
         DELIMITER //
         CREATE PROCEDURE `elsa_migrate_acme-widgets`()
         BEGIN
+            DECLARE elsa_table_in_the_way varchar(128);
+
+            -- MySQL cannot undo a schema change, so look for tables that are in the way before the first one.
+            IF EXISTS(SELECT * FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '__EFMigrationsHistory_AcmeWidgets') THEN
+                SELECT MIN(table_name) INTO elsa_table_in_the_way FROM information_schema.tables WHERE table_schema = DATABASE() AND (
+                    NOT EXISTS(SELECT * FROM `__EFMigrationsHistory_AcmeWidgets` WHERE `MigrationId` = '20260101000000_Initial') AND table_name IN ('acme_widgets')
+                );
+            ELSE
+                SELECT MIN(table_name) INTO elsa_table_in_the_way FROM information_schema.tables WHERE table_schema = DATABASE()
+                    AND table_name IN ('acme_widgets');
+            END IF;
+            IF elsa_table_in_the_way IS NOT NULL THEN
+                SET elsa_table_in_the_way = CONCAT('Nothing was changed. A table exists but has no migration: ', elsa_table_in_the_way);
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = elsa_table_in_the_way;
+            END IF;
+
+            CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory_AcmeWidgets` (
+                `MigrationId` varchar(150) NOT NULL,
+                `ProductVersion` varchar(32) NOT NULL,
+                PRIMARY KEY (`MigrationId`)
+            );
+
             IF NOT EXISTS(SELECT * FROM `__EFMigrationsHistory_AcmeWidgets` WHERE `MigrationId` = '20260101000000_Initial') THEN
                 CREATE TABLE `acme_widgets` (
                     `Id` varchar(64) NOT NULL,
@@ -85,7 +108,7 @@ public sealed class EfMySqlIdempotentScriptTests
         """.ReplaceLineEndings("\n");
 
     /// <summary>
-    /// The whole contract in one comparison, bytes included: the history table stays outside the procedure,
+    /// The whole contract in one comparison, bytes included: the procedure looks for tables in the way before it creates anything,
     /// every guard gains its <c>THEN</c> and loses its <c>BEGIN</c>, every <c>END;</c> becomes <c>END IF;</c>,
     /// EF's transaction control is gone, and the file calls and then drops the routine it created. The header
     /// is asserted along with the rest because it is artifact bytes too — <c>script-check</c> compares it, and
@@ -103,36 +126,33 @@ public sealed class EfMySqlIdempotentScriptTests
     [Fact]
     public void Names_the_procedure_after_the_module_so_two_modules_never_collide()
     {
-        var other = EfMySqlIdempotentScript.Rewrite("MySql", "Acme.Gadgets", Generated);
+        var other = Rewrite(Generated, "Acme.Gadgets");
 
         Assert.Contains("CREATE PROCEDURE `elsa_migrate_acme-widgets`()", Rewrite(Generated), StringComparison.Ordinal);
         Assert.Contains("CREATE PROCEDURE `elsa_migrate_acme-gadgets`()", other, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The gate is load-bearing, not an optimization: SQL Server's idempotent script is the one MySQL's
-    /// generator copied, so it carries the same top-level <c>IF NOT EXISTS</c> / <c>BEGIN</c> / <c>END;</c>
-    /// this rewrite recognises. Reference equality, so "unchanged" cannot be satisfied by a rebuilt string
-    /// that merely happens to match.
+    /// A later migration may drop a table and create it again. Then the table is in the way only of the migration that creates it first.
     /// </summary>
-    [Theory]
-    [InlineData("Sqlite")]
-    [InlineData("SqlServer")]
-    [InlineData("PostgreSql")]
-    public void Returns_the_script_unchanged_for_every_provider_but_mysql(string provider) =>
-        Assert.Same(Generated, EfMySqlIdempotentScript.Rewrite(provider, Module, Generated));
+    [Fact]
+    public void Checks_a_table_only_against_the_first_migration_that_creates_it()
+    {
+        var script = EfMySqlIdempotentScript.Rewrite(Module, Generated, HistoryTable, History,
+            [new(Guard("1"), ["acme_widgets"]), new(Guard("2"), ["acme_widgets", "acme_parts"]), new(Guard("3"), [])]);
+
+        Assert.Contains("= '1') AND table_name IN ('acme_widgets')\n", script, StringComparison.Ordinal);
+        Assert.Contains("OR NOT EXISTS(SELECT * FROM `__EFMigrationsHistory_AcmeWidgets` WHERE `MigrationId` = '2') AND table_name IN ('acme_parts')\n",
+            script, StringComparison.Ordinal);
+        Assert.DoesNotContain("= '3'", script, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// A module with no migrations yet generates a history table and nothing else — already legal MySQL, so
     /// it is handed back rather than wrapped in a procedure with an empty body, which MySQL would reject.
     /// </summary>
     [Fact]
-    public void Leaves_a_script_that_carries_no_guard_at_all_untouched()
-    {
-        var history = Generated[..Generated.IndexOf("\nSTART TRANSACTION;", StringComparison.Ordinal)];
-
-        Assert.Same(history, Rewrite(history));
-    }
+    public void Leaves_a_script_that_carries_no_guard_at_all_untouched() => Assert.Equal(History, Rewrite(History));
 
     /// <summary>
     /// Determinism survives the rewrite: this runs before
@@ -175,7 +195,7 @@ public sealed class EfMySqlIdempotentScriptTests
     [InlineData("\n        PRIMARY KEY (`Id`)\n", "\nPRIMARY KEY (`Id`)\n")]
     // The DELIMITER the procedure is quoted with, which would end the CREATE PROCEDURE early.
     [InlineData("`Id` varchar(64) NOT NULL", "`Id` varchar(64) NOT NULL DEFAULT 'https://'")]
-    // Block structure before the guarded region, where there is no procedure to put it in.
+    // Anything before the history table.
     [InlineData("CREATE TABLE IF NOT EXISTS", "BEGIN\nCREATE TABLE IF NOT EXISTS")]
     public void Refuses_any_shape_it_does_not_recognise(string original, string replacement)
     {
@@ -219,6 +239,8 @@ public sealed class EfMySqlIdempotentScriptTests
         Assert.Contains("is not a MySQL identifier", refusal.Message, StringComparison.Ordinal);
     }
 
-    private static string Rewrite(string script, string module = Module) =>
-        EfMySqlIdempotentScript.Rewrite("MySql", module, script);
+    private static string Rewrite(string script, string module = Module) => EfMySqlIdempotentScript.Rewrite(
+        module, script, HistoryTable, History, [new(Guard("20260101000000_Initial"), ["acme_widgets"])]);
+
+    private static string Guard(string migration) => $"IF NOT EXISTS(SELECT * FROM `{HistoryTable}` WHERE `MigrationId` = '{migration}')\nBEGIN\n";
 }

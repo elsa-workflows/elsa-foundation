@@ -68,6 +68,12 @@ describe("Home widget content", () => {
     expect(host.textContent).not.toContain("All clear");
   });
 
+  it("leads from the failed runs to all of them", () => {
+    const host = render(<NeedsAttentionWidget {...props} snapshot={[{ id: "run-1", name: "Order intake", status: "Faulted", completedAt: "2026-10-17T12:00:00Z" }]} />);
+    expect(host.querySelector(".home-browse-link")?.getAttribute("href")).toBe("/workflows/instances?status=Faulted");
+    expect(host.querySelector("time")?.textContent).toMatch(/^Ended /);
+  });
+
   it("offers a clear empty state and actionable shortcuts", () => {
     const host = render(<><NeedsAttentionWidget {...props} snapshot={[]} /><QuickActionsWidget /></>);
     expect(host.querySelector('[role="status"]')?.textContent).toContain("All clear");

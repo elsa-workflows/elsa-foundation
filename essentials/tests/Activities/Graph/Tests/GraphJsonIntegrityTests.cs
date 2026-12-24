@@ -144,7 +144,7 @@ public sealed partial class GraphActivityProviderTests
     private sealed class RawGraphCapabilityCatalog : IActivityContractCapabilityCatalog
     {
         public IReadOnlyCollection<ActivityContractTypeCapability> Types { get; } =
-            [new("Any", "Any", "Test", "Test", Enum.GetValues<CollectionKind>().ToHashSet(), true, true, new HashSet<string> { "elsa.json" })];
+            [new("Any", "Any", "Test", "Test", Enum.GetValues<CollectionKind>().ToHashSet(), true, new HashSet<string> { "elsa.json" })];
     }
 
     private sealed class RawGraphVariableCompiler(JsonElement variables) : IActivityTemplateInputBindingCompiler

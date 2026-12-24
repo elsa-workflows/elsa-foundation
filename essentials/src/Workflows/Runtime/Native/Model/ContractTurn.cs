@@ -91,7 +91,8 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     {
         if (structuralJournal)
         {
-            var entry = NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent) with { OutcomeNames = outcomeNames };
+            var entry = NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent) with
+                { StartedAt = frame.JobStartedAt, OutcomeNames = outcomeNames };
             if (kind == NativeJournalKind.Completed && frame.CommittedWorkflowState != NativeWorkflowStateChanges.None)
                 entry = entry with { WorkflowStateReceipt = JsonSerializer.SerializeToElement(
                     new NativeWorkflowStateReceipt(frame.Attempt, frame.CommittedWorkflowState)) };
