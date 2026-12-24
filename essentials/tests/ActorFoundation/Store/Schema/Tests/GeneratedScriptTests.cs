@@ -33,6 +33,19 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         Assert.Equal(created, await server.DumpAsync(database));
     }
 
+    /// <summary>The migrations create their tables in the first schema of the search path, so the same name in a later one is no conflict.</summary>
+    [SkippableFact]
+    public async Task It_creates_the_store_beside_another_schema_with_a_table_of_the_same_name()
+    {
+        var database = await server.CreateDatabaseAsync();
+        Assert.Equal((0, ""), await server.RunAsync(database,
+            $"CREATE TABLE \"Messages\" (); CREATE SCHEMA engine; ALTER DATABASE {database} SET search_path = engine, public;"));
+
+        Assert.Equal((0, ""), await server.RunAsync(database, await ScriptAsync()));
+
+        Assert.Contains("CREATE TABLE engine.\"KernelStoreVersions\"", await server.DumpAsync(database), StringComparison.Ordinal);
+    }
+
     [SkippableTheory]
     [InlineData($"DROP TABLE {History}", NoHistory)]
     [InlineData($"DELETE FROM {History}", NoHistory)]

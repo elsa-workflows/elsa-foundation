@@ -42,7 +42,7 @@ internal static class ActorFoundationScriptPrecondition
                 END IF;
                 IF latest IS NULL THEN
                     SELECT string_agg(name, ', ' ORDER BY name) INTO existing FROM unnest(ARRAY[{string.Join(", ", tables)}]) AS name
-                        WHERE to_regclass(name) IS NOT NULL;
+                        WHERE to_regclass(quote_ident(current_schema()) || '.' || name) IS NOT NULL;
                     IF existing IS NOT NULL THEN
                         RAISE EXCEPTION 'This database holds engine tables without a migration history: %. An earlier Elsa preview may have created them, and they cannot be upgraded.', existing
                             USING HINT = 'Use a new database, or delete these tables if they are the engine''s.';
