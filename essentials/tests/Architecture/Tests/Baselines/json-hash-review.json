@@ -7030,7 +7030,6 @@
         "essentials/src/Workflows/Runtime/Core/Models/RuntimeExecutionMaterial.cs"
       ],
       "goldenEvidence": [
-        "extensions/Bpmn/tests/Tests/BpmnServiceFaultPolicyTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/RuntimeModelMaterialTests.cs",
         "essentials/tests/Serialization/HashVectors/generate-model-material-hash-vectors.py",
         "essentials/tests/Serialization/HashVectors/model-material-hash-vectors.json"

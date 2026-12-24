@@ -74,8 +74,6 @@ internal sealed class PrototypeActivityShape : IPrototypeExecutableShape
     /// </summary>
     public Dictionary<string, string> BoundMarkers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    internal Func<ExecutableNode, IEnumerable<WorkflowExecutableDependency>, bool, Native.TestRunChildSelection?>? BindTestChild { get; set; }
-
     public Dictionary<string, ResultProjection> Results { get; } = new(StringComparer.Ordinal);
 
     internal Func<KernelHostCapabilities, Native.Workflow, Native.Node, string?>? PrototypeRefusal { get; set; }
@@ -83,9 +81,6 @@ internal sealed class PrototypeActivityShape : IPrototypeExecutableShape
     /// <summary>The rule for a compiled input, or null when the Native activity has no such input.</summary>
     private InputRule? RuleFor(string input) =>
         Rules.TryGetValue(input, out var rule) ? rule : _nativeInputs.TryGetValue(input, out var native) ? new InputRule.Pass(native) : null;
-
-    public Native.TestRunChildSelection? SelectTestChild(ExecutableNode source,
-        IEnumerable<WorkflowExecutableDependency> children, bool required) => BindTestChild?.Invoke(source, children, required);
 
     public string? Refuse(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node) =>
         PrototypeRefusal?.Invoke(capabilities, workflow, node);

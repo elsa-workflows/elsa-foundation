@@ -61,7 +61,9 @@ Its HTTP API stays a separate project, so a worker can run the engine without AS
 4. The top-level folders, the engine, activities and publishing move in one short code freeze.
 5. Moving code and changing behaviour are separate pull requests. No forwarding types or old namespaces are kept.
 
-Architecture tests enforce the rules. They start with a list of modules that have not moved, and that list only shrinks.
+`tools/ci/module_layout.py` enforces the rules. It compares a pull request with its base and reports only what the change
+adds. The folder, namespace and slice rules start to apply to a module once it has no folder named after a kind of type,
+so there is no list of exceptions to keep.
 
 ## Alternatives considered
 

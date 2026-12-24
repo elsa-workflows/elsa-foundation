@@ -364,8 +364,7 @@ export function capabilityDocument() {
           { rel: "workflow-activation-slot", href: "runtime/workflows/activation-slots/{definitionId}/{slotName}", templated: true },
           { rel: "workflow-instances", href: "runtime/workflows/instances" },
           { rel: "workflow-instance", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true },
-          { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true },
-          { rel: "runtime-diagnostics", href: "runtime/workflows/diagnostics/settings" }
+          { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true }
         ]
       }
     ]

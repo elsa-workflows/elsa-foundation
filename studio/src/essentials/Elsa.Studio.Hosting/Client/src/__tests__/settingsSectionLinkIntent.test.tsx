@@ -7,7 +7,7 @@ import { studioWorkspaceTabRequestedEvent, type StudioWorkspaceTabRequest, type 
 
 const destinations: StudioNavigationContribution[] = [
   { id: "workflows-activity-availability", label: "Activity availability", path: "/workflows/activity-availability", placement: "authoring" },
-  { id: "workflows-runtime-diagnostics", label: "Runtime evidence settings", path: "/workflows/runtime-diagnostics", placement: "runtime" }
+  { id: "cluster-settings", label: "Cluster settings", path: "/cluster/settings", placement: "runtime" }
 ];
 let container: HTMLDivElement;
 let root: Root;

@@ -6,11 +6,9 @@ public static class BpmnActivityIdentities
     public const string ProcessType = "Elsa.BpmnProcess";
     public const string ProcessAlias = "Elsa.BpmnProcess";
     public const string DecisionType = "Elsa.BpmnDecision";
-    public const string RunType = "Elsa.Activities.Bpmn.Activities.RunBpmn";
     public const string StructureKind = "elsa.bpmn.structure";
     public const string StructureSchemaVersion = "1.0.0";
     public const string ActivitiesSlotName = "Bpmn.Activities";
     public const string CanStartWorkflowInput = "CanStartWorkflow";
     public const string DecisionOutcomeInput = "Outcome";
-    public const string ModelInput = "Model";
 }

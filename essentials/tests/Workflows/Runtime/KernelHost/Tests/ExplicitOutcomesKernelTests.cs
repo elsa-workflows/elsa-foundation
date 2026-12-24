@@ -133,7 +133,6 @@ public sealed class ExplicitOutcomesKernelTests
             Assert.Equal(new[] { "Audit", "Approved" }, completion!["OutcomeNames"]!.Deserialize<string[]>());
 
             var assignments = Assert.IsAssignableFrom<Contract.IActorAssignmentCapture>(cold);
-            Assert.True(assignments.SupportsAssignmentCapture);
             var retained = await assignments.ListAssignmentsAsync(tenant, actor, 0, 0, 10, token);
             if (capture)
             {

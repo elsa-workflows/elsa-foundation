@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -126,7 +127,7 @@ internal static class PostgresRootStateFamilyChecks
         var request = requests.OpenBound("approve", now + 60_000, Tenant, null);
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
             == PostgresRootAdmission.DirectResult.Accepted, $"the store admits a direct held request");
-        var reads = new PostgresRootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
+        var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
         var selection = (await reads.GetAsync(EmbeddedTenant.Bind(Tenant), new Contract.ActorRef(held.Reference), ct))?.Selection;
         var deadline = now + 60_000;
         var route = ReplyTo.Of(Node, "stop", deadline);

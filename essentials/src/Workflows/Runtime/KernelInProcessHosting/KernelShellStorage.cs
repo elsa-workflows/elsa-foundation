@@ -67,16 +67,16 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
         if (registered.FirstOrDefault(candidate => Names(candidate.Name, SqliteEngineStoreProvider.ProviderName) ||
                 Names(candidate.Name, PostgresEngineStoreProvider.ProviderName)) is { } reserved)
             throw new InvalidOperationException($"The kernel store provider name '{reserved.Name}' is built in. Register yours under another name.");
+        if (registered.GroupBy(candidate => candidate.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(named => named.Count() > 1) is { } shared)
+            throw new InvalidOperationException($"More than one kernel store provider is named '{shared.Key}'.");
         if (IsSelected) return;
-        var matches = registered.Where(candidate => Names(provider, candidate.Name)).ToArray();
-        if (matches.Length > 1) throw new InvalidOperationException($"More than one kernel store provider is named '{matches[0].Name}'.");
-        Select(matches.SingleOrDefault() ?? throw new InvalidOperationException(
+        Select(registered.SingleOrDefault(candidate => Names(provider, candidate.Name)) ?? throw new InvalidOperationException(
             $"No kernel store provider is named '{provider}'. Use one of: " + string.Join(", ",
                 registered.Select(candidate => candidate.Name).Prepend(PostgresEngineStoreProvider.ProviderName)
                     .Prepend(SqliteEngineStoreProvider.ProviderName)) + "."));
     }
 
-    private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider, StringComparison.OrdinalIgnoreCase);
+    private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private void Select(IEngineStoreProvider provider) => _store = provider.Create(new($"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}",
         WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope));

@@ -153,8 +153,8 @@ public static partial class PostgresPreviewHosting
             """).ToListAsync(cancellationToken);
 
     /// <summary>
-    /// Opens the Foundation's ingress and reads on an installed PostgreSQL Core Preview store, for the configured actor type.
-    /// With <paramref name="requests"/> (<see cref="CreateRequests"/>), on a store with held replies (<c>ReplyProtocol</c>),
+    /// Opens the Foundation's ingress and reads on an installed PostgreSQL store that a workflow host can open, for the configured actor type.
+    /// With <paramref name="requests"/> (<see cref="CreateRequests"/>),
     /// its requests start a root or send to one and hold the caller; the node that owns the roots answers those callers when
     /// it is given the same requests. The deduplication window is the requests' when they are given.
     /// </summary>
@@ -191,10 +191,8 @@ public static partial class PostgresPreviewHosting
         bool usesPressure, takesKeyedRequests;
         await using (var db = create())
         {
-            if (!db.Database.IsNpgsql() || !(db.SupportsCorePreview || db.UsesRootReplyProtocol))
-                throw new NotSupportedException("The Foundation requires a PostgreSQL Core Preview format.");
-            if (requests is not null && !db.UsesRootReplyProtocol)
-                throw new NotSupportedException("Held requests require a PostgreSQL store with held replies.");
+            if (!db.Database.IsNpgsql() || !db.UsesRootReplyProtocol)
+                throw new NotSupportedException("The Foundation requires a PostgreSQL store that a workflow host can open.");
             takesKeyedRequests = db.UsesRootKeyedStarts;
             requests?.RequireKeyBinding(create, actorType, takesKeyedRequests);
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);

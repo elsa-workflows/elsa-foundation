@@ -99,7 +99,7 @@ internal sealed class HttpWorkflowRequestHandler(
     {
         token.ThrowIfCancellationRequested();
         var answer = HttpWorkflowResponse.Present(reply, admissionOnly);
-        foreach (var (header, value) in answer.Headers) response.Headers[header] = value;
+        foreach (var (header, values) in answer.Headers) response.Headers[header] = values;
         response.StatusCode = answer.StatusCode;
         if (answer.Body is not { } body) return;
         response.ContentType = answer.ContentType;

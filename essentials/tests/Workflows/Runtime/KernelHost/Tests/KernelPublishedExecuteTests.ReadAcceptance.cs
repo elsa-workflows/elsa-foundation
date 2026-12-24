@@ -123,7 +123,7 @@ public sealed partial class KernelPublishedExecuteTests
             foreign.Tenant, payloadGrant: true);
         Assert.Equal(HttpStatusCode.NotFound, deniedPayload.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, foreignPayload.StatusCode);
-        if (reads is Contract.IActorAssignmentCapture { SupportsAssignmentCapture: true } captures)
+        if (reads is Contract.IActorAssignmentCapture captures)
         {
             using var known = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload",
                 owner.Tenant, payloadGrant: true);
