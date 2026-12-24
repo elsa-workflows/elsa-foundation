@@ -115,7 +115,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 else
                 {
                     Check(result is { Status: InstanceStatus.Faulted, ParkAt: > 0, TerminalAt: null, TerminalRevision: null } &&
-                        result.State == before.State && result.TypeData == before.TypeData && result.Fault?.Contains("terminal growth exceed", StringComparison.Ordinal) == true &&
+                        result.State == before.State && result.TypeData == before.TypeData && result.Fault?.Contains("too large to store", StringComparison.Ordinal) == true &&
                         (await reads.GetAsync(scope, reference, token)) is { Park: not null, Header.EndedAt: null },
                         "one extra byte opens Park and preserves the previous checkpoint without a terminal stamp");
                 }

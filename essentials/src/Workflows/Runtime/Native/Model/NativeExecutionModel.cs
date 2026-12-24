@@ -152,7 +152,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
 
     private ValueTask RunTurnAsync(Models.ITurn turn, CancellationToken cancellationToken, Workflow? executable = null)
     {
-        var bridge = new ContractTurn(turn, structuralJournal: _options.UseStructuralJournal);
+        var bridge = new ContractTurn(turn, structuralJournal: _options.UseStructuralJournal, stepClock: _options.StepClock);
         bridge.RecordClock();
         return new Burst(registry, _options, bridge, cancellationToken, executable: executable).RunAsync();
     }
@@ -316,7 +316,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     public bool HandlesMetadata(Contract.Message message) => Burst.HandlesMetadata(message.Kind);
     public ValueTask MetadataAsync(Models.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken cancellationToken)
     {
-        var bridge = new ContractTurn(turn, endedAt, structuralJournal: _options.UseStructuralJournal);
+        var bridge = new ContractTurn(turn, endedAt, structuralJournal: _options.UseStructuralJournal, stepClock: _options.StepClock);
         if (_options.UseStructuralJournal) bridge.RecordClock();
         return turn.State is NativeState
             ? new Burst(registry, _options, bridge, cancellationToken, status).MetadataAsync()

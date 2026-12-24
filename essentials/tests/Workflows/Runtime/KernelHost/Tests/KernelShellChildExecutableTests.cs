@@ -76,7 +76,7 @@ public sealed class KernelShellChildExecutableTests
             DefinitionId = "protected-child", DefinitionVersionId = "protected-child-v2", ArtifactVersion = "2"
         });
         var parent = ExecutableOf("dispatch-parent-v1", "dispatch-parent", Sequence("root",
-            Node("http", Types.HttpEndpoint, [Literal("Path", "dispatch-parent"), Literal("SupportedMethods", new[] { "POST" }),
+            Node("http", Types.HttpEndpoint, [Literal("Path", "dispatch-parent"), Literal("SupportedMethods", new[] { "GET", "POST" }),
                 Literal("CanStartWorkflow", true, "Boolean")]),
             Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", child.Identity.DefinitionId),
                 Literal("WaitForCompletion", true, "Boolean")])));

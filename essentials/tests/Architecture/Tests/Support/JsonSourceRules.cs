@@ -6,7 +6,7 @@ namespace Elsa.Architecture.Tests;
 /// <summary>Finds JSON options that do not start from <c>JsonBaseline</c> and hashes of JSON that bypass <c>JsonHashInput</c>.</summary>
 internal static class JsonSourceRules
 {
-    private static readonly HashSet<string> HashMethods = ["HashData", "ComputeHash", "AppendData"];
+    private static readonly HashSet<string> HashMethods = ["HashData", "TryHashData", "ComputeHash", "TryComputeHash", "AppendData"];
     private static readonly HashSet<string> JsonWriters = ["ToJsonString", "GetRawText"];
 
     public readonly record struct Finding(int Line, string Source);
@@ -49,7 +49,7 @@ internal static class JsonSourceRules
     private static bool IsJson(ExpressionSyntax argument)
     {
         var locals = argument.FirstAncestorOrSelf<MemberDeclarationSyntax>()?.DescendantNodes().OfType<VariableDeclaratorSyntax>()
-            .Where(local => local.Initializer is not null).ToLookup(local => local.Identifier.Text, SyntaxNode (local) => local.Initializer!);
+            .Where(local => local.Initializer is not null).ToLookup(local => local.Identifier.Text);
         var seen = new HashSet<SyntaxNode>();
         var open = new Queue<SyntaxNode>([argument]);
         while (open.TryDequeue(out var value))
@@ -57,12 +57,15 @@ internal static class JsonSourceRules
             if (!seen.Add(value)) continue;
             if (WritesJson(value)) return true;
             foreach (var name in value.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                foreach (var initializer in locals?[name.Identifier.Text] ?? [])
-                    open.Enqueue(initializer);
+                foreach (var local in locals?[name.Identifier.Text].Where(local => InScope(local, name)) ?? [])
+                    open.Enqueue(local.Initializer!);
         }
 
         return false;
     }
+
+    private static bool InScope(VariableDeclaratorSyntax local, SyntaxNode use) =>
+        local.FirstAncestorOrSelf<BlockSyntax>()?.Span.Contains(use.Span) != false;
 
     private static bool WritesJson(SyntaxNode node) => node.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>().Any(access =>
         JsonWriters.Contains(access.Name.Identifier.Text) ||
