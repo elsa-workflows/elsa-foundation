@@ -324,6 +324,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const workflowSaved = () => api<{ state: { inputs: { referenceKey: string; name: string; type: { alias: string } }[]; outputs: { referenceKey: string; name: string; type: { alias: string } }[] } }>(`/design/workflows/drafts/${workflow.draft.id}`);
     const workflowInputRow = (name: string) => page.locator(".wf-properties-table tbody tr").filter({ has: page.locator(`input[aria-label="Input name"][value="${name}"]`) });
     async function workflowTab(name: "Inputs" | "Outputs") {
+      // On a narrow screen a test run's results cover the editor until the author goes back to the canvas.
+      const canvas = page.getByRole("button", { name: "Back to canvas", exact: true });
+      await expect(workflowViews().or(canvas).first()).toBeVisible();
+      if (await workflowViews().count() === 0) await activate(canvas, "Back to the workflow canvas");
       await activate(workflowViews().getByRole("tab", { name, exact: true }), `Workflow ${name}`);
     }
     async function setWorkflowInputType(name: string, alias: string) {
