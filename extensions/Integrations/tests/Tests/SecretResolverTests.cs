@@ -1,5 +1,6 @@
 using Elsa.Integrations.Sdk.Testing;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Workflows;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;

@@ -1,6 +1,9 @@
 using System.Reflection;
 using CShells.Features;
 using CShells.Lifecycle;
+using Elsa.Secrets;
+using Elsa.Secrets.Core.Encryption;
+using Elsa.Secrets.Encryption;
 using Elsa.Weaver.Core.Contracts;
 using Elsa.Weaver.Core.Models;
 using Elsa.Weaver.Extensions;
@@ -9,8 +12,6 @@ using Elsa.Weaver.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Weaver.Services;
 using Elsa.Events;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

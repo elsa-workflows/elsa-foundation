@@ -2210,23 +2210,15 @@
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.Attention.Core": "[4.0.0-dev, )",
-          "Elsa.Expressions.Core": "[4.0.0-dev, )",
-          "Elsa.Secrets.Core": "[4.0.0-dev, )",
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.secrets.api": {
-        "type": "Project",
-        "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )",
           "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
+          "Elsa.Attention.Core": "[4.0.0-dev, )",
+          "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
-          "Elsa.Secrets": "[4.0.0-dev, )",
           "Elsa.Secrets.Core": "[4.0.0-dev, )",
+          "Elsa.Serialization.Core": "[4.0.0-dev, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.10, )",
           "ValenceWorks.MinimalEndpoints": "[1.0.0, )"
         }
@@ -2574,7 +2566,6 @@
           "Elsa.Rules.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Rules.Runtime": "[4.0.0-dev, )",
           "Elsa.Secrets": "[4.0.0-dev, )",
-          "Elsa.Secrets.Api": "[4.0.0-dev, )",
           "Elsa.Secrets.Core": "[4.0.0-dev, )",
           "Elsa.Secrets.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Secrets.Workflows": "[4.0.0-dev, )",

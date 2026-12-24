@@ -204,7 +204,6 @@
       "extensions/Rules/src/Persistence/Core/Elsa.Rules.Persistence.Core.csproj",
       "extensions/Rules/src/Persistence/EntityFrameworkCore/Elsa.Rules.Persistence.EntityFrameworkCore.csproj",
       "extensions/Rules/src/Runtime/Elsa.Rules.Runtime.csproj",
-      "extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj",
       "extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj",
       "extensions/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj",
       "extensions/Secrets/src/Persistence/EntityFrameworkCore/Elsa.Secrets.Persistence.EntityFrameworkCore.csproj",

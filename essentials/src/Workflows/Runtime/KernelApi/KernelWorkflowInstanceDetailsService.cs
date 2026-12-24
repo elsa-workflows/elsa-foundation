@@ -15,7 +15,9 @@ internal sealed class KernelWorkflowInstanceDetailsService(
     KernelRunReader runs,
     IActivityInspectionContextAsync authorization,
     KernelRunManagementAccess management,
-    KernelRunInspection inspection) : IWorkflowInstanceDetailsService
+    KernelRunInspection inspection,
+    KernelActivityTimeline timeline,
+    KernelStepNames names) : IWorkflowInstanceDetailsService
 {
     private static readonly IReadOnlyDictionary<string, WorkflowOutputView> Outputs = FrozenDictionary<string, WorkflowOutputView>.Empty;
 
@@ -28,14 +30,22 @@ internal sealed class KernelWorkflowInstanceDetailsService(
         var canInspectSensitive = await authorization.CanInspectSensitiveValuesAsync(state, cancellationToken);
         var canManage = run.IsolatedReads is null && await management.CanManageAsync(
             await management.GetCallerAsync(cancellationToken), state, cancellationToken);
-        var (effectiveMode, variables) = await inspection.ReadAsync(run, cancellationToken);
-        var mode = run.Header.Ephemeral ? PersistenceMode.Ephemeral : effectiveMode;
+        var committed = await inspection.ReadAsync(run, cancellationToken);
+        var mode = run.Header.Ephemeral ? PersistenceMode.Ephemeral : committed.Mode;
         var projection = mode is { } knownMode ? RuntimePersistenceModeProjection.For(knownMode) : null;
         var supportsTimeline = KernelActivityTimeline.Supports(run.Header);
+        IReadOnlyList<IncidentStateView> incidents = [];
+        if (supportsTimeline && !committed.HasNoIncident)
+        {
+            // The same journal the activity timeline shows, so the two agree. Without it the run is gone.
+            if (await timeline.OpenAsync(run, upperRevision: null, activity: null, cancellationToken) is not { } snapshot) return null;
+            incidents = await ProjectIncidentsAsync(run, snapshot.Incidents, canInspectSensitive, cancellationToken);
+        }
+
         return new WorkflowInstanceDetailsView(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
-            [],
+            incidents,
             run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
                 ? Outputs
                 : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
@@ -46,8 +56,18 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             Permissions: new WorkflowInstancePermissionsView(canManage, canInspectSensitive))
             {
                 ActivitiesDeferred = supportsTimeline,
-                Variables = ProjectVariables(run, variables, canInspectSensitive)
+                Variables = ProjectVariables(run, committed.Variables, canInspectSensitive)
             };
+    }
+
+    // Each incident on the step that raised it, as that step's own read shows it (#6963).
+    private async ValueTask<IReadOnlyList<IncidentStateView>> ProjectIncidentsAsync(KernelRunReader.Run run,
+        IReadOnlyList<KernelActivityTimeline.StepIncident> incidents, bool canInspectSensitive, CancellationToken cancellationToken)
+    {
+        // A redacted message names no step.
+        var show = canInspectSensitive && incidents.Count > 0 ? await names.ReadAsync(run, cancellationToken) : null;
+        return [.. incidents.Select(item => IncidentStateView.From(run.State.WorkflowExecutionId, item.ActivityExecutionId, item.ExecutableNodeId,
+            show is null ? item.Incident : item.Incident with { Message = show(item.Incident.Message) }, canInspectSensitive))];
     }
 
     // Spec 1266: each declared workflow variable, by name, under the reader's rule.

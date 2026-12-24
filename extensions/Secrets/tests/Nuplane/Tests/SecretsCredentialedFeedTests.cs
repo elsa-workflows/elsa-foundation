@@ -1,4 +1,3 @@
-using Elsa.Secrets.Nuplane.Extensions;
 using Elsa.Secrets.Nuplane.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

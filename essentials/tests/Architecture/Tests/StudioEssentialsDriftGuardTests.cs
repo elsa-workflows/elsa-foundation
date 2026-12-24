@@ -41,6 +41,10 @@ public sealed class StudioEssentialsDriftGuardTests
             // The shared HTTP library owns this declaration. Each Runtime API host can contribute it.
             ["elsa.api.runtime"] = ["WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelHosting"],
             ["elsa.api.user-tasks"] = ["WorkflowsRuntimeKernelUserTasksApi"]
+        },
+        ["Elsa.Secrets.csproj"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["elsa.api.secrets"] = ["SecretsApi"]
         }
     };
 

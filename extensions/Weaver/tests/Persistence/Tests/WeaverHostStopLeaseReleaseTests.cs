@@ -1,11 +1,11 @@
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
+using Elsa.Secrets;
 using Elsa.Weaver.Core.Contracts;
 using Elsa.Weaver.Core.Models;
 using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Events;
-using Elsa.Secrets.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
