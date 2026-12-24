@@ -35,14 +35,4 @@
   payload type. Both handlers retain Unknown child-result facts and refuse executable compilation. Schema 1's
   result-order proof is not reused, and no Publishing or Graph admission authority is replaced.
 
-## Published model references
-
-- Owning contract: Publishing Core `IExecutableCompilationSource`.
-- Contributor: internal `BpmnEmbeddingPinSource`, scoped enumerable registration by `ActivitiesBpmnDesignFeature`.
-- Classification: cross-domain contribution through Publishing's existing aggregation. It requires a
-  literal accessible live model source, validates the complete qualified material identity, and contributes
-  the retained encoded pin and executable dependency. It does not execute a model or read a mutable draft.
-- Publication/refusal semantics and metadata bytes are retained from the existing implementation;
-  runtime readers share the private Core codec and frozen key. The runtime hosting feature supplies no publisher contribution.
-
 See [authoring migration](README.md) and the [composite runtime adapter](../Composite/README.md).

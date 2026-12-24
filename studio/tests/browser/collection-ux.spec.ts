@@ -141,7 +141,7 @@ test("dashboard collection errors remain errors instead of becoming empty result
 });
 
 for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
-  test(`collection spacing and evidence labels at ${width}px ${theme}`, async ({ page }, testInfo) => {
+  test(`collection spacing at ${width}px ${theme}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/collection-ux.html?theme=${theme}`);
     const table = page.getByRole("table", { name: "Workflow executables", exact: true });
@@ -154,18 +154,6 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
     expect(bounds.y - (await toolbar.boundingBox())!.y - (await toolbar.boundingBox())!.height).toBeGreaterThanOrEqual(12);
     expect(bounds.height).toBeLessThan(300);
     await page.screenshot({ path: testInfo.outputPath("executables.png"), fullPage: true });
-    await page.goto(`/collection-ux.html?view=settings&theme=${theme}`);
-    await expect(page.getByRole("radio", { name: /^Diagnostic snapshots/ })).toBeChecked();
-    await expect(page.getByText("New capture events use")).toHaveCount(0);
-    const labels = page.locator(".runtime-diagnostics-applied");
-    await expect(labels).toHaveCount(9);
-    for (const label of await labels.all()) {
-      expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-      expect(await label.evaluate(element => getComputedStyle(element).textOverflow)).not.toBe("ellipsis");
-    }
-    await expect(page.getByRole("heading", { name: "Host policy", exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("settings.png"), fullPage: true });
     await page.goto(`/collection-ux.html?view=runs&theme=${theme}`);
     await expect(page.getByRole("heading", { name: "No workflow runs yet", exact: true })).toBeVisible();
     await expect(page.locator(".studio-collection-empty")).toBeVisible();

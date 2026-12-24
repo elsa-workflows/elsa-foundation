@@ -17,7 +17,6 @@ const WorkflowInstanceDetailsWorkbench = lazy(() => import("./WorkflowInstances"
 export function WorkflowManagementPage({
   context,
   backendSession,
-  onOpenBpmnProcesses,
   ai,
   weaver,
   propertyEditors,
@@ -33,7 +32,6 @@ export function WorkflowManagementPage({
 }: {
   context: StudioEndpointContext;
   backendSession?: StudioBackendSession;
-  onOpenBpmnProcesses?(): void;
   ai: StudioWeaverRegistry;
   weaver?: WorkflowWeaverController;
   propertyEditors: StudioActivityPropertyEditorContribution[];
@@ -86,7 +84,7 @@ export function WorkflowManagementPage({
   return definitionId
     ? (
       <WorkflowLazyBoundary label="workflow designer" backdropOptOut>
-        <WorkflowEditor onOpenBpmnProcesses={onOpenBpmnProcesses} backendSession={backendSession} operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} weaver={weaver} propertyEditors={propertyEditors} expressionEditors={expressionEditors} runRelatedLinks={runRelatedLinks} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} onBack={() => openDefinition(null)} />
+        <WorkflowEditor backendSession={backendSession} operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} weaver={weaver} propertyEditors={propertyEditors} expressionEditors={expressionEditors} runRelatedLinks={runRelatedLinks} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} onBack={() => openDefinition(null)} />
       </WorkflowLazyBoundary>
     )
     : (

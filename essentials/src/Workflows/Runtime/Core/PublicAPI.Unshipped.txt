@@ -910,12 +910,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimeConsumedSchedulerWorkClaimAccessor
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeConsumedSchedulerWorkClaimAccessor.PendingConsume.get -> Elsa.Workflows.Runtime.Core.Models.ConsumedSchedulerWorkItem?
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeConsumedSchedulerWorkClaimAccessor.WasConsumedDurably.get -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDelayedScheduleCapability
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDiagnosticsSettingsAccessor
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDiagnosticsSettingsAccessor.Current.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView!
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDiagnosticsSettingsAccessor.GetEffectiveLevel(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject subject) -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDiagnosticsSettingsStore
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDiagnosticsSettingsStore.LoadAsync(string! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings?>!
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDiagnosticsSettingsStore.SaveAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings! settings, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings!>!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDomainRetryPolicy
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDomainRetryPolicy.Decide(Elsa.Workflows.Runtime.Core.Models.RuntimeDomainRetryRequest! request) -> Elsa.Workflows.Runtime.Core.Models.RuntimeDomainRetryDecision!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDurableValueStorageDriver
@@ -3313,14 +3307,6 @@ Elsa.Workflows.Runtime.Core.Models.DurableValueStorage.Custom = 3 -> Elsa.Workfl
 Elsa.Workflows.Runtime.Core.Models.DurableValueStorage.External = 2 -> Elsa.Workflows.Runtime.Core.Models.DurableValueStorage
 Elsa.Workflows.Runtime.Core.Models.DurableValueStorage.Inline = 1 -> Elsa.Workflows.Runtime.Core.Models.DurableValueStorage
 Elsa.Workflows.Runtime.Core.Models.DurableValueStorage.None = 0 -> Elsa.Workflows.Runtime.Core.Models.DurableValueStorage
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings.DefaultLevel.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings.DefaultLevel.init -> void
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings.EffectiveRuntimeDiagnosticsSettings() -> void
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings.LimitationReasons.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings.LimitationReasons.init -> void
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings.SubjectOverrides.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel>!
-Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings.SubjectOverrides.init -> void
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityLayoutRecord
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityLayoutRecord.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ExecutableActivityLayoutRecord!
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityLayoutRecord.ActivityType.get -> string?
@@ -4157,51 +4143,6 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticSeverity.Error = 3 -> Elsa.W
 Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticSeverity.Information = 1 -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticSeverity
 Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticSeverity.Trace = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticSeverity
 Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticSeverity.Warning = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticSeverity
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel.DiagnosticSnapshot = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel.Metadata = 1 -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel.Off = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel.Payload = 3 -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.LimitationReasons.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.LimitationReasons.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.MaximumLevel.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.MaximumLevel.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.RuntimeDiagnosticsHostPolicy() -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.SnapshotLimits.get -> Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotLimits!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.SnapshotLimits.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.SubjectMaximums.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel>!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.SubjectMaximums.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions.CanEnableFullPayloads.get -> bool
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions.CanEnableFullPayloads.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions.CanManage.get -> bool
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions.CanManage.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions.RuntimeDiagnosticsPermissions() -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.DefaultLevel.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.DefaultLevel.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.RuntimeDiagnosticsSettings() -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.Scope.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.Scope.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.SubjectOverrides.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel>!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.SubjectOverrides.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.UpdatedAt.get -> System.DateTimeOffset?
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.UpdatedAt.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.UpdatedBy.get -> string?
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.UpdatedBy.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsResolver
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.Effective.get -> Elsa.Workflows.Runtime.Core.Models.EffectiveRuntimeDiagnosticsSettings!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.Effective.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.HostPolicy.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.HostPolicy.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.Permissions.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.Permissions.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.Requested.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings!
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.Requested.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView.RuntimeDiagnosticsSettingsView() -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects
 Elsa.Workflows.Runtime.Core.Models.RuntimeDomainRetryDecision
 Elsa.Workflows.Runtime.Core.Models.RuntimeDomainRetryDecision.Delay.get -> System.TimeSpan?
 Elsa.Workflows.Runtime.Core.Models.RuntimeDomainRetryDecision.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
@@ -7507,15 +7448,6 @@ const Elsa.Workflows.Runtime.Core.Models.RuntimeCompleteActivityCommandPayload.C
 const Elsa.Workflows.Runtime.Core.Models.RuntimeCompleteActivityCommandPayload.ParentCompletionEvaluationReason = "ParentCompletionEvaluation" -> string!
 const Elsa.Workflows.Runtime.Core.Models.RuntimeCompleteActivityCommandPayload.ParentOutcomeEvaluationReason = "ParentOutcomeEvaluation" -> string!
 const Elsa.Workflows.Runtime.Core.Models.RuntimeCreateBookmarkCommandPayload.ActivitySuspendedReason = "ActivitySuspended" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.HostDefaultScope = "host-default" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.ActivityInputs = "activityInputs" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.ActivityOutputs = "activityOutputs" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.ContainerVariables = "containerVariables" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.Diagnostics = "diagnostics" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.DurableValues = "durableValues" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.Incidents = "incidents" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.WorkflowInputs = "workflowInputs" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.WorkflowOutputs = "workflowOutputs" -> string!
 const Elsa.Workflows.Runtime.Core.Models.RuntimeFaultCaptureOptions.SectionName = "Elsa:Workflows:Runtime:FaultCapture" -> string!
 const Elsa.Workflows.Runtime.Core.Models.RuntimeInterventionDecisionCommandPayload.DeliverInterventionDecisionReason = "DeliverInterventionDecision" -> string!
 const Elsa.Workflows.Runtime.Core.Models.RuntimeInvokeActivityCommandPayload.StartedActivityReason = "StartedActivity" -> string!
@@ -8806,14 +8738,6 @@ static Elsa.Workflows.Runtime.Core.Models.RuntimeChildFaultInterventionRequest.I
 static Elsa.Workflows.Runtime.Core.Models.RuntimeChildFaultInterventionRequest.ValidateDecisions(System.Collections.Generic.IReadOnlyCollection<string!>! decisions) -> System.Collections.Generic.IReadOnlyList<string!>!
 static Elsa.Workflows.Runtime.Core.Models.RuntimeContainerScopeLayer.operator !=(Elsa.Workflows.Runtime.Core.Models.RuntimeContainerScopeLayer? left, Elsa.Workflows.Runtime.Core.Models.RuntimeContainerScopeLayer? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RuntimeContainerScopeLayer.operator ==(Elsa.Workflows.Runtime.Core.Models.RuntimeContainerScopeLayer? left, Elsa.Workflows.Runtime.Core.Models.RuntimeContainerScopeLayer? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy.Default.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy!
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions.Default.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions!
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings.Default.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings!
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsResolver.GetEffectiveLevel(Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView! view, Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject subject) -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsResolver.Normalize(Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings! settings) -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings!
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsResolver.Resolve(Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettings? requested = null, Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsHostPolicy? hostPolicy = null, Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsPermissions? permissions = null) -> Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsView!
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSettingsResolver.ToCaptureMode(Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsEvidenceLevel level) -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
-static Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.FromCaptureSubject(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject subject) -> string!
 static Elsa.Workflows.Runtime.Core.Models.RuntimeDurableTimerClaimTransitionResult.AlreadyApplied.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDurableTimerClaimTransitionResult!
 static Elsa.Workflows.Runtime.Core.Models.RuntimeDurableTimerClaimTransitionResult.Applied(Elsa.Workflows.Runtime.Core.Models.RuntimeDurableTimerClaim? claim = null) -> Elsa.Workflows.Runtime.Core.Models.RuntimeDurableTimerClaimTransitionResult!
 static Elsa.Workflows.Runtime.Core.Models.RuntimeDurableTimerClaimTransitionResult.Stale.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeDurableTimerClaimTransitionResult!
@@ -9217,7 +9141,6 @@ static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.Cont
 static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.ContinueWithIncidentsReference -> Elsa.Primitives.Models.IncidentStrategyReference!
 static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.Fault -> Elsa.Workflows.Runtime.Core.Models.IncidentStrategyDescriptor!
 static readonly Elsa.Workflows.Runtime.Core.Models.IncidentStrategyBuiltIns.FaultReference -> Elsa.Primitives.Models.IncidentStrategyReference!
-static readonly Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.All -> System.Collections.Generic.IReadOnlyCollection<string!>!
 static readonly Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessing.ClaimVisibilityTimeout -> System.TimeSpan
 static readonly Elsa.Workflows.Runtime.Core.Models.WorkflowDispatchDurabilityComponents.Required -> System.Collections.Generic.IReadOnlyCollection<string!>!
 static readonly Elsa.Workflows.Runtime.Core.Models.WorkflowDrainOrchestratorOptions.ContinuationClaimWaitMargin -> System.TimeSpan
@@ -13740,7 +13663,6 @@ const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.VariableWriteSco
 const Elsa.Workflows.Runtime.Core.Models.ActivityExecutionValueFlowDocumentVersions.Current = 3 -> int
 const Elsa.Workflows.Runtime.Core.Models.ActivityExecutionValueFlowDocumentVersions.SingleOutcomeKey = 2 -> int
 const Elsa.Workflows.Runtime.Core.Models.PersistenceScope.DefaultValue = "default" -> string!
-const Elsa.Workflows.Runtime.Core.Models.RuntimeDiagnosticsSubjects.VariableWrites = "variableWrites" -> string!
 const Elsa.Workflows.Runtime.Core.Models.StepWorkflowStateEffects.MetadataKey = "workflowStateEffects" -> string!
 const Elsa.Workflows.Runtime.Core.Models.StepWorkflowStateEffects.ReceiptsMetadataKey = "workflowStateEffectReceipts" -> string!
 const Elsa.Workflows.Runtime.Core.Models.VariableComputedRead.MissingNameWarning = "VF-READ-001" -> string!

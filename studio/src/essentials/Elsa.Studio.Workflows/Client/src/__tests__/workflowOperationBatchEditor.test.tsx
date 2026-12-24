@@ -349,17 +349,17 @@ describe("reviewed Operation Batch in the editor", () => {
     expect(history.lineageHold.isHeld()).toBe(true);
   });
 
-  it("BPMN publish captures the line with its snapshot: a Redo during the save is held, never autosaved", async () => {
+  it("a snapshot save captures the line with its snapshot: a Redo during the save is held, never autosaved", async () => {
     const result = await run(request(fiveKinds()));
     await explicitSave();
     flushSync(() => { void controller.batch!.undo(token(result)); });
-    // DirectBpmnPublishAction captures the snapshot (S0) and its line together, then awaits the metadata flush.
+    // The save captures the snapshot (S0) and its line together.
     const snapshot = structuredClone(doc.state.draft!);
     const lineage = [...history.lineageHold.lineage()];
     expect(JSON.stringify(snapshot)).not.toContain("greet");
     // Meanwhile the author redoes to the saved batch state S1.
     flushSync(() => history.redo());
-    const saved = await persistence.saveDraft(snapshot, "BPMN publication snapshot saved", { lineage });
+    const saved = await persistence.saveDraft(snapshot, "Snapshot saved", { lineage });
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
     expect(JSON.stringify(saved)).not.toContain("greet");
@@ -375,12 +375,12 @@ describe("reviewed Operation Batch in the editor", () => {
     card.unmount();
   });
 
-  it("BPMN publish of the live batch state marks the batch saved", async () => {
+  it("a snapshot save of the live batch state marks the batch saved", async () => {
     const result = await run(request(fiveKinds()));
     expect(history.lineageHold.isHeld()).toBe(true);
     const snapshot = structuredClone(doc.state.draft!);
     const lineage = [...history.lineageHold.lineage()];
-    const saved = await persistence.saveDraft(snapshot, "BPMN publication snapshot saved", { lineage });
+    const saved = await persistence.saveDraft(snapshot, "Snapshot saved", { lineage });
     flushSync(() => doc.loadDraft(saved));
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);

@@ -1668,14 +1668,6 @@ html[data-nav-mode="top"] .topbar-actions .user-menu {
   stroke-width: 3;
 }
 
-.diagnostics-preview-check {
-  fill: none;
-  stroke: var(--studio-success);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 3;
-}
-
 .diagnostics-preview-prompt {
   fill: var(--studio-accent);
   font-family: var(--studio-font-mono);
