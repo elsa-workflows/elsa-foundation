@@ -112,7 +112,7 @@ import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDef
 import { LazyWorkflowTestDrivePanel } from "./lazyTestDriveUi";
 import { useSidePanelLayout } from "./useSidePanelLayout";
 import { useDraftHistory } from "./useDraftHistory";
-import { forgetRemovedNodes, useWorkflowDocument } from "./workflowDocument";
+import { editorCommandHistory, forgetRemovedNodes, useWorkflowDocument, type WorkflowDraftRecipe } from "./workflowDocument";
 import { useWorkflowCanvas } from "./useWorkflowCanvas";
 import { useWorkflowGraphOperationBatch } from "./useWorkflowGraphOperationBatch";
 import { useWorkflowPersistence } from "./useWorkflowPersistence";
@@ -679,10 +679,10 @@ export function WorkflowEditor({
   }, [authoringNodes, canvas, frames, queueCanvasNodeFocus]);
 
   // History merges edits made in quick succession. A paste, a duplicate and a deletion are commands of their own, so
-  // each first records the edits before it.
-  const editDraftAsCommand = useCallback<typeof editDraft>((...edit) => {
+  // each first records the edits before it and is then recorded at once.
+  const editDraftAsCommand = useCallback((recipe: WorkflowDraftRecipe) => {
     flushPendingHistory();
-    editDraft(...edit);
+    editDraft(recipe, editorCommandHistory);
   }, [editDraft, flushPendingHistory]);
   const {
     copy: copySelectedActivities,

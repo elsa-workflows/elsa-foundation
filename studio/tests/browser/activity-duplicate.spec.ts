@@ -205,6 +205,32 @@ test("two quick duplicates undo one at a time", async ({ page }) => {
   await expect(nodes).toHaveCount(before);
 });
 
+for (const command of ["duplicate", "deletion"] as const) test(`an edit right after a ${command} is a separate Undo step`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=activity-duplicate-editor&theme=dark");
+  await selectNotifyBuyer(page);
+  const nodes = page.locator(".react-flow__node");
+  const before = await nodes.count();
+  const after = command === "duplicate" ? before + 1 : before - 1;
+  // Auto-layout follows well within the delay after which history records an ordinary edit.
+  await page.evaluate(async command => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    if (command === "duplicate")
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true }));
+    else document.querySelector<HTMLElement>("button[aria-label='Delete Notify buyer']")!.click();
+    await nextFrame();
+    await nextFrame();
+    document.querySelector<HTMLElement>("button[aria-label='Auto-layout']")!.click();
+  }, command);
+  await expect(nodes).toHaveCount(after);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(nodes).toHaveCount(after);
+  await undo.click();
+  await expect(nodes).toHaveCount(before);
+  await expect(undo).toBeDisabled();
+});
+
 test("Sequence uses authored order, step commands, undo and nested body navigation", async ({ page }) => {
   await page.goto("/?mode=activity-duplicate-editor&composition=sequence&theme=dark");
   const steps = page.locator(".wf-sequence-step");
