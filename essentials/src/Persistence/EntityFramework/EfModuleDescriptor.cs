@@ -21,6 +21,9 @@ public sealed record EfModuleDescriptor(
     string DefaultConnectionName = EfConnectionDefaults.ConnectionName,
     string DefaultSqliteConnectionString = EfConnectionDefaults.SqliteConnectionString)
 {
+    /// <inheritdoc cref="EfModuleAttribute.ConnectsItself"/>
+    public bool ConnectsItself { get; init; }
+
     /// <summary>The frozen migrations-history table this module's host actually uses.</summary>
     public string HistoryTableName => EfMigrationsHistory.TableName(HistoryModule);
 

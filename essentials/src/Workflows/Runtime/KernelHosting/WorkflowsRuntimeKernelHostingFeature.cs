@@ -33,7 +33,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
     DisplayName = "Workflows Runtime Kernel Hosting",
     Description = "Runs published Native and Flowchart workflows on the built-in Actor Foundation. Enable on the default shell at host startup.",
     DependsOn = new object[] { WorkflowsRuntimeKernelRetainedApiFeature.FeatureName, "JavaScriptJintEngine", "Tasks" })]
-[UsesEfModule(ActorFoundationEfModule.ModuleName, ConnectsItself = true)]
+[UsesEfModule(ActorFoundationEfModule.ModuleName)]
 public class WorkflowsRuntimeKernelHostingFeature : WorkflowsRuntimeKernelInProcessHostingFeature, IWebShellFeature
 {
     public new const string FeatureName = "WorkflowsRuntimeKernelHosting";

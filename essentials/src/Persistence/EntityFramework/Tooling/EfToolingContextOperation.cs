@@ -306,7 +306,7 @@ internal static class EfToolingContextOperation
         IReadOnlyList<string> LeaveOut(IReadOnlyList<string> chosen)
         {
             if (string.IsNullOrWhiteSpace(request.Provider)) return chosen;
-            (var kept, skipped) = EfToolingHost.LeaveOut(request.Selection, Modules(chosen), EfToolingHost.Canonical(request.Provider), request.Schema, closure);
+            (var kept, skipped) = EfToolingHost.LeaveOut(request.Selection, Modules(chosen), EfToolingHost.Canonical(request.Provider), request.Schema);
             return [.. kept.Select(module => module.Name)];
         }
     }
