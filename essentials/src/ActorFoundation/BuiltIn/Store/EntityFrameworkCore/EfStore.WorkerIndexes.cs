@@ -49,7 +49,7 @@ public sealed partial class EfStore
         var names = Array.ConvertAll(expected, index => index.Name);
         var installed = await db.Database.SqlQuery<WorkerIndex>($$"""
             SELECT c.relname::text AS "Name", i.indisunique AS "Unique",
-                regexp_replace(pg_catalog.pg_get_indexdef(i.indexrelid, 0, true), '^.* USING btree | WITH \([^)]*\)', '', 'g') AS "Columns"
+                regexp_replace(pg_catalog.pg_get_indexdef(i.indexrelid, 0, true), '^.* USING "?btree"? | WITH \([^)]*\)', '', 'g') AS "Columns"
             FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
             WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass AND c.relname = ANY ({{names}})
                 AND i.indisvalid AND i.indisready AND i.indislive
