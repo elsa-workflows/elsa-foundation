@@ -299,3 +299,8 @@ html[data-theme-material] .wf-instance-detail-workbench > .wf-side-resize-handle
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);
 }
+
+/* Run actions stay easy to tap; the extra class outranks the shared small button size. */
+@media (pointer: coarse) {
+  .wf-detail-header .wf-detail-header__actions button { min-width: 44px; min-height: 44px; }
+}

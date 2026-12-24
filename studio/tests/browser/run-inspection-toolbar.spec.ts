@@ -143,7 +143,7 @@ test.describe("touch targets", () => {
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto("/?mode=activity-duplicate-editor&host=instance&run-canvas=unique&toolbar-explain");
     const actions = page.getByRole("group", { name: "Run workspace actions", exact: true });
-    for (const label of ["Runs", "Open definition", "Refresh execution", "More run actions"]) {
+    for (const label of ["Playback", "Open definition", "Refresh execution", "More run actions"]) {
       const button = actions.getByRole("button", { name: label, exact: true });
       await expect(button).toBeEnabled();
       const box = (await button.boundingBox())!;
