@@ -186,6 +186,25 @@ test("floating node tools duplicate with undo and keep keyboard focus in the can
   await expect(page.locator(".react-flow__node[data-id='write-one']")).toBeVisible();
 });
 
+test("two quick duplicates undo one at a time", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=activity-duplicate-editor&theme=dark");
+  await selectNotifyBuyer(page);
+  const nodes = page.locator(".react-flow__node");
+  const before = await nodes.count();
+  // Both shortcuts arrive well within the delay after which history records an ordinary edit.
+  await page.evaluate(() => {
+    for (let index = 0; index < 2; index++)
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect(nodes).toHaveCount(before + 2);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(nodes).toHaveCount(before + 1);
+  await undo.click();
+  await expect(nodes).toHaveCount(before);
+});
+
 test("Sequence uses authored order, step commands, undo and nested body navigation", async ({ page }) => {
   await page.goto("/?mode=activity-duplicate-editor&composition=sequence&theme=dark");
   const steps = page.locator(".wf-sequence-step");
