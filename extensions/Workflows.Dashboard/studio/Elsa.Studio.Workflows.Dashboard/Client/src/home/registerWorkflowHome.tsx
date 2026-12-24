@@ -100,7 +100,7 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
     requiresBackend: [{id:"elsa.api.attention",contractVersion:"1"}],
     moduleId,
     title: "Needs attention",
-    description: "Runs with active incidents that need your attention.",
+    description: "Failed runs that need your attention.",
     core: true,
     requiresFeature: "workflows",
     defaultVisible: true,

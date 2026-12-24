@@ -5,7 +5,8 @@ namespace Elsa.Workflows.Dashboard;
 
 public interface IWorkflowRunHealthDataSource
 {
-    ValueTask<WorkflowRunHealthAggregate> QueryAsync(
+    /// <summary>Counts the runs of one query, or returns null when there are such runs and the caller may inspect none of them.</summary>
+    ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
         WorkflowRunHealthDataQuery query,
         CancellationToken cancellationToken = default);
 
@@ -18,14 +19,15 @@ public sealed record WorkflowRunHealthDataQuery(
 
 public sealed record WorkflowRunHealthBucketRange(int Index, DateTimeOffset From, DateTimeOffset To);
 
+/// <summary>Counts for one query. The incident counts are null when the source does not know them.</summary>
 public sealed record WorkflowRunHealthAggregate(
     int StartedCount,
     int SucceededCount,
     int FailedCount,
     int CancelledCount,
     int IncompleteCount,
-    int IncidentBearingRunCount,
-    int IncidentCount,
+    int? IncidentBearingRunCount,
+    int? IncidentCount,
     int RunningCount,
     IReadOnlyCollection<WorkflowRunHealthBucket> Buckets,
     IReadOnlyCollection<WorkflowFailureDefinitionSnapshot> HighestFailureDefinitions);
@@ -67,8 +69,8 @@ public sealed record WorkflowRunHealthBucket(
     int FailedCount,
     int CancelledCount,
     int IncompleteCount,
-    int IncidentBearingRunCount,
-    int IncidentCount);
+    int? IncidentBearingRunCount,
+    int? IncidentCount);
 
 public sealed record WorkflowFailureDefinitionSnapshot(
     string DefinitionId,
@@ -87,16 +89,20 @@ public sealed record WorkflowRunHealthSnapshot(
     int FailedCount,
     int CancelledCount,
     int IncompleteCount,
-    int IncidentBearingRunCount,
-    int IncidentCount,
+    int? IncidentBearingRunCount,
+    int? IncidentCount,
     int RunningCount,
     decimal FailurePercentage,
-    decimal IncidentBearingPercentage,
+    decimal? IncidentBearingPercentage,
     IReadOnlyCollection<WorkflowRunHealthBucket> Buckets,
     IReadOnlyCollection<WorkflowFailureDefinitionSnapshot> HighestFailureDefinitions,
     string? ErrorCode = null)
 {
-    public static WorkflowRunHealthSnapshot Unavailable(WorkflowRunHealthQuery query, DateTimeOffset generatedAt) =>
+    public const string ProviderUnavailable = "WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE";
+    public const string RunsNotPermitted = "WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED";
+
+    public static WorkflowRunHealthSnapshot Unavailable(WorkflowRunHealthQuery query, DateTimeOffset generatedAt,
+        string errorCode = ProviderUnavailable) =>
         new(
             WorkflowRunHealthStatus.Unavailable,
             generatedAt,
@@ -105,10 +111,10 @@ public sealed record WorkflowRunHealthSnapshot(
             query.TimeZone,
             query.Bucket,
             query.IncludeTestRuns,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, null, null, 0, 0, null,
             [],
             [],
-            "WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE");
+            errorCode);
 }
 
 public sealed class WorkflowRunHealthQueryException(string message) : Exception(message);

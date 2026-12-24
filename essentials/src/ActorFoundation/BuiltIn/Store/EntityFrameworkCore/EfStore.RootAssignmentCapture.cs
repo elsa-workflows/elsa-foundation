@@ -18,12 +18,6 @@ public sealed partial class EfStore
     private const string AssignmentAuditOccurrence = "IX_FoundationAssignmentPayloadReads_Occurrence";
     private const int AssignmentPageLimit = 200;
 
-    internal bool SupportsAssignmentCapture()
-    {
-        using var db = create();
-        return db.UsesRootAssignmentCapture;
-    }
-
     private static IEnumerable<SqliteDefinition> SqliteAssignmentDefinitions()
     {
         yield return Table(AssignmentOccurrences, AssignmentOccurrenceColumns("TEXT", "INTEGER"));

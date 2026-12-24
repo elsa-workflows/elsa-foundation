@@ -30,7 +30,7 @@ internal static class SqliteLocalJobWakeChecks
             var actor = new Probe();
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
-                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, fenceInBatch, token, requests: requests,
+                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, fenceInBatch, token, requests: requests, jobWorkers: CheckJobWorkers.For(scope.Tenant, actor),
                 auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor());
             try
             {

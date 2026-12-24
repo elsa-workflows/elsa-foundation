@@ -200,10 +200,9 @@ public sealed class Node(string id, Type type)
     /// step, and none of its writes apply. Set by the activity type or by an engineer through the design API.
     /// </summary>
     public bool FaultsOnLostUpdate { get; init; }
-    /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
-    public TestRunChildSelection? TestRunChild { get; init; }
-    internal IReadOnlyDictionary<string, TestRunChildSelection> WorkflowReferencePins { get; init; } =
-        new Dictionary<string, TestRunChildSelection>(StringComparer.Ordinal);
+    /// <summary>The exact child that publication pinned for each input that names a workflow by a fixed id.</summary>
+    internal IReadOnlyDictionary<string, ChildSelection> WorkflowReferencePins { get; init; } =
+        new Dictionary<string, ChildSelection>(StringComparer.Ordinal);
     /// <summary>For a registered leaf or composite: the .NET activity it runs.</summary>
     internal HostedActivityRef? Hosted { get; init; }
     // The pinned registration can decline the compiled binding sources before the turn reads an input.
@@ -231,8 +230,8 @@ public sealed class Node(string id, Type type)
 /// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
 internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue);
 
-/// <summary>Identifies the compiled executable that one isolated Dispatch Workflow may start.</summary>
-public sealed record TestRunChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
+/// <summary>Identifies the exact compiled executable a child starts on.</summary>
+internal sealed record ChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
 
 public sealed class Workflow
 {

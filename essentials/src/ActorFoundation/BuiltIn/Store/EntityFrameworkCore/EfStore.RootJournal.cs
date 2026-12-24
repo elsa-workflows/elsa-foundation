@@ -1,10 +1,8 @@
+using Kernel.Foundation.Hosting;
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal sealed record RootJournalEntry(long Position, long Revision, string Entries);
-    internal sealed record RootJournalHead(long Revision, long Position, long? CancellationRevision, long? CancellationAt);
-    internal sealed record RootJournalPage(IReadOnlyList<RootJournalEntry> Rows, RootJournalHead? Head, long AsOf);
     internal sealed record JournalProjection(long AsOf, long? Position, long? Revision, string? Entries, long? HeadRevision, long? HeadPosition,
         long? CancellationRevision, long? CancellationAt,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp);

@@ -9,6 +9,7 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Kernel.Foundation.Sqlite;
 
 /// <summary>Runs an Embedded SQLite node for the lifetime of its application host.</summary>
+/// <remarks>A node on its own runs no background jobs. <see cref="SqliteEngineStoreProvider"/> starts it with job workers.</remarks>
 public sealed class SqliteEmbeddedHostedService : IEngineOwner
 {
     private readonly NodeHostedService _service;
@@ -37,16 +38,13 @@ public sealed class SqliteEmbeddedHostedService : IEngineOwner
     /// <summary>Runs the shipped SQLite format, with an optional local reply edge for held callers.</summary>
     internal static SqliteEmbeddedHostedService ForFoundation(string databasePath, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null,
-        SqliteEmbeddedHosting.SqliteDirectRequests? requests = null, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null,
-        QualifiedWorkerPickup? workerPickup = null) =>
-        ForShipped(node, actor, endProcess, options, fenceInBatch, logger, () => (databasePath, requests), retentionWindow,
-            workerPickup: workerPickup);
+        SqliteEmbeddedHosting.SqliteDirectRequests? requests = null, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null) =>
+        ForShipped(node, actor, endProcess, options, fenceInBatch, logger, () => (databasePath, requests), retentionWindow);
 
     internal static SqliteEmbeddedHostedService ForShipped(string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options, bool fenceInBatch, ILogger<SqliteEmbeddedHostedService>? logger,
         Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null,
-        Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
-        QualifiedWorkerPickup? workerPickup = null) =>
+        Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null) =>
         new(hosted => new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
             (fault, escalate, token) =>
             {
@@ -54,8 +52,11 @@ public sealed class SqliteEmbeddedHostedService : IEngineOwner
                 Volatile.Write(ref hosted._requests, requests);
                 return SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, escalate, options,
                     fenceInBatch, token, fault, requests, retentionWindow, auxiliaryActor, protectChildBirths, inlineStarts,
-                    workerPickup: workerPickup);
+                    jobWorkers: hosted.JobWorkers);
             }, logger), (options ?? new LoopOptions()).DisposeDeadline, logger);
+
+    /// <summary>Runs the background jobs of this store. Set it before the start.</summary>
+    internal JobWorkers? JobWorkers { get; set; }
 
     /// <summary>The shutdown fault, if any, or the last fault recorded by the node.</summary>
     public Exception? LastError => _service.LastError;

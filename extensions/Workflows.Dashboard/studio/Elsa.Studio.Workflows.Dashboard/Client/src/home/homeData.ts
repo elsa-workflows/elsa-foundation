@@ -73,14 +73,13 @@ function toWorkflowSummary(record: Record<string, unknown>): HomeWorkflowSummary
 
 function toRunSummary(
   record: Record<string, unknown>,
-  fallbackStatus?: string,
   definitionNames?: ReadonlyMap<string, string>
 ): HomeRunSummary {
   const definitionId = optionalString(record.definitionId);
   return {
     id: runId(record),
     name: runName(record, definitionId ? definitionNames?.get(definitionId) : undefined),
-    status: typeof record.status === "string" ? record.status : fallbackStatus,
+    status: optionalString(record.status),
     definitionId,
     definitionVersion: optionalString(record.artifactVersion),
     createdAt: optionalString(record.createdAt),
@@ -119,14 +118,13 @@ export async function loadRecentRuns(api: ElsaStudioModuleApi, signal: AbortSign
 }
 
 export async function loadNeedsAttention(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeRunSummary[]> {
-  return loadRuns(api, signal, "/runtime/workflows/instances/page?incidentHealth=active&take=8", "Needs attention");
+  return loadRuns(api, signal, "/runtime/workflows/instances/page?status=Faulted&take=8");
 }
 
 async function loadRuns(
   api: ElsaStudioModuleApi,
   signal: AbortSignal,
-  path: string,
-  fallbackStatus?: string
+  path: string
 ): Promise<HomeRunSummary[]> {
   const payload = await api.backend.http.getJson<unknown>(path, { signal });
   const records = asArray(payload).filter(item => item && typeof item === "object") as Record<string, unknown>[];
@@ -140,7 +138,7 @@ async function loadRuns(
   }
 
   return records
-    .map(record => toRunSummary(record, fallbackStatus, definitionNames))
+    .map(record => toRunSummary(record, definitionNames))
     .filter(item => item.id);
 }
 

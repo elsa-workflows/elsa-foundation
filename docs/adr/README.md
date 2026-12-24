@@ -8,13 +8,6 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 
 | Number | Title | Status |
 |---|---|---|
-| 0002 | [Direct Weaver workflow edits target designer working state](0002-direct-weaver-workflow-edits-target-designer-working-state.md) | (none) |
-| 0003 | [Weaver direct-apply risk classification is Elsa-owned](0003-weaver-direct-apply-risk-classification-is-elsa-owned.md) | (none) |
-| 0021 | [Copilot provider keeps tool mutation Elsa-owned](0021-copilot-provider-keeps-tool-mutation-elsa-owned.md) | (none) |
-| 0022 | [Copilot sessions use Elsa session identity](0022-copilot-sessions-use-elsa-session-identity.md) | (none) |
-| 0023 | [Copilot provider is explicitly enabled](0023-copilot-provider-is-explicitly-enabled.md) | (none) |
-| 0024 | [Copilot provider uses backend-owned identity](0024-copilot-provider-uses-backend-owned-identity.md) | (none) |
-| 0025 | [Copilot context is prompt material not filesystem access](0025-copilot-context-is-prompt-material-not-filesystem-access.md) | (none) |
 | 0026 | [Activity Availability Uses A Layered Policy Stack](0026-activity-availability-policy-stack.md) | (none) |
 | 0027 | [Scoped Variable References Include Declaring Scope](0027-scoped-variable-references-include-declaring-scope.md) | Proposed |
 | 0028 | [Loop Body Runs In A Per-Iteration Variable Scope](0028-loop-body-runs-in-a-per-iteration-variable-scope.md) | Accepted |
@@ -58,7 +51,7 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0078 | [Workflow executions are virtual actors, and cluster membership is a foundation contract](0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md) | Accepted |
 | 0079 | [Foundation.Host package sets are declared by a manifest, with a policy per package](0079-foundation-host-package-sets-are-declared-by-a-manifest-with-a-policy-per-package.md) | Accepted |
 | 0080 | [Elsa 4 simplification decisions](0080-elsa-4-simplification-decisions.md) | Accepted |
-| 0081 | [Mediate agent harness capabilities through Elsa tools](0081-mediate-agent-harness-capabilities.md) | (none) |
+| 0081 | [Agent integration: Elsa owns tools, risk, identity and context](0081-mediate-agent-harness-capabilities.md) | (none) |
 | 0082 | [Activity Presentation Is Source-Owned Metadata](0082-activity-presentation-is-source-owned-metadata.md) | Accepted |
 | 0083 | [JavaScript Binding Grammar Is Selected by Host Policy and Pinned at Publish](0083-javascript-binding-grammar-is-pinned-at-publish.md) | Proposed; amendment accepted 2026-11-12 |
 | 0085 | [Elsa 3.8/3.9 Parity: Identity Administration and Scope](0085-elsa-3-parity-identity-administration-and-scope.md) | Accepted |

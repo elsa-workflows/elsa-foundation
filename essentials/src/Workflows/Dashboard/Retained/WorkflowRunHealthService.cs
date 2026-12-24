@@ -4,6 +4,9 @@ public sealed class WorkflowRunHealthService(
     IWorkflowRunHealthDataSource dataSource,
     TimeProvider? timeProvider = null) : IWorkflowRunHealthService
 {
+    // 31 days of hours.
+    private const int MaximumBucketCount = 744;
+
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public async ValueTask<WorkflowRunHealthSnapshot> QueryAsync(
@@ -18,6 +21,8 @@ public sealed class WorkflowRunHealthService(
 
         var buckets = CreateBuckets(query, timeZone);
         var aggregate = await dataSource.QueryAsync(new WorkflowRunHealthDataQuery(query, buckets), cancellationToken);
+        if (aggregate is null)
+            return WorkflowRunHealthSnapshot.Unavailable(query, generatedAt, WorkflowRunHealthSnapshot.RunsNotPermitted);
         return new(
             WorkflowRunHealthStatus.Ready,
             generatedAt,
@@ -35,7 +40,7 @@ public sealed class WorkflowRunHealthService(
             aggregate.IncidentCount,
             aggregate.RunningCount,
             Percentage(aggregate.FailedCount, aggregate.StartedCount),
-            Percentage(aggregate.IncidentBearingRunCount, aggregate.StartedCount),
+            aggregate.IncidentBearingRunCount is { } incidentBearing ? Percentage(incidentBearing, aggregate.StartedCount) : null,
             aggregate.Buckets,
             aggregate.HighestFailureDefinitions);
     }
@@ -76,6 +81,10 @@ public sealed class WorkflowRunHealthService(
         var current = query.From;
         while (current < query.To)
         {
+            // Checked while building, because the caller chooses the range.
+            if (result.Count == MaximumBucketCount)
+                throw new WorkflowRunHealthQueryException(
+                    $"At most {MaximumBucketCount} workflow run-health buckets may be queried at once.");
             var next = query.Bucket == WorkflowRunHealthBucketSize.Hour
                 ? current.AddHours(1)
                 : NextLocalDayBoundary(current, timeZone);

@@ -52,11 +52,8 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
   });
 }
 
-test("only opted-in views show refresh, including empty Runs", async ({ page }) => {
+test("empty Runs can still be refreshed", async ({ page }) => {
   await page.goto("/collection-ux.html?view=runs");
   await expect(page.getByRole("heading", { name: "No workflow runs yet", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh workflow runs", exact: true })).toBeEnabled();
-  await page.goto("/collection-ux.html?view=settings");
-  await expect(page.getByRole("heading", { name: "Host policy", exact: true })).toBeVisible();
-  await expect(page.locator('[data-studio-slot="studio.page-header.refresh"]')).toHaveCount(0);
 });

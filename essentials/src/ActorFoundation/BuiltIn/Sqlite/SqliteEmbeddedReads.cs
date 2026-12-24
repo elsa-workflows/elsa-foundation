@@ -22,8 +22,7 @@ public static partial class SqliteEmbeddedHosting
         ArgumentOutOfRangeException.ThrowIfEqual(pageSize, int.MaxValue);
         using var file = AcquireFile(databasePath);
         using var db = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions, qualificationFormat);
-        return new SqliteEmbeddedReads(file.Path, pageSize, qualificationFormat, db.UsesRootParkRecovery,
-            db.UsesRootSequencedJournal, db.UsesRootPlayback, db.UsesRootPlaybackDescendants, db.UsesRootAssignmentCapture);
+        return new SqliteEmbeddedReads(file.Path, pageSize, qualificationFormat);
     }
 
     internal static async ValueTask<T> RunRetentionPolicyAsync<T>(string path, StoreFormat? qualificationFormat,
@@ -43,8 +42,7 @@ public static partial class SqliteEmbeddedHosting
         }
     }
 
-    private sealed class SqliteEmbeddedReads(string path, int pageSize, StoreFormat? qualificationFormat, bool supportsParkInbox,
-        bool supportsSequencedJournal, bool supportsPlayback, bool supportsDescendantPlayback, bool supportsAssignmentCapture)
+    private sealed class SqliteEmbeddedReads(string path, int pageSize, StoreFormat? qualificationFormat)
         : Contract.IActorReads, Contract.IActorTerminalOutputReads, Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
           Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
@@ -57,10 +55,6 @@ public static partial class SqliteEmbeddedHosting
             Contract.ActorRef actor, CancellationToken cancellationToken) =>
             ReadAsync(reads => reads.ReadInspectedStateAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
 
-        public bool SupportsAssignmentCapture => supportsAssignmentCapture;
-
-        public bool SupportsParkInbox => supportsParkInbox;
-
         public ValueTask<bool> CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor, string selection,
             CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken),
@@ -70,12 +64,6 @@ public static partial class SqliteEmbeddedHosting
             Contract.ActorRef actor, string selection, Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ReadParkInboxAsync(scope, actor, selection, from, cancellationToken),
                 cancellationToken, normalizeLockTimeout: true);
-
-        public bool SupportsSequencedJournal => supportsSequencedJournal;
-
-        public bool SupportsPlayback => supportsPlayback;
-
-        public bool SupportsDescendantPlayback => supportsDescendantPlayback;
 
         public ValueTask<Contract.ActorPlaybackPage?> ReadPlaybackAsync(Contract.BoundScope scope, Contract.ActorRef actor,
             Contract.ActorPlaybackQuery query, CancellationToken cancellationToken = default) =>
@@ -112,7 +100,7 @@ public static partial class SqliteEmbeddedHosting
             ReadAsync(reads => reads.ReadTerminalOutputAsync(scope, actor, endedAt, includeValues, cancellationToken), cancellationToken);
 
         public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken = default) =>
-            ReadAsync(reads => reads.GetAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: SupportsSequencedJournal);
+            ReadAsync(reads => reads.GetAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
 
         public async ValueTask<(string TypeData, string? State, Contract.ActorStatus Status)?> ReadCommittedStateAsync(
             Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken)
@@ -130,13 +118,13 @@ public static partial class SqliteEmbeddedHosting
         public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ListAsync(scope, query, from, cancellationToken), cancellationToken,
-                normalizeLockTimeout: SupportsSequencedJournal);
+                normalizeLockTimeout: true);
 
         public ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, Contract.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.TailAsync(scope, actor, from, cancellationToken), cancellationToken);
 
-        private async ValueTask<T> ReadAsync<T>(Func<GeneratedRootReads, ValueTask<T>> read, CancellationToken token,
+        private async ValueTask<T> ReadAsync<T>(Func<RootReads, ValueTask<T>> read, CancellationToken token,
             bool normalizeLockTimeout = false)
         {
             token.ThrowIfCancellationRequested();
@@ -148,7 +136,7 @@ public static partial class SqliteEmbeddedHosting
                 await EfStore.RequireSqliteRootAdmissionAsync(db, file.AdmissionDefinitions, token);
                 var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
                 var store = new EfStore(Open, postgres: false, fenceInBatch: true);
-                return await read(new GeneratedRootReads(store, cursor, pageSize, provider: "sqlite"));
+                return await read(new RootReads(store, cursor, pageSize));
             }
             catch (SqliteException error) when (normalizeLockTimeout && error.SqliteErrorCode is 5 or 6)
             {

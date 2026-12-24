@@ -6,7 +6,6 @@ import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/s
 import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { WorkflowInstances } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
 import { WorkflowExecutables } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowExecutables";
-import { RuntimeDiagnosticsSettingsPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/RuntimeDiagnosticsSettingsPage";
 import { AgentsPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
 import { ConnectionList } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionList";
 import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
@@ -18,22 +17,15 @@ import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/sr
 
 const params = new URLSearchParams(location.search);
 writeAppearancePreferences({ themeId: params.has("linen") ? "linen" : "classic", mode: params.get("theme") === "dark" ? "dark" : "light", navigation: "left" });
-const settings = {
-  requested: { scope: "host-default", defaultLevel: "DiagnosticSnapshot", subjectOverrides: { durableValues: "Metadata" } },
-  effective: { defaultLevel: "DiagnosticSnapshot", subjectOverrides: { durableValues: "Metadata" }, limitationReasons: [] },
-  hostPolicy: { maximumLevel: "DiagnosticSnapshot", subjectMaximums: { durableValues: "Metadata" }, limitationReasons: ["Full payload capture is disabled by host policy."], snapshotLimits: { maxDepth: 6, maxObjectProperties: 32, maxArrayItems: 32, maxStringLength: 256, maxTotalBytes: 16384 } },
-  permissions: { canManage: true, canEnableFullPayloads: false }
-};
 const context = {
   baseUrl: location.origin,
   http: {
     getJson: async (path: string) => {
       if (path === "/capabilities") return { capabilities: [
-        { id: "elsa.api.runtime", contractVersion: "1", links: [{ rel: "workflow-instances-page", href: "runtime/workflows/instances/page" }, { rel: "runtime-diagnostics", href: "runtime/workflows/diagnostics/settings" }, { rel: "workflow-executables", href: "runtime/workflows/executables" }] },
+        { id: "elsa.api.runtime", contractVersion: "1", links: [{ rel: "workflow-instances-page", href: "runtime/workflows/instances/page" }, { rel: "workflow-executables", href: "runtime/workflows/executables" }] },
         { id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" }] }
       ] };
       if (path.includes("instances/page")) return { items: [], hasNext: false, nextCursor: null, count: 0 };
-      if (path.includes("diagnostics/settings")) return settings;
       if (path.includes("authoring-capabilities")) return { contractSchemaVersions: ["1"], providers: [{ providerKey: "elsa.agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [] }] };
       if (path.includes("design/activities/definitions")) return { items: [], totalCount: 0, hasMore: false };
       if (path.includes("design/workflows/definitions")) return { items: [{ id: "hello", name: "Hello World", createdAt: "2026-11-03T10:00:00Z", lastModifiedAt: "2026-11-03T10:00:00Z", versionCount: 1 }], page: 1, pageSize: 100, totalCount: 1 };
@@ -90,7 +82,7 @@ const dashboardApi = {
 function Fixture() {
   const [filter, setFilter] = useState<string | null>(null);
   return <ThemeProvider><QueryClientProvider client={queryClient}><main style={{ padding: 24, minWidth: 0 }}>
-    {params.get("view") === "connections" ? <section className="studio-page"><h2>Connections</h2><ConnectionList items={[]} descriptors={null} loading={false} error={false} searched={params.has("searched")} onRetry={() => undefined} onClear={() => undefined} onCreate={() => undefined} onOpen={() => undefined} /></section> : params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowInstances context={context} navigate={() => undefined} /></section> : params.get("view") === "settings" ? <RuntimeDiagnosticsSettingsPage context={context} /> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
+    {params.get("view") === "connections" ? <section className="studio-page"><h2>Connections</h2><ConnectionList items={[]} descriptors={null} loading={false} error={false} searched={params.has("searched")} onRetry={() => undefined} onClear={() => undefined} onCreate={() => undefined} onOpen={() => undefined} /></section> : params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowInstances context={context} navigate={() => undefined} /></section> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
       <section className="studio-page wf-page"><WorkflowExecutables context={context} ai={ai} runInputEditors={[]} definitionFilter={filter} onDefinitionFilterChange={setFilter} canBrowseDefinitions canManagePublications /></section>}
   </main></QueryClientProvider></ThemeProvider>;
 }

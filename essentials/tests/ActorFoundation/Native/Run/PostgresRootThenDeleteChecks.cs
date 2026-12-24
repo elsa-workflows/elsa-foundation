@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text.Json;
 using Kernel.EntityFramework;
 using Kernel.Native.Preview;
@@ -27,7 +28,7 @@ internal static class PostgresRootThenDeleteChecks
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = EmbeddedTenant.Bind("then-delete");
-        var reads = new PostgresRootReads(cold, await admission.OpenJournalCursorAsync(stop), 12);
+        var reads = new RootReads(cold, await admission.OpenJournalCursorAsync(stop), 12);
         Contract.ActorRef? protectedTarget = null;
         var allowTerminate = true;
         var allowDelete = false;

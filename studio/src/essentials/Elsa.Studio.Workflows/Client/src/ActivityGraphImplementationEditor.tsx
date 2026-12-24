@@ -83,6 +83,7 @@ import {
   type BpmnNodeData
 } from "./bpmn/bpmnAdapter";
 import { BpmnElementInspector, BpmnElementConfiguration, BpmnElementNameField } from "./bpmn/BpmnElementInspector";
+import { BpmnNotRunnableNotice } from "./bpmn/BpmnNotRunnableNotice";
 import { bpmnPaletteElements } from "./bpmn/bpmnPaletteElements";
 import { emptyGraphElements } from "./graph-authoring/graphPaletteElements";
 import { bpmnElementTypeLabel, isBpmnDecisionType, type BpmnElement, type BpmnSequenceFlow } from "./bpmn/bpmnTypes";
@@ -1124,6 +1125,7 @@ export function ActivityGraphImplementationEditor({
           }}
         />
         {scopePath.length > 0 ? <div className="ad-graph-scope-label"><span>{ownerCatalogItem ? getActivityDisplay(ownerCatalogItem) : "Activity graph"}</span><strong>{slot?.label ?? "Leaf implementation"}</strong></div> : null}
+        {isBpmnSlot ? <BpmnNotRunnableNotice resource="activity" /> : null}
         {canvasToolbarHost ? createPortal(canvasCommandBar, canvasToolbarHost) : canvasCommandBar}
         <NativeBlockCommands
           toolbarHost={nativeBlockToolsHost}

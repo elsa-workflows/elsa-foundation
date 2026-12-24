@@ -1,21 +1,14 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal sealed record ParkInboxRow(long Sequence, string Id, long Scope, string Kind, long? Due, int Attempts, ParkKeepReason Reason);
-    internal sealed record ParkInboxSnapshot(IReadOnlyList<ParkInboxRow> Rows, long Revision, long AsOf);
 
     internal sealed record ParkInboxProjection(bool SourceReady, long? ParkCheckpoint, long AsOf, int? StoreSchema,
         int? MessageProtocol, int? JournalCodec, string? DefinitionStamp, long? Sequence, string? Id, long? Scope,
         string? Kind, long? Due, int? Attempts, short? Reason, string? Header, bool? HasReply);
-
-    internal bool SupportsParkInbox()
-    {
-        using var db = create();
-        return Engine is null && db.UsesRootParkRecovery && (postgres ? db.Database.IsNpgsql() : db.UsesSqliteRootRuntime);
-    }
 
     internal async Task<ParkInboxSnapshot?> ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark,
         long afterRevision, ParkPageCursor after, int limit, CancellationToken token)

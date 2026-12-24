@@ -5,7 +5,6 @@ internal sealed class ScheduleOwnerModeEntity
 {
     public int Singleton { get; set; }
     public string? ScheduleActor { get; set; }
-    public string? WorkerTenant { get; set; }
 }
 
 /// <summary>The actor that runs one schedule.</summary>

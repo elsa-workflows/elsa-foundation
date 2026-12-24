@@ -179,9 +179,10 @@ and secret checks still happen when the step is scheduled or invoked.
 The worker runs after the requesting turn commits, in the job's tenant. `TimeoutInput` accepts the registered
 input key or the property name that declares it. At scheduling, a positive timeout no longer than one day
 (milliseconds or a duration) overrides `DefaultTimeoutMilliseconds`. An omitted, null or invalid value uses the
-positive default, if one is declared. Without a usable input or a positive default, the declaration supplies no
-deadline. The committed deadline includes queue time. On expiry the activity completes on `TimeoutOutcome` if
-declared, or faults if none is declared.
+positive default, if one is declared. Without a usable input or a positive default, the activity has no time limit.
+The limit counts from the moment a host starts the activity, so waiting in the queue costs nothing. On expiry the
+activity completes on `TimeoutOutcome` if declared, or faults if none is declared, also when its code ignores its
+cancellation.
 A worker can also validate its own inputs. Send HTTP Request refuses an invalid timeout before sending.
 
 Connection admission, secret resolution and recorded-fault masking follow the same tenant-scoped rules as an inline
@@ -359,9 +360,9 @@ section lists what is applied.
   and repeated fields stay joined, each as one value in an array. The HTTP Endpoint's whole result is not mapped.
 - **Captures and input.** Output captures become `Node.Captures`, and the input contract becomes the run's input.
 - **Dispatch.** A Dispatch Workflow names a definition, and the Native child start takes a workflow id. The mapper keeps
-  the definition id as given. When the child starts, the Native model asks the host's
-  `NativeExecutionOptions.ServedWorkflow` for the artifact that serves the definition, and starts the id itself when
-  the host has none.
+  the definition id as given, and the exact child that publication pinned for a fixed id. The child starts on that pin.
+  Without one, the Native model asks the host's `NativeExecutionOptions.ServedWorkflow` for the artifact that serves the
+  definition when the child starts. A refusal from the host faults the step.
   - The child starts with the Dispatch Workflow's correlation id, or with its parent's when none is set.
   - A waited child is the parent's own (attached). The foundation ends it with a cancelled parent, a cancelled
     Dispatch Workflow cancels it, and the parent is told of every end of the child, an operator's cancel included.

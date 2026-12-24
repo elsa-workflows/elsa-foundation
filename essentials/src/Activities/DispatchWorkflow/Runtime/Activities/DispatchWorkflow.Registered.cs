@@ -3,6 +3,7 @@ extern alias ActivityContracts;
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Models;
 using Contracts = ActivityContracts::Elsa.Activities;
 
@@ -15,8 +16,8 @@ public sealed partial class DispatchWorkflow
     ValueTask<Contracts.ActivityTransition> Contracts.IStatefulActivity.ExecuteAsync(Contracts.ActivityExecutionContext context, JsonElement? start)
     {
         if (string.IsNullOrWhiteSpace(WorkflowDefinitionId))
-            return ValueTask.FromResult(Fault("dispatch.input.invalid", "Select a published child workflow."));
-        var request = new Contracts.RunRequest(WorkflowDefinitionId,
+            return ValueTask.FromResult(Fault(WorkflowTargetFault.Code, WorkflowTargetFault.NoId()));
+        var request = new Contracts.RunRequest(WorkflowDefinitionId.Trim(),
             Inputs is null ? null : JsonSerializer.SerializeToElement(Inputs, SerializerOptions), CorrelationId);
         return ValueTask.FromResult(WaitForCompletion
             ? new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Suspend,

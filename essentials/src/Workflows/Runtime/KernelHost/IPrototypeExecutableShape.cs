@@ -14,8 +14,5 @@ internal interface IPrototypeExecutableShape
     (string Path, IReadOnlyList<string>? Picked)? MapResult(
         string producer, string projection, IReadOnlyList<string>? segments, string node, string input);
 
-    Native.TestRunChildSelection? SelectTestChild(ExecutableNode source,
-        IEnumerable<WorkflowExecutableDependency> children, bool required);
-
     string? Refuse(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node);
 }
