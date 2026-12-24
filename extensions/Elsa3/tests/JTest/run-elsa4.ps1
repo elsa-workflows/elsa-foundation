@@ -26,6 +26,9 @@ function Test-Ready {
     try { (Invoke-WebRequest "http://localhost:$Port/health/ready").StatusCode -eq 200 } catch { $false }
 }
 
+if (Test-Ready) { throw "Another host already answers on port $Port." }
+# The host runs in another folder, so a relative path has to be resolved here.
+$RunFolder = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($RunFolder)
 Set-Location $PSScriptRoot
 foreach ($folder in $RunFolder, 'artifacts') { if (Test-Path $folder) { Remove-Item -Recurse -Force $folder } }
 New-Item -ItemType Directory -Force "$RunFolder/export", "$RunFolder/host" | Out-Null
@@ -63,7 +66,7 @@ $settings = @{
     "${feature}JavaScriptJintEngine__MaxResultBytes" = '16777216'
     "${feature}JavaScriptJintEngine__MaxResultNodes" = '1000000'
 }
-$server = Start-Process dotnet "$hostProject/bin/Release/net10.0/Elsa.Migration.Host.dll" -WorkingDirectory "$RunFolder/host" `
+$server = Start-Process dotnet "`"$hostProject/bin/Release/net10.0/Elsa.Migration.Host.dll`"" -WorkingDirectory "$RunFolder/host" `
     -Environment $settings -RedirectStandardOutput "$RunFolder/host/host.log" -RedirectStandardError "$RunFolder/host/host.err" -PassThru
 try {
     $deadline = (Get-Date).AddMinutes(3)
