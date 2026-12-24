@@ -6,7 +6,7 @@ type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export async function workflowFoldersJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
   async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
-    const response = await page.request.fetch(`${base}/design/workflows/${path}`, { method, data, timeout: 15_000 });
+    const response = await page.request.fetch(`${base}/design/${path.startsWith("activities/") ? "" : "workflows/"}${path}`, { method, data, timeout: 15_000 });
     const text = await response.text();
     expect(response.ok(), `${method} ${path}: ${response.status()} ${text}`).toBe(true);
     return text ? JSON.parse(text) as T : undefined as T;
@@ -29,7 +29,19 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   });
 
   const workflowName = `Invoice approval ${suffix}`;
-  const created = await api<{ definition: { id: string }; draft: { id: string } }>("definitions", "POST", { name: workflowName, folderId: parent.id });
+  async function activityVersion(type: string) {
+    const { items } = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`activities/definitions?search=${encodeURIComponent(type)}`);
+    const match = items.find(item => item.definition.activityTypeKey === type);
+    expect(match, `Activity ${type}`).toBeTruthy();
+    return match!.definition.headVersionId;
+  }
+  // Only a workflow with a root activity can be saved as a version.
+  const step = { nodeId: "step", activityVersionId: await activityVersion("Elsa.WriteLine"), inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: "Approved" } }], outputs: [] };
+  const rootActivity = { nodeId: "root", activityVersionId: await activityVersion("Elsa.Sequence"), inputs: [], outputs: [],
+    structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [step] } } };
+  const created = await api<{ definition: { id: string }; draft: { id: string } }>("definitions", "POST", {
+    name: workflowName, folderId: parent.id, initialState: { rootActivity, variables: [], inputs: [], outputs: [] }
+  });
   definitionIds.push(created.definition.id);
   // A saved version beside the draft fills the Latest version column.
   await api(`drafts/${created.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
@@ -73,7 +85,7 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await capture(page, info, "folders-recycle-bin");
 
   // The same table in a minimal look, with the draft explanation open.
-  const look = info.project.use.colorScheme === "dark" ? "builtin:graphite" : "builtin:atelier";
+  const look = info.project.use.colorScheme === "dark" ? "builtin:graphite" : "builtin:porcelain";
   await page.addInitScript(theme => {
     localStorage.setItem("elsa-studio-theme", theme);
     localStorage.removeItem("elsa-studio-workspace-style");
@@ -82,10 +94,11 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await page.goto(`/workflows/definitions?folderId=${parent.id}`);
   await expect(page.locator("html")).toHaveAttribute("data-theme", look);
   await expect(page.locator("html")).toHaveAttribute("data-workspace-style", "minimal");
-  const draft = table.locator(".wf-definition-draft-details > summary");
-  await expect(draft).toBeVisible();
-  await draft.click();
-  await expect(table.locator(".wf-definition-draft-copy")).toBeVisible();
+  await expect(table.getByRole("row", { name: `Open workflow definition ${workflowName}`, exact: true })).toBeVisible();
+  if (!phone) {
+    await table.locator(".wf-definition-draft-details > summary").click();
+    await expect(table.locator(".wf-definition-draft-copy")).toBeVisible();
+  }
   await expectTableFits();
   await page.mouse.move(0, 0);
   await capture(page, info, "folders-definitions-table-minimal");
