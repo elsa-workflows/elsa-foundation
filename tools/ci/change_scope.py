@@ -41,6 +41,8 @@ INCLUDE = (
 EXCLUDE = (
     "EXTENSION_POINTS.md",  # CatalogLinkGuardTests and the extension-point map layer read the root catalog
     "specs/*/contracts/**",  # ManagementApiOperationInventoryTests reads a spec's OpenAPI contract
+    "specs/*/evidence/**",  # several test projects build hash vectors and captures from spec evidence into their assemblies
+    "docs/serialization.md",  # JsonBaselineArchitectureTests reads its register
 )
 
 # Repository-wide sweeps (EfCoreDependencyGuardTests, RetiredTermEnforcementGuardTests, RetiredTermAnalyzerTests)
@@ -107,6 +109,8 @@ def self_test() -> int:
         (["EXTENSION_POINTS.md"], False),
         (["extensions/Tasks/src/Elsa.Tasks/packages.lock.json"], False),
         (["specs/220-domain-owned-apis/contracts/management-api.openapi.yaml"], False),
+        (["specs/1207-json-data-integrity-baseline/evidence/json-hash-vectors.json"], False),
+        (["docs/serialization.md"], False),
         ([".claude/x/.editorconfig"], False),
         (["docs/Directory.Build.props"], False),
         (["docs/samples/Sample.cs"], False),

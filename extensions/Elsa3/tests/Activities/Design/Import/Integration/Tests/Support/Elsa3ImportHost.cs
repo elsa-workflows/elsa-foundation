@@ -860,6 +860,20 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         return output?.Values is { } values ? JsonNode.Parse(values)?.AsObject() : null;
     }
 
+    /// <summary>
+    /// The value a step's input or output held, by input key or output name, read as an operator reads it: inspection lists
+    /// the recorded value and the payload route returns it.
+    /// </summary>
+    public async Task<JsonNode?> ReadStepValueAsync(ActivityExecutionInspectionSummaryProjection step, ActivityExecutionInspectionValueSubject subject, string name)
+    {
+        var path = $"runtime/workflows/instances/{Uri.EscapeDataString(step.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(step.ActivityExecutionId)}";
+        var inspection = await GetJsonAsync(path);
+        var recorded = inspection["valueSnapshots"]!.AsArray().LastOrDefault(value =>
+                (string?)value!["subject"] == subject.ToString() && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
+            ?? throw new Xunit.Sdk.XunitException($"Step '{step.ExecutableNodeId}' has no recorded {subject} '{name}': {inspection.ToJsonString()}");
+        return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload?format=plain"))["payload"];
+    }
+
     // ---- HTTP ----------------------------------------------------------------------------------------------------
 
     private HttpRequestMessage Request(HttpMethod method, string path)
