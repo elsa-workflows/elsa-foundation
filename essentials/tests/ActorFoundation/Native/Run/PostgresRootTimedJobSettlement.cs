@@ -50,7 +50,7 @@ internal static class PostgresRootTimedJobSettlement
         var receipt = await new WorkflowRuntime(api, api).StartAsync(scope, "issue", NativeExecutionModel.Start(Definition), cancellationToken: stop);
         var actor = receipt.Actor ?? throw new InvalidOperationException("The Native workflow was not admitted.");
         Check(receipt.Outcome == Contract.AdmissionOutcome.Accepted, "The fixture must admit a fresh root.");
-        var work = new Node(Background, typeof(ControlledJob)) { JobTimeout = TimeSpan.FromSeconds(6) };
+        var work = TestWf.AsBackground(new Node(Background, typeof(ControlledJob)) { JobTimeout = TimeSpan.FromSeconds(6) });
         var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, unhandled ? work : Wf.Node<CatchTimeout>("finish").With(work)));
         ControlledJob.Attempts.Clear();
         TurnCommit? winningTurn = null;
@@ -359,7 +359,6 @@ internal static class PostgresRootTimedJobSettlement
         }
     }
 
-    [Background]
     public sealed class ControlledJob : Activity<string>
     {
         internal static readonly ConcurrentQueue<(string Actor, TaskCompletionSource<string> Exit)> Attempts = new();

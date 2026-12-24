@@ -175,6 +175,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Synthetic("ResponseMode", "Sync")
             ],
             [
+                Outcome("Done", "Done"),
                 UnsupportedOutcome("Request too large", "Elsa 4 answers a request above the size limit with status 413 itself and has no outcome to connect activities to."),
                 UnsupportedOutcome("File too large", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
                 UnsupportedOutcome("Invalid file extension", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
@@ -192,8 +193,12 @@ internal sealed partial class Elsa3BuiltInActivityMap
                     OnBlank = NullRefused("An empty text is not an HTTP status the conversion can carry over. Elsa 4 would answer 200 for it, and the workflow does not say 200.")
                 },
                 Narrow("Content", "Body", Elsa3ValueContract.HttpResponseBody) with { BehaviourWarning = HttpResponseJsonVariant, OnNull = NullAsNull },
-                Narrow("ContentType", "ContentType", Elsa3ValueContract.HttpResponseContentType) with { OnNull = NullAsNull },
-                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the response headers are null. An empty header map ('{}') means no extra headers and converts.") }
+                Carry("ContentType", "ContentType") with { OnNull = NullAsNull },
+                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with
+                {
+                    OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the response headers are null. An empty header map ('{}') means no extra headers and converts."),
+                    OnLiteralNull = NullUnbound
+                }
             ]),
         NoCounterpart("DownloadHttpFile", "Elsa 4 has no file download activity."),
         NoCounterpart("WriteFileHttpResponse", "Elsa 4 has no file response activity."),
@@ -257,14 +262,15 @@ internal sealed partial class Elsa3BuiltInActivityMap
             [
                 // Elsa 3 fires Done with every response, next to the code or "Unmatched status code", but not on "Failed
                 // to connect" or "Timeout" (FlowSendHttpRequest). With expected codes the Elsa 4 node has no Done, so
-                // Done maps onto every response outcome; without codes Done stays Done (spec 1208 FR-029a).
-                Outcome("Done", ValueOutcomesPlaceholder),
+                // Done maps onto every response outcome; without codes Done stays Done (spec 1208 FR-029a). SendHttpRequest
+                // completed with Done after every result, a failed connection and a time-out included, so its Done maps
+                // onto those outcomes as well (#6341).
+                flow ? Outcome("Done", ValueOutcomesPlaceholder) : Outcome("Done", ValueOutcomesPlaceholder, "Failed", "Timeout"),
                 Outcome("Failed to connect", "Failed"),
                 Outcome("Timeout", "Timeout"),
                 Outcome("Unmatched status code", "Unmatched status code")
             ],
-            Elsa3NodeRewriteKind.HttpRequestAuthorization,
-            HttpOutcomeSingle);
+            Elsa3NodeRewriteKind.HttpRequest);
     }
 
     private static IEnumerable<Elsa3ActivityMapEntry> SchedulingActivities() =>
@@ -300,7 +306,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 // Elsa 3's Result is the event payload; Elsa 4's Result is the event name, its payload output Payload (#3107).
                 CarryOutput("Result", "Payload"),
                 new Elsa3MemberRule("CanStartWorkflow", Elsa3MemberKind.CustomProperty, Elsa3MemberRuleKind.DefaultFlip, "CanStartWorkflow", Literal("false"))
-            ]),
+            ],
+            rewrite: Elsa3NodeRewriteKind.EventCorrelation),
         Catalog("PublishEvent", "Elsa.PublishEvent",
             [
                 Carry("EventName", "EventName") with { OnNull = NullRequired },

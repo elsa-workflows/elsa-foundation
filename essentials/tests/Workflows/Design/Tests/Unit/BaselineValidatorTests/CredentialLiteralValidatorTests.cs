@@ -96,7 +96,7 @@ public sealed class CredentialLiteralValidatorTests
         var expected = await _validator.Validate(state, CancellationToken.None);
 
         Assert.Single(expected);
-        Assert.Equal(expected, await Validate(_validator, state));
+        Assert.Equal(expected, await Validate(new CredentialLiteralDraftValidator(_validator), state));
         var refusal = await Assert.ThrowsAsync<CredentialLiteralRefusedException>(() => _validator.AdmitAsync(state, CancellationToken.None));
         Assert.Equal(expected, refusal.Findings);
         Assert.StartsWith("Inputs/CredentialLiteral", refusal.Message, StringComparison.Ordinal);

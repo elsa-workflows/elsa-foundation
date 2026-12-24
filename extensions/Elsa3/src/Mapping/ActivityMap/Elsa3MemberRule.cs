@@ -172,9 +172,6 @@ public enum Elsa3ValueContract
     /// </summary>
     HttpResponseBody,
 
-    /// <summary>A WriteHttpResponse content type (spec 256): an expression with a blank script is unset, as in Elsa 3.</summary>
-    HttpResponseContentType,
-
     /// <summary>
     /// WriteHttpResponse and SendHttpRequest headers (#3202, spec 1250): Elsa 3 saves an empty header map, which is no
     /// Elsa 4 binding; a literal map is bound as an object with an array of values per header (a request header with one

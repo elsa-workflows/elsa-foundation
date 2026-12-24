@@ -37,14 +37,16 @@ internal static class ContractStatechartChecks
 
         var foundationAssembly = typeof(Contract.ActorRef).Assembly.GetName().Name;
         var modelAssembly = typeof(Models.ITurn).Assembly.GetName().Name;
-        var activityAssembly = typeof(Kernel.Native.CallService).Assembly;
+        var activityAssembly = typeof(Kernel.Native.ActivityContext).Assembly;
         var activityReferences = activityAssembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         var fixtureAssembly = typeof(Kernel.Native.PostHttp).Assembly;
         check(fixtureAssembly != activityAssembly &&
             typeof(Kernel.Native.WriteLine).Assembly == fixtureAssembly &&
             typeof(Kernel.Native.Delay).Assembly == fixtureAssembly &&
             typeof(Kernel.Native.SendHttpRequest).Assembly == fixtureAssembly &&
-            typeof(Kernel.Native.SendEmail).Assembly == fixtureAssembly,
+            typeof(Kernel.Native.SendEmail).Assembly == fixtureAssembly &&
+            typeof(Kernel.Native.SendNotification).Assembly == fixtureAssembly &&
+            typeof(Kernel.Native.CallService).Assembly == fixtureAssembly,
             "the legacy Native fixtures, including SendEmail, are in a separate assembly from the compiled Native activities");
         check(typeof(Kernel.Native.ActivityContext).GetProperty(nameof(Kernel.Native.ActivityContext.Instance))?.PropertyType == typeof(Contract.ActorRef) &&
             activityReferences.Contains(foundationAssembly) &&

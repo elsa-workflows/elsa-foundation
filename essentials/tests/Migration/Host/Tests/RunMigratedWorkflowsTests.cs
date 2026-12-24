@@ -23,12 +23,42 @@ public sealed class RunMigratedWorkflowsTests
         await using var host = await InProcessRun.StartAsync(folder);
 
         await AssertReady(host);
-        using var response = await host.Client.GetAsync("/workflows/http/hello");
+        await AssertGreets(host, "Hello from the Elsa 3 migration host");
+    }
 
-        var text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == HttpStatusCode.OK,
-            $"Expected 200 from the sample, got {(int)response.StatusCode} '{text}'. Log:{Environment.NewLine}{host.Logs.Text}");
-        Assert.Equal("Hello from the Elsa 3 migration host", (string?)JsonNode.Parse(text)!["message"]);
+    [Fact]
+    public async Task An_invalid_upgrade_changes_nothing_and_its_correction_under_the_same_version_is_served()
+    {
+        var folder = InProcessRun.NewMigratedFolder(withSample: true);
+        var file = Path.Combine(folder.WorkflowsFolder, "hello.json");
+        var upgrade = File.ReadAllText(file)
+            .Replace("\"version\": \"1.0.0\"", "\"version\": \"1.0.1\"", StringComparison.Ordinal)
+            .Replace("\"name\": \"migration-host-hello\"", "\"name\": \"upgraded\"", StringComparison.Ordinal)
+            .Replace("Hello from the Elsa 3 migration host", "Hello from the upgrade", StringComparison.Ordinal);
+        var host = await InProcessRun.StartAsync(folder);
+        try
+        {
+            await AssertGreets(host, "Hello from the Elsa 3 migration host");
+            var before = await CatalogEntry(host);
+
+            File.WriteAllText(file, upgrade.Replace(CatalogIds.VersionIdOf(typeof(WriteHttpResponse)), "actver_unknown", StringComparison.Ordinal));
+            host = await host.RestartAsync(folder);
+
+            await AssertReady(host);
+            await AssertGreets(host, "Hello from the Elsa 3 migration host");
+            Assert.Equal(before, await CatalogEntry(host));
+            Assert.Contains(host.Logs.Lines, line => line.Contains("v1.0.1", StringComparison.Ordinal)
+                                                      && line.Contains("Graph/UnknownActivityVersion", StringComparison.Ordinal));
+
+            File.WriteAllText(file, upgrade);
+            host = await host.RestartAsync(folder);
+
+            await AssertGreets(host, "Hello from the upgrade");
+        }
+        finally
+        {
+            await host.DisposeAsync();
+        }
     }
 
     [Fact]
@@ -136,6 +166,25 @@ public sealed class RunMigratedWorkflowsTests
         return executions.RootElement.GetProperty("items").EnumerateArray()
             .Select(item => item.GetProperty("execution").GetProperty("activityType").GetString()!)
             .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>What the catalog holds for the sample: its metadata, its draft and its versions.</summary>
+    private static async Task<string> CatalogEntry(InProcessRun host)
+    {
+        const string path = "/design/workflows/definitions/wfdef_elsa3-migration-host-hello";
+        var token = await host.SignInAsync();
+        using var definition = await host.GetJsonAsync(path, token);
+        using var versions = await host.GetJsonAsync($"{path}/versions", token);
+        return definition.RootElement.GetRawText() + versions.RootElement.GetRawText();
+    }
+
+    private static async Task AssertGreets(InProcessRun host, string message)
+    {
+        using var response = await host.Client.GetAsync("/workflows/http/hello");
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK,
+            $"Expected 200 from the sample, got {(int)response.StatusCode} '{text}'. Log:{Environment.NewLine}{host.Logs.Text}");
+        Assert.Equal(message, (string?)JsonNode.Parse(text)!["message"]);
     }
 
     private static async Task AssertReady(InProcessRun host)

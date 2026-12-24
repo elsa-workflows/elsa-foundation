@@ -99,7 +99,7 @@ internal static partial class SqliteHostLifetimeChecks
             var parkPlan = new ParkReadObservation("/* sqlite-root-actor-list */");
             parkPlan.Resume.TrySetResult();
             var parkProbe = new EfStore(() => OpenFoundationDb(file, definitions, parkPlan), postgres: false, fenceInBatch);
-            await parkProbe.ReadRootActorListAsync(tenant.Tenant, "", ActorReadsKind, null, [], null, true, 1, token);
+            await parkProbe.ReadRootActorListAsync(tenant.Tenant, new(ActorReadsKind, Parked: true), default, 1, token);
             Require(parkPlan.Plan.Any(row => row.Contains("IX_FoundationActorList_Parked", StringComparison.Ordinal)),
                 "the parked-only list uses the tenant and reference seek on the partial index");
 
@@ -139,9 +139,9 @@ internal static partial class SqliteHostLifetimeChecks
             Require(terminal is { Status: InstanceStatus.Finished, TerminalAt: > 0 } &&
                 await reads.TailAsync(tenant, first, last, token) is { Items: [{ Revision: 2, CommitOrdinal: 0 }], Next: not null },
                 "the previously caught-up journal cursor resumes at the new checkpoint");
-            Require((await ListAsync(tenant, unrestricted with { EndedBefore = terminal.TerminalAt })).Count == 0 &&
-                (await ListAsync(tenant, unrestricted with { EndedBefore = terminal.TerminalAt + 1 })).Single().Header.Ref == first,
-                "the ended-before filter has a strict terminal-time boundary");
+            Require((await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt - 1 })).Count == 0 &&
+                (await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt })).Single().Header.Ref == first,
+                "the time filter includes the exact terminal time");
             var retention = (Contract.IActorRetentionReads)reads;
             var keep = new Contract.ActorRetentionWindows();
             var expire = new Contract.ActorRetentionWindows(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero);

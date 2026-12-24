@@ -100,11 +100,17 @@ public sealed class KernelRunListTests
         public ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null, CancellationToken cancellationToken = default)
         {
             Queries.Add(query);
-            var matching = views.Where(view => view.Header.Type == query.Type &&
+            var matching = views.Where(view => view.Header.Type == query.Type && (query.Status is null || view.Header.Status == query.Status) &&
+                (query.From is null || Time(view) >= query.From) && (query.To is null || Time(view) <= query.To) &&
                 (query.Labels is null || query.Labels.All(label => view.Header.Labels.GetValueOrDefault(label.Key) == label.Value))).ToArray();
+            if (query.Order == ActorListOrder.NewestFirst) matching = matching.OrderByDescending(Time).ToArray();
             var skip = from is { } token ? int.Parse(token.Value) : 0;
             var page = matching.Skip(skip).Take(2).ToArray();
-            return ValueTask.FromResult(new Page<ActorView>(page, skip + 2 < matching.Length ? new PageToken((skip + 2).ToString()) : null, 1_000));
+            return ValueTask.FromResult(new Page<ActorView>(page.Select((view, index) => view with { Continuation = new PageToken((skip + index + 1).ToString()) }).ToArray(),
+                skip + 2 < matching.Length ? new PageToken((skip + 2).ToString()) : null, 1_000));
+
+            static long Time(ActorView view) => view.Header.EndedAt ??
+                Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header)?.StartedAt?.ToUnixTimeMilliseconds() ?? 0;
         }
 
         public ValueTask<Page<JournalEntry>> TailAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default)
@@ -184,7 +190,7 @@ public sealed class KernelRunListTests
         services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
         if (references is not null) services.AddSingleton(references);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(access));
-        services.AddSingleton<IActivityInspectionContextAsync>(authorization ?? new AllowAllActivityExecutionInspectionAuthorizationContext());
+        services.AddSingleton<IActivityInspectionContextAsync>(authorization ?? new HidesRuns());
         if (operatorAccess is not null) services.AddSingleton(operatorAccess);
         services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
         services.AddSingleton(TimeProvider.System);
@@ -226,7 +232,7 @@ public sealed class KernelRunListTests
             new KernelTestRuns(new KernelRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
             new RetainedTestScopeStore(record));
         var results = new KernelPublishedActivityTestRunReader(reader, new KernelActivityTimeline(ordinary),
-            new AllowAllActivityExecutionInspectionAuthorizationContext());
+            new HidesRuns());
 
         var evidence = await results.ReadAsync(record, "activity-artifact", "activity-definition", "activity-v1", CancellationToken.None);
         var inspection = await reader.GetAsync("bound-actor", CancellationToken.None);
@@ -1386,7 +1392,98 @@ public sealed class KernelRunListTests
         Assert.Equal("Suspended", byId["run-3"].Status);
         Assert.Equal(("Faulted", "native.burst.limit"), (byId["run-4"].Status, byId["run-4"].SubStatus));
         Assert.Equal("Cancelled", byId["run-5"].Status);
-        Assert.Equal((5, 5), (page.Count, page.TotalCount));
+        Assert.Equal(5, page.Count);
+    }
+
+    [Fact]
+    public async Task The_list_reads_no_more_runs_than_the_page_needs()
+    {
+        var reads = new Reads(Views);
+        using var shell = Shell(reads, HostTenant);
+
+        // The store's pages hold two runs here, so a third run takes a second page and leaves its neighbour for the next request.
+        var first = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 3));
+        Assert.Equal(["run-5", "run-4", "run-3"], first.Items.Select(item => item.WorkflowExecutionId));
+        Assert.True(first.HasNext);
+        Assert.Equal(2, reads.Queries.Count);
+
+        var rest = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 3, first.NextCursor));
+        Assert.Equal(["run-2", "run-1"], rest.Items.Select(item => item.WorkflowExecutionId));
+        Assert.Equal((false, null), (rest.HasNext, rest.NextCursor));
+        Assert.All(reads.Queries, query => Assert.Equal(ActorListOrder.NewestFirst, query.Order));
+    }
+
+    [Fact]
+    public async Task A_filter_that_only_the_host_can_test_stops_after_a_bounded_read_and_continues_from_there()
+    {
+        var views = Enumerable.Range(1, 60).Select(id => Run($"run-{id:00}", ActorStatus.Finished, id == 1 ? "orders@1" : "orders@2", "orders", id * 1_000, id * 1_000 + 500));
+        var reads = new Reads([.. views]);
+        using var shell = Shell(reads, HostTenant);
+        var request = new ListWorkflowInstances(null, null, null, 25, ArtifactId: "orders@1");
+
+        var first = await ListAsync(shell, request);
+        Assert.Empty(first.Items);
+        Assert.True(first.HasNext);
+        Assert.Equal(20, reads.Queries.Count);
+
+        var second = await ListAsync(shell, request with { Cursor = first.NextCursor });
+        Assert.Equal(["run-01"], second.Items.Select(item => item.WorkflowExecutionId));
+        Assert.False(second.HasNext);
+    }
+
+    [Fact]
+    public async Task The_array_route_reads_to_the_end_because_it_returns_no_cursor()
+    {
+        var views = Enumerable.Range(1, 60).Select(id => Run($"run-{id:00}", ActorStatus.Finished, id == 1 ? "orders@1" : "orders@2", "orders", id * 1_000, id * 1_000 + 500));
+        using var shell = Shell(new Reads([.. views]), HostTenant);
+
+        var runs = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 25, ArtifactId: "orders@1").ForLegacyArray());
+
+        Assert.Equal(["run-01"], runs.Items.Select(item => item.WorkflowExecutionId));
+    }
+
+    [Fact]
+    public async Task A_cursor_continues_only_the_list_it_came_from()
+    {
+        using var shell = Shell(new Reads(Views), HostTenant);
+        var request = new ListWorkflowInstances("Suspended", null, null, 1);
+        var first = await ListAsync(shell, request);
+        Assert.NotNull(first.NextCursor);
+
+        // The page size may change between requests. The filters may not, also those the store does not know.
+        await ListAsync(shell, request with { Take = 5, Cursor = first.NextCursor });
+        ListWorkflowInstances[] others =
+        [
+            request with { Status = "Running" }, request with { ArtifactId = "invoices@2" }, request with { RunKind = "PublishedRun" }
+        ];
+        foreach (var other in others)
+            await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, other with { Cursor = first.NextCursor }));
+        await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, request with { Cursor = "2" }));
+    }
+
+    [Fact]
+    public async Task Runs_the_caller_may_not_inspect_take_no_place_on_the_page()
+    {
+        using var shell = Shell(new Reads(Views), HostTenant, new HidesRuns("run-5", "run-3"));
+
+        var first = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 2));
+        Assert.Equal(["run-4", "run-2"], first.Items.Select(item => item.WorkflowExecutionId));
+
+        var second = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 2, first.NextCursor));
+        Assert.Equal(["run-1"], second.Items.Select(item => item.WorkflowExecutionId));
+        Assert.False(second.HasNext);
+    }
+
+    private sealed class HidesRuns(params string[] hidden) : IActivityInspectionContextAsync
+    {
+        public string TenantScope => Tenant;
+        public string AuditSubject => "";
+        public string RequestCorrelationId => "";
+        public ValueTask<string> GetAuthorizationProfileAsync(CancellationToken cancellationToken) => new("hides-runs");
+        public ValueTask<bool> CanInspectStructureAsync(WorkflowExecutionState state, CancellationToken cancellationToken) =>
+            new(!hidden.Contains(state.WorkflowExecutionId));
+        public ValueTask<bool> CanInspectSensitiveValuesAsync(WorkflowExecutionState state, CancellationToken cancellationToken) => new(true);
+        public ValueTask<bool> CanResolveSensitiveValuePayloadsAsync(WorkflowExecutionState state, CancellationToken cancellationToken) => new(true);
     }
 
     [Fact]
@@ -1405,7 +1502,7 @@ public sealed class KernelRunListTests
 
         var window = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 25,
             From: DateTimeOffset.FromUnixTimeMilliseconds(2_000), To: DateTimeOffset.FromUnixTimeMilliseconds(4_000)));
-        // The runtime list's own window: from inclusive, to exclusive, on the run's start.
+        // Both ends are inclusive, on the run's end or, while it runs, its start.
         Assert.Equal(["run-3", "run-2"], window.Items.Select(item => item.WorkflowExecutionId));
 
         var first = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 2));

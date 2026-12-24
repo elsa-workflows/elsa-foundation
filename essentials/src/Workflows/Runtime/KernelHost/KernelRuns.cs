@@ -152,17 +152,29 @@ public sealed class KernelRuns
     internal async IAsyncEnumerable<(ActorView View, Kernel.WorkflowActor.WorkflowRunHeader Run)?> ListCandidatesAsync(
         string? definition, bool isolated, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var reads = await _reads(cancellationToken);
-        var query = new ActorQuery(Kernel.WorkflowActor.WorkflowActor.ActorType,
-            Labels: definition is null ? null : new Dictionary<string, string> { ["definition"] = definition });
+        var query = new ActorQuery(Labels: definition is null ? null : new Dictionary<string, string> { ["definition"] = definition });
         PageToken? from = null;
         do
         {
-            var page = await reads.ListAsync(Tenant, query, from, cancellationToken);
-            foreach (var view in page.Items)
-                yield return view.Header.Tenant == Tenant.Tenant && Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is { Model: not Kernel.Native.DetachedRegisteredWork.ModelKey } run &&
-                    (run.TestStart is not null) == isolated ? (view, run) : null;
+            var page = await ReadPageAsync(query, from, isolated, cancellationToken);
+            foreach (var candidate in page.Items) yield return candidate;
             from = page.Next;
         } while (from is not null);
+    }
+
+    /// <summary>Reads one page of the tenant's published runs in the query's order. A row that is not such a run is null.</summary>
+    internal ValueTask<Page<(ActorView View, Kernel.WorkflowActor.WorkflowRunHeader Run)?>> ReadPageAsync(ActorQuery query, PageToken? from,
+        CancellationToken cancellationToken) => ReadPageAsync(query, from, isolated: false, cancellationToken);
+
+    private async ValueTask<Page<(ActorView View, Kernel.WorkflowActor.WorkflowRunHeader Run)?>> ReadPageAsync(ActorQuery query, PageToken? from,
+        bool isolated, CancellationToken cancellationToken)
+    {
+        var reads = await _reads(cancellationToken);
+        var page = await reads.ListAsync(Tenant, query with { Type = Kernel.WorkflowActor.WorkflowActor.ActorType }, from, cancellationToken);
+        return new(page.Items.Select(Project).ToArray(), page.Next, page.AsOf);
+
+        (ActorView View, Kernel.WorkflowActor.WorkflowRunHeader Run)? Project(ActorView view) =>
+            view.Header.Tenant == Tenant.Tenant && Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is { Model: not Kernel.Native.DetachedRegisteredWork.ModelKey } run &&
+                (run.TestStart is not null) == isolated ? (view, run) : null;
     }
 }

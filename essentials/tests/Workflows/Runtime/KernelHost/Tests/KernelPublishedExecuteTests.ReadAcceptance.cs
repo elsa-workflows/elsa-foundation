@@ -114,7 +114,6 @@ public sealed partial class KernelPublishedExecuteTests
         Assert.Equal(await missingList.Content.ReadAsStringAsync(token), await foreignList.Content.ReadAsStringAsync(token));
         var empty = Assert.IsType<WorkflowInstanceListView>(await foreignList.Content.ReadFromJsonAsync<WorkflowInstanceListView>(token));
         Assert.Empty(empty.Items);
-        Assert.Equal(0, empty.TotalCount);
 
         timing?.Mark("tenant-read/assignment-metadata-and-payload");
         using var ownAssignmentMetadata = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments", owner.Tenant);

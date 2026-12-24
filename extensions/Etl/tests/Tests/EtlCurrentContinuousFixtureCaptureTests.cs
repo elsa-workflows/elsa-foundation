@@ -18,7 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed partial class EtlCurrentContinuousFixtureCaptureTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task CaptureCurrentWriterContinuousHistoryFixture()

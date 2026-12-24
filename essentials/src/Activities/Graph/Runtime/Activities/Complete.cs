@@ -27,11 +27,17 @@ namespace Elsa.Activities.Graph.Runtime.Activities;
 /// See <c>specs/237-graph-boundary-completion/contracts/complete-activity.md</c> for the emitter contract.
 /// </para>
 /// </remarks>
-[ActivityPalette(ResourceKinds = ["activity-definition-graph"], Description = "Complete ends an enclosing reusable activity and belongs inside its graph body.")]
+[ActivityPalette(ResourceKinds = ["activity-definition-graph"], Description = PlacementDescription)]
+[Contracts.ActivityPalette(ResourceKinds = ["activity-definition-graph"], Description = PlacementDescription)]
 [Activity("Elsa.Complete", Icon = "CircleCheck")]
+[Contracts.Activity("Elsa.Complete", Icon = "CircleCheck")]
 [ActivityOutcome("Done")]
+[Contracts.ActivityOutcome("Done")]
 public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, Contracts.IActivity
 {
+    private const string PlacementDescription = "Complete ends an enclosing reusable activity and belongs inside its graph body.";
+    private const string ComputedOutcomeDescription = "An expression returning the outcome to complete with: an outcome name, a list of them, or null for Done. Leave Outcome and Outcomes empty.";
+
     /// <summary>The fault code when <see cref="Outcome"/> is blank at run time.</summary>
     public const string OutcomeRequiredFaultCode = "activity.graph.complete.outcome-required";
 
@@ -66,8 +72,8 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, C
     /// faults when the value names one it does not declare. Exclusive with <see cref="Outcome"/> and
     /// <see cref="Outcomes"/>.
     /// </summary>
-    [ActivityInput(Key = ComputedOutcomeInputKey, DisplayName = "Computed outcome", Description = "An expression returning the outcome to complete with: an outcome name, a list of them, or null for Done. Leave Outcome and Outcomes empty.")]
-    [Contracts.ActivityInput(Key = ComputedOutcomeInputKey, OmitNullLiteral = true)]
+    [ActivityInput(Key = ComputedOutcomeInputKey, DisplayName = "Computed outcome", Description = ComputedOutcomeDescription)]
+    [Contracts.ActivityInput(Key = ComputedOutcomeInputKey, DisplayName = "Computed outcome", Description = ComputedOutcomeDescription, OmitNullLiteral = true)]
     public object? ComputedOutcome
     {
         get => _computedOutcome;

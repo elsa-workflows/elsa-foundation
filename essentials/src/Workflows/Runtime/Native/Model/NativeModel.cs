@@ -128,12 +128,15 @@ public class NativeExecutionOptions
     public INativeScripts? Scripts { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
+    // The host guarantees that its input bindings may repeat as a whole before a successful snapshot.
+    internal bool RepeatableRegisteredInputs { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
     internal Func<string, Contract.ActorRef, IReadOnlyDictionary<string, string>, CancellationToken,
         ValueTask<IReadOnlySet<string>>>? ReadAcknowledgedRegisteredWaits { get; init; }
-    internal Func<string, string?>? LegacyTestWaitLabel { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
+    /// <summary>Reads a background activity's timeout input by the activities' own rule; null for a value that rule refuses.</summary>
+    internal Func<JsonNode, TimeSpan?>? ReadBackgroundTimeout { get; set; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
     public INativeHostedComposites? HostedComposites { get; init; }
 
@@ -156,11 +159,11 @@ public class NativeExecutionOptions
     /// </summary>
     public Func<string, ServedDefinition>? ServedWorkflow { get; init; }
 
-    /// <summary>Validates and normalizes the evaluated inputs of an exact compiled Test Run child before staging its start.</summary>
-    public Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
-        ValidateTestRunChildInputs { get; init; }
-    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
-        ValidatePublishedChildInputs { get; init; }
+    /// <summary>Validates and normalizes the evaluated inputs of an exact compiled child, and resolves its mode, before staging its start.</summary>
+    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
+        PrepareTestRunChildStart { get; init; }
+    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
+        PreparePublishedChildStart { get; init; }
 
     /// <summary>
     /// The workflow for an id the registry does not hold, which the host loads (null when it has none). A publishing host's
@@ -272,9 +275,8 @@ public sealed partial class Work
 
 public sealed record WaitEntry(string Frame, string Kind, string Key, long Creation = 0)
 {
-    // Null identifies checkpoints written before key registrations supplied their delivery policy.
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal bool? AllowsTestDelivery { get; init; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool AllowsTestDelivery { get; init; }
 
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool TracksResumption { get; init; }
@@ -585,32 +587,54 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
         var node = _wf.Nodes[work.Node!];     // a saved work item's node exists (SavedStateMismatch); a new one's always does
         var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope,
-            ActivityType = TypeKey(node), SelectiveRetry = work.SelectiveRetry };
+            ActivityType = TypeKey(node), SelectiveRetry = work.SelectiveRetry, RetrySource = work.RetrySource, OperationKey = work.OperationKey };
+        if (node.PreExecutionRefusal is { } refused)
+        {
+            Fail(frame, refused);
+            return;
+        }
         // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
         // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
+        Frame? retrySource = null;
         if (work.RetrySource is not null)
         {
-            frame.RetrySource = work.RetrySource; frame.OperationKey = work.OperationKey;
             var source = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source;
+            retrySource = source;
             frame.RecoveryStateful = source.RecoveryStateful;
             // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
             // A frame's own variables are keyed by its id, so those entries move to the successor's.
-            frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
-            frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
-            frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
+            if (work.RecoveryInputs is not null || source.InputEvaluation?.Composite is not null)
+            {
+                frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
+                frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
+            }
+            frame.RecoveryInputs = (JsonObject?)work.RecoveryInputs?.DeepClone();
+            frame.InputEvaluation = source.InputEvaluation;
+            frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
             {
                 EndOnChangedMaterial("Scheduled retry", frame);
                 return;
             }
             if (!InterventionBoundary(frame, retryAlreadyPrepared: true)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
+            if (frame.InputEvaluation is { Completed: false } && !CanRetryInputEvaluation(frame, node))
+                throw new InvalidOperationException("Scheduled input evaluation boundary is unsupported.");
         }
         var scope = new FrameScope(this, frame);
+        JsonObject? pinned;
+        try { pinned = frame.RecoveryInputs is { } savedInputs ? (JsonObject)savedInputs.DeepClone() : PinRecoveryInputs(frame, node, scope); }
+        catch (NativeExpressionException failed) when (frame.InputEvaluation is { Completed: false })
+        {
+            // The frame has not started yet. Keep the actual scheduling identity and its failed pass's reads.
+            Fail(frame, ExpressionFault(frame, failed));
+            return;
+        }
+        if (pinned is null && frame.InputEvaluation is { Completed: false, Composite: null })
+            throw new InvalidOperationException("Scheduled input evaluation could not materialize inputs.");
         if (node.Background)
         {
             // The slow activity is a background job: its intent rides in this commit, its result comes back as a message.
-            var jobInputs = frame.RecoveryInputs is { } prior ? (JsonObject)prior.DeepClone() :
-                PinRecoveryInputs(frame, node, scope) ??
+            var jobInputs = pinned ??
                 Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
@@ -633,7 +657,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(wait);
             return;
         }
-        var pinned = frame.RecoveryInputs is { } saved ? (JsonObject)saved.DeepClone() : PinRecoveryInputs(frame, node, scope);
         if (node.Type == typeof(RegisteredLeaf))
         {
             var inputs = pinned ?? Hydrator.Snapshot(node, b => Evaluate(b, scope));
@@ -675,7 +698,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 _starting = frame;
                 try
                 {
-                    composite.Execute(new CompositeContext(this, frame, node));
+                    var context = new CompositeContext(this, frame, node);
+                    if (frame.InputEvaluation?.Composite?.CompletedChild is { } child)
+                    {
+                        frame.State = retrySource!.State?.DeepClone();
+                        composite.OnChildCompleted(context, child);
+                    }
+                    else composite.Execute(context);
                     RecordStarting();
                 }
                 finally { _starting = null; }
@@ -779,8 +808,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// the in-flight frames of that node; acceptable before the first stable release (ADR 0101 decision 4).
     /// </summary>
     internal static string TypeKey(Node node) => node.Hosted is { } hosted
-        // A module may retain the entire discriminator of its old committed frames. Other registered jobs keep the bridge prefix.
-        ? hosted.PersistedFrameType ?? ((node.Type == typeof(RegisteredLeaf) ? "Kernel.Native.HostedActivity" : node.Type.FullName) + ":" + hosted.Activity)
+        ? node.Type.FullName + ":" + hosted.Activity
         : node.Type.FullName!;
 
     private bool EndOnSavedStateMismatch(Frame frame)
@@ -826,11 +854,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
         if (wait.Kind == "child") turn.Record($"r:{work.Wait}:{wait.Key}:{work.Payload?["Child"]}");
         _s.Frames.Remove(frame.Id);
+        if (node.PreExecutionRefusal is { } refused)
+        {
+            Fail(frame, refused);
+            return;
+        }
         if (node.Background)
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
             // A job whose deadline passed completes an activity that names a timeout outcome.
-            if (finished.Error == "timeout" && BackgroundPlacement(node) is { TimeoutOutcome: { } timedOut })
+            if (finished.Error == "timeout" && node.BackgroundPlacement is { TimeoutOutcome: { } timedOut })
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
             else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
@@ -849,14 +882,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
             var stored = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;
-            var readVersionZeroState = stored is null && frame.State is not null && registration.ReadsVersionZeroWaitState &&
-                registration.PersistedFrameType is { } legacyType && frame.ActivityType == legacyType;
-            if (stored is null && !readVersionZeroState)
+            if (stored is null)
             {
                 Fail(frame, new ActivityFault("hosted.state-invalid", "The waiting activity has no committed input snapshot."));
                 return;
             }
-            var inputs = stored is null ? new JsonObject() : (JsonObject)stored.DeepClone();
+            var inputs = (JsonObject)stored.DeepClone();
             var payload = result is not null ? Values.Parse(result.Result) : work.Payload;
             if (wait.Kind == "child" && payload is JsonObject finishedChild)
             {
@@ -876,8 +907,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     };
                 payload = resultPayload;
             }
-            var callback = new RegisteredWaitCallback(frame.State, payload, ReadVersionZeroState: readVersionZeroState);
-            var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, Context(frame), callback));
+            var callback = new RegisteredWaitCallback(frame.State, payload);
+            var resumeContext = Context(frame);
+            var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, resumeContext, callback));
+            if (registeredTransition.Kind is TransitionKind.Complete or TransitionKind.Suspend)
+                frame.RegisteredWaitIterationPath ??= resumeContext.IterationPath;
             await ApplyAsync(frame, registeredTransition);
             return;
         }
@@ -896,17 +930,21 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         await ApplyAsync(frame, transition);
     }
 
-    private ActivityContext Context(Frame frame, string? iterationPath = null)
+    private ActivityContext Context(Frame frame)
     {
-        var path = iterationPath ?? IterationPath(frame);
+        var path = IterationPath(frame);
+        var node = _wf.Nodes[frame.Node];
+        var state = StepStateFor(frame);
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
             Scripts = options.Scripts,
-            StepState = StepStateFor(frame),
+            StepState = state,
+            HasPublishedVariableAccess = state is not null && node.Script is not null,
+            HasPublishedWorkflowStateAccess = state?.HasWorkflowStateAccess == true,
             UndefinedAsNull = _wf.UndefinedAsNull,
             DefaultOnNull = _wf.DefaultOnNull,
             OnWarning = warning => Warn(frame, warning),
-            ExactStart = _wf.Nodes[frame.Node].Hosted is not null ? turn.ExactStart : null,
+            ExactStart = node.Hosted is not null ? turn.ExactStart : null,
             ConsoleOutput = options.ConsoleOutput,
             RunRegisteredLeaf = options.RunRegisteredLeaf,
             Tenant = turn.Tenant
@@ -929,6 +967,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// </summary>
     internal string IterationPath(Frame frame)
     {
+        // A registered wait and the work its callbacks issue belong to the iteration that first suspended the frame.
+        if (frame.RegisteredWaitIterationPath is { } savedPath) return savedPath;
         var segments = new List<string>();
         for (Frame? f = frame; f is not null; f = f.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null)
         {
@@ -1001,7 +1041,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         if (children is not null)
         {
-            var (normalized, rejection) = await ValidateChildInputsAsync(t, children);
+            var (normalized, rejection) = await PrepareChildStartsAsync(t, children);
             if (rejection is not null)
             {
                 Fail(frame, rejection);
@@ -1052,45 +1092,52 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
-    private async ValueTask<(Transition Transition, ActivityFault? Refusal)> ValidateChildInputsAsync(Transition transition,
+    private async ValueTask<(Transition Transition, ActivityFault? Refusal)> PrepareChildStartsAsync(Transition transition,
         IReadOnlyDictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget> children)
     {
         var testRun = turn.TestScopeId is not null;
-        var validate = testRun ? options.ValidateTestRunChildInputs : options.ValidatePublishedChildInputs;
+        var preparePublished = options.PreparePublishedChildStart;
         List<Trigger>? triggers = null;
         List<Effect>? effects = null;
         foreach (var trigger in transition.Triggers ?? [])
         {
-            if (trigger is not ChildTrigger child || !testRun && (child.ReferenceInput is null || validate is null))
+            if (trigger is not ChildTrigger child || !testRun && (child.ReferenceInput is null || preparePublished is null))
             {
                 (triggers ??= []).Add(trigger);
                 continue;
             }
 
-            var (inputs, refusal) = await Validate(children[(child.Workflow, child.ReferenceInput)], child.Input);
+            var (inputs, mode, refusal) = await Prepare(children[(child.Workflow, child.ReferenceInput)], child.Input);
             if (refusal is not null) return (transition, refusal);
-            (triggers ??= []).Add(child with { Input = inputs });
+            (triggers ??= []).Add(child with { Input = inputs, Mode = mode ?? child.Mode });
         }
         foreach (var effect in transition.Effects ?? [])
         {
-            if (effect is not DispatchEffect { ReferenceInput: not null } detached || validate is null)
+            if (effect is not DispatchEffect { ReferenceInput: not null } detached || preparePublished is null)
             {
                 (effects ??= []).Add(effect);
                 continue;
             }
 
-            var (inputs, refusal) = await Validate(children[(detached.Workflow, detached.ReferenceInput)], detached.Input);
+            var (inputs, mode, refusal) = await Prepare(children[(detached.Workflow, detached.ReferenceInput)], detached.Input);
             if (refusal is not null) return (transition, refusal);
-            (effects ??= []).Add(detached with { Input = inputs });
+            (effects ??= []).Add(detached with { Input = inputs, Mode = mode ?? detached.Mode });
         }
         return (transition with { Triggers = triggers, Effects = effects }, null);
 
-        ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> Validate(ChildWorkflowTarget target, JsonNode? input) =>
-            validate is not null && target.InputSelection is { } selection && input is null or JsonObject
-                ? validate(selection, input as JsonObject, cancellationToken)
-                : ValueTask.FromResult<(JsonObject?, ActivityFault?)>((null,
-                    new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
-                        "The host could not validate the input object against an exact published child.")));
+        async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> Prepare(
+            ChildWorkflowTarget target, JsonNode? input)
+        {
+            if (target.InputSelection is { } selection && input is null or JsonObject)
+            {
+                if (!testRun && preparePublished is not null)
+                    return await preparePublished(selection, input as JsonObject, cancellationToken);
+                if (testRun && options.PrepareTestRunChildStart is { } prepareTestRun)
+                    return await prepareTestRun(selection, input as JsonObject, cancellationToken);
+            }
+            return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
+                "The host could not validate the input object against an exact published child."));
+        }
     }
 
     // The four registered waits share this path, independent of the installed module.
@@ -1411,20 +1458,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         turn.Record(entry);
     }
 
-    // A background node's placement: its class's BackgroundAttribute, or an installed activity's own (spec 1263); null inline.
-    private static NativeBackgroundPlacement? BackgroundPlacement(Node node) =>
-        node.Hosted?.Background ?? (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute declared]
-            ? new NativeBackgroundPlacement(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
-            : null);
-
-    // The job timeout a background activity takes from one of its inputs (BackgroundAttribute.TimeoutInput), else its default.
-    private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
+    // The job timeout a background activity takes from one of its inputs, else its declared default.
+    private TimeSpan? TimeoutInput(Node node, JsonObject inputs)
     {
-        if (BackgroundPlacement(node) is not { } background) return null;
-        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
-        // input at all, takes the default (the activity faults on a refused one when its job runs).
-        return background.TimeoutInput is { } input && ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
-            : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
+        if (node.BackgroundPlacement is not { } background) return null;
+        // An unbound or refused timeout, or no timeout input at all, takes the default (the activity faults on a refused one
+        // when its job runs).
+        if (background.TimeoutInput is { } input && inputs[input] is { } value)
+        {
+            // Without a reader the author's timeout would be silently replaced by the default.
+            var read = options.ReadBackgroundTimeout ?? throw new InvalidOperationException("This host does not read background timeouts.");
+            if (read(value) is { } given) return given;
+        }
+        return background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
     }
 
     internal void Fail(Frame frame, ActivityFault fault)
@@ -1515,13 +1561,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private void RetainCancellationNotice(Frame frame)
     {
         if (_incompatibleCheckpoint || frame is not { Incident: null, State: { } state } ||
-            _wf.Nodes.GetValueOrDefault(frame.Node) is not { Type: var type, Hosted: { Waiting: true } activity } ||
+            _wf.Nodes.GetValueOrDefault(frame.Node) is not { Type: var type, Hosted: { Waiting: true } activity, PreExecutionRefusal: null } ||
             type != typeof(RegisteredLeaf)) return;
-        var inputs = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;
-        var legacy = inputs is null && activity.ReadsVersionZeroWaitState && frame.ActivityType == activity.PersistedFrameType;
-        if (inputs is null && !legacy) return;
-        (_cancelledWaits ??= []).Add(new(frame, activity, inputs ?? new JsonObject(),
-            Context(frame, frame.RegisteredWaitIterationPath), new(state, null, ReadVersionZeroState: legacy, Cancelled: true)));
+        if ((frame.RecoveryInputs ?? frame.RegisteredWaitInputs) is not { } inputs) return;
+        (_cancelledWaits ??= []).Add(new(frame, activity, inputs, Context(frame), new(state, null, Cancelled: true)));
     }
 
     private async ValueTask DeliverCancellationNoticesAsync()
@@ -1733,8 +1776,13 @@ public sealed partial class CompositeContext
     {
         if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
         // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
-        try { return Evaluate(binding); }
-        catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
+        return _compositeInputReads is { } reads ? reads.Read(key, Read) : Read();
+
+        JsonNode? Read()
+        {
+            try { return Evaluate(binding); }
+            catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
+        }
     }
     /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
     internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);

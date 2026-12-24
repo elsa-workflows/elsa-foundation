@@ -214,7 +214,6 @@ export interface WorkflowInstanceListPage {
   hasPrevious: boolean;
   hasNext: boolean;
   count: number;
-  totalCount: number;
 }
 
 export interface DeleteWorkflowInstanceResponse {
@@ -295,8 +294,7 @@ export async function listWorkflowInstances(context: StudioEndpointContext, requ
       nextCursor: null,
       hasPrevious: false,
       hasNext: false,
-      count: response.length,
-      totalCount: response.length
+      count: response.length
     } satisfies WorkflowInstanceListPage;
   }
 
@@ -311,8 +309,7 @@ export async function listWorkflowInstances(context: StudioEndpointContext, requ
     nextCursor: response.nextCursor ?? null,
     hasPrevious: response.hasPrevious ?? Boolean(response.previousCursor),
     hasNext: response.hasNext ?? Boolean(response.nextCursor),
-    count: response.count ?? items.length,
-    totalCount: response.totalCount ?? items.length
+    count: response.count ?? items.length
   } satisfies WorkflowInstanceListPage;
 }
 

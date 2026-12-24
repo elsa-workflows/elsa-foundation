@@ -50,7 +50,7 @@ Each entry of `shells`:
 | `error` | What went wrong. For a refusal, the module's own message; otherwise the exception's type name and a pointer to the host log. |
 | `code` | For a refusal, one of the codes below; `null` otherwise. |
 | `module` | For a refusal, the EF module; `null` otherwise. |
-| `pendingMigrations` | For a refusal, the ids of the migrations it concerns (empty for `schema-activation-refused`); `null` otherwise. |
+| `pendingMigrations` | For a refusal, the ids of the migrations it concerns (empty for `schema-activation-refused` and `incompatible-store`); `null` otherwise. |
 | `command` | For a refusal, the exact command that resolves it, when there is one; `null` otherwise. |
 
 `code` values:
@@ -60,6 +60,8 @@ Each entry of `shells`:
   says which and what it waits for; there is no `command`.
 - `schema-activation-refused`: the schema finalization gate refuses to activate the module. `error` names the remedy;
   there is no `command`.
+- `incompatible-store`: another version of the module created the database, and its migrations cannot continue from it.
+  `error` says what to use instead; there is no `command`.
 
 For `pending-migrations` the command is runnable as it stands, with `--host` the directory of the running host (the one
 holding its build output and its `.nuplane` state, not its content root), which is where the tool reads the package set

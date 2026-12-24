@@ -30,11 +30,20 @@ public sealed class Elsa3ConversionOptions
     public string? SourceTimeZone { get; set; }
 
     /// <summary>
-    /// Checks the setting: <see cref="Elsa3DateInterpretation.SourceTimeZone"/> needs an IANA time zone ID the host
-    /// knows, and the other values take none.
+    /// The time-out of the Elsa 3 host's HTTP client, which no export holds (#6341). Each converted SendHttpRequest gets it;
+    /// without it a workflow that sends HTTP requests is refused.
+    /// </summary>
+    public TimeSpan? SourceHttpTimeout { get; set; }
+
+    /// <summary>
+    /// Checks the settings: <see cref="Elsa3DateInterpretation.SourceTimeZone"/> needs an IANA time zone ID the host
+    /// knows, and the other values take none; <see cref="SourceHttpTimeout"/> must be one SendHttpRequest accepts.
     /// </summary>
     public void Validate()
     {
+        if (SourceHttpTimeout is { } timeout && !IsSupportedHttpTimeout(timeout))
+            throw new InvalidOperationException(
+                $"The Elsa 3 converter's source HTTP timeout '{timeout}' is outside what Elsa 4 accepts. Use a time span above zero and of at most one day, for example '00:01:40' for 100 seconds.");
         if (DateInterpretation != Elsa3DateInterpretation.SourceTimeZone)
         {
             if (!string.IsNullOrWhiteSpace(SourceTimeZone))
@@ -50,4 +59,7 @@ public sealed class Elsa3ConversionOptions
             throw new InvalidOperationException(
                 $"The Elsa 3 converter's source time zone '{SourceTimeZone}' is not an IANA time zone ID this host knows. Use an IANA ID such as 'Europe/Amsterdam'.");
     }
+
+    /// <summary>Whether Elsa 4's SendHttpRequest accepts <paramref name="timeout"/>: above zero and at most one day.</summary>
+    public static bool IsSupportedHttpTimeout(TimeSpan timeout) => timeout > TimeSpan.Zero && timeout <= TimeSpan.FromDays(1);
 }

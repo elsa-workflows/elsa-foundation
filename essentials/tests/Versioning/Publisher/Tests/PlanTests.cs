@@ -23,7 +23,7 @@ public sealed class PlanTests : PublishingHistory
     [Theory]
     [MemberData(nameof(Modes))]
     public void The_mode_follows_the_branch_and_whether_the_record_exists(string reference, bool bootstrap, bool stateExists, PublishMode expected) =>
-        Assert.Equal(expected, PublishPlan.Decide(reference, bootstrap, stateExists));
+        Assert.Equal(expected, PublishPlan.Decide(reference, bootstrap, candidate: false, stateExists));
 
     /// <summary>The bootstrap runs from main, once; a ref that names no branch packs nothing.</summary>
     [Theory]
@@ -33,7 +33,7 @@ public sealed class PlanTests : PublishingHistory
     [InlineData("refs/pull/2082/merge", false, true, typeof(ArgumentException))]
     [InlineData("main", false, true, typeof(ArgumentException))]
     public void A_bootstrap_off_main_or_after_the_record_and_a_ref_that_is_no_branch_are_refused(string reference, bool bootstrap, bool stateExists, Type expected) =>
-        Assert.IsType(expected, Xunit.Record.Exception(() => PublishPlan.Decide(reference, bootstrap, stateExists)));
+        Assert.IsType(expected, Xunit.Record.Exception(() => PublishPlan.Decide(reference, bootstrap, candidate: false, stateExists)));
 
     /// <summary>
     /// A branch build carries its branch's label and packs only what changed, and nothing it plans can be

@@ -11,36 +11,11 @@ public sealed class SetVariable : ActivityBase, IIntrinsic
     [Input] public JsonNode? Value { get; set; }
 }
 
-/// <summary>A side effect that is not safe to replay: a call to a partner that is not idempotent. The host performs it.</summary>
-[External]
-public sealed class SendNotification : Activity
-{
-    [Input] public string? Message { get; set; }
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete());
-}
-
-/// <summary>Slow external work. Background: it runs as the kernel's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
-[Background]
-public sealed class CallService : Activity<string>
-{
-    [Input] public string Service { get; set; } = "";
-    [Input] public long Milliseconds { get; set; }
-
-    protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
-    {
-        if (Milliseconds > 0) await Task.Delay(TimeSpan.FromMilliseconds(Milliseconds), context.CancellationToken);
-        return Complete($"answer of {Service}");
-    }
-}
-
 /// <summary>How an event's correlation id becomes a kernel key (spec 1259).</summary>
 internal static class EventCorrelation
 {
     /// <summary>The key every Event wait, Event start and uncorrelated publish of <paramref name="name"/> uses.</summary>
     public static string Key(string name) => "event:" + name;
-
-    internal static string? LegacyTestWaitLabel(string key) =>
-        key.StartsWith("event:", StringComparison.Ordinal) ? key["event:".Length..] : null;
 
     /// <summary>
     /// The key of a correlated publish and of the waits that hold its correlation id. Name and id are hashed together,

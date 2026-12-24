@@ -174,8 +174,7 @@ const emptyRunHistoryPage: WorkflowInstanceListPage = {
   nextCursor: null,
   hasPrevious: false,
   hasNext: false,
-  count: 0,
-  totalCount: 0
+  count: 0
 };
 
 export function WorkflowInstances({ context, navigate }: {
@@ -282,7 +281,7 @@ export function WorkflowInstances({ context, navigate }: {
         cursor: location.cursor ?? undefined
       });
       if (requestId !== requestSequence.current) return;
-      if (location.cursor && nextPage.items.length === 0) {
+      if (location.cursor && nextPage.items.length === 0 && !nextPage.hasNext) {
         const firstLocation = { ...location, cursor: null };
         cursorHistory.current = reconcileCursorHistory(cursorHistory.current, {
           backend: context,
@@ -602,8 +601,10 @@ export function WorkflowInstances({ context, navigate }: {
       {state === "ready" && !error && instances.length === 0 ? (
         <StudioCollectionEmptyState headingLevel={3} aria-live="polite"
             icon={<Boxes size={22} />}
-            title={activeFilterCount ? "No workflow runs match these filters" : "No workflow runs yet"}
-            description={activeFilterCount
+            title={page.hasNext ? "No matching runs on this page" : activeFilterCount ? "No workflow runs match these filters" : "No workflow runs yet"}
+            description={page.hasNext
+              ? "The server searches a limited number of runs at a time. Go to the next page to search older runs."
+              : activeFilterCount
               ? "Clear or adjust the operational filters to broaden the result set."
               : "Run a published workflow executable to create execution history here."}
           />
@@ -705,7 +706,7 @@ export function WorkflowInstances({ context, navigate }: {
       {state === "ready" ? (
         <div className="studio-collection-footer" aria-label="Workflow run pagination">
           <span className="wf-pagination-summary" aria-live="polite">
-            Showing {page.count} of {page.totalCount} matching runs
+            Showing {formatRunCount(page.count)}
           </span>
           <StudioField className="wf-page-size" label="Rows"><select aria-label="Workflow run page size" value={location.pageSize} onChange={event => updateLocation({
               filters: location.filters,

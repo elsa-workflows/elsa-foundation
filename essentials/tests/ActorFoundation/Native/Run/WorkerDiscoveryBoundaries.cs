@@ -198,11 +198,10 @@ internal static class WorkerDiscoveryBoundaries
             pressure.Refresh(Enumerable.Range(0, partitions).Where(scope => scope != target)
                 .ToDictionary(scope => scope, _ => pressure.Backlog.HighWater + 1), nodes: 1);
             var ingress = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(10), lockOrdinaryWrites: true, pressure);
-            InstanceRef? enqueued = null;
             var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
-            var started = await ingress.AdmitProtectedRootStartAsync(Tenant, data, spec, Protect, token, token, actor => enqueued = actor);
+            var started = await ingress.AdmitProtectedRootStartAsync(Tenant, data, spec, Protect, token, token);
             if (started is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } ||
-                enqueued is not { } exact || exact.Partition != target)
+                await ingress.ResolveAsync(Tenant, started.Actor.Value.Id, token) is not { } birth || new InstanceRef(birth.Id).Partition != target)
                 throw new InvalidOperationException($"Protected fixture placement failed for scope {target}.");
         }
 

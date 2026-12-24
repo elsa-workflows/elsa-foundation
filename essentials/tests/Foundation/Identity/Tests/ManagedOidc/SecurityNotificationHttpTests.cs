@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class SecurityNotificationHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Fact]
     public async Task Provider_changes_admission_and_preview_emit_closed_redacted_notifications_without_preview_admission()

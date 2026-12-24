@@ -84,6 +84,20 @@ public sealed class Elsa3MappingFeatureRegistrationTests
         Assert.Equal("Europe/Amsterdam", options.SourceTimeZone);
     }
 
+    // #6341: a time-out Elsa 4's SendHttpRequest would not accept fails composition, not a run.
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("-00:00:01")]
+    [InlineData("1.00:00:01")]
+    public void A_source_HTTP_timeout_Elsa_4_does_not_accept_fails_composition(string timeout)
+    {
+        var feature = new Elsa3MappingFeature { SourceHttpTimeout = TimeSpan.Parse(timeout, System.Globalization.CultureInfo.InvariantCulture) };
+
+        var exception = Assert.Throws<InvalidOperationException>(() => feature.ConfigureServices(new ServiceCollection()));
+
+        Assert.Contains("source HTTP timeout", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_host_converter_registered_first_wins_and_also_converts_nodes()
     {

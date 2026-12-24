@@ -56,7 +56,7 @@ for (const subject of subjects) {
       assert.ok(response.ok, 'Prior attestation lookup failed: ' + response.status);
       if ((await response.json()).attestations.length) {
         // Signatures exist: verify their complete original pair before reusing them.
-        execFileSync('python3', [fileURLToPath(new URL('./verify.py', import.meta.url)), join(plan, 'nuget', subject.name)], { stdio: 'inherit', timeout: 130_000 });
+        execFileSync('python3', [fileURLToPath(new URL('./verify.py', import.meta.url)), join(plan, 'nuget', subject.name), '--source-ref', process.env.GITHUB_REF], { stdio: 'inherit', timeout: 130_000 });
         continue;
       }
     }

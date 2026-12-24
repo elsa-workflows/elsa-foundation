@@ -1,4 +1,3 @@
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Flowchart.Internal;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -88,21 +87,37 @@ public sealed class FlowchartStartEntryProviderTests
         Assert.Null(_provider.SelectStartChild(flowchart, "node-a"));
     }
 
-    [Fact]
-    public void Kernel_loop_analysis_marks_only_an_installed_independent_root()
+    [Theory]
+    [InlineData(TriggerReach.Request, true)]
+    [InlineData(TriggerReach.Recurrence, true)]
+    [InlineData(TriggerReach.Publish, false)]
+    public void Kernel_loop_analysis_uses_independent_roots_from_the_composed_start_indexes(TriggerReach reach, bool independent)
     {
         var flowchart = FlowchartExecutableNodes.Create("loop", ["root", "inbound"], [Connection("root", "inbound")]);
-        var module = new RuntimeActivityRegistration(typeof(IndependentEntry)) { IsIndependentGraphEntry = true };
-        var registered = new FlowchartStartEntryProvider([module]).Prepare(flowchart);
-        var absent = new FlowchartStartEntryProvider().Prepare(flowchart);
+        var services = new ServiceCollection();
+        services.AddKeyedSingleton<ITriggerIndex>(reach, new TriggerIndex());
+        new ActivitiesFlowchartFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var prepared = provider.GetRequiredService<IStructuralStartEntryProvider>().Prepare(flowchart);
+        Assert.NotNull(prepared);
+        var roots = prepared.Structure.GetProperty("children").EnumerateArray()
+            .Where(node => node.TryGetProperty("isTrigger", out var trigger) && trigger.GetBoolean())
+            .Select(node => node.GetProperty("nodeId").GetString());
 
-        Assert.Equal("root", Assert.Single(registered.Structure.GetProperty("children").EnumerateArray()
-            .Where(node => node.TryGetProperty("isTrigger", out var trigger) && trigger.GetBoolean())).GetProperty("nodeId").GetString());
-        Assert.DoesNotContain(absent.Structure.GetProperty("children").EnumerateArray(), node => node.TryGetProperty("isTrigger", out _));
+        Assert.Equal(independent ? ["root"] : Array.Empty<string>(), roots);
     }
 
-    [Elsa.Activities.Runtime.Core.Attributes.Activity("leaf")]
-    private sealed class IndependentEntry;
+    private sealed class TriggerIndex : ITriggerIndex
+    {
+        public string KeyPrefix => "fixture";
+        public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { "leaf" };
+
+        public TriggerCheck Check(IReadOnlyList<ServedTrigger> candidates, IReadOnlyList<ServedTrigger> served) =>
+            throw new InvalidOperationException("Preparing a Flowchart must not perform trigger admission.");
+
+        public ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Preparing a Flowchart must not apply triggers.");
+    }
 
     private static FlowchartConnection Connection(string source, string target) => new(new(source), new(target));
 }

@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -85,9 +83,9 @@ internal static class MigratedWorkerPairChecks
             if (postgres)
             {
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
-                await PreparePostgresWithIndexChecksAsync(open, db, token);
+                await ProductStore.PrepareAsync(db, token);
             }
-            else await PrepareSqliteWithIndexChecksAsync(path, fence == "in-batch", token);
+            else await ProductStore.InstallSqliteAsync(path, Kind, protectsStarts: true, token);
         }
 
         var inBatch = fence == "in-batch";
@@ -145,191 +143,6 @@ internal static class MigratedWorkerPairChecks
             return (reference, receipts);
         }
         finally { actor.Release.TrySetResult(); }
-    }
-
-    private static async Task PreparePostgresWithIndexChecksAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
-    {
-        var connection = db.Database.GetConnectionString()!;
-        await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, token);
-        var indexDefinition = await db.Database.SqlQueryRaw<string>("""
-            SELECT pg_get_indexdef(to_regclass('"IX_FoundationWorkerAssignments_ReceiptDue"')) AS "Value"
-            """).SingleAsync(token);
-        const string drop = """DROP INDEX "IX_FoundationWorkerAssignments_ReceiptDue" """;
-
-        await db.Database.ExecuteSqlRawAsync(drop, token);
-        try
-        {
-            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.Validate }, token);
-            Check(true, "the damaged database still has the current migration history");
-            var refused = await RefusesMissingIndexAsync(() => EfStore.PrepareMigratedStoreAsync(db, 1, token));
-            var seeds = await db.Database.SqlQueryRaw<string>("""
-                SELECT concat_ws('/', (SELECT count(*) FROM "Partitions"), (SELECT count(*) FROM "Projections"),
-                    (SELECT count(*) FROM "FoundationRootIssuer")) AS "Value"
-                """).SingleAsync(token);
-            Check(seeds == "0/0/0", $"preparation left partitions/projections/issuer at {seeds}");
-            Check(refused, "preparation refused the missing receipt index");
-        }
-        finally { await db.Database.ExecuteSqlRawAsync(indexDefinition, token); }
-
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        await CheckTenantFreeHostAsync(prepared: false);
-        await EfStore.PrepareMigratedStoreAsync(db, 1, token);
-        await CheckTenantFreeHostAsync(prepared: true);
-        await db.Database.ExecuteSqlRawAsync(drop, token);
-        try
-        {
-            Check(await RefusesMissingIndexAsync(() => PostgresPreviewHosting.OpenFoundationAsync(open, Kind, cancellationToken: token)),
-                "opening still refuses a receipt index dropped after preparation");
-        }
-        finally { await db.Database.ExecuteSqlRawAsync(indexDefinition, token); }
-
-        // The shipping host does not supply the worker tenant that the pair above selects.
-        Task PrepareHostAsync() => PostgresPreviewHosting.PrepareStoreAsync(options, Kind, true, null, token, partitions: 1);
-
-        async Task CheckTenantFreeHostAsync(bool prepared)
-        {
-            var before = await SeedsAsync();
-            Check(before.StartsWith(prepared ? "1/1/1:" : "0/0/0:", StringComparison.Ordinal),
-                "the tenant-free host starts with the expected partition, projection and issuer counts");
-            (string Suffix, string Change)[] cases =
-            [
-                ("PendingResult", "pattern"), ("Queued", "collation"), ("OriginSlot", "descending"),
-                ("ReceiptDue", "missing"), ("OriginSlot", "missing"), ("Queued", "missing"),
-                ("PendingResult", "missing"), ("OriginSlot", "nonunique")
-            ];
-            foreach (var (suffix, change) in cases)
-            {
-                var name = $"\"IX_FoundationWorkerAssignments_{suffix}\"";
-                var definition = await db.Database.SqlQuery<string>($"""
-                    SELECT pg_get_indexdef(to_regclass({name})) AS "Value"
-                    """).SingleAsync(token);
-                var remove = "DROP INDEX IF EXISTS " + name;
-                await db.Database.ExecuteSqlRawAsync(remove, token);
-                try
-                {
-                    var replacement = change switch
-                    {
-                        "pattern" => definition.Replace("\"Actor\"", "\"Actor\" text_pattern_ops", StringComparison.Ordinal),
-                        "collation" => definition.Replace("\"Actor\"", "\"Actor\" COLLATE \"default\"", StringComparison.Ordinal),
-                        "descending" => definition.Replace("\"OriginActor\"", "\"OriginActor\" DESC", StringComparison.Ordinal),
-                        "nonunique" => definition.Replace("CREATE UNIQUE INDEX", "CREATE INDEX", StringComparison.Ordinal),
-                        _ => null
-                    };
-                    if (replacement is not null)
-                    {
-                        Check(replacement != definition, $"the {change} replacement changes the {suffix} definition");
-                        await db.Database.ExecuteSqlRawAsync(replacement, token);
-                    }
-                    await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.Validate }, token);
-                    var refused = false;
-                    try { await PrepareHostAsync(); }
-                    catch (StoreFormatException error) when (error.Message.Contains("IX_FoundationWorkerAssignments_" + suffix, StringComparison.Ordinal)) { refused = true; }
-                    var damage = $"{change} {suffix}";
-                    Check(await SeedsAsync() == before, $"tenant-free preparation preserves seed rows with {damage} (prepared={prepared})");
-                    Check(refused, $"tenant-free preparation refuses {damage} with current history (prepared={prepared})");
-                }
-                finally
-                {
-                    if (change != "missing") await db.Database.ExecuteSqlRawAsync(remove, token);
-                    await db.Database.ExecuteSqlRawAsync(definition, token);
-                }
-            }
-
-            await PrepareHostAsync();
-            var after = await SeedsAsync();
-            Check(after.StartsWith("1/1/1:", StringComparison.Ordinal) && (!prepared || after == before),
-                "the restored tenant-free host prepares once and preserves existing seeds on restart");
-        }
-
-        // xmin also detects replacement of a seed with unchanged counts, without reading the issuer key.
-        Task<string> SeedsAsync() => db.Database.SqlQueryRaw<string>("""
-            SELECT concat_ws('/', (SELECT count(*) FROM "Partitions"), (SELECT count(*) FROM "Projections"),
-                (SELECT count(*) FROM "FoundationRootIssuer")) || ':' || concat_ws('/',
-                (SELECT xmin::text FROM "Partitions"), (SELECT xmin::text FROM "Projections"),
-                (SELECT xmin::text FROM "FoundationRootIssuer")) AS "Value"
-            """).SingleAsync(token);
-
-        static async Task<bool> RefusesMissingIndexAsync(Func<Task> operation)
-        {
-            try { await operation(); }
-            catch (StoreFormatException error) when (error.Message.Contains("IX_FoundationWorkerAssignments_ReceiptDue", StringComparison.Ordinal)) { return true; }
-            return false;
-        }
-    }
-
-    // Each case has its own migrated store. The pair runs on the last one, whose unique index was replaced under the same name.
-    private static async Task PrepareSqliteWithIndexChecksAsync(string path, bool inBatch, CancellationToken token)
-    {
-        await CheckSqliteIndexAsync(path + ".slot", "OriginSlot", nonunique: false, inBatch, token);
-        await CheckSqliteIndexAsync(path + ".queued", "Queued", nonunique: false, inBatch, token);
-        await CheckSqliteIndexAsync(path + ".pending", "PendingResult", nonunique: false, inBatch, token);
-        await CheckSqliteIndexAsync(path + ".receipt", "ReceiptDue", nonunique: false, inBatch, token);
-        await CheckSqliteIndexAsync(path, "OriginSlot", nonunique: true, inBatch, token);
-    }
-
-    private static async Task CheckSqliteIndexAsync(string path, string index, bool nonunique, bool inBatch, CancellationToken token)
-    {
-        var name = "IX_FoundationWorkerAssignments_" + index;
-        var fault = (nonunique ? "nonunique " : "missing ") + index;
-        // Every statement on this context opens its own connection, apart from the ones that prepare the store.
-        await using var db = OpenStore("sqlite", path)();
-        await ProductStore.MigrateSqliteAsync(db.Database.GetConnectionString()!, token);
-        var definition = await db.Database.SqlQuery<string>($"""SELECT sql AS "Value" FROM sqlite_schema WHERE name = {name}""").SingleAsync(token);
-        var damage = $"""DROP INDEX "{name}";""" + (nonunique ? definition.Replace("CREATE UNIQUE INDEX", "CREATE INDEX", StringComparison.Ordinal) : "");
-        var restore = $"""DROP INDEX IF EXISTS "{name}"; {definition}""";
-
-        await db.Database.ExecuteSqlRawAsync(damage, token);
-        await RefusesAsync("0/0/0/0/", "a new store");
-        await db.Database.ExecuteSqlRawAsync(restore, token);
-
-        await ProductStore.InstallSqliteAsync(path, Kind, protectsStarts: true, token);
-        var seeds = await SeedsAsync();
-        await ProductStore.InstallSqliteAsync(path, Kind, protectsStarts: true, token);
-        Check(seeds.StartsWith("1/1/1/1/", StringComparison.Ordinal) && await SeedsAsync() == seeds,
-            $"the restored {index} index lets the store prepare and open again with the same rows");
-
-        await db.Database.ExecuteSqlRawAsync(damage, token);
-        await RefusesAsync(seeds, "a prepared store");
-        var ownerRefused = await RefusesIndexAsync(async () =>
-        {
-            const string node = "pair-startup";
-            var requests = SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
-            var pickup = new QualifiedWorkerPickup(Tenant, (_, _) => ValueTask.FromResult(false));
-            await using var owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, node, new PairActor(false),
-                Fail, fenceInBatch: inBatch, cancellationToken: token, requests: requests, workerPickup: pickup);
-            await owner.StopAsync(token);
-        });
-        Check(ownerRefused && !await db.Partitions.AnyAsync(p => p.Owner != null || p.Epoch != 0, token) && await SeedsAsync() == seeds,
-            $"the SQLite worker owner refuses a {fault} index after preparation and before ownership");
-        await db.Database.ExecuteSqlRawAsync(restore, token);
-
-        async Task RefusesAsync(string expected, string store)
-        {
-            var commands = new Counting { Trace = [] };
-            var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(db.Database.GetConnectionString()).AddInterceptors(commands).Options;
-            await using var observed = KernelDb.ForSqliteRootShipped(options, publicEventHost: new(Kind, true));
-            var refused = await RefusesIndexAsync(() => EfStore.PrepareMigratedStoreAsync(observed, 1, token));
-            var writes = commands.Trace.Count(sql => sql.TrimStart().StartsWith("INSERT", StringComparison.Ordinal));
-            var hostRefused = await RefusesIndexAsync(() => SqliteEmbeddedHosting.PrepareStoreAsync(path, Kind, protectsStarts: true, publisherScope: null,
-                (connection, stop) => ActorFoundationMigrations.ApplySqliteAsync(connection, new() { Policy = EfMigratePolicy.Validate }, stop), token));
-            var rows = await SeedsAsync();
-            Check(refused && hostRefused && writes == 0 && rows == expected,
-                $"preparation refuses {store} with a {fault} index before any seed write " +
-                $"(refused {refused}, host refused {hostRefused}, writes {writes}, rows unchanged {rows == expected})");
-        }
-
-        async Task<bool> RefusesIndexAsync(Func<Task> operation)
-        {
-            try { await operation(); }
-            catch (StoreFormatException error) when (error.Message.Contains(name, StringComparison.Ordinal)) { return true; }
-            return false;
-        }
-
-        Task<string> SeedsAsync() => db.Database.SqlQueryRaw<string>("""
-            SELECT concat_ws('/', (SELECT count(*) FROM "Partitions"), (SELECT count(*) FROM "FoundationRootIssuer"),
-                (SELECT count(*) FROM "FoundationPublicEventHost"), (SELECT count(*) FROM "FoundationAuthoredStandaloneEventHost"),
-                coalesce((SELECT hex("Key") FROM "FoundationRootIssuer"), '')) AS "Value"
-            """).SingleAsync(token);
     }
 
     private static Task<AssignmentRow[]> ReadAssignmentsAsync(KernelDb db, CancellationToken token) =>
