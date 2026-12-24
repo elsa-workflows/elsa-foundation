@@ -102,8 +102,11 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await expect.poll(() => page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
   for (const name of ["Playback", "Refresh execution", "Open definition"]) {
-    const box = (await header.getByRole("button", { name, exact: true }).boundingBox())!;
-    expect(Math.min(box.width, box.height), `${name} is easy to tap`).toBeGreaterThanOrEqual(44);
+    // The size change is animated, so wait for it to settle.
+    await expect.poll(async () => {
+      const box = await header.getByRole("button", { name, exact: true }).boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    }, { message: `${name} is easy to tap` }).toBeGreaterThanOrEqual(44);
   }
   await capture(page, info, "run-touch-actions");
   await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: false });
