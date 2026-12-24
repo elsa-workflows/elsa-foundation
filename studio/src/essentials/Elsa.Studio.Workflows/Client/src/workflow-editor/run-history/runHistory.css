@@ -1768,7 +1768,7 @@ html[data-theme-material] .wf-run-history-workspace > .wf-side-resize-handle.rig
 .wf-activity-timeline-chip[data-tone="accent"] {
   border-color: var(--studio-accent);
   background: color-mix(in srgb, var(--studio-accent) 10%, var(--studio-surface));
-  color: var(--studio-accent);
+  color: color-mix(in srgb, var(--studio-accent) 48%, var(--studio-text));
 }
 
 .wf-activity-span-track {
