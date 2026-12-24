@@ -97,6 +97,11 @@ jobs:
             python3 tools/ci/module_layout.py --base "$BASE_SHA" --head "$GITHUB_SHA"
           fi
 
+      - name: Check that CI runs every engine check
+        run: |
+          python3 -m unittest discover -s tools/ci -p 'test_engine_checks.py'
+          python3 tools/ci/engine_checks.py verify
+
       - name: Check that the hash vectors match their generators
         run: |
           for generator in essentials/tests/Serialization/HashVectors/generate-*.py; do python3 "$generator"; done

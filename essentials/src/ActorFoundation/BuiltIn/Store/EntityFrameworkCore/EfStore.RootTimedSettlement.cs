@@ -5,8 +5,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal const string TimedJobPublicationClockQuery = "root-timed-job-publication-clock";
-
     internal async ValueTask<long> ReadRootTimedJobPublicationTimeAsync(CancellationToken token)
     {
         await using var db = create();

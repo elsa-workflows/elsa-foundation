@@ -99,7 +99,7 @@ internal static class PostgresRootListChecks
         var approvalDefinition = Wf.Workflow(DirectApprovalWorkflow.Definition, TestWf.Sequence("approval-flow",
             Wf.SetCorrelationId("list-correlation", CorrelationId), Wf.Node<DirectApprovalWorkflow>("approve")));
         var registry = new WorkflowRegistry().Add(approvalDefinition)
-            .Add(Wf.Workflow("terminal", Wf.Node<PostgresFlowchartPreview.Approval>("approval")));
+            .Add(Wf.Workflow("terminal", Wf.Node<PurchaseFlowchart.Approval>("approval")));
         var prepared = await PostgresNativeRootOwner.PreparePartitionAsync(store, "root-list", 0, registry, 16, ct);
         await using (var owner = await prepared.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a fresh partition owner."))
         {

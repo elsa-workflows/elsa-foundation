@@ -583,6 +583,57 @@ jobs:
           run postgres "$PG" case=mutual mutation=share expect=deadlock
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
+  # The commands in tools/ci/actor-foundation/engine-checks.json, each on its own database. `Plan` in ci.yml fails when a
+  # command is in no list and no workflow.
+  kernel-engine-checks:
+    name: Kernel nightly, engine checks
+    if: github.event_name == 'schedule' || inputs.suite == 'nightly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      # Throwaway value for the job-scoped database service.
+      PG_PASSWORD: kernel
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ${{ env.PG_PASSWORD }}
+        ports: ['5432']
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-kernel-prototype-nuget-${{ hashFiles('prototypes/kernel-model/**/packages.lock.json', 'essentials/tests/ActorFoundation/Native/Run/packages.lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-kernel-prototype-nuget-
+
+      - name: Build
+        run: |
+          dotnet restore essentials/tests/ActorFoundation/Native/Run --locked-mode
+          dotnet build essentials/tests/ActorFoundation/Native/Run -c Release --no-restore
+
+      - name: Run the checks that no other job names
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: ${{ env.PG_PASSWORD }}
+        run: python3 tools/ci/engine_checks.py run
+
   # The workflow history chain runs birth, then restart and tenant in separate processes, on the store hosts use. One
   # empty database per fence (prototypes/kernel-model/README.md).
   kernel-postgres-history:
@@ -861,7 +912,7 @@ jobs:
 
   alert:
     name: Alert on a red main
-    needs: [kernel-prototype-nightly, kernel-prototype-nightly-4096, kernel-node-leases, kernel-postgres-history, kernel-mysql, engine-host-postgres]
+    needs: [kernel-prototype-nightly, kernel-prototype-nightly-4096, kernel-node-leases, kernel-engine-checks, kernel-postgres-history, kernel-mysql, engine-host-postgres]
     if: ${{ failure() && !cancelled() && github.event_name == 'schedule' }}
     permissions:
       contents: read

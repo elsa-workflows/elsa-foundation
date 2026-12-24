@@ -29,9 +29,7 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
     private protected abstract object IdList(string[] ids);
 
     internal override Task<long> ReadTimedJobClockAsync(KernelDb db, CancellationToken token) =>
-        db.Database.SqlQueryRaw<long>($"""
-            SELECT {Clock} AS "Value" /* {TimedJobPublicationClockQuery} */
-            """).SingleAsync(token);
+        db.Database.SqlQueryRaw<long>($"""SELECT {Clock} AS "Value" """).SingleAsync(token);
 
     internal override Task<bool> IsDueAsync(KernelDb db, long deadline, CancellationToken token) =>
         db.Database.SqlQueryRaw<bool>($"""SELECT {Clock} >= {"{0}"} AS "Value" """, deadline).SingleAsync(token);

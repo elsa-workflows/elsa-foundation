@@ -295,9 +295,8 @@ public static partial class PostgresPreviewHosting
             {
                 if (wake is not null) requestEdge!.Wake!.Detach(wake);
                 StopRelay();
-                // A node that stops closes its wake sessions before the stop returns. A loop that failed on its own is
-                // not held up by them.
-                if (stop.IsCancellationRequested) await waking;
+                // A node that stops closes its wake sessions before the stop returns.
+                await waking;
             }
         }
 

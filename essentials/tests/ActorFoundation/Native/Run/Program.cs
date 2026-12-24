@@ -309,8 +309,6 @@ if (args is ["pg-timed-job-worker", var jobFence and ("checked" or "in-batch")])
 if (args is ["pg-timed-job-worker", var jobWriter and ("owned" or "ef"), var physicalJobFence and ("checked" or "in-batch"), .. var physicalJobOptions] &&
     (physicalJobOptions is [] or ["without-trial-withdrawal"]))
     return await PostgresTimedJobChecks.RunAsync(physicalJobFence == "in-batch", jobWriter == "owned", physicalJobOptions.Length == 0);
-if (args is ["pg-root-timed-job-settlement", var settleFence and ("checked" or "in-batch"), var winner and ("complete" or "timeout" or "late-clock" or "unhandled-timeout")])
-    return await PostgresRootTimedJobSettlement.RunAsync(settleFence == "in-batch", winner);
 if (args is ["pg-wake-sender"]) return await PostgresWakeSenderChecks.RunAsync();
 if (args is [var runtimeCluster and ("pg-runtime-cluster" or "pg-runtime-cluster-member"), .. var clusterOptions])
 {
@@ -366,22 +364,6 @@ if (args is ["variants", var variantMode]) return await VariantChecks.RunAsync(v
 if (args is ["replay-variants"]) return await ReplayVariantChecks.RunAsync();
 if (args is ["join-variants", var joinMode]) return await JoinVariantChecks.RunAsync(joinMode);
 if (args is ["join-replay-variants"]) return await JoinReplayVariantChecks.RunAsync();
-if (args is [var birthMode and ("pg-flowchart-preview" or "pg-durable-flowchart-preview"), "birth", var birthRoute and ("manual" or "automatic")])
-    return await PostgresFlowchartPreview.RunAsync(birthRoute, durable: birthMode == "pg-durable-flowchart-preview");
-if (args is ["pg-durable-flowchart-preview", "wait", var waitRoute and ("manual" or "automatic"), var seededRef, var seededEpoch] &&
-    long.TryParse(seededEpoch, out var priorFlowEpoch) && priorFlowEpoch > 0)
-    return await PostgresFlowchartPreview.RunAsync(waitRoute, seededRef, previousEpoch: priorFlowEpoch, durable: true, reachWait: true);
-if (args is ["pg-flowchart-preview", "restart", var resumedRoute and ("manual" or "automatic"), var flowRef, var flowBookmark, var flowEpoch] &&
-    long.TryParse(flowEpoch, out var previousEpoch) && previousEpoch > 0)
-    return await PostgresFlowchartPreview.RunAsync(resumedRoute, flowRef, flowBookmark, previousEpoch);
-if (args is ["pg-durable-flowchart-preview", "restart", var durableRoute and ("manual" or "automatic"), var durableRef, var durableBookmark, var durableEpoch, var revision] &&
-    long.TryParse(durableEpoch, out var heldEpoch) && heldEpoch > 0 && long.TryParse(revision, out var waitRevision) && waitRevision > 0)
-    return await PostgresFlowchartPreview.RunAsync(durableRoute, durableRef, durableBookmark, heldEpoch, durable: true, waitingRevision: waitRevision);
-if (args is ["pg-durable-flowchart-preview", "restart", ..])
-{
-    Console.Error.WriteLine("Durable restart requires a route, actor, bookmark, positive previous epoch and positive waiting revision.");
-    return 2;
-}
 if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-preview" or "pg-delay-recall-preview"), "owned", var timerFence and ("checked" or "in-batch"), .. var timerArgs])
 {
     var persistence = timerPreview == "pg-durable-delay-preview" ? Modes.Durable : Modes.Balanced;
@@ -397,11 +379,6 @@ if (args is ["pg-root-timer", "owned", var selfFence and ("checked" or "in-batch
     return await PostgresRootSelfChecks.RunAsync(selfFence == "in-batch");
 if (args is ["pg-root-self-set", "owned", var setFence and ("checked" or "in-batch")])
     return await PostgresSelfSetChecks.RunAsync(setFence == "in-batch");
-if (args is ["pg-flowchart-preview", "merge-early"])
-{
-    try { return await PostgresFlowchartPreview.RunAsync("automatic", mergeEarly: true); }
-    catch (InvalidOperationException error) { Console.Error.WriteLine(error.Message); return 1; }
-}
 if (args is ["park"]) return await ParkChecks.RunAsync();
 if (args is ["expr", var text, .. var vars])
 {

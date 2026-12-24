@@ -44,7 +44,7 @@ internal static class PostgresClusterChecks
         var worker = new WorkerOptions { Partitions = partitions };
         if (flowchart)
         {
-            registry.Add(PostgresFlowchartPreview.Build());
+            registry.Add(PurchaseFlowchart.Build());
         }
         if (statechart) registry.Add(OrderStatechart.Build());
         if (specialized)
@@ -190,7 +190,7 @@ internal static class PostgresClusterChecks
             Ownership before;
             do
             {
-                await Start(NativeExecutionModel.Start(PostgresFlowchartPreview.Definition, Modes.Durable, Wf.Object(("manualReview", true))));
+                await Start(NativeExecutionModel.Start(PurchaseFlowchart.Definition, Modes.Durable, Wf.Object(("manualReview", true))));
                 target = roots[^1];
                 before = await Placement(target);
             } while (before.Node != Peer);
@@ -210,7 +210,7 @@ internal static class PostgresClusterChecks
                 return persisted is not null;
             });
             var birth = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
-            Check(birth.Next is not null && birth.Items.All(j => !PostgresFlowchartPreview.IsJoin(j)), "a pre-join journal bookmark is available");
+            Check(birth.Next is not null && birth.Items.All(j => !PurchaseFlowchart.IsJoin(j)), "a pre-join journal bookmark is available");
             await using (var guard = Open())
             await using (var transaction = await guard.Database.BeginTransactionAsync(stop))
             {
@@ -235,17 +235,17 @@ internal static class PostgresClusterChecks
             await Until(async () => await Count(Primary) == partitions);
             var after = await Placement(target);
             Check(after.Node == Primary && after.Epoch > before.Epoch, "the surviving runtime took the partition at a later epoch");
-            await Until(async () => await Image(target) is { } i && PostgresFlowchartPreview.State(i) is { Agenda.Count: 0 } s &&
+            await Until(async () => await Image(target) is { } i && PurchaseFlowchart.State(i) is { Agenda.Count: 0 } s &&
                 s.Frames.Values.Any(f => f.Node == "risk") && s.Frames.Values.Any(f => f.Node == "finance"));
-            var state = PostgresFlowchartPreview.State((await Image(target))!);
-            var finance = PostgresFlowchartPreview.Frame(state, "finance");
+            var state = PurchaseFlowchart.State((await Image(target))!);
+            var finance = PurchaseFlowchart.Frame(state, "finance");
             async Task Signal(string op, string frame, string value, Contract.AdmissionOutcome outcome)
             {
                 var input = Json.Write(new CompositeSignal(frame, "approve", value));
                 await PostgresMultiRootClient.Send(api, scope, target.Ref, op, input, outcome, stop);
             }
-            await Signal("risk-approval", PostgresFlowchartPreview.Frame(state, "risk"), "Risk accepted", Contract.AdmissionOutcome.Accepted);
-            await Until(async () => await Image(target) is { } i && PostgresFlowchartPreview.State(i) is { Agenda.Count: 0 } s &&
+            await Signal("risk-approval", PurchaseFlowchart.Frame(state, "risk"), "Risk accepted", Contract.AdmissionOutcome.Accepted);
+            await Until(async () => await Image(target) is { } i && PurchaseFlowchart.State(i) is { Agenda.Count: 0 } s &&
                 s.Results.ContainsKey("risk") && s.Frames.Values.All(f => f.Node != "risk"));
             var waiting = (await Image(target))!;
             await Signal("risk-approval", finance, "changed body", Contract.AdmissionOutcome.Duplicate);
@@ -255,12 +255,12 @@ internal static class PostgresClusterChecks
             await Signal("finance-approval", finance, "Finance accepted", Contract.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Status: InstanceStatus.Finished });
             var finished = (await Image(target))!;
-            state = PostgresFlowchartPreview.State(finished);
+            state = PurchaseFlowchart.State(finished);
             var suffix = await api.TailAsync(scope, target.Ref, birth.Next, stop);
             Check(finished.Revision == waiting.Revision + 1 &&
                 state.Results["risk"]?.GetValue<string>() == "Risk accepted" &&
                 state.Results["finance"]?.GetValue<string>() == "Finance accepted" &&
-                state.Variables["ready"]?.GetValue<bool>() == true && suffix.Items.Count(PostgresFlowchartPreview.IsJoin) == 1 &&
+                state.Variables["ready"]?.GetValue<bool>() == true && suffix.Items.Count(PurchaseFlowchart.IsJoin) == 1 &&
                 applied.GetValueOrDefault(InboxKey.Issued(persisted!)) == 1, "the successor applied the original stored continuation and joined once");
             await Signal("finance-approval", finance, "changed again", Contract.AdmissionOutcome.Duplicate);
             Check((await Image(target))!.Revision == finished.Revision && (await api.TailAsync(scope, target.Ref, birth.Next, stop)).Items.SequenceEqual(suffix.Items) &&
