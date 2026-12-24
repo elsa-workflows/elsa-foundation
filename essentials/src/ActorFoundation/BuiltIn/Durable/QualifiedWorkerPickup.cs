@@ -261,7 +261,8 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                                 if (!full) ready.Retain(scope);
                                 break;
                             }
-                            if (!pending.Any(check => check.Dispatch.Queued.Job == queued.Job) &&
+                            // The page can rule out work for this sweep. Only the locked grant can authorize it.
+                            if (queued.OccupiedSlots < _originLimit && !pending.Any(check => check.Dispatch.Queued.Job == queued.Job) &&
                                 await store.ReadQueuedWorkerDispatchAsync(queued, stop) is { } dispatch && !stopping() && owns(scope))
                                 QueueRouteCheck(dispatch);
 
