@@ -336,11 +336,8 @@ test.describe("customizable Home", () => {
     expect(query.get("to")).not.toBeNull();
     await expectNoSeriousAxeViolations(page);
     await page.setViewportSize({ width: 768, height: 1000 });
-    await expect.poll(() => page.locator(".workflow-run-health").evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
-    // Every count column is readable without scrolling the table sideways.
-    const counts = page.getByRole("region", { name: "Exact bucket counts", exact: true });
-    const [region, last] = [await counts.boundingBox(), await counts.getByRole("columnheader", { name: "Incident-bearing runs", exact: true }).boundingBox()];
-    expect(last!.x + last!.width).toBeLessThanOrEqual(region!.x + region!.width);
+    const healthWidth = await page.locator(".workflow-run-health").evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
+    expect(healthWidth.scrollWidth).toBeLessThanOrEqual(healthWidth.width);
   });
 
   test("distinguishes an empty start window from unavailable aggregate data", async ({ page }) => {

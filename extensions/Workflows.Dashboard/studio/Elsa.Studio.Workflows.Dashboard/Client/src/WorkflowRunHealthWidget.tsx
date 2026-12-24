@@ -157,7 +157,8 @@ function BucketDetails({ buckets, timeZone }: { buckets: RunBucket[]; timeZone: 
             {buckets.map(bucket => (
               <tr key={bucket.from}>
                 <th scope="row">
-                  <span><time dateTime={bucket.from}>{formatFullTime(bucket.from, timeZone)}</time><span aria-hidden="true"> –</span></span>{" "}
+                  <time dateTime={bucket.from}>{formatFullTime(bucket.from, timeZone)}</time>
+                  <span aria-hidden="true"> – </span>
                   <time dateTime={bucket.to}>{formatFullTime(bucket.to, timeZone)}</time>
                 </th>
                 <td>{bucket.startedCount.toLocaleString()}</td>
