@@ -187,7 +187,7 @@ public static partial class SqliteEmbeddedHosting
                 {
                     List<Task> loops =
                     [
-                        watchdog.RunAsync(stop),
+                        watchdog.RunAsync(RecordLoopError, stop),
                         ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
                         RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
                     ];

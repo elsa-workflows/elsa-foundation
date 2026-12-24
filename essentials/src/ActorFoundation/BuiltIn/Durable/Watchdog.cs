@@ -100,12 +100,16 @@ public sealed class Watchdog
         return closing.Count;
     }
 
-    /// <summary>The watchdog's loop: a look every third of the lease, until the token ends it.</summary>
-    public async Task RunAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// The watchdog's loop: a look every third of the lease, until the token ends it. An end-process policy that throws
+    /// is reported at once, and the watchdog goes on guarding the other calls.
+    /// </summary>
+    public async Task RunAsync(Action<Exception> onError, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            Check();
+            try { Check(); }
+            catch (Exception error) { onError(error); }
             try { await Task.Delay(_lease / 3, cancellationToken); }
             catch (OperationCanceledException) { break; }
         }
