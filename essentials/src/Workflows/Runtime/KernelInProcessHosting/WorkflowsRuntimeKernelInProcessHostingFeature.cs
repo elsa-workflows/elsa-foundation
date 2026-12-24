@@ -18,7 +18,6 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.KernelHost;
-using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
