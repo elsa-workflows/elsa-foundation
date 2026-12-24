@@ -136,6 +136,11 @@ public sealed partial class KernelPublishedExecuteTests
 
         using var ownHistory = await ReadAsync($"{instances}/{actor.Id}/history", owner.Tenant);
         var recorded = Assert.IsType<RuntimeHistoryPageView>(await ownHistory.Content.ReadFromJsonAsync<RuntimeHistoryPageView>(token)).Items[0];
+        foreach (var unknown in new[] { "event", $"{long.MaxValue}:event" })
+        {
+            using var missingEvent = await ReadAsync($"{instances}/{actor.Id}/history/events/{unknown}", owner.Tenant);
+            Assert.Equal(HttpStatusCode.NotFound, missingEvent.StatusCode);
+        }
         // The phase names only a fixed endpoint, never the constructed request URL.
         foreach (var (phase, endpoint) in new[]
         {

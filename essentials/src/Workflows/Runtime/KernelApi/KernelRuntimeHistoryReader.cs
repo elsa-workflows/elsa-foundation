@@ -56,10 +56,19 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
         if (run is null || !KernelActivityTimeline.Supports(run.Header)) return null;
         var access = await AccessBindingAsync(cancellationToken);
         var source = run.IsolatedReads ?? host;
-        var snapshot = await ProviderAsync(workflowExecutionId, "read-sequenced-journal", async () =>
-            await source.SupportsSequencedJournalAsync(cancellationToken)
-                ? await source.ReadSequencedJournalAsync(new ActorRef(workflowExecutionId), sequence - 1, null, 1, cancellationToken)
-                : null, cancellationToken);
+        ActorSequencedJournalPage? snapshot;
+        try
+        {
+            snapshot = await ProviderAsync(workflowExecutionId, "read-sequenced-journal", async () =>
+                await source.SupportsSequencedJournalAsync(cancellationToken)
+                    ? await source.ReadSequencedJournalAsync(new ActorRef(workflowExecutionId), sequence - 1, null, 1, cancellationToken)
+                    : null, cancellationToken);
+        }
+        catch (ArgumentException)
+        {
+            // The store refuses to read from a position after the end of the journal, so this event was never recorded.
+            return null;
+        }
         if (snapshot is null || await ReauthorizedRunAsync(workflowExecutionId, run, access, cancellationToken) is null) return null;
         // A retained journal that starts after the sequence answers with a later entry.
         if (snapshot.Items is not [{ Entry: { } content } entry] || entry.Sequence != sequence) return null;

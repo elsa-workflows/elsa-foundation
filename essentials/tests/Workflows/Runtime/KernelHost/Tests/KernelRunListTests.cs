@@ -84,6 +84,8 @@ public sealed class KernelRunListTests
             SequenceReads++;
             var sequence = Assert.IsType<List<SequencedJournalEntry>>(Sequence);
             var upper = upperSequence ?? sequence.Count;
+            // The stores refuse this range too.
+            if (afterSequence > upper) throw new ArgumentException("The requested journal range is no longer retained.", nameof(upperSequence));
             var items = sequence.Where(entry => entry.Sequence > afterSequence && entry.Sequence <= upper).Take(limit).ToArray();
             var page = new ActorSequencedJournalPage(items, upper == 0 ? 0 : 1, upper,
                 items.LastOrDefault()?.Sequence ?? afterSequence, sequence.LastOrDefault(entry => entry.Sequence == upper)?.RecordedAt,
