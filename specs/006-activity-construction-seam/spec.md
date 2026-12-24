@@ -5,7 +5,7 @@
 **Feature Branch**: `006-activity-construction-seam` *(spec authored on `main`; no feature branch cut — consistent with units 001–005)*
 **Created**: 2026-06-05
 **Status**: Draft
-**Input**: Unit 5 of the Elsa entity-design refactor. Replace the rejected Unit-4 construction machinery (a `Kind` string + an `IImplementationDescriptor` interface in the design core + two registries + a descriptor-carrying factory) with a single, descriptor-**type**-driven runtime construction seam, so that `Elsa.Activities.Runtime.Core` is fully independent of `Elsa.Activities.Design.*`. **Supersedes [`005-workflow-as-activity`](../005-workflow-as-activity/spec.md).** Works against constitution v3.0.0 (draft).
+**Input**: Unit 5 of the Elsa entity-design refactor. Replace the rejected Unit-4 construction machinery (a `Kind` string + an `IImplementationDescriptor` interface in the design core + two registries + a descriptor-carrying factory) with a single, descriptor-**type**-driven runtime construction seam, so that `Elsa.Activities.Runtime.Core` is fully independent of `Elsa.Activities.Design.*`. **Supersedes [`005-workflow-as-activity`](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/005-workflow-as-activity/spec.md).** Works against constitution v3.0.0 (draft).
 
 ## Why This Supersedes 005
 

@@ -105,8 +105,8 @@ public sealed class DispatchPinSource(
 
             var (literalInputs, isComplete) = ReadInputs(node);
             var validation = isComplete
-                ? inputValidator.Validate(executable.InputContract!, literalInputs, executable.ValuePolicies)
-                : inputValidator.ValidateKnownInputs(executable.InputContract!, literalInputs, executable.ValuePolicies);
+                ? inputValidator.Validate(executable.InputContract!, literalInputs)
+                : inputValidator.ValidateKnownInputs(executable.InputContract!, literalInputs);
             if (!validation.IsValid)
             {
                 throw new ArgumentException(

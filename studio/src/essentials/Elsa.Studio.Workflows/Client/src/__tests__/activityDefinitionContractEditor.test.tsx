@@ -403,7 +403,6 @@ function capabilities(): ActivityAuthoringCapabilities {
       category: "Primitive",
       defaultEditor: "text",
       supportedCollectionKinds: ["Single"],
-      supportsNull: true,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.json"]
     }],

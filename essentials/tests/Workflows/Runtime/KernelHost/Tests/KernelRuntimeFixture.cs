@@ -27,10 +27,4 @@ internal static class KernelRuntimeFixture
             Provider = provider, ConnectionString = connection, RecoveryContinuationSigningKey = signingKey
         }.ConfigureServices(services);
     }
-
-    internal static Task<bool> HasClassicExecutionAsync(IServiceProvider services, string id, CancellationToken token)
-    {
-        var encoded = EfRelationalIdentity.Encode(id);
-        return services.GetRequiredService<RuntimeDbContext>().WorkflowExecutionStates.AnyAsync(row => row.WorkflowExecutionId == encoded, token);
-    }
 }

@@ -39,7 +39,7 @@ public sealed class FlowchartExecutionEngine(
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(context);
 
-        reachabilityAnalyzer.ValidateNoAmbiguousLoopbacks(graph);
+        reachabilityAnalyzer.ValidateLoopJoins(graph);
         var startNode = graph.SelectEntryNode(context.TriggerNodeId);
 
         if (startNode is null)
@@ -174,6 +174,12 @@ public sealed class FlowchartExecutionEngine(
             lastConnectionByTarget[connection.Target.NodeId] = connection;
         foreach (var connection in outboundConnections)
         {
+            var isLastToTarget = ReferenceEquals(lastConnectionByTarget[connection.Target.NodeId], connection);
+            var loopsBack = graph.IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId);
+            // Two ways back to one loop head begin one pass, as two arrivals at any other node run it once.
+            if (loopsBack && !isLastToTarget)
+                continue;
+
             var connectionId = graph.GetConnectionId(connection);
             var targetScope = ResolveTargetScope(reachabilityAnalyzer, state, graph, continuationScope, connection);
             if (state.Scopes.All(existing => !StringComparer.Ordinal.Equals(existing.ExecutionScopeId, targetScope.ExecutionScopeId)))
@@ -194,13 +200,13 @@ public sealed class FlowchartExecutionEngine(
 
             // An earlier arrival from this same completion waits for the last one without a join-wait diagnostic: it is
             // not waiting on another source, and the last arrival records the wait if there is one.
-            if (!ReferenceEquals(lastConnectionByTarget[connection.Target.NodeId], connection))
+            if (!isLastToTarget)
             {
                 state = UpdatePath(state, arrivalPath with { Status = ExecutionPathStatus.Waiting });
                 continue;
             }
 
-            if (joinCoordinator.ShouldWaitForTarget(state, graph, connection.Target.NodeId, targetScope.ExecutionScopeId, targetIterationKey))
+            if (!loopsBack && joinCoordinator.ShouldWaitForTarget(state, graph, connection.Target.NodeId, targetScope.ExecutionScopeId, targetIterationKey))
             {
                 state = UpdatePath(state, arrivalPath with { Status = ExecutionPathStatus.Waiting });
                 state = FlowchartDiagnosticAccumulator.Add(state, FlowchartDiagnosticKind.Waiting, connection.Target.NodeId, connectionId, arrivalPath.ExecutionPathId, targetScope.ExecutionScopeId, $"Flowchart path '{arrivalPath.ExecutionPathId}' is waiting at implicit join '{connection.Target.NodeId}'.");

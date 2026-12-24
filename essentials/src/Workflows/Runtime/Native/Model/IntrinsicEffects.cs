@@ -25,7 +25,7 @@ internal sealed partial class Burst
                         $"Finish node '{frame.Node}' computed {Conversions.Text(finish.Outcome)}, which is not one outcome name. Finish ends the workflow with one outcome: return a non-empty name, or null for Done."));
                     return true;
                 }
-                turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
+                turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, [outcome]);
                 turn.Record($"finish:{frame.Node}:{outcome}");
                 Finish();
                 return true;
@@ -55,13 +55,8 @@ internal sealed partial class Burst
             var graph = _wf.Nodes[boundary.Node].Graph!;
             if (graph.Outputs.FirstOrDefault(o => o.Name == name) is not { Value: null })
                 return new ActivityFault("activity.graph.output-unassignable", $"{step} names '{name}', which GraphActivity '{boundary.Node}' does not declare as an output to assign.");
-            if (_wf.Nodes[frame.Node].OutputAssignment is { } assignment)
-            {
-                if (value is null && !assignment.IsNullable)
-                    return new ActivityFault("activity.graph.output-null", $"Activity output '{name}' does not accept null.");
-                if (value is not null && options.ValidateGraphOutput?.Invoke(assignment, value) != true)
-                    return new ActivityFault("activity.graph.output-invalid", $"Activity output '{name}' does not match its declared type '{assignment.TypeAlias}'.");
-            }
+            if (value is not null && _wf.Nodes[frame.Node].OutputAssignment is { } assignment && options.ValidateGraphOutput?.Invoke(assignment, value) != true)
+                return new ActivityFault("activity.graph.output-invalid", $"Activity output '{name}' does not match its declared type '{assignment.TypeAlias}'.");
             return null;
         }
         return _s.Variables.GetValueOrDefault("output") is null or JsonObject

@@ -1,5 +1,5 @@
 using Elsa.Expressions.Core.Models;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 
 namespace Elsa.Workflows.Design.Core.Models;
 

@@ -1,5 +1,9 @@
 # Undo completed steps with a compensation scope
 
+{% hint style="warning" %}
+**Compensation is not part of Elsa 4.0.** A workflow that contains Compensation Scope, Compensate or Confirm cannot be published yet ([#6855](https://github.com/elsa-workflows/elsa-foundation/issues/6855)). This page describes how it is designed to work.
+{% endhint %}
+
 A compensation scope runs a list of named steps in order. Each step is a forward activity and, optionally, a compensation: the activity that undoes it. When a step fails, the scope undoes the steps that already completed, newest first, and finishes with the outcome `Compensated`. Use it when a workflow makes changes in other systems that cannot share a transaction: reserve inventory, reserve a delivery slot, then confirm the order; if the confirmation is rejected, cancel the delivery and release the inventory.
 
 The scope is part of the `ActivitiesCompensation` feature, which the Workbench enables by default.

@@ -68,7 +68,33 @@ public sealed class SendHttpRequestParityRunTests
         }
     }
 
-    [Fact(Skip = "#6339: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted). By the kernel's code it refuses a header that holds several values (Accept here), and it would also refuse the Authorization the conversion folds into the headers, because that header carries credentials.")]
+    // The conversion turns a one-value literal array into a string, so only the script proves an array of one value.
+    [Theory]
+    [InlineData(true, "application/json")]
+    [InlineData(false, "application/json", "text/plain")]
+    [InlineData(true, "application/json", "text/plain")]
+    public async Task A_header_with_an_array_of_values_sends_every_value(bool computed, params string[] values)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain");
+        var map = new JsonObject
+        {
+            ["Accept"] = new JsonArray(values.Select(value => (JsonNode?)value).ToArray()),
+            ["X-Acme-Tenant"] = "north"
+        }.ToJsonString();
+        call["requestHeaders"] = computed
+            ? Script("HttpHeaders", $"return {map};")
+            : new JsonObject { ["typeName"] = "HttpHeaders", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = map } };
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal(string.Join(", ", values), request.Headers["Accept"]);
+        Assert.Equal("north", request.Headers["X-Acme-Tenant"]);
+    }
+
+    [Fact(Skip = "#6339: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted). By the kernel's code it refuses the Authorization the conversion folds into the headers, because that header carries credentials.")]
     public async Task Headers_with_several_values_and_a_folded_script_authorization_are_sent()
     {
         await using var receiver = await Receiver.Start();
@@ -171,7 +197,7 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Empty(receiver.Requests);
     }
 
-    [Theory(Skip = "#6664: the request the kernel host sends for empty content carries no Content-Type header (request.ContentType is null).")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Empty_content_sends_an_empty_body_with_its_content_type(bool literal)
@@ -187,6 +213,24 @@ public sealed class SendHttpRequestParityRunTests
         var request = Assert.Single(receiver.Requests);
         Assert.Equal("", request.Body);
         Assert.StartsWith("application/json", request.ContentType);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Null_content_sends_no_body_and_no_content_type(bool literal)
+    {
+        await using var receiver = await Receiver.Start();
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var call = Call(receiver.Url + "/plain", "POST");
+        call["contentType"] = Literal("application/json");
+        call["content"] = literal ? Literal(null) : Script("String", "return null;");
+
+        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+
+        var request = Assert.Single(receiver.Requests);
+        Assert.Equal("", request.Body);
+        Assert.Null(request.ContentType);
     }
 
     // The receiver writes the body without a Content-Length, so the response is chunked (analysis PR #6313, item 6a).
@@ -365,7 +409,7 @@ public sealed class SendHttpRequestParityRunTests
     private static JsonObject Script(string typeName, string script) =>
         new() { ["typeName"] = typeName, ["expression"] = new JsonObject { ["type"] = "JavaScript", ["value"] = script } };
 
-    private static JsonObject Literal(string text) => new() { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = text } };
+    private static JsonObject Literal(string? text) => new() { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = text } };
     private static JsonObject Activity(string id, string type) => new() { ["id"] = id, ["nodeId"] = id, ["type"] = type, ["version"] = 1 };
     private static JsonObject Sequence(params JsonNode[] children) { var node = Activity("root", "Elsa.Sequence"); node["activities"] = new JsonArray(children); return node; }
     private static void Completed(RunState run) { Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, $"{run.Describe()} ({run.Workflow?.SubStatus})"); Assert.All(run.Activities, a => Assert.NotEqual(ActivityExecutionStatus.Faulted, a.Status)); }

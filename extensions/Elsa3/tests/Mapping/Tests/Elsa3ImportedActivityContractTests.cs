@@ -34,9 +34,9 @@ public sealed class Elsa3ImportedActivityContractTests
     }
 
     [Fact]
-    public async Task A_value_typed_input_or_output_is_not_nullable()
+    public async Task A_value_typed_input_or_output_is_nullable_as_every_contract_member_is()
     {
-        // The publisher refuses a nullable member of a type without null (activity.contract.nullability-unavailable).
+        // A member of an activity definition's contract accepts null whatever its type (ADR 0045 section 2).
         var definition = Reusable(Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Literal("x")))));
         // CLR names, the legacy Elsa 3 token form this suite's type registry resolves.
         definition.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "approve", Type = "System.Boolean" }];
@@ -44,8 +44,8 @@ public sealed class Elsa3ImportedActivityContractTests
 
         var contract = Elsa3ImportedActivityContract.Build(await ConvertAsync(definition));
 
-        Assert.False(Assert.Single(contract.Inputs).IsNullable);
-        Assert.False(Assert.Single(contract.Outputs).IsNullable);
+        Assert.True(Assert.Single(contract.Inputs).IsNullable);
+        Assert.True(Assert.Single(contract.Outputs).IsNullable);
     }
 
     [Fact]

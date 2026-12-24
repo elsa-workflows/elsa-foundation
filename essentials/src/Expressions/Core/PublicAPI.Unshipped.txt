@@ -430,7 +430,7 @@ Elsa.Expressions.Core.Models.TypeDescriptor.ClrType.get -> System.Type!
 Elsa.Expressions.Core.Models.TypeDescriptor.ClrType.init -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.CompatibleStorageDriverKeys.get -> System.Collections.Generic.IReadOnlySet<string!>!
 Elsa.Expressions.Core.Models.TypeDescriptor.CompatibleStorageDriverKeys.init -> void
-Elsa.Expressions.Core.Models.TypeDescriptor.Deconstruct(out string! Alias, out System.Type! ClrType, out string! DisplayName, out string! Category, out string! DefaultEditor, out System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, out bool SupportsNull, out bool SupportsDurability, out System.Collections.Generic.IReadOnlySet<string!>! CompatibleStorageDriverKeys) -> void
+Elsa.Expressions.Core.Models.TypeDescriptor.Deconstruct(out string! Alias, out System.Type! ClrType, out string! DisplayName, out string! Category, out string! DefaultEditor, out System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, out bool SupportsDurability, out System.Collections.Generic.IReadOnlySet<string!>! CompatibleStorageDriverKeys) -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.DefaultEditor.get -> string!
 Elsa.Expressions.Core.Models.TypeDescriptor.DefaultEditor.init -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.DisplayName.get -> string!
@@ -440,9 +440,7 @@ Elsa.Expressions.Core.Models.TypeDescriptor.SupportedCollectionKinds.get -> Syst
 Elsa.Expressions.Core.Models.TypeDescriptor.SupportedCollectionKinds.init -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.SupportsDurability.get -> bool
 Elsa.Expressions.Core.Models.TypeDescriptor.SupportsDurability.init -> void
-Elsa.Expressions.Core.Models.TypeDescriptor.SupportsNull.get -> bool
-Elsa.Expressions.Core.Models.TypeDescriptor.SupportsNull.init -> void
-Elsa.Expressions.Core.Models.TypeDescriptor.TypeDescriptor(string! Alias, System.Type! ClrType, string! DisplayName, string! Category, string! DefaultEditor, System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, bool SupportsNull, bool SupportsDurability, System.Collections.Generic.IReadOnlySet<string!>! CompatibleStorageDriverKeys) -> void
+Elsa.Expressions.Core.Models.TypeDescriptor.TypeDescriptor(string! Alias, System.Type! ClrType, string! DisplayName, string! Category, string! DefaultEditor, System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, bool SupportsDurability, System.Collections.Generic.IReadOnlySet<string!>! CompatibleStorageDriverKeys) -> void
 Elsa.Expressions.Core.Models.VariableDefinition
 Elsa.Expressions.Core.Models.VariableDefinition.<Clone>$() -> Elsa.Expressions.Core.Models.VariableDefinition!
 Elsa.Expressions.Core.Models.VariableDefinition.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string? StorageDriverType, out Elsa.Expressions.Core.Models.ArgumentValue? Default) -> void

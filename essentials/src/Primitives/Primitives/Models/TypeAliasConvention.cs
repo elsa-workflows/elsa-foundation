@@ -15,7 +15,7 @@ namespace Elsa.Primitives.Models;
 ///   <c>Int32</c>, <c>Boolean</c>, <c>DateTime</c>, <c>Guid</c>, …). <c>System.Object</c> is the dynamic kind,
 ///   <c>Any</c>: any valid JSON value (spec 1228 FR-017).</item>
 ///   <item>For every other type: its <see cref="Type.FullName"/> (dotted, namespace-qualified) with NO
-///   assembly name and NO version. (<see cref="Type.Name"/> is used only in the degenerate case where
+///   assembly name and NO version. A type without a namespace gets the prefix <c>global.</c>. (<see cref="Type.Name"/> is used only in the degenerate case where
 ///   <see cref="Type.FullName"/> is null, e.g. open generic parameters.)</item>
 /// </list>
 /// <para>
@@ -119,11 +119,7 @@ public static class TypeAliasConvention
         if (string.IsNullOrWhiteSpace(alias))
             return false;
 
-        var name = alias.Trim();
-        if (name.EndsWith('?'))
-            name = name[..^1];
-
-        return AnyAliasNames.Contains(name);
+        return AnyAliasNames.Contains(WithoutNullableSuffix(alias));
     }
 
     /// <summary>
@@ -155,28 +151,62 @@ public static class TypeAliasConvention
         if (string.IsNullOrWhiteSpace(alias))
             return false;
 
-        var name = alias.Trim();
-        if (name.EndsWith('?'))
-            name = name[..^1];
-
-        return DynamicKindNames.Contains(name);
+        return DynamicKindNames.Contains(WithoutNullableSuffix(alias));
     }
 
-    /// <summary>
-    /// Whether <paramref name="alias"/> names a JSON value of one shape: <c>JsonObject</c> or <c>JsonArray</c>, by short
-    /// or full .NET name, nullable or not. Such an input accepts the dynamic kind at publish and checks the shape at
-    /// run time (spec 1228 FR-021).
-    /// </summary>
-    public static bool IsShapedJson(string? alias)
+    /// <summary>The .NET JSON types that hold JSON of one shape only, by short and full name.</summary>
+    private static readonly IReadOnlyDictionary<string, DeclaredJsonShape> ShapedJsonNames = new Dictionary<string, DeclaredJsonShape>(StringComparer.OrdinalIgnoreCase)
     {
-        if (string.IsNullOrWhiteSpace(alias))
-            return false;
+        ["JsonObject"] = DeclaredJsonShape.Object,
+        ["System.Text.Json.Nodes.JsonObject"] = DeclaredJsonShape.Object,
+        ["JsonArray"] = DeclaredJsonShape.Array,
+        ["System.Text.Json.Nodes.JsonArray"] = DeclaredJsonShape.Array,
+        ["JsonValue"] = DeclaredJsonShape.SingleValue,
+        ["System.Text.Json.Nodes.JsonValue"] = DeclaredJsonShape.SingleValue
+    };
 
+    /// <summary>
+    /// The framework value types whose JSON is always a string, a number or a boolean, by short and full .NET name.
+    /// </summary>
+    private static readonly IReadOnlySet<string> SingleValueNames = PrimitiveAliasesByFullName
+        .Where(entry => entry.Value is not (AnyAlias or WorkflowFile.Alias))
+        .SelectMany(entry => new[] { entry.Key, entry.Value })
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="alias"/> names a JSON container of one shape: <c>JsonObject</c> or <c>JsonArray</c>, by
+    /// short or full .NET name, nullable or not. Such an input accepts the dynamic kind at publish and checks the shape
+    /// at run time (spec 1228 FR-021).
+    /// </summary>
+    public static bool IsShapedJson(string? alias) =>
+        NamedJsonShape(alias) is DeclaredJsonShape.Object or DeclaredJsonShape.Array;
+
+    /// <summary>
+    /// Whether <paramref name="alias"/> names JSON itself, of any shape or of one: the dynamic kind, <c>JsonObject</c>,
+    /// <c>JsonArray</c> or <c>JsonValue</c>.
+    /// </summary>
+    public static bool IsJson(string? alias) => IsDynamicKind(alias) || NamedJsonShape(alias) is not null;
+
+    /// <summary>
+    /// The JSON shape a declared type always has, read from the declaration alone (spec 1228 FR-021a). It is
+    /// <see cref="DeclaredJsonShape.Unknown"/> for the dynamic kind, and for any other registered type, whose converter
+    /// decides its JSON.
+    /// </summary>
+    public static DeclaredJsonShape JsonShapeOf(string alias, CollectionKind collectionKind) => collectionKind switch
+    {
+        CollectionKind.Dictionary => DeclaredJsonShape.Object,
+        CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet => DeclaredJsonShape.Array,
+        _ => NamedJsonShape(alias) ??
+             (SingleValueNames.Contains(WithoutNullableSuffix(alias)) ? DeclaredJsonShape.SingleValue : DeclaredJsonShape.Unknown)
+    };
+
+    private static DeclaredJsonShape? NamedJsonShape(string? alias) =>
+        alias is not null && ShapedJsonNames.TryGetValue(WithoutNullableSuffix(alias), out var shape) ? shape : null;
+
+    private static string WithoutNullableSuffix(string alias)
+    {
         var name = alias.Trim();
-        if (name.EndsWith('?'))
-            name = name[..^1];
-
-        return name is "JsonObject" or "JsonArray" or "System.Text.Json.Nodes.JsonObject" or "System.Text.Json.Nodes.JsonArray";
+        return name.EndsWith('?') ? name[..^1] : name;
     }
 
     /// <summary>
@@ -194,6 +224,10 @@ public static class TypeAliasConvention
         if (fullName is not null && PrimitiveAliasesByFullName.TryGetValue(fullName, out var bareAlias))
             return bareAlias;
 
-        return fullName ?? type.Name;
+        if (fullName is null)
+            return type.Name;
+
+        // Bare aliases are reserved for the primitives, so a class without a namespace, as in a top-level Program.cs, gets a dotted one.
+        return fullName.Contains('.') ? fullName : $"global.{fullName}";
     }
 }

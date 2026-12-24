@@ -68,7 +68,7 @@ internal static class ProductStore
     internal static async Task PrepareAsync(KernelDb db, CancellationToken token, int partitions = 1)
     {
         var connection = db.Database.GetConnectionString() ?? throw new InvalidOperationException("The store has no connection string.");
-        if (db.Database.IsNpgsql()) await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Migrate, token);
+        if (db.Database.IsNpgsql()) await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Migrate, cancellationToken: token);
         else await MigrateSqliteAsync(connection, token);
         await EfStore.PrepareMigratedStoreAsync(db, partitions, token);
     }

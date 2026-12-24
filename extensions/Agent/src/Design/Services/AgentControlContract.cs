@@ -8,10 +8,10 @@ namespace Elsa.Agent.Design.Services;
 internal static class AgentControlContract
 {
     private static readonly ActivityInputContract Input = new(AgentInvocationControls.InputKey, AgentInvocationControls.InputName,
-        new(AgentInvocationControls.JsonType), false, false, null, "elsa.json", DisplayName: "Invocation options",
+        new(AgentInvocationControls.JsonType), false, true, null, "elsa.json", DisplayName: "Invocation options",
         Description: "Omit for a fresh conversation, reuse an accepted Conversation output, or lower the published call, time and output limits.");
     private static readonly ActivityOutputContract Output = new(AgentInvocationControls.OutputKey, AgentInvocationControls.OutputName,
-        new(AgentInvocationControls.JsonType), true, false, "elsa.json", DisplayName: "Conversation",
+        new(AgentInvocationControls.JsonType), true, true, "elsa.json", DisplayName: "Conversation",
         Description: "Accepted conversation ID and revision; private history is not exposed.", SourceRepresentation: ValueRepresentation.StructuredValue);
 
     internal static IReadOnlyList<ActivityContractProposalChange> Propose(ActivityContract contract, bool enabled)
@@ -45,9 +45,9 @@ internal static class AgentControlContract
     }
 
     internal static bool IsInput(ActivityInputContract input) => input.ReferenceKey == Input.ReferenceKey && input.Name == Input.Name &&
-        input.Type == Input.Type && !input.IsRequired && !input.IsNullable && input.Default is null && input.StorageDriverKey == Input.StorageDriverKey && input.Durability == Input.Durability;
+        input.Type == Input.Type && !input.IsRequired && input.Default is null && input.StorageDriverKey == Input.StorageDriverKey && input.Durability == Input.Durability;
     internal static bool IsOutput(ActivityOutputContract output) => output.ReferenceKey == Output.ReferenceKey && output.Name == Output.Name &&
-        output.Type == Output.Type && output.IsRequired && !output.IsNullable && output.StorageDriverKey == Output.StorageDriverKey && output.Durability == Output.Durability &&
+        output.Type == Output.Type && output.IsRequired && output.StorageDriverKey == Output.StorageDriverKey && output.Durability == Output.Durability &&
         output.SourceRepresentation == Output.SourceRepresentation;
     private static bool InputCollision(ActivityInputContract input) => Reserved(input.ReferenceKey) || StringComparer.OrdinalIgnoreCase.Equals(input.Name, Input.Name);
     private static bool OutputCollision(ActivityOutputContract output) => Reserved(output.ReferenceKey) || StringComparer.OrdinalIgnoreCase.Equals(output.Name?.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault(), Output.Name);

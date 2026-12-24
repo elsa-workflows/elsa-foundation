@@ -1465,7 +1465,6 @@ public sealed class ReusableActivityDraftCommandTests
                 "Primitives",
                 "text",
                 new HashSet<Elsa.Primitives.Models.CollectionKind> { Elsa.Primitives.Models.CollectionKind.Single },
-                SupportsNull: true,
                 SupportsDurability: true,
                 new HashSet<string>(StringComparer.Ordinal) { "elsa.json" })
         ];

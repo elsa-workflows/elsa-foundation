@@ -33,8 +33,8 @@ public interface IElsa3NodeConverter
     /// <summary>
     /// Converts <paramref name="node"/> (matched by node id within the prepared definition) and its descendants. Fails
     /// with the node's diagnostics when the node or a descendant is unconvertible, so a graph never loses a child
-    /// silently, and fails for a FlowFork, FlowJoin or Start, which has no node of its own; on success the diagnostics
-    /// are the node's warnings.
+    /// silently, and fails for a FlowFork, FlowJoin or Start that has no node of its own (a FlowJoin that goes on with the
+    /// first of several waiting branches has one, a Parallel); on success the diagnostics are the node's warnings.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// <paramref name="context"/> was not created by this converter, or the node is not part of the definition it was

@@ -1,4 +1,5 @@
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
+using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -13,9 +14,18 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// </summary>
 internal static class ActorFoundationStorePrecondition
 {
+    public const string MarkerTable = "KernelStoreVersions";
+
+    /// <summary>The table's name in SQL, with the schema this context was bound to. The command line sets no search path.</summary>
+    public static string Table(ActorFoundationDbContext context, string name) =>
+        EfSchemaOptionsExtension.Find(context) is { } schema ? $"\"{schema}\".\"{name}\"" : $"\"{name}\"";
+
     /// <param name="hasMarkerSql">The query for whether the table with the version marker exists.</param>
     public static async Task<string?> GetRefusalAsync(ActorFoundationDbContext context, string hasMarkerSql, CancellationToken cancellationToken)
     {
+        var markerSql = $"""
+            SELECT "StoreSchema" || '/' || "MessageProtocol" || '/' || "JournalCodec" AS "Value" FROM {Table(context, MarkerTable)} WHERE "Id" = 1
+            """;
         if (!await context.GetService<IRelationalDatabaseCreator>().ExistsAsync(cancellationToken)) return null;
         var applied = await ReadAppliedAsync();
         while (true)
@@ -37,9 +47,7 @@ internal static class ActorFoundationStorePrecondition
         async Task<List<string>> ReadAppliedAsync() => [.. await context.Database.GetAppliedMigrationsAsync(cancellationToken)];
 
         async Task<string?> ReadMarkerAsync() => !await context.Database.SqlQueryRaw<bool>(hasMarkerSql).SingleAsync(cancellationToken) ? null
-            : await context.Database.SqlQueryRaw<string?>("""
-                SELECT "StoreSchema" || '/' || "MessageProtocol" || '/' || "JournalCodec" AS "Value" FROM "KernelStoreVersions" WHERE "Id" = 1
-                """).SingleOrDefaultAsync(cancellationToken);
+            : await context.Database.SqlQueryRaw<string?>(markerSql).SingleOrDefaultAsync(cancellationToken);
     }
 
     /// <summary>The version marker that the store holds after each of this build's migrations, from the rows the migration's own model seeds.</summary>

@@ -100,7 +100,6 @@ internal static class GraphProviderProof
                     "Test",
                     Enum.GetValues<CollectionKind>().ToHashSet(),
                     true,
-                    true,
                     new HashSet<string>(StringComparer.Ordinal) { "elsa.json" }))
                 .ToArray();
     }

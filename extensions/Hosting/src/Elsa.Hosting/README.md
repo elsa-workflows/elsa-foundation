@@ -1,0 +1,86 @@
+# Elsa.Hosting
+
+Adds Elsa to a .NET app and runs workflows written in C#. The [HelloElsa sample](https://github.com/elsa-workflows/elsa-foundation/tree/main/samples/HelloElsa) is a complete app.
+
+```csharp
+using Elsa.Hosting;
+
+builder.Services.AddElsa(elsa => elsa
+    .UsePostgreSql(connectionString)
+    .AddActivity<PriceOrder>()
+    .AddWorkflow<OrderWorkflow>());
+
+var app = builder.Build();
+if (args.Contains("--migrate-elsa")) { await app.MigrateElsaAsync(); return; }
+await app.RunAsync();
+```
+
+## Write a workflow
+
+A workflow takes a request and returns a result. Both are ordinary C# types. An activity is a class that does one step.
+
+```csharp
+using Elsa.Activities;
+using Elsa.Workflows; // brings a method per activity, such as PriceOrder(...)
+
+public sealed record OrderRequest(string OrderId, int Quantity);
+
+[Activity("Shop.PriceOrder")]
+public sealed class PriceOrder(IPriceList prices) : Activity<decimal>
+{
+    [ActivityInput] public string OrderId { get; set; } = "";
+    [ActivityInput] public int Quantity { get; set; }
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(prices.PriceOf(OrderId) * Quantity));
+}
+
+public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, decimal>
+{
+    protected override void Build(IWorkflowBuilder<OrderRequest, decimal> workflow)
+    {
+        var total = workflow.PriceOrder(
+            orderId: workflow.From(order => order.OrderId),
+            quantity: workflow.From(order => order.Quantity));
+        workflow.Return(total.Result);
+    }
+}
+```
+
+`Build` describes the workflow. It runs when the app starts, not when the workflow runs, so read request values with `From` and step results with `Result`.
+
+A workflow that has no result derives from `WorkflowDefinition<OrderRequest>`. One that promises a result but never calls `Return` is refused when the app starts.
+
+## Branches, loops and expressions
+
+```csharp
+var total = workflow.Variable("Total", 0m);
+workflow.ForEach(workflow.From(order => order.Lines), (body, line) =>
+{
+    var price = body.PriceLine(line: line);
+    body.Set(total, workflow.Expression<decimal>("JavaScript", "variables.Total + args.price", ("price", price.Result)));
+});
+workflow.If(
+    workflow.Expression<bool>("JavaScript", "variables.Total > 1000"),
+    then => then.Event(eventName: "order-approved"));
+workflow.Return(total.Value);
+```
+
+- `If`, `Switch`, `While`, `DoWhile`, `For`, `ForEach` and `Parallel` take their branches and bodies as delegates. A delegate describes the steps once. The condition is evaluated when the workflow runs.
+- A small computation is a JavaScript expression. It reads variables as `variables.Name`, and what you pass to it as `args.name`. Property names are in camel case there, as in JSON: `args.line.quantity`. Everything larger belongs in an activity, which is plain C#.
+
+## Run it
+
+```csharp
+var result = await runner.RunAsync<OrderWorkflow, OrderRequest, decimal>(new("A-1", 3), cancellationToken); // IWorkflowRunner
+```
+
+`result.Status` is `Completed`, `Suspended`, `Faulted` or `Cancelled`. A suspended run waits for something, such as an event or a timer. It goes on by itself, also after a restart, but `RunAsync` has returned by then.
+
+## What to know
+
+- **Starting.** Elsa starts and stops with the host. By default it only checks its tables and refuses to start when a migration is missing. For development, `ApplyMigrationsAtStart()` applies them at start.
+- **Changing a workflow.** The app publishes its workflows when it starts. New runs use the new code. Runs that started before keep the version they started with. While two releases of an app run side by side, the one that started last decides.
+- **Renaming a workflow class** makes it a new workflow. The old one stays published.
+- **Databases.** PostgreSQL can be shared by any number of instances. SQLite is for development and single-process apps. The engine keeps its runs in a second file: `app.db` gets `app.engine.db`.
+- **Logging.** Elsa logs through the app's logging, SQL statements included. Set `Microsoft.EntityFrameworkCore` to `Warning` to leave those out.

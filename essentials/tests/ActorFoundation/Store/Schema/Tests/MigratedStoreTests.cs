@@ -98,6 +98,9 @@ public sealed class MigratedStoreTests : IDisposable
         const string engineTables = "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE '\\_\\_%' AND tablename <> 'someone_elses_orders'";
 
         await Assert.ThrowsAsync<EfPendingMigrationsException>(() => ActorFoundationMigrations.ApplyPostgreSqlAsync(connectionString, Validate));
+        var refused = await Assert.ThrowsAsync<EfPendingMigrationsException>(() =>
+            ActorFoundationMigrations.ApplyPostgreSqlAsync(connectionString, Validate, "elsa"));
+        Assert.Contains(" --schema elsa ", refused.Command, StringComparison.Ordinal);
         Assert.Empty(await RowsAsync(connection, engineTables));
 
         foreach (var policy in new[] { AutoMigrate, Validate })

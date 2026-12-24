@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: Implement "Pipeline Move 1" from [ADR 0029](../../docs/adr/0029-runtime-execution-flows-through-the-pipelines.md): make the already-defined runtime workflow/activity execution pipeline the real execution spine by invoking it around the scheduler's single handler-dispatch point, without changing execution behavior.
+**Input**: Implement "Pipeline Move 1" from [ADR 0029](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0029-runtime-execution-flows-through-the-pipelines.md): make the already-defined runtime workflow/activity execution pipeline the real execution spine by invoking it around the scheduler's single handler-dispatch point, without changing execution behavior.
 
 ## Context
 

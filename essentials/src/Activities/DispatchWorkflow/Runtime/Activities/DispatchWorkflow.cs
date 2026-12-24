@@ -179,7 +179,7 @@ public sealed partial class DispatchWorkflow :
         var inputs = Inputs ?? new Dictionary<string, JsonElement>();
         var inputValidation = Legacy.InputValidator.Validate(
             inputContract,
-            inputs, childExecutable.ValuePolicies);
+            inputs);
         if (!inputValidation.IsValid)
         {
             throw new InvalidOperationException(

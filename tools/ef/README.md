@@ -30,7 +30,7 @@ implementation of the same behavior; they no longer drive `dotnet ef` themselves
 because it needs no host closure, only this tooling project's own compiled model. `[modules]` selects by the
 CLI's own canonical module names (`dotnet elsa persistence list`), comma-separated — not the context-name
 regex this script used to take — and defaults to every module except the engine (`ActorFoundation`). A host finds the
-engine's database through settings of its own, so run it by name, with its own connection and without a schema.
+engine's database through settings of its own, so run it by name, with its own connection and the same `--schema`, if any.
 
 Elsa is pre-release with no production data, so a module keeps a single `Initial` migration per provider
 that is regenerated whenever its model changes; Secrets keeps its historical chain. The generator rewrites
@@ -93,7 +93,7 @@ Every file is generated idempotent, which means:
   migrations-history table, so a migration already recorded there is skipped rather than re-applied.
 - It **records what it applied** into that same per-module `__EFMigrationsHistory_*` table — Runtime's is
   `__EFMigrationsHistory_ElsaRuntime`, Activities Design's is `__EFMigrationsHistory_ElsaActivitiesDesign`,
-  and each script names its own in its first statement. That is the table a host started with
+  and each script names its own. That is the table a host started with
   `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` reads when it decides whether the database is
   up to date, so applying the script and starting the host in `Validate` agree by construction.
 - It needs **no database to generate**: the design-time factories bind a placeholder connection unless
