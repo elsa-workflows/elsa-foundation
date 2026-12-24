@@ -1,5 +1,5 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Live;
 
 namespace Elsa.Diagnostics.Persistence.Observability;
 

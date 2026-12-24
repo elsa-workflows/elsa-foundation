@@ -117,7 +117,7 @@ public sealed class DomainApiCapabilityRegistrationTests
     {
         var services = new ServiceCollection();
         new Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature().ConfigureServices(services);
-        services.Configure<Elsa.Diagnostics.StructuredLogs.Core.Options.StructuredLogsOptions>(options =>
+        services.Configure<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions>(options =>
         {options.RecentPath="/custom/logs";options.SourcesPath="/custom/sources";options.StreamPath="/custom/stream";});
         using var provider = services.BuildServiceProvider();
         var source = Assert.Single(provider.GetServices<IApiCapabilitySource>());

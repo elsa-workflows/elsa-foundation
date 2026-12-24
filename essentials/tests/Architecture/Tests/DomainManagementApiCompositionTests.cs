@@ -20,7 +20,7 @@ using Elsa.Api.Compatibility.Testing.Baselines;
 using Elsa.Api.Compatibility.Testing.Manifests;
 using Elsa.Api.Compatibility.Testing.Security;
 using Elsa.Diagnostics.StructuredLogs;
-using Elsa.Diagnostics.StructuredLogs.Endpoints;
+using Elsa.Diagnostics.StructuredLogs.Api;
 using Elsa.Expressions;
 using Elsa.Expressions.Api;
 using Elsa.Foundation.Identity;

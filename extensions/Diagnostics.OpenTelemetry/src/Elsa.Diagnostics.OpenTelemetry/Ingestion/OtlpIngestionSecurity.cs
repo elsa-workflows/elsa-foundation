@@ -1,8 +1,8 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Ingestion;
 using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Ingestion;

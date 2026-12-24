@@ -1,5 +1,6 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Endpoints;
+using Elsa.Diagnostics.OpenTelemetry.Api;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
 using Microsoft.AspNetCore.Http;
 using System.Text;
 

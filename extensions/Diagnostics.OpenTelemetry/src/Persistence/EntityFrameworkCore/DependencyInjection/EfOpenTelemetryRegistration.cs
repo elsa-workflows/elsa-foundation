@@ -1,4 +1,5 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Contracts;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Storage;
 using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Diagnostics.Persistence;
 using Elsa.Persistence.EntityFramework;
@@ -47,7 +48,7 @@ public static class EfOpenTelemetryRegistration
         }
 
         var hasOnlyDefaultStore = storeRegistrations is [{ ImplementationType: null, ImplementationFactory: not null, ImplementationInstance: null }] &&
-            services.Count(descriptor => descriptor.ServiceType == typeof(Elsa.Diagnostics.OpenTelemetry.Providers.InMemory.InMemoryOpenTelemetryStore)) == 1;
+            services.Count(descriptor => descriptor.ServiceType == typeof(Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore)) == 1;
         if (storeRegistrations.Length != 0 && !hasOnlyDefaultStore)
             throw new InvalidOperationException("An explicit IOpenTelemetryStore is already registered.");
 
@@ -64,9 +65,9 @@ public static class EfOpenTelemetryRegistration
         };
         services.AddSingleton(registration);
         services.TryAddSingleton(binding);
-        services.TryAddSingleton<IOpenTelemetrySourceRegistry, Elsa.Diagnostics.OpenTelemetry.Services.OpenTelemetrySourceRegistry>();
-        services.AddOptions<Elsa.Diagnostics.OpenTelemetry.Core.Options.OpenTelemetryDiagnosticsOptions>();
-        services.RemoveAll<Elsa.Diagnostics.OpenTelemetry.Providers.InMemory.InMemoryOpenTelemetryStore>();
+        services.TryAddSingleton<IOpenTelemetrySourceRegistry, Elsa.Diagnostics.OpenTelemetry.OpenTelemetrySourceRegistry>();
+        services.AddOptions<Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDiagnosticsOptions>();
+        services.RemoveAll<Elsa.Diagnostics.OpenTelemetry.Storage.InMemoryOpenTelemetryStore>();
         addContext(services, configuredOptions);
         services.AddSingleton(configuredOptions);
         services.ReplaceDiagnosticsStore<IOpenTelemetryStore, EfOpenTelemetryStore>(ServiceLifetime.Singleton);

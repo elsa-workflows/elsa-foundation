@@ -1,7 +1,8 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Endpoints;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elsa.Diagnostics.OpenTelemetry.Api;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
 
 namespace Elsa.Diagnostics.OpenTelemetry;
 

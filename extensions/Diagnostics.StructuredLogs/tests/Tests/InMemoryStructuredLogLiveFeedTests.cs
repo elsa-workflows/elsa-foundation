@@ -1,4 +1,4 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Elsa.Diagnostics.StructuredLogs.Live;
 using Microsoft.Extensions.Logging;
 using Xunit;

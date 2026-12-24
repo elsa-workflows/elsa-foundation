@@ -1,6 +1,7 @@
 using System.Text.Json;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
-using Elsa.Diagnostics.StructuredLogs.Endpoints;
+using Elsa.Diagnostics.StructuredLogs.Api;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Live;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
