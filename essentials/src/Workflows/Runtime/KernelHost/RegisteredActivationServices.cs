@@ -1,3 +1,5 @@
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Expressions.Core.Models;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +11,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// <summary>Supplies the engine services selected for one activity invocation through its constructor.</summary>
 internal sealed class RegisteredActivationServices(IServiceProvider services, WorkflowStateActivation? state, VariableActivation? variables,
     Native.NativeHostedCall call)
-    : IKeyedServiceProvider, IServiceProviderIsKeyedService, Contracts.IActivityExecutionSettings, IDisposable
+    : IKeyedServiceProvider, IServiceProviderIsKeyedService, Contracts.IActivityExecutionSettings, IExecutionWarningSink, IDisposable
 {
     private readonly InvocationIdentity? _identity = call.UsesInvocationIdentity
         ? new(ReadIdentity(services, call), services.GetService<IPersistenceAccessContextAccessor>()) : null;
@@ -17,6 +19,14 @@ internal sealed class RegisteredActivationServices(IServiceProvider services, Wo
 
     bool Contracts.IActivityExecutionSettings.UndefinedAsNull => Volatile.Read(ref _disposed) == 0
         ? call.UndefinedAsNull : throw new InvalidOperationException("The activity invocation has ended.");
+
+    // Recorded on the step. A member path can carry a key of a protected value, so such a step keeps the protected form.
+    void IExecutionWarningSink.Report(ExecutionWarning warning)
+    {
+        if (Volatile.Read(ref _disposed) != 0) throw new InvalidOperationException("The activity invocation has ended.");
+        var kept = call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0 ? warning.ProtectedForm ?? warning : warning;
+        call.Warn?.Invoke(new Native.NativeWarning(kept.Code, kept.Message, kept.Severity == ExecutionWarningSeverity.Information, kept.Details));
+    }
 
     object? IServiceProvider.GetService(Type serviceType)
     {
@@ -56,14 +66,14 @@ internal sealed class RegisteredActivationServices(IServiceProvider services, Wo
 
     private static bool Owns(Type serviceType) => serviceType == typeof(Contracts.IActivityWorkflowState) ||
         serviceType == typeof(Contracts.IActivityVariables) || serviceType == typeof(Contracts.IActivityExecutionSettings) ||
-        serviceType == typeof(Contracts.IActivityInvocationIdentity);
+        serviceType == typeof(Contracts.IActivityInvocationIdentity) || serviceType == typeof(IExecutionWarningSink);
 
     private object? InvocationService(Type serviceType)
     {
         if (Volatile.Read(ref _disposed) != 0) return null;
         if (serviceType == typeof(Contracts.IActivityWorkflowState)) return state;
         if (serviceType == typeof(Contracts.IActivityVariables)) return variables;
-        if (serviceType == typeof(Contracts.IActivityExecutionSettings)) return this;
+        if (serviceType == typeof(Contracts.IActivityExecutionSettings) || serviceType == typeof(IExecutionWarningSink)) return this;
         return _identity;
     }
 

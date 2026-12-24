@@ -82,7 +82,8 @@ Shipped implementations are `PortableJavaScriptExpressionHandler` and
 - **Where it comes from:** `ExpressionEvaluationRequest.Warnings` for an input expression (kept with the input snapshot,
   with the input key in `Details["input"]`), `JavaScriptScriptEvaluationRequest.Warnings` and
   `ActivityExecutionContext.Warnings` for a step (kept on the activity state; null outside a step body, where a
-  step drops its reports). The activity execution inspection view
+  step drops its reports). On the kernel host, an activity registered with `UsesInvocationVariables` takes the sink
+  through its constructor. The activity execution inspection view
   lists both in `Warnings`, and Studio's run view shows them.
 - **Users:** `VF-PREC-002` (a lossy number read but not written). Next: S-7's C2 visibility warning and S-4's
   `VF-READ` warnings.
