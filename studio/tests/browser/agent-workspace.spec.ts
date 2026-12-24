@@ -9,7 +9,7 @@ for (const width of [390, 1440]) {
     const instructions = editor.getByRole("textbox", { name: /^Instructions/ });
     await expect(page).toHaveURL(/\/agents\/workspace\/quote-activity\/drafts\/quote-draft/);
     await expect(instructions).toBeVisible();
-    await expect(page.locator(".ad-workbench-header")).toContainText("Agents");
+    await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("link", { name: "Agents", exact: true })).toHaveAttribute("href", "/agents");
     await instructions.fill("Proofread the supplied text and return concise suggestions.");
     await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
 
