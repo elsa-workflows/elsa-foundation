@@ -78,8 +78,16 @@ internal sealed class MySqlSessionAbort : IDisposable
             var opening = Task.Run(() => db.Database.OpenConnectionAsync(cancellationToken), cancellationToken);
             if (await Task.WhenAny(opening, _openingCancelled.Task) != opening)
             {
-                _pendingOpen = opening;
-                throw new OperationCanceledException("The call ended while waiting for a MySQL connection.");
+                // A provider can register a throwing callback while unwinding a cancelled open.
+                // Observe that failure on caller cancellation, without waiting for a busy pool
+                // or extending the transaction deadline. No transaction has started yet.
+                if (cancellationToken.IsCancellationRequested && !opening.IsCompleted)
+                    await Task.WhenAny(opening, Task.Delay(TimeSpan.FromMilliseconds(100), _deadline.Token));
+                if (!opening.IsCompleted)
+                {
+                    _pendingOpen = opening;
+                    throw new OperationCanceledException("The call ended while waiting for a MySQL connection.");
+                }
             }
             await opening;
         }
