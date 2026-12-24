@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
@@ -12,7 +13,7 @@ namespace Acme.Elsa3MigrationFixture;
 /// test output would find one and catalog it without this feature. The version runs the built-in WriteLine (input
 /// <c>text</c>), which is enough for the fixture's definitions to publish; nothing runs them.
 /// </summary>
-internal sealed class NotifyCustomerActivitySource : IActivityReconciliationSource
+internal sealed class NotifyCustomerActivitySource(IActivityRegistry registry) : IActivityReconciliationSource
 {
     /// <summary>The Elsa 3 type name of the fixture's custom activity.</summary>
     public const string ActivityTypeKey = "Acme.NotifyCustomer";
@@ -23,9 +24,12 @@ internal sealed class NotifyCustomerActivitySource : IActivityReconciliationSour
     public string SourceId => "AcmeElsa3MigrationFixture";
     public string SourceKind => "Elsa3MigrationFixture";
 
+    /// <summary>The host runs the version by its number, so it is the one of the installed WriteLine.</summary>
+    private string Version => registry.All.Single(activity => activity.Descriptor.Type == RuntimeTypeAlias).Descriptor.Version;
+
     public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken) =>
         ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>([
-            new(null, "1.0.0", ActivityTypeKey, "Notify customer", "Acme", "Sends a notification to a customer.",
+            new(null, Version, ActivityTypeKey, "Notify customer", "Acme", "Sends a notification to a customer.",
                 "elsa.clr-activity", "1", WellKnownRuntimeActivityConsumers.ClrActivity,
                 RuntimeActivityDescriptor.InitialSchemaVersion,
                 new ClrActivityDescriptor(RuntimeTypeAlias),

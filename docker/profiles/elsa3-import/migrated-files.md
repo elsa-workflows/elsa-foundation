@@ -15,24 +15,17 @@ python3 tools/docker-profiles/local-server-profile.py --profile elsa3-import
 
 ## Convert
 
-A converted workflow pins the exact version of every activity it uses, so the CLI must carry the versions of the image.
-From the commit the image was built from, list the image's activity versions:
+Run the CLI from a checkout of the same major version as the image:
 
 ```sh
-docker run --rm --entrypoint cat "$ELSA_PROFILE_IMAGE" /app/profile-desired.json |
-  jq -r '.packages[] | select(.id | startswith("Elsa.Activities.")) | .version' | sort -u
-```
-
-If that prints one version, build the CLI with it:
-
-```sh
-dotnet run --project extensions/Elsa3/src/Migration/Cli -p:Version=<version> -- \
+dotnet run --project extensions/Elsa3/src/Migration/Cli -- \
   workflows inventory <export> --out <dir>
 ```
 
-If it prints several, as it can for a preview image, use the raw Elsa 3 import API instead: it converts inside the
-image. A workflow that pins a version the image lacks is imported but not published. The container log says so, and the
-host still reports ready.
+A converted workflow names each activity as `<type>@<version>`, and runs on any image of that major version that has
+the activity in that version or a later one. A workflow that needs an activity the image lacks is imported but not
+published. The container log names the activity, the version it needs and the installed one, and the host still reports
+ready.
 
 ## Mount the folder
 

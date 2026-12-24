@@ -4,7 +4,7 @@
     {
       "alias": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
       "activityTypeKey": "Elsa.Activities.Graph.Runtime.Activities.GraphActivity",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Runtime",
       "executionType": "Action",
       "inputs": [],
@@ -19,7 +19,7 @@
     {
       "alias": "Elsa.BpmnDecision",
       "activityTypeKey": "Elsa.BpmnDecision",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "BPMN",
       "executionType": "Action",
       "inputs": [
@@ -47,7 +47,7 @@
     {
       "alias": "Elsa.BpmnProcess",
       "activityTypeKey": "Elsa.BpmnProcess",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "BPMN",
       "executionType": "Action",
       "inputs": [
@@ -94,7 +94,7 @@
     {
       "alias": "Elsa.Break",
       "activityTypeKey": "Elsa.Break",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [],
@@ -188,7 +188,7 @@
     {
       "alias": "Elsa.Complete",
       "activityTypeKey": "Elsa.Complete",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Runtime",
       "executionType": "Action",
       "inputs": [
@@ -402,7 +402,7 @@
     {
       "alias": "Elsa.Cron",
       "activityTypeKey": "Elsa.Cron",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Scheduling",
       "executionType": "Action",
       "inputs": [
@@ -440,7 +440,7 @@
     {
       "alias": "Elsa.Delay",
       "activityTypeKey": "Elsa.Delay",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Scheduling",
       "executionType": "Action",
       "inputs": [
@@ -470,7 +470,7 @@
     {
       "alias": "Elsa.DispatchWorkflow",
       "activityTypeKey": "Elsa.DispatchWorkflow",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Runtime",
       "executionType": "Action",
       "inputs": [
@@ -573,7 +573,7 @@
     {
       "alias": "Elsa.Do",
       "activityTypeKey": "Elsa.Do",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -618,7 +618,7 @@
     {
       "alias": "Elsa.Event",
       "activityTypeKey": "Elsa.Event",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -701,7 +701,7 @@
     {
       "alias": "Elsa.Fault",
       "activityTypeKey": "Elsa.Fault",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -765,7 +765,7 @@
     {
       "alias": "Elsa.Flowchart",
       "activityTypeKey": "Elsa.Flowchart",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Flowchart",
       "executionType": "Action",
       "inputs": [],
@@ -800,7 +800,7 @@
     {
       "alias": "Elsa.For",
       "activityTypeKey": "Elsa.For",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -881,7 +881,7 @@
     {
       "alias": "Elsa.ForEach",
       "activityTypeKey": "Elsa.ForEach",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -1192,7 +1192,7 @@
     {
       "alias": "Elsa.If",
       "activityTypeKey": "Elsa.If",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -1251,7 +1251,7 @@
     {
       "alias": "Elsa.Inline",
       "activityTypeKey": "Elsa.Inline",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -1281,7 +1281,7 @@
     {
       "alias": "Elsa.Log",
       "activityTypeKey": "Elsa.Log",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -1386,7 +1386,7 @@
     {
       "alias": "Elsa.Parallel",
       "activityTypeKey": "Elsa.Parallel",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [],
@@ -1418,7 +1418,7 @@
     {
       "alias": "Elsa.PublishEvent",
       "activityTypeKey": "Elsa.PublishEvent",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -1484,7 +1484,7 @@
     {
       "alias": "Elsa.ReadLine",
       "activityTypeKey": "Elsa.ReadLine",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [],
@@ -1509,7 +1509,7 @@
     {
       "alias": "Elsa.RunJavaScript",
       "activityTypeKey": "Elsa.RunJavaScript",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Scripting",
       "executionType": "Action",
       "inputs": [
@@ -1575,7 +1575,7 @@
     {
       "alias": "Elsa.SendHttpRequest",
       "activityTypeKey": "Elsa.SendHttpRequest",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Http",
       "executionType": "Action",
       "inputs": [
@@ -1759,7 +1759,7 @@
     {
       "alias": "Elsa.Sequence",
       "activityTypeKey": "Elsa.Sequence",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Sequence",
       "executionType": "Action",
       "inputs": [],
@@ -1859,7 +1859,7 @@
     {
       "alias": "Elsa.Timer",
       "activityTypeKey": "Elsa.Timer",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Scheduling",
       "executionType": "Action",
       "inputs": [
@@ -1897,7 +1897,7 @@
     {
       "alias": "Elsa.While",
       "activityTypeKey": "Elsa.While",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Control Flow",
       "executionType": "Action",
       "inputs": [
@@ -2043,7 +2043,7 @@
     {
       "alias": "Elsa.WriteLine",
       "activityTypeKey": "Elsa.WriteLine",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [
@@ -2073,7 +2073,7 @@
     {
       "alias": "Elsa.WriteLines",
       "activityTypeKey": "Elsa.WriteLines",
-      "version": "1.0.0",
+      "version": "4.0.0-dev",
       "category": "Primitives",
       "executionType": "Action",
       "inputs": [

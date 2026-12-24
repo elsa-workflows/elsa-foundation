@@ -54,7 +54,7 @@ public sealed class RegisteredFlowchartTests
         });
         using var scope = services.CreateScope();
         var provider = scope.ServiceProvider;
-        var registration = provider.GetRequiredService<Activities.IActivityRegistry>().Find(Types.Flowchart, "1.0.0");
+        var registration = provider.GetRequiredService<Activities.IActivityRegistry>().Find(Types.Flowchart, BuiltInVersion);
         Assert.NotNull(registration);
         Assert.Same(probe, Assert.Throws<InvalidOperationException>(() => registration.Create(provider)));
         Assert.Same(provider, resolvedFrom);

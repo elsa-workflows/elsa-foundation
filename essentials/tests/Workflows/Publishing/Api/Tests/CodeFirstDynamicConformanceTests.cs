@@ -33,8 +33,8 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed class CodeFirstDynamicConformanceTests
 {
-    private const string ProducerVersionId = "actver_L_fnSHOvU1fBt1DIPoBkEOI3idvorapeGRYQMbhDXkE";
-    private const string ConsumerVersionId = "actver_Y5CcEH_PHxAHMVlKY8akaR3uJhPUUhRg30v4Rtppyk0";
+    private const string ProducerVersionId = "Elsa.Workflows.Publishing.Api.Tests.GeneratedProducerActivity@1.0.0";
+    private const string ConsumerVersionId = "Elsa.Workflows.Publishing.Api.Tests.GeneratedConsumerActivity@1.0.0";
     private static readonly string SequenceVersionId = ActivityCatalogStableIds.VersionId(
         "Elsa.Sequence", ActivityTypeMetadata.GetRegisteredVersion(typeof(Elsa.Activities.Sequence.Activities.Sequence)))!;
     private const string MemberVersionId = "member-scoped@1";

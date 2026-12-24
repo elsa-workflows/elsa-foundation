@@ -689,8 +689,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     {
         foreach (var rule in entry.Members)
         {
-            // A removed input whose Elsa 4 behaviour differs from Elsa 3's default warns when absent too (for example
-            // DisableAuthorizationHeaderValidation: Elsa 3 validated by default, Elsa 4 never does).
+            // A removed input whose Elsa 4 behaviour differs from Elsa 3's default warns when absent too.
             if (rule is { Rule: Elsa3MemberRuleKind.RemovedInput, BehaviourWarning: not null } &&
                 !properties.Any(property => StringComparer.OrdinalIgnoreCase.Equals(property.Key, rule.Elsa3Name)))
             {

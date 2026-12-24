@@ -25,7 +25,7 @@ existing authorized controls and navigation. Qualification must cover both surfa
 
 No browser execution engine, debugger/breakpoints, arbitrary rewind, hot patching, new persistence
 model, forced checkpoint cadence, blanket payload capture or new workflow-model semantics. Proposed
-execution-evidence and commit-journal ADRs are not dependencies. A consequential new observation
+commit-journal ADRs are not dependencies. A consequential new observation
 contract requires an explicit decision before implementation.
 
 Following uses a shared serial runtime observer in both views. The editor's Test Run adapter also

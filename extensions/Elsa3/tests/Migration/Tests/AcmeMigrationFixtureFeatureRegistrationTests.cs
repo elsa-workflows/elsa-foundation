@@ -2,6 +2,7 @@ using System.Reflection;
 using Acme.Elsa3MigrationFixture;
 using CShells.Features;
 using Elsa.Activities.Design.Core.Reconciliation;
+using Elsa.Activities.Design.Tests;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Contracts;
@@ -35,6 +36,7 @@ public sealed class AcmeMigrationFixtureFeatureRegistrationTests
         var model = Assert.Single(await source.Read(CancellationToken.None));
 
         Assert.Equal("Acme.NotifyCustomer", model.ActivityTypeKey);
+        Assert.Equal("4.0.2", model.Version);
         Assert.Equal("text", Assert.Single(model.Inputs).ReferenceKey);
         // Not a CLR activity a build-folder scan would find: the activity exists only while the feature is enabled.
         Assert.DoesNotContain(typeof(AcmeMigrationFixtureFeature).Assembly.GetTypes(), type => typeof(IActivity).IsAssignableFrom(type));
@@ -63,6 +65,7 @@ public sealed class AcmeMigrationFixtureFeatureRegistrationTests
     private static ServiceProvider Build()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(InstalledActivities.Registry(("Elsa.WriteLine", "4.0.2")));
         new AcmeMigrationFixtureFeature().ConfigureServices(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }

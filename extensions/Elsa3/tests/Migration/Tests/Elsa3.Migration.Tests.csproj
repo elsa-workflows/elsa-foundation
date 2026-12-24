@@ -26,6 +26,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\..\..\..\essentials\tests\Activities\Design\Tests\InstalledActivities.cs" Link="InstalledActivities.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The contract the embedded schema must stay identical to (FR-020). -->
     <None Include="..\..\..\..\..\specs\1237-elsa3-migration-cli\contracts\report.schema.json" Link="Contracts\report.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The fixture export and its zip copy (spec 1237 T002); not the fixture feature project beside them. -->

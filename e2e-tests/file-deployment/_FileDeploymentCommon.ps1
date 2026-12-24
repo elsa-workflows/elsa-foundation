@@ -3,7 +3,7 @@
     Shared helpers for the file-based workflow deployment suite (spec 147).
 .DESCRIPTION
     Adds on top of _ElsaCommon.ps1: definition-file authoring (envelope array with a pinned
-    definitionId and a resolved actver_* id), and the environment that composes the
+    definitionId and an activity version id), and the environment that composes the
     JsonWorkflowReconciliation feature on a server launch (env vars layer above shells.json,
     so no repo file is edited). The server process itself is owned through ../_ServerLifecycle.ps1:
     the suite starts its own Workbench and stops only that process.
@@ -15,7 +15,7 @@
 # --- definition-file authoring -------------------------------------------------
 
 # Write one definition file (a single-envelope array) into $Folder. The root activity is a WriteLine
-# with a literal text input; $ActivityVersionId must be the resolved actver_* id from the catalog.
+# with a literal text input; $ActivityVersionId names an activity and its version, such as Elsa.WriteLine@4.0.0.
 function Write-DefinitionFile {
     param(
         [Parameter(Mandatory)][string] $Folder,

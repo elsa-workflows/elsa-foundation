@@ -113,7 +113,7 @@ public sealed class Elsa3ReusableGuidanceTests
     public async Task A_captured_output_converts_to_a_capture_into_the_reusables_own_variable()
     {
         // A graph body captures into its own variables.
-        var result = await ConvertReusableAsync(Activity("n", "Elsa.ReadLine", ("result", Captured("variable-total", "String"))));
+        var result = await ConvertReusableAsync(Activity("n", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("parsedContent", Captured("variable-total", "String"))));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var output = Assert.Single(Node(result.Value!.State, "n").Outputs);

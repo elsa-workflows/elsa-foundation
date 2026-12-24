@@ -31,11 +31,8 @@ export function formatDuration(start?: string | null, end?: string | null) {
 export function shortTypeName(key: string | null | undefined) {
   if (!key) return undefined;
 
-  // Executable graph placeholders carry a type key and version in one token. Strip the
-  // placeholder prefix/version before applying the normal CLR type-key formatter.
-  const typeKey = key.startsWith("executable-missing:")
-    ? key.slice("executable-missing:".length).replace(/@[^@]*$/, "")
-    : key;
+  // An activity version id, which an executable graph placeholder carries after its prefix, ends in `@<version>`.
+  const typeKey = key.replace(/^executable-missing:/, "").replace(/@\d+\.\d+\.\d+[^@]*$/, "");
   return typeKey.split(".").filter(Boolean).at(-1);
 }
 
