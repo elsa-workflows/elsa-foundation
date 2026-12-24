@@ -392,22 +392,14 @@ if (args is ["pg-root-park-opening", var parkWriter and ("owned" or "ef"), var p
     return await PostgresRootParkOpeningChecks.RunAsync(parkWriter == "owned", parkFence == "in-batch");
 if (args is ["pg-root-park-inspection", var parkReadWriter and ("owned" or "ef"), var parkReadFence and ("checked" or "in-batch")])
     return await PostgresRootParkOpeningChecks.RunAsync(parkReadWriter == "owned", parkReadFence == "in-batch", inspection: true);
-if (args is ["pg-root-composition", var compositionWriter and ("owned" or "ef"), var compositionFence and ("checked" or "in-batch")])
-    return await PostgresRootCompositionChecks.RunAsync(compositionWriter == "owned", compositionFence == "in-batch");
-if (args is ["pg-root-composition", var compositionWriterShipped and ("owned" or "ef"), var compositionFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootCompositionChecks.RunAsync(compositionWriterShipped == "owned", compositionFenceShipped == "in-batch", shippedSet: true);
-if (args is ["pg-root-composed-install", var installWriter and ("owned" or "ef"), var installFence and ("checked" or "in-batch")])
-    return await PostgresRootComposedInstallChecks.RunAsync(installWriter == "owned", installFence == "in-batch");
-if (args is ["pg-root-composed-install", var installWriterShipped and ("owned" or "ef"), var installFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootComposedInstallChecks.RunAsync(installWriterShipped == "owned", installFenceShipped == "in-batch", shippedSet: true);
+if (args is ["pg-shipped-history", var shippedHistoryFence and ("checked" or "in-batch")])
+    return await PostgresShippedHistoryChecks.RunAsync(shippedHistoryFence == "in-batch");
 if (args is ["pg-root-parked-operators", var parkedWriter and ("owned" or "ef"), var parkedFence and ("checked" or "in-batch")])
     return await PostgresRootParkedOperatorChecks.RunAsync(parkedWriter == "owned", parkedFence == "in-batch");
 if (args is ["pg-root-parked-operators", var parkedWriterShipped and ("owned" or "ef"), var parkedFenceShipped and ("checked" or "in-batch"), "shipped"])
     return await PostgresRootParkedOperatorChecks.RunAsync(parkedWriterShipped == "owned", parkedFenceShipped == "in-batch", shippedSet: true);
-if (args is ["pg-root-state-family", var familyWriter and ("owned" or "ef"), var familyFence and ("checked" or "in-batch")])
-    return await PostgresRootStateFamilyChecks.RunAsync(familyWriter == "owned", familyFence == "in-batch");
-if (args is ["pg-root-state-family", var familyWriterShipped and ("owned" or "ef"), var familyFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootStateFamilyChecks.RunAsync(familyWriterShipped == "owned", familyFenceShipped == "in-batch", shippedSet: true);
+if (args is ["pg-root-state-family", "owned", var familyFence and ("checked" or "in-batch")])
+    return await PostgresRootStateFamilyChecks.RunAsync(familyFence == "in-batch");
 if (args is ["pg-root-retention", "owned", var policyFence and ("in-batch" or "checked")])
     return await PostgresRootRetentionChecks.RunAsync(policyFence == "in-batch");
 if (args is ["pg-root-plan-selection", "owned", var planFence and ("in-batch" or "checked")])
