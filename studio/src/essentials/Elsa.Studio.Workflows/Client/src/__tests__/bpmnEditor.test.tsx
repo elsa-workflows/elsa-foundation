@@ -38,7 +38,7 @@ async function editor(options: { retained?: boolean; organization?: boolean; han
 
 it("tells the author that a BPMN process cannot run", async () => {
   const view = await editor();
-  await vi.waitFor(() => expect(view.container.querySelector(".studio-alert")?.textContent).toContain("Elsa 4.0 can't run BPMN processes."));
+  await vi.waitFor(() => expect(view.container.querySelector(".wf-bpmn-notice")?.textContent).toContain("publishing and test runs will be refused"));
   await view.unmount();
 });
 

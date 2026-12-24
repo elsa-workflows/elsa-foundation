@@ -94,7 +94,7 @@ export function safeExecutionPath(path: string | undefined, backendId?: string) 
   if (!path?.startsWith("/") || path.startsWith("//") || path.includes("\\") || !/^\/workflows\/instances\//.test(path)) return null;
   try {
     const url = new URL(path, window.location.origin);
-    if (url.origin !== window.location.origin || !/^\/workflows\/(?:instances|bpmn\/runs)\//.test(url.pathname) || url.searchParams.has("backend") && url.searchParams.get("backend") !== backendId) return null;
+    if (url.origin !== window.location.origin || !/^\/workflows\/instances\//.test(url.pathname) || url.searchParams.has("backend") && url.searchParams.get("backend") !== backendId) return null;
     if (backendId) url.searchParams.set("backend", backendId);
     return url.pathname + url.search + url.hash;
   } catch { return null; }
