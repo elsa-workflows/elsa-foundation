@@ -39,12 +39,10 @@ public sealed class SchemaParityTests
             await one.OpenAsync();
             await other.OpenAsync();
             AssertSame(await SchemaDescription.OfSqliteAsync(one), await SchemaDescription.OfSqliteAsync(other),
-                // Tables that only the triggers use.
-                onlyInstalled: ["FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes"], onlyMigrated: []);
+                onlyInstalled: [], onlyMigrated: []);
             AssertSame(await SchemaDescription.SqliteChecksAsync(one), await SchemaDescription.SqliteChecksAsync(other),
                 onlyInstalled:
                 [
-                    "FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes",
                     // EF writes a yes or no as 1 or 0. The installer checks it as well.
                     """check FoundationPublicEventHost "ProtectsStarts" IN (0, 1)""",
                     """check FoundationRootResponses "Present" IN (0, 1)""",
@@ -67,8 +65,8 @@ public sealed class SchemaParityTests
                     """check FoundationWorkflowTerminalOutputs octet_length("Names") <= 16752640""",
                     """check FoundationWorkflowTerminalOutputs octet_length("Output") <= 16752640"""
                 ], tables: 0);
-            // EF has no foreign key that waits for the commit. One of the six belongs to a trigger's table.
-            Assert.Equal(6, await SchemaDescription.SqliteDeferredReferencesAsync(one));
+            // EF has no foreign key that waits for the commit.
+            Assert.Equal(5, await SchemaDescription.SqliteDeferredReferencesAsync(one));
             Assert.Equal(0, await SchemaDescription.SqliteDeferredReferencesAsync(other));
             // Like the installer, the migrations order all text by its bytes.
             Assert.Empty(await SchemaDescription.SqliteLanguageOrderedAsync(one));

@@ -33,12 +33,12 @@ switch (args)
         Console.WriteLine(await store.UpgradeJobGenerationFormatAsync() ? "advanced" : "already current");
         return 0;
     }
-    case [var engine and ("sqlserver" or "mysql"), var check and ("provider-baseline" or "provider-definitions")]:
+    case [var engine and ("sqlserver" or "mysql"), var check and ("provider-baseline" or "provider-definitions"), .. var options]:
     {
         var connection = Environment.GetEnvironmentVariable("ELSA_KERNEL_BASELINE_CONNECTION")
             ?? throw new ArgumentException("Supply the local disposable server through ELSA_KERNEL_BASELINE_CONNECTION.");
         var definitions = check == "provider-definitions";
-        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, ["--owned-commit"], definitions), definitions);
+        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, options.Length == 0 ? ["--owned-commit"] : options, definitions), definitions);
         return 0;
     }
     case ["sqlite", "timed-job-worker", .. var options]:

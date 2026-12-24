@@ -111,11 +111,6 @@ internal static partial class SqliteHostLifetimeChecks
             await using var successor = await OwnAsync("successor");
             var kept = await DriveAsync(successor, actor, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
             var actorPartition = new InstanceRef(kept.Actor.Id).Partition;
-            await ExpectFoundationFailureAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "FoundationStateWire" = CAST('different' AS BLOB),
-                    "Revision" = 4, "FoundationWriteRevision" = 4
-                WHERE "Id" = {kept.Actor.Id} AND "Partition" = {actorPartition}
-                """, token), "an idle Park continuation cannot rewrite the saved state wire");
             var view = (await reads.GetAsync(scope, actor, token))!;
             var inbox = await reads.InboxAsync(scope, actor, cancellationToken: token);
             Require(observation.Plan.Any(step => step.Contains("IX_FoundationRootInbox_Inspectable", StringComparison.Ordinal) &&
@@ -239,7 +234,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await using var guards = shipped ? KernelDb.ForSqliteRootShipped(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false))
                     : KernelDb.ForSqliteParkRecoveryQualification(guardOptions);
                 await EfStore.InstallSqliteShippedAsync(guards, 1, token);
-                await SqliteShippedInstallChecks.CheckGuardsAsync(guards, token);
+                await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;
             }
             Require(await admission.OperateAsync(scope.Tenant, actor, "end", Kinds.Terminate, view.Selection!, null, null, token) is
@@ -298,7 +293,7 @@ internal static partial class SqliteHostLifetimeChecks
                     return;
                 }
 
-                await RecordedJobRecoveryChecks.AssertInstalledGuardsAsync(db, park, Require, token);
+                await RecordedJobRecoveryChecks.AssertPinnedResultAsync(db, park, Require, token);
                 executor.RecordedJobArguments = new string('\0', 4 * 1024 * 1024);
                 Require(await admission.OperateAsync(scope.Tenant, root, "oversized-recorded-recipe", Kinds.Recover, selection, null, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits Recover before checking its authored recipe");
@@ -362,7 +357,7 @@ internal static partial class SqliteHostLifetimeChecks
                         rows is [{ Kind: Kinds.JobDeadline, Due: > 0, JobGeneration: 0 }, { Kind: Kinds.Job, Due: 0, JobGeneration: 0 }]),
                     publishFirst ? "the ordinary SQLite Park leaves an already published result pending" :
                         "the ordinary Park preserves the previously issued ticket and its absolute deadline");
-                await RecordedJobRecoveryChecks.AssertLiveJobGuardsAsync(db, park, publishFirst, Require, token);
+                await RecordedJobRecoveryChecks.AssertPinnedLiveJobAsync(db, park, publishFirst, Require, token);
 
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
                 Require(await admission.OperateAsync(scope.Tenant, root, "recover-" + operation, Kinds.Recover, selection, null, null, token) is

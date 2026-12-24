@@ -145,7 +145,6 @@ internal static class PostgresWorkflowHistoryChecks
         await CheckTrigger();
         await CheckActorListDependency();
         await CheckSourceReplacement();
-        await CheckRetirementGuard(finished, terminal);
 
         // Seed two groups from observed times so the first cursor lands inside a tie and must also reach older rows.
         var newest = newer.Take(3).Select(actor => actor.Id).ToArray();
@@ -324,8 +323,7 @@ internal static class PostgresWorkflowHistoryChecks
                 DO $fixture$
                 DECLARE trigger_name text;
                 BEGIN
-                    FOREACH trigger_name IN ARRAY ARRAY['kernel_require_root_checkpoint_writer',
-                        'kernel_project_root_actor_list', 'kernel_project_root_workflow_history_v1']
+                    FOREACH trigger_name IN ARRAY ARRAY['kernel_project_root_actor_list', 'kernel_project_root_workflow_history_v1']
                     LOOP
                         EXECUTE format('CREATE FUNCTION fixture_other_history.%I() RETURNS trigger LANGUAGE plpgsql AS %L',
                             trigger_name, 'BEGIN RETURN NEW; END');
@@ -398,14 +396,6 @@ internal static class PostgresWorkflowHistoryChecks
         {
             await RequireFormatRefusal(() => runs.ListAsync(scope, query, cancellationToken: ct).AsTask());
             await RequireFormatRefusal(() => store.InstallRootWorkflowHistoryAsync(ct));
-        }
-        async Task CheckRetirementGuard(Contract.ActorRef actor, EfStore.RootImage image)
-        {
-            await RefuseStorage(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "Instances" WHERE "FoundationReference" = {actor.Id}
-                """, ct), "23514");
-            Check((await Image(actor)).Actor == image.Actor && (await ReadPhysical(actor)).Revision == image.Revision,
-                "the current generated-root protocol refuses an unqualified retirement and preserves its history");
         }
     }
 

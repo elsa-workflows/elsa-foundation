@@ -34,8 +34,8 @@ public sealed partial class EfStore
 
     // The writer that appends a qualified journal row writes its range in the same transaction (#6350, owner decision of
     // 2 December): one statement over the rows it has just appended, with the entry count it counted in the host. A
-    // qualified row is a positive revision of an actor born as a root; each takes the actor's next sequences. The journal
-    // revision guard (kernel_require_root_journal_revision) keeps an actor's revisions increasing.
+    // qualified row is a positive revision of an actor born as a root; each takes the actor's next sequences. The
+    // checkpoint in the same transaction expects the revision before it, which keeps an actor's revisions increasing.
     private static readonly string PostgresSequencedJournal = $"""
         CREATE TABLE "{SequencedJournalName}" ({SequencedJournalColumns("bigint", """text COLLATE "C" """)});
         """;

@@ -740,8 +740,9 @@ internal static class StoreDefinitionsRevision
             // actor list and workflow history (EfStore.RootListWriter.cs, no projection triggers on Instances). 20 more (past every
             // earlier value, so no older store collides) for the Executable columns of the root birth and the root
             // preparation (#6350). 10 more where C# holds the job counter, retirement, first revision and child notice rules,
-            // and PostgreSQL keeps a private message in one piece, with no triggers for them (#7095).
-            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 30
+            // and PostgreSQL keeps a private message in one piece, with no triggers for them (#7095). 10 more where C# also holds
+            // the checkpoint, parked job and operator outcome rules, so a shipped store has no triggers at all (#7095).
+            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 40
         };
     }
 

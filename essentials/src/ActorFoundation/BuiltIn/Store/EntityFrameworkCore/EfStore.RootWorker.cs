@@ -948,6 +948,9 @@ public sealed partial class EfStore
                 throw RootShape();
             return new(null, new ParkedTimedJobCheckpoint(root, completion, turn.Consumed));
         }
+        // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
+        if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
+            throw RootShape();
         if (turn.FoundationRootRefusedInput is { } refusal)
             return PrepareRootRefusal(root, turn, refusal);
         if (turn.FoundationRootTimerRearms is not null && turn.FoundationRootOperator?.Kind != Kinds.Recover)
