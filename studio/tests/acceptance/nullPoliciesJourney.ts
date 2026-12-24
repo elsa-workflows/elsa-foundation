@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -121,12 +122,17 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   }
   async function selectWithKeyboard(control: Locator, value: string) {
     await expect(control).toBeVisible(); await expect(control).toBeEnabled();
-    const options = await control.locator("option:not([disabled])").evaluateAll(items => items.map(item => (item as HTMLOptionElement).value));
-    expect(options).toContain(value);
-    await control.focus(); await page.keyboard.press("Home");
-    for (let index = 0; index < options.indexOf(value); index++) await page.keyboard.press("ArrowDown");
-    await expect(control).toHaveValue(value);
-    keyboardActions.push(`Home/ArrowDown: ${value}`);
+    const options = await control.locator("option:not([disabled])").evaluateAll(items => items.map(item => ({ value: (item as HTMLOptionElement).value, label: (item as HTMLOptionElement).label })));
+    const chosen = options.find(option => option.value === value);
+    expect(chosen, value).toBeTruthy();
+    // Arrow keys on a closed native select open the operating-system popup on macOS and commit no value; type-ahead
+    // commits one on every platform (dashboardKeyboard.selectOption). A type-ahead still pending from an earlier
+    // choice on the same control swallows this one, so type again once it has lapsed.
+    await expect(async () => {
+      await control.focus(); await page.keyboard.type(chosen!.label);
+      await expect(control).toHaveValue(value, { timeout: 1_500 });
+    }).toPass({ timeout: 15_000 });
+    keyboardActions.push(`Type-ahead: ${value}`);
   }
   async function inputs() {
     await activate(views().getByRole("tab", { name: /^Inputs/ }), "Inputs tab");
@@ -462,7 +468,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(diagnosticsDraft.state.strategyOptions.nullHandling).toEqual({ defaultOnNull: true, undefinedAsNull: false });
     const diagVersion = await api<{ id: string }>(`/design/workflows/drafts/${diagnostics.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const diagPublication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${diagVersion.id}/publish`, "POST", {});
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${diagPublication.artifactId}/execute`, "POST", { sourceReferenceId: diagPublication.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${backend}${path}`, { method: "POST", data }),
+      `/runtime/workflows/executables/${diagPublication.artifactId}/execute`,
+      { sourceReferenceId: diagPublication.sourceReferenceId });
     const runtimePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(() => runStatus(statusPath => page.request.fetch(`${backend}${statusPath}`), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
     const activityExecutions = await browseActivities(runtimePath);
@@ -472,7 +481,6 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
       await page.goto(`/workflows/instances/${run.workflowExecutionId}?selected=${encodeURIComponent(execution.activityExecutionId)}`);
       const inspector = page.getByRole("complementary", { name: "Run details panel", exact: true });
       await inspector.getByRole("tab", { name: "Activity", exact: true }).click();
-      await inspector.getByRole("tablist", { name: "Activity execution views", exact: true }).getByRole("tab", { name: "Data", exact: true }).click();
       const section = inspector.getByTestId("execution-warnings"); await expect(section).toBeVisible(); await section.scrollIntoViewIfNeeded(); return section;
     }
     async function captureWarningCard(section: Locator, edge: "first" | "last", name: string) {
@@ -543,8 +551,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
       return { definitionId, versionId, input };
     }
     proof.clrContracts = [
-      await clrContract("Elsa.Activities.Primitives.Activities.WriteLine", write, "text", true, "clr-nullable-contract"),
-      await clrContract("Elsa.Activities.Primitives.Activities.PublishEvent", publishEvent, "EventName", false, "clr-nonnullable-contract")
+      await clrContract("Elsa.WriteLine", write, "text", true, "clr-nullable-contract"),
+      await clrContract("Elsa.PublishEvent", publishEvent, "EventName", false, "clr-nonnullable-contract")
     ];
     proof.status = "passed";
   } finally {
