@@ -193,7 +193,8 @@ for (const theme of ["light", "dark"]) {
       const inputsTab = authoringViews.getByRole("tab", { name: /^Inputs/ });
       const publicationTrigger = page.locator(".studio-split-button-primary");
       await expect(publicationTrigger).toBeVisible();
-      const publicationContrast = await publicationTrigger.evaluate(element => {
+      // The button fades from its busy color, so read it until it settles.
+      const publicationContrast = () => publicationTrigger.evaluate(element => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 1;
         const context = canvas.getContext("2d")!;
@@ -212,7 +213,7 @@ for (const theme of ["light", "dark"]) {
         const background = luminance(style.backgroundColor);
         return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
       });
-      expect(publicationContrast).toBeGreaterThanOrEqual(4.5);
+      await expect.poll(publicationContrast).toBeGreaterThanOrEqual(4.5);
       const canvas = page.locator(".ad-graph-canvas");
       const canvasTabs = canvas.locator(".ad-authoring-canvas-tabs");
       const centerContent = canvas.locator(".ad-graph-center-content");
@@ -462,14 +463,15 @@ for (const width of [1440, 390]) {
       };
     });
     // Linen is the default workspace style, and it restyles these buttons.
-    const linenStyles = async () => {
-      await page.locator("html").evaluate(async element => {
-        element.setAttribute("data-workspace-style", "linen");
-        await Promise.allSettled(document.getAnimations().map(animation => animation.finished));
-      });
-      const { controlRadius: _radius, controlRadii: _radii, ...comparable } = await toolbarStyles();
-      return comparable;
+    const useWorkspaceStyle = (style: string) => page.locator("html").evaluate((element, value) => element.setAttribute("data-workspace-style", value), style);
+    // A color reads in another notation while its transition runs, even when it does not change.
+    const expectSettled = () => expect.poll(() => page.evaluate(() =>
+      document.getAnimations().filter(animation => animation instanceof CSSTransition).length)).toBe(0);
+    const comparable = async () => {
+      const { controlRadius: _radius, controlRadii: _radii, ...styles } = await toolbarStyles();
+      return styles;
     };
+    await expectSettled();
     const activityStyles = await toolbarStyles();
     if (width > 600) {
       const centres = await Promise.all([activitySave, activityPublish, activityRun].map(async button => {
@@ -478,18 +480,20 @@ for (const width of [1440, 390]) {
       }));
       expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1);
     }
-    const activityLinenStyles = await linenStyles();
+    await useWorkspaceStyle("linen");
+    await expectSettled();
+    const activityLinenStyles = await comparable();
 
     await page.goto(`/?mode=workflow-toolbar&theme=dark&app-styles=1&name=Browser%20graph%20activity`);
     const workflowTitle = page.locator(".wf-editor-title > strong");
     await expect(workflowTitle).toHaveText("Browser graph activity");
-    const workflowStyles = await toolbarStyles();
+    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii } = await toolbarStyles();
     const { controlRadius: activityControlRadius, controlRadii: activityControlRadii, ...activityComparableStyles } = activityStyles;
-    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii, ...workflowComparableStyles } = workflowStyles;
     expect(activityControlRadii).toEqual([activityControlRadius, activityControlRadius]);
     expect(workflowControlRadii).toEqual([workflowControlRadius, workflowControlRadius]);
-    expect(activityComparableStyles).toEqual(workflowComparableStyles);
-    expect(activityLinenStyles).toEqual(await linenStyles());
+    await expect.poll(comparable).toEqual(activityComparableStyles);
+    await useWorkspaceStyle("linen");
+    await expect.poll(comparable).toEqual(activityLinenStyles);
   });
 }
 
