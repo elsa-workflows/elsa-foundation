@@ -195,15 +195,6 @@ public sealed class Elsa3UnsetLiteralTests
     }
 
     [Fact]
-    public async Task A_reference_with_no_expression_keeps_its_check()
-    {
-        var result = await ConvertAsync(JsonSerializer.SerializeToElement(new { typeName = "String", memoryReference = new { id = "subject:input-2" } }));
-
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
-    }
-
-    [Fact]
     public async Task An_input_with_a_value_keeps_it_beside_its_own_slot()
     {
         var result = await ConvertAsync(Typed("""{ "type": "Literal", "value": "acme-policy" }""", """{ "id": "subject:input-2" }"""));

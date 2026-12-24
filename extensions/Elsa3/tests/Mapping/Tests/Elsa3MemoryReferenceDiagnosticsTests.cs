@@ -8,10 +8,9 @@ namespace Elsa3.Mapping.Tests;
 public sealed class Elsa3MemoryReferenceDiagnosticsTests
 {
     [Theory]
-    [InlineData("dangling", "VF-IMP-001", "$.root.Value.memoryReference", "dangling", "/root", "key:value")]
     [InlineData("multiple-producer", "VF-IMP-002", "$.root.activities[2].Value.memoryReference", "shared", "/root/consumer", "key:value")]
     [InlineData("cross-subtree", "VF-IMP-003", "$.root.activities[1].activities[0].Value.memoryReference", "shared", "/root/right/consumer", "key:value")]
-    [InlineData("ambiguous", "VF-IMP-002", "$.root.activities[1].Value.memoryReference", "shared", "/root/consumer", "key:value")]
+    [InlineData("ambiguous", "VF-IMP-002", "$.root.activities[1].Value.expression.value.id", "shared", "/root/consumer", "key:value")]
     [InlineData("cyclic", "VF-IMP-004", "$.root.activities[0].Input.memoryReference", "b-result", "/root/a", "key:input")]
     [InlineData("mutation-script", "VF-IMP-005", "$.root.Value.expression.value", null, "/root", "key:value")]
     [InlineData("dynamic-script", "VF-IMP-006", "$.root.Value.expression.value", null, "/root", "key:value")]
@@ -84,7 +83,6 @@ public sealed class Elsa3MemoryReferenceDiagnosticsTests
 
     private static InvalidImportCase CreateCase(string kind) => kind switch
     {
-        "dangling" => DanglingCase(),
         "multiple-producer" => MultipleProducerCase(),
         "cross-subtree" => CrossSubtreeCase(),
         "ambiguous" => AmbiguousCase(),
@@ -95,13 +93,6 @@ public sealed class Elsa3MemoryReferenceDiagnosticsTests
         "incompatible" => IncompatibleCase(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown diagnostic fixture."),
     };
-
-    private static InvalidImportCase DanglingCase() => Case(
-        Workflow("dangling", Activity("root", "Elsa.Consumer", new Dictionary<string, JsonElement>
-        {
-            ["Value"] = MemoryReference("dangling"),
-        })),
-        Consumer());
 
     private static InvalidImportCase MultipleProducerCase()
     {
@@ -147,7 +138,7 @@ public sealed class Elsa3MemoryReferenceDiagnosticsTests
         });
         var consumer = Activity("consumer", "Elsa.Consumer", new Dictionary<string, JsonElement>
         {
-            ["Value"] = MemoryReference("shared"),
+            ["Value"] = Elsa3BuiltInConversionTests.VariableRead("shared", "String"),
         });
         var definition = Workflow(
             "ambiguous",

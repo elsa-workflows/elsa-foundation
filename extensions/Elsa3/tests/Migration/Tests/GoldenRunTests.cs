@@ -55,7 +55,7 @@ public sealed class GoldenRunTests
             RedirectStandardError = true,
             UseShellExecute = false
         };
-        foreach (var argument in new[] { Path.Combine(AppContext.BaseDirectory, "Elsa3.Migration.Cli.dll"), "workflows", "inventory", FixtureRun.ExportFolder, "--out", "out" })
+        foreach (var argument in new[] { Path.Combine(AppContext.BaseDirectory, "Elsa3.Migration.Cli.dll"), "workflows", "inventory", FixtureRun.ExportFolder, "--out", "out", "--source-http-timeout", "00:01:40" })
             start.ArgumentList.Add(argument);
         using var process = Process.Start(start)!;
         var standardOutput = process.StandardOutput.ReadToEndAsync();

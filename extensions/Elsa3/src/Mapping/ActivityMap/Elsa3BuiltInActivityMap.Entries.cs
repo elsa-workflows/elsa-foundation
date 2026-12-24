@@ -257,14 +257,15 @@ internal sealed partial class Elsa3BuiltInActivityMap
             [
                 // Elsa 3 fires Done with every response, next to the code or "Unmatched status code", but not on "Failed
                 // to connect" or "Timeout" (FlowSendHttpRequest). With expected codes the Elsa 4 node has no Done, so
-                // Done maps onto every response outcome; without codes Done stays Done (spec 1208 FR-029a).
-                Outcome("Done", ValueOutcomesPlaceholder),
+                // Done maps onto every response outcome; without codes Done stays Done (spec 1208 FR-029a). SendHttpRequest
+                // completed with Done after every result, a failed connection and a time-out included, so its Done maps
+                // onto those outcomes as well (#6341).
+                flow ? Outcome("Done", ValueOutcomesPlaceholder) : Outcome("Done", ValueOutcomesPlaceholder, "Failed", "Timeout"),
                 Outcome("Failed to connect", "Failed"),
                 Outcome("Timeout", "Timeout"),
                 Outcome("Unmatched status code", "Unmatched status code")
             ],
-            Elsa3NodeRewriteKind.HttpRequestAuthorization,
-            HttpOutcomeSingle);
+            Elsa3NodeRewriteKind.HttpRequest);
     }
 
     private static IEnumerable<Elsa3ActivityMapEntry> SchedulingActivities() =>

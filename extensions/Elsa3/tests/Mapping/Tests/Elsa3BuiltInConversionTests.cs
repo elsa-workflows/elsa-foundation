@@ -321,6 +321,10 @@ public sealed class Elsa3BuiltInConversionTests
     internal static JsonElement Captured(string memoryId, string typeName = "Object") =>
         JsonSerializer.SerializeToElement(new { typeName, memoryReference = new { id = memoryId } });
 
+    /// <summary>An input bound to a variable, as Elsa 3's designer writes it.</summary>
+    internal static JsonElement VariableRead(string variableId, string typeName = "Object") =>
+        JsonSerializer.SerializeToElement(new { typeName, expression = new { type = "Variable", value = new { id = variableId } } });
+
     internal static JsonElement Port(Elsa3Activity activity) =>
         JsonSerializer.SerializeToElement(activity, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 }

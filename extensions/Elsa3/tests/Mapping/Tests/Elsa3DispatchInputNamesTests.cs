@@ -137,9 +137,9 @@ public sealed class Elsa3DispatchInputNamesTests
     }
 
     [Fact]
-    public async Task A_captured_map_converts_with_the_warning()
+    public async Task A_map_read_from_a_variable_gets_the_warning()
     {
-        var result = await ConvertAsync(Dispatch("Elsa.DispatchWorkflow", Captured("inputs", "ObjectDictionary")));
+        var result = await ConvertAsync(Dispatch("Elsa.DispatchWorkflow", VariableRead("inputs", "ObjectDictionary")));
 
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DispatchInputNames);
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DispatchInputUndeclared);

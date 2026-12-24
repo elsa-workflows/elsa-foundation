@@ -57,6 +57,9 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>SendHttpRequest.Authorization holds a literal credential, which is not carried forward (spec 1250 FR-006).</summary>
     public const string HttpAuthorizationLiteral = "ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL";
 
+    /// <summary>SendHttpRequest: the Elsa 3 host's HTTP time-out is not given, and Elsa 4's shorter one can change the outcome (#6341).</summary>
+    public const string HttpTimeoutUnknown = "ELS3-ACTIVITY-HTTP-TIMEOUT-UNKNOWN";
+
     /// <summary>A variable's starting value cannot be converted to the variable's own type by Elsa 3's rule.</summary>
     public const string VariableValueUnconvertible = "ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE";
 
@@ -168,12 +171,6 @@ public static class Elsa3ActivityDiagnosticCodes
     /// the limit is kept, and such uploads become that much durable workflow state (spec 1247 D7).
     /// </summary>
     public const string UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE";
-
-    /// <summary>
-    /// A non-flow SendHttpRequest with a Done connection in a Flowchart: Elsa 3 completed it with Done whatever the status;
-    /// Elsa 4 selects Done for 2xx and Failed otherwise (spec 1250 FR-018).
-    /// </summary>
-    public const string HttpOutcomeSingle = "ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE";
 
     /// <summary>
     /// DispatchWorkflow/ExecuteWorkflow input map bound to an expression or a captured value: Elsa 3 ignored names the

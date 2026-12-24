@@ -21,7 +21,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     public async Task A_loop_item_read_into_a_string_input_is_refused_with_guidance()
     {
         // The issue's example: a ForEach over ["1","2"] or [1,2] feeding a typed input faults in Elsa 4 where Elsa 3 ran.
-        var loop = ForEach(Activity("inside", "Elsa.WriteLine", ("text", Captured("item"))));
+        var loop = ForEach(Activity("inside", "Elsa.WriteLine", ("text", VariableRead("item"))));
 
         var result = await ConvertAsync(Sequence("root", loop), Item);
 
@@ -48,7 +48,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     [Fact]
     public async Task A_loop_item_read_into_a_dynamic_input_still_converts()
     {
-        var loop = ForEach(Activity("inside", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("item"))));
+        var loop = ForEach(Activity("inside", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("item"))));
 
         var result = await ConvertAsync(Sequence("root", loop), Item);
 
@@ -60,7 +60,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     {
         var root = Sequence("root",
             Activity("wait", "Elsa.Event", ("eventName", Literal("Approved")), ("result", Captured("payload"))),
-            Activity("decide", "Elsa.FlowDecision", ("condition", Captured("payload", "Boolean"))));
+            Activity("decide", "Elsa.FlowDecision", ("condition", VariableRead("payload", "Boolean"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "payload", Name = "payload", TypeName = "Object" });
 
@@ -74,7 +74,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     {
         var endpoint = Activity("endpoint", "Elsa.HttpEndpoint", ("path", Literal("/orders")), ("parsedContent", Captured("body")));
         endpoint.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
-        var root = Sequence("root", endpoint, Activity("write", "Elsa.WriteLine", ("text", Captured("body"))));
+        var root = Sequence("root", endpoint, Activity("write", "Elsa.WriteLine", ("text", VariableRead("body"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "body", Name = "body", TypeName = "Object" });
 
@@ -89,7 +89,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
         // the capture is refused; the read of the typed variable is not what is wrong.
         var root = Sequence("root",
             Activity("wait", "Elsa.Event", ("eventName", Literal("Approved")), ("result", Captured("payload"))),
-            Activity("write", "Elsa.WriteLine", ("text", Captured("payload"))));
+            Activity("write", "Elsa.WriteLine", ("text", VariableRead("payload"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "payload", Name = "payload", TypeName = "String" });
 
@@ -104,7 +104,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     {
         var root = Sequence("root",
             Activity("wait", "Elsa.Event", ("eventName", Literal("Approved")), ("result", Captured("payload"))),
-            Activity("write", "Elsa.WriteLine", ("text", Captured("payload"))));
+            Activity("write", "Elsa.WriteLine", ("text", VariableRead("payload"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "payload", Name = "payload", TypeName = "Object" });
 
@@ -115,7 +115,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     public async Task A_loop_item_captured_into_a_typed_variable_is_still_refused()
     {
         // Elsa 4 reads the loop's own currentItem, not the typed variable, so Elsa 3's conversion on capture is lost.
-        var loop = ForEach(Activity("inside", "Elsa.WriteLine", ("text", Captured("item"))));
+        var loop = ForEach(Activity("inside", "Elsa.WriteLine", ("text", VariableRead("item"))));
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "item", Name = "item", TypeName = "String" });
 
@@ -127,7 +127,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     {
         var root = Sequence("root",
             Activity("wait", "Elsa.Event", ("eventName", Literal("Approved")), ("result", Captured("payload"))),
-            Activity("decide", "Elsa.FlowDecision", ("condition", Captured("payload", "Boolean"))));
+            Activity("decide", "Elsa.FlowDecision", ("condition", VariableRead("payload", "Boolean"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "payload", Name = "payload", TypeName = "" });
 
@@ -151,7 +151,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
         // ReadLine's result is a string in Elsa 3 and Elsa 4; the Object variable carries it as it is.
         var root = Sequence("root",
             Activity("read", "Elsa.ReadLine", ("result", Captured("line"))),
-            Activity("write", "Elsa.WriteLine", ("text", Captured("line"))));
+            Activity("write", "Elsa.WriteLine", ("text", VariableRead("line"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "line", Name = "line", TypeName = "Object" });
 
@@ -162,7 +162,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     public async Task A_for_index_read_into_a_string_input_is_refused()
     {
         // Elsa 3 wrote "0"; Elsa 4's index is an Int32, which has no conversion into text.
-        var loop = For(Activity("inside", "Elsa.WriteLine", ("text", Captured("i"))));
+        var loop = For(Activity("inside", "Elsa.WriteLine", ("text", VariableRead("i"))));
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "i", Name = "i", TypeName = "Object" });
 
@@ -174,7 +174,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     [Fact]
     public async Task A_for_index_read_into_an_integer_input_converts()
     {
-        var inner = Activity("inner", "Elsa.For", ("start", Literal("0", "Int32")), ("end", Captured("i", "Int32")));
+        var inner = Activity("inner", "Elsa.For", ("start", Literal("0", "Int32")), ("end", VariableRead("i", "Int32")));
         var loop = For(inner);
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "i", Name = "i", TypeName = "Object" });
@@ -187,7 +187,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     [InlineData("String")]
     public async Task A_for_index_read_by_a_Variable_expression_into_text_is_refused(string variableType)
     {
-        var loop = For(Activity("inside", "Elsa.WriteLine", ("text", VariableExpression("i", "String"))));
+        var loop = For(Activity("inside", "Elsa.WriteLine", ("text", VariableRead("i", "String"))));
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "i", Name = "i", TypeName = variableType });
 
@@ -205,7 +205,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     {
         var root = Sequence("root",
             Activity("calc", "Elsa.RunJavaScript", ("script", Literal(script)), ("result", Captured("ok"))),
-            Activity("decide", "Elsa.FlowDecision", ("condition", VariableExpression("ok", "Boolean"))));
+            Activity("decide", "Elsa.FlowDecision", ("condition", VariableRead("ok", "Boolean"))));
 
         var result = await ConvertAsync(root,
             new Elsa3Variable { Id = "ok", Name = "ok", TypeName = "Object" },
@@ -218,7 +218,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     [Fact]
     public async Task A_for_index_read_by_a_Variable_expression_into_an_integer_input_converts()
     {
-        var inner = Activity("inner", "Elsa.For", ("start", Literal("0", "Int32")), ("end", VariableExpression("i", "Int32")));
+        var inner = Activity("inner", "Elsa.For", ("start", Literal("0", "Int32")), ("end", VariableRead("i", "Int32")));
 
         var result = await ConvertAsync(Sequence("root", For(inner)), new Elsa3Variable { Id = "i", Name = "i", TypeName = "Object" });
 
@@ -232,7 +232,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     {
         var root = Sequence("root",
             Activity("calc", "Elsa.RunJavaScript", ("script", Literal(script)), ("result", Captured("ok"))),
-            Activity("decide", "Elsa.FlowDecision", ("condition", Captured("ok", "Boolean"))));
+            Activity("decide", "Elsa.FlowDecision", ("condition", VariableRead("ok", "Boolean"))));
 
         var result = await ConvertAsync(root,
             new Elsa3Variable { Id = "ok", Name = "ok", TypeName = "Object" },
@@ -266,12 +266,6 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>
         ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root, variables: variables));
 
-    private static JsonElement VariableExpression(string id, string typeName) => JsonSerializer.SerializeToElement(new
-    {
-        typeName,
-        expression = new { type = "Variable", value = new { id } }
-    });
-
     [Theory]
     [InlineData("typed")]
     [InlineData("unclassified")]
@@ -283,8 +277,8 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
             ? Activity("calc", "Elsa.ReadLine", ("result", Captured("ok")))
             : Activity("calc", "Elsa.RunJavaScript", ("script", Literal(scenario == "unclassified" ? "42" : "true")), ("result", Captured("ok")));
         var consumer = scenario == "unclassified"
-            ? Activity("consume", "Elsa.Delay", ("timeSpan", VariableExpression("ok", "TimeSpan")))
-            : Activity("consume", "Elsa.FlowDecision", ("condition", VariableExpression("ok", "Boolean")));
+            ? Activity("consume", "Elsa.Delay", ("timeSpan", VariableRead("ok", "TimeSpan")))
+            : Activity("consume", "Elsa.FlowDecision", ("condition", VariableRead("ok", "Boolean")));
         var children = new List<Elsa3Activity> { producer };
         if (scenario == "explicit-write")
             children.Add(Activity("overwrite", "Elsa.SetVariable",
@@ -303,7 +297,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     public async Task A_computed_script_write_to_a_loop_capture_does_not_become_a_read_of_the_unchanged_index()
     {
         var write = Activity("write", "Elsa.RunJavaScript", ("script", Literal("const name = 'i'; setVariable(name, 99); return 1;")));
-        var read = Activity("read", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableExpression("i", "Object")));
+        var read = Activity("read", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("i", "Object")));
 
         var result = await ConvertAsync(Sequence("root", For(Sequence("body", write, read))), new Elsa3Variable { Id = "i", Name = "i", TypeName = "Int32" });
 
@@ -317,7 +311,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     public async Task A_future_or_optional_capture_does_not_prove_the_value_at_a_typed_read(bool optional)
     {
         var producer = Activity("calc", "Elsa.RunJavaScript", ("script", Literal("true")), ("result", Captured("ok")));
-        var consumer = Activity("consume", "Elsa.FlowDecision", ("condition", VariableExpression("ok", "Boolean")));
+        var consumer = Activity("consume", "Elsa.FlowDecision", ("condition", VariableRead("ok", "Boolean")));
         var root = optional
             ? Sequence("root", Activity("optional", "Elsa.If", ("condition", Literal("false", "Boolean")), ("then", Port(producer))), consumer)
             : Sequence("root", consumer, producer);
@@ -337,7 +331,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
         {
             typeName = "String", expression = new { type = literalType, value = "return 1;" }
         })));
-        var read = Activity("read", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableExpression("i", "Object")));
+        var read = Activity("read", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("i", "Object")));
 
         var result = await ConvertAsync(Sequence("root", For(Sequence("body", pure, read))), new Elsa3Variable { Id = "i", Name = "i", TypeName = "Int32" });
 

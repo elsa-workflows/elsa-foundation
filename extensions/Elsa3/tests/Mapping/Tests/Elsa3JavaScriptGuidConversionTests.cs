@@ -68,14 +68,91 @@ public sealed class Elsa3JavaScriptGuidConversionTests
     }
 
     /// <summary>
-    /// A Guid kept as a value is refused: Jint ran a later use such as g.toString('N') on the .NET Guid, which the Elsa 4
-    /// text cannot reproduce, and the .NET-usage analysis does not follow var aliases or parameters.
+    /// #6411: a GUID kept in a local name or handed to a function called at once is followed, so its formatting converts,
+    /// whichever of Elsa 3's own functions or <c>System.Guid</c> it came from.
     /// </summary>
     [Theory]
-    [InlineData("(function () { var g = Guid.NewGuid(); return g.toString('N'); })()")]
-    [InlineData("(function () { const g = Guid.NewGuid(); return g.ToString('N'); })()")]
-    [InlineData("(function (g) { return g.toString('N'); })(Guid.NewGuid())")]
-    [InlineData("(function () { var g = Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF'); return g.toString('N'); })()")]
+    [InlineData("(function () { var g = CREATED; return g.toString('N'); })()")]
+    [InlineData("(function () { const g = CREATED; return g.ToString('n'); })()")]
+    [InlineData("(function () { let g; g = CREATED; return g.toString('N'); })()")]
+    [InlineData("(function () { var g = CREATED; var h = g; return h.toString('N'); })()")]
+    [InlineData("(function (g) { return g.toString('N'); })(CREATED)")]
+    [InlineData("((x, g) => g.toString('N'))(1, CREATED)")]
+    [InlineData("(function () { var g = CREATED; return g ? (g).toString('N') : ''; })()")]
+    [InlineData("(CREATED).toString('N')")]
+    public async Task A_followed_guid_keeps_elsa3s_format(string expression)
+    {
+        foreach (var created in new[] { "parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')", "Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')" })
+            Assert.Equal("6f9619ff8b86d011b42d00cf4fc964ff", (await EvaluateAsync(expression.Replace("CREATED", created, StringComparison.Ordinal))).GetString());
+        foreach (var created in new[] { "newGuid()", "Guid.NewGuid()" })
+            Assert.Matches("^[0-9a-f]{32}$", (await EvaluateAsync(expression.Replace("CREATED", created, StringComparison.Ordinal))).GetString());
+    }
+
+    [Theory]
+    [InlineData("(function () { var g = CREATED; return g.toString(); })()")]
+    [InlineData("(function () { const g = CREATED; return g.ToString('D'); })()")]
+    [InlineData("(function (g) { return '' + g; })(CREATED)")]
+    [InlineData("(function (g) { return `${g}`; })(CREATED)")]
+    public async Task A_followed_guid_keeps_its_36_character_text(string expression)
+    {
+        foreach (var created in new[] { "parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF')", "Guid.Parse('6F9619FF-8B86-D011-B42D-00CF4FC964FF')" })
+            Assert.Equal("6f9619ff-8b86-d011-b42d-00cf4fc964ff", (await EvaluateAsync(expression.Replace("CREATED", created, StringComparison.Ordinal))).GetString());
+    }
+
+    /// <summary>#6411: the Flow Decision condition that silently took the other branch.</summary>
+    [Theory]
+    [InlineData("6f9619ff8b86d011b42d00cf4fc964ff", true)]
+    [InlineData("00000000000000000000000000000000", false)]
+    public async Task A_comparison_with_a_formatted_guid_keeps_its_branch(string expected, bool matches)
+    {
+        var value = await EvaluateAsync($"(function () {{ var g = parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF'); return g.toString('N'); }})() === '{expected}'");
+
+        Assert.Equal(matches, value.GetBoolean());
+    }
+
+    /// <summary>#6411: Elsa 3's own functions gave the same .NET Guid, so a use that would now give another result is refused.</summary>
+    [Theory]
+    [InlineData("(function () { function hex(g) { return g.toString('N'); } return hex(newGuid()); })()")]
+    [InlineData("(function () { return newGuid(); })().toString('N')")]
+    [InlineData("(function () { var o = { id: newGuid() }; return o.id.toString('N'); })()")]
+    [InlineData("(function () { var g = newGuid(); g = parseInt('7'); return g.toString('N'); })()")]
+    [InlineData("(function () { var g = newGuid(); return g.toString('B'); })()")]
+    [InlineData("(function () { var g = newGuid(); return g.length; })()")]
+    [InlineData("(function (g) { return g.toByteArray(); })(newGuid())")]
+    [InlineData("parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF') === '6f9619ff-8b86-d011-b42d-00cf4fc964ff'")]
+    public async Task A_dotnet_use_of_a_guid_that_cannot_be_followed_is_refused(string expression)
+    {
+        var result = await ConvertAsync(expression);
+
+        Assert.False(result.Succeeded);
+        var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
+        Assert.Equal(Elsa3ImportDiagnosticCodes.DotNetMemberUsage, refusal.Code);
+        Assert.Contains("ToString('N')", refusal.Guidance, StringComparison.Ordinal);
+    }
+
+    /// <summary>Elsa 4's text gives what Elsa 3's Guid gave once it left the script, so nothing needs to be followed.</summary>
+    [Theory]
+    [InlineData("({ id: newGuid() })")]
+    [InlineData("(function () { var g = newGuid(); return { id: g, size: (255).toString(16) }; })()")]
+    [InlineData("(function (g) { return [g]; })(parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF'))")]
+    [InlineData("(function () { var g = newGuid(); return g == '6f9619ff-8b86-d011-b42d-00cf4fc964ff'; })()")]
+    public async Task A_guid_that_leaves_the_script_as_data_converts_as_written(string expression)
+    {
+        var result = await ConvertAsync(expression);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Contains(expression, ReadExpression(result).Source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A Guid kept as a value the conversion cannot follow is refused: Jint ran a later use such as g.toString('N') on the
+    /// .NET Guid, which the Elsa 4 text cannot reproduce.
+    /// </summary>
+    [Theory]
+    [InlineData("(function () { var g = Guid.NewGuid(); return g; })()")]
+    [InlineData("(function () { var g = Guid.NewGuid(); return g.toByteArray(); })()")]
+    [InlineData("(function () { const g = Guid.NewGuid(); return g.toString('B'); })()")]
+    [InlineData("(function () { var g = Guid.NewGuid(); g = 1; return g.toString('N'); })()")]
     [InlineData("Guid.NewGuid().ToByteArray()")]
     [InlineData("[Guid.NewGuid()]")]
     [InlineData("({ id: Guid.NewGuid() })")]

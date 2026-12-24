@@ -24,7 +24,7 @@ internal static class ConversionServices
         services.AddSingleton(SerializationServices.ObjectConverter());
         // The converter checks converted scripts with the JavaScript strategy (the feature depends on JavaScriptExpressions).
         new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
-        (feature ?? new Elsa3MappingFeature()).ConfigureServices(services);
+        (feature ?? new Elsa3MappingFeature { SourceHttpTimeout = TimeSpan.FromSeconds(100) }).ConfigureServices(services);
         configure?.Invoke(services);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }

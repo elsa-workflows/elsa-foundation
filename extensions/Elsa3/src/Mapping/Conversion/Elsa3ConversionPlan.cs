@@ -39,6 +39,9 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
     /// </summary>
     public Dictionary<string, string> MemoryAliases { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The definition's values that are only a memory reference, read before normalization changes the tree (#6434).</summary>
+    public Elsa3MemoryOnlyValues MemoryOnlyValues { get; init; } = Elsa3MemoryOnlyValues.None;
+
     /// <summary>
     /// Variables an Elsa 3 ExecuteWorkflow captured its wrapped <c>Result</c> into (spec 1245 FR-010): memory id to the
     /// capturing node's id. Value-flow lowering rewrites their reads.

@@ -58,7 +58,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         CancellationToken cancellationToken)
     {
         var applyPolicies = options?.Value.ApplyElsa3NullPolicies ?? true;
-        var plan = new Elsa3ConversionPlan(request, clone) { ValuePolicies = new WorkflowValuePolicies(applyPolicies, applyPolicies) };
+        var plan = new Elsa3ConversionPlan(request, clone)
+        {
+            ValuePolicies = new WorkflowValuePolicies(applyPolicies, applyPolicies),
+            MemoryOnlyValues = Elsa3MemoryOnlyValues.Collect(clone)
+        };
         plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Info,
             Elsa3ActivityDiagnosticCodes.NullPolicies, applyPolicies
                 ? "The converted workflow records DefaultOnNull and UndefinedAsNull."
@@ -350,6 +354,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var node = context.Node;
         var resolved = node.Resolved!;
         var entry = resolved.Entry;
+        DropMemoryOnlyInputs(context);
         // An Elsa 3.0 export carries 'applicationProperties' (the earlier name of customProperties). Elsa 3 no longer
         // reads the member, so nothing in it has an effect there and it is left out here.
         var properties = context.Activity.AdditionalProperties
@@ -426,6 +431,28 @@ internal sealed partial class Elsa3ActivityNormalizer(
         }
 
         context.Activity.AdditionalProperties = result;
+    }
+
+    /// <summary>
+    /// #6434: Elsa 3 made an input from its <c>expression</c> alone, so one with only a <c>memoryReference</c> was no input,
+    /// and the activity ran with the member unset. It converts as an absent member, unless another activity may store an
+    /// output under the reference's id: value-flow lowering decides that read.
+    /// </summary>
+    private static void DropMemoryOnlyInputs(Elsa3RewriteContext context)
+    {
+        foreach (var (name, value) in context.Activity.AdditionalProperties.ToArray())
+            if (Elsa3MemoryOnlyValues.TryRead(value, out var memoryId) && IsInput(name) && context.Plan.MemoryOnlyValues.IsUnsetInput(memoryId))
+                context.Activity.AdditionalProperties.Remove(name);
+
+        bool IsInput(string name)
+        {
+            var resolved = context.Node.Resolved!;
+            if (resolved.Entry is { } entry)
+                // A member with a rule for its unset form, or a narrowed contract, refuses this shape with its own guidance.
+                return entry.FindMember(name) is { Kind: Elsa3MemberKind.Input, Rule: not Elsa3MemberRuleKind.NarrowedContract } rule && !HasSourceCorrections(rule);
+            return resolved.FindOutput(name) is null && resolved.Inputs.Any(input =>
+                StringComparer.OrdinalIgnoreCase.Equals(input.Name, name) || StringComparer.OrdinalIgnoreCase.Equals(input.ReferenceKey, name));
+        }
     }
 
     private static void ApplyRule(
@@ -798,8 +825,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             if (code == BreakStopsAtParallel &&
                 !context.Ancestors().Any(ancestor => ancestor.Resolved?.ActivityTypeKey == ParallelTypeKey))
                 continue;
-            if (code == HttpOutcomeSingle && !HasFlowchartDoneConnection(context))
-                continue;
             if (code == WaitedChildCancelledWithParent && NeverWaits(context, entry))
                 continue;
             Warn(context, code, null);
@@ -891,20 +916,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             propertyName);
         return null;
     }
-
-    /// <summary>
-    /// Spec 1250 FR-018: only a non-flow SendHttpRequest connected from its Done port in a Flowchart behaves differently
-    /// for a non-2xx response; a flow node always has expected codes, and a Sequence continues whatever the outcome.
-    /// </summary>
-    private static bool HasFlowchartDoneConnection(Elsa3RewriteContext context) =>
-        StringComparer.Ordinal.Equals(context.Activity.Type, "Elsa.SendHttpRequest") &&
-        context.Node.Parent is { } parent &&
-        (parent.Connections ?? []).Any(connection =>
-            connection?.Source is { } source &&
-            (StringComparer.Ordinal.Equals(source.Activity, context.Activity.Id) ||
-             StringComparer.Ordinal.Equals(source.Activity, Elsa3ConversionDiagnostics.NodeId(context.Activity))) &&
-            // A connection without a source port leaves from Done, as graph conversion reads it.
-            (string.IsNullOrWhiteSpace(source.Port) || StringComparer.OrdinalIgnoreCase.Equals(source.Port, "Done")));
 
     private static void ApplyLostOutput(
         Elsa3RewriteContext context,
@@ -1603,10 +1614,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningGuidance = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [HttpOutcomeSingle] = "No action is needed when the workflow should go on only after a 2xx answer. To go on after every answer, as Elsa 3 did: in Elsa 3, replace this activity with Flow Send HTTP Request, " +
-            "with the same inputs and captures and one expected status code (200, for example), keep the connection from Done, and run the migration again; the Done connection then converts to a connection from every answer, matched or not. " +
-            "Before: Send HTTP Request 'AcmeSendOrder' with Done connected to 'AcmeLogAnswer'. After: Flow Send HTTP Request 'AcmeSendOrder' with expected status code 200 and Done connected to 'AcmeLogAnswer'. " +
-            "Check: in Elsa 3 the Done connection also ran after a connection failure and after a time-out; to keep that, connect 'Failed to connect' and 'Timeout' to the same activity as well.",
         [LogDestination] = "In the Elsa 4 host's logging configuration, send this step's category ('Process' when the step sets none) to the destinations the Elsa 3 default sinks wrote to, with the same minimum level. " +
             "Before: Elsa 3 LoggingFramework with default sink 'AcmeFile' at minimum level Information. After: the Elsa 4 host's logging writes category 'Process' at Information and above to the same file. " +
             "Check: log queries and dashboards that filter on WorkflowDefinitionId, WorkflowDefinitionVersionId or WorkflowDefinitionVersion. When one is needed, add it in Elsa 3 to the step's Attributes as a literal " +
@@ -1653,7 +1660,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningMessages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [HttpOutcomeSingle] = "Elsa 3 completed this request with Done whatever the response status, so its Done connection always ran; Elsa 4 selects Done for a 2xx response and Failed (or Timeout) otherwise.",
         [ForZeroStepFaults] = "When Step is 0, Elsa 4 fails this For. Elsa 3 repeated the first pass for ever, because the counter never moved.",
         [BreakStopsAtParallel] = "This Break is inside a branch of a Fork (a Parallel in Elsa 4). In Elsa 4 it ends that branch only: the other branches keep running, and a loop around the Fork goes on with its next pass. Elsa 3 ended the whole Fork and left the loop.",
         [ExecuteWorkflowDurable] = ExecuteWorkflowDurableMessage,
