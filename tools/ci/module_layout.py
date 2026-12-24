@@ -24,7 +24,9 @@ USING = re.compile(r"^using\s+(?:static\s+)?([\w.]+);", re.MULTILINE)
 ROOT_NAMESPACE = re.compile(r"<RootNamespace>\s*([\w.]+)\s*</RootNamespace>")
 REFERENCE = re.compile(r"<ProjectReference\s[^>]*Include=\"([^\"]+)\"")
 INTERFACE = re.compile(r"^[ \t]*(?:public|internal)\s+(?:partial\s+)?interface\s+(I[A-Z]\w*)", re.MULTILINE)
-BASES = re.compile(r"\b(?:class|record|struct)\s+\w+[^;{]*", re.MULTILINE)
+TYPE = re.compile(r"\b(?P<abstract>abstract\s+(?:partial\s+)?)?(?P<kind>interface|class|record(?:\s+(?:class|struct))?|struct)\s+"
+                  r"(?P<name>\w+)(?P<rest>[^;{]*)")
+CONSTRAINTS = re.compile(r"\bwhere\s.*", re.DOTALL)
 NESTED = re.compile(r"\([^()]*\)|<[^<>]*>")
 
 
@@ -42,6 +44,7 @@ class Layout:
         self.catalogs = "\n".join(text for path, text in texts.items() if path.endswith("EXTENSION_POINTS.md"))
         self.project_folders = {str(PurePosixPath(path).parent): path for path in self.projects}
         self.old_modules = {module_of(path) for path in self.sources if type_folder(path)}
+        self.subtypes = subtypes(self.sources)
         self.slices = {str(PurePosixPath(path).parent) for path in self.sources if path.endswith("Endpoint.cs")}
 
     def namespace(self, path: str) -> str | None:
@@ -73,21 +76,35 @@ class Layout:
         return {name: path for path, source in self.sources.items() for name in INTERFACE.findall(source)}
 
     def implementations(self, name: str) -> list[str]:
-        """The file of each production type that implements the interface."""
-        word = re.compile(rf"\b{name}\b")
-        return [path for path, source in self.sources.items() if name in source
-                for declaration in BASES.findall(source)
-                if ":" in (bases := without_nested(declaration)) and word.search(bases.split(":", 1)[1])]
+        """The file of each concrete production type that implements the interface, directly or through a base type."""
+        found, names = {}, [name]
+        while names:
+            for type_name, (path, concrete) in self.subtypes.get(names.pop(), {}).items():
+                if type_name not in found:
+                    found[type_name] = (path, concrete)
+                    names.append(type_name)
+        return [path for path, concrete in found.values() if concrete]
 
     def earns_its_place(self, name: str, path: str) -> bool:
-        """A choice of implementations, a port that another project implements, a documented extension point, or variance,
-        which C# has on interfaces only."""
+        """A choice of implementations, a port that another project implements, or a documented extension point."""
         implementations = self.implementations(name)
         project = self.project_of(PurePosixPath(path).parent)
         return (len(implementations) > 1
                 or any(self.project_of(PurePosixPath(other).parent) != project for other in implementations)
-                or re.search(rf"\b{name}\b", self.catalogs) is not None
-                or re.search(rf"\binterface\s+{name}<[^>]*\b(?:in|out)\s", self.sources[path]) is not None)
+                or re.search(rf"\b{name}\b", self.catalogs) is not None)
+
+
+def subtypes(sources: dict[str, str]) -> dict[str, dict[str, tuple[str, bool]]]:
+    """For each base type name, the types that name it as a base: their file, and whether they are concrete."""
+    found = {}
+    for path, source in sources.items():
+        for declaration in TYPE.finditer(source):
+            _, colon, bases = CONSTRAINTS.sub("", without_nested(declaration["rest"])).partition(":")
+            concrete = not declaration["abstract"] and declaration["kind"] != "interface"
+            for base in re.findall(r"\w+", bases) if colon else ():
+                if base != declaration["name"]:
+                    found.setdefault(base, {})[declaration["name"]] = (path, concrete)
+    return found
 
 
 def without_nested(declaration: str) -> str:
@@ -105,7 +122,7 @@ def find_problems(base: Layout, head: Layout, moved: dict[str, str]) -> list[tup
     problems = []
     for path in sorted(head.sources):
         module = module_of(path)
-        if module is None or module in base.old_modules:
+        if module is None or module in base.old_modules & head.old_modules:
             continue
         if folder := type_folder(path):
             problems.append((path, f"{folder}/ is named after a kind of type. Name the folder after what the code does."))
@@ -132,8 +149,9 @@ def check_source(base: Layout, head: Layout, before: str, path: str, problems: l
         return
     siblings = {head.expected_namespace(PurePosixPath(other)): other for other in head.slices
                 if other != str(folder) and PurePosixPath(other).parent == folder.parent}
+    known = USING.findall(base.sources.get(before, ""))
     for used in USING.findall(head.sources[path]):
-        if used in siblings:
+        if used in siblings and used not in known:
             problems.append((path, f"This slice uses the slice {siblings[used]}. Move what both need to {folder.parent}."))
 
 

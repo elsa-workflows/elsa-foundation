@@ -29,6 +29,9 @@ class FolderTests(unittest.TestCase):
         old = source("Models/Order.cs")
         self.assertEqual([], problems({**old, **source("Services/Orders.cs", root="Wrong")}, base=old))
 
+    def test_the_change_that_moves_a_module_is_checked(self):
+        self.assertEqual(1, len(problems(source("Orders/Order.cs", root="Wrong"), base=source("Models/Order.cs"))))
+
     def test_a_folder_that_names_what_the_code_does_passes(self):
         self.assertEqual([], problems(source("Orders/Order.cs")))
 
@@ -55,6 +58,7 @@ class SliceTests(unittest.TestCase):
     def test_a_slice_that_uses_another_slice_fails(self):
         head = {**self.slices, **source("Orders/Ship/ShipOrder.cs", using="using Elsa.Sample.Orders.Bill;")}
         self.assertEqual([f"This slice uses the slice {SAMPLE}Orders/Bill. Move what both need to {SAMPLE}Orders."], problems(head))
+        self.assertEqual([], problems(head, base=head))
 
     def test_code_above_the_slices_may_use_them(self):
         self.assertEqual([], problems({**self.slices, **source("Orders/Orders.cs", using="using Elsa.Sample.Orders.Bill;")}))
@@ -87,7 +91,7 @@ class InterfaceTests(unittest.TestCase):
 
     def test_one_implementation_fails(self):
         head = {**self.contract, **source("Orders/Shipper.cs", "class Shipper : IShipper;"),
-                **source("Orders/Desk.cs", "class Desk(IShipper shipper) : IOther;")}
+                **source("Orders/Desk.cs", "class Desk<T>(IShipper shipper) : IOther where T : IShipper;")}
         self.assertEqual(["IShipper has at most one implementation, in its own project, and is in no EXTENSION_POINTS.md. "
                           "Use the class itself."], problems(head))
         self.assertEqual([], problems(head, base=self.contract))
@@ -100,9 +104,11 @@ class InterfaceTests(unittest.TestCase):
     def test_an_extension_point_passes(self):
         self.assertEqual([], problems({**self.contract, f"{SAMPLE}EXTENSION_POINTS.md": "Implement `IShipper`."}))
 
-    def test_a_variant_interface_passes(self):
-        self.assertEqual([], problems({**source("Orders/IParcel.cs", "public interface IParcel;\npublic interface IParcel<out T> : IParcel;"),
-                                       **source("Orders/Parcel.cs", "class Parcel<T> : IParcel<T>;")}))
+    def test_types_that_share_a_base_count_as_implementations(self):
+        base = {**self.contract, **source("Orders/Carrier.cs", "abstract class Carrier<T> : IShipper;"),
+                **source("Orders/Sea.cs", "class Sea : Carrier<int>;")}
+        self.assertEqual(1, len(problems(base)))
+        self.assertEqual([], problems({**base, **source("Orders/Air.cs", "class Air : Carrier<int>;")}))
 
     def test_a_port_that_another_project_implements_passes(self):
         self.assertEqual([], problems({**self.contract, f"{OTHER}Sea/Elsa.Other.Sea.csproj": "<Project />",
