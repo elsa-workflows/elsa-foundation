@@ -364,9 +364,8 @@ internal static class ContractWorkload
             return placements.Count(partition => _placementOwners[partition] == 1);
         }
 
-        /// <summary>Whether the actor lives on the same partition, and so on the same owner, as any of the others.</summary>
-        internal bool SharesPartition(Contract.BoundScope scope, Contract.ActorRef actor, params Contract.ActorRef[] others) =>
-            Placements([.. others.Select(other => (scope, other))]).Contains(Placements([(scope, actor)]).Single());
+        internal bool OnSeparatePartitions(IReadOnlyList<(Contract.BoundScope Scope, Contract.ActorRef Ref)> actors) =>
+            Placements(actors).Length == actors.Count;
 
         private int[] Placements(IReadOnlyList<(Contract.BoundScope Scope, Contract.ActorRef Ref)> actors) =>
             actors.Select(actor => _store.FoundationTarget(actor.Scope.Tenant, actor.Ref.Id) ??
