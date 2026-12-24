@@ -56,7 +56,7 @@ public sealed partial class EfStore
     private sealed record PinnedCommit(DbTransaction Transaction, uint? Marker, Func<ValueTask> Release);
 
     private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null,
-        PinnedCommit? pinned = null)
+        PinnedCommit? pinned = null, MySqlSessionAbort? abort = null)
     {
         var dialect = RequireDialect();
         await using var db = create();
@@ -73,6 +73,7 @@ public sealed partial class EfStore
             db.RequiredFormat == StoreFormat.Current &&
             db.Database.GetDbConnection() is SqliteConnection { State: ConnectionState.Closed } connection
             ? SqliteOwnedFormat.NameFor(connection) : null;
+        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         await using var transaction = joined is null
             ? await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken))
             : await db.Database.UseTransactionAsync(joined, cancellationToken)
@@ -121,6 +122,7 @@ public sealed partial class EfStore
         var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
         if (formatFunction is not null) c.Statement(SqliteOwnedFormat.Check(formatFunction), Expect.Skip);
         var window = batch.Window;
+        if (abort is not null) c.Statement("SET " + MySqlSessionAbort.IdleLimit(batch.Lease));       // in the fence's own round trip
         // The fence is the first write (E9: the partition rows are locked first, k of them in ascending partition id).
         // The checked mode sends other writes after the fence holds. The in-batch mode sends them with the fence.
         var fences = Fenced(batch);
@@ -258,7 +260,7 @@ public sealed partial class EfStore
                 await RootEventAdmission.PublishAuthoredAsync(db, publications.Select(publication => publication.Event).ToArray(),
                     now, bindEventSource, cancellationToken);
         }
-        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
+        if (PastCommitStep(sentAt, batch) || abort?.TryCommit(batch.Lease) == false) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
@@ -451,24 +453,27 @@ public sealed partial class EfStore
     public async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
     {
         await using var caller = ProtectMySqlCaller(cancellationToken);
-        try { return await TakeSetAsync(partitions, node, lease, caller?.Token ?? cancellationToken); }
+        using var abort = EndTakeAfter(lease, caller?.Token ?? cancellationToken);
+        try { return await TakeSetAsync(partitions, node, lease, abort, caller?.Token ?? cancellationToken); }
         catch (Exception error) when (caller is { CallerCancelled: true })
         {
             throw await caller.CallerExceptionAsync(error);
         }
+        catch (Exception e) when (abort is { Aborted: true } && e is not StoreException) { throw EndedTake(abort, e); }
         catch (Exception e) when (TransientTake(e) is { } transient) { throw transient; }
     }
 
-    private async ValueTask<OwnedLease> TakeSetAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken)
+    private async ValueTask<OwnedLease> TakeSetAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
         if (partitions.Count == 0) return new([], 0);
         var ids = List(partitions.Distinct().Order());
         await using var db = create();
+        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         var begun = await BeginNodeTakeAsync(db, lease, cancellationToken);
         await using var transaction = begun.Transaction;
         await using var reset = begun.Reset;       // disposed before the transaction, on its open connection
         // The node lease (K1b): the owners' node records read first, then this node's own written, then the rows below.
-        var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, cancellationToken);
+        var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, abort, cancellationToken);
         var take = """ "Owner" = {0}, "Epoch" = "Epoch" + 1""";
         var free = NodeReadInUpdate ? $"""("Owner" IS NULL OR "Owner" = {"{0}"} OR NOT EXISTS (SELECT 1 FROM "Nodes" n WHERE n."Id" = "Partitions"."Owner" AND n."LeaseUntil" >= {Now}))"""     // MUTATION
             : $"""("Owner" IS NULL OR "Owner" = {"{0}"}{(expired.Count == 0 ? "" : $" OR \"Owner\" IN ({string.Join(", ", expired.Select((_, i) => $"{{{i + 1}}}"))})")})""";
@@ -494,6 +499,7 @@ public sealed partial class EfStore
             await db.Database.ExecuteSqlRawAsync(Q($"""UPDATE "Messages" SET "Attempts" = "Attempts" + 1 WHERE "Done" = {False} AND ({trials})"""),
                 cancellationToken);
         }
+        if (abort?.TryCommit(lease) == false) throw new OperationCanceledException("The take outlasted the lease before COMMIT.");
         await transaction.CommitAsync(cancellationToken);
         return new([.. rows.OrderBy(r => r.Id).Select(r => new PartitionFence(r.Id, r.Epoch, r.Position))], rows.Count > 0 ? rows.Min(r => r.Now) : 0);
     }

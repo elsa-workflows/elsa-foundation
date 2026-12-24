@@ -681,6 +681,22 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, PinnedCommit? pinned = null)
     {
+        // Root and pinned commits have no MySQL statements yet. One that commits a transaction opened elsewhere must cover it there.
+        if (Engine is not MySqlEngine || root is not null || pinned is not null) return await CommitOnceAsync(batch, waits, careful, sentAt, root, null, cancellationToken, pinned);
+        // The commit-step deadline (PastCommitStep) and the caller's token, enforced on a call the driver does not return from.
+        using var abort = new MySqlSessionAbort(batch.Lease - System.Diagnostics.Stopwatch.GetElapsedTime(sentAt), cancellationToken);
+        try { return await CommitOnceAsync(batch, waits, careful, sentAt, root, abort, cancellationToken, pinned); }
+        catch (Exception error) when (abort.Aborted)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                throw new StoreException(Failure.Unknown, "The commit was cancelled.", new OperationCanceledException("The caller cancelled the MySQL commit.", error, cancellationToken));
+            if (!abort.CommitSent) return new Committed(false, 0, []);      // past the commit step, and COMMIT was never sent
+            throw new StoreException(Failure.Unknown, "COMMIT outlasted the lease and its session was ended.", error);
+        }
+    }
+
+    private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, MySqlSessionAbort? abort, CancellationToken cancellationToken, PinnedCommit? pinned)
+    {
         if (OwnedCommit && pinned is not null)
         {
             // The caller's transaction outlives this call. Release it at once when the commit fails, so the handling of
@@ -697,7 +713,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 throw;
             }
         }
-        if (OwnedCommit) return await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken);      // EfStore.Owned.cs
+        if (OwnedCommit) return await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken, abort: abort);      // EfStore.Owned.cs
         await using var db = create();
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
         foreach(var turn in batch.Turns.Where(t=>t.Row is {} r && t.Instance!=r.Id))
@@ -707,7 +723,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         }
         RequireOrdinaryJournals(db, batch, root);
         db.Database.AutoSavepointsEnabled = false;      // ENGINES.md E4: SAVEPOINT and RELEASE were two more round trips per commit on PostgreSQL
+        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
+        if (abort is not null) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(batch.Lease), cancellationToken);
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         var marker = db.Database.IsNpgsql() && (db.UsesRootParkOpening || root is not null && db.UsesRootRetirement)
             ? await PinRootNamespaceForCommitAsync(db, batch, cancellationToken) : null;
@@ -842,7 +860,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         if (batch.ClearJobTrials.Count != 0 && !await ClearJobTrialsAsync(db, batch, cancellationToken))
             return new Committed(false, 0, []);
         if (root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
-        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back
+        if (PastCommitStep(sentAt, batch) || abort?.TryCommit(batch.Lease) == false) return new Committed(false, 0, []);      // disposing the transaction rolls it back
         await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, sent.Select(m => m.Seq).ToList())
         {
@@ -1397,9 +1415,12 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return new Projection(rows[0].Position, rows[0].Written);
     }
 
+    private static readonly TimeSpan ProjectionIdle = TimeSpan.FromSeconds(10);
+
     public async ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default)
     {
         await using var db = create();
+        await using var limits = Engine is not MySqlEngine || MySqlSessionLimits.UseOwnPool(db) ? null : await MySqlSessionLimits.SaveAsync(db, cancellationToken);
         await RequireStoreVersionsAsync(db, cancellationToken);
         var changes = ViewChange.From(rows);
         var deleted = changes.Where(v => v.Commits == 0).Select(v => v.Instance).ToArray();
@@ -1422,6 +1443,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             return moved[0] == 1;
         }
         await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
+        // A projection has no lease. Its row lock would hold up the next owner's projector, not its take.
+        if (Engine is MySqlEngine) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(ProjectionIdle), cancellationToken);
         var movedRows = await db.Database.ExecuteSqlRawAsync(Q("""UPDATE "Projections" SET "Position" = {0} WHERE "Partition" = {1} AND "Position" = {2}"""), [to, partition, from], cancellationToken);
         if (movedRows != 1) return false;
         if (Engine is not null)
