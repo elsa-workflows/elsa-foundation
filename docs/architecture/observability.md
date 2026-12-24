@@ -1574,7 +1574,7 @@ calls one new model hook.
     and each envelope fits its own 16 MiB document.
   - **Statement size on the relational providers** (proposed). MySQL caps every statement packet, single rows
     included, at the server's `max_allowed_packet`, as ADR 0084 already records for the old core's commits ([ADR
-    0084](../adr/0084-runtime-commit-journal.md)), and a split by row count alone would let one statement carry close
+    0084](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0084-runtime-commit-journal.md)), and a split by row count alone would let one statement carry close
     to `B_plan`, which a server set at 16 MiB or less would refuse on every attempt of that Open. So the owned commit
     splits its statements by encoded bytes as well as by rows: no statement exceeds a budget of 4 MiB or the
     provider's own statement limit, whichever is lower, which keeps a commit's shape independent of server settings.

@@ -628,6 +628,7 @@ public sealed partial class ArchitectureGuardTests
         ("Elsa.Integrations.", "Integrations"),
         ("Elsa.Connections.", "Connections"),
         ("Elsa.Git.", "Git"),
+        ("Elsa.Hosting.", "Hosting"),
         ("Elsa.Http.", "Http"),
         ("Elsa.Secrets.", "Secrets"),
         ("Elsa.UserTasks.", "UserTasks"),

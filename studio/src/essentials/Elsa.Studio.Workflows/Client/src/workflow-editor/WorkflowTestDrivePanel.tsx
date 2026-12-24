@@ -364,7 +364,7 @@ function readWorkflowInputsForTestRun(snapshot: TestDriveSnapshot, contract: Wor
         name: input.name,
         displayName: authored?.displayName || input.name,
         description: authored?.description ?? "",
-        type: { ...readArgumentType({ type: input.type }), supportsNull: input.isNullable },
+        type: readArgumentType({ type: input.type }),
         isRequired: input.isRequired,
         defaultValue: input.defaultValue,
         defaultSyntax: input.defaultValue === undefined ? undefined : "Literal",

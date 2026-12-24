@@ -114,7 +114,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             WorkflowExecutableInputValidation? inputs = null;
             if (reason is null)
             {
-                inputs = await mapper.MapAsync(target.InputContract!, subscription.Mappings, envelope, target.Native?.ValuePolicies ?? WorkflowValuePolicies.Off, ct, target.Native is null ? TriggerInputSemantics.ModelOwned : TriggerInputSemantics.Native);
+                inputs = await mapper.MapAsync(target.InputContract!, subscription.Mappings, envelope, target.Native is null ? TriggerInputSemantics.ModelOwned : TriggerInputSemantics.Native, ct);
                 if (!inputs.IsValid) reason = inputs.Findings.First().ReasonCode;
             }
             if (reason is null)

@@ -796,7 +796,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
                     ExpressionValidationMetadata(expressionValidation, unavailableValidationAcknowledged));
 
             var validator = inputValidator;
-            var inputValidation = validator.Validate(inputContract, normalizedInputs, executable.ValuePolicies);
+            var inputValidation = validator.Validate(inputContract, normalizedInputs);
             if (!inputValidation.IsValid)
             {
                 var inputMetadata = ExpressionValidationMetadata(expressionValidation, unavailableValidationAcknowledged);

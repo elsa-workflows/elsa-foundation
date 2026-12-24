@@ -70,7 +70,7 @@ authorizes requests whether the grant reaches any registered permission.
 | BPMN interchange | `bpmn-interchange:read`, `bpmn-interchange:manage` | `Elsa.Activities.Bpmn.Interchange` |
 | Expressions | `expressions:read`, `expressions/javascript:render` | `Elsa.Expressions.Api`, `Elsa.Expressions.JavaScript.Rendering` |
 | Diagnostics | `diagnostics/opentelemetry:read`, `diagnostics/structured-logs:read` | `Elsa.Diagnostics.OpenTelemetry`, `Elsa.Diagnostics.StructuredLogs` |
-| Secrets | `secrets:read`, `secrets:write`, `secrets:update-value`, `secrets:delete`, `secrets:test`, `secrets:use`, `secrets:import`, `secrets:export` | `Elsa.Secrets` |
+| Secrets | `secrets:read`, `secrets:write`, `secrets:update-value`, `secrets:delete`, `secrets:test`, `secrets:use`, `secrets:import`, `secrets:export` | `Elsa.Secrets.Api` |
 | Connections | `connections:manage`, `connections:bind-secret`, `connections:test` | `Elsa.Connections.Api` |
 | Studio preferences | `studio/preferences:read`, `studio/preferences:write`, `studio/preferences/defaults:manage` | `Elsa.Studio.Preferences.Api` |
 | Platform | `attention:read`, `api-capabilities:read`, `module-management:read`, `module-management:manage` | `Elsa.Attention.Api`, `Elsa.Api.Capabilities`, `Elsa.Modularity.Api` |

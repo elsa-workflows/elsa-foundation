@@ -108,7 +108,7 @@ public sealed partial class KernelPublishedExecuteTests
             await using var runtime = await PostgresTestDatabase.CreateAsync("restricted_runtime", token);
             var engineOwner = oneDatabase ? runtime.ConnectionString : engine.ConnectionString;
             // A pipeline applies the migrations as the owner of the database.
-            await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(engineOwner, new(), token);
+            await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(engineOwner, new(), cancellationToken: token);
             await using (var owner = await BuildAtomicHostAsync(null, runtime.ConnectionString, null, token))
             await using (var scope = await owner.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
                 await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);

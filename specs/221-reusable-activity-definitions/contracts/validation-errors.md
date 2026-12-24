@@ -216,15 +216,9 @@ This makes CI output and publication retries stable. Providers return findings; 
 
 An endpoint may choose the operation-level code (`activity.publication.invalid`) while individual diagnostics carry more specific codes (`activity.dependency.cycle`, `activity.version.bump-insufficient`).
 
-Nullability-specific mutable-contract diagnostics are:
-
-- `activity.contract.nullability-unavailable` at the member's `/isNullable` location when a nullable
-  member is requested for a type whose capability has `supportsNull: false`.
-- `activity.contract.null-default-not-allowed` at the input default value when a null default is
-  requested for a member whose own `isNullable` value is false.
-
-Both are deterministic errors. The rejected operation writes no draft, version, proposal
-application, conflict copy, or reconciliation publication.
+The nullability-specific mutable-contract diagnostics `activity.contract.nullability-unavailable` and
+`activity.contract.null-default-not-allowed` are retired and no longer emitted: a contract member accepts null
+whatever its type, and a null default is allowed for every type.
 
 ## 5. Validation response versus error response
 

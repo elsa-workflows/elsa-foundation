@@ -22,6 +22,11 @@ internal static class KernelHistoryJournal
 
     internal static IReadOnlyList<string> SupportedKinds { get; } = EventNames.Values.Order(StringComparer.Ordinal).ToArray();
 
+    /// <summary>The journal sequence an event ID starts with, so one event is found without scanning the run's history.</summary>
+    internal static long? SequenceOf(string historyEventId) =>
+        long.TryParse(historyEventId.AsSpan(0, Math.Max(0, historyEventId.IndexOf(':'))), NumberStyles.None,
+            CultureInfo.InvariantCulture, out var sequence) && sequence > 0 ? sequence : null;
+
     internal static RuntimeHistoryEventView? Project(string run, long sequence, long revision, int ordinal, string entry, long recordedAt) =>
         ReadObservation(run, sequence, revision, ordinal, entry, recordedAt) is { } observation
             ? RuntimeHistoryEventView.From(observation) : null;
@@ -34,7 +39,8 @@ internal static class KernelHistoryJournal
         if (!EventNames.TryGetValue(record.Kind, out var name)) return null;
 
         var commit = RuntimeHistoryIdentity.CreateId(run, Policy, revision.ToString(CultureInfo.InvariantCulture));
-        var eventId = RuntimeHistoryIdentity.CreateId(commit, name, sequence.ToString(CultureInfo.InvariantCulture));
+        var position = sequence.ToString(CultureInfo.InvariantCulture);
+        var eventId = $"{position}:{RuntimeHistoryIdentity.CreateId(commit, name, position)}";
         IReadOnlyDictionary<string, string>? metadata = null;
         if (record is { Kind: NativeJournalKind.Completed, OutcomeNames: { } names })
         {

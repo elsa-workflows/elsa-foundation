@@ -1,0 +1,36 @@
+#nullable enable
+Elsa.Hosting.ElsaBuilder
+Elsa.Hosting.ElsaBuilder.AddActivity<TActivity>() -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.AddWorkflow<TWorkflow>() -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.ApplyMigrationsAtStart() -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.UsePostgreSql(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.UseSqlite(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaServiceCollectionExtensions
+Elsa.Hosting.EmbeddedWorkflowsFeature
+Elsa.Hosting.EmbeddedWorkflowsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Hosting.EmbeddedWorkflowsFeature.EmbeddedWorkflowsFeature() -> void
+Elsa.Hosting.IWorkflowRunner
+Elsa.Hosting.IWorkflowRunner.RunAsync<TWorkflow, TRequest, TResult>(TRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Hosting.WorkflowRunResult<TResult>!>!
+Elsa.Hosting.WorkflowRunResult<TResult>
+Elsa.Hosting.WorkflowRunResult<TResult>.<Clone>$() -> Elsa.Hosting.WorkflowRunResult<TResult>!
+Elsa.Hosting.WorkflowRunResult<TResult>.Equals(Elsa.Hosting.WorkflowRunResult<TResult>? other) -> bool
+Elsa.Hosting.WorkflowRunResult<TResult>.Fault.get -> string?
+Elsa.Hosting.WorkflowRunResult<TResult>.Fault.init -> void
+Elsa.Hosting.WorkflowRunResult<TResult>.Output.get -> TResult?
+Elsa.Hosting.WorkflowRunResult<TResult>.Output.init -> void
+Elsa.Hosting.WorkflowRunResult<TResult>.RunId.get -> string!
+Elsa.Hosting.WorkflowRunResult<TResult>.RunId.init -> void
+Elsa.Hosting.WorkflowRunResult<TResult>.Status.get -> Elsa.Hosting.WorkflowRunStatus
+Elsa.Hosting.WorkflowRunResult<TResult>.Status.init -> void
+Elsa.Hosting.WorkflowRunResult<TResult>.WorkflowRunResult() -> void
+Elsa.Hosting.WorkflowRunStatus
+Elsa.Hosting.WorkflowRunStatus.Cancelled = 3 -> Elsa.Hosting.WorkflowRunStatus
+Elsa.Hosting.WorkflowRunStatus.Completed = 0 -> Elsa.Hosting.WorkflowRunStatus
+Elsa.Hosting.WorkflowRunStatus.Faulted = 2 -> Elsa.Hosting.WorkflowRunStatus
+Elsa.Hosting.WorkflowRunStatus.Suspended = 1 -> Elsa.Hosting.WorkflowRunStatus
+override Elsa.Hosting.WorkflowRunResult<TResult>.Equals(object? obj) -> bool
+override Elsa.Hosting.WorkflowRunResult<TResult>.GetHashCode() -> int
+override Elsa.Hosting.WorkflowRunResult<TResult>.ToString() -> string!
+static Elsa.Hosting.ElsaServiceCollectionExtensions.AddElsa(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Hosting.ElsaBuilder!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Hosting.WorkflowRunResult<TResult>.operator !=(Elsa.Hosting.WorkflowRunResult<TResult>? left, Elsa.Hosting.WorkflowRunResult<TResult>? right) -> bool
+static Elsa.Hosting.WorkflowRunResult<TResult>.operator ==(Elsa.Hosting.WorkflowRunResult<TResult>? left, Elsa.Hosting.WorkflowRunResult<TResult>? right) -> bool

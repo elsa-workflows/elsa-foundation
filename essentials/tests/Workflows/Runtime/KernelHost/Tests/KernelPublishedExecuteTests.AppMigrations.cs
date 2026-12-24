@@ -1,6 +1,6 @@
 using CShells.Lifecycle;
+using Elsa.Hosting;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.HostMigration;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,6 +77,48 @@ public sealed partial class KernelPublishedExecuteTests
             await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None);
             directory.Delete(recursive: true);
         }
+    }
+
+    /// <summary>The app keeps its own tables in the default schema, so none of Elsa's may land there, the engine's included (#7187).</summary>
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PostgreSql_an_app_keeps_every_Elsa_table_in_the_configured_schema(bool oneConnection)
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        var token = deadline.Token;
+        var directory = Directory.CreateTempSubdirectory("elsa-app-schema-");
+        try
+        {
+            await using var database = await SharedPostgresDatabase.CreateAsync("app_schema", token);
+            WebApplication BuildApp() => InProcessShellHost.Build(directory.FullName, "PostgreSql", database.ConnectionString,
+                shell => shell.WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature =>
+                {
+                    feature.Provider = "PostgreSql";
+                    feature.PostgresConnectionString = oneConnection ? null : database.ConnectionString + ";Application Name=engine;Search Path=public";
+                }),
+                services => services.AddElsaMigrations(), schema: "Elsa");
+
+            for (var run = 0; run < 2; run++)
+            {
+                await using (var migration = BuildApp())
+                    await migration.MigrateElsaAsync(token);
+                await using var app = BuildApp();
+                var shell = await ActivateAsync(app, token);
+                Assert.Equal(oneConnection, shell.ServiceProvider.GetRequiredService<KernelShellStorage>().AtomicAdmission);
+                await InProcessShellHost.RunAsync(shell, await InProcessShellHost.PublishAsync(shell, token), token);
+                await DrainAsync(app, shell, token);
+            }
+
+            await SharedPostgresDatabase.ExecuteAsync(database.ConnectionString, """
+                SELECT 1 FROM "Elsa"."KernelStoreVersions";
+                DO $$ BEGIN
+                    IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN RAISE EXCEPTION 'Elsa has a table in the default schema.'; END IF;
+                END $$;
+                """, token);
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     private static Task<IShell> ActivateAsync(WebApplication app, CancellationToken token) =>

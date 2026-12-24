@@ -122,6 +122,9 @@ public static partial class NativeExecutableMapper
         ArgumentNullException.ThrowIfNull(capabilities);
         try
         {
+            if (activityRegistry is not null && InstalledActivityTestRefusal(executable, activityRegistry) is { } unavailable)
+                return RefusedInstalledActivityTest(executable, definition, unavailable);
+
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
             var mapping = new Mapping(executable, capabilities, requireTestRunChildren, registrations,
                 activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
@@ -138,8 +141,8 @@ public static partial class NativeExecutableMapper
                     CapturedVariable = mapping.CapturedVariable(),
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
-                    ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
-                        executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope
+                    ReturnRootResult = IsActivityTest(executable),
+                    RootOutputPaths = IsActivityTest(executable) && root.Type != typeof(Native.GraphActivity) ? OutputPaths(executable.RootActivity) : null
                 };
             }
             catch (Native.NativeDefinitionException invalid)
@@ -496,9 +499,8 @@ public static partial class NativeExecutableMapper
 
         private JsonNode? InitialValue(RuntimeVariableDeclaration declaration, string node, Scope scope)
         {
-            // A typed variable with no value reads its type's default (spec 1232 FR-001c, #6794).
-            if (declaration.InitialBinding is not { } binding)
-                return RefusesNull(declaration.Type, out var typeDefault) ? typeDefault : null;
+            // A variable with no value is null, whatever its type (ADR 0045 §2).
+            if (declaration.InitialBinding is not { } binding) return null;
             return MapBinding(binding, node, declaration.Name, scope) switch
             {
                 null => null,
@@ -506,35 +508,6 @@ public static partial class NativeExecutableMapper
                 _ => throw NativeMappingRefusedException.Binding(node, declaration.Name,
                     $"The initial value of variable '{declaration.Name}' is not a literal. Give it a literal default value."),
             };
-        }
-
-        /// <summary>
-        /// Whether a variable's declared type refuses null (spec 1232): a Boolean or a number, whose default is
-        /// <paramref name="typeDefault"/>, or a date, time, duration or Guid, which has none. Any other type accepts null on
-        /// this host, which reads no type registry here (#6794).
-        /// </summary>
-        private static bool RefusesNull(ValueTypeDescriptor type, out JsonNode? typeDefault)
-        {
-            typeDefault = null;
-            if (type.CollectionKind != CollectionKind.Single) return false;
-            if (NullPolicyDefaults.TryGetTypeDefault(type.Alias, out var value))
-            {
-                typeDefault = JsonSerializer.SerializeToNode(value, value!.GetType());
-                return true;
-            }
-            return type.Alias is "DateTime" or "System.DateTime" or "DateTimeOffset" or "System.DateTimeOffset" or "DateOnly" or "System.DateOnly" or
-                "TimeOnly" or "System.TimeOnly" or "TimeSpan" or "System.TimeSpan" or "Guid" or "System.Guid";
-        }
-
-        /// <summary>
-        /// The null contract a write to a workflow variable keeps (spec 1232, #6794): a null faults with <c>VF-ACT-004</c>, or,
-        /// under DefaultOnNull, writes the type's default where it has one.
-        /// </summary>
-        private void AddNullContract(Native.Node node, string nativeName, RuntimeVariableDeclaration declaration)
-        {
-            if (!RefusesNull(declaration.Type, out var typeDefault)) return;
-            node.NullContracts[nativeName] = new Native.NullContract($"Variable '{declaration.Name}'",
-                executable.ValuePolicies.DefaultOnNull ? typeDefault : null);
         }
 
         // ---- activity types --------------------------------------------------------------------------------------
@@ -787,8 +760,7 @@ public static partial class NativeExecutableMapper
         /// read plan, its may-write set or mark, and its workflow-state access. Null for a node that is no script node (its
         /// script result input is not pinned) or that uses none of these. The variables are
         /// the names its body reads literally, each resolved where it was pinned, then its computed-read candidates, then
-        /// every variable visible where it runs; a loop's item and index are read-only to it. A write to a workflow variable
-        /// meets that variable's null contract, as a Set or a capture of it does. A script in a reusable activity's body has no
+        /// every variable visible where it runs; a loop's item and index are read-only to it. A script in a reusable activity's body has no
         /// <c>workflowState</c>: placement refuses a direct use there (VF-STATE-002) and leaves an indirect one to a capability
         /// that refuses every call, which this is. Names no activity type.
         /// </summary>
@@ -823,17 +795,6 @@ public static partial class NativeExecutableMapper
                     foreach (var name in iteration.Where(name => Declares(loop, type, name) && !readOnly.Contains(name, StringComparer.Ordinal)))
                         readOnly.Add(name);
 
-            foreach (var container in scope.Containers)
-                foreach (var declaration in container.Variables.Values)
-                {
-                    var name = ContainerName(container.Node, declaration.VariableKey);
-                    if (variables.Any(read => read.Variable == name && !readOnly.Contains(read.Name, StringComparer.Ordinal)))
-                        AddNullContract(node, name, declaration);
-                }
-            if (scope.Graph is null)
-                foreach (var declaration in _variables.Values)
-                    if (variables.Any(read => read.Variable == NativeName(declaration.Name) && !readOnly.Contains(read.Name, StringComparer.Ordinal)))
-                        AddNullContract(node, NativeName(declaration.Name), declaration);
             return new Native.ScriptAccess(variables, readOnly, workflowState)
             {
                 WriteTargets = PublishedWriteTargets(source, scope, plan)
@@ -1256,10 +1217,6 @@ public static partial class NativeExecutableMapper
                     var target = source.IntrinsicVariable!;
                     var targetName = VariableName(target.VariableKey, target.DeclaringScopeId, id, WorkflowIntrinsicInputKeys.Value, scope);
                     node.Inputs["Name"] = Native.Binding.Literal(targetName);
-                    var targetDeclaration = target.DeclaringScopeId == WorkflowScopeId && scope.Graph is null
-                        ? _variables.GetValueOrDefault(target.VariableKey)
-                        : ContainerDeclaration(target.VariableKey, target.DeclaringScopeId, scope);
-                    if (targetDeclaration is not null) AddNullContract(node, targetName, targetDeclaration);
                     node.Inputs["Value"] = Input(WorkflowIntrinsicInputKeys.Value);
                     break;
                 case WorkflowIntrinsicKind.SetOutput:
@@ -1299,9 +1256,6 @@ public static partial class NativeExecutableMapper
                 driver.ValueKind != JsonValueKind.String || !driver.ValueEquals(WellKnownRuntimeDurableValueStorageDrivers.Json))
                 throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
                     $"This Set Output requires the '{WellKnownRuntimeDurableValueStorageDrivers.Json}' storage driver. Change the reusable output's storage driver.");
-            if (!descriptor.TryGetProperty("isNullable", out var nullable) || nullable.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
-                    "This Set Output has no pinned output nullability. Publish the reusable activity and workflow again.");
 
             var value = source.InputBindings[WorkflowIntrinsicInputKeys.Value];
             if (UnsupportedOutputPolicy(value.EffectivePolicy) || value.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
@@ -1321,7 +1275,7 @@ public static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
                     "This Set Output has no supported pinned output type. Publish the reusable activity and workflow again.");
 
-            node.OutputAssignment = new(type.Alias, type.CollectionKind.ToString(), nullable.GetBoolean());
+            node.OutputAssignment = new(type.Alias, type.CollectionKind.ToString());
             return Native.Binding.Literal(key.GetString());
         }
 
@@ -1390,9 +1344,6 @@ public static partial class NativeExecutableMapper
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
                 node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName).Path;
-                node.NullContracts.Remove(variable);
-                if (scope.Graph is null && executable.WorkflowVariables.FirstOrDefault(declaration => NativeName(declaration.Name) == variable) is { } captured)
-                    AddNullContract(node, variable, captured);
                 // The last capture into a variable is the one that writes it, and its plan the one that applies.
                 if (conversion is not null) node.CaptureConversions[variable] = conversion;
                 else node.CaptureConversions.Remove(variable);

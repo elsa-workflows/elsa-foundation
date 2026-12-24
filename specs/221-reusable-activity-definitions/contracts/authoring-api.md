@@ -231,7 +231,6 @@ echo an action map for a hidden target.
       "name": "Order",
       "type": { "alias": "acme.orders.order", "collectionKind": "Single" },
       "isRequired": true,
-      "isNullable": false,
       "default": null,
       "storageDriverKey": "elsa.json",
       "durability": "Required",
@@ -249,7 +248,6 @@ echo an action map for a hidden target.
       "name": "Total",
       "type": { "alias": "Decimal", "collectionKind": "Single" },
       "isRequired": true,
-      "isNullable": false,
       "storageDriverKey": "elsa.json",
       "durability": "Required",
       "displayName": "Total",
@@ -532,9 +530,9 @@ Rules:
 - `providerKey` may change only for a Design-owned lineage; changing it is a behavioral change later classified by the version diff.
 - A stale revision returns `409 activity.draft.stale-revision` with typed `ActivityRecoveryView`
   metadata. The source draft is unchanged.
-- Every input and output member carries required boolean `isNullable`; omission is a malformed
-  canonical request rather than an implicit default. Requiredness and nullability remain independent.
-- Every mutable contract write accepts only activated catalog aliases, canonical collection-kind names, compatible storage drivers, nullability, and durability. `isNullable: true` is admitted only when the selected type advertises `supportsNull: true`; a null default additionally requires `isNullable: true`. Unsupported facts return `422 activity.contract.capability-rejected`; immutable historical reads remain exact.
+- No input or output member carries `isNullable` on the wire: every contract member accepts null whatever its type
+  (ADR 0045 §2). A request that sends the property is read without it. Requiredness is independent of null.
+- Every mutable contract write accepts only activated catalog aliases, canonical collection-kind names, compatible storage drivers, and durability. Every contract member accepts null whatever its type (ADR 0045 §2), so a null default is admitted for every type. Unsupported facts return `422 activity.contract.capability-rejected`; immutable historical reads remain exact.
 
 ### Presentation-label update
 
@@ -1005,6 +1003,8 @@ a published version presents the selected version's eligibility independently of
 that version is editable. It explains an unsupported profile, missing installation, or
 version mismatch when known. Runtime admission remains authoritative if eligibility changes
 after Studio opens the dialog.
+The Runtime alone knows what is installed, so the dialog shows the reason of its refusal
+(`runtime.start.activity-test.refused`) when the author presses Run test. Nothing has executed by then.
 
 **Activation and replay.** Admission establishes the match and activation must enforce it
 against the implementation that will execute, including on recovery before activation. If

@@ -92,7 +92,7 @@ public sealed class GraphActivityProvider(
     public static readonly string CompleteDefinitionId = ActivityCatalogStableIds.DefinitionId(CompleteActivityTypeKey)!;
 
     public const string Key = "elsa.activity-graph";
-    public const string Fingerprint = "elsa.activity-graph/compiler/5.4.0";
+    public const string Fingerprint = "elsa.activity-graph/compiler/5.5.0";
     public const string RuntimeConsumerKey = "elsa.graph-activity";
     public const string RuntimeDescriptorSchemaVersion = "1";
 
@@ -212,13 +212,13 @@ public sealed class GraphActivityProvider(
         return ValueTask.FromResult<ActivityDataSelectionDocument?>(new(
             "ActivityDefinition", resourceId, contractRevision, root,
             contract.Inputs.Select(x => new InputDefinition(x.ReferenceKey, x.Name, x.Type, x.StorageDriverKey,
-                x.DisplayName ?? x.Name, x.Category, contractCapabilities.AllowsNull(x.Type), Description: x.Description, Order: x.Order,
+                x.DisplayName ?? x.Name, x.Category, IsNullable: true, Description: x.Description, Order: x.Order,
                 UiHint: x.UiHint, UISpecifications: x.UiSpecifications, IsRequired: x.IsRequired,
                 DefaultValue: x.Default?.Value, DefaultSyntax: x.Default?.Syntax)).ToImmutableArray(),
             graph.Variables.Select(x => new VariableDefinition(x.ReferenceKey, x.Name, x.Type, x.StorageDriverKey,
                 x.InitialValue is null ? null : ArgumentValue.FromClr(x.InitialValue.Value, x.InitialValue.Syntax))).ToImmutableArray(),
             contract.Outputs.Select(x => new OutputDefinition(x.ReferenceKey, x.Name, x.Type, x.StorageDriverKey,
-                x.DisplayName ?? x.Name, x.Category, contractCapabilities.AllowsNull(x.Type), Description: x.Description, Order: x.Order,
+                x.DisplayName ?? x.Name, x.Category, IsNullable: true, Description: x.Description, Order: x.Order,
                 UiHint: x.UiHint, UISpecifications: x.UiSpecifications, IsRequired: x.IsRequired,
                 SourceRepresentation: x.SourceRepresentation)).ToImmutableArray()));
     }
@@ -701,12 +701,8 @@ public sealed class GraphActivityProvider(
                          variable.StorageDriverKey,
                          subject,
                          $"/variables/{index}",
-                         variable.ReferenceKey,
-                         variable.InitialValue?.Value.ValueKind == JsonValueKind.Null && !contractCapabilities.AllowsNull(variable.Type)))
+                         variable.ReferenceKey))
                 diagnostics.Add(diagnostic);
-            if (variable.InitialValue is null && !contractCapabilities.AllowsNull(variable.Type) && !TryGraphVariableDefault(variable.Type, out _))
-                diagnostics.Add(Diagnostic("VF-ACT-003", $"Variable '{variable.Name}' requires a declared default.", subject,
-                    $"/variables/{index}/initialValue", variable.ReferenceKey));
             if (!TryStructureVariableInitialValue(variable, out var structured))
                 diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
                     UsesArrayLiteral(variable.Type)
@@ -1192,7 +1188,7 @@ public sealed class GraphActivityProvider(
         // argument envelope's storage or sensitivity hints as new requirements.
         var bindings = compiler.CompileGraphIntrinsicInputs(node.NodeId,
             [new InputDefinition(WorkflowIntrinsicInputKeys.Value, WorkflowIntrinsicInputKeys.Value, target.Type, null,
-                target.Name, null, IsNullable: contractCapabilities.AllowsNull(target.Type), IsRequired: true)], node.Activity.Inputs).ToDictionary(binding => binding.Key, binding => binding.Value, StringComparer.Ordinal);
+                target.Name, null, IsNullable: true, IsRequired: true)], node.Activity.Inputs).ToDictionary(binding => binding.Key, binding => binding.Value, StringComparer.Ordinal);
         var value = bindings[WorkflowIntrinsicInputKeys.Value];
         TypeReference? sourceType = null;
         if (value.Source == RuntimeInputBindingSource.VariableRead && value.Variable is { } variable)
@@ -1246,13 +1242,13 @@ public sealed class GraphActivityProvider(
         InputDefinition Input(string key, TypeReference type, bool nullable) =>
             new(key, key, type, null, key, null, IsNullable: nullable, IsRequired: true);
         var bindings = compiler.CompileGraphInputs(node.NodeId,
-            [Input(WorkflowIntrinsicInputKeys.Name, new TypeReference("String"), false), Input(WorkflowIntrinsicInputKeys.Value, output.Type, contractCapabilities.AllowsNull(output.Type))],
+            [Input(WorkflowIntrinsicInputKeys.Name, new TypeReference("String"), false), Input(WorkflowIntrinsicInputKeys.Value, output.Type, true)],
             node.Activity.Inputs);
         // Parent, slot and index let placement attach this local leaf alongside exact catalog dependencies.
         var payload = JsonSerializer.SerializeToElement(new
         {
             kind = "SetOutput", output.ReferenceKey, output.Type, output.StorageDriverKey,
-            isNullable = contractCapabilities.AllowsNull(output.Type), node.ParentOccurrenceId, node.ChildSlotName, node.ChildIndex
+            node.ParentOccurrenceId, node.ChildSlotName, node.ChildIndex
         }, new JsonSerializerOptions(Elsa.Serialization.Core.JsonBaseline.Options));
         return new ExecutableNode($"set-output:{node.NodeId}", node.NodeId, "elsa.intrinsic.setoutput", "1.0.0",
             WellKnownRuntimeActivityConsumers.Intrinsic, payload, bindings, new Dictionary<string, string>(),
@@ -1768,16 +1764,6 @@ public sealed class GraphActivityProvider(
         _ => false
     };
 
-    private bool TryGraphVariableDefault(TypeReference type, out object? value)
-    {
-        value = null;
-        if (type.CollectionKind != CollectionKind.Single) return false;
-        if (NullPolicyDefaults.TryGetTypeDefault(type.Alias, out value)) return true;
-        using var scope = scopeFactory?.CreateScope();
-        return scope?.ServiceProvider.GetService<IWellKnownTypeRegistry>() is { } types &&
-            types.TryGetTypeOrDefault(type.Alias, out var clrType) && NullPolicyDefaults.TryGetTypeDefault(clrType, out value);
-    }
-
     // The graph runtimes consume the compiled literal JSON directly. Studio's JSON editor carries the source text
     // under Object syntax for scalar JSON variables and under Literal syntax for collection defaults.
     private static readonly IReadOnlySet<string> JsonValuedTypeAliases = new HashSet<string>(StringComparer.Ordinal)
@@ -1872,16 +1858,9 @@ public sealed class GraphActivityProvider(
                     outputBindings = ReadCarriedArray(node.Element, "outputs")
                 };
             }).ToArray(),
-            variables = graph.Variables.Select(variable =>
-            {
-                var structured = TryStructureVariableInitialValue(variable, out var initialValue)
-                    ? variable with { InitialValue = initialValue }
-                    : variable;
-                return structured.InitialValue is null &&
-                    !contractCapabilities.AllowsNull(structured.Type) && TryGraphVariableDefault(structured.Type, out var initial)
-                    ? structured with { InitialValue = new ActivityInputDefault("Literal", JsonSerializer.SerializeToElement(initial, initial!.GetType(), Elsa.Serialization.Core.JsonBaseline.Options)) }
-                    : structured;
-            }).ToArray(),
+            variables = graph.Variables.Select(variable => TryStructureVariableInitialValue(variable, out var initialValue)
+                ? variable with { InitialValue = initialValue }
+                : variable).ToArray(),
             outputMappings = graph.OutputMappings,
             inputs = contract.Inputs
                 .OrderBy(x => x.ReferenceKey, StringComparer.Ordinal)
@@ -1953,7 +1932,7 @@ public sealed class GraphActivityProvider(
             input.Name,
             new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind),
             input.IsRequired,
-            contractCapabilities.AllowsNull(input.Type),
+            isNullable: true,
             input.Default is not null,
             input.Default?.Value,
             inputPolicy));

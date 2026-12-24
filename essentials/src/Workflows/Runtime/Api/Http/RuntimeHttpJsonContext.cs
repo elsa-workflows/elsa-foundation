@@ -34,6 +34,8 @@ namespace Elsa.Workflows.Runtime.Api;
 [JsonSerializable(typeof(ActivityExecutionInspectionView))]
 [JsonSerializable(typeof(GetRuntimeHistory))]
 [JsonSerializable(typeof(RuntimeHistoryPageView))]
+[JsonSerializable(typeof(GetRuntimeHistoryEvent))]
+[JsonSerializable(typeof(RuntimeHistoryEventDetailsView))]
 [JsonSerializable(typeof(GetRuntimeHistoryOccurrences))]
 [JsonSerializable(typeof(RuntimeHistoryOccurrencePageView))]
 [JsonSerializable(typeof(RuntimeProblemDetails))]

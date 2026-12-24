@@ -5,7 +5,7 @@ D-15): expressions no longer need to be deterministic. §2 amended (accepted 202
 D-11): null, omitted values and `undefined`. §6 amended (accepted 2026-11-12;
 decisions D-4 and D-14): activities select their outcomes explicitly, several per completion. §6 amendment
 proposed (2026-11-16, PR #4658): no multi-outcome declaration; every activity may select several outcomes. §2
-amendment proposed (2026-12-03): an authored member accepts null whatever its type.
+amended (accepted 2026-12-03): an authored member accepts null whatever its type.
 
 **Amendment accepted (2026-11-12, decision D-2).** The [execution contract](#d-2-execution-contract) below refines
 §3–§6. It is agreed and not yet implemented.
@@ -195,7 +195,7 @@ downstream scheduling was interrupted.
 
 Nonpersistable input, state, or result values are legal only under an explicit transient execution
 policy. Such execution cannot suspend, migrate, or depend on durable retry. Reconstructible
-burst-local caches from [ADR 0031](0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
+burst-local caches from [ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
 remain optimizations and are not workflow value sources.
 
 **Amendment (issue #977): opt-in per-pass input re-materialization for structural evaluations.** A
@@ -279,7 +279,7 @@ rule is withdrawn. The withdrawn design for such a capability (the ADR 0088 draf
 same value twice. What a user relies on is the execution contract: a recorded step never runs again, recovery
 runs forward from the last recorded point, and a re-run is a new execution with new values, whether it starts at the
 beginning or from a point midway (an activity rescheduled or scheduled through a runtime alteration,
-[ADR 0049](0049-runtime-alterations-use-snapshotted-atomic-jobs.md)). History is never rewritten. A midway re-run is
+[ADR 0049](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md)). History is never rewritten. A midway re-run is
 a re-execution: a new invocation that reads fresh inputs, while retrying the same invocation keeps its inputs
 (ADR 0092 decision 8). Code that copies the old input snapshot on a reschedule does not meet this rule. Idempotency of external effects belongs to
 the workflow designer; the engine supplies stable invocation identities to build idempotency keys from. Around an
@@ -718,7 +718,7 @@ Apply the before/after rule to a possibly effectful activity evaluation too: per
 activation/user code, then persist the successful transition before advancing dependent work. Fault/cancellation
 persists its applicable recovery record instead. Effectful constructors/hydration belong inside that activation
 boundary. Other evaluations may defer logical transitions under
-[ADR 0032](0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment).
+[ADR 0032](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment).
 Do not hold a database transaction open while user code runs. Fencing guards workflow-state acceptance; it cannot
 prevent an obsolete worker's external effects.
 
@@ -771,8 +771,8 @@ halfway through is not eligible merely because it produced some data.
 
 ### 6. Publish background admissions with preceding state
 
-Use [ADR 0020's admission rule](0020-runtime-checkpoint-commit-post-commit-work.md#d-2-amendment) for atomic
-visibility and [ADR 0032](0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment) for
+Use [ADR 0020's admission rule](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md#d-2-amendment) for atomic
+visibility and [ADR 0032](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md#d-2-amendment) for
 bounded flushing. A worker cannot claim work ahead of its required durable state and pinned inputs. Lost wake-up
 notifications cannot lose committed work. This is not a frozen view of every variable at admission: later worker
 reads may observe later eligible commits, with stale read-modify-write checks still applied. Use the same causal and

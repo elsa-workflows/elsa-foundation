@@ -136,8 +136,23 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         Repo.Write(ReleasePackages.AdditionsPath, "dotnet-elsa");
         CommitAndPush();
 
-        Assert.Equal(["Elsa.Events.Core", "Elsa.Http", "Elsa.Tasks", "dotnet-elsa"],
-            ReleasePackages.Read(new GitRepository(Repo.Root), Repo.Head).Order(StringComparer.Ordinal));
+        var git = new GitRepository(Repo.Root);
+        Assert.Equal(["Elsa.Events.Core", "Elsa.Http", "dotnet-elsa"], ReleasePackages.ReadBuiltFromSource(git, Repo.Head).Order(StringComparer.Ordinal));
+        Assert.Equal(["Elsa.Tasks"], ReleasePackages.ReadDefaultFeed(git, Repo.Head));
+    }
+
+    /// <summary>The default feed pins published previews, so it still names a package after the source merged or renamed it.</summary>
+    [Fact]
+    public async Task A_default_feed_package_the_source_no_longer_has_is_left_out()
+    {
+        await BootstrapAsync();
+        WriteDefaultFeed("Elsa.Tasks [4.0.0-preview]", "Elsa.Retired [4.0.0-preview]");
+        CommitAndPush();
+
+        var run = PlanAndPack(reference: ReleaseBranch, candidate: true);
+
+        Assert.Equal(["Elsa.Events.Core.4.0.1.nupkg", "Elsa.Primitives.4.0.1.nupkg", "Elsa.Tasks.4.0.1.nupkg"],
+            Directory.EnumerateFiles(Path.Join(run.Directory, PlanFiles.Packages)).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -150,7 +165,7 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         var git = new GitRepository(RepositoryRoot.Path);
         var ids = ReleasePackages.ReadBuiltFromSource(git, "HEAD");
 
-        var candidate = VersionCalculator.ComputeCandidate(git, "HEAD", new PublishedVersions(null, []), ids);
+        var candidate = VersionCalculator.ComputeCandidate(git, "HEAD", new PublishedVersions(null, []), ids, []);
 
         Assert.Empty(ids.Except(candidate.Packages.Select(package => package.PackageId), StringComparer.OrdinalIgnoreCase));
     }

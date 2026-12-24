@@ -48,7 +48,6 @@ describe("Activity contract authoring model", () => {
       category: "Primitive",
       defaultEditor: "checkbox",
       supportedCollectionKinds: ["Array", "Single"],
-      supportsNull: false,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.json"]
     });
@@ -70,7 +69,6 @@ describe("Activity contract authoring model", () => {
       category: "Primitive",
       defaultEditor: "number",
       supportedCollectionKinds: ["List"],
-      supportsNull: false,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.json"]
     }];
@@ -121,7 +119,6 @@ describe("Activity contract authoring model", () => {
       category: "Primitive",
       defaultEditor: "number",
       supportedCollectionKinds: ["List"],
-      supportsNull: false,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.number"],
       futureCapabilityField: true
@@ -194,7 +191,6 @@ function authoringCapabilities(): ActivityAuthoringCapabilities {
       category: "Primitive",
       defaultEditor: "text",
       supportedCollectionKinds: ["Single"],
-      supportsNull: true,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.json"]
     }],

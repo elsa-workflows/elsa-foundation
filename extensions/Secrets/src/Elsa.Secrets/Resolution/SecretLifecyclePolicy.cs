@@ -4,7 +4,7 @@ namespace Elsa.Secrets.Resolution;
 
 public sealed class SecretLifecyclePolicy(TimeProvider timeProvider)
 {
-    public SecretLifecycleDecision EvaluatePublicVisibility(Secret? secret)
+    private static SecretLifecycleDecision EvaluatePublicVisibility(Secret? secret)
     {
         if (secret is null)
             return SecretLifecycleDecision.Deny(SecretLifecycleFailureCode.NotFound, "Secret not found.");
@@ -14,8 +14,6 @@ public sealed class SecretLifecyclePolicy(TimeProvider timeProvider)
 
         return SecretLifecycleDecision.Allow();
     }
-
-    public SecretLifecycleDecision EvaluatePublicOperation(Secret? secret) => EvaluatePublicVisibility(secret);
 
     public SecretLifecycleDecision EvaluateRuntimeResolution(Secret? secret, SecretReference reference)
     {

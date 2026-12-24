@@ -1,8 +1,5 @@
 using System.Security.Claims;
 using System.Collections.Concurrent;
-using CShells.FastEndpoints.Contracts;
-using Elsa.Api.Compatibility.Testing.Endpoints;
-using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;

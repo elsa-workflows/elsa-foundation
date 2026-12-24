@@ -20,6 +20,9 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests;
 /// </summary>
 internal static class ProviderDatabase
 {
+    internal const string SqlServerImage = "mcr.microsoft.com/mssql/server:2022-CU18-ubuntu-22.04";
+    internal const string MySqlImage = "mysql:8.4.11@sha256:85b9bf2e29cf836ecb8c2a15a935d4ba0c606631dff1dd79531a11983c638f2a";
+
     private static readonly bool RequireNative =
         Environment.GetEnvironmentVariable("ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX") is "1" or "true";
 
@@ -35,19 +38,22 @@ internal static class ProviderDatabase
             return;
         }
 
-        (IAsyncDisposable Container, string ConnectionString) database;
+        var database = await StartOrSkipAsync(provider, () => StartAsync(provider));
+        await using (database.Container)
+            await run(database.ConnectionString);
+    }
+
+    /// <summary>Starts a container, or skips the test when Docker is unavailable and the provider matrix is not required.</summary>
+    internal static async Task<T> StartOrSkipAsync<T>(string provider, Func<Task<T>> start)
+    {
         try
         {
-            database = await StartAsync(provider);
+            return await start();
         }
         catch (Exception exception) when (!RequireNative && IsDockerUnavailable(exception))
         {
-            Skip.If(true, $"Docker/{provider} unavailable: {exception.Message}");
-            return;
+            throw new SkipException($"Docker/{provider} unavailable: {exception.Message}");
         }
-
-        await using (database.Container)
-            await run(database.ConnectionString);
     }
 
     internal static string ConnectionEnvironmentVariable(string provider) => provider switch
@@ -171,7 +177,7 @@ internal static class ProviderDatabase
 
     private static async Task<(IAsyncDisposable Container, string ConnectionString)> StartSqlServerAsync()
     {
-        var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-CU18-ubuntu-22.04").Build();
+        var container = new MsSqlBuilder(SqlServerImage).Build();
         await container.StartAsync();
         var database = new SqlConnectionStringBuilder(container.GetConnectionString()) { InitialCatalog = "elsa_migrations" }.ConnectionString;
         await using var admin = new SqlConnection(container.GetConnectionString());
@@ -184,7 +190,7 @@ internal static class ProviderDatabase
 
     private static async Task<(IAsyncDisposable Container, string ConnectionString)> StartMySqlAsync()
     {
-        var container = new MySqlBuilder("mysql:8.4.11@sha256:85b9bf2e29cf836ecb8c2a15a935d4ba0c606631dff1dd79531a11983c638f2a")
+        var container = new MySqlBuilder(MySqlImage)
             .WithDatabase("elsa").WithUsername("root").WithPassword("root").Build();
         await container.StartAsync();
         return (container, container.GetConnectionString());

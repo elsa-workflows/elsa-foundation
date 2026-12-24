@@ -264,8 +264,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         if (!RegisteredLeafInvocation.RefusesNull(activity, key, out var type)) return null;
         var target = $"{activity.Name}'s input '{key}'";
         if (!context.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(type, out var typeDefault))
-            throw new Native.NativeExpressionException($"{Native.NullContract.RefusedCode}: {target} does not accept null.")
-                { Code = Native.NullContract.RefusedCode };
+            throw new Native.NativeExpressionException($"{Native.NullInputCodes.Refused}: {target} does not accept null.")
+                { Code = Native.NullInputCodes.Refused };
         context.WarnNullDefaulted(target);
         return JsonSerializer.SerializeToNode(typeDefault, type);
     });

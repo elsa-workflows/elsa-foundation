@@ -1,3 +1,5 @@
+using Elsa.Persistence.EntityFramework;
+
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
 /// <summary>
@@ -9,19 +11,21 @@ internal static class ActorFoundationScriptPrecondition
     public static string PostgreSql(ActorFoundationDbContext context)
     {
         var markers = ActorFoundationStorePrecondition.Markers(context);
-        var history = $"\"{ActorFoundationEfModule.HistoryTableName}\"";
+        var history = ActorFoundationStorePrecondition.Table(context, ActorFoundationEfModule.HistoryTableName);
+        var marker = ActorFoundationStorePrecondition.Table(context, ActorFoundationStorePrecondition.MarkerTable);
+        // Without a configured schema, the migrations create their tables in the first schema of the search path. A store in a later one
+        // is another store.
+        var schema = EfSchemaOptionsExtension.Find(context) is null ? "quote_ident(current_schema()) || '.' || " : "";
 
         return $"""
             DO $ELSA$
             DECLARE
-                -- Where the migrations create their tables. A store in a later schema of the search path is another store.
-                schema text := quote_ident(current_schema()) || '.';
                 unknown text;
                 latest text;
                 expected text;
                 actual text;
             BEGIN
-                IF to_regclass(schema || '{history}') IS NOT NULL THEN
+                IF to_regclass({schema}'{history}') IS NOT NULL THEN
                     SELECT string_agg("MigrationId", ', ' ORDER BY "MigrationId") INTO unknown FROM {history}
                         WHERE "MigrationId" NOT IN ({string.Join(", ", markers.Keys.Select(id => $"'{id}'"))});
                     SELECT max("MigrationId" COLLATE "C") INTO latest FROM {history};
@@ -32,10 +36,10 @@ internal static class ActorFoundationScriptPrecondition
                 END IF;
                 -- Null without a migration history: then there must be no marker either.
                 expected := CASE latest
-                    {string.Join("\n        ", markers.Select(marker => $"WHEN '{marker.Key}' THEN '{marker.Value}'"))}
+                    {string.Join("\n        ", markers.Select(version => $"WHEN '{version.Key}' THEN '{version.Value}'"))}
                 END;
-                IF to_regclass(schema || '"KernelStoreVersions"') IS NOT NULL THEN
-                    SELECT concat_ws('/', "StoreSchema", "MessageProtocol", "JournalCodec") INTO actual FROM "KernelStoreVersions" WHERE "Id" = 1;
+                IF to_regclass({schema}'{marker}') IS NOT NULL THEN
+                    SELECT concat_ws('/', "StoreSchema", "MessageProtocol", "JournalCodec") INTO actual FROM {marker} WHERE "Id" = 1;
                 END IF;
                 IF actual IS DISTINCT FROM expected THEN
                     RAISE EXCEPTION 'The workflow engine''s store has version %, expected %.', coalesce(actual, 'none'), coalesce(expected, 'none')

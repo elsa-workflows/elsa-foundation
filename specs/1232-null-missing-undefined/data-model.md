@@ -24,17 +24,12 @@ as JSON `null` is stored as `ExplicitNull`.
 
 Same two fields. Written in the hash payload as `valuePolicies` only when at least one is `true`.
 
-## `WorkflowDeclaredInput.IsNullable` (pinned, type-derived)
+## Workflow inputs carry no nullability flag
 
-From the input's type (Q8: value types not nullable, every other type and every collection nullable). The shared
-`InputDefinition.IsNullable` property stays, because .NET activity descriptors carry it (derived from the C# type);
-for authored members Studio no longer sends it and the backend derives it from the type. Written in `inputContract`
-only when `false` (non-nullable), since most workflow inputs are nullable.
-
-Main already carries this property and `HasExplicitNullDefault`; reconcile them after main sync rather than adding
-a second field. Preserve the marker distinguishing an explicit-null declared default from no declared default.
-Main's current hash writes `isNullable` when true; S-2's canonical representation writes it only when false, so
-T009 must cover that encoding change and regenerate affected fixtures in place.
+An authored workflow input accepts null whatever its type (Q8), so `WorkflowDeclaredInput` has no `IsNullable` and
+neither its stored form nor the hash payload's `inputContract` mentions nullability. `HasExplicitNullDefault` tells a
+declared default of null from no declared default. `InputDefinition.IsNullable` stays, because .NET activity
+descriptors carry it, derived from the C# type.
 
 ## Undefined policy at evaluation (no new pinned field)
 
@@ -51,15 +46,15 @@ workflow-level value is already in the hash, and a second copy would only have t
 
 ```text
 request ──validate names / required presence──▶ refused when invalid or required input absent
-        └─complete──▶ supplied | declared default | ExplicitNull (nullable, S-2) | type default (S-2)
-                    ──default-on-null (S-2)──▶ normalized non-nullable null → supported type default
-                    ──validate null / type──▶ refused if still incompatible
+        └─complete──▶ supplied | declared default | ExplicitNull (omitted, whatever the type, S-2)
+                    ──validate null / type──▶ null accepted whatever the type; refused if the type does not fit
                     ──enqueue──▶ start command ──▶ start checkpoint (seed)
 ```
 
-The policy-aware validator overload receives the executable's `WorkflowValuePolicies`. Substitution sees declared
-defaults as well as supplied values. Known-inputs mode permits unresolved required inputs and omits null/type-default
-completion, while keeping declared-default completion and the same policy/null/type checks.
+`IWorkflowExecutableInputValidator.Validate` completes and checks the inputs of a start. `ValidateKnownInputs` applies
+the same checks to the inputs known so far: it permits a required input that is not supplied yet, and leaves an omitted
+optional input out instead of completing it with null. A workflow input takes no type default, so default-on-null does
+not change it.
 
 ## `Elsa3MappingOptions` (new)
 

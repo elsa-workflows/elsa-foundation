@@ -405,7 +405,8 @@ Neither is an extension point: a module opts in by passing its `Schema` and `Poo
 provider. `EfSchema.Resolve` reads the module setting, then `Elsa:Persistence:EntityFramework:Schema`;
 SQLite ignores a schema and MySQL refuses one. A module context applies what it was bound to with
 `modelBuilder.HasElsaDefaultSchema(this)` as the first line of `OnModelCreating`, and
-`EfSchemaMigrationsAssembly` puts its scaffolded migrations in the same schema. See the package README for
+`EfSchemaMigrationsAssembly` puts its scaffolded migrations in the same schema. On PostgreSQL,
+`EfConnectionDefaults` also makes the host-wide schema the connection's search path, for the workflow engine's own SQL. See the package README for
 the operator-facing description of both settings.
 
 ## Provider binding validation
