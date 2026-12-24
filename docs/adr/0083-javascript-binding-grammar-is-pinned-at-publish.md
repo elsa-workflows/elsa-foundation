@@ -5,7 +5,7 @@ Amended (accepted 2026-11-12; decisions D-1, D-11 and D-15): new capability prof
 undefined-as-null policy. See *Amendment* below.
 
 This replaces the unimplemented 5 August proposal for host-selected grammars in
-[spec 146](../../specs/146-javascript-binding-grammar/spec.md), following the owner's request to
+[spec 146](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/146-javascript-binding-grammar/spec.md), following the owner's request to
 support either form in the same JavaScript input. It does not introduce a host setting or a second
 syntax picker. [ADR 0038](0038-artifact-hash-is-purely-behavioral-and-executables-are-content-addressed.md)
 still constrains runtime behavior.

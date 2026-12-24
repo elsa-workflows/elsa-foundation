@@ -601,5 +601,5 @@ The owner answered the five questions this ADR raised, each with the recommended
   availability stack.
 - [ADR 0094](0094-agent-definitions-own-authored-content-and-providers-publish-activities.md): provider-published
   activities register through `IActivitySource`.
-- [Spec 071](../../specs/071-activity-owned-composite-structure/spec.md): activity-owned structure is the payload a
+- [Spec 071](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/071-activity-owned-composite-structure/spec.md): activity-owned structure is the payload a
   composite reads at run time.

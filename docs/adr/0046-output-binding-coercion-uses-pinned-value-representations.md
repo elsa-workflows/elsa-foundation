@@ -24,7 +24,7 @@ or profile-registration decisions, which stay proposed pending the specs 060/061
 extends the accepted slice with declaration-relative, producer-visible container-frame targets; it
 does not broaden the proposed coercion taxonomy.
 
-**Automatic numeric text on a binding** ([spec 1227](../../specs/1227-double-string-binding/spec.md)).
+**Automatic numeric text on a binding** ([spec 1227](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/1227-double-string-binding/spec.md)).
 Publication may pin the built-in `NumericToString` operation under `Auto` for a scalar,
 unschematized `TypedValue` Double consumed as a plain String. Runtime formats finite values
 as invariant round-trip text and preserves envelope presence and policy. Each binding chooses its

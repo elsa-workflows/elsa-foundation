@@ -35,8 +35,8 @@ The runtime must resolve a capture relative to the activity invocation that prod
 global search for the latest matching container execution would violate ADR 0045's causal-lineage
 rule and would become nondeterministic under loops, retries, and parallel completion.
 
-The earlier [spec 060](../../specs/060-runtime-activity-output-capture/spec.md) and
-[spec 061](../../specs/061-runtime-activity-input-resolution/spec.md) remain superseded where they
+The earlier [spec 060](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/060-runtime-activity-output-capture/spec.md) and
+[spec 061](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/061-runtime-activity-input-resolution/spec.md) remain superseded where they
 model independently writable output slots or execution-local memory references. This decision
 preserves only their durable-availability and deterministic-failure objectives. An activity still
 completes with one atomic result; named outputs are read-only projections from that result.

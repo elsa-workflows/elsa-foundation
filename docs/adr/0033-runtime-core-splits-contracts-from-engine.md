@@ -72,5 +72,5 @@ drawn. *Split `Models/` out too now* was deferred, not rejected — it needs the
   semantic guard test; behavior-preserving.
 - Cross-references: [MD-6 charter audit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md6-runtime-core-charter-audit.md);
   [ADR 0029](0029-runtime-execution-flows-through-the-pipelines.md);
-  [`specs/084`](../../specs/084-runtime-move2-slot-decomposition-remainder/plan.md);
+  [`specs/084`](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/084-runtime-move2-slot-decomposition-remainder/plan.md);
   [Runtime Execution Seam](../program-goals/runtime-execution-seam.md); framework §2.1, §2.16, §2.17.
