@@ -31,7 +31,11 @@ internal sealed class FixtureNativeOptions : Native.NativeExecutionOptions
     private static readonly RegisteredLeafInvocation PrimitiveRunner = new();
     private Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? _other;
 
-    public FixtureNativeOptions() => base.RunRegisteredLeaf = InvokeAsync;
+    public FixtureNativeOptions()
+    {
+        base.RunRegisteredLeaf = InvokeAsync;
+        ReadBackgroundTimeout = Native.TestWf.ReadTimeout;
+    }
 
     internal new Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? RunRegisteredLeaf
     {

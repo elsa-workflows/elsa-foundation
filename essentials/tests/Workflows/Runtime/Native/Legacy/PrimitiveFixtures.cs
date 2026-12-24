@@ -1,3 +1,4 @@
+using Elsa.Primitives.Models;
 using System.Text.Json.Nodes;
 
 namespace Kernel.Native;
@@ -113,4 +114,8 @@ public static partial class TestWf
         node.BackgroundPlacement = new(timeoutInput, defaultTimeoutMilliseconds, timeoutOutcome);
         return node;
     }
+
+    /// <summary>The timeout rule the kernel host gives the model.</summary>
+    public static TimeSpan? ReadTimeout(JsonNode value) =>
+        BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null;
 }

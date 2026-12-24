@@ -95,6 +95,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             RunRegisteredLeaf = RunRegisteredLeafAsync,
             RunRegisteredWork = RunRegisteredWorkAsync,
+            // One rule with the activities: milliseconds or a time span, at most a day.
+            ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
             DetachedRegisteredWork = true,
             HostedComposites = new InstalledComposites(scopes),
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,

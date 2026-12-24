@@ -155,10 +155,11 @@ declared traits, with the meaning they have today:
 | Waits on a timer only | `[WaitsOnTimerOnly]` (today `[TimerWait]`) | Allow the same first burst when it ends on that timer |
 | Background placement | Registered `Elsa.Activities` leaf with `[Background(TimeoutInput, DefaultTimeoutMilliseconds, TimeoutOutcome)]` | Run the leaf as background work after its requesting turn commits, and complete on the timeout outcome if configured |
 
-**Background timeouts.** The model and modules use `BoundedTimeout` from `Elsa.Primitives` for their shared JSON
-interpretation and one-day bound. The model fixes the durable deadline when it schedules the job, including queue time.
-A worker's module controls each attempt's transport cancellation using the worker token and the same parsed input. An
-invalid timeout keeps the model's declared fallback deadline. Send HTTP Request refuses the invalid value before sending.
+**Background timeouts.** The host and modules use `BoundedTimeout` from `Elsa.Primitives` for their shared JSON
+interpretation and one-day bound. The host gives the model a reader, so the model references only its contracts. The
+model fixes the durable deadline when it schedules the job, including queue time. A worker's module controls each
+attempt's transport cancellation using the worker token and the same parsed input. An invalid timeout keeps the
+model's declared fallback deadline. Send HTTP Request refuses the invalid value before sending.
 
 **Invocation variables and execution settings.** A leaf requests `IActivityVariables` with
 `UsesInvocationVariables`. The engine supplies it only to an inline invocation with the existing published access plan.

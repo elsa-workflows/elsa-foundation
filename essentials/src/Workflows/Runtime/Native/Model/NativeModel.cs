@@ -1,4 +1,3 @@
-using Elsa.Primitives.Models;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -136,6 +135,8 @@ public class NativeExecutionOptions
     internal Func<string, Contract.ActorRef, IReadOnlyDictionary<string, string>, CancellationToken,
         ValueTask<IReadOnlySet<string>>>? ReadAcknowledgedRegisteredWaits { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
+    /// <summary>Reads a background activity's timeout input by the activities' own rule; null for a value that rule refuses.</summary>
+    internal Func<JsonNode, TimeSpan?>? ReadBackgroundTimeout { get; set; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
     public INativeHostedComposites? HostedComposites { get; init; }
 
@@ -1457,13 +1458,18 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     // The job timeout a background activity takes from one of its inputs, else its declared default.
-    private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
+    private TimeSpan? TimeoutInput(Node node, JsonObject inputs)
     {
         if (node.BackgroundPlacement is not { } background) return null;
-        // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
-        // input at all, takes the default (the activity faults on a refused one when its job runs).
-        return background.TimeoutInput is { } input && BoundedTimeout.TryParse(inputs[input], BoundedTimeout.OneDay, out var bound) && bound is { } given ? given
-            : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
+        // An unbound or refused timeout, or no timeout input at all, takes the default (the activity faults on a refused one
+        // when its job runs).
+        if (background.TimeoutInput is { } input && inputs[input] is { } value)
+        {
+            // Without a reader the author's timeout would be silently replaced by the default.
+            var read = options.ReadBackgroundTimeout ?? throw new InvalidOperationException("This host does not read background timeouts.");
+            if (read(value) is { } given) return given;
+        }
+        return background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
     }
 
     internal void Fail(Frame frame, ActivityFault fault)
