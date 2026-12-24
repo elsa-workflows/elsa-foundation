@@ -71,7 +71,4 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>The status of the root's checkpoint, or null when it has none.</summary>
     internal abstract Task<InstanceStatus?> ReadRootStatusAsync(KernelDb db, string tenant, string reference, CancellationToken token);
-
-    /// <summary>Deletes the operator receipts whose window has passed. Returns how many it deleted.</summary>
-    internal abstract Task<int> SweepOperatorReceiptsAsync(KernelDb db, CancellationToken token);
 }

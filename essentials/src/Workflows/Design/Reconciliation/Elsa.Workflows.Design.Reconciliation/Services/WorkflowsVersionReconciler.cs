@@ -10,7 +10,7 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Core.Reconciliation;
 using Elsa.Workflows.Design.Reconciliation.Options;
-using Elsa.Workflows.Design.Validations.Core.Contracts;
+using Elsa.Workflows.Design.Validations.Core;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,10 +27,11 @@ namespace Elsa.Workflows.Design.Reconciliation.Services;
 /// and stored state (logged now; a dedicated hash-mismatch throw arrives with the persisted hash).
 /// </summary>
 /// <remarks>
-/// Each item not skipped as outdated passes the credential-literal rule,
-/// <see cref="ICredentialLiteralValidator"/>, before anything is written for it. A refused item is treated like an outdated one: nothing is materialized for it, its claim
-/// does not reach <see cref="WorkflowVersionsReconciled"/>, and the pass logs a value-free warning and goes on, so a
-/// refusal never fails the pass or keeps the host from becoming ready.
+/// Each version the catalog does not hold yet passes <see cref="DraftValidationGate"/>, the gate a draft passes at promotion,
+/// before anything is written for it. A refused item is treated like an outdated one: nothing is materialized for it, its
+/// claim does not reach <see cref="WorkflowVersionsReconciled"/>, and the pass logs a value-free warning per error and
+/// goes on, so a refusal never fails the pass or keeps the host from becoming ready. The source can then correct the
+/// item under the same version.
 /// </remarks>
 public sealed class WorkflowsVersionReconciler(
     ILogger<WorkflowsVersionReconciler> logger,
@@ -42,7 +43,6 @@ public sealed class WorkflowsVersionReconciler(
     IMaterializeWorkflowDefinitionVersionCommand materializeVersionCommand,
     ISaveWorkflowDefinitionCommand saveDefinitionCommand,
     IPayloadSerializer payloadSerializer,
-    ICredentialLiteralValidator credentialLiterals,
     TimeProvider? timeProvider = null
 )
     : IWorkflowVersionReconciler
@@ -91,7 +91,7 @@ public sealed class WorkflowsVersionReconciler(
     /// <summary>
     /// Reconciles one contributed version. Returns <c>true</c> when the version is authoritative for its
     /// definition — materialized here, or already present and verified as the current version — and
-    /// <c>false</c> when it was skipped as outdated or refused by the credential-literal rule. The caller
+    /// <c>false</c> when it was skipped as outdated or refused by validation. The caller
     /// uses that to decide whether the version's provenance claim reaches <see cref="WorkflowVersionsReconciled"/>.
     /// </summary>
     private async Task<bool> ReconcileVersion(IWorkflowDefinitionVersion version, CancellationToken cancellationToken)
@@ -111,12 +111,16 @@ public sealed class WorkflowsVersionReconciler(
         }
 
         // Judged before anything is written for the item, so a refused item leaves no definition
-        // record, metadata update or version row behind.
-        var refusals = await credentialLiterals.Validate(version.State, cancellationToken);
-        if (refusals.Count > 0)
+        // record, metadata update or version row behind. A stored version is immutable, so judging it again would only
+        // keep its source from renaming or deleting the definition, for example after an activity was uninstalled.
+        if (latestVersion?.SemVerSortKey != candidateSortKey)
         {
-            LogRefused(definitionId, version.Version, refusals);
-            return false;
+            var refusals = await FindBlockingErrors(version, cancellationToken);
+            if (refusals.Count > 0)
+            {
+                LogRefused(definitionId, version.Version, refusals);
+                return false;
+            }
         }
 
         var definition = await FindDefinition(definitionId, cancellationToken);
@@ -155,6 +159,15 @@ public sealed class WorkflowsVersionReconciler(
         // unchanged source would stop republishing across restarts (publish-on-reconcile idempotency
         // relies on the claim arriving and the handler's already-published pre-check skipping it).
         return true;
+    }
+
+    private async Task<IReadOnlyList<ValidationError>> FindBlockingErrors(IWorkflowDefinitionVersion version, CancellationToken cancellationToken)
+    {
+        var candidate = new WorkflowDefinitionDraft { Id = version.Id, WorkflowDefinitionId = version.DefinitionId, State = version.State };
+
+        // The shielded gate reports a throwing validator as an error, so one item cannot fail the pass for the others.
+        var errors = await eventPublisher.TryDeriveValidationErrorsAsync(candidate, cancellationToken);
+        return errors.Where(error => error.Severity != ValidationSeverities.Warning).ToArray();
     }
 
     /// <summary>
@@ -291,11 +304,11 @@ public sealed class WorkflowsVersionReconciler(
 
     private void LogRefused(string definitionId, string version, IReadOnlyList<ValidationError> refusals)
     {
-        // Each finding names the rule, the node and the input; none carries the bound value.
+        // A validator's message can quote authored content, so only the rule and the place it was broken are logged.
         foreach (var refusal in refusals)
             logger.LogWarning(
-                "Skipping workflow definition '{def}' v{v}: {refusal}",
-                definitionId, version, refusal.Message);
+                "Skipping workflow definition '{def}' v{v}: {rule} at '{path}'",
+                definitionId, version, refusal.Type, refusal.Path);
     }
 
     private void LogIgnoredSoftDeleteOnUnownedDefinition(string definitionId, bool incomingDeleted)

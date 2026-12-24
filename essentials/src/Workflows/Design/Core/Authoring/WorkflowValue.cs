@@ -28,36 +28,42 @@ internal readonly record struct WorkflowValueScope(WorkflowValueScopeKind Kind, 
 
 public sealed class WorkflowRequestRead<T> : WorkflowValue<T>
 {
-    internal WorkflowRequestRead(string memberKey, string? path)
+    private readonly string? _bindingPath;
+
+    internal WorkflowRequestRead(string memberKey, string? path, bool lowerAsWholeMember = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(memberKey);
         MemberKey = memberKey;
         Path = path;
+        // A direct selector keeps its CLR path as authoring metadata. Its key already names the whole member.
+        _bindingPath = lowerAsWholeMember ? null : path;
     }
 
     public string MemberKey { get; }
     public string? Path { get; }
 
     internal override ArgumentValue Lower(MemberInfo? inputMember = null) => new(
-        JsonSerializer.SerializeToElement(new { memberKey = MemberKey, path = Path }, Elsa.Serialization.Core.JsonBaseline.Options),
+        JsonSerializer.SerializeToElement(new { memberKey = MemberKey, path = _bindingPath }, Elsa.Serialization.Core.JsonBaseline.Options),
         AuthoringExpressionTypes.WorkflowRequest);
 }
 
 public sealed class VariableRead<T> : WorkflowValue<T>
 {
-    internal VariableRead(string referenceKey, string declaringScopeId)
+    internal VariableRead(VariableReference authoredReference, string declaringScopeId)
     {
-        ReferenceKey = referenceKey;
+        AuthoredReference = authoredReference;
         DeclaringScopeId = declaringScopeId;
     }
 
-    public string ReferenceKey { get; }
+    public string ReferenceKey => AuthoredReference.ReferenceKey;
     public string DeclaringScopeId { get; }
 
+    // Builder visibility uses the lexical path. The authored reference identifies the declaring node.
+    internal VariableReference AuthoredReference { get; }
     internal override WorkflowValueScope Scope => new(WorkflowValueScopeKind.Variable, DeclaringScopeId);
 
     internal override ArgumentValue Lower(MemberInfo? inputMember = null) => new(
-        JsonSerializer.SerializeToElement(new { referenceKey = ReferenceKey, declaringScopeId = DeclaringScopeId }, Elsa.Serialization.Core.JsonBaseline.Options),
+        JsonSerializer.SerializeToElement(new { referenceKey = ReferenceKey, declaringScopeId = AuthoredReference.DeclaringScopeId }, Elsa.Serialization.Core.JsonBaseline.Options),
         AuthoringExpressionTypes.Variable);
 }
 

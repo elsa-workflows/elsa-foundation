@@ -9,7 +9,6 @@ namespace Elsa.Workflows.Runtime.Core.UserTasks;
 /// <summary>Stable protocol shared by task activities, journals and integrations.</summary>
 public static class UserTaskProtocol
 {
-    public const string ActivityType = "Elsa.CreateUserTask";
     public const string StimulusType = "Elsa.UserTask";
     public const string ResumeTarget = "resume-target:user-task";
     public const string BasicForms = "elsa.basic-forms/1";

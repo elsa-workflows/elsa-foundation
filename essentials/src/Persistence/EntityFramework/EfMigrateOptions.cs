@@ -51,7 +51,7 @@ public sealed class EfMigrateOptions
     }
 
     /// <summary>These options with <paramref name="policy"/> in place of their own, and every other setting, the SQLite lock bound included, carried across unchanged.</summary>
-    internal EfMigrateOptions WithPolicy(EfMigratePolicy policy) => new() { Policy = policy, SqliteMigrationLockStaleAfter = SqliteMigrationLockStaleAfter };
+    public EfMigrateOptions WithPolicy(EfMigratePolicy policy) => new() { Policy = policy, SqliteMigrationLockStaleAfter = SqliteMigrationLockStaleAfter };
 
     /// <summary>A positive <see cref="TimeSpan"/> in the invariant culture, the one rule every reader of <see cref="SqliteMigrationLockStaleAfter"/> in this assembly holds a value to.</summary>
     internal static bool TryParsePositiveTimeSpan(string? value, out TimeSpan result) =>

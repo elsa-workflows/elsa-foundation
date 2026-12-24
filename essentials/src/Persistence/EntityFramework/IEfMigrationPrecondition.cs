@@ -9,5 +9,12 @@ public interface IEfMigrationPrecondition
     /// changes nothing itself, and is made without a database. Only PostgreSQL scripts use it: there a statement that fails also
     /// undoes the schema changes of its transaction.
     /// </summary>
-    string? GetScriptSql();
+    string? GetScriptSql() => null;
+
+    /// <summary>
+    /// Why this build's migrations must not run on the database, with what to do about it, or null when they may.
+    /// <see cref="EfDatabaseMigrator"/> asks before it migrates and before it validates, also when nothing is pending. Only read:
+    /// another host may be migrating the database at the same time. Let cancellation and database failures through.
+    /// </summary>
+    Task<string?> GetRefusalAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }

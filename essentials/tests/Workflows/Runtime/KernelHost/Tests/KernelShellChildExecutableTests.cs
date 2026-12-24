@@ -184,6 +184,10 @@ public sealed class KernelShellChildExecutableTests
                 Check(registry.Get(child.Identity.ArtifactId).ExecutableSelection == JsonSerializer.Serialize(material.Identity),
                     "the cold owner replaced the stale same-ID plan with the exact retained executable before resuming");
                 await WaitAsync(() => reads.GetAsync(scope, parentRef, token), item => item?.Header.Status == Contract.ActorStatus.Finished, token);
+                // The startup worker applies the shell's configured policy before it starts observing store changes.
+                var retention = await WaitAsync(() => shell.ReadRetentionStatusAsync(token), status => status.State != "evaluating", token);
+                Assert.Equal("disabled", retention.State);
+                Assert.Equal(new Contract.ActorRetentionWindows(), retention.Effective);
                 var foundationStore = await services.GetRequiredService<KernelShellStorage>().OpenAsync(token);
                 var policy = await foundationStore.RetentionPolicies.ReadRetentionPolicyAsync(scope, token);
                 var applied = await foundationStore.RetentionPolicies.TryApplyRetentionPolicyAsync(scope, policy.Revision,

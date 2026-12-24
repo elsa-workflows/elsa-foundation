@@ -85,6 +85,9 @@ public sealed record HostVariableRead(string Name, string? Variable, string? Ref
 /// <remarks>Interim piece of ADR 0101 slice 3 (#6779): the mapper fills it from the node's pinned plans, naming no activity type.</remarks>
 public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IReadOnlyList<string> ReadOnly, bool WorkflowState)
 {
+    // Runtime projection of the published may-write metadata. Null permits each writable visible binding.
+    internal IReadOnlySet<string>? WriteTargets { get; init; }
+
     /// <summary>Whether two accesses give a script the same state, for the recovery comparison.</summary>
     public bool SameAs(ScriptAccess? other) => other is not null && WorkflowState == other.WorkflowState &&
         Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);
@@ -213,6 +216,8 @@ public sealed class Node(string id, Type type)
         new Dictionary<string, TestRunChildSelection>(StringComparer.Ordinal);
     /// <summary>For a registered leaf or composite: the .NET activity it runs.</summary>
     internal HostedActivityRef? Hosted { get; init; }
+    // The pinned registration can decline the compiled binding sources before the turn reads an input.
+    internal ActivityFault? PreExecutionRefusal { get; init; }
     /// <summary>
     /// For a <see cref="HostedComposite"/>: the structure publication compiled for the node (its payload), which the installed
     /// composite reads (spec 1265). Part of the node's recovery material.
@@ -228,7 +233,9 @@ public sealed class Node(string id, Type type)
         (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
             type.IsDefined(typeof(EffectFreeAttribute), inherit: false) ||
             type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
-    internal bool External, Background;
+    internal NativeBackgroundPlacement? BackgroundPlacement { get; set; }
+    internal bool Background => BackgroundPlacement is not null;
+    internal bool External;
 }
 
 /// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
@@ -264,8 +271,7 @@ public sealed class Workflow
             if (node.Structure is not null && node.Type != typeof(HostedComposite))
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' carries a compiled structure and is no installed composite.");
             node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(RegisteredLeaf);
-            // An installed activity runs in the background by its own placement (spec 1263); any other by its class.
-            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(RegisteredLeaf) && node.Hosted?.Background is not null;
+            if (node.Type == typeof(RegisteredLeaf)) node.BackgroundPlacement = node.Hosted?.Background;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
             if (PrototypeCompositeShape.Definition(node.Type) is { } prototype) prototype.Validate(node, id);
@@ -287,6 +293,7 @@ public sealed class Workflow
                 (finish is null || finish is LiteralBinding literal && !(literal.Value is JsonValue outcome && outcome.TryGetValue<string>(out var named) && !string.IsNullOrWhiteSpace(named))))
                 throw new InvalidOperationException($"Finish '{node.Id}' in '{id}' needs an outcome: a non-blank name, or an expression.");
         }
+
         Index(root, null);
 
         Node? Boundary(Node? node)

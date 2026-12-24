@@ -18,7 +18,6 @@ public sealed class HeldGate : CompositeActivity, ISignalledComposite
 /// A background leaf that reports what it received, after Astra4.Sizes' EffectEcho: the activity code of a Background
 /// node, run by the real <c>NativeModel.ExecuteJobAsync</c>. Each entry is a physical invocation and is counted.
 /// </summary>
-[Background]
 public sealed class EffectEcho : Activity<string>
 {
     public static int Invocations;

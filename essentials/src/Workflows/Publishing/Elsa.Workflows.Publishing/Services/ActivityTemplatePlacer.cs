@@ -990,7 +990,8 @@ public sealed class ActivityTemplatePlacer(
         IEnumerable<ActivityInputContract> inputContracts = overlay.InputContracts ?? contract.Inputs.Values.ToArray();
         if (deferred is { Count: > 0 })
             inputContracts = inputContracts.Where(input => !deferred.Contains(input.Key));
-        return MarkScriptReads(inputBindingCompiler.CompileAll(frame.OccurrenceId!, inputContracts, inputStates));
+        var compiler = inputBindingCompiler.ForPlacedOccurrence(templateRoot, frame.OccurrenceId!);
+        return MarkScriptReads(compiler.CompileAll(frame.OccurrenceId!, inputContracts, inputStates));
     }
 
     /// <summary>

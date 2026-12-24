@@ -689,7 +689,7 @@
                     {
                         "type": "http",
                         "name": "Execute endpoint: 'Query Workflow Instances' (Elsa 4)",
-                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/page?correlationId={{ $.correlationId }}&status={{ $.elsa4Status }}&take=10",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/page?correlationId={{ $.correlationId }}&status={{ $.elsa4Status }}&take=100",
                         "method": "GET",
                         "headers": [
                             {
@@ -705,7 +705,7 @@
                             }
                         ],
                         "save": {
-                            "count": "{{ $.this.body.totalCount }}"
+                            "count": "{{ $.this.body.count }}"
                         }
                     }
                 ],

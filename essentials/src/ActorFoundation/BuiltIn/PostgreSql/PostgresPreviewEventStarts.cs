@@ -17,7 +17,7 @@ public static partial class PostgresPreviewHosting
         requests?.RequireEventBinding(create);
         using var db = create();
         if (!db.UsesRootEventStarts) throw new StoreFormatException("The selected PostgreSQL profile does not support Event starts.");
-        return new EventStarts(new PostgresRootAdmission(create, TimeSpan.Zero, pressure: requests?.Pressure), scope.Tenant);
+        return new EventStarts(new PostgresRootAdmission(create, TimeSpan.Zero, pressure: requests?.Pressure, wake: requests?.Wake), scope.Tenant);
     }
 
     private sealed class EventStarts(PostgresRootAdmission admission, string tenant) : IOrderedEventStartAdmissions

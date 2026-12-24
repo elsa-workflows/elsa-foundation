@@ -367,7 +367,7 @@ public sealed class KernelActivationCoordinator(
         publication is null ? served : served with
         {
             PublishStarts = publication.Entries.ToDictionary(entry => entry.Node,
-                entry => new Elsa.Activities.TriggerStart(KernelEventClaims.PublishedKey(entry), Elsa.Activities.TriggerReach.Publish), StringComparer.Ordinal)
+                entry => new Elsa.Activities.TriggerStart(entry.Key, Elsa.Activities.TriggerReach.Publish), StringComparer.Ordinal)
         };
 
     private async ValueTask RequireScheduleClaimsAsync(KernelServedSlot served, NativeSchedule[] expected, CancellationToken token)
@@ -602,7 +602,7 @@ public sealed class KernelActivationCoordinator(
         try
         {
             return new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activationId,
-                NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
+                NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
         }
         catch (NativeMappingRefusedException) { return null; }
     }
@@ -856,11 +856,9 @@ public sealed class KernelActivationCoordinator(
             var served = serving.Find(slot.SlotId);
             var servesHere = served is not null && served.ActivationId == activationId && served.Revision == slot.Revision &&
                 serving.Registry.Contains(served.Workflow.Id);
-            var adoptEvents = publication is null && EventPublications is { AdoptsExistingPublications: true } &&
-                (!servesHere || NativeStartTriggers.StartEvents(served!.Workflow).Any());
-            if (restore is null && (!servesHere || adoptEvents))
+            if (restore is null && !servesHere)
             {
-                (restore, var refusal) = await PlanRestoreAsync(slot, cancellationToken, checkEventAdoption: adoptEvents);
+                (restore, var refusal) = await PlanRestoreAsync(slot, cancellationToken);
                 if (refusal is not null) return (slot, refusal);
             }
             if (!servesHere && adoption is not null && !adopted)
@@ -868,22 +866,6 @@ public sealed class KernelActivationCoordinator(
                 var claims = ScheduleClaims(restore!.Serving, restore.Identity, activationId, restore.Source.CreatedAt);
                 if (claims.Length > 0 && !await adoption.TryAdoptSchedulesAsync(slot, restore.Source, claims, [], cancellationToken))
                     return await ScheduleAdoptionMovedAsync(slot, cancellationToken);
-            }
-            if (adoptEvents && PlanEventAdoption(restore!, slot) is { Length: > 0 } eventClaims)
-            {
-                if (activationSwitch is not IWorkflowEventAdoption eventAdoption)
-                    throw new InvalidOperationException("Event cutover requires the physical publication adoption store.");
-                if (!await eventAdoption.TryAdoptEventsAsync(slot, restore!.Source, eventClaims, cancellationToken))
-                    return (slot, EventPublicationPending(slot, new InvalidOperationException("Publication authority changed during Event adoption.")));
-                publication = await ReadEventPublicationAsync(slot, cancellationToken);
-                if (publication is null)
-                {
-                    // A replacement can drain the adopted generation before this read. Only startup follows
-                    // the newer slot; an exact caller still receives the pending result for its original revision.
-                    if (await EventAdoptionAuthorityAdvancedAsync(slot, cancellationToken))
-                        return (slot, EventPublicationPending(slot, new InvalidOperationException("Publication authority advanced after Event adoption.")));
-                    throw new InvalidOperationException("The adopted Event generation could not be read back.");
-                }
             }
             if (servesHere)
             {
@@ -908,39 +890,17 @@ public sealed class KernelActivationCoordinator(
     private sealed record RestorePlan(KernelServingPlan Serving, WorkflowExecutableIdentity Identity, WorkflowExecutableSourceReference Source,
         WorkflowExecutable Executable);
 
-    private WorkflowTriggerBinding[] PlanEventAdoption(RestorePlan restore, WorkflowActivationSlot slot)
-    {
-        var served = restore.Serving.Served!;
-        if (!NativeStartTriggers.StartEvents(served.Workflow).Any()) return [];
-        var mode = SelectEventPersistenceMode!(restore.Executable);
-        if (mode == PersistenceMode.Ephemeral) return [];
-        try
-        {
-            var claims = KernelEventClaims.Create(restore.Serving, restore.Identity, served.ActivationId, restore.Source.CreatedAt, mode);
-            EventPublications!.Validate(restore.Serving, restore.Identity, restore.Source, slot.Revision, claims);
-            return claims;
-        }
-        catch (ArgumentException error)
-        {
-            // Stock can publish Event nodes with names this provider cannot register. Preserve the served executable.
-            logger?.LogWarning(error, "Existing definition {DefinitionId} slot {SlotName} cannot be registered for Event starts",
-                slot.WorkflowDefinitionId, slot.SlotName);
-            return [];
-        }
-    }
-
-    private async ValueTask<(RestorePlan? Plan, WorkflowActivationResult? Refusal)> PlanRestoreAsync(WorkflowActivationSlot slot,
-        CancellationToken token, bool checkEventAdoption = false)
+    private async ValueTask<(RestorePlan? Plan, WorkflowActivationResult? Refusal)> PlanRestoreAsync(WorkflowActivationSlot slot, CancellationToken token)
     {
         var activation = slot.ActiveActivationId!;
         var source = await sourceReferenceStore.FindAsync(WorkflowActivationReferenceIdentity.Create(activation), token);
         if (source is null)
-            return await MissingAsync($"Activation '{activation}' has no source reference to name its artifact.");
+            throw new InvalidOperationException($"Activation '{activation}' has no source reference to name its artifact.");
         var executable = await executableStore.FindAsync(source.ArtifactId, token);
         if (executable is null)
-            return await MissingAsync($"Artifact '{source.ArtifactId}' of activation '{activation}' is not in the executable store.");
+            throw new InvalidOperationException($"Artifact '{source.ArtifactId}' of activation '{activation}' is not in the executable store.");
         Workflow workflow;
-        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
+        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
         catch (NativeMappingRefusedException refused)
         {
             return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}",
@@ -963,19 +923,7 @@ public sealed class KernelActivationCoordinator(
         {
             return (null, NotServingFailure(slot, refused.Message, WorkflowActivationStep.ServingCheck));
         }
-
-        async ValueTask<(RestorePlan?, WorkflowActivationResult?)> MissingAsync(string detail)
-        {
-            var failure = new InvalidOperationException(detail);
-            if (checkEventAdoption && await EventAdoptionAuthorityAdvancedAsync(slot, token))
-                return (null, EventPublicationPending(slot, failure));
-            throw failure;
-        }
     }
-
-    private async ValueTask<bool> EventAdoptionAuthorityAdvancedAsync(WorkflowActivationSlot slot, CancellationToken token) =>
-        await authority.FindAsync(slot.WorkflowDefinitionId, slot.SlotName, token) is { } current &&
-        current.SlotId == slot.SlotId && current.Revision > slot.Revision;
 
     private async ValueTask<(WorkflowActivationSlot Slot, WorkflowActivationResult? Unserved)> ScheduleAdoptionMovedAsync(
         WorkflowActivationSlot slot, CancellationToken token)
@@ -1093,9 +1041,6 @@ public sealed class KernelActivationCoordinator(
         }
     }
 
-    private static readonly IReadOnlyDictionary<Type, string> NativeTriggerTypeKeys =
-        NativeActivityCatalog.Supported.ToDictionary(pair => pair.Value, pair => pair.Key);
-
     private (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
         CheckTriggerIndexes(Workflow workflow, string slotId) =>
         CheckTriggerIndexes(TriggerIndexes, workflow, serving.Slots
@@ -1150,7 +1095,7 @@ public sealed class KernelActivationCoordinator(
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
-            var activityType = node.DeclaredActivityType ?? node.Hosted?.Activity ?? NativeTriggerTypeKeys.GetValueOrDefault(node.Type);
+            var activityType = node.DeclaredActivityType ?? node.Hosted?.Activity;
             if (activityType is null || !activityTypes.Contains(activityType)) continue;
             var literals = node.Inputs.Where(input => input.Value is LiteralBinding)
                 .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),
