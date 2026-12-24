@@ -46,7 +46,7 @@ Releases and production deployment remain outside its authorization.
 
 The separately authorized availability follow-up [#3595](https://github.com/elsa-workflows/elsa-foundation/issues/3595)
 belongs to Elsa 4 Simplification (#2559); it does not reactivate this completed program.
-Its [specification](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/1182-workflow-organization-controls/spec.md) adds the default-enabled
+Its [specification](../../specs/1182-workflow-organization-controls/spec.md) adds the default-enabled
 `WorkflowsDesignApi.WorkflowOrganizationEnabled` setting. See the
 [API configuration and retention contract](../../essentials/src/Workflows/Design/Api/README.md#optional-workflow-organization)
 for administration, shell configuration, capability refresh and saved-data behavior.

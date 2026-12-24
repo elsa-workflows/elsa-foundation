@@ -56,7 +56,7 @@ belong in the glossary.
 ## Linked Surfaces
 
 - [Runtime alterations ADR](../adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md)
-- [Runtime alterations Speckit work unit](https://github.com/elsa-workflows/elsa-foundation/tree/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/141-runtime-alterations)
+- [Runtime alterations Speckit work unit](../../specs/141-runtime-alterations/)
 - [Runtime Execution Seam](runtime-execution-seam.md)
 - [Elsa glossary](../glossary/elsa.md)
 - [Elsa constitution](../../.specify/memory/constitution.md)

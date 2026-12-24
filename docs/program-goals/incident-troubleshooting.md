@@ -32,7 +32,7 @@ Make a run with incidents visibly actionable and provide a coherent journey from
 ## Linked Surfaces
 
 - [Project 54](https://github.com/orgs/elsa-workflows/projects/54): cross-repository scheduling/readiness/verification.
-- [Specification](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/192-incident-troubleshooting/spec.md): approved observable behavior.
+- [Specification](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/192-incident-troubleshooting/spec.md): approved observable behavior.
 - [QA assessment](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/incident-troubleshooting/analysis-and-plan.md): original before-state screenshots and source investigation.
 - [Runtime fault behavior](../runtime-fault-behavior.md): authoritative existing intervention/lifecycle policy.
 

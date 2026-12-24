@@ -47,4 +47,4 @@ The server exposes one durable submission path and plan/job read APIs. It does n
 - [Runtime burst and single-writer drain](0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
 - [Runtime checkpoint cadence](0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md)
 - [Runtime Alterations program goal](../program-goals/runtime-alterations.md)
-- [Runtime Alterations specification](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/141-runtime-alterations/spec.md)
+- [Runtime Alterations specification](../../specs/141-runtime-alterations/spec.md)

@@ -86,7 +86,7 @@ linked GitHub issue or another active program goal.
 
 ## Historical Roadmap Notes (superseded)
 
-**Historical scope (2026-09-07):** The owner separated broad validation from implementation to reduce credit consumption. [Spec 144's historical governing scope](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/144-zero-ef-final-removal/spec.md#historical-governing-scope--superseded-2026-09-12) records that former decision and the vendor OpenIddict exception. The all-EF direction now belongs to ADR 0073 and Program #1665. Existing timing results remain historical evidence; performance measurement itself is retired by owner policy without a claim that its unfinished budgets passed.
+**Historical scope (2026-09-07):** The owner separated broad validation from implementation to reduce credit consumption. [Spec 144's historical governing scope](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/144-zero-ef-final-removal/spec.md#historical-governing-scope--superseded-2026-09-12) records that former decision and the vendor OpenIddict exception. The all-EF direction now belongs to ADR 0073 and Program #1665. Existing timing results remain historical evidence; performance measurement itself is retired by owner policy without a claim that its unfinished budgets passed.
 
 ### Historical roadmap notes — not current scheduling instructions
 

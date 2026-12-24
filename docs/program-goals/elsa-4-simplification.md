@@ -10,4 +10,4 @@ Scope, epics, child issues and metrics live on #2559; this file only points ther
 
 ## Active objective
 
-- [Studio UX acceptance before delivery #3776](https://github.com/elsa-workflows/elsa-foundation/issues/3776): composed-host proof in the existing required CI aggregate, current-commit visual evidence and independent UX acceptance in the existing review loop. [Spec](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/1205-studio-ux-acceptance/spec.md).
+- [Studio UX acceptance before delivery #3776](https://github.com/elsa-workflows/elsa-foundation/issues/3776): composed-host proof in the existing required CI aggregate, current-commit visual evidence and independent UX acceptance in the existing review loop. [Spec](../../specs/1205-studio-ux-acceptance/spec.md).

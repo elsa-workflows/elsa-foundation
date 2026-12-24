@@ -7,7 +7,7 @@ Every refusal is an Error, and a refused construct anywhere in a definition stop
 
 Spec 262 extends this contract: every value that leaves a bound expression ends in `?? null`, a converted script whose
 last line is a `//` comment ends with a newline, and sloppy-mode-only JavaScript is refused. See
-[javascript-strict-and-undefined.md](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade/specs/262-elsa3-undefined-strict/contracts/javascript-strict-and-undefined.md).
+[javascript-strict-and-undefined.md](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/262-elsa3-undefined-strict/contracts/javascript-strict-and-undefined.md).
 
 ## Converts
 

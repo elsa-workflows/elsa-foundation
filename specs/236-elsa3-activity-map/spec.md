@@ -345,7 +345,7 @@ produces for the same definition.
   A reusable workflow converts to an activity, and its incident, activation and commit strategies are not read: Elsa 3
   used the calling workflow's strategies when it ran one as an activity. Its `autoUpdateConsumingWorkflows` converts
   with the warning `ELS3-BEHAVIOUR-CONSUMERS-PINNED`, and its `activityCategory` follows spec 246's
-  [diagnostic-codes.md](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/246-publish-imported-reusables/contracts/diagnostic-codes.md#activity-category-6068).
+  [diagnostic-codes.md](../246-publish-imported-reusables/contracts/diagnostic-codes.md#activity-category-6068).
   `usableAsActivity` keeps its meaning: it decides whether the workflow imports as a reusable activity.
 
 ### Key Entities

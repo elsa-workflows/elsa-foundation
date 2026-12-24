@@ -56,7 +56,7 @@ fault-join composites benefit equally.
 
 ## Combined child outcomes (#2967)
 
-[Spec 126 D6](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/126-runtime-child-parent-notification/spec.md#d6--one-intentional-fault-and-its-ordered-notifications-2967) extends a child-fault evaluation to include an ordered notification batch. The combined callback may absorb only that event's exact incident under the same rules below. Parent state, resolution, descendant reclaim and processed-event evidence commit together. The historical child stays Faulted. A legacy notification-aware parent that lacks the combined callback refuses durably without replacing the child fault or invoking two legacy callbacks. Pure child faults retain their previous behavior.
+[Spec 126 D6](../126-runtime-child-parent-notification/spec.md#d6--one-intentional-fault-and-its-ordered-notifications-2967) extends a child-fault evaluation to include an ordered notification batch. The combined callback may absorb only that event's exact incident under the same rules below. Parent state, resolution, descendant reclaim and processed-event evidence commit together. The historical child stays Faulted. A legacy notification-aware parent that lacks the combined callback refuses durably without replacing the child fault or invoking two legacy callbacks. Pure child faults retain their previous behavior.
 
 ## Functional requirements
 

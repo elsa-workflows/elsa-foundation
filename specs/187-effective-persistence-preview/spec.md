@@ -110,7 +110,7 @@ A developer deliberately chooses a trusted installed host. Unsupported capabilit
 
 ## Assumptions
 
-- [Specs173](../173-shared-persistence/spec.md), [174](../174-profile-selection-planner/spec.md), [175](https://github.com/elsa-workflows/elsa-foundation/blob/c5867ade28bbe93f340b7f883e6a112c172d2dd9/specs/175-offline-composition-plan/spec.md), [176](../176-composition-file-bridge/spec.md) and subsequent acceptance/workspace-profile contracts remain authoritative in their own scopes.
+- [Specs173](../173-shared-persistence/spec.md), [174](../174-profile-selection-planner/spec.md), [175](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/175-offline-composition-plan/spec.md), [176](../176-composition-file-bridge/spec.md) and subsequent acceptance/workspace-profile contracts remain authoritative in their own scopes.
 - Developers supply installed host closures and explicitly trust declared composition code. Inspection does not acquire packages or sandbox arbitrary host code.
 - File-only capture is first. External-provider capture remains #1962 work, revisited before deployed-configuration parity claims.
 - Framework configuration classification and Elsa constitution §E4 remain deferred; this bounded contract does not ratify them.
