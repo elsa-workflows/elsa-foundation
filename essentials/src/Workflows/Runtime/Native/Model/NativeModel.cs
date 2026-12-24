@@ -1529,6 +1529,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal bool Live(Frame frame) => _s.Frames.TryGetValue(frame.Id, out var live) && ReferenceEquals(live, frame) && frame.Incident is null;
 
     internal INativeHostedComposites? HostedComposites => options.HostedComposites;
+    internal bool DefaultOnNull => _wf.DefaultOnNull;
 
     internal IReadOnlyList<string> Running(string frame) =>
         [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
@@ -1783,6 +1784,9 @@ public sealed partial class CompositeContext
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
         }
     }
+    /// <summary>Whether the workflow replaces a null that a target does not accept by its type's default (spec 1232).</summary>
+    internal bool DefaultOnNull => _burst.DefaultOnNull;
+    internal void WarnNullDefaulted(string target) => _burst.Warn(_frame, Burst.NullDefaulted(target));
     /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
     internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
 using Native = Kernel.Native;
@@ -155,7 +156,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
                 return;
             }
             Bind(activity, context);
-            var adapted = new Context(context, composite, activity.StateVersion, deliveredFault);
+            var adapted = new Context(context, composite, activity, deliveredFault);
             callback(activity, testContext?.Invoke(context, adapted) ?? adapted);
         }
         // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
@@ -244,7 +245,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     {
         foreach (var (key, property) in InputProperties.GetOrAdd(activity.GetType(), Discover))
         {
-            if (context.Input(key) is not { } value) continue;
+            if (AdmittedInput(activity.GetType(), context, key) is not { } value) continue;
             object? converted;
             try { converted = JsonConversionContract.For(property.PropertyType, property).Read(JsonSerializer.SerializeToElement(value), property.PropertyType, report: null); }
             catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
@@ -253,6 +254,20 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             }
             property.SetValue(activity, converted);
         }
+    }
+
+    // Spec 1232 (FR-003, FR-012): a null for an input that does not accept null takes the type's default under DefaultOnNull,
+    // where it has one, and otherwise faults the composite as a binding that does not evaluate does.
+    private static JsonNode? AdmittedInput(Type activity, Native.CompositeContext context, string key)
+    {
+        if (context.Input(key) is { } value && value.GetValueKind() != JsonValueKind.Null) return value;
+        if (!context.Node.Inputs.ContainsKey(key) || !RegisteredLeafInvocation.RefusesNull(activity, key, out var type)) return null;
+        var target = $"{activity.Name}'s input '{key}'";
+        if (!context.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(type, out var typeDefault))
+            throw new Native.NativeExpressionException($"{Native.NullContract.RefusedCode}: {target} does not accept null.")
+                { Input = key, Code = Native.NullContract.RefusedCode };
+        context.WarnNullDefaulted(target);
+        return JsonSerializer.SerializeToNode(typeDefault, type);
     }
 
     private static (string Key, PropertyInfo Property)[] Discover(Type type) =>
@@ -308,7 +323,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     }
 
     /// <summary>The public contract's context over the engine's context of one callback.</summary>
-    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, int stateVersion,
+    private sealed class Context(Native.CompositeContext native, Native.NativeHostedComposite composite, Contracts.CompositeActivity activity,
         Contracts.ChildFaulted? deliveredFault) : Contracts.CompositeContext
     {
         public override string ActivityId => native.Node.Id;
@@ -325,7 +340,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         public override T? Structure<T>() where T : default => native.Structure is { } structure ? structure.Deserialize<T>(Json) : default;
 
         public override JsonElement? Input(string key) => native.Node.Inputs.ContainsKey(key)
-            ? ToElement(native.Input(key)) ?? NullStructure
+            ? ToElement(AdmittedInput(activity.GetType(), native, key)) ?? NullStructure
             : null;
 
         public override T? GetState<T>() where T : default =>
@@ -334,7 +349,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         public override void SetState<T>(T state)
         {
             RequireLive();
-            native.RawState = Envelope(stateVersion, JsonSerializer.SerializeToElement(state, Json));
+            native.RawState = Envelope(activity.StateVersion, JsonSerializer.SerializeToElement(state, Json));
         }
 
         public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>

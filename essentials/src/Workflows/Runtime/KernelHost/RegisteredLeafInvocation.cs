@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
@@ -738,6 +739,21 @@ internal sealed class RegisteredLeafInvocation
                 (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out _)))
             .OrderBy(input => input.Key, StringComparer.Ordinal)
             .ToDictionary(input => input.Key, input => $"{activity.Name}'s input '{input.Key}'", StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether the class declares an input that does not accept null, and its type. A member converter may give null a meaning,
+    /// so an input that has one is not refused here.
+    /// </summary>
+    internal static bool RefusesNull(Type activity, string key, [NotNullWhen(true)] out Type? type)
+    {
+        type = null;
+        if (!RegisteredInputProperties.GetOrAdd(activity, DiscoverRegistered).TryGetValue(key, out var property) &&
+            !InputProperties.GetOrAdd(activity, Discover).TryGetValue(key, out property) ||
+            property.IsDefined(typeof(JsonConverterAttribute), inherit: true) || AcceptsNull.GetOrAdd(property, AcceptsNullValue))
+            return false;
+        type = property.PropertyType;
+        return true;
     }
 
     // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
