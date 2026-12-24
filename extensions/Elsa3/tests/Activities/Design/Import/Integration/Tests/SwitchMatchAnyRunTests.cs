@@ -257,7 +257,7 @@ public sealed class SwitchMatchAnyRunTests
         route["mode"] = JavaScript("return 'Sometimes'");
         route["cases"]!.AsArray()[0]!["condition"] = new JsonObject { ["type"] = "JavaScript", ["value"] = "JSON.parse('{').ok" };
         var run = await host.RunAsync(await ImportAndPublish(host, source));
-        Assert.Contains("Switch 'route' has mode \"Sometimes\"", await FaultAsync(host, run), StringComparison.Ordinal);
+        Assert.Contains("Switch 'route' has mode \"Sometimes\"", await host.ReadFaultMessagesAsync(run), StringComparison.Ordinal);
     }
 
     /// <summary>Names are read case-insensitively, a leniency over Elsa 3, whose enum parse was case-sensitive.</summary>
@@ -284,7 +284,7 @@ public sealed class SwitchMatchAnyRunTests
         var run = await host.RunAsync(await ImportAndPublish(host, source));
         Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow?.Status);
         Assert.Equal(ActivityExecutionStatus.Faulted, Assert.Single(run.Activities, item => item.AuthoredActivityId == "route").Status);
-        var fault = await FaultAsync(host, run);
+        var fault = await host.ReadFaultMessagesAsync(run);
         Assert.Contains($"Switch 'route' has mode {shown}", fault, StringComparison.Ordinal);
         Assert.Contains("MatchFirst, MatchAny", fault, StringComparison.Ordinal);
         // FR-005: every case condition is pinned before the Switch activates, so the fault comes before any case body or
@@ -377,22 +377,6 @@ public sealed class SwitchMatchAnyRunTests
         foreach (var (label, body) in new[] { ("a", "a"), ("b", "b"), ("c", "c"), ("Default", "fallback") })
             if (body != "fallback" || withDefault)
                 Assert.True(selected.Contains(label) == run.ExecutedNodeIds.Contains(body), $"{label}: {run.Describe()}");
-    }
-
-    /// <summary>
-    /// The run's fault with its message. A kernel host keeps no terminal output for a faulted run, so the run read gives
-    /// the fault's code only; the message is on the incident the faulted Switch raised (#6727), read from its inspection.
-    /// </summary>
-    private static async Task<string> FaultAsync(Elsa3ImportHost host, RunState run)
-    {
-        var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
-        var messages = new List<string> { fault };
-        foreach (var activity in run.Activities.Where(activity => activity.Status == ActivityExecutionStatus.Faulted))
-        {
-            var detail = await host.GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(activity.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(activity.ActivityExecutionId)}");
-            messages.AddRange((detail["incidents"]?.AsArray() ?? []).Select(incident => (string?)incident?["message"]).OfType<string>());
-        }
-        return string.Join("\n", messages);
     }
 
     private static JsonObject JavaScript(string value) => new()

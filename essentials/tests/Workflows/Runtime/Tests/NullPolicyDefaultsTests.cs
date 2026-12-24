@@ -1,85 +1,12 @@
-using Elsa.Serialization.Core;
-using Elsa.Serialization.SystemText;
-using Microsoft.Extensions.DependencyInjection;
-using Elsa.Workflows.Runtime.Core.Services;
-using Elsa.Expressions.Core.Contracts;
-using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Services;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Tests;
 
 public sealed class NullPolicyDefaultsTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Contributed_type_nullability_is_authoritative_for_reference_types(bool supportsNull)
-    {
-        var catalog = new TestCatalog(supportsNull);
-        Assert.Equal(supportsNull, NullPolicyDefaults.AcceptsNull(new TypeReference("Acme.Reference"), null, catalog));
-        Assert.True(NullPolicyDefaults.AcceptsNull(new TypeReference("Acme.Reference", CollectionKind.Array), null, catalog));
-    }
-
-    private sealed class TestCatalog(bool supportsNull) : IVariableTypeDescriptorCatalog
-    {
-        public IEnumerable<TypeDescriptor> GetDescriptors() =>
-            [new("Acme.Reference", typeof(Uri), "Reference", "Test", "text", new HashSet<CollectionKind>(Enum.GetValues<CollectionKind>()), supportsNull, true, new HashSet<string> { "elsa.json" })];
-        public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
-    }
-
-    [Theory]
-    [InlineData("Acme.Reference")]
-    [InlineData("acme.reference")]
-    [InlineData("System.Uri")]
-    public void Runtime_only_hosts_use_the_shared_type_null_contract_without_a_picker(string alias)
-    {
-        var services = new ServiceCollection();
-        new SerializationFeature().ConfigureServices(services);
-        services.AddSingleton<IVariableTypeDescriptorProvider>(new RuntimeProvider());
-        using var host = services.BuildServiceProvider();
-        Assert.Null(host.GetService<IVariableTypeDescriptorCatalog>());
-        var registry = host.GetRequiredService<IWellKnownTypeRegistry>();
-        registry.RegisterType(typeof(Uri), "Acme.Reference");
-        var authority = host.GetRequiredService<IRuntimeTypeNullability>();
-        Assert.False(NullPolicyDefaults.AcceptsNull(new TypeReference(alias), registry, authority));
-        Assert.True(NullPolicyDefaults.AcceptsNull(new TypeReference(alias, CollectionKind.Array), registry, authority));
-    }
-
-    [Theory]
-    [InlineData("Acme.Reference", false)]
-    [InlineData("acme.reference", false)]
-    [InlineData("System.Uri", false)]
-    [InlineData("system.uri", true)]
-    public void Design_nullability_follows_the_same_registered_convention_alias(string alias, bool supportsNull)
-    {
-        var services = new ServiceCollection(); new SerializationFeature().ConfigureServices(services);
-        using var host = services.BuildServiceProvider(); var types = host.GetRequiredService<IWellKnownTypeRegistry>();
-        types.RegisterType(typeof(Uri), "Acme.Reference");
-        Assert.Equal(supportsNull, NullPolicyDefaults.AcceptsNull(new TypeReference(alias), types, new TestCatalog(supportsNull)));
-    }
-
-    [Fact]
-    public void Nullable_contributed_value_type_convention_alias_keeps_its_design_contract()
-    {
-        var services = new ServiceCollection(); new SerializationFeature().ConfigureServices(services);
-        using var host = services.BuildServiceProvider(); var types = host.GetRequiredService<IWellKnownTypeRegistry>();
-        types.RegisterType(typeof(TestChoice), "Acme.NullableChoice");
-        Assert.True(NullPolicyDefaults.AcceptsNull(new TypeReference(TypeAliasConvention.CanonicalAlias(typeof(TestChoice))), types, new ChoiceCatalog()));
-    }
-
-    private sealed class ChoiceCatalog : IVariableTypeDescriptorCatalog
-    {
-        public IEnumerable<TypeDescriptor> GetDescriptors() =>
-            [new("Acme.NullableChoice", typeof(TestChoice), "Choice", "Test", "select", new HashSet<CollectionKind>([CollectionKind.Single]), true, true, new HashSet<string> { "elsa.json" })];
-        public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
-    }
-
-    private sealed class RuntimeProvider : IVariableTypeDescriptorProvider
-    {
-        public IEnumerable<TypeDescriptor> GetDescriptors() => new TestCatalog(false).GetDescriptors();
-    }
-
     private enum TestChoice { First = 1 }
 
     [Theory]

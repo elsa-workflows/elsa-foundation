@@ -12,11 +12,12 @@ internal static class RegisteredActivityCatalogModel
     private const string SchemaVersion = "1";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor, ActivityVersionReconciliationModel? legacy = null)
+    public static ActivityVersionReconciliationModel From(
+        ActivityDescriptor descriptor, string? category, ActivityVersionReconciliationModel? legacy)
     {
         var facets = Facets(descriptor).ToArray();
         if (legacy is null)
-            return new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
+            return new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, category,
                 descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, descriptor,
                 descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), facets,
                 descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);

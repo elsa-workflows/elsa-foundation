@@ -705,7 +705,7 @@
           "CShells": "[0.0.36, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
-          "Elsa.Specifications.PackageManifests": "[0.0.1-preview.8, )",
+          "Elsa.Specifications.PackageManifests": "[0.0.2, )",
           "Nuplane.Admin": "[0.0.15, )"
         }
       },
@@ -823,9 +823,9 @@
       },
       "Elsa.Specifications.PackageManifests": {
         "type": "CentralTransitive",
-        "requested": "[0.0.1-preview.8, )",
-        "resolved": "0.0.1-preview.8",
-        "contentHash": "d5Ka7jRMEJ5pzxNXPAWtCmfssmXz2/PtLo5bbXcod7K0ZcuCvUMmDZUEIkF6TlGO00dBBT07kTs3ShuNv58PRQ==",
+        "requested": "[0.0.2, )",
+        "resolved": "0.0.2",
+        "contentHash": "ltVZ03hzQzebFKPmIMByEpd4pIIYTsVbU+Swmo3SW6MStCToXCjrIG37Qk+7wmO6kf4oY8/rgAuKyz5FRezoRg==",
         "dependencies": {
           "JsonSchema.Net": "9.2.0"
         }

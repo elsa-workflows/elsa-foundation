@@ -62,8 +62,10 @@ function render(update: Partial<typeof props> = {}) {
   flushSync(() => root.render(<Probe />));
 }
 
+// React renders loaded data with setImmediate under Node, which a zero timeout can overtake on a busy machine.
 async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0));
+  await new Promise<void>(resolve => (globalThis as unknown as { setImmediate(callback: () => void): void }).setImmediate(resolve));
   flushSync(() => undefined);
 }
 

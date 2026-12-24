@@ -36,9 +36,6 @@ internal sealed class KernelPlaybackPageReader(KernelRunReader runs, KernelRuns 
             return await StillOwnsAsync(header) ? Unavailable("current-authorization-unsupported") : null;
         var binding = KernelPlaybackCursor.Bind(source.Tenant.Tenant, header.Workflow, query, access);
         var window = cursor.Open(query.SequenceToken, binding);
-        if (query.IncludeDescendants &&
-            !await ProviderAsync(() => source.SupportsDescendantPlaybackAsync(cancellationToken), "playback-scope-capability"))
-            return await ReauthorizeAsync() ? Unavailable("scope-descendants-unsupported") : null;
 
         var snapshot = await ProviderAsync(() => source.ReadPlaybackAsync(new ActorRef(query.WorkflowExecutionId),
             new(query.Limit, query.Position, query.AnchorActivityExecutionId, query.ActivityExecutionId,

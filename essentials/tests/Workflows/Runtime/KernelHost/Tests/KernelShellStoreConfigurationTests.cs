@@ -38,14 +38,16 @@ public sealed class KernelShellStoreConfigurationTests
         Assert.Contains("SQLite, PostgreSQL, Custom", refused.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Two_providers_with_the_selected_name_are_refused()
+    [Theory]
+    [InlineData("custom")]
+    [InlineData("SQLite")]
+    public void Two_providers_with_one_name_are_refused(string selected)
     {
         var services = new ServiceCollection();
-        var feature = new WorkflowsRuntimeKernelInProcessHostingFeature { Provider = "custom" };
+        var feature = CreateFeature(selected, useWebHost: false);
         feature.ConfigureServices(services);
         services.AddSingleton<IEngineStoreProvider>(new CustomEngineStoreProvider("Custom", "first.db"));
-        services.AddSingleton<IEngineStoreProvider>(new CustomEngineStoreProvider("CUSTOM", "second.db"));
+        services.AddSingleton<IEngineStoreProvider>(new CustomEngineStoreProvider("CUSTOM ", "second.db"));
 
         Assert.Contains("More than one", Assert.Throws<InvalidOperationException>(() => feature.PostConfigureServices(services)).Message,
             StringComparison.Ordinal);
@@ -84,8 +86,8 @@ public sealed class KernelShellStoreConfigurationTests
     [InlineData(true)]
     public void A_registered_store_for_several_hosts_gets_what_a_built_in_one_gets(bool useWebHost)
     {
-        var builtIn = Compose(new PostgresEngineStoreProvider(null, (_, _) => Task.CompletedTask), custom: false);
-        var registered = Compose(new PostgresEngineStoreProvider(null, (_, _) => Task.CompletedTask), custom: true);
+        var builtIn = Compose(new PostgresEngineStoreProvider((_, _) => Task.CompletedTask), custom: false);
+        var registered = Compose(new PostgresEngineStoreProvider((_, _) => Task.CompletedTask), custom: true);
 
         Assert.Equal(builtIn.Order(StringComparer.Ordinal), registered.Order(StringComparer.Ordinal));
         Assert.Contains(typeof(KernelPeerRouteGuard).FullName, registered);

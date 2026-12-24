@@ -34,8 +34,8 @@ internal static partial class SqliteHostLifetimeChecks
             var second = await AdmitAsync("job");
             var withheld = await AdmitAsync("withheld");
             var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
-            var firstSelection = PostgresRootSelection.SealRunning(cursor, scope.Tenant, first.Id);
-            var secondSelection = PostgresRootSelection.SealRunning(cursor, scope.Tenant, second.Id);
+            var firstSelection = RootSelection.SealRunning(cursor, scope.Tenant, first.Id);
+            var secondSelection = RootSelection.SealRunning(cursor, scope.Tenant, second.Id);
             Require(await SendTerminateAsync(ingress, scope, first, "first", firstSelection) is
                 { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "a selection cannot terminate a root before its creator has committed");
@@ -68,7 +68,7 @@ internal static partial class SqliteHostLifetimeChecks
                     $"job rows {string.Join(", ", jobRows)})");
                 await WaitForRootAsync(store, scope.Tenant, withheld, 1, token);
                 var earlier = await ingress.SendAsync(scope, new Contract.Target.Ref(withheld), "withheld", "record", cancellationToken: token);
-                var withheldSelection = PostgresRootSelection.SealRunning(cursor, scope.Tenant, withheld.Id);
+                var withheldSelection = RootSelection.SealRunning(cursor, scope.Tenant, withheld.Id);
                 var commandDue = await db.Database.SqlQueryRaw<long>(
                     "SELECT " + SqliteCommitDialect.MillisecondClock + """ AS "Value" """).SingleAsync(token) + 3_000;
                 Require(earlier.Outcome == Contract.AdmissionOutcome.Accepted &&

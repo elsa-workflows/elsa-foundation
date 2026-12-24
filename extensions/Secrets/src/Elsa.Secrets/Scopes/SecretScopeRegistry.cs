@@ -1,4 +1,3 @@
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Scopes;
 
 namespace Elsa.Secrets.Scopes;

@@ -28,20 +28,6 @@ public static class DispatchWorkflowDiagnostics
     /// <summary>The warning <c>Details</c> key that lists the withheld output names, ordinal, joined with <c>", "</c>.</summary>
     public const string WithheldOutputsKey = "outputs";
 
-    /// <summary>
-    /// The fault of a dispatch whose target expression names no workflow it may start (spec 1255 FR-008). Its message
-    /// carries one reason: <see cref="NoIdReason"/>, <see cref="NotPublishedReason"/>, <see cref="AmbiguousReason"/> or
-    /// <see cref="RepublishNeededReason"/>.
-    /// </summary>
-    public const string TargetNotEligibleCode = "dispatch.target-not-eligible";
-    public const string NoIdReason = "no-id";
-    public const string NotPublishedReason = "not-published";
-    public const string AmbiguousReason = "ambiguous";
-    public const string RepublishNeededReason = "republish-needed";
-
-    /// <summary>The longest part of a chosen id a fault message repeats.</summary>
-    public const int MaximumTargetIdLength = 200;
-
     /// <summary>The draft-validation finding for a target given by an expression (spec 1255 FR-017).</summary>
     public const string ComputedTargetFindingType = "DispatchWorkflow/ComputedTarget";
 

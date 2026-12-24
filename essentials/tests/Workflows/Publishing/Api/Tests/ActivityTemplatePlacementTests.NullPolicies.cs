@@ -44,7 +44,7 @@ public sealed partial class ActivityTemplatePlacementTests
     }
 
     [Fact]
-    public void Neutral_templates_retain_supported_nulls_but_never_default_a_variable_declaration()
+    public void Neutral_templates_retain_nulls_for_inputs_and_variables()
     {
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var port = (IActivityTemplateInputBindingCompiler)compiler;
@@ -56,7 +56,7 @@ public sealed partial class ActivityTemplatePlacementTests
         Assert.Equal(ValuePresence.ExplicitNull, neutral["value"].Literal!.Presence);
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("count", "Count", new("Int32"), null,
             new Elsa.Expressions.Core.Models.ArgumentValue(Json("null"), "Literal"));
-        var exception = Assert.Throws<ArgumentException>(() => port.CompileGraphVariables("scope", [variable]));
-        Assert.Contains("VF-ACT-004", exception.Message);
+        var declared = Assert.Single(port.CompileGraphVariableDeclarations("scope", [variable]));
+        Assert.Equal(ValuePresence.ExplicitNull, declared.InitialBinding!.Literal!.Presence);
     }
 }

@@ -122,7 +122,6 @@ interface WorkflowEditorToolbarProps {
   publicationUnavailableReason?: string;
   publicationStatus?: WorkflowPublicationStatus;
   hasUnsavedChanges?: boolean;
-  directBpmnPublication?: ReactNode;
   canvasToolsSlot?: (element: HTMLElement | null) => void;
   runTitle: string;
   moreActions: WorkflowToolbarActionGroup[];
@@ -172,7 +171,6 @@ export function WorkflowEditorToolbar(props: WorkflowEditorToolbarProps) {
           canvasToolsSlot={props.canvasToolsSlot}
         />
         <button type="button" className="wf-icon-button wf-save-button" title="Save workflow" disabled={props.busy} onClick={props.onSave}><Save size={16} aria-hidden="true" /><span className="wf-toolbar-sr-only">Save</span></button>
-        {!props.templateMode ? props.directBpmnPublication : null}
         {!props.templateMode ? <PublishActionButton unavailableReason={props.publicationUnavailableReason} busy={props.busy} saving={props.saving} onPublish={props.onPublish} /> : null}
         {!props.templateMode && props.onRunPublished ? <StudioButton size="sm" variant="primary" type="button" className="wf-run-published-button" disabled={!props.canRunPublished || props.busy} title={props.runPublishedTitle} onClick={props.onRunPublished}><Play size={16} aria-hidden="true" /> Run</StudioButton> : null}
         {!props.templateMode ? <StudioButton size="sm" type="button" aria-label="Test Run" disabled={!props.canRun} title={props.runTitle} onClick={props.onRun}><Play size={16} aria-hidden="true" /> Test Run</StudioButton> : null}

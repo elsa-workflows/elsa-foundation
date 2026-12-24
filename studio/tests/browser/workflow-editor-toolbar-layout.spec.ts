@@ -19,14 +19,14 @@ async function box(locator: Locator) {
 
 const middle = (bounds: { y: number; height: number }) => bounds.y + bounds.height / 2;
 
-async function expectLayout(page: Page, label: string, attention: boolean, twoRowsAtAnyWidth = false) {
+async function expectLayout(page: Page, label: string, attention: boolean) {
   const toolbar = page.locator(".wf-workflow-toolbar");
   const editor = await box(page.locator(".wf-editor").filter({ has: toolbar }));
   const identity = await box(toolbar.locator(".wf-editor-identity"));
   const status = await box(toolbar.locator(".wf-editor-save-status"));
   const actions = await box(toolbar.locator(".wf-editor-actions"));
   const below = (upper: { y: number; height: number }, lower: { y: number }) => lower.y >= upper.y + upper.height - 0.5;
-  if (editor.width >= 1040 && !twoRowsAtAnyWidth) {
+  if (editor.width >= 1040) {
     expect(Math.abs(middle(actions) - middle(identity)), `${label}: one row for the title and actions`).toBeLessThan(2);
     if (attention) expect(below(actions, status), `${label}: the warning has a row of its own`).toBe(true);
     else expect(Math.abs(middle(status) - middle(identity)), `${label}: the status shares the row`).toBeLessThan(2);
@@ -39,7 +39,7 @@ async function expectLayout(page: Page, label: string, attention: boolean, twoRo
   }
 }
 
-async function expectToolbarFits(page: Page, info: TestInfo, label: string, status: string, name: string, twoRowsAtAnyWidth = false) {
+async function expectToolbarFits(page: Page, info: TestInfo, label: string, status: string, name: string) {
   const toolbar = page.locator(".wf-workflow-toolbar");
   const statusText = toolbar.locator(".wf-editor-save-status > span");
   await expect(statusText).toHaveText(status);
@@ -57,7 +57,7 @@ async function expectToolbarFits(page: Page, info: TestInfo, label: string, stat
   const identity = await box(toolbar.locator(".wf-editor-identity"));
   expect(identity.width, `the title keeps room at ${label}`).toBeGreaterThanOrEqual(Math.min(140, bar.width / 3));
 
-  await expectLayout(page, label, name === "warning", twoRowsAtAnyWidth);
+  await expectLayout(page, label, name === "warning");
 
   const capture = info.outputPath(`${name}-${label}.png`);
   await toolbar.screenshot({ path: capture });
@@ -111,34 +111,5 @@ for (const width of widths) {
 for (const { window, editor } of narrowedEditors) {
   test(`the workflow toolbar follows a ${editor}px editor in a ${window}px window`, async ({ page }, info) => {
     await checkBothStatuses(page, info, window, `${editor}px-in-${window}px`, editor);
-  });
-}
-
-// A direct BPMN publication adds up to three actions, so its toolbar keeps two rows even where one row would fit the
-// usual actions. This fixture has no BPMN root, so the test adds the publication's two common actions itself.
-for (const width of [1600, 1100]) {
-  test(`a toolbar with a BPMN publication keeps two rows at ${width}px`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/?mode=activity-duplicate-editor&theme=light");
-    const node = page.locator(".wf-canvas .react-flow__node[data-id='write-one']");
-    await expect(node).toBeVisible({ timeout: 15_000 });
-    await node.focus();
-    await page.keyboard.press("Enter");
-    await canvasShortcut(page, "d");
-    await expect(page.locator(".wf-workflow-toolbar .wf-editor-save-status > span")).toHaveText("Duplicated 1 activity.");
-    await page.locator(".wf-workflow-toolbar .wf-editor-actions").evaluate(actions => {
-      const publication = document.createElement("span");
-      publication.className = "wf-direct-bpmn-publication";
-      for (const label of ["Publish BPMN", "BPMN processes"]) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = label;
-        publication.append(button);
-      }
-      actions.insertBefore(publication, actions.children[2] ?? null);
-    });
-    await expect(page.locator(".wf-workflow-toolbar .wf-direct-bpmn-publication")).toHaveCount(1);
-    await expectToolbarFits(page, info, `bpmn-${width}px`, "Duplicated 1 activity.", "quiet", true);
-    await expect(page.locator(".wf-workflow-toolbar .wf-direct-bpmn-publication")).toHaveCount(1);
   });
 }

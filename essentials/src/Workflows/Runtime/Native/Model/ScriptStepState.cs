@@ -176,22 +176,15 @@ internal sealed partial class Burst
 
     /// <summary>
     /// Checks a script step's writes before anything is written (spec 1264): each output as Set Output checks it, each label
-    /// as Set Correlation Id and Set Instance Name check it, each variable's null contract. Returns the writes to apply, or
-    /// null when the step faulted.
+    /// as Set Correlation Id and Set Instance Name check it. Returns whether one was refused, which faulted the step.
     /// </summary>
-    private List<(string Variable, JsonNode? Value)>? CheckScriptWrites(Frame frame, ScriptStepState state)
+    private bool RefusesScriptState(Frame frame, ScriptStepState state)
     {
         foreach (var (name, value) in state.Outputs)
-            if (OutputRefusal(frame, name, value) is { } refused) { Fail(frame, refused); return null; }
+            if (OutputRefusal(frame, name, value) is { } refused) { Fail(frame, refused); return true; }
         foreach (var (label, (set, value)) in ScriptLabels(state))
-            if (set && LabelRefusal(frame, label, value) is { } refused) { Fail(frame, refused); return null; }
-        var writes = new List<(string Variable, JsonNode? Value)>();
-        foreach (var (variable, value) in state.Writes)
-        {
-            if (!Admits(frame, variable, value, out var written)) return null;
-            writes.Add((variable, written));
-        }
-        return writes;
+            if (set && LabelRefusal(frame, label, value) is { } refused) { Fail(frame, refused); return true; }
+        return false;
     }
 
     /// <summary>Applies a checked script step's outputs and labels; its variable writes are applied with the captures.</summary>

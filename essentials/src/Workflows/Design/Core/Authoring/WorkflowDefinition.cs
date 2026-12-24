@@ -1,31 +1,37 @@
 using Elsa.Workflows.Design.Core.Models;
 
-namespace Elsa.Workflows.Design.Core.Authoring;
+namespace Elsa.Workflows;
 
 /// <summary>
-/// IDE-guided code-first compiler entry point. Instances produce authored state only; they are not
-/// workflow instances and are never retained by Runtime.
+/// A workflow written in C#, which takes a <typeparamref name="TRequest"/> and returns a <typeparamref name="TResult"/>.
+/// The class only describes the workflow: <see cref="Build"/> runs when the workflow is published, not when it runs.
 /// </summary>
-public abstract class WorkflowDefinition<TRequest, TResult>
+public abstract class WorkflowDefinition<TRequest, TResult> : ICodeFirstWorkflow
 {
-    private readonly object _sync = new();
-    private readonly Dictionary<string, WorkflowDefinitionState> _compiledVersions = new(StringComparer.Ordinal);
-
     protected abstract void Build(IWorkflowBuilder<TRequest, TResult> workflow);
 
-    public WorkflowDefinitionState Compile(string definitionVersionId = "default")
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(definitionVersionId);
-        lock (_sync)
-        {
-            if (_compiledVersions.TryGetValue(definitionVersionId, out var state))
-                return state;
+    Type ICodeFirstWorkflow.RequestType => typeof(TRequest);
 
-            var builder = new WorkflowBuilder<TRequest, TResult>();
-            Build(builder);
-            state = builder.BuildState();
-            _compiledVersions.Add(definitionVersionId, state);
-            return state;
-        }
+    WorkflowDefinitionState ICodeFirstWorkflow.Compile(string sequenceVersionId)
+    {
+        var builder = new WorkflowBuilder<TRequest, TResult>(sequenceVersionId);
+        Build(builder);
+        return builder.BuildState();
+    }
+}
+
+/// <summary>A workflow written in C#, which takes a <typeparamref name="TRequest"/> and returns nothing.</summary>
+public abstract class WorkflowDefinition<TRequest> : ICodeFirstWorkflow
+{
+    /// <inheritdoc cref="WorkflowDefinition{TRequest,TResult}.Build"/>
+    protected abstract void Build(IWorkflowBuilder<TRequest> workflow);
+
+    Type ICodeFirstWorkflow.RequestType => typeof(TRequest);
+
+    WorkflowDefinitionState ICodeFirstWorkflow.Compile(string sequenceVersionId)
+    {
+        var builder = new WorkflowBuilder<TRequest>(resultType: null, sequenceVersionId);
+        Build(builder);
+        return builder.BuildState();
     }
 }
