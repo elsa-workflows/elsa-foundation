@@ -251,6 +251,29 @@ public sealed class PackageManifestFeatureCatalogContributorTests : IAsyncDispos
     }
 
     [Fact]
+    public void ApplyKeepsTheLoadedFeatureTypesDefaultWhenTheManifestStatesNone()
+    {
+        var context = FeatureCatalogTestContext.Create();
+        context.GetOrAdd("ManifestFeature").Settings = [Setting("Enabled", true), Setting("Limit", 256)];
+
+        ReadAndApply("""
+        {
+          "package": { "id": "Elsa.FeaturePackage", "version": "1.0.0" },
+          "features": [
+            { "id": "ManifestFeature", "settings": [ { "name": "Enabled", "jsonType": "boolean" }, { "name": "Limit", "jsonType": "integer", "defaultValue": 0 } ] }
+          ]
+        }
+        """, context: context);
+
+        var settings = context.Items["ManifestFeature"].Settings;
+        Assert.True(Assert.Single(settings, x => x.Name == "Enabled").DefaultValue?.GetBoolean());
+        Assert.Equal(0, Assert.Single(settings, x => x.Name == "Limit").DefaultValue?.GetInt32());
+
+        static FeatureSettingDescriptor Setting(string name, object defaultValue) =>
+            new(name, name, null, null, null, null, "", false, JsonSerializer.SerializeToElement(defaultValue), false, false, false, false, false, null, null, []);
+    }
+
+    [Fact]
     public void ApplyDoesNotClobberDependenciesAlreadyFilledByAnEarlierManifest()
     {
         // Two package manifests declare the same feature and neither is loaded at runtime (DependenciesResolved stays
