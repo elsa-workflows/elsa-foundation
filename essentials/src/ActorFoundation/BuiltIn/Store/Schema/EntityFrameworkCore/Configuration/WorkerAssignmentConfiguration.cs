@@ -10,14 +10,14 @@ internal sealed class WorkerAssignmentConfiguration : IEntityTypeConfiguration<W
     {
         b.ToTable("FoundationWorkerAssignments", t =>
         {
-            t.HasCheckConstraint("CK_Worker_Creation", "\"Creation\" > 0 AND \"OriginCreation\" > 0");
-            t.HasCheckConstraint("CK_Worker_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0");
-            t.HasCheckConstraint("CK_Worker_Deadline", "\"Deadline\" > 0");
-            t.HasCheckConstraint("CK_Worker_Slot", "\"Slot\" > 0");
-            t.HasCheckConstraint("CK_Worker_Pending", """
+            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Creation", "\"Creation\" > 0 AND \"OriginCreation\" > 0");
+            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0");
+            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Deadline", "\"Deadline\" > 0");
+            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Slot", "\"Slot\" > 0");
+            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Pending", """
                 "PendingResult" IS NULL OR ("ReceiptUntil" IS NULL AND "Slot" IS NOT NULL AND "EnteredAt" IS NOT NULL)
                 """);
-            t.HasCheckConstraint("CK_Worker_Assignment", """
+            t.HasCheckConstraint("CK_FoundationWorkerAssignments_Assignment", """
                 ("ReceiptUntil" IS NULL AND "ReceiptResult" IS NULL AND
                   (("Slot" IS NULL AND "Worker" IS NULL AND "Attempt" IS NULL AND "LeaseUntil" IS NULL AND "EnteredAt" IS NULL) OR
                    ("Slot" IS NOT NULL AND "Worker" IS NOT NULL AND "Attempt" IS NOT NULL AND "LeaseUntil" IS NOT NULL AND "AttemptNumber" > 0))) OR

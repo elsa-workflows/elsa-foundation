@@ -140,20 +140,23 @@ public sealed partial class EfStore
     // depend on whether the host will run workers.
     internal static async Task RequireSqliteWorkerPickupIndexesAsync(KernelDb db, CancellationToken token)
     {
-        var installed = await db.Database.SqlQuery<SqliteDefinition>($"""
-            SELECT type AS "Type", name AS "Name", tbl_name AS "Table", sql AS "Sql"
-            FROM main.sqlite_schema WHERE type = 'index' AND tbl_name = {RootWorkerAssignmentsTable} AND sql IS NOT NULL
-            """).ToListAsync(token);
-        foreach (var index in new[]
-                 {
-                     Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true),
-                     Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns),
-                     Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns),
-                     Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns)
-                 })
+        var installed = await ReadSqliteDefinitionsAsync(db, token);
+        foreach (var index in SqliteAssignmentIndexes.Concat(SqlitePickupIndexes))
             if (!installed.Contains(index))
                 throw WorkerIndexRefusal(index.Name);
     }
+
+    private static readonly SqliteDefinition[] SqliteAssignmentIndexes =
+    [
+        Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true),
+        Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns)
+    ];
+
+    private static readonly SqliteDefinition[] SqlitePickupIndexes =
+    [
+        Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns),
+        Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns)
+    ];
 
     private const string SqliteConnectionPolicy = """
         (SELECT foreign_keys FROM pragma_foreign_keys) = 1
@@ -327,13 +330,9 @@ public sealed partial class EfStore
         if (db.UsesRootWorkerAssignments)
         {
             yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true));
-            yield return Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true);
-            yield return Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns);
+            foreach (var index in SqliteAssignmentIndexes) yield return index;
             if (db.UsesRootWorkerPickup)
-            {
-                yield return Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns);
-                yield return Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns);
-            }
+                foreach (var index in SqlitePickupIndexes) yield return index;
         }
         yield return Table("FoundationRootIssuer", """
             "Singleton" INTEGER NOT NULL PRIMARY KEY CHECK ("Singleton" = 1),

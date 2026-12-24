@@ -1,5 +1,6 @@
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
+/// <summary>One background job: queued, assigned to a worker for a limited time, or finished with a receipt kept until it expires.</summary>
 internal sealed class WorkerAssignmentEntity
 {
     public string Tenant { get; set; } = "";

@@ -14,7 +14,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     internal static void RequireOwner(bool usesPickup, bool usesAssignments,
         QualifiedWorkerPickup? pickup, bool hasResultIntake)
     {
-        if (usesPickup && (pickup is null || !hasResultIntake))
+        if (usesPickup && pickup is null)
             throw new NotSupportedException("The selected store requires a worker dispatcher before ownership starts.");
         if (!usesPickup && pickup is not null)
             throw new NotSupportedException("Worker pickup requires the pickup qualification profile.");
