@@ -21,13 +21,7 @@ internal static class RuntimeEfContextRegistration
             .Select(descriptor => descriptor.ImplementationInstance)
             .Select(instance => instance switch
             {
-                RuntimeActivityExecutionEntityFrameworkCoreOptions options => options.RecoveryContinuationSigningKey,
-                RuntimeWorkflowExecutionEntityFrameworkCoreOptions options => options.RecoveryContinuationSigningKey,
-                RuntimeWorkflowAlterationEntityFrameworkCoreOptions options => options.RecoveryContinuationSigningKey,
                 RuntimeWorkflowTestScopeEntityFrameworkCoreOptions options => options.RecoveryContinuationSigningKey,
-                RuntimeOperationalStateEntityFrameworkCoreOptions options => options.RecoveryContinuationSigningKey,
-                RuntimeDurableTimerEntityFrameworkCoreOptions options => options.RecoveryContinuationSigningKey,
-                RuntimeSchedulerWorkQueueEntityFrameworkCoreOptions options => options.RecoveryContinuationSigningKey,
                 ConfigureArtifactRecoveryContinuationSigningKey key => key.SigningKey,
                 _ => null
             })
@@ -62,12 +56,8 @@ internal static class RuntimeEfContextRegistration
         params Func<ServiceDescriptor, bool>?[] owners)
     {
         var contextRegistrations = ContextRegistrations(services, provider);
-        var operationalBackend = RuntimeOperationalStateStoreBackend.Find(services);
-        var durableTimerBackend = DurableTimerStoreBackend.Find(services);
-        var schedulerWorkBackend = SchedulerWorkQueueStoreBackend.Find(services);
-        var schedulerPoisonBackend = WorkflowSchedulerPoisonStoreBackend.Find(services);
         if (contextRegistrations.Count > 0 &&
-            (owners.Length == 0 || contextRegistrations.Any(descriptor => !owners.Any(predicate => predicate?.Invoke(descriptor) == true) && operationalBackend?.Owns(descriptor) != true && durableTimerBackend?.Owns(descriptor) != true && schedulerWorkBackend?.Owns(descriptor) != true && schedulerPoisonBackend?.Owns(descriptor) != true)))
+            contextRegistrations.Any(descriptor => !owners.Any(owns => owns?.Invoke(descriptor) == true)))
             throw new InvalidOperationException(
                 $"A {contextRegistrations.First().ServiceType.Name} registration already exists; {owner} EF persistence refuses to reuse or replace an unowned context.");
     }
@@ -131,7 +121,7 @@ internal static class RuntimeEfContextRegistration
         {
             if (!string.Equals(EffectiveIdentity(registration), currentIdentity, StringComparison.Ordinal))
                 throw new InvalidOperationException(
-                    $"Combined Runtime bookmarks and artifact EF persistence requires compatible provider options; {registration.Owner} is already registered differently.");
+                    $"Combined Runtime EF persistence requires compatible provider options; {registration.Owner} is already registered differently.");
         }
     }
 
@@ -140,16 +130,8 @@ internal static class RuntimeEfContextRegistration
 
     private static RegisteredContextOptions? RegisteredConnection(object? instance) => instance switch
     {
-        RuntimeBookmarksEntityFrameworkCoreOptions options => new("Runtime bookmarks", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
         RuntimeArtifactsEntityFrameworkCoreOptions options => new("Runtime artifacts", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
-        RuntimeActivityExecutionEntityFrameworkCoreOptions options => new("Runtime activity executions", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
-        RuntimeWorkflowExecutionEntityFrameworkCoreOptions options => new("Runtime workflow executions", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
-        RuntimeWorkflowAlterationEntityFrameworkCoreOptions options => new("Runtime alterations", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
         RuntimeWorkflowTestScopeEntityFrameworkCoreOptions options => new("Runtime test scopes", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
-        RuntimeOperationalStateEntityFrameworkCoreOptions options => new("Runtime operational state", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
-        RuntimeDurableTimerEntityFrameworkCoreOptions options => new("Runtime durable timers", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
-        RuntimeSchedulerWorkQueueEntityFrameworkCoreOptions options => new("Runtime scheduler work", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
-        RuntimeSchedulerPoisonEntityFrameworkCoreOptions options => new("Runtime scheduler poison", options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling),
         _ => null
     };
 

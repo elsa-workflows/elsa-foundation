@@ -257,6 +257,71 @@ public sealed class ValueConversionPlanResolverTests
     }
 
     [Theory]
+    [InlineData("JsonArray", CollectionKind.Single, "JsonObject", CollectionKind.Single, "a JSON array can never fill a JSON object.")]
+    [InlineData("System.Text.Json.Nodes.JsonArray", CollectionKind.Single, "Boolean", CollectionKind.Single, "a JSON array can never fill a single JSON value.")]
+    [InlineData("JsonObject", CollectionKind.Single, "String", CollectionKind.Single, "a JSON object can never fill a single JSON value.")]
+    [InlineData("JsonObject", CollectionKind.Single, "String", CollectionKind.List, "a JSON object can never fill a JSON array.")]
+    [InlineData("Int32", CollectionKind.Dictionary, "Int32", CollectionKind.Array, "a JSON object can never fill a JSON array.")]
+    [InlineData("String", CollectionKind.List, "System.Text.Json.Nodes.JsonObject", CollectionKind.Single, "a JSON array can never fill a JSON object.")]
+    [InlineData("JsonValue", CollectionKind.Single, "JsonArray", CollectionKind.Single, "a single JSON value can never fill a JSON array.")]
+    [InlineData("String", CollectionKind.Single, "JsonObject", CollectionKind.Single, "a single JSON value can never fill a JSON object.")]
+    [InlineData("Acme.Status", CollectionKind.Single, "JsonObject", CollectionKind.Single, "a single JSON value can never fill a JSON object.")]
+    public void An_automatic_binding_whose_declared_shapes_never_match_is_refused(
+        string source, CollectionKind sourceKind, string target, CollectionKind targetKind, string reason)
+    {
+        var registry = TestWellKnownTypeRegistry.Create();
+        registry.RegisterType(typeof(DayOfWeek), "Acme.Status");
+        var sourceType = Type(source, sourceKind);
+
+        var refusal = Assert.Throws<ValueConversionPublicationException>(() => new ValueConversionPlanResolver(wellKnownTypeRegistry: registry)
+            .Resolve(sourceType, ValueRepresentationDefaults.Infer(sourceType), Type(target, targetKind)));
+
+        Assert.Equal((ValueConversionRejectionReason.JsonShapeMismatch, reason), (refusal.ReasonCode, refusal.Reason));
+        Assert.StartsWith("VF-COER-001", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{source}/{sourceKind}/", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{target}/{targetKind}/", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Any", CollectionKind.Single, "JsonArray")]
+    [InlineData("Any", CollectionKind.List, "JsonArray")]
+    [InlineData("Int32", CollectionKind.Dictionary, "System.Text.Json.Nodes.JsonObject")]
+    [InlineData("System.Text.Json.Nodes.JsonValue", CollectionKind.Single, "Boolean")]
+    public void A_source_whose_shape_may_fit_is_planned_and_checked_at_run_time(string source, CollectionKind sourceKind, string target)
+    {
+        var sourceType = Type(source, sourceKind);
+
+        var plan = new ValueConversionPlanResolver(wellKnownTypeRegistry: TestWellKnownTypeRegistry.Create())
+            .Resolve(sourceType, ValueRepresentationDefaults.Infer(sourceType), Type(target));
+
+        Assert.Equal((ValueConversionOperation.Profile, "elsa.json"), (plan.Operation, plan.Profile!.Id));
+    }
+
+    [Fact]
+    public void Formatted_content_and_an_explicit_json_string_conversion_are_outside_the_shape_check()
+    {
+        var content = resolver.Resolve(Type("String"), ValueRepresentation.FormattedContent, Type("JsonArray"));
+        var text = resolver.Resolve(Type("JsonObject"), ValueRepresentation.StructuredValue, Type("String"), ValueConversionMode.JsonString);
+
+        Assert.Equal("elsa.json", content.Profile!.Id);
+        Assert.Equal("elsa.json-string", text.Profile!.Id);
+    }
+
+    [Theory]
+    [InlineData("JsonObject", "Any")]
+    [InlineData("System.Text.Json.Nodes.JsonArray", "Any")]
+    [InlineData("JsonElement", null)]
+    [InlineData("Boolean", null)]
+    public void An_expression_on_a_shaped_json_input_pins_the_run_time_shape_check(string target, string? evaluatedAs)
+    {
+        var binding = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create(), resolver)
+            .Compile("reader", Input(target), ArgumentValue.FromClr("args.order", "JavaScript"));
+
+        Assert.Equal(evaluatedAs, binding.ConversionPlan?.SourceType.Alias);
+        Assert.Equal(evaluatedAs is null ? null : "elsa.json", binding.ConversionPlan?.Profile?.Id);
+    }
+
+    [Theory]
     [InlineData("System.Text.Json.JsonElement")]
     [InlineData("System.Text.Json.JsonElement?")]
     public void A_json_element_source_needs_a_registered_typed_target(string sourceAlias)

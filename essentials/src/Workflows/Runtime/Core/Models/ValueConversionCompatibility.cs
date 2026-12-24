@@ -70,9 +70,9 @@ public static class ValueConversionCompatibility
     public static bool IsCanonicalAnyTarget(ValueTypeDescriptor target) =>
         target.CollectionKind == CollectionKind.Single && TypeAliasConvention.IsDynamicKind(target.Alias);
 
-    public static bool IsJsonObjectTarget(ValueTypeDescriptor target) =>
-        target.CollectionKind == CollectionKind.Single &&
-        StringComparer.OrdinalIgnoreCase.Equals(NormalizeAlias(target.Alias), "JsonObject");
+    /// <summary>Whether the target is <c>JsonObject</c> or <c>JsonArray</c>, by any of their names (spec 1228 FR-021).</summary>
+    public static bool IsShapedJsonTarget(ValueTypeDescriptor target) =>
+        target.CollectionKind == CollectionKind.Single && TypeAliasConvention.IsShapedJson(target.Alias);
 
     public static bool IsSafeCollectionShapeConversion(CollectionKind source, CollectionKind target) =>
         source == target ||

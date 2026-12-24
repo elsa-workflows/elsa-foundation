@@ -38,26 +38,9 @@ public static class ValueRepresentationDefaults
             return ValueRepresentation.TransientResource;
         if (type.CollectionKind != CollectionKind.Single)
             return ValueRepresentation.StructuredValue;
-        if (StructuredAliases.Contains(alias))
+        if (TypeAliasConvention.IsJson(type.Alias))
             return ValueRepresentation.StructuredValue;
 
         return ValueRepresentation.TypedValue;
     }
-
-    // Compared after the leading "System." is stripped, so "System.Text.Json.JsonElement?" matches
-    // "Text.Json.JsonElement?". JsonElement is a struct, so its nullable aliases carry a trailing "?".
-    // The namespaced JsonObject, JsonArray and JsonValue are left out on purpose: their JSON kind is known at publish,
-    // so they may only infer StructuredValue once publish refuses a kind that can never fit the target (#4844).
-    private static readonly HashSet<string> StructuredAliases = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Any",
-        "Elsa.Any",
-        "JsonNode",
-        "JsonObject",
-        "JsonElement",
-        "JsonElement?",
-        "Text.Json.JsonElement",
-        "Text.Json.JsonElement?",
-        "Text.Json.Nodes.JsonNode"
-    };
 }

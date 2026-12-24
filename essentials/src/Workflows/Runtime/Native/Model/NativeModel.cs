@@ -1336,6 +1336,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
+        // This step exits its boundary without selecting a local branch. The boundary records its resolved names.
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         var node = _wf.Nodes[boundary.Node];
         Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit));
@@ -1404,7 +1405,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
         foreach (var (variable, value) in scripted ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, outcomes ?? [outcome]);
         NotifyParent(frame, outcome, result, outcomes);
     }
 
@@ -1455,7 +1456,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Complete(frame, "Done", null);
             return;
         }
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);     // MUTATION: the parent hears of it, the frame and its branches live on
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, ["Done"]);     // MUTATION: the parent hears of it, the frame and its branches live on
         NotifyParent(frame, "Done", null);
     }
 
@@ -1539,6 +1540,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal bool Live(Frame frame) => _s.Frames.TryGetValue(frame.Id, out var live) && ReferenceEquals(live, frame) && frame.Incident is null;
 
     internal INativeHostedComposites? HostedComposites => options.HostedComposites;
+    internal bool DefaultOnNull => _wf.DefaultOnNull;
 
     internal IReadOnlyList<string> Running(string frame) =>
         [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
@@ -1783,8 +1785,11 @@ public sealed partial class CompositeContext
     internal JsonNode? Structure => Node.PreparedStructure ?? Node.Structure;
     /// <summary>The committed state as it is stored, or null before the first write.</summary>
     internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
-    /// <summary>This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.</summary>
-    internal JsonNode? Input(string key)
+    /// <summary>
+    /// This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.
+    /// <paramref name="admit"/> refuses or replaces the value as part of the read, so a refused one can be repaired and read again.
+    /// </summary>
+    internal JsonNode? Input(string key, Func<JsonNode?, JsonNode?>? admit = null)
     {
         if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
         // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
@@ -1792,10 +1797,17 @@ public sealed partial class CompositeContext
 
         JsonNode? Read()
         {
-            try { return Evaluate(binding); }
+            try
+            {
+                var value = Evaluate(binding);
+                return admit is null ? value : admit(value);
+            }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
         }
     }
+    /// <summary>Whether the workflow replaces a null that a target does not accept by its type's default (spec 1232).</summary>
+    internal bool DefaultOnNull => _burst.DefaultOnNull;
+    internal void WarnNullDefaulted(string target) => _burst.Warn(_frame, Burst.NullDefaulted(target));
     /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
     internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>

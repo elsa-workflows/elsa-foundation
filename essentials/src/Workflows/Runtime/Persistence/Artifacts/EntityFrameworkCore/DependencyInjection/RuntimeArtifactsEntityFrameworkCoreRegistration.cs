@@ -30,18 +30,6 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
                 registeredBackend?.EnsureOwnsRegisteredContracts(services);
                 if (registeredBackend?.Name != RuntimeArtifactStoreBackend.EntityFramework)
                     throw new InvalidOperationException("Runtime artifacts EF persistence cannot reuse an unowned or differently owned registration.");
-                var siblingBookmarksBackendForRepeat = BookmarkStateStoreBackend.Find(services);
-                if (siblingBookmarksBackendForRepeat?.Name == BookmarkStateStoreBackend.EntityFramework)
-                    siblingBookmarksBackendForRepeat.EnsureOwnsRegisteredContract(services);
-                var siblingActivityBackendForRepeat = RuntimeActivityExecutionStoreBackend.Find(services);
-                if (siblingActivityBackendForRepeat?.Name == RuntimeActivityExecutionStoreBackend.EntityFramework)
-                    siblingActivityBackendForRepeat.EnsureOwnsRegisteredContracts(services);
-                var siblingWorkflowBackendForRepeat = WorkflowExecutionStateStoreBackend.Find(services);
-                if (siblingWorkflowBackendForRepeat?.Name == WorkflowExecutionStateStoreBackend.EntityFramework)
-                    siblingWorkflowBackendForRepeat.EnsureOwnsRegisteredContract(services);
-                var siblingAlterationBackendForRepeat = RuntimeWorkflowAlterationStoreBackend.Find(services);
-                if (siblingAlterationBackendForRepeat?.Name == RuntimeWorkflowAlterationStoreBackend.EntityFramework)
-                    siblingAlterationBackendForRepeat.EnsureOwnsRegisteredContracts(services);
                 var siblingScopeBackendForRepeat = WorkflowTestScopeStoreBackend.Find(services);
                 if (siblingScopeBackendForRepeat?.Name == WorkflowTestScopeStoreBackend.EntityFramework)
                     siblingScopeBackendForRepeat.EnsureOwnsRegisteredContracts(services);
@@ -59,23 +47,8 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
                     provider,
                     "Runtime artifacts",
                     registeredBackend.Owns,
-                    BookmarkStateStoreBackend.Find(services) is { Name: BookmarkStateStoreBackend.EntityFramework } siblingBookmarksBackend
-                        ? siblingBookmarksBackend.Owns
-                        : null,
-                    siblingActivityBackendForRepeat?.Name == RuntimeActivityExecutionStoreBackend.EntityFramework
-                        ? siblingActivityBackendForRepeat.Owns
-                        : null,
-                    siblingWorkflowBackendForRepeat?.Name == WorkflowExecutionStateStoreBackend.EntityFramework
-                        ? siblingWorkflowBackendForRepeat.Owns
-                        : null,
-                    siblingAlterationBackendForRepeat?.Name == RuntimeWorkflowAlterationStoreBackend.EntityFramework
-                        ? siblingAlterationBackendForRepeat.Owns
-                        : null,
                     siblingScopeBackendForRepeat?.Name == WorkflowTestScopeStoreBackend.EntityFramework
                         ? siblingScopeBackendForRepeat.Owns
-                        : null,
-                    RuntimeOperationalStateStoreBackend.Find(services) is { Name: RuntimeOperationalStateStoreBackend.EntityFramework } siblingOperationalBackend
-                        ? siblingOperationalBackend.Owns
                         : null);
                 if (existing.WorkflowExecutableCache is null && cacheOptions is not null)
                     SelectCachePolicy(services, registeredBackend, existing, cacheOptions);
@@ -87,22 +60,9 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
                 existingBackend.EnsureOwnsRegisteredContracts(services);
             else
                 RuntimeArtifactStoreBackend.EnsureNoUnownedArtifactRegistrations(services);
-            var existingBookmarksBackend = BookmarkStateStoreBackend.Find(services);
-            if (existingBookmarksBackend?.Name == BookmarkStateStoreBackend.EntityFramework)
-                existingBookmarksBackend.EnsureOwnsRegisteredContract(services);
-            var existingActivityBackend = RuntimeActivityExecutionStoreBackend.Find(services);
-            if (existingActivityBackend?.Name == RuntimeActivityExecutionStoreBackend.EntityFramework)
-                existingActivityBackend.EnsureOwnsRegisteredContracts(services);
-            var existingWorkflowBackend = WorkflowExecutionStateStoreBackend.Find(services);
-            if (existingWorkflowBackend?.Name == WorkflowExecutionStateStoreBackend.EntityFramework)
-                existingWorkflowBackend.EnsureOwnsRegisteredContract(services);
-            var existingAlterationBackend = RuntimeWorkflowAlterationStoreBackend.Find(services);
-            if (existingAlterationBackend?.Name == RuntimeWorkflowAlterationStoreBackend.EntityFramework)
-                existingAlterationBackend.EnsureOwnsRegisteredContracts(services);
             var existingScopeBackend = WorkflowTestScopeStoreBackend.Find(services);
             if (existingScopeBackend?.Name == WorkflowTestScopeStoreBackend.EntityFramework)
                 existingScopeBackend.EnsureOwnsRegisteredContracts(services);
-            var existingOperationalBackend = RuntimeOperationalStateStoreBackend.Find(services);
             RuntimeEfContextRegistration.EnsureCompatible(services, provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling);
             var commitExistingBackendRemoval = existingBackend?.PrepareRemoveOwnedArtifacts(services);
             services.AddOptions<RuntimeRecoveryContinuationOptions>()
@@ -113,51 +73,16 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
             var optionsStart = services.Count;
             services.AddSingleton(configured);
             var ownedInfrastructure = new List<ServiceDescriptor> { services[optionsStart] };
-            var bookmarksBackend = existingBookmarksBackend;
-            var bookmarksOwnContext = bookmarksBackend?.Name == BookmarkStateStoreBackend.EntityFramework;
-            var activityBackend = existingActivityBackend;
-            var activityOwnContext = activityBackend?.Name == RuntimeActivityExecutionStoreBackend.EntityFramework;
-            var alterationBackend = existingAlterationBackend;
-            var alterationOwnContext = alterationBackend?.Name == RuntimeWorkflowAlterationStoreBackend.EntityFramework;
-            var scopeBackend = existingScopeBackend;
-            var scopeOwnContext = scopeBackend?.Name == WorkflowTestScopeStoreBackend.EntityFramework;
-            var operationalBackend = existingOperationalBackend;
-            var operationalOwnContext = operationalBackend?.Name == RuntimeOperationalStateStoreBackend.EntityFramework;
+            var scopeOwnsContext = existingScopeBackend?.Name == WorkflowTestScopeStoreBackend.EntityFramework;
             RuntimeEfContextRegistration.EnsureContextIsAvailable(
                 services,
                 provider,
                 "Runtime artifacts",
-                bookmarksOwnContext ? bookmarksBackend!.Owns : null,
-                activityOwnContext ? activityBackend!.Owns : null,
-                existingWorkflowBackend?.Name == WorkflowExecutionStateStoreBackend.EntityFramework
-                    ? existingWorkflowBackend.Owns
-                    : null,
-                existingAlterationBackend?.Name == RuntimeWorkflowAlterationStoreBackend.EntityFramework
-                    ? existingAlterationBackend.Owns
-                    : null,
-                existingScopeBackend?.Name == WorkflowTestScopeStoreBackend.EntityFramework
-                    ? existingScopeBackend.Owns
-                    : null,
-                operationalOwnContext ? operationalBackend!.Owns : null);
+                scopeOwnsContext ? existingScopeBackend!.Owns : null);
 
-            if (bookmarksOwnContext)
+            if (scopeOwnsContext)
                 ownedInfrastructure.AddRange(RuntimeEfContextRegistration.ContextRegistrations(services, provider)
-                    .Where(bookmarksBackend!.Owns));
-            else if (activityOwnContext)
-                ownedInfrastructure.AddRange(RuntimeEfContextRegistration.ContextRegistrations(services, provider)
-                    .Where(activityBackend!.Owns));
-            else if (existingWorkflowBackend?.Name == WorkflowExecutionStateStoreBackend.EntityFramework)
-                ownedInfrastructure.AddRange(RuntimeEfContextRegistration.ContextRegistrations(services, provider)
-                    .Where(existingWorkflowBackend.Owns));
-            else if (alterationOwnContext)
-                ownedInfrastructure.AddRange(RuntimeEfContextRegistration.ContextRegistrations(services, provider)
-                    .Where(alterationBackend!.Owns));
-            else if (scopeOwnContext)
-                ownedInfrastructure.AddRange(RuntimeEfContextRegistration.ContextRegistrations(services, provider)
-                    .Where(scopeBackend!.Owns));
-            else if (operationalOwnContext)
-                ownedInfrastructure.AddRange(RuntimeEfContextRegistration.ContextRegistrations(services, provider)
-                    .Where(operationalBackend!.Owns));
+                    .Where(existingScopeBackend!.Owns));
             else
                 ownedInfrastructure.AddRange(RuntimeEfContextRegistration.AddContext(services, provider, configured.ConnectionString, configured.ConnectionName, configured.Schema, configured.Pooling));
             services.RemoveAll<EfWorkflowExecutableStore>();

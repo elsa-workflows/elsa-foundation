@@ -2,7 +2,7 @@
 
 > Supersession note (2026-06-11): requirements that schedule executable artifact start nodes are
 > superseded by
-> [070-workflow-root-activity-contract](../070-workflow-root-activity-contract/spec.md). Runtime
+> [070-workflow-root-activity-contract](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/070-workflow-root-activity-contract/spec.md). Runtime
 > start schedules the executable root activity only.
 
 **Feature Branch**: `codex/runtime-start-command-scheduling`

@@ -1511,10 +1511,24 @@ public sealed class RuntimeInputBindingCompiler(
             effectivePolicy: effectivePolicy,
             source: RuntimeInputBindingSource.Expression,
             expression: new RuntimeExpressionBinding(value.ExpressionType, expressionText, resultType),
-            metadata: BuildInputMetadata(inputDefinition));
+            metadata: BuildInputMetadata(inputDefinition),
+            conversionPlan: ShapeCheckPlan(nodeId, inputDefinition));
     }
 
-    private static RuntimeInputBinding CompilePortableExpressionInput(
+    /// <summary>
+    /// The plan that checks an expression's result against a <c>JsonObject</c> or <c>JsonArray</c> input at run time
+    /// (spec 1228 FR-021b); null for an input of any other type.
+    /// </summary>
+    private ValueConversionPlan? ShapeCheckPlan(string nodeId, InputDefinition inputDefinition)
+    {
+        var target = ToValueTypeDescriptor(inputDefinition);
+        return ValueConversionCompatibility.IsShapedJsonTarget(target)
+            ? resolvedConversionPlanResolver.Resolve(new ValueTypeDescriptor(TypeAliasConvention.AnyAlias), ValueRepresentation.StructuredValue,
+                target, binding: InputBindingContext(nodeId, inputDefinition))
+            : null;
+    }
+
+    private RuntimeInputBinding CompilePortableExpressionInput(
         string nodeId,
         InputDefinition inputDefinition,
         string authoredExpressionType,
@@ -1547,7 +1561,8 @@ public sealed class RuntimeInputBindingCompiler(
                 definition.Options,
                 definition.CapabilityProfile,
                 variableReadFallback: definition.VariableReadFallback),
-            metadata: BuildInputMetadata(inputDefinition));
+            metadata: BuildInputMetadata(inputDefinition),
+            conversionPlan: ShapeCheckPlan(nodeId, inputDefinition));
     }
 
     internal static bool TryReadPortableExpressionDefinition(object? value, out ExpressionDefinition definition)

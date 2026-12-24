@@ -1037,6 +1037,22 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
+    public async Task A_whole_variable_that_never_fits_a_reusable_activity_input_refuses_publication()
+    {
+        // The workflow variable is an Int32 (spec 1228 FR-021a).
+        var compiler = PlacedReusableCompiler(
+            new WorkflowArgumentState("value", ArgumentValue.FromClr(new Elsa.Expressions.Core.Models.VariableReference("caller-result", "workflow"), "Variable"), null, null, null, null),
+            valueTypeAlias: "JsonObject");
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        var refusal = Assert.IsType<ValueConversionPublicationException>(exception.InnerException);
+        Assert.Equal(ValueConversionRejectionReason.JsonShapeMismatch, refusal.ReasonCode);
+        Assert.Equal(new ValueConversionBindingContext("use-greet", "value", ValueConversionBindingKind.Input), refusal.Binding);
+    }
+
+    [Fact]
     public async Task Placed_reusable_activity_refuses_a_secret_reference_on_its_boundary_input()
     {
         // A reusable boundary is activated by its template root, which here is not a CLR activity, so it
