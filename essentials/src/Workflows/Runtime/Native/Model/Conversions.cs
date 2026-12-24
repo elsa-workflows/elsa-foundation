@@ -30,6 +30,8 @@ public enum JsonShape
     Any,
     /// <summary>A JSON object only.</summary>
     Object,
+    /// <summary>A JSON array only.</summary>
+    Array,
     /// <summary>A JSON value whose kind is the scalar <see cref="Conversion.Scalar"/>'s. Text is never parsed into a boolean or a number.</summary>
     Scalar,
 }
@@ -45,8 +47,6 @@ public sealed record Conversion(ConversionKind Kind)
     public JsonShape Shape { get; init; }
     /// <summary>For <see cref="JsonShape.Scalar"/>, and for a <see cref="ConversionKind.Number"/> that checks its number: Boolean, String, or a number kind (Int32, Double, Decimal and so on).</summary>
     public string? Scalar { get; init; }
-    /// <summary>For <see cref="JsonShape.Scalar"/>: whether JSON null is accepted (a nullable kind, or String).</summary>
-    public bool Nullable { get; init; }
     public int MaxDepth { get; init; } = 64;
     public int MaxItems { get; init; } = 10_000;
     public long MaxBytes { get; init; } = 1_048_576;
@@ -248,9 +248,14 @@ public static class Conversions
                 throw new NativeConversionException($"maximum JSON node count '{conversion.MaxItems}' was exceeded");
             switch (conversion.Shape)
             {
+                // Content that holds null is a null value: the input's own rule accepts or refuses it (spec 1228 FR-021b).
+                case not JsonShape.Any when root.ValueKind == JsonValueKind.Null:
+                    return null;
                 case JsonShape.Object when root.ValueKind != JsonValueKind.Object:
-                    throw new NativeConversionException("JSON object conversion requires a JSON object root value");
-                case JsonShape.Any or JsonShape.Object:
+                    throw new NativeConversionException($"{Describe(root.ValueKind)} is not a JSON object");
+                case JsonShape.Array when root.ValueKind != JsonValueKind.Array:
+                    throw new NativeConversionException($"{Describe(root.ValueKind)} is not a JSON array");
+                case not JsonShape.Scalar:
                     return Canonical(conversion, root);
                 default:
                     RequireScalar(conversion, root);
@@ -265,7 +270,6 @@ public static class Conversions
     private static void RequireScalar(Conversion conversion, JsonElement element)
     {
         var kind = conversion.Scalar ?? "";
-        if (element.ValueKind == JsonValueKind.Null && conversion.Nullable) return;
         var fits = kind switch
         {
             "Boolean" => element.ValueKind is JsonValueKind.True or JsonValueKind.False,
@@ -285,13 +289,13 @@ public static class Conversions
             _ => false,
         };
         if (!fits)
-            throw new NativeConversionException($"typed JSON conversion failed at '$': {Describe(element.ValueKind)} is not a {kind}");
+            throw new NativeConversionException($"typed JSON conversion failed at '$': {Describe(element.ValueKind)}{(element.ValueKind == JsonValueKind.Number ? " of that value" : "")} is not a {kind}");
     }
 
     private static string Describe(JsonValueKind kind) => kind switch
     {
         JsonValueKind.True or JsonValueKind.False => "a JSON boolean",
-        JsonValueKind.Number => "a JSON number of that value",
+        JsonValueKind.Number => "a JSON number",
         JsonValueKind.String => "a JSON string",
         JsonValueKind.Array => "a JSON array",
         JsonValueKind.Object => "a JSON object",

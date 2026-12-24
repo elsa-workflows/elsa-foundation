@@ -449,7 +449,8 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             }
 
             if (property.InputContract is not null && producerContract is not null &&
-                !TypesMatch(producerContract.Type, property.InputContract.Type))
+                (!TypesMatch(producerContract.Type, property.InputContract.Type) ||
+                 !ShapeCanFill(producerContract.Type, property.InputContract.Type)))
             {
                 diagnostics.Add(CreateDiagnostic(
                     input,
@@ -2358,6 +2359,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         return valueName.Equals(memberName, StringComparison.OrdinalIgnoreCase) && KindsMatch(value.CollectionKind, member.CollectionKind) &&
                ElementsMatch(value.Element, member.Element);
     }
+
+    // Publication refuses the binding by its two declarations alone where this is false (spec 1228 FR-021c), such as text
+    // into a JSON object.
+    private static bool ShapeCanFill(TypeReference value, TypeReference member) =>
+        TypeAliasConvention.JsonShapeOf(value.Alias, value.CollectionKind)
+            .CanFill(TypeAliasConvention.JsonShapeOf(member.Alias, member.CollectionKind));
 
     private static bool KindsMatch(CollectionKind value, CollectionKind member) =>
         value == member || value is CollectionKind.Array or CollectionKind.List && member is CollectionKind.Array or CollectionKind.List;

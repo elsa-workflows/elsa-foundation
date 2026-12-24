@@ -46,6 +46,8 @@ public sealed class ValueConversionPlanResolver(
         if (mode is ValueConversionMode.Json or ValueConversionMode.JsonString or ValueConversionMode.Xml or ValueConversionMode.Profile)
             return ResolveExplicitProfile(sourceType, sourceRepresentation, targetType, mode, profile, limits, options, binding);
 
+        RequireFittingShape(sourceType, sourceRepresentation, targetType, binding);
+
         if (ValueConversionCompatibility.SameType(sourceType, targetType))
             return Create(sourceType, sourceRepresentation, targetType, mode, ValueConversionOperation.Identity, null, limits, options);
 
@@ -82,7 +84,7 @@ public sealed class ValueConversionPlanResolver(
 
         if (sourceRepresentation is ValueRepresentation.FormattedContent or ValueRepresentation.StructuredValue &&
             !ValueConversionCompatibility.IsCanonicalAnyTarget(targetType) &&
-            !ValueConversionCompatibility.IsJsonObjectTarget(targetType))
+            !ValueConversionCompatibility.IsShapedJsonTarget(targetType))
         {
             throw Reject(sourceType, sourceRepresentation, targetType, mode, profile, binding,
                 ValueConversionRejectionReason.JsonTypedTargetRequired,
@@ -91,6 +93,46 @@ public sealed class ValueConversionPlanResolver(
 
         var (autoReason, autoMessage) = ExplainAutomaticRejection(sourceType, targetType);
         throw Reject(sourceType, sourceRepresentation, targetType, mode, profile, binding, autoReason, autoMessage);
+    }
+
+    /// <summary>
+    /// Refuses an <see cref="ValueConversionMode.Auto"/> binding whose declared source can never have the JSON shape its
+    /// target needs (spec 1228 FR-021a). It reads the two declarations only: the runtime checks the value.
+    /// </summary>
+    /// <exception cref="ValueConversionPublicationException">The two shapes never match.</exception>
+    public void RequireFittingShape(
+        ValueTypeDescriptor sourceType,
+        ValueRepresentation sourceRepresentation,
+        ValueTypeDescriptor targetType,
+        ValueConversionBindingContext? binding = null)
+    {
+        // Formatted content is text that holds JSON of any shape, whatever its declared type.
+        if (sourceRepresentation == ValueRepresentation.FormattedContent)
+            return;
+
+        var (source, target) = (ShapeOf(sourceType), ShapeOf(targetType));
+        if (source.CanFill(target))
+            return;
+
+        throw Reject(sourceType, sourceRepresentation, targetType, ValueConversionMode.Auto, null, binding,
+            ValueConversionRejectionReason.JsonShapeMismatch,
+            $"{Describe(source)} can never fill {Describe(target)}.");
+
+        static string Describe(DeclaredJsonShape shape) => shape switch
+        {
+            DeclaredJsonShape.Object => "a JSON object",
+            DeclaredJsonShape.Array => "a JSON array",
+            _ => "a single JSON value"
+        };
+    }
+
+    private DeclaredJsonShape ShapeOf(ValueTypeDescriptor type)
+    {
+        var shape = TypeAliasConvention.JsonShapeOf(type.Alias, type.CollectionKind);
+        return shape == DeclaredJsonShape.Unknown && type.CollectionKind == CollectionKind.Single &&
+               wellKnownTypeRegistry?.TryGetTypeOrDefault(ValueConversionCompatibility.TrimNullableSuffix(type.Alias), out var clrType) == true && clrType.IsEnum
+            ? DeclaredJsonShape.SingleValue
+            : shape;
     }
 
     private ValueConversionPlan ResolveExplicitProfile(
@@ -144,7 +186,7 @@ public sealed class ValueConversionPlanResolver(
         if (StringComparer.Ordinal.Equals(pinnedProfile.Id, "elsa.json") && !IsJsonProfileTarget(targetType))
             throw Reject(sourceType, sourceRepresentation, targetType, mode, pinnedProfile, binding,
                 ValueConversionRejectionReason.JsonProfileTargetInvalid,
-                "JSON conversion requires Any, JsonObject, or a registered typed target alias.");
+                "JSON conversion requires Any, JsonObject, JsonArray, or a registered typed target alias.");
         if (StringComparer.Ordinal.Equals(pinnedProfile.Id, "elsa.xml") && !IsXmlProfileTarget(targetType))
             throw Reject(sourceType, sourceRepresentation, targetType, mode, pinnedProfile, binding,
                 ValueConversionRejectionReason.XmlProfileTargetInvalid,
@@ -155,7 +197,7 @@ public sealed class ValueConversionPlanResolver(
 
     private bool IsJsonProfileTarget(ValueTypeDescriptor targetType) =>
         ValueConversionCompatibility.IsCanonicalAnyTarget(targetType) ||
-        ValueConversionCompatibility.IsJsonObjectTarget(targetType) ||
+        ValueConversionCompatibility.IsShapedJsonTarget(targetType) ||
         IsRegisteredTypedAlias(targetType);
 
     private bool IsXmlProfileTarget(ValueTypeDescriptor targetType) => IsRegisteredTypedAlias(targetType);
@@ -168,7 +210,7 @@ public sealed class ValueConversionPlanResolver(
         return wellKnownTypeRegistry.TryGetTypeOrDefault(targetType.Alias, out var type) &&
                type != typeof(object) &&
                !ValueConversionCompatibility.IsCanonicalAnyTarget(targetType) &&
-               !ValueConversionCompatibility.IsJsonObjectTarget(targetType);
+               !ValueConversionCompatibility.IsShapedJsonTarget(targetType);
     }
 
     private static ValueConversionPlan Create(
@@ -302,6 +344,9 @@ public enum ValueConversionRejectionReason
     JsonProfileTargetInvalid,
     XmlProfileTargetInvalid,
     AutomaticCollectionShapeAmbiguous,
+
+    /// <summary>The declared source can never have the JSON shape the target needs (spec 1228 FR-021a).</summary>
+    JsonShapeMismatch,
     AutomaticNumericLossy,
     AutomaticUnsupported,
     ProducerNodeMissing,

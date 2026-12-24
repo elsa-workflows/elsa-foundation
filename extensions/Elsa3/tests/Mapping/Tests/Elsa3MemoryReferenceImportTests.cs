@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa.Expressions.Core.Models;
+using Elsa3.Mapping.Services;
 using Elsa3.Models;
 using Xunit;
 using static Elsa3.Mapping.Tests.Elsa3MemoryReferenceImportFixture;
@@ -244,6 +245,32 @@ public sealed class Elsa3MemoryReferenceImportTests
         string[] legacyMemoryIds,
         Action<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion> assertCanonical) =>
         new(definition, shapes, legacyMemoryIds, assertCanonical);
+
+    [Theory]
+    [InlineData("String", "System.Text.Json.Nodes.JsonObject", false)]
+    [InlineData("Int32", "JsonArray", false)]
+    [InlineData("JsonArray", "JsonObject", false)]
+    [InlineData("JsonObject", "JsonObject", true)]
+    [InlineData("Object", "JsonObject", true)]
+    public async Task A_result_whose_declared_json_shape_never_fits_the_input_is_refused(string produced, string expected, bool converts)
+    {
+        // Spec 1228 FR-021c: what publication refuses by the two declarations alone is refused at import.
+        const string memoryId = "legacy:shaped";
+        var producer = Activity("producer", "Elsa.Producer", new Dictionary<string, JsonElement> { ["ReceiptId"] = MemoryReference(memoryId) });
+        var consumer = Activity("consumer", "Elsa.Consumer", new Dictionary<string, JsonElement>
+        {
+            ["Value"] = JsonSerializer.SerializeToElement(new { typeName = "Object", memoryReference = new { id = memoryId } })
+        });
+        var fixture = new Elsa3MemoryReferenceImportFixture(
+            ActivityShape.Create("Elsa.Producer", outputs: ["ReceiptId"], outputType: produced),
+            ActivityShape.Create("Elsa.Consumer", inputs: ["Value"], inputType: expected));
+
+        var result = await fixture.ImportAsync(Workflow("shaped", Activity("root", "Elsa.Sequence", children: [producer, consumer])), "shaped.json");
+
+        Assert.Equal(converts, result.Succeeded);
+        if (!converts)
+            Assert.Equal(Elsa3ImportDiagnosticCodes.IncompatibleValue, Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError).Code);
+    }
 
     private static ActivityShape Consumer() => ActivityShape.Create("Elsa.Consumer", inputs: ["Value"]);
     private static ActivityShape Producer() => ActivityShape.Create("Elsa.Producer", outputs: ["ReceiptId"]);

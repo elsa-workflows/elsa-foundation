@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Sequence.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
@@ -105,4 +106,26 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         {
             Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.Set, new TypeReference("Int32"), new VariableReference("counter", "workflow"))
         };
+
+    [Theory]
+    [InlineData("Variable")]
+    [InlineData("WorkflowRequest")]
+    public async Task A_whole_read_whose_declared_type_never_fits_its_input_refuses_publication(string role)
+    {
+        // WriteLine's Text is a String; both sources are declared JSON arrays (spec 1228 FR-021a).
+        object reference = role == "Variable" ? new VariableReference("lines", "workflow") : new { memberKey = "lines" };
+        var version = WorkflowVersion(Node("consumer", new ArgumentState("Text", ArgumentValue.FromClr(reference, role), null, null, null, null)));
+        version.State = version.State! with
+        {
+            Variables = role == "Variable" ? [new VariableDefinition("lines", "Lines", new TypeReference("JsonArray"), null, null)] : [],
+            Inputs = role == "Variable" ? [] : [new InputDefinition("lines", "lines", new TypeReference("JsonArray"), null, "Lines", null, IsNullable: true)]
+        };
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Handler(version, _writeLineActivity).Handle(new PublishWorkflow(version.Id), CancellationToken.None));
+
+        var refusal = Assert.IsType<ValueConversionPublicationException>(exception.InnerException);
+        Assert.Equal(ValueConversionRejectionReason.JsonShapeMismatch, refusal.ReasonCode);
+        Assert.Equal(new ValueConversionBindingContext("consumer", "Text", ValueConversionBindingKind.Input), refusal.Binding);
+    }
 }

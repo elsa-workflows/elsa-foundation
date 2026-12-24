@@ -313,8 +313,10 @@ section lists what is applied.
   - `NumericToString`: a Double as its round-trip text (`10.50` gives `"10.5"`).
   - `RecursiveCollection`: an array, each element kept; under a numeric element plan every element must be a number.
   - `CanonicalAny`: the value as canonical JSON, object members in ordinal order at every depth. Text stays text.
-  - `elsa.json@1` into Any, JsonObject, Boolean, String or a number: formatted content is parsed as JSON, and a JSON
-    value is checked against the target. A scalar target takes a JSON value of its own kind only; text is never
+  - `elsa.json@1` into Any, JsonObject, JsonArray, Boolean, String or a number: formatted content is parsed as JSON, and a
+    JSON value is checked against the target, also when its source declares a fitting shape ("a JSON array is not a JSON
+    object"). Null is no mismatch: the input's own null rule decides. Publication already refuses an `Auto` binding whose
+    two declarations can never match (`JsonShapeMismatch`, spec 1228 FR-021a). A scalar target takes a JSON value of its own kind only; text is never
     parsed into a boolean or a number (FR-025). A Send HTTP Request `ResponseBody` captured into an Object variable
     plans this conversion.
   - `elsa.json-string@1`: the value as the text of its JSON.

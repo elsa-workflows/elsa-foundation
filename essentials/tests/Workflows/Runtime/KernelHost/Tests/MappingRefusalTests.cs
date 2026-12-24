@@ -180,7 +180,7 @@ public sealed class MappingRefusalTests
         AssertBinding(xml, "reader", "text");
         Assert.Contains("This host applies no elsa.xml@1 conversion from String to AcmeOrder: this host does not know the conversion. Remove the conversion, or read a value of the input's type.", xml.Message, StringComparison.Ordinal);
         AssertBinding(typed, "reader", "text");
-        Assert.Contains("This host applies no elsa.json@1 conversion from Any to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        Assert.Contains("This host applies no elsa.json@1 conversion from Any to AcmeOrder: this host reads JSON into Any, JsonObject, JsonArray, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
         AssertBinding(list, "reader", "text");
         Assert.Contains("This host applies no elsa.json@1 conversion from Any to List of String:", list.Message, StringComparison.Ordinal);
         AssertBinding(whole, "reader", "text");
@@ -328,7 +328,7 @@ public sealed class MappingRefusalTests
             Variable("v-s", "status"))));
 
         AssertBinding(typed, "send", "ResponseBody");
-        Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, JsonArray, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
         AssertBinding(formatted, "send", "ResponseBody");
         Assert.Contains("This host applies no CanonicalAny conversion from String to Any: formatted content is converted by a profile only.", formatted.Message, StringComparison.Ordinal);
     }
