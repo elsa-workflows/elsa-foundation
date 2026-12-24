@@ -190,7 +190,10 @@ public sealed class ExecutableNodeCompiler(
             });
 
         if (placedBoundary)
-            return placed!;
+        {
+            RequireFittingReads(activity.NodeId, placed!.InputBindings, projection, workflowVariables, workflowInputs);
+            return placed;
+        }
 
         if (activity.Intrinsic is not null)
             return CompileIntrinsicNode(activity, projection, activityRows, placedActivities, workflowVariables, workflowInputs);

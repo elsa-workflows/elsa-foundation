@@ -146,7 +146,7 @@ shape (`name`, `fileName`, `contentType`, `length`, `content`, and nothing else)
 | Dynamic kind (`Any`, a script result) → a scalar input (`Boolean`, `String`, a number) | A JSON value of the matching kind, through `elsa.json@1`; an integral target only a number that fits | The same value | Always | Another kind, at run time (FR-025). An imported Elsa 3 script result is checked at import instead (`ELS3-UNTYPED-RESULT`, spec 1228 US6) |
 | Dynamic kind (`Any`) → `JsonElement`, `JsonElement?`, `JsonNode` | Any valid JSON | The same JSON, no conversion step | Always | — |
 | Dynamic kind → `JsonObject`, `JsonArray` | Any valid JSON at publish | The same JSON | When the shape matches | A value of another shape, at run time, with a diagnostic |
-| A declared object, array or single value → a type of another JSON shape | — | — | — | Always, at publish: `VF-COER-001`, `JsonShapeMismatch` (spec 1228 FR-021a). An explicit JSON text conversion into a `String` is not refused |
+| A declared object, array or single value → a type of another JSON shape | — | — | — | At publish, for every `Auto` binding: `VF-COER-001`, `JsonShapeMismatch` (spec 1228 FR-021a). An explicit JSON text conversion into a `String` is not refused |
 | .NET output → core value | The output's .NET value | JSON through the shared serializer baseline | Every value the type holds | A value with no JSON form |
 
 Dates, unmatched keys and member casing follow S-9 (spec 1207);
