@@ -6,8 +6,8 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore : IRootReadStore
 {
-    async Task<CommittedRoot?> IRootReadStore.ReadCommittedRootAsync(string tenant, string reference, bool requireIsolatedTestRun, CancellationToken token) =>
-        await ReadFirstRootAsync(tenant, reference, token, requireIsolatedTestRunProfile: requireIsolatedTestRun) is { } root
+    async Task<CommittedRoot?> IRootReadStore.ReadCommittedRootAsync(string tenant, string reference, CancellationToken token) =>
+        await ReadFirstRootAsync(tenant, reference, token) is { } root
             ? new(root.TypeData, root.State, root.Status, root.ParkAt is not null) : null;
 
     Task<bool> IRootReadStore.HasCommittedRootRetirementAsync(string tenant, string reference, CancellationToken token) =>
@@ -45,7 +45,8 @@ public sealed partial class EfStore : IRootReadStore
     Task<int> IRootReadStore.ExpireRootAssignmentsAsync(string tenant, CancellationToken token) =>
         ExpireRootAssignmentsAsync(tenant, token);
 
-    /// <summary>Opens the public reads of an installed PostgreSQL store. The trusted host supplies each bound scope.</summary>
+    /// <summary>Opens the public reads of an installed PostgreSQL store. The trusted host supplies each bound scope.
+    /// A store that no workflow host can open answers only the point, list and journal reads.</summary>
     public async ValueTask<IActorReads> OpenPreviewRootReadsAsync(int pageSize = 100, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);

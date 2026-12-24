@@ -5,11 +5,12 @@ namespace Kernel.Foundation.Hosting;
 
 /// <summary>
 /// What <see cref="RootReads"/> asks of a store. Each read is one consistent snapshot, and its <c>AsOf</c> is the store's clock in that
-/// snapshot. A tenant's reads see only that tenant's actors. An empty reference matches no actor.
+/// snapshot. A tenant's reads see only that tenant's actors. An empty reference matches no actor. The retention policy and the captured
+/// assignments also have their own writes here, which no actor's owner takes part in.
 /// </summary>
 internal interface IRootReadStore
 {
-    Task<CommittedRoot?> ReadCommittedRootAsync(string tenant, string reference, bool requireIsolatedTestRun, CancellationToken token);
+    Task<CommittedRoot?> ReadCommittedRootAsync(string tenant, string reference, CancellationToken token);
     Task<bool> HasCommittedRootRetirementAsync(string tenant, string reference, CancellationToken token);
 
     Task<(RootListItem Item, long AsOf)?> ReadRootActorAsync(string tenant, string reference, CancellationToken token);

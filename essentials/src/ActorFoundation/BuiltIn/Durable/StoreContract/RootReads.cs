@@ -96,7 +96,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
     {
         ArgumentNullException.ThrowIfNull(scope);
         if (!scope.IsHostIsolated || !FoundationRootCreator.IsGeneratedReference(actor.Id)) return null;
-        var read = await store.ReadCommittedRootAsync(scope.Tenant, actor.Id, requireIsolatedTestRun: true, cancellationToken);
+        var read = await store.ReadCommittedRootAsync(scope.Tenant, actor.Id, cancellationToken);
         return read is { } found ? (found.TypeData, found.State, (ActorStatus)found.Status) : null;
     }
 
@@ -109,7 +109,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
     {
         ArgumentNullException.ThrowIfNull(scope);
         if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return null;
-        var read = await store.ReadCommittedRootAsync(scope.Tenant, actor.Id, requireIsolatedTestRun: scope.IsHostIsolated, cancellationToken);
+        var read = await store.ReadCommittedRootAsync(scope.Tenant, actor.Id, cancellationToken);
         return read is { } found ? new(found.State, (ActorStatus)found.Status, found.Parked) : null;
     }
 

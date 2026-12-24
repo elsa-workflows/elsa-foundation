@@ -191,10 +191,8 @@ public static partial class PostgresPreviewHosting
         bool usesPressure, takesKeyedRequests;
         await using (var db = create())
         {
-            if (!db.Database.IsNpgsql() || !(db.SupportsCorePreview || db.UsesRootReplyProtocol))
-                throw new NotSupportedException("The Foundation requires a PostgreSQL Core Preview format.");
-            if (requests is not null && !db.UsesRootReplyProtocol)
-                throw new NotSupportedException("Held requests require a PostgreSQL store with held replies.");
+            if (!db.Database.IsNpgsql() || !db.UsesRootReplyProtocol)
+                throw new NotSupportedException("The Foundation requires a PostgreSQL store that a workflow host can open.");
             takesKeyedRequests = db.UsesRootKeyedStarts;
             requests?.RequireKeyBinding(create, actorType, takesKeyedRequests);
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
