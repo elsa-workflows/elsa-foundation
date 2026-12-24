@@ -410,7 +410,9 @@ public sealed class ScheduleActor : IActorType
             job.Deadline is not { } deadline || deadline < offer.OfferUntilUnixMilliseconds)
             throw new InvalidOperationException("The occurrence does not match its schedule job.");
         cancellationToken.ThrowIfCancellationRequested();
-        return await _occurrences.TryAcceptAttemptAsync(offer, deadline, cancellationToken);
+        return await LocalStopObservation.TraceJobAsync(offer.Schedule.Id, offer.ArmGeneration, offer.TimerDeliveryId,
+            offer.DueAtUnixMilliseconds, offer.OfferUntilUnixMilliseconds, job, cancellationToken,
+            () => _occurrences.TryAcceptAttemptAsync(offer, deadline, cancellationToken));
     }
 
     public RestorePlan RestoreWaits(ActorHeader header, string state)

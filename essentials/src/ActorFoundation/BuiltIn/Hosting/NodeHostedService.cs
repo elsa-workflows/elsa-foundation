@@ -113,10 +113,12 @@ internal sealed class NodeHostedService(string displayName, string node, Action<
         if (Volatile.Read(ref _startup) is not { IsCompletedSuccessfully: true } startup) return;
         if (Interlocked.Exchange(ref _killWarned, 1) == 1 || logger is null) return;
 
+        WriteDiagnosticSnapshot("deadline", startup.Result);
         var stop = startup.Result.ObserveStop();
         logger.LogWarning($"The {{Deadline}} deadline killed the drain of {displayName} node {{Node}}: its ownership is left to run out by lease expiry. " +
-            "Stop phase {StopPhase}. Tasks: pass={PassTask}, balance={BalanceTask}, heartbeat={HeartbeatTask}, beside={BesideTask}.",
-            deadline, node, stop.Phase, stop.Pass, stop.Balance, stop.Heartbeat, stop.Beside);
+            "Stop phase {StopPhase}. Tasks: pass={PassTask}, balance={BalanceTask}, heartbeat={HeartbeatTask}, beside={BesideTask}. " +
+            "Pending loop operations: {LoopAwaits}.",
+            deadline, node, stop.Phase, stop.Pass, stop.Balance, stop.Heartbeat, stop.Beside, startup.Result.ObserveLoopAwaits());
     }
 
     /// <summary>Runs in the shutdown after the node's stop; for witnesses of a shutdown fault raised outside the node.</summary>
@@ -130,7 +132,12 @@ internal sealed class NodeHostedService(string displayName, string node, Action<
     private async Task EscalateUnlessStoppedAsync(Task shutdown, string reason)
     {
         await Task.WhenAny(shutdown, Task.Delay(KillGrace)).ConfigureAwait(false);
-        if (!shutdown.IsCompleted) Escalate(reason);
+        if (!shutdown.IsCompleted)
+        {
+            if (Volatile.Read(ref _startup) is { IsCompletedSuccessfully: true } startup)
+                WriteDiagnosticSnapshot("escalation", startup.Result);
+            Escalate(reason);
+        }
     }
 
     /// <summary>
@@ -202,6 +209,16 @@ internal sealed class NodeHostedService(string displayName, string node, Action<
             }
         }
         finally { _cancelStartup.Dispose(); }
+    }
+
+    private static void WriteDiagnosticSnapshot(string instant, RuntimeNode node)
+    {
+        if (Environment.GetEnvironmentVariable("ELSA_LOCAL_SHUTDOWN_WITNESS") is null) return;
+        var stop = node.ObserveStop();
+        Console.Error.WriteLine($"shutdown-witness instant={instant} phase={stop.Phase} pass={stop.Pass} balance={stop.Balance} " +
+            $"heartbeat={stop.Heartbeat} beside={stop.Beside} {node.ObserveLoopAwaits()} " +
+            $"runtime={(AppContext.GetData("ga-stop-read") as Func<string>)?.Invoke()} pool-completed={ThreadPool.CompletedWorkItemCount}");
+        Console.Error.Flush();
     }
 
     private void Escalate(string reason)

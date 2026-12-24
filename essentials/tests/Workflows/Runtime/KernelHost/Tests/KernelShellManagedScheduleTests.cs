@@ -45,7 +45,10 @@ public sealed class KernelShellManagedScheduleTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-managed-schedules-");
+        var witness = Environment.GetEnvironmentVariable("ELSA_LOCAL_SHUTDOWN_WITNESS");
+        var retain = !postgres && witness is not null && File.Exists(Path.Combine(witness, "trace-exact-lease"));
+        var directory = postgres ? null : retain ? Directory.CreateDirectory(Path.Combine(witness!, "stores")) :
+            Directory.CreateTempSubdirectory("kernel-managed-schedules-");
         try
         {
             var provider = postgres ? "PostgreSql" : "Sqlite";
@@ -61,11 +64,16 @@ public sealed class KernelShellManagedScheduleTests
             var path = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
             await RunCoreAsync(provider, foundation, runtime, path, token);
         }
-        finally { directory?.Delete(recursive: true); }
+        finally { if (!retain) directory?.Delete(recursive: true); }
     }
 
     private static async Task RunCoreAsync(string provider, string? foundation, string runtime, string? path, CancellationToken token)
     {
+        if (Environment.GetEnvironmentVariable("ELSA_LOCAL_SHUTDOWN_WITNESS") is { } reopen && File.Exists(Path.Combine(reopen, "takeover")))
+        {
+            await VerifyTakeoverAsync(reopen);
+            return;
+        }
         var material = ExecutableOf("managed-timer-v1", "original-timer-source", Sequence("sequence",
             Node(Trigger, Types.Timer, [Literal("Interval", "PT5S", "String")]), Completion(marker: "timer")));
         var timer = PublishedVersion(material, "managed-timer", "2");
@@ -147,7 +155,130 @@ public sealed class KernelShellManagedScheduleTests
                     "the installed shell carried the old due Timer by the Foundation clock despite the Runtime process clock skew");
                 Console.WriteLine($"ok {provider} republish carried old timer due {carried.Occurrence.Due:O} at Foundation cutover {active!.Owner!.Continuity!.FoundationActivatedAt:O}");
             }
-            finally { await StopAsync(shell, replacementStop); }
+            finally
+            {
+                if (Environment.GetEnvironmentVariable("ELSA_LOCAL_SHUTDOWN_WITNESS") is { } witness && File.Exists(Path.Combine(witness, "inject")))
+                {
+                    File.WriteAllText(Path.Combine(witness, "arm-store-entry"), "");
+                    using var entryDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    while (!File.Exists(Path.Combine(witness, "store-entry"))) await Task.Delay(20, entryDeadline.Token);
+                }
+                if (Environment.GetEnvironmentVariable("ELSA_LOCAL_SHUTDOWN_WITNESS") is { } output && File.Exists(Path.Combine(output, "hold-runtime")))
+                {
+                    await using var writer = new SqliteConnection(runtime);
+                    await writer.OpenAsync(token);
+                    await using var writeLock = writer.BeginTransaction(deferred: false);
+                    File.WriteAllText(Path.Combine(output, "arm-runtime-writer"), "");
+                    using var entryDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    var entered = File.Exists(Path.Combine(output, "trace-exact-lease")) ? "selection.private.json" : "runtime-job-entered";
+                    while (!File.Exists(Path.Combine(output, entered))) await Task.Delay(20, entryDeadline.Token);
+                    var release = Task.Run(async () =>
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(8));
+                        await writeLock.RollbackAsync();
+                    });
+                    await RecordLateStateAsync("writer-held", output);
+                    try { await StopAsync(shell, replacementStop); }
+                    finally
+                    {
+                        await RecordLateStateAsync("stop-returned", output);
+                        await release;
+                        await Task.Delay(TimeSpan.FromSeconds(3));
+                        await RecordLateStateAsync("after-writer-release", output);
+                    }
+                }
+                else await StopAsync(shell, replacementStop);
+            }
+        }
+
+        async Task VerifyTakeoverAsync(string witness)
+        {
+            using var selection = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(witness, "selection.private.json"), token));
+            var expected = selection.RootElement.GetProperty("Occurrence").GetString();
+            var job = selection.RootElement.GetProperty("job");
+            var originalDeadline = job.GetProperty("OfferDeadline").GetInt64();
+            var stopLog = new SqliteScheduleStopLog("fresh-process-takeover");
+            await using var host = OpenShell(stopLog);
+            var shell = host.GetRequiredService<KernelShellRuntime>();
+            await new StartKernelShell(shell).InitializeAsync(token);
+            try
+            {
+                var scopes = host.GetRequiredService<IServiceScopeFactory>();
+                var runs = host.GetRequiredService<KernelRuns>();
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+                wait.CancelAfter(TimeSpan.FromSeconds(18));
+                RuntimeKernelScheduleMaterializedOccurrence? result = null;
+                var continuationCount = 0;
+                while (!wait.IsCancellationRequested)
+                {
+                    var found = await FindExactAsync(wait.Token);
+                    if (found is not null)
+                    {
+                        var actor = await runs.GetAsync(new(found.ActorReference), wait.Token);
+                        if (actor.Run is { View.Header.Status: Contract.ActorStatus.Finished })
+                        {
+                            var history = await runs.ReadSequencedJournalAsync(new(found.ActorReference), 0, null, 64, wait.Token);
+                            continuationCount = history?.Items.Count(IsCompletion) ?? 0;
+                            if (continuationCount > 0) { result = found; break; }
+                        }
+                    }
+                    await Task.Delay(100, wait.Token);
+                }
+                Require(result is not null && continuationCount == 1, "the exact recovered occurrence finished its authored continuation once");
+                var occurrence = result!.Occurrence;
+                Require(occurrence.ScheduleReference == job.GetProperty("Reference").GetString() &&
+                    occurrence.TimerDeliveryId == job.GetProperty("Timer").GetString() &&
+                    occurrence.ArmGeneration == job.GetProperty("Arm").GetInt64() &&
+                    occurrence.Due.ToUnixTimeMilliseconds() == job.GetProperty("Due").GetInt64() &&
+                    occurrence.AcceptBefore.ToUnixTimeMilliseconds() == originalDeadline,
+                    "takeover retained the original schedule root, timer, arm, due and original offer deadline");
+                var confirmation = await FindExactAsync(token);
+                Require(confirmation?.ActorReference == result.ActorReference, "reading the exact receipt again observes the same resulting actor");
+                await File.WriteAllTextAsync(Path.Combine(witness, "takeover.private.json"), JsonSerializer.Serialize(new
+                {
+                    Process = Environment.ProcessId, occurrence.Id, result.ActorReference,
+                    Due = occurrence.Due.ToUnixTimeMilliseconds(), OriginalDeadline = originalDeadline, continuationCount
+                }), token);
+
+                async Task<RuntimeKernelScheduleMaterializedOccurrence?> FindExactAsync(CancellationToken readToken)
+                {
+                    await using var read = await scopes.CreateAsyncScopeAsync(Persistence);
+                    var ledger = read.ServiceProvider.GetRequiredService<IRuntimeKernelScheduleOccurrenceRetirementStore>();
+                    List<RuntimeKernelScheduleMaterializedOccurrence> matching = [];
+                    foreach (var tenant in new string?[] { null, PersistenceScope.DefaultValue })
+                        matching.AddRange((await ledger.ListMaterializedAsync(new(Persistence, tenant), null, 100, readToken))
+                            .Where(entry => entry.Occurrence.Id == expected));
+                    return matching.SingleOrDefault();
+                }
+            }
+            finally { await StopAsync(shell, stopLog); }
+        }
+
+        async Task RecordLateStateAsync(string phase, string output)
+        {
+            await using var foundationRead = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            await using var runtimeRead = new SqliteConnection(new SqliteConnectionStringBuilder(runtime)
+                { Mode = SqliteOpenMode.ReadOnly }.ToString());
+            await foundationRead.OpenAsync();
+            await runtimeRead.OpenAsync();
+            var owned = await ReadAsync(foundationRead, """SELECT COUNT(*) FROM "Partitions" WHERE "Owner" IS NOT NULL""");
+            var epochs = await ReadAsync(foundationRead, """SELECT COALESCE(SUM("Epoch"), 0) FROM Partitions""");
+            var lease = await ReadAsync(foundationRead, """SELECT COALESCE(MAX("LeaseUntil"), 0) FROM Nodes""");
+            var tickets = await ReadAsync(foundationRead, """SELECT COUNT(*) FROM "Messages" WHERE NOT "Done" AND "Kind" = 'kernel.job'""");
+            var completed = await ReadAsync(foundationRead, """SELECT COUNT(*) FROM "Messages" WHERE "Kind" IN ('job-finished', 'kernel.job-finished')""");
+            var occurrences = await ReadAsync(runtimeRead, """SELECT COUNT(*) FROM elsa_runtime_kernel_schedule_occurrence""");
+            var executableLeases = await ReadAsync(runtimeRead, """SELECT COUNT(*) FROM elsa_runtime_workflow_executable_root_write_lease""");
+            await File.AppendAllTextAsync(Path.Combine(output, "late-state.txt"), $"{phase} owned={owned} epochs={epochs} " +
+                $"lease-until={lease} lease-left-ms={(lease - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())} tickets={tickets} " +
+                $"job-results={completed} occurrence-receipts={occurrences} executable-leases={executableLeases}\n");
+
+            static async Task<long> ReadAsync(SqliteConnection connection, string sql)
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = sql;
+                return (long)(await command.ExecuteScalarAsync())!;
+            }
         }
 
         async Task<RuntimeKernelScheduleMaterializedOccurrence> VerifyAsync(ServiceProvider host, WorkflowExecutable executable,
@@ -206,6 +337,8 @@ public sealed class KernelShellManagedScheduleTests
             log?.ObserveTask(stopping);
             await stopping;
             log?.EndStop();
+            if (Environment.GetEnvironmentVariable("ELSA_LOCAL_SHUTDOWN_WITNESS") is not null)
+                Console.Error.WriteLine($"runtime-stop-control {Kernel.Foundation.Contracts.LocalStopObservation.Read()} pool-completed={ThreadPool.CompletedWorkItemCount}");
         }
 
         ServiceProvider OpenShell(SqliteScheduleStopLog? stopLog = null)

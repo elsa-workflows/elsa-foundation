@@ -65,13 +65,18 @@ internal sealed class KernelScheduleReconciliationWorker
     }
 
     internal IScheduleOccurrenceAcceptor CreateAcceptor() =>
-        new KernelScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, (occurrence, material, attemptDeadline, readClock, token) =>
-            WithRuntimeAsync(services =>
+        new KernelScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, async (occurrence, material, attemptDeadline, readClock, token) =>
+        {
+            using var sample = LocalStopObservation.Enter("runtime-job");
+            var accepting = WithRuntimeAsync(services =>
             {
                 var store = services.GetRequiredService<IRuntimeKernelScheduleOccurrenceStore>();
                 return material is null ? store.TryAcceptAttemptAsync(occurrence, attemptDeadline, readClock, token) :
                     store.TryAcceptSelectedAttemptAsync(occurrence, material, attemptDeadline, readClock, token);
-            }), TryHandoffAsync);
+            });
+            sample?.Returned(accepting.IsCompleted);
+            return await accepting;
+        }, TryHandoffAsync);
 
     private ValueTask<RuntimeKernelScheduleAttemptOutcome> TryHandoffAsync(ScheduleOccurrence job,
         RuntimeKernelScheduleOccurrence origin, string continuity, DateTimeOffset attemptDeadline,
@@ -114,6 +119,7 @@ internal sealed class KernelScheduleReconciliationWorker
             do
             {
                 token.ThrowIfCancellationRequested();
+                using var maintenanceSample = LocalStopObservation.Enter("runtime-maintenance-pass");
                 if (controlsPausedAt is null || _clock.GetElapsedTime(controlsPausedAt.Value) >= ControlSweep)
                     controlsPausedAt = await ScanControlsAsync(token) ? null : _clock.GetTimestamp();
                 for (var i = 0; i < _occurrenceScopes.Length; i++)

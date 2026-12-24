@@ -26,6 +26,20 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
     private readonly Func<int, Worker?> _fixed;
     private readonly Worker? _node;
     private readonly Dictionary<int, NodeScope> _scopes = [];
+    private string? _turnOwner;
+    internal string? ObservedTurnOwner => Volatile.Read(ref _turnOwner);
+    internal static readonly AsyncLocal<string?> TurnContext = new();
+    private void WatchTurn(string owner)
+    {
+        Volatile.Write(ref _turnOwner, owner);
+        TurnContext.Value = owner;
+    }
+    private void UnwatchTurn()
+    {
+        TurnContext.Value = null;
+        Volatile.Write(ref _turnOwner, null);
+        _turn.Release();
+    }
     private readonly SemaphoreSlim _turn = new(1, 1);     // a pass, a gain and a loss of the node's worker never overlap
     private readonly object _attachmentGate = new();
     private RuntimeRun? _runtimeRun;
@@ -113,13 +127,14 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
             return worker.Owns ? worker : null;
         }
         await _turn.WaitAsync(CancellationToken.None);
+        WatchTurn("gain");
         try
         {
             if (_stopping || !await node.GainAsync(scope, cancellationToken)) return null;
             // The same activation each time: layer 1 holds the one it got, and gives up the one it holds.
             return Scope(scope);
         }
-        finally { _turn.Release(); }
+        finally { UnwatchTurn(); }
     }
 
     // ---- K1b: the node lease (INodeLeaseHost) ---------------------------------------------------------------------
@@ -218,14 +233,16 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
     {
         if (_node is not { } node) return null;
         await _turn.WaitAsync(CancellationToken.None);
+        WatchTurn("node-pass");
         try { return await node.RunAsync(cancellationToken); }
-        finally { _turn.Release(); }
+        finally { UnwatchTurn(); }
     }
 
     private async ValueTask<ScopePass> PassAsync(NodeScope scope, CancellationToken cancellationToken)
     {
         var node = _node!;
         await _turn.WaitAsync(CancellationToken.None);
+        WatchTurn("scope-pass");
         try
         {
             if (!node.Holds(scope.Scope)) return default;
@@ -254,7 +271,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
                 ? new(_last, _lastAges.TryGetValue(scope.Scope, out var age) ? age : null)
                 : default;
         }
-        finally { _turn.Release(); }
+        finally { UnwatchTurn(); }
     }
 
     /// <summary>The actor-turn drain of every Worker, the per-partition ones too; each owning Worker stays live until all are done.</summary>
@@ -346,6 +363,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
     async ValueTask<IReadOnlyList<IScopeActivation>> IScopeSetGain.ActivateAsync(IReadOnlyList<int> scopes, CancellationToken cancellationToken)
     {
         await _turn.WaitAsync(cancellationToken);
+        WatchTurn("gain-set");
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -353,7 +371,7 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
             await _node!.GainSetAsync(scopes, cancellationToken);
             return scopes.Where(_node.Holds).Select(Scope).ToArray();
         }
-        finally { _turn.Release(); }
+        finally { UnwatchTurn(); }
     }
 
     bool IScopeSetRelease.SupportsSetRelease => _node is not null;
@@ -369,12 +387,13 @@ public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScop
     private async ValueTask<IReadOnlyList<int>> LoseAsync(IReadOnlyCollection<int> scopes, CancellationToken cancellationToken = default)
     {
         await _turn.WaitAsync(cancellationToken);
+        WatchTurn("release");
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             return await _node!.LoseAsync(scopes, cancellationToken);
         }
-        finally { _turn.Release(); }
+        finally { UnwatchTurn(); }
     }
 
     /// <summary>One scope of the node's set: active while the node's worker holds its partition.</summary>

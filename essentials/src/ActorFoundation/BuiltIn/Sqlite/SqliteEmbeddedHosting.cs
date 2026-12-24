@@ -197,6 +197,7 @@ public static partial class SqliteEmbeddedHosting
             RuntimeNode? reporter = null;
             var workers = new WorkerOptions
             {
+                JobScheduler = TaskScheduler.Default,
                 Partitions = partitions,
                 OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error),
                 Transport = requests,
@@ -208,7 +209,9 @@ public static partial class SqliteEmbeddedHosting
             var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
                 beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
             {
-                AfterCleanStop = file.Dispose
+                AfterCleanStop = file.Dispose,
+                ObserveWatchedCalls = () => watchdog.ObserveLiveCalls() +
+                    $" gate-owner={host.ObservedTurnOwner ?? "none"} sqlite={LocalShutdownProbe.Read()}"
             };
             Volatile.Write(ref reporter, runtime);
             try
@@ -260,7 +263,7 @@ public static partial class SqliteEmbeddedHosting
     // synchronous = FULL, which syncs the WAL at every commit; NORMAL can lose the latest commits. The level is
     // per connection and a pooled connection keeps whatever a previous user set, so pin it at every open.
     internal static DbContextOptions<KernelDb> HostingOptions(string connectionString) =>
-        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(FullSynchronousCommits.Instance).Options;
+        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(FullSynchronousCommits.Instance, LocalShutdownProbe.Instance).Options;
 
     internal sealed class FullSynchronousCommits : DbConnectionInterceptor
     {

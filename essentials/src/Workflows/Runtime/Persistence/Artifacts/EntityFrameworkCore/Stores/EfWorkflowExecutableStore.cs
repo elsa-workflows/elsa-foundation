@@ -232,6 +232,8 @@ public sealed partial class EfWorkflowExecutableStore(
         string artifactId, string leaseId, DateTimeOffset expiresAt, DateTimeOffset now, RuntimeSourceReadLimits? sourceLimits, string? sourceScope,
         CancellationToken cancellationToken)
     {
+        var trace = AppContext.GetData("ga-lease-trace") as Action<string, string, long, bool>;
+        trace?.Invoke("provider-acquire-enter", leaseId, expiresAt.UtcTicks, cancellationToken.IsCancellationRequested);
         ValidateTransition(artifactId, leaseId, expiresAt, now);
         cancellationToken.ThrowIfCancellationRequested();
         var scope = sourceScope ?? RequireScope();
@@ -278,7 +280,9 @@ public sealed partial class EfWorkflowExecutableStore(
                         row.Revision++;
                     }
 
+                    trace?.Invoke("provider-save-enter", leaseId, expiresAt.UtcTicks, leaseToken.IsCancellationRequested);
                     await leaseContext.SaveChangesAsync(leaseToken);
+                    trace?.Invoke("provider-save-returned", leaseId, expiresAt.UtcTicks, leaseToken.IsCancellationRequested);
                     return new LeaseGrant(token, current.IncarnationId, Created: true);
                 }
             }, _ => throw CoordinationDidNotSettle(artifactId), cancellationToken);
@@ -286,6 +290,7 @@ public sealed partial class EfWorkflowExecutableStore(
             if (grant is null)
                 return null;
 
+            trace?.Invoke("provider-post-save-check-enter", leaseId, expiresAt.UtcTicks, cancellationToken.IsCancellationRequested);
             // Write-then-check: the lease is committed, so a guard that commits from here on sees it and stands down. A
             // guard, delete or recreate that this fresh read observes means this lease came too late: withdraw it.
             if (!await LeaseWrite.RunAsync(
@@ -299,11 +304,21 @@ public sealed partial class EfWorkflowExecutableStore(
                     cancellationToken))
             {
                 if (grant.Created)
+                {
+                    trace?.Invoke("provider-withdraw-enter", leaseId, expiresAt.UtcTicks, cancellationToken.IsCancellationRequested);
                     await DeleteLeaseAsync(leaseContext, id, grant.Token, cancellationToken);
+                    trace?.Invoke("provider-withdraw-returned", leaseId, expiresAt.UtcTicks, cancellationToken.IsCancellationRequested);
+                }
                 return null;
             }
 
+            trace?.Invoke("provider-grant-returned", leaseId, expiresAt.UtcTicks, cancellationToken.IsCancellationRequested);
             return new WorkflowExecutableRootWriteLease(artifactId, leaseId, grant.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            trace?.Invoke("provider-acquire-threw-cancellation", leaseId, expiresAt.UtcTicks, cancellationToken.IsCancellationRequested);
+            throw;
         }
         // Already normalized by an inner call: rethrow rather than let the clause below wrap it a second time,
         // which it would, because this store's exception derives from InvalidOperationException and carries the
@@ -323,6 +338,8 @@ public sealed partial class EfWorkflowExecutableStore(
         DateTimeOffset now, string? sourceScope, RuntimeSourceReadLimits? sourceLimits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(lease);
+        var trace = AppContext.GetData("ga-lease-trace") as Action<string, string, long, bool>;
+        trace?.Invoke("provider-renew-enter", lease.LeaseId, expiresAt.UtcTicks, cancellationToken.IsCancellationRequested);
         ValidateTransition(lease.ArtifactId, lease.LeaseId, expiresAt, now);
         cancellationToken.ThrowIfCancellationRequested();
         var scope = sourceScope ?? RequireScope();
@@ -350,6 +367,7 @@ public sealed partial class EfWorkflowExecutableStore(
                     .ExecuteUpdateAsync(updates => updates
                         .SetProperty(x => x.ExpiresAtUtcTicks, expiresAtTicks)
                         .SetProperty(x => x.Revision, x => x.Revision + 1), renewToken);
+                trace?.Invoke(renewed == 1 ? "provider-renewed" : "provider-renew-refused", lease.LeaseId, expiresAt.UtcTicks, renewToken.IsCancellationRequested);
                 return renewed == 1;
             }
         }
@@ -373,7 +391,10 @@ public sealed partial class EfWorkflowExecutableStore(
         await using var leaseContext = CreateLeaseContext();
         try
         {
-            await DeleteLeaseAsync(leaseContext, id, lease.ConcurrencyToken, cancellationToken);
+            var trace = AppContext.GetData("ga-lease-trace") as Action<string, string, long, bool>;
+            trace?.Invoke("provider-release-enter", lease.LeaseId, 0, cancellationToken.IsCancellationRequested);
+            var changes = await DeleteLeaseAsync(leaseContext, id, lease.ConcurrencyToken, cancellationToken);
+            trace?.Invoke(changes == 1 ? "provider-released" : "provider-release-no-row", lease.LeaseId, 0, cancellationToken.IsCancellationRequested);
         }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsProviderFailure(exception))
         {

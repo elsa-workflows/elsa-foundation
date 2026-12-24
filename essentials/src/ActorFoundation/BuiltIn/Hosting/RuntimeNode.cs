@@ -63,6 +63,20 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private Task? _passLoop, _balanceLoop, _loop, _heartbeats, _halted;
     private volatile StopPhase _stopPhase;
+    // Disposable local observer. Preserve the existing await and its continuation context.
+    private sealed record AwaitObservation(string Name, long Began, Func<bool>? Ready = null)
+    {
+        public string Read(long now) => $"{Name}/{now - Began}ms/{(Ready is null ? "calling" : Ready() ? "ready" : "pending")}";
+    }
+    private volatile AwaitObservation? _passAwait, _balanceAwait;
+    private long _passProgress, _balanceProgress;
+    internal Func<string>? ObserveWatchedCalls { get; init; }
+    internal string ObserveLoopAwaits() =>
+        $"exit={_exit.IsCancellationRequested} kill={_kill.IsCancellationRequested} "
+        + $"pass-await={_passAwait?.Read(Now) ?? "none"} balance-await={_balanceAwait?.Read(Now) ?? "none"} "
+        + $"progress={Interlocked.Read(ref _passProgress)}/{Interlocked.Read(ref _balanceProgress)} "
+        + $"watched={ObserveWatchedCalls?.Invoke() ?? "none"}";
+
 
     internal enum StopPhase
     {
@@ -223,7 +237,15 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         while (!exit.IsCancellationRequested)
         {
             var started = Now;
-            try { await _runtime.BalanceAsync(kill); }
+            try
+            {
+                Interlocked.Increment(ref _balanceProgress);
+                _balanceAwait = new("round", Now);
+                var round = _runtime.BalanceAsync(kill);
+                _balanceAwait = _balanceAwait with { Ready = () => round.IsCompleted };
+                await round;
+                _balanceAwait = null;
+            }
             catch (OperationCanceledException) when (kill.IsCancellationRequested) { break; }
             catch (Exception e)
             {
@@ -236,7 +258,13 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 await Task.Yield();     // CodeRabbit 4644811407: a round that used up its interval must not hold this exclusive scheduler: LoopAsync runs on it
                 continue;
             }
-            try { await Task.Delay(TimeSpan.FromMilliseconds(ms), exit); }
+            try
+            {
+                var delay = Task.Delay(TimeSpan.FromMilliseconds(ms), exit);
+                _balanceAwait = new("delay", Now, () => delay.IsCompleted);
+                await delay;
+                _balanceAwait = null;
+            }
             catch (OperationCanceledException) { break; }
         }
     }
@@ -620,14 +648,25 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         {
             try
             {
-                await _runtime.NodePassAsync(kill);     // K1b: give pending scopes and heartbeat answers a pass
+                Interlocked.Increment(ref _passProgress);
+                if (Environment.GetEnvironmentVariable("ELSA_LOCAL_SHUTDOWN_WITNESS") is not null)
+                    AppContext.SetData("ga-stop-owner-scheduler", TaskScheduler.Current);
+                _passAwait = new("node-pass", Now);
+                var nodePass = _runtime.NodePassAsync(kill);
+                _passAwait = _passAwait with { Ready = () => nodePass.IsCompleted };
+                await nodePass;
+                _passAwait = null;
                 if (Now >= pollAt)
                 {
                     pollAt = Now + (long)_options.PollInterval.TotalMilliseconds;
                     for (var scope = 0; scope < partitions; scope++)
                         if (_runtime.Activation(scope) is { } activation)
                         {
-                            await activation.WokenAsync(null, kill);
+                            _passAwait = new("wake", Now);
+                            var wake = activation.WokenAsync(null, kill);
+                            _passAwait = _passAwait with { Ready = () => wake.IsCompleted };
+                            await wake;
+                            _passAwait = null;
                             Volatile.Write(ref _due[scope], 0);
                         }
                 }
@@ -656,7 +695,14 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                     if (_runtime.Activation(scope) != activation) continue;
                     Interlocked.Exchange(ref _due[scope], long.MaxValue);
                     ScopePass next = new(TimeSpan.FromMilliseconds(100)); // retry a throwing pass before the next periodic poll
-                    try { next = await _runtime.PassWithAgeAsync(scope, kill); }
+                    try
+                    {
+                        _passAwait = new("scope-pass", Now);
+                        var pass = _runtime.PassWithAgeAsync(scope, kill);
+                        _passAwait = _passAwait with { Ready = () => pass.IsCompleted };
+                        next = await pass;
+                        _passAwait = null;
+                    }
                     finally
                     {
                         var sampledAt = Now;
@@ -684,7 +730,13 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 await Task.Yield();     // a Zero-delay pass must not hold this exclusive scheduler: BalanceLoopAsync runs on it
                 continue;
             }
-            try { await _signal.WaitAsync(TimeSpan.FromMilliseconds(ms), exit); }
+            try
+            {
+                var signal = _signal.WaitAsync(TimeSpan.FromMilliseconds(ms), exit);
+                _passAwait = new("signal-wait", Now, () => signal.IsCompleted);
+                await signal;
+                _passAwait = null;
+            }
             catch (OperationCanceledException) { break; }
         }
     }

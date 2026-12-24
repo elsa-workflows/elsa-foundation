@@ -34,6 +34,18 @@ public sealed class Watchdog
     /// <summary>The store as the host's Workers use it: its owner-path calls are watched; every other call goes through as it is.</summary>
     public IKernelStore Watch(IKernelStore store) => new WatchedStore(this, store);
 
+    internal string ObserveLiveCalls()
+    {
+        if (!Monitor.TryEnter(_calls)) return "snapshot-busy";
+        try
+        {
+            var now = _monotonic();
+            return _calls.Count == 0 ? "none" : string.Join(",", _calls.OrderBy(call => call.Started).Take(6)
+                .Select(call => $"{call.What}/{now - call.Started}ms/{call.Close.IsCancellationRequested}"));
+        }
+        finally { Monitor.Exit(_calls); }
+    }
+
     private sealed class Call(string what, long started, CancellationTokenSource close)
     {
         public string What => what;

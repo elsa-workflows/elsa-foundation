@@ -100,9 +100,25 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
         var outcome = AttemptOutcome.Retry;
         try
         {
-            await leases.ExecuteFencedAsync(roots, $"kernel-schedule:{occurrence.Id}:{Guid.NewGuid():N}", async (grants, token) =>
+            var observe = AppContext.GetData("ga-stop-enter") as Func<string, (Action<bool> Returned, IDisposable Scope)?>;
+            var leaseSample = observe?.Invoke("runtime-lease");
+            using var leaseTrace = leaseSample?.Scope;
+            var leaseId = $"kernel-schedule:{occurrence.Id}:{Guid.NewGuid():N}";
+            var traceLease = AppContext.GetData("ga-lease-trace") as Action<string, string, long, bool>;
+            traceLease?.Invoke("lease-operation", leaseId, 0, cancellationToken.IsCancellationRequested);
+            var accepting = leases.ExecuteFencedAsync(roots, leaseId, async (grants, token) =>
             {
-                await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+                leaseTrace?.Dispose();
+                traceLease?.Invoke("runtime-occurrence-write-enter", leaseId, 0, token.IsCancellationRequested);
+                Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction opened;
+                var entry = observe?.Invoke("runtime-begin-write");
+                using (entry?.Scope)
+                {
+                    var opening = context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+                    entry?.Returned.Invoke(opening.IsCompleted);
+                    opened = await opening;
+                }
+                await using var transaction = opened;
                 try
                 {
                     if (await ReplayAsync(token))
@@ -152,11 +168,20 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
                     foreach (var deadline in deadlines)
                         if (clock.GetUtcNow() >= deadline.ExpiresAt)
                             throw new WorkflowExecutableRootWriteLeaseLostException(deadline.Grant.ArtifactId, deadline.Grant.LeaseId);
-                    await transaction.CommitAsync(token);
+                    var committing = observe?.Invoke("runtime-commit");
+                    using (committing?.Scope)
+                    {
+                        var commit = transaction.CommitAsync(token);
+                        committing?.Returned.Invoke(commit.IsCompleted);
+                        await commit;
+                    }
+                    traceLease?.Invoke("runtime-occurrence-committed", leaseId, 0, token.IsCancellationRequested);
                     outcome = AttemptOutcome.Accepted;
                 }
                 finally { context.ChangeTracker.Clear(); }
             }, cancellationToken);
+            leaseSample?.Returned.Invoke(accepting.IsCompleted);
+            await accepting;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch
