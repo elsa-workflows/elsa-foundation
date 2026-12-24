@@ -27,7 +27,10 @@ internal sealed class LaterMigration : Migration
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.UpdateData(
         "KernelStoreVersions", "Id", 1, nameof(StoreVersionEntity.MessageProtocol), MessageProtocol);
 
-    protected override void BuildTargetModel(ModelBuilder modelBuilder) => modelBuilder.Entity(typeof(StoreVersionEntity).FullName!, b =>
+    protected override void BuildTargetModel(ModelBuilder modelBuilder) => BuildVersionModel(modelBuilder, MessageProtocol);
+
+    /// <summary>The version marker, which is all that the store check reads from a migration's model.</summary>
+    internal static void BuildVersionModel(ModelBuilder modelBuilder, int messageProtocol) => modelBuilder.Entity(typeof(StoreVersionEntity).FullName!, b =>
     {
         b.Property<int>(nameof(StoreVersionEntity.Id)).HasColumnType("integer");
         b.Property<int>(nameof(StoreVersionEntity.StoreSchema)).HasColumnType("integer");
@@ -35,7 +38,7 @@ internal sealed class LaterMigration : Migration
         b.Property<int>(nameof(StoreVersionEntity.JournalCodec)).HasColumnType("integer");
         b.HasKey(nameof(StoreVersionEntity.Id));
         b.ToTable("KernelStoreVersions");
-        b.HasData(new { Id = 1, ActorFoundationEfModule.StoreSchema, MessageProtocol, ActorFoundationEfModule.JournalCodec });
+        b.HasData(new { Id = 1, ActorFoundationEfModule.StoreSchema, MessageProtocol = messageProtocol, ActorFoundationEfModule.JournalCodec });
     });
 }
 
