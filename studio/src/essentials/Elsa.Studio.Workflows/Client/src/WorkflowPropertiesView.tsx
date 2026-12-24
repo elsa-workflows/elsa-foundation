@@ -1048,14 +1048,15 @@ export function WorkflowPropertiesView({ details, draft, context, organization, 
 }) {
   return (
     <div className="wf-properties-view">
-      {organization}
       <fieldset className="wf-snapshot-properties" disabled={readOnly}>
         <InformationSection
           definition={details?.definition}
           definitionId={draft.definitionId}
           onMetaChange={onDefinitionMetaChange}
         />
-
+      </fieldset>
+      {organization}
+      <fieldset className="wf-snapshot-properties" disabled={readOnly}>
         <IncidentStrategySection
           strategyOptions={draft.state.strategyOptions}
           context={context}

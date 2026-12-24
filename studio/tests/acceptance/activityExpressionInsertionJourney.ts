@@ -1,13 +1,9 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type State } from "./activityDataJourneySupport";
+import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created } from "./activityDataJourneySupport";
 
 type Parameter = { kind: string; [key: string]: unknown };
 type Definition = { language: string; source: string; resultType: { alias: string; collectionKind?: string }; parameters: Record<string, Parameter>;
   options: unknown; capabilityProfile: string; metadata?: unknown; [field: string]: unknown };
-type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string; expectedSnapshotHash?: string; snapshot: State;
-  query?: { expressionType?: string; parameterSource?: Parameter; memberPath?: string[] } };
-  response: { state: string; documentRevision: string; snapshotHash: string; analysis?: { expressionParametersEnabled?: boolean; expressionType?: string; memberReadsEnabled?: boolean;
-    sources: { parameterSource?: Parameter; parameterPath?: string[] }[] } } };
 
 /** Actual installed adapters → portable carrier → save/Code Apply → publish → committed consumer input. */
 export async function activityExpressionInsertionJourney(page: Page, info: TestInfo, capture: Capture,
@@ -19,15 +15,9 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   // Owner decision (17 Nov): with member reads off, expression insertion offers whole values only, as the
   // native chooser does. The author writes the same member access by hand, so the expression and its result match normal.
   const wholeOnly = composition === "member-reads-off";
-  const contexts: Context[] = [], pending: Promise<void>[] = [], insertions: unknown[] = [];
-  page.on("response", response => {
-    if (response.ok() && response.url().includes("/design/workflows/activity-data/context"))
-      pending.push((async () => { contexts.push({ request: response.request().postDataJSON(), response: await response.json() }); })());
-  });
-  registerCleanup(async () => {
-    await Promise.all(pending);
-    await attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions });
-  });
+  const { contexts, settleContext } = s;
+  const insertions: unknown[] = [];
+  registerCleanup(() => attachActivityDataJson(info, "expression-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA, syntax, composition, contexts, insertions }));
   const producerVersion = await s.version("Fixture.GetCustomer");
   const declared = { referenceKey: "suffix-key", name: "suffix", displayName: "Suffix", category: null,
     type: { alias: "String", collectionKind: "Single" }, storageDriverType: null, isNullable: false, isRequired: true };
@@ -75,14 +65,16 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await expect(chooser().getByRole("textbox", { name: "Member name", exact: true })).toHaveCount(0);
   }
   async function insert(alias: string, path: string[], action: () => Promise<void>, expectedSource: string) {
-    const before = await s.stored(created), start = contexts.length;
+    const before = await s.stored(created);
+    await settleContext();
+    const start = contexts.length;
     await openChooser(); await action();
-    await expect(chooser()).toHaveCount(0); await expect(content()).toBeFocused(); await settled(expectedSource); await Promise.all(pending);
+    await expect(chooser()).toHaveCount(0); await expect(content()).toBeFocused(); await settled(expectedSource); await settleContext();
     const after = await s.stored(created), definition = after!.value as Definition, bound = definition.parameters[alias];
     const admission = contexts.slice(start).find(item => item.request.definitionId === created.definition.id && item.request.nodeId === "consumer" && item.request.inputKey === "text" &&
       item.request.query?.expressionType === syntax && wireIdentity(item.request.query.memberPath ?? []) === wireIdentity(path) &&
       wireIdentity(item.request.query.parameterSource) === wireIdentity(bound) && ["supported", "empty"].includes(item.response.state) &&
-      item.request.documentRevision === item.response.documentRevision && item.request.expectedSnapshotHash === item.response.snapshotHash &&
+      item.request.documentRevision === item.response.documentRevision && !!item.request.expectedSnapshotHash && item.request.expectedSnapshotHash === item.response.snapshotHash &&
       item.response.analysis?.expressionParametersEnabled === true && item.response.analysis.expressionType === syntax &&
       item.response.analysis.sources.some(offer => wireIdentity(offer.parameterSource) === wireIdentity(bound) && wireIdentity(offer.parameterPath) === wireIdentity(path)));
     expect(admission, "Fresh exact canonical parameter/path offer for the pre-insertion snapshot").toBeTruthy();
