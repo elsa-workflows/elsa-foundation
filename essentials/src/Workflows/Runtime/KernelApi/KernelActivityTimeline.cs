@@ -133,7 +133,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 }
                 return record is { Frame: { } frame } &&
                     ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At),
-                        NativeWorkflowStateReceipt.Read(record.WorkflowStateReceipt));
+                        NativeWorkflowStateReceipt.Read(record.WorkflowStateReceipt), ReadTime(record.StartedAt));
             }
             if (typedRevision || json.RootElement.ValueKind != JsonValueKind.String ||
                 json.RootElement.GetString() is not { Length: > 2 } text || text[1] != ':')
@@ -206,7 +206,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         }
 
         bool ApplyFrame(NativeJournalKind kind, string id, string? node, string? parent, DateTimeOffset time,
-            NativeWorkflowStateReceipt? receipt = null)
+            NativeWorkflowStateReceipt? receipt = null, DateTimeOffset? jobStartedAt = null)
         {
             if (kind == NativeJournalKind.Scheduled)
             {
@@ -241,6 +241,8 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             frames[id] = frame with
             {
                 Status = status,
+                // A background activity waits in a queue first. The host that ran it may have a clock of its own.
+                StartedAt = jobStartedAt is { } ran && ran > frame.StartedAt ? (ran < time ? ran : time) : frame.StartedAt,
                 CompletedAt = time,
                 WorkflowStateReceipt = status == ActivityExecutionStatus.Completed && frame.Parent == parent && receipt is { } accepted
                     ? new(FormattableString.Invariant($"{id}:attempt:{accepted.Attempt}"), time, "Completion", EffectKinds(accepted.Kinds))
@@ -271,9 +273,9 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
     private static DateTimeOffset? ReadTime(ReadOnlySpan<char> value) =>
         long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds) ? ReadTime(milliseconds) : null;
 
-    private static DateTimeOffset? ReadTime(long milliseconds) =>
+    private static DateTimeOffset? ReadTime(long? milliseconds) =>
         milliseconds >= DateTimeOffset.MinValue.ToUnixTimeMilliseconds() && milliseconds <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
-            ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds)
+            ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds.Value)
             : null;
 
     private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset? StartedAt,

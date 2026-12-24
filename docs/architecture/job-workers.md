@@ -50,14 +50,19 @@ The defaults suit jobs that wait for other systems. On 4 cores shared with Postg
 2 seconds each in 82 seconds with 8 jobs per host, 28 with 32, 18 with 64 and 19 with 128. Jobs that only compute finish no
 sooner with more jobs than cores, but running 64 at once cost no lease either.
 
-The time limit of a job includes its wait in the queue. With too few jobs per host, a burst of work can time out before it
-starts.
+The time limit of a background activity counts from the moment a host starts it, and starts again with a new attempt. A
+run's history shows both times: the activity is scheduled when its job is saved and started when a host runs it. Until
+the activity ends, the history shows the first time for both. Work that a module requests with `Wait.ForWork` has a
+deadline instead, which includes its wait in the queue.
+
+Code that ignores its cancellation runs on, but holds no slot: the job ends when its limit passes, its workflow is
+cancelled or its lease is lost.
 
 While the queue is full, workflows wait before they start another background activity. The queue is full when a host has
 always found more work for 2 seconds and at least four jobs wait for each one that runs
 ([JobQueueWatch.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobQueueWatch.cs)). A paused workflow looks again
-after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, other branches go on, and the time limit of a
-job starts only when the job is added. Work that a module requests with `Wait.ForWork` is not paused.
+after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. Work that a
+module requests with `Wait.ForWork` is not paused.
 The host logs a full queue. No setting turns the wait off: a high `JobsPerHost` keeps the queue from filling up.
 
 A cancelled workflow cancels its running jobs: at once on the owner's host, within 5 seconds on another. A job may run more

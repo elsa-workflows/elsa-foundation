@@ -326,7 +326,7 @@ internal static partial class WorkerPickupRouteChecks
                         turn.StartJob("a", timeout: TimeSpan.FromSeconds(20));
                         turn.StartJob("b", timeout: TimeSpan.FromSeconds(20));
                     }
-                    else turn.StartJob(turn.Header.TypeData, "initial", TimeSpan.FromSeconds(20));
+                    else turn.StartJob(turn.Header.TypeData, "initial", TimeSpan.FromSeconds(turn.Header.TypeData == StuckJob ? 1 : 20));
                 }
                 else if (input.Kind == "change-binding")
                 {

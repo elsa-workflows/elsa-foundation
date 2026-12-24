@@ -75,9 +75,18 @@ public sealed record BackgroundArgs(string Workflow, string Node, string Frame, 
     /// <summary>The frame's committed attempt (a durable external node commits 1 before it runs); 0 when none was committed.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Attempt { get; init; }
+
+    /// <summary>How long the activity may run, in milliseconds from its start on a host; null for no limit.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? TimeLimit { get; init; }
 }
 
-public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null);
+public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null)
+{
+    /// <summary>When a host started the activity (Unix ms). Until then its job waited in the queue.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StartedAt { get; init; }
+}
 
 public class NativeExecutionOptions
 {
@@ -242,6 +251,9 @@ public sealed partial class Frame
     public int Attempt { get; set; }
     [JsonIgnore]
     internal NativeWorkflowStateChanges CommittedWorkflowState { get; set; }
+    /// <summary>When a host started the background activity whose result this turn applies.</summary>
+    [JsonIgnore]
+    internal long? JobStartedAt { get; set; }
     [JsonIgnore] internal Dictionary<string, JsonNode?>? LiveScope;   // only under NativeFlaw.ScopeInMemory
 }
 
@@ -613,10 +625,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, jobInputs, path, EffectKeyOf(frame, path))
             {
                 ExecutableSelection = executable?.ExecutableSelection,
-                Attempt = frame.Attempt
+                Attempt = frame.Attempt,
+                TimeLimit = TimeLimit(node.BackgroundPlacement!, jobInputs)
             };
             turn.RecordFrameStart(frame);
-            var jobTimeout = JobTimeout(node, arguments.Inputs);
+            var jobTimeout = node.JobTimeout ?? NoDeadline;
             _s.Waits[wait] = new WaitEntry(frame.Id, "job", wait)
             {
                 Job = turn.SavesWaitRecipes ? new Contract.JobSpec(wait, System.Text.Json.JsonSerializer.Serialize(arguments))
@@ -832,12 +845,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Background)
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
-            // A job whose deadline passed completes an activity that names a timeout outcome.
-            if (finished.Error == "timeout" && node.BackgroundPlacement is { TimeoutOutcome: { } timedOut })
-                await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
-            else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
-            else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
-                await ApplyAsync(frame, new Transition(r.Kind, r.Result, r.Outcome, r.Fault, Outcomes: r.Outcomes));
+            if (finished.Error is { } error)
+            {
+                Fail(frame, new ActivityFault("job", error));
+                return;
+            }
+            var result = System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)!;
+            frame.JobStartedAt = result.StartedAt;
+            await ApplyAsync(frame, new Transition(result.Kind, result.Result, result.Outcome, result.Fault, Outcomes: result.Outcomes));
             return;
         }
         if (node.Type == typeof(RegisteredLeaf) && node.Hosted is { Waiting: true } registration)
@@ -1422,23 +1437,21 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         turn.Record(entry);
     }
 
-    // The stores keep a deadline with every job. No run reaches this one.
-    private static readonly TimeSpan NoTimeLimit = TimeSpan.FromDays(36_500);
+    // The stores keep a deadline with every job. No run reaches this one: a background activity has a time limit instead.
+    private static readonly TimeSpan NoDeadline = TimeSpan.FromDays(36_500);
 
-    // The job timeout a background activity takes from one of its inputs, else its declared default.
-    private TimeSpan JobTimeout(Node node, JsonObject inputs)
+    // The time limit a background activity takes from one of its inputs, else its declared default.
+    private long? TimeLimit(NativeBackgroundPlacement background, JsonObject inputs)
     {
-        if (node.JobTimeout is { } own) return own;
-        var background = node.BackgroundPlacement!;
         // An unbound or refused timeout, or no timeout input at all, takes the default (the activity faults on a refused one
         // when its job runs).
         if (background.TimeoutInput is { } input && inputs[input] is { } value)
         {
             // Without a reader the author's timeout would be silently replaced by the default.
             var read = options.ReadBackgroundTimeout ?? throw new InvalidOperationException("This host does not read background timeouts.");
-            if (read(value) is { } given) return given;
+            if (read(value) is { } given) return (long)given.TotalMilliseconds;
         }
-        return background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : NoTimeLimit;
+        return background.DefaultTimeoutMilliseconds > 0 ? background.DefaultTimeoutMilliseconds : null;
     }
 
     internal void Fail(Frame frame, ActivityFault fault)

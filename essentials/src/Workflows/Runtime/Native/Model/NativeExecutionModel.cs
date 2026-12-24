@@ -248,17 +248,35 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
             return new BackgroundResult(TransitionKind.Fault, null, "Faulted", refused);
         var path = args.IterationPath ?? throw new InvalidOperationException("A background job needs an iteration path.");
         var key = args.EffectKey ?? throw new InvalidOperationException("A background job needs an effect key.");
-        var context = new ActivityContext(actor, args.Frame, node.Id, args.Attempt,
-            cancellationToken, path, key)
+        var startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (args.TimeLimit is not { } limit) return Result(await RunAsync(cancellationToken));
+
+        using var expired = new CancellationTokenSource(TimeSpan.FromMilliseconds(limit));
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, expired.Token);
+        // Code that ignores its cancellation runs on after the limit, but nothing waits for it.
+        try { return Result(await Task.Run(() => RunAsync(running.Token), cancellationToken).WaitAsync(expired.Token)); }
+        catch (Exception) when (expired.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
-            UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
-            PrototypeBackgroundServices = prototypeServices, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
-        };
-        var result = node.Type == typeof(RegisteredLeaf)
-            ? await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context)
-            : await ((ILeaf)Hydrator.Create(node, args.Inputs)).ExecuteAsync(context);
-        return new BackgroundResult(result.Kind, result.Result, result.Outcome, result.Fault, result.Outcomes);
+            return Result(node.BackgroundPlacement?.TimeoutOutcome is { } outcome
+                ? new(TransitionKind.Complete, null, outcome)
+                : new(TransitionKind.Fault, null, "Faulted", new ActivityFault("job", "timeout")));
+        }
+
+        async Task<Transition> RunAsync(CancellationToken token)
+        {
+            var context = new ActivityContext(actor, args.Frame, node.Id, args.Attempt, token, path, key)
+            {
+                // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
+                UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
+                PrototypeBackgroundServices = prototypeServices, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
+            };
+            return node.Type == typeof(RegisteredLeaf)
+                ? await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context)
+                : await ((ILeaf)Hydrator.Create(node, args.Inputs)).ExecuteAsync(context);
+        }
+
+        BackgroundResult Result(Transition result) =>
+            new(result.Kind, result.Result, result.Outcome, result.Fault, result.Outcomes) { StartedAt = startedAt };
     }
 
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state)

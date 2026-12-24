@@ -415,9 +415,11 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     private async Task ExecuteAsync(IWorkerJobStore store, ActorAdapter adapter, QueuedWorkerDispatch dispatch,
         WorkerJobGrant grant, ContractActor handler, Action<Exception> reportError, CancellationToken stop)
     {
-        // The lease ends the attempt unless a renewal moves it. Giving the job back only cancels its handler.
+        // The lease ends the attempt unless a renewal moves it. A refused renewal ends the wait for the handler, not the save
+        // of its result. Giving the job back only cancels its handler.
         using var lease = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        using var work = CancellationTokenSource.CreateLinkedTokenSource(lease.Token, _abandoned.Token);
+        using var granted = CancellationTokenSource.CreateLinkedTokenSource(lease.Token);
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(granted.Token, _abandoned.Token);
         Task<JobFinished?>? callback = null;
         try
         {
@@ -442,9 +444,9 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         async Task FinishAsync(Task<JobFinished?> callback)
         {
             JobFinished? result;
-            // A stopping host does not wait for a handler that ignores its cancellation.
-            try { result = await callback.WaitAsync(stop); }
-            catch (OperationCanceledException) when (_abandoned.IsCancellationRequested && !lease.IsCancellationRequested)
+            // A handler that ignores its cancellation holds neither a slot nor a stopping host.
+            try { result = await callback.WaitAsync(granted.Token); }
+            catch (OperationCanceledException) when (_abandoned.IsCancellationRequested && !granted.IsCancellationRequested)
             {
                 await store.TryReleaseWorkerGrantAsync(grant, lease.Token);
                 return;
@@ -479,7 +481,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
                         if (await store.TryRenewWorkerGrantAsync(current, _workerLease, lease.Token) is not { } renewed)
                         {
                             // The job was cancelled or timed out, or another attempt has it.
-                            await CancelAsync(work);
+                            await CancelAsync(granted);
                             return;
                         }
                         if (renewed.LeaseUntil <= current.LeaseUntil) continue;

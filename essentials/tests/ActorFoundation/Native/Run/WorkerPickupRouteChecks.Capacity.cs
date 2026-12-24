@@ -13,6 +13,7 @@ namespace Kernel.Native.Run;
 internal static partial class WorkerPickupRouteChecks
 {
     private static readonly string[] RefillKeys = ["a", "b", "c", "d", "e"];
+    private const string StuckJob = "stuck";
 
     internal static async Task<int> RunCapacityAsync(bool fenceInBatch)
     {
@@ -38,12 +39,19 @@ internal static partial class WorkerPickupRouteChecks
             var errors = new ConcurrentQueue<Exception>();
             using var release = new ManualResetEventSlim();
             var entered = new ConcurrentDictionary<string, byte>();
+            var stuck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var filled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var atCapacity = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var actor = new Probe
             {
                 Callback = (job, stop) =>
                 {
+                    if (job.Key == StuckJob)
+                    {
+                        stuck.TrySetResult();
+                        release.Wait(CancellationToken.None);
+                        return null;
+                    }
                     if (!entered.TryAdd(job.Key, 0)) throw new InvalidOperationException("Duplicate entry.");
                     if (entered.Count == limit + 1) atCapacity.TrySetResult();
                     else if (entered.Count == (singleWorker ? 1 : limit)) filled.TrySetResult();
@@ -65,6 +73,12 @@ internal static partial class WorkerPickupRouteChecks
                 jobWorkers: pickup);
             try
             {
+                if (singleWorker)
+                {
+                    // It runs into its deadline and ignores that, so nothing else can start if it keeps the only slot.
+                    await StartAsync(StuckJob);
+                    await stuck.Task.WaitAsync(token);
+                }
                 var first = await StartAsync("refill");
                 await filled.Task.WaitAsync(token);
                 if (singleWorker)
@@ -88,7 +102,7 @@ internal static partial class WorkerPickupRouteChecks
                                 "local saturation leaves the next grant unspent");
                     release.Set();
                     await FinishedAsync(first);
-                    Check(errors.IsEmpty && actor.Entries == RefillKeys.Length, "all queued work drains once on the same host");
+                    Check(errors.IsEmpty && actor.Entries == RefillKeys.Length + 1, "all queued work drains once on the same host");
                     return;
                 }
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
