@@ -12055,13 +12055,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Secrets.Api",
-          "path": "extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj"
+          "id": "Elsa.Secrets.Core",
+          "path": "extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Secrets.Core",
-          "path": "extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj"
+          "id": "Elsa.Secrets",
+          "path": "extensions/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj"
         },
         {
           "type": "internal",
@@ -24682,6 +24682,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions.Liquid",
+          "path": "essentials/src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Foundation.Identity",
           "path": "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
         },
@@ -25195,6 +25200,11 @@
       "package_id": null,
       "line": null,
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.Liquid",
+          "path": "essentials/src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa3.Migration.Cli",
@@ -28832,120 +28842,6 @@
       ]
     },
     {
-      "path": "extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj",
-      "name": "Elsa.Secrets.Api",
-      "kind": "source",
-      "domain": "Elsa.Secrets",
-      "sub_domain": "Api",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Secrets.Api",
-      "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Api.AspNetCore",
-          "path": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Api.Capabilities",
-          "path": "essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Foundation.Identity.Core",
-          "path": "essentials/src/Foundation/Identity/Core/Elsa.Foundation.Identity.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Foundation.Identity",
-          "path": "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Secrets.Core",
-          "path": "extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Secrets",
-          "path": "extensions/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj"
-        },
-        {
-          "type": "external",
-          "id": "CShells.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "CShells.AspNetCore.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "Elsa.Specifications.PackageManifest.Generator",
-          "version": "0.0.1-preview.8"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.AspNetCore.OpenApi",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.DependencyInjection",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "ValenceWorks.MinimalEndpoints",
-          "version": "1.0.0"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Hosting.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Logging.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Options",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Primitives",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.OpenApi",
-          "version": "2.7.5"
-        }
-      ]
-    },
-    {
       "path": "extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj",
       "name": "Elsa.Secrets.Core",
       "kind": "source",
@@ -28978,6 +28874,16 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Api.AspNetCore",
+          "path": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Api.Capabilities",
+          "path": "essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Attention.Core",
           "path": "essentials/src/Attention/Core/Elsa.Attention.Core.csproj"
         },
@@ -28985,6 +28891,16 @@
           "type": "internal",
           "id": "Elsa.Expressions.Core",
           "path": "essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.Core",
+          "path": "essentials/src/Foundation/Identity/Core/Elsa.Foundation.Identity.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity",
+          "path": "essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
         },
         {
           "type": "internal",
@@ -29003,8 +28919,18 @@
         },
         {
           "type": "external",
+          "id": "CShells.AspNetCore.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "external",
           "id": "Elsa.Specifications.PackageManifest.Generator",
           "version": "0.0.1-preview.8"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.AspNetCore.OpenApi",
+          "version": "10.0.10"
         },
         {
           "type": "external",
@@ -29032,6 +28958,11 @@
           "version": "10.0.10"
         },
         {
+          "type": "external",
+          "id": "ValenceWorks.MinimalEndpoints",
+          "version": "1.0.0"
+        },
+        {
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Configuration",
           "version": "10.0.10"
@@ -29045,6 +28976,11 @@
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.OpenApi",
+          "version": "2.7.5"
         }
       ]
     },
@@ -29720,11 +29656,6 @@
           "type": "internal",
           "id": "Elsa.Testing",
           "path": "essentials/tests/Testing/Elsa.Testing.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Secrets.Api",
-          "path": "extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj"
         },
         {
           "type": "internal",
@@ -32464,11 +32395,6 @@
           "type": "internal",
           "id": "Elsa.Rules.Runtime",
           "path": "extensions/Rules/src/Runtime/Elsa.Rules.Runtime.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Secrets.Api",
-          "path": "extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj"
         },
         {
           "type": "internal",

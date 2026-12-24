@@ -3,10 +3,10 @@
   "generator": "tools/maps/generate-maps",
   "freshness_rule": "Maps are fresh when regenerating them reproduces every committed file byte for byte. Verify with: dotnet run --project tools/maps/Elsa.Maps.Generator -- check.",
   "counts": {
-    "source_projects": 248,
+    "source_projects": 247,
     "test_projects": 199,
-    "direct_project_references": 2324,
-    "direct_package_references": 1854,
+    "direct_project_references": 2322,
+    "direct_package_references": 1851,
     "feature_classes": 156,
     "specs": 400
   },
