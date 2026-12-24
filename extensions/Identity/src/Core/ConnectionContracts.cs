@@ -2,7 +2,7 @@ using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 
 namespace Elsa.Foundation.Identity.ExternalAuthentication.Core;
 
