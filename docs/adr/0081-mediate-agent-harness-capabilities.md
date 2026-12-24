@@ -24,6 +24,7 @@ provider's raw capabilities to users, and Studio and authoring code do not depen
 - **Enabled explicitly.** The feature may be registered without credentials; it reports itself available only when it is
   enabled and its configuration is usable, and Studio reads that through provider-neutral diagnostics. (was 0023)
 - **Backend identity only.** Authentication comes from backend configuration, never from Studio-supplied tokens or
-  authoring requests. Per-user identity waits for a provider-neutral credential concept. (was 0024)
+  authoring requests. Studio sees only redacted, provider-neutral authentication and configuration diagnostics. Per-user
+  identity waits for a provider-neutral credential concept that exposes no SDK-specific secrets. (was 0024)
 - **Context is prompt text.** Sanitized context goes in as prompt material, not as SDK attachments or server paths.
   Attachments wait for a provider-neutral contract that exposes no backend path. (was 0025)
