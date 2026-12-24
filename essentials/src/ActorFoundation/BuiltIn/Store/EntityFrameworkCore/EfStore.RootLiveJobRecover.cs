@@ -19,7 +19,11 @@ public sealed partial class EfStore
         if (pinnedResult is not null)
             return pinnedLive is null && pinnedResult == await ReadConsumedRootJobAsync(db, actor, partition, registry, token)
                 ? new(ConsumedId: pinnedResult) : null;
-        if (pinnedLive is null || JobRegistry.Read(registry) is not [var job]) return null;
+        if (pinnedLive is null) return null;
+        if (db.UsesRootParkedTimedJobs)
+            return await ReadParkedTimedJobsAsync(db, actor, partition, registry, pinnedLive, token) is { } protectedJobs
+                ? new(Live: protectedJobs) : null;
+        if (JobRegistry.Read(registry) is not [var job]) return null;
 
         // Opening already authenticated the bodies. The reference rows protect them until timed settlement.
         var rows = await RootLiveJobStatements.For(db).ReadLiveMetadataAsync(db, actor, partition, job.Generation, token);
@@ -30,7 +34,9 @@ public sealed partial class EfStore
     internal static async Task<LiveRootJob?> ReadLiveRootJobAsync(KernelDb db, string actor, int partition, string model,
         string? registry, CancellationToken token)
     {
-        if (!RecordsConsumedRootJob(db) || JobRegistry.Read(registry) is not [{ Key.Length: > 0, Generation: >= 0 and < long.MaxValue } job])
+        if (!RecordsConsumedRootJob(db)) return null;
+        if (db.UsesRootParkedTimedJobs) return await PrepareParkedTimedJobsAsync(db, actor, partition, model, registry, token);
+        if (JobRegistry.Read(registry) is not [{ Key.Length: > 0, Generation: >= 0 and < long.MaxValue } job])
             return null;
         var rows = await RootLiveJobStatements.For(db).ReadLiveAsync(db, actor, partition, job.Generation, token);
         var live = DescribeLiveRootJob(rows.Select(row => new LiveRootJobRow(row.Id, row.Kind, row.Seq, row.Due)).ToArray());
@@ -76,40 +82,10 @@ public sealed partial class EfStore
         ("Partition", "Target", "JobGeneration", "Seq", "Id") WHERE {IsLiveRootJob()}
         """;
 
-    private static string LiveRootJobFootprint(string actor, bool journaling) => $"""
-        (SELECT (count(*) = 1 AND max(CASE WHEN "Valid" AND "Kind" = '{Kinds.JobFinished}' AND "Due" = 0 THEN "Proof" END)
-                = {actor}."FoundationParkLiveJob")
-            OR (count(*) = 2 AND (max(CASE WHEN "Valid" AND "Kind" = '{Kinds.Job}' AND "Due" = 0 THEN "Proof" END)
-                    || ':' || max(CASE WHEN "Valid" AND "Kind" = '{Kinds.JobDeadline}' AND "Due" > 0 THEN "Proof" END))
-                = {actor}."FoundationParkLiveJob"
-                AND max(CASE WHEN "Kind" = '{Kinds.JobDeadline}' THEN "Seq" END) < max(CASE WHEN "Kind" = '{Kinds.Job}' THEN "Seq" END))
-            FROM (
-                SELECT m."Kind", m."Seq", m."Due", m."Id" || '/' || CAST(m."Seq" AS text) || '/' || CAST(m."Due" AS text) AS "Proof",
-                    ({ValidLiveRootJob("m.")} AND {ReferencesLiveJob("m", sameActor: true)} {(journaling ? "" : """AND m."Seen" = 0""")}) AS "Valid"
-                FROM "Messages" m WHERE m."Partition" = {actor}."Partition" AND m."Target" = {actor}."Id"
-                    AND m."JobGeneration" = {actor}."NextJobGeneration" - 1 AND {IsLiveRootJob("m.")}
-                LIMIT 3
-            ) live_job)
-        """;
-
-    private const string LiveJobEnvelopeColumns = """
-        "Id", "InboxScope", "Partition", "Target", "Kind", "Seq", "Due", "JobGeneration", "EventMatch", "Done",
-        "FoundationKeptBy", "Start", "Payload", "Sender", "ReplyTo", "KeepUntil"
-        """;
-
-    private const string ParkedLiveJobRefusal = "Qualified actor preserves the live timed job envelope in its Park";
-
-    private static string ParkedLiveJob(string row) => $"""
-        ({IsLiveRootJob(row + ".")} AND EXISTS (SELECT 1 FROM "Instances" i
-            WHERE i."Id" = {row}."Target" AND i."Partition" = {row}."Partition" AND i."FoundationReference" IS NOT NULL
-                AND i."FoundationParkAt" IS NOT NULL AND i."FoundationParkLiveJob" IS NOT NULL AND NOT i."Retired"
-                AND {row}."JobGeneration" = i."NextJobGeneration" - 1))
-        """;
-
     private static string LiveJobReferencesColumns(string scopeType) => $"""
         "Id" text NOT NULL, "InboxScope" {scopeType} NOT NULL, "Actor" text NOT NULL,
         PRIMARY KEY ("Id", "InboxScope"),
-        FOREIGN KEY ("Id", "InboxScope") REFERENCES "Messages" ("Id", "InboxScope") DEFERRABLE INITIALLY DEFERRED
+        FOREIGN KEY ("Id", "InboxScope") REFERENCES "Messages" ("Id", "InboxScope")
         """;
 
     // The protected membership survives Recover. A later running job transition may remove
@@ -121,51 +97,21 @@ public sealed partial class EfStore
         """;
 
     // The opener establishes membership only after validating and locking the timed envelopes.
-    internal static Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token) =>
-        RootLiveJobStatements.For(db).ProtectAsync(db, actor, partition, job.Ids, token);
+    internal static async Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token)
+    {
+        foreach (var ids in job.Ids.Chunk(2))
+            await RootLiveJobStatements.For(db).ProtectAsync(db, actor, partition, ids, token);
+    }
 
-    private static string PostgresParkLiveJobGuards() => $"""
+    private static string PostgresProtectedTimedJobs => $"""
         CREATE TABLE IF NOT EXISTS "FoundationProtectedTimedJobs" ({LiveJobReferencesColumns("bigint")});
         CREATE INDEX IF NOT EXISTS "IX_FoundationProtectedTimedJobs_Actor" ON "FoundationProtectedTimedJobs" ("Actor");
-        CREATE OR REPLACE FUNCTION kernel_preserve_parked_live_job() RETURNS trigger LANGUAGE plpgsql AS $fn$
-        BEGIN
-            IF TG_OP = 'DELETE' THEN
-                IF NOT {ParkedLiveJob("OLD")} THEN RETURN OLD; END IF;
-            ELSIF TG_OP = 'INSERT' THEN
-                IF NEW."InboxScope" = {RootTimedJobScope} THEN
-                    PERFORM 1 FROM "Instances" i WHERE i."Id" = NEW."Target" AND i."Partition" = NEW."Partition" FOR SHARE OF i;
-                END IF;
-                IF NOT {ParkedLiveJob("NEW")} AND NOT {ReferencesLiveJob("NEW")} THEN RETURN NEW; END IF;
-            ELSIF NOT {ParkedLiveJob("OLD")} AND NOT {ParkedLiveJob("NEW")}
-                AND NOT {ReferencesLiveJob("OLD")} AND NOT {ReferencesLiveJob("NEW")} THEN
-                RETURN NEW;
-            END IF;
-            RAISE EXCEPTION '{ParkedLiveJobRefusal}' USING ERRCODE = '23514';
-        END
-        $fn$;
-        CREATE OR REPLACE TRIGGER kernel_preserve_parked_live_job
-        BEFORE INSERT OR DELETE OR UPDATE OF {LiveJobEnvelopeColumns} ON "Messages"
-        FOR EACH ROW EXECUTE FUNCTION kernel_preserve_parked_live_job();
         """;
 
-    private static IEnumerable<SqliteDefinition> SqliteParkLiveJobGuards()
+    private static IEnumerable<SqliteDefinition> SqliteProtectedTimedJobs()
     {
         yield return Table("FoundationProtectedTimedJobs", LiveJobReferencesColumns("INTEGER"));
         yield return Index("IX_FoundationProtectedTimedJobs_Actor", "FoundationProtectedTimedJobs", """("Actor")""");
-        yield return Guard("insert", "INSERT", $"{ParkedLiveJob("NEW")} OR {ReferencesLiveJob("NEW")}");
-        yield return Guard("delete", "DELETE", ParkedLiveJob("OLD"));
-        yield return Guard("update", "UPDATE OF " + LiveJobEnvelopeColumns, $"""
-            {ParkedLiveJob("OLD")} OR {ParkedLiveJob("NEW")} OR {ReferencesLiveJob("OLD")} OR {ReferencesLiveJob("NEW")}
-            """);
-        static SqliteDefinition Guard(string suffix, string operation, string condition)
-        {
-            var name = "kernel_preserve_parked_live_job_" + suffix;
-            return new("trigger", name, "Messages", $"""
-                CREATE TRIGGER {name} BEFORE {operation} ON "Messages"
-                WHEN {condition}
-                BEGIN SELECT RAISE(ABORT, '{ParkedLiveJobRefusal}'); END
-                """);
-        }
     }
 
     // Fenced timed settlement releases the exact rows it verified. A fault applying a result instead

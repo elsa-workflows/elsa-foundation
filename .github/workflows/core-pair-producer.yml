@@ -9,7 +9,7 @@ name: Core pair producer
 #                 manifest: the versions, the complete offline Server feed that the real profile assembler resolves
 #                 in the digest-pinned builder using the selected Packages archive, and the Studio Core packages
 #                 packed from the same commit
-#   core          builds Core Server and Core Studio natively from that manifest with plan_core_pair.py. Package
+#   core          restores the scoped Rivetline tool, then builds both images from the offline plan. Package
 #                 restores and the Core image stages run with networking off, and both Foundations come from the
 #                 local OCI layouts. Only the profile builder stage installs python3 from the network. It then
 #                 loads both archives into the runner's Docker and smokes them with networking off
@@ -94,6 +94,8 @@ jobs:
           for path in .github/workflows/core-pair-producer.yml tools/docker-profiles/oci_layout.py \
               tools/docker-profiles/core_package_run.py tools/docker-profiles/core_pair.py \
               tools/docker-profiles/plan_core_pair.py tools/docker-profiles/smoke.py \
+              tools/docker-profiles/rivetline_core.py tools/docker-profiles/event_resume.py \
+              tools/docker-profiles/rivetline/.config/dotnet-tools.json tools/docker-profiles/rivetline/NuGet.config \
               tools/docker-profiles/profile_acceptance.py tools/docker-profiles/core_pair_signin.py \
               tools/contributor-pair-proof/core-signin.mjs tools/contributor-pair-proof/package.json \
               tools/contributor-pair-proof/package-lock.json \
@@ -429,6 +431,17 @@ jobs:
           name: core-package-run-${{ needs.source.outputs.run_key }}
           path: ${{ runner.temp }}/package-run
 
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        env:
+          # Rivetline checks the SDK in an isolated temporary directory outside global.json.
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/core-dotnet
+        with:
+          dotnet-version: '10.0.404'
+
+      - name: Restore the released Rivetline tool
+        working-directory: tools/docker-profiles/rivetline
+        run: dotnet tool restore --configfile NuGet.config
+
       - name: Plan and build both Core images offline
         run: |
           set -euo pipefail
@@ -438,14 +451,18 @@ jobs:
             --manifest-sha256 "$MANIFEST_SHA256" --platform "linux/$ARCH" \
             --foundation-layouts "$run/foundations" --output "$plan"
           docker buildx create --name core-pair --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+          python3 tools/docker-profiles/rivetline_core.py prepare "$plan"
           cd "$plan"
           # Bake reads files outside the plan directory only with an explicit grant.
-          docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f bake.json \
+          docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f payload.json \
             --metadata-file bake-metadata.json --progress plain \
             2>&1 | tee "$RUNNER_TEMP/core-build.log"
           cd "$GITHUB_WORKSPACE"
+          BUILDX_BUILDER=core-pair python3 tools/docker-profiles/rivetline_core.py build "$plan" \
+            --package-run "$run" --manifest-sha256 "$MANIFEST_SHA256" --platform "linux/$ARCH"
           python3 tools/docker-profiles/core_pair.py inventory --plan "$plan" --package-run "$run" \
             --platform "linux/$ARCH" --output "$RUNNER_TEMP/core-build"
+          cp -R "$plan/rivetline-evidence" "$RUNNER_TEMP/core-build/rivetline"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -482,7 +499,7 @@ jobs:
             done
             test -n "${images[$product]:-}"
           done
-          python3 tools/docker-profiles/smoke.py "${images[server]}" --variant core --timeout 300 \
+          python3 tools/docker-profiles/smoke.py "${images[server]}" --variant core --verify-core-resume --timeout 300 \
             --log "$logs/server.log" > "$build/smoke/server.json"
           python3 studio/docker/profiles/essentials/smoke.py "${images[studio]}" --profile core \
             --context "$RUNNER_TEMP/plan/studio" --output "$logs/studio"
@@ -550,6 +567,8 @@ jobs:
           python3 tools/docker-profiles/core_pair.py pair --package-run "$RUNNER_TEMP/package-run" \
             --manifest-sha256 "$MANIFEST_SHA256" --output "$out" \
             "$RUNNER_TEMP/builds/amd64" "$RUNNER_TEMP/builds/arm64" > /dev/null
+          python3 tools/docker-profiles/rivetline_core.py verify-pair "$out" --builds "$RUNNER_TEMP/builds" \
+            --package-run "$RUNNER_TEMP/package-run" --manifest-sha256 "$MANIFEST_SHA256"
           cp "$RUNNER_TEMP/package-run/manifest.json" "$out/package-run-manifest.json"
           for arch in amd64 arm64; do
             cp "$RUNNER_TEMP/builds/$arch/"{inventory.json,provenance.json,bake-metadata.json} "$out/provenance/$arch/"

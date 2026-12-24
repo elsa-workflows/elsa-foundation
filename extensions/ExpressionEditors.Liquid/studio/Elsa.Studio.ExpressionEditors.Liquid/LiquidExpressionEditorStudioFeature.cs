@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.ExpressionEditors.Liquid;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.liquid-templates")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Workflows")]
 [StudioModule("expression-editors/liquid", "Liquid expression editor", "expression-editors", "liquid")]

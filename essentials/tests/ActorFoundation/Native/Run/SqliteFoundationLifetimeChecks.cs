@@ -30,7 +30,7 @@ internal static partial class SqliteHostLifetimeChecks
             await InstallFoundationAsync(path, FoundationKind, token);
             var scope = EmbeddedTenant.Bind(FoundationKind);
             await CheckWideFoundationFenceAsync(Path.Combine(directory.FullName, "wide.db"), scope, fenceInBatch, token);
-            await CheckFoundationDefinitionDriftAsync(Path.Combine(directory.FullName, "definitions.db"), scope, fenceInBatch, token);
+            await CheckFailedCommitRollsBackAsync(Path.Combine(directory.FullName, "rollback.db"), scope, fenceInBatch, token);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, FoundationKind, cancellationToken: token);
             var slow = await AdmitFoundationStartAsync(ingress, scope, "slow", token);
             var sibling = await AdmitFoundationStartAsync(ingress, scope, "sibling", token);
@@ -140,21 +140,21 @@ internal static partial class SqliteHostLifetimeChecks
 
     private static async Task CheckRetiredReplyLeaseAsync(string path, bool fenceInBatch, CancellationToken token)
     {
-        await SqliteEmbeddedHosting.InstallShippedAsync(path, FoundationKind, protectsStarts: false, token);
+        await ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token);
         var oldRequests = SqliteEmbeddedHosting.CreateRequests(path, "reply-owner", FoundationKind);
         using var lease = oldRequests.AcquireReplyLease();
-        await ExpectFoundationFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.InstallShippedAsync(path, token),
+        await ExpectFoundationFailureAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token),
             "installation refuses an unrelated reply edge");
 
         await using (var owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, "reply-owner", new FoundationLifetimeActor(),
             reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, token, requests: oldRequests))
         {
-            await ExpectFoundationFailureAsync<SqliteHostLockException>(() => SqliteEmbeddedHosting.InstallShippedAsync(path, token),
+            await ExpectFoundationFailureAsync<SqliteHostLockException>(() => ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token),
                 "installation still refuses an active Embedded owner");
         }
 
         using var cancelInstall = new CancellationTokenSource();
-        var interrupted = SqliteEmbeddedHosting.InstallShippedAsync(path, cancelInstall.Token);
+        var interrupted = ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, cancelInstall.Token);
         Require(!interrupted.IsCompleted, "installation waits for a reply lease left by the stopped owner");
         cancelInstall.Cancel();
         await RequireCancellationAsync(interrupted, cancelInstall.Token, token);
@@ -164,7 +164,7 @@ internal static partial class SqliteHostLifetimeChecks
             return Task.CompletedTask;
         }, "a canceled request cannot prolong the retired reply edge");
 
-        var install = SqliteEmbeddedHosting.InstallShippedAsync(path, token);
+        var install = ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token);
         var nextRequests = SqliteEmbeddedHosting.CreateRequests(path, "reply-successor", FoundationKind);
         using var cancelOwner = new CancellationTokenSource();
         var deferredOwner = SqliteEmbeddedHosting.StartFoundationAsync(path, "reply-successor", new FoundationLifetimeActor(),
@@ -232,19 +232,18 @@ internal static partial class SqliteHostLifetimeChecks
         await store.ReleaseAsync(takeover.Taken, token);
     }
 
-    private static async Task CheckFoundationDefinitionDriftAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)
+    private static async Task CheckFailedCommitRollsBackAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)
     {
         await InstallFoundationAsync(path, FoundationKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, FoundationKind, cancellationToken: token);
-        var root = await AdmitFoundationStartAsync(ingress, scope, "drift", token);
+        var root = await AdmitFoundationStartAsync(ingress, scope, "rollback", token);
         var definitions = new SqliteAdmissionDefinitions();
-        var drift = new DefinitionDrift();
-        var store = new EfStore(() => OpenFoundationDb(path, definitions, drift), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
         await store.EnableRootSelfSendsAsync(token);
         await store.EnableRootJobsAsync(token);
         await store.EnableRootChildrenAsync(token);
         store.BindSqliteWorkerNode();
-        var lease = (await store.TakeAsync(0, "drift", Defaults.Lease, token))!;
+        var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, token))!;
         var polled = await store.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, token);
         var creator = polled.Messages.Single().Message;
         var start = creator.Start!;
@@ -259,56 +258,28 @@ internal static partial class SqliteHostLifetimeChecks
         var batch = new CommitBatch(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []);
 
         await using var db = OpenFoundationDb(path);
-        var definitionsToRestore = await db.Database.SqlQueryRaw<string>("""
-            SELECT sql AS "Value" FROM main.sqlite_schema
-            WHERE name IN ('kernel_physical_retirement', 'kernel_job_generation')
-            """).ToListAsync(token);
-        // Since #6350 the writer projects the list, so the drift drops two other installed Instances triggers.
-        Require(definitionsToRestore.Count == 2, "the physical retirement and job generation guards are installed");
-
-        drift.Armed = true;
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER refuse_projection BEFORE INSERT ON "FoundationActorList" BEGIN SELECT RAISE(ABORT, 'projection'); END
+            """, token);
         try
         {
             await store.CommitAsync(batch, token);
-            throw new InvalidOperationException("The owned commit accepted missing projection definitions.");
+            throw new InvalidOperationException("The owned commit landed without its projection.");
         }
-        catch (StoreException error) when (error is StoreFormatException || error.InnerException is StoreFormatException)
+        catch (Exception error) when (error.GetBaseException() is SqliteException { SqliteErrorCode: 19 })
         {
-            Require(drift.Changed, "the owned commit verifies the manifest again after preparation and before the fence");
+            Console.WriteLine("ok a refused projection fails the owned commit");
         }
 
         Require(!await db.Instances.AnyAsync(token) && !await db.Journal.AnyAsync(token) &&
             await db.Messages.AnyAsync(message => message.Id == creator.InboxKey.Id && !message.Done, token),
-            "schema drift rolls back the checkpoint and leaves its creator pending");
-        await using (var update = await db.Database.BeginTransactionAsync(token))
-        {
-            foreach (var definition in definitionsToRestore)
-                await db.Database.ExecuteSqlRawAsync(definition, token);
-            await update.CommitAsync(token);
-        }
+            "a failed commit rolls back the checkpoint and leaves its creator pending");
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_projection", token);
         Require((await store.CommitAsync(batch, token)).Landed && await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {scope.Tenant}
                 AND "Reference" = {root.Id}) AS "Value"
-            """).SingleAsync(token), "restoring the definitions lets the same fenced checkpoint and projection commit together");
+            """).SingleAsync(token), "the same fenced checkpoint and its projection then commit together");
         await store.ReleaseAsync(0, lease.Epoch, token);
-    }
-
-    private sealed class DefinitionDrift : DbTransactionInterceptor
-    {
-        internal bool Armed { get; set; }
-        internal bool Changed { get; private set; }
-
-        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
-            TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
-        {
-            if (!Armed) return result;
-            Armed = false;
-            await using var drop = connection.CreateCommand();
-            drop.CommandText = "DROP TRIGGER kernel_physical_retirement; DROP TRIGGER kernel_job_generation;";
-            await drop.ExecuteNonQueryAsync(cancellationToken);
-            Changed = true;
-            return result;
-        }
     }
 
     private static async Task<int> RunFoundationPeerAsync(string path, bool fenceInBatch, bool recovering, CancellationToken token)
@@ -367,7 +338,7 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task InstallFoundationAsync(string path, string actorType, CancellationToken token, int partitions = 1)
     {
         await using var db = OpenFoundationDb(path, publicEventHost: new(actorType, ProtectsStarts: false));
-        await EfStore.InstallSqliteShippedAsync(db, partitions, token);
+        await ProductStore.InstallSqliteAsync(db, partitions, token);
     }
 
     private static KernelDb OpenFoundationDb(string path, SqliteAdmissionDefinitions? definitions = null, IInterceptor? interceptor = null,

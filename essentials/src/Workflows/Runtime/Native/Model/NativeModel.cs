@@ -87,6 +87,8 @@ public class NativeExecutionOptions
     /// <summary>The outstanding job limit enforced by the hosting foundation for each run.</summary>
     internal int MaxOutstandingJobs { get; init; } = int.MaxValue;
 
+    internal bool AssignmentBackedJobAdmission { get; init; }
+
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
@@ -495,7 +497,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     // These keys are either already settled or started in this turn, where cancellation retracts issuance.
     private readonly HashSet<string> _releasedJobSlots = new(StringComparer.Ordinal);
 
-    private bool HasJobSlot() => options.MaxOutstandingJobs == int.MaxValue ||
+    private bool HasJobSlot() => options.AssignmentBackedJobAdmission || options.MaxOutstandingJobs == int.MaxValue ||
         (_s.RetiredJobSlots?.Count ?? 0) +
         _s.Waits.Values.Count(wait => wait.PendingRegisteredWork is null &&
             (wait.Job is not null || wait.Kind is "job" or RegisteredWork.Kind)) < options.MaxOutstandingJobs;

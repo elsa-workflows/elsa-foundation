@@ -33,22 +33,20 @@ enabling task execution.
 Before moving from kernel-owned tasks, finish active task workflows on the earlier host.
 Keep the Runtime task and form journal to retain completed tasks and reusable forms. The archive
 can also display earlier tasks that are still open, with task actions disabled. Update existing
-workflows to `Elsa.CreateUserTask` version `2.0.0` and republish them before starting new runs.
+workflows to the current module-owned `Elsa.CreateUserTask` version and republish them before starting new runs.
 
 When upgrading an existing catalog on a custom shell, keep its configured CLR reconciliation
 source identity. In `ClrActivityReconciliation.Options.RegisteredClrVersions`, set
-`"Elsa.CreateUserTask": "2.0.0"` so the registered activity continues the same CLR catalog
-authority. The stock Workbench and Essentials shells include this setting.
+`"Elsa.CreateUserTask": "2.0.1"` for the current registration so it continues the same CLR catalog
+authority. The source Workbench, Docker Compose and Essentials shells include this setting.
+Existing catalog versions keep their saved descriptors.
 
 Once a task is opened by the module, a normal restart keeps its original task and wait. A response
 accepted while the workflow is opening the task or is parked stays in the journal until the
 workflow can resume. The workflow run stays protected from deletion until the journal records
 completion and the module acknowledges the matching wait receipt.
 
-Provision a separate, empty Actor store for the current host. Its default composition uses Actor
-protocol 41. Keep the stopped earlier store, including any SQLite companion files, for use by a
-matching earlier owner. The historical `UpgradeActorStoreFormat` setting targets protocol 40.
-An Actor store opened with that setting still needs a protocol-40 owner when it reopens.
+Start the current host with an empty Actor store. A store created by an earlier preview cannot be updated.
 See the [pre-GA store recreation policy](program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed).
 
 A workflow run can hold up to 64 live tracked waits and unacknowledged responses combined.

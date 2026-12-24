@@ -36,6 +36,7 @@ public static class ExternalAuthenticationApiRegistration
 }
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.external-authentication")]
 [ManifestFeatureCategory("Identity")]
 [ManifestFeatureCategory("Security")]
 [ManifestFeatureCategory("API")]

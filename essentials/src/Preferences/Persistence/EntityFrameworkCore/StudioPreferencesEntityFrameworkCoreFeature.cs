@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.studio-preferences")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Persistence")]
 [ShellFeature(

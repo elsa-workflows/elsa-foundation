@@ -58,7 +58,7 @@ POSTGRES_IMAGE = os.environ.get('UX_CORE_PREVIEW_POSTGRES_IMAGE', 'postgres:17')
 DATABASE = 'ux_core_preview'
 FOUNDATION_HOST = 'Elsa.Foundation.Host.dll'
 KERNEL_HOSTING_FEATURE = 'CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting'
-# The format and definitions markers are independent of the PostgreSQL format-lock rows.
+# Row 1 is the format. The EF migrations version the tables, so a shipped store has no definitions stamp in row 2.
 MARKER_QUERY = ('SELECT "Id", "StoreSchema", "MessageProtocol", "JournalCodec" '
                 'FROM "KernelStoreVersions" WHERE "Id" IN (1, 2) ORDER BY "Id"')
 KERNEL_PACKAGES = (
@@ -95,57 +95,21 @@ def installed_packages(backend, provider, log):
     return hashes
 
 
-# The shipped SQLite and PostgreSQL definitions stamp includes executable columns (20),
-# playback rows (2) and writer-maintained list/history rows (2). Row 1 has its own journal codec.
-SHIPPED_DEFINITIONS_CODEC = 24
-
-
-def shipped_markers(provider):
+def shipped_markers():
     # Derive the expected release from the same source as the host. Refuse an unrecognized declaration.
     source = STORE_VERSIONS.read_text(encoding='utf-8')
 
     def number(pattern):
-        match = re.search(pattern, source)
-        if not match:
+        found = re.findall(pattern, source, re.MULTILINE)
+        if len(found) != 1:
             raise ValueError('Cannot derive shipped markers from EfStore.Versions.cs')
-        return int(match.group(1))
+        return int(found[0])
 
     def constant(name):
-        if re.fullmatch(r'[0-9]+', name):
-            return int(name)
-        visited = set()
-        while name not in visited:
-            visited.add(name)
-            values = re.findall(rf'^[ \t]*(?:(?:private|internal|public|protected)[ \t]+)?'
-                                rf'const int {name}\s*=\s*([^;]+);', source, re.MULTILINE)
-            if len(values) != 1:
-                break
-            value = values[0].strip()
-            if re.fullmatch(r'[0-9]+', value):
-                return int(value)
-            if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', value):
-                break
-            name = value
-        raise ValueError(f'Cannot derive shipped markers from EfStore.Versions.cs at {name}')
+        return number(rf'^[ \t]*(?:(?:private|internal|public|protected)[ \t]+)?const int {name}\s*=\s*([0-9]+)\s*;')
 
-    # Fresh Runtime hosts use the recovery profile. The older RootShipped
-    # declaration remains for explicitly requested preview-store upgrades.
-    profile = 'RootFailedDeliveryRecovery' if 'RootFailedDeliveryRecovery' in source else 'RootShipped'
-    protocol = number(r'\bStoreFormat ' + profile + r'\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
-    selector = (r'db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'
-                r'(?:\s*\|\|\s*db\.RequiredFormat\s*==\s*StoreFormat\.\w+)*')
-    if profile == 'RootFailedDeliveryRecovery':
-        selector = r'db\.UsesFailedDeliveryRecovery'
-    elif re.search(r'\bconst RootCapabilities Shipped\s*=[^;]*\bRootCapabilities\.AssignmentCapture\b', source):
-        selector = r'db\.UsesRootAssignmentCapture'
-    shipped = re.findall(r'when\s+' + selector + r'\s*=>\s*sqlite\s*\?\s*(\w+)\s*:\s*(\w+)\s*,', source)
-    if len(shipped) != 1:
-        raise ValueError(f'Cannot derive shipped markers from the {profile} provider definition')
-    sqlite_revision, postgres_revision = shipped[0]
-    provider_constant, revision = {'sqlite': ('Sqlite', sqlite_revision),
-                                   'postgres': ('PostgreSql', postgres_revision)}[provider]
-    return [(1, constant('StoreSchemaVersion'), protocol, constant('JournalCodecVersion')),
-            (2, constant(provider_constant), constant(revision), SHIPPED_DEFINITIONS_CODEC)]
+    protocol = number(r'\bStoreFormat RootFailedDeliveryRecovery\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
+    return [(1, constant('StoreSchemaVersion'), protocol, constant('JournalCodecVersion'))]
 
 
 def sqlite_markers(path):
@@ -390,7 +354,7 @@ def run(output, journey=None, provider='postgres', history_authority=False, *, i
             env = dict(clean_environment(), DOTNET_PROCESSOR_COUNT='2', HOME=str(data / 'home'), DOTNET_CLI_HOME=str(data / 'home'),
                        **{'Logging__LogLevel__Microsoft.Hosting.Lifetime': 'Information'})
             report['stage'] = provider
-            expected_markers = shipped_markers(provider)
+            expected_markers = shipped_markers()
             sqlite_path = data / 'kernel.sqlite' if provider == 'sqlite' else None
             if sqlite_path is None:
                 report['staleContainers'] = sweep_stale_containers()

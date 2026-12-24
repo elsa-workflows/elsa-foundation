@@ -196,6 +196,18 @@ label.wf-move-folder-row:has(input:focus-visible) {
 .wf-folder-tree-folder .wf-folder-tree-row { flex: 1; min-width: 0; }
 .wf-folder-expand,
 .wf-folder-tree-row > svg { flex-shrink: 0; }
+.studio-button.wf-folder-expand[data-variant] { min-height: 30px; background: transparent; }
+.studio-button.wf-recycle-bin-nav[data-variant] {
+  width: 100%;
+  min-height: 30px;
+  justify-content: flex-start;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: var(--wf-radius-sm);
+  background: transparent;
+  color: var(--wf-text);
+}
+.studio-button.wf-recycle-bin-nav[data-variant]:is(:hover, [aria-current="page"]) { background: var(--wf-accent-soft); }
 .wf-folder-tree-label {
   min-width: 0;
   overflow: hidden;

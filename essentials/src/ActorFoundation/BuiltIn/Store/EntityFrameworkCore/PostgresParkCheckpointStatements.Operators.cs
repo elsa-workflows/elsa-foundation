@@ -144,8 +144,9 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (await db.Database.ExecuteSqlInterpolatedAsync(terminate.Ends ? ClearParkJobPins(db, end, job is not null) : advance, token) != 1)
             return false;
         await WriteRootListAsync(db, terminate.Root.Actor, null, token);
+        if (!terminate.BindParkJobPage(job, out var effects)) return false;
         if (job is { } pinnedJob && (pinnedJob.Live is { } live
-            ? !await DeleteRootTimedRowsAsync(db, new(terminate.Root.Actor, 1), live.Ids, token)
+            ? effects?.JobPage is null && !await DeleteRootTimedRowsAsync(db, new(terminate.Root.Actor, 1), live.Ids, token)
             : !await ClearConsumedRootJobAsync(db, terminate.Root.Actor, terminate.Root.Partition, pinnedJob.ConsumedId, token))) return false;
         // An Open withholds the root's inputs until the end: one the owner read ahead is marked unseen, and the owner forgets
         // its copy by the same predicate (Worker), so the next poll reads it again under the clearing's filter.
@@ -169,7 +170,7 @@ internal sealed partial class PostgresParkCheckpointStatements
                 """, token);
         }
         if (!await VerifyClearedParkRowsAsync(db, terminate.Root, page, window, token) ||
-            terminate.ChildEffects is not null && !await terminate.ChildEffects.BindAsync(db, terminate.Root.Tenant, token)) return false;
+            effects is not null && !await effects.BindAsync(db, terminate.Root.Tenant, token)) return false;
         return await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
                     AND "Revision" = {terminate.JournalRevision} AND "FoundationWriteRevision" = {terminate.JournalRevision}

@@ -148,11 +148,10 @@ internal sealed partial class PostgresParkCheckpointStatements
     private static Task<MessageEntity[]> ReadInputsAsync(KernelDb db, RootParkOpening park, long scope, string[] ids, long now,
         bool kept, CancellationToken token)
     {
-        var source = scope == RootSelfScope ? PostgresPrivateInboxView : "\"Messages\"";
         var state = kept ? """AND m."Trial" = 0 AND m."FoundationKeptBy" = {6} ORDER BY m."Seq" """ :
             """AND m."FoundationKeptBy" IS NULL ORDER BY m."Seq" FOR UPDATE OF m""";
         var sql = $$"""
-            SELECT * FROM {{source}} m WHERE m."Target" = {0} AND m."Partition" = {1} AND m."InboxScope" = {2}
+            SELECT * FROM "Messages" m WHERE m."Target" = {0} AND m."Partition" = {1} AND m."InboxScope" = {2}
                 AND m."Id" = ANY({3}) AND m."EventMatch" IS NULL AND m."Due" <= {4} AND m."Done" = {5} {{state}}
             """;
         object[] args = [park.Root.Actor, park.Root.Partition, scope, ids, now, kept];

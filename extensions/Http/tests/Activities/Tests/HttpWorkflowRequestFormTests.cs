@@ -81,6 +81,10 @@ public sealed class HttpWorkflowRequestFormTests
     [InlineData("""{"a":["x",null]}""")]
     [InlineData("""{"a":{"b":"c"}}""")]
     [InlineData("""{"a":"x","a":"y"}""")]
+    [InlineData("42")]
+    [InlineData("\"text\"")]
+    [InlineData("""["x"]""")]
+    [InlineData("null")]
     public void A_stored_form_that_is_no_form_of_text_fields_is_an_invalid_request(string body)
     {
         using var stored = JsonDocument.Parse($$"""{"method":"POST","path":"/uploads","body":{{body}},"formBody":true}""");
@@ -89,6 +93,20 @@ public sealed class HttpWorkflowRequestFormTests
 
         Assert.Equal("Fault", completed.Kind.ToString());
         Assert.Equal("http.request.invalid", completed.Fault!.Code);
+    }
+
+    [Theory]
+    [InlineData("""{"method":"POST","path":"/uploads","body":{},"formBody":true}""", "Complete")]
+    [InlineData("""{"method":"POST","path":"/uploads","formBody":true}""", "Fault")]
+    public void A_stored_form_needs_a_body_and_an_empty_one_is_a_form_without_fields(string request, string kind)
+    {
+        using var stored = JsonDocument.Parse(request);
+
+        var completed = HttpEndpoint.CompleteRequest(stored.RootElement);
+
+        Assert.Equal(kind, completed.Kind.ToString());
+        if (kind == "Fault") Assert.Equal("http.request.invalid", completed.Fault!.Code);
+        else Assert.False(completed.Result!.Value.GetProperty("request").TryGetProperty("form", out var form) && form.ValueKind != JsonValueKind.Null);
     }
 
     [Fact]

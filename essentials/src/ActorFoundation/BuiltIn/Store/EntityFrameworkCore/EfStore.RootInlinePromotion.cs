@@ -5,13 +5,13 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
-public sealed partial class EfStore
+public sealed partial class EfStore : IInlineRootStore
 {
     internal sealed record InlineRootSource(byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<FormattableString, FormattableString>? Bind);
     private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
-        Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional, ProtectInlineCommitAsync? AtomicPrimary,
+        Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional, ProtectInlineWriteAsync? AtomicPrimary,
         CommitGroup? CommitGroup)
     {
         internal Contract.BoundScope? ScopeFor(string tenant) => tenant == Scope.Tenant ? Scope :
@@ -24,10 +24,22 @@ public sealed partial class EfStore
     }
     private InlineStarts? _inlineStarts;
 
+    RootAdmissionPressure? IInlineRootStore.AdmissionPressure => AdmissionPressure;
+
+    Task IInlineRootStore.EnableInlineRootsAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
+        TimeSpan receiptWindow, CancellationToken token, Contract.BoundScope? additionalScope,
+        Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion, ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
+        EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, allowsAdditionalWriteFreeCompletion,
+            SharedTransactions.Opened(atomicPrimary), commitGroup);
+
+    (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
+        object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held) =>
+        QueueInlineRoot(worker, operationId, start, material, wake, selectedScope, held);
+
     internal async Task EnableInlinePromotionAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate,
         ProtectRootStartAsync protect, TimeSpan receiptWindow, CancellationToken token,
         Contract.BoundScope? additionalScope = null, Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion = null,
-        ProtectInlineCommitAsync? atomicPrimary = null, CommitGroup? commitGroup = null)
+        ProtectInlineWriteAsync? atomicPrimary = null, CommitGroup? commitGroup = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(validate);
@@ -40,7 +52,7 @@ public sealed partial class EfStore
             db.UsesRootStableBody && db.UsesRootLiveEventWaits;
         if ((!db.UsesRootInlinePromotion && (atomicPrimary is null || !supportsAtomic)) || !OwnedCommit ||
             atomicPrimary is not null && !supportsAtomic ||
-            additionalScope is not null && !db.UsesRootEphemeralTestRuns)
+            additionalScope is not null && !db.UsesRootHeldEphemeralRequestTestRuns)
             throw new NotSupportedException("Inline starts require an owned promotion profile that supports the selected scope.");
         await using var transaction = await (Engine?.BeginAsync(db, token) ?? db.Database.BeginTransactionAsync(token));
         var origin = await PinInlineRootSourceAsync(db, token);
@@ -57,26 +69,9 @@ public sealed partial class EfStore
     }
 
     internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
-        Contract.StartSpec spec, object material) => CreateInlineRootSpec(operationId, spec) is { } start
+        Contract.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
         ? QueueInlineRoot(worker, operationId, start, material, wake: null)
         : null;
-
-    internal static StartSpec? CreateInlineRootSpec(string operationId, Contract.StartSpec spec)
-    {
-        ArgumentNullException.ThrowIfNull(spec);
-        if (!FoundationMetadataLimits.IsOutsideMessageId(operationId) || !FoundationMetadataLimits.FitsName(spec.Type) ||
-            !spec.Ephemeral || !Enum.IsDefined(spec.History))
-            return null;
-        StartSpec start;
-        try
-        {
-            start = new StartSpec(spec.Type, spec.TypeData, spec.Input, Ephemeral: true, History: (History)spec.History,
-                Labels: StartLabels.Encode(spec.Labels));
-            RootAdmissionWire.RequireCreator(operationId, start);
-        }
-        catch (Exception error) when (error is MetadataLimitExceeded or ArgumentException) { return null; }
-        return start;
-    }
 
     internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
         StartSpec start, object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope = null, HeldRootRequest? held = null)
@@ -238,7 +233,7 @@ public sealed partial class EfStore
 
         var remaining = leaseRemaining();
         if (remaining <= TimeSpan.Zero) return null;
-        if (remaining > RootPreparedStarts.OneWayBudget) remaining = RootPreparedStarts.OneWayBudget;
+        if (remaining > ProtectedStartRules.OneWayBudget) remaining = ProtectedStartRules.OneWayBudget;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(remaining);

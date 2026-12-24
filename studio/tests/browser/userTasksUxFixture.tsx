@@ -43,7 +43,8 @@ const api = {
       { rel: "save-form-draft", href: "runtime/user-task-forms/{id}/draft" }, { rel: "discard-form-draft", href: "runtime/user-task-forms/{id}/discard" },
       { rel: "publish-form", href: "runtime/user-task-forms/{id}/publish" }
     ] : []),
-    { rel: "complete", href: "runtime/user-tasks/{id}/complete" }, { rel: "reassign", href: "runtime/user-tasks/{id}/reassign" }
+    { rel: "complete", href: "runtime/user-tasks/{id}/complete" }, { rel: "reassign", href: "runtime/user-tasks/{id}/reassign" },
+    { rel: "targets", href: "runtime/user-task-targets" }
   ] }] } },
   backend: { http: {
     getJson: async (path: string) => {

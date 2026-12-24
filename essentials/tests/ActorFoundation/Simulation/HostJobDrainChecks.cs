@@ -40,6 +40,8 @@ internal static class HostJobDrainChecks
             ("long-drain-workers", LongDrainWorkersAsync),
             ("fault-masked-by-loss", FaultMaskedByLossAsync),
             ("stop-during-set-gain", StopDuringSetGainAsync),
+            ("initial-placement-membership-dip", () => InitialPlacementAsync(withPeers: true)),
+            ("initial-placement-solo", () => InitialPlacementAsync(withPeers: false)),
             ("dispose-deadline", DisposeDeadlineAsync),
             ("deadline-stop-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: false)),
             ("deadline-after-release-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: true)),
@@ -1115,6 +1117,70 @@ internal static class HostJobDrainChecks
         await stop.WaitAsync(Timeout);
         Check(waited && fixture.Store.Partitions.All(row => row.Owner is null) && !Enumerable.Range(0, partitions).Any(runtime.Owns),
             "a direct stop joins a balance round's set gain and releases what it gained");
+    }
+
+    private static async Task InitialPlacementAsync(bool withPeers)
+    {
+        const int partitions = 8, initialOwners = 4, initialShare = partitions / initialOwners;
+        var window = TimeSpan.FromSeconds(3);
+        var fixture = new Fixture(partitions, manualClock: true);
+        var host = new StuckHost();
+        await using var node = new RuntimeNode("initial-placement", fixture.Store, partitions, new LoopOptions { Window = window })
+        {
+            InitialLocalOwners = initialOwners
+        };
+        var runtime = node.Runtime;
+        string[] peers = ["peer-1", "peer-2", "peer-3"];
+        if (withPeers)
+        {
+            foreach (var peer in peers) await fixture.Store.HeartbeatAsync(peer, window);
+            fixture.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        // Drive the runtime by its membership clock, without starting the wall-clock loops.
+        await runtime.StartAsync(host);
+        Task? pass = null;
+        try
+        {
+            await BalanceAsync(withPeers ? initialOwners : 1, initialShare);
+            if (withPeers)
+            {
+                var held = runtime.Activation(0);
+                pass = runtime.PassAsync(0).AsTask();
+                await host.Stuck.Task.WaitAsync(Timeout);
+
+                // Two previous heartbeats age out before the initial placement window ends.
+                fixture.Advance(TimeSpan.FromMilliseconds(2001));
+                await fixture.Store.HeartbeatAsync(peers[0], window);
+                await BalanceAsync(2, initialShare);
+                foreach (var peer in peers) await fixture.Store.HeartbeatAsync(peer, window);
+                await BalanceAsync(initialOwners, initialShare);
+                Check(ReferenceEquals(held, runtime.Activation(0)) && !pass.IsCompleted,
+                    "the same activation and its held pass survive the membership dip and recovery");
+            }
+            else
+            {
+                var millisecond = TimeSpan.FromMilliseconds(1);
+                fixture.Advance(window - millisecond);
+                await BalanceAsync(1, initialShare);
+                fixture.Advance(millisecond);
+                await BalanceAsync(1, partitions);
+            }
+        }
+        finally
+        {
+            host.Release.TrySetResult();
+            if (pass is not null) await pass.WaitAsync(Timeout);
+        }
+
+        async Task BalanceAsync(int expectedMembers, int expectedShare)
+        {
+            var cluster = await fixture.Store.HeartbeatAsync(runtime.Node, window);
+            Check(cluster.Nodes == expectedMembers, $"placement sees {expectedMembers} members");
+            await runtime.BalanceAsync();
+            var held = Enumerable.Range(0, partitions).Count(runtime.Owns);
+            Check(held == expectedShare, $"placement with {expectedMembers} members holds {held} scopes, expected {expectedShare}");
+        }
     }
 
     // A node disposed without a stop (a later hosted service failed to start) is bounded by its dispose deadline.

@@ -24,7 +24,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var file = Path.Combine(directory.FullName, "reads.db");
             var foundation = new SqliteEmbeddedFoundation(file, "retention-policy-reads", ActorReadsKind);
-            await foundation.InstallShippedAsync(token);
+            await foundation.InstallAsync(token);
             var tenant = EmbeddedTenant.Bind(ActorReadsKind);
             var other = ContractScopes.Bind("reads-other");
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);

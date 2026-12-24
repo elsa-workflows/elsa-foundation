@@ -31,6 +31,7 @@ namespace Elsa.Diagnostics.StructuredLogs;
 /// is in memory unless a persistence feature replaces it.
 /// </summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.structured-logs")]
 [ManifestFeatureCategory("Diagnostics")]
 [ManifestFeatureCategory("Observability")]
 [ShellFeature(

@@ -35,6 +35,7 @@ for (const palette of ["atelier", "classic"]) for (const theme of ["light", "dar
 for (const theme of ["light", "dark"] as const) for (const width of [390, 1440]) {
   test(`workflow modified timestamps are easy to scan (${theme}, ${width}px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(() => localStorage.setItem("elsa-studio-time-zone", "Europe/Amsterdam"));
     await page.goto(`/?mode=workflow-library&theme=${theme}`);
     await expect(page.getByRole("button", { name: width === 390 ? "Folders" : "Manage folders", exact: true })).toBeVisible();
     await expect(page.getByText("Loading library organization…", { exact: true })).toHaveCount(0);
@@ -45,18 +46,19 @@ for (const theme of ["light", "dark"] as const) for (const width of [390, 1440])
 
     const expected = await page.evaluate(() => {
       const date = new Date("2026-10-31T12:00:00Z");
+      const timeZone = "Europe/Amsterdam";
       return [
-        new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date),
-        new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(date),
-        new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "long" }).format(date)
+        new Intl.DateTimeFormat(undefined, { timeZone, dateStyle: "medium" }).format(date),
+        new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: "medium" }).format(date) + " UTC+01:00",
+        new Intl.DateTimeFormat(undefined, { timeZone, dateStyle: "medium", timeStyle: "medium" }).format(date) + " UTC+01:00"
       ];
     });
-    await expect(timestamp.locator(".wf-definition-modified-date")).toHaveText(expected[0]);
-    await expect(timestamp.locator(".wf-definition-modified-time")).toHaveText(expected[1]);
+    await expect(timestamp.locator(".studio-timestamp-date")).toHaveText(expected[0]);
+    await expect(timestamp.locator(".studio-timestamp-time")).toHaveText(expected[1]);
     await expect(timestamp).toHaveAttribute("title", expected[2]);
     const geometry = await timestamp.evaluate(element => {
-      const date = element.querySelector<HTMLElement>(".wf-definition-modified-date")!;
-      const time = element.querySelector<HTMLElement>(".wf-definition-modified-time")!;
+      const date = element.querySelector<HTMLElement>(".studio-timestamp-date")!;
+      const time = element.querySelector<HTMLElement>(".studio-timestamp-time")!;
       const dateBounds = date.getBoundingClientRect();
       const timeBounds = time.getBoundingClientRect();
       return {
@@ -119,7 +121,9 @@ test("a workflow keeps its identity while tags, saved views and favorites organi
   expect(observations.some(request => /draft|version|publish/.test(request.url))).toBe(false);
 
   await page.getByRole("link", { name: "Manage views", exact: true }).click();
-  await page.getByRole("row").filter({ hasText: "Critical workflows" }).getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("row").filter({ hasText: "Critical workflows" })
+    .getByRole("button", { name: "Actions for Critical workflows", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit view" });
   const name = edit.getByRole("textbox", { name: "View name" });
   await expect(name).toBeFocused();
@@ -282,8 +286,10 @@ for (const theme of ["light", "dark"] as const) {
   for (const width of [390, 1280]) {
     test(`row actions stay available while browsing overflow columns (${theme}, ${width}px)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 780 });
-      await page.goto(`/?mode=workflow-library&theme=${theme}`);
+      await page.goto(`/?mode=workflow-library&theme=${theme}&columns=tags,location`);
       await expect(page.getByRole("link", { name: "Manage tags", exact: true })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Tags", exact: true })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Location", exact: true })).toBeVisible();
       const table = page.getByRole("region", { name: "Workflow definitions table" });
       await table.evaluate(element => { element.scrollLeft = element.scrollWidth; });
       await expect.poll(() => table.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
@@ -342,10 +348,17 @@ test("catalog management creates controlled values and retires their stable tag 
   await expect(dialog.getByRole("combobox", { name: "Tag kind" })).toBeDisabled();
   const retirement = dialog.getByRole("checkbox", { name: "Retire this tag" });
   await retirement.check();
+  const save = dialog.getByRole("button", { name: "Save tag", exact: true });
+  // Settle the form scroll before comparing the focused and blurred checkbox.
+  await save.scrollIntoViewIfNeeded();
+  await expect(retirement).toBeFocused();
   const focusedBounds = await retirement.boundingBox();
-  await dialog.getByRole("button", { name: "Save tag", exact: true }).click();
+  expect(focusedBounds).not.toBeNull();
+  await save.click();
+  await expect(save).toBeEnabled();
+  await expect(retirement).not.toBeFocused();
+  await expect(retirement).toBeChecked();
   expect(await retirement.boundingBox()).toEqual(focusedBounds);
-  await expect(dialog.getByRole("button", { name: "Save tag", exact: true })).toBeEnabled();
   await expect.poll(() => page.evaluate(() => (window as unknown as { workflowLibraryRequests: { method: string }[] }).workflowLibraryRequests.filter(request => request.method === "PUT").length)).toBe(1);
   const writes = await page.evaluate(() => (window as unknown as Window & { workflowLibraryRequests: { method: string; url: string; body?: unknown }[] }).workflowLibraryRequests.filter(request => request.method === "POST" || request.method === "PUT"));
   expect(writes[0].body).toMatchObject({ values: [{ id: "", name: "Europe" }] });

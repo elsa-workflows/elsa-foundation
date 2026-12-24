@@ -633,10 +633,9 @@ public sealed record ParkSelection(string Tenant, string Instance, long Creation
     2^62. No provider allocates that value. Existing prototype behaviour, per range:
     - 0 is the ordinary scope, and outside entry points reset a supplied scope to it (`AsOrdinary`, `Messages.cs` 49,
       applied at `InMemoryStore.cs` 231); −1 is the issued scope (`Turns.cs` 327–330).
-    - Every scope at or below −2 is an event slot. Every provider's event envelope starts at −2 (`Store.cs` 214), and
-      the EF event insert gives each further match of one wire id the next lower scope, `MIN(InboxScope ≤ −2) − 1`, so
-      −3, −4 and below are reachable without bound (`EventInsert.cs` 25, 49–50, 76–77 and 97; read back at
-      `EfStore.cs` 582–585; conformance `Semantics.cs` 705). Event slots always carry a non-null `Match`.
+    - Every scope at or below −2 is an event slot. Every provider's event envelope starts at −2 (`Store.cs` 214). The EF
+      store computes the scope from the match, between −1000 and −1000 − 2^62 (`EventInsert.cs`, `EventScope`). Event slots
+      always carry a non-null `Match`.
     - Tickets take the origin's length plus one, below 2^31 (`Messages.cs` 31); custom ids take `int.MaxValue + 2`
       plus the actor's length, below 2^32 + 1 (`Messages.cs` 30); child creators take `long.MaxValue`
       (`Messages.cs` 27). A .NET string is shorter than 2^31 units, which bounds both lengths.
@@ -654,9 +653,7 @@ public sealed record ParkSelection(string Tenant, string Instance, long Creation
     admission. Proposed: the escape maps the control scope to its own escaped value, 2^62 + 1, as it
     maps the child creator to `long.MaxValue − 1`, and the read path maps 2^62 + 1 back to 2^62. Without that rule
     the existing escape would store the control at 2^33 + 2^62, which the read path does not decode. A positive
-    value also leaves the event slot allocation unchanged, since that allocation takes the minimum, and PostgreSQL's
-    form, `least(-1, min(...)) - 1` over every row of the wire id (`EventInsert.cs` 25), would overflow near
-    `long.MinValue`. A row matches the domain only with all three parts, so even a scope collision could not
+    value also stays apart from every event slot. A row matches the domain only with all three parts, so even a scope collision could not
     make an event or ticket a control. No turn method mints a private control, and the commit refuses, as a
     definite error, any message of a private control kind or in the control scope that layer 2's resolution step did not mint in that commit. Job and event
     tickets keep their own minting turn methods and scopes (`StartJob`, `Subscribe`, `Publish`, `Turns.cs` 394–487).

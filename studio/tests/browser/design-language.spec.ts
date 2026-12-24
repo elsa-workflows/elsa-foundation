@@ -1,8 +1,16 @@
 import { expect, test } from "@playwright/test";
 
+const collections = [
+  { name: "definitions", url: (theme: string) => `/?mode=workflow-definition-browse&theme=${theme}` },
+  { name: "runs", url: (theme: string) => `/workflow-run-deletion.html?theme=${theme}` },
+  { name: "secrets", url: () => "/secret-scopes.html?scenario=inventory" },
+  { name: "connections", url: (theme: string) => `/?mode=connections&theme=${theme}` },
+  { name: "disabled weather sample", url: () => "/module-ui.html" }
+];
+
 for (const width of [320, 1440]) {
-  for (const theme of ["light", "dark"] as const) for (const workspace of ["flat", "linen"]) {
-    test(`collections share typography and containment at ${width}px ${theme} ${workspace}`, async ({ page }, testInfo) => {
+  for (const theme of ["light", "dark"] as const) for (const workspace of ["flat", "linen"]) for (const item of collections) {
+    test(`${item.name} collection shares typography and containment at ${width}px ${theme} ${workspace}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: theme });
       await page.route("**/connections?*", route => route.fulfill({ json: { items: [{
@@ -11,42 +19,33 @@ for (const width of [320, 1440]) {
       }] } }));
       await page.route("**/connections/descriptors", route => route.fulfill({ json: { types: [], schemes: [] } }));
       await page.route("**/samples/weather-forecast", route => route.fulfill({ json: [{ date: "2026-10-31", summary: "Sunny", temperatureC: 20, temperatureF: 68 }] }));
-      const cases = [
-        { name: "definitions", url: `/?mode=workflow-definition-browse&theme=${theme}` },
-        { name: "runs", url: `/workflow-run-deletion.html?theme=${theme}` },
-        { name: "secrets", url: "/secret-scopes.html?scenario=inventory" },
-        { name: "connections", url: `/?mode=connections&theme=${theme}` },
-        { name: "disabled weather sample", url: "/module-ui.html" }
-      ];
-      for (const item of cases) {
-        await page.goto(item.url);
-        const header = page.locator(".studio-page-header").first();
-        await expect(header).toBeVisible();
-        await page.evaluate(style => {
-          if (style === "flat") delete document.documentElement.dataset.workspaceStyle;
-          else document.documentElement.dataset.workspaceStyle = style;
-        }, workspace);
-        const table = page.getByRole("table").first();
-        await expect(table.getByRole("columnheader").first()).toBeVisible();
-        const typography = await header.getByRole("heading").evaluate(element => ({
-          size: getComputedStyle(element).fontSize,
-          margin: getComputedStyle(element).marginTop
-        }));
-        expect(typography, item.name).toEqual({ size: "20px", margin: "0px" });
-        expect(await table.getByRole("columnheader").first().evaluate(element => ({
-          size: getComputedStyle(element).fontSize,
-          transform: getComputedStyle(element).textTransform
-        })), item.name).toEqual({ size: "12px", transform: "none" });
-        const boundary = page.locator(".studio-table-container").first();
-        expect(await boundary.evaluate(element => getComputedStyle(element).overflowX), item.name).toBe("auto");
-        const ariaTable = page.locator(".studio-collection-table").first();
-        if (await ariaTable.count()) expect(await ariaTable.getByRole("row").nth(1).evaluate(element => getComputedStyle(element).minHeight), item.name).toBe("48px");
-        const search = page.locator(".studio-collection-toolbar .studio-search").first();
-        if (await search.count()) expect(await search.evaluate(element => element.getBoundingClientRect().height), item.name).toBe(32);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), item.name).toBe(true);
-        await expect(page.locator(".studio-collection-footer").first()).toBeVisible();
-        await page.screenshot({ path: testInfo.outputPath(`${item.name.replaceAll(" ", "-")}.png`), fullPage: true });
-      }
+      await page.goto(item.url(theme));
+      const header = page.locator(".studio-page-header").first();
+      await expect(header).toBeVisible();
+      await page.evaluate(style => {
+        if (style === "flat") delete document.documentElement.dataset.workspaceStyle;
+        else document.documentElement.dataset.workspaceStyle = style;
+      }, workspace);
+      const table = page.getByRole("table").first();
+      await expect(table.getByRole("columnheader").first()).toBeVisible();
+      const typography = await header.getByRole("heading").evaluate(element => ({
+        size: getComputedStyle(element).fontSize,
+        margin: getComputedStyle(element).marginTop
+      }));
+      expect(typography, item.name).toEqual({ size: "20px", margin: "0px" });
+      expect(await table.getByRole("columnheader").first().evaluate(element => ({
+        size: getComputedStyle(element).fontSize,
+        transform: getComputedStyle(element).textTransform
+      })), item.name).toEqual({ size: "12px", transform: "none" });
+      const boundary = page.locator(".studio-table-container").first();
+      expect(await boundary.evaluate(element => getComputedStyle(element).overflowX), item.name).toBe("auto");
+      const ariaTable = page.locator(".studio-collection-table").first();
+      if (await ariaTable.count()) expect(await ariaTable.getByRole("row").nth(1).evaluate(element => getComputedStyle(element).minHeight), item.name).toBe("48px");
+      const search = page.locator(".studio-collection-toolbar .studio-search").first();
+      if (await search.count()) await expect.poll(() => search.evaluate(element => element.getBoundingClientRect().height), item.name).toBe(32);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), item.name).toBe(true);
+      await expect(page.locator(".studio-collection-footer").first()).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`${item.name.replaceAll(" ", "-")}.png`), fullPage: true });
     });
   }
 }
@@ -65,7 +64,7 @@ test("a disabled sample module uses public styles for failure, retry, populated 
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(page.getByRole("cell", { name: "Sunny", exact: true })).toBeVisible();
   empty = true;
-  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh forecast", exact: true }).click();
   await expect(page.locator(".studio-page").getByRole("status")).toContainText("No forecast available");
   await expect(page.getByRole("heading", { name: "No forecast available", level: 3 })).toBeVisible();
   await expect(page.locator(".studio-page").getByRole("table")).toHaveCount(0);

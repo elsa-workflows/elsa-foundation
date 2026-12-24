@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using System.Reflection;
@@ -63,6 +64,7 @@ public sealed class EfModuleDescriptorTests
         ("Diagnostics.StructuredLogs", typeof(StructuredLogsDbContext), StructuredLogsEfModule.HistoryModuleName),
         ("Studio.Preferences", typeof(StudioPreferencesDbContext), StudioPreferencesEfModule.HistoryModuleName),
         ("Elsa3.Activities.Design.Import", typeof(Elsa3ImportDbContext), Elsa3ImportEfModule.HistoryModuleName),
+        (ActorFoundationEfModule.ModuleName, typeof(ActorFoundationDbContext), ActorFoundationEfModule.HistoryModuleName),
         ("Cluster.Membership", typeof(ClusterMembershipDbContext), ClusterMembershipEfModule.HistoryModuleName),
         ("DataProtection.Keys", typeof(DataProtectionKeysDbContext), DataProtectionKeysEfModule.HistoryModuleName)
     ];
@@ -168,6 +170,7 @@ public sealed class EfModuleDescriptorTests
     private static readonly (Assembly Assembly, string ProjectDirectory)[] ModuleProjectDirectories =
     [
         (typeof(ActivitiesDesignDbContext).Assembly, "essentials/src/Activities/Design/Persistence/EntityFrameworkCore"),
+        (typeof(ActorFoundationDbContext).Assembly, "essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore"),
         (typeof(WeaverDbContext).Assembly, "extensions/Weaver/src/Persistence/EntityFrameworkCore"),
         (typeof(ClusterMembershipDbContext).Assembly, "essentials/src/Cluster/EntityFrameworkCore"),
         (typeof(ConnectionsDbContext).Assembly, "extensions/Connections/src/Persistence/EntityFrameworkCore"),
@@ -294,6 +297,17 @@ public sealed class EfModuleDescriptorTests
         Assert.NotNull(secrets.MySql);
     }
 
+    /// <summary>The engine runs on SQLite and PostgreSQL. It gets the other two in slice 6 of ADR 0102.</summary>
+    [Fact]
+    public void Every_module_but_the_engine_supports_all_four_providers()
+    {
+        foreach (var descriptor in Discover())
+        {
+            string[] expected = descriptor.Name == ActorFoundationEfModule.ModuleName ? ["Sqlite", "PostgreSql"] : ModuleContextCatalog.Providers;
+            Assert.Equal(expected, ModuleContextCatalog.Providers.Where(provider => descriptor.ProviderContext(provider) is not null));
+        }
+    }
+
     [Fact]
     public void Every_declared_provider_context_derives_from_the_base_context_and_follows_the_provider_suffix()
     {
@@ -301,7 +315,7 @@ public sealed class EfModuleDescriptorTests
         {
             foreach (var provider in ModuleContextCatalog.Providers)
             {
-                var context = descriptor.RequireProviderContext(provider);
+                if (descriptor.ProviderContext(provider) is not { } context) continue;
                 Assert.True(
                     descriptor.ContextType.IsAssignableFrom(context),
                     $"{descriptor.Name}: {context.Name} does not derive from {descriptor.ContextType.Name}.");
@@ -314,7 +328,8 @@ public sealed class EfModuleDescriptorTests
     public void Every_provider_derived_context_is_covered_by_exactly_one_module()
     {
         var declared = Discover()
-            .SelectMany(descriptor => ModuleContextCatalog.Providers.Select(descriptor.RequireProviderContext))
+            .SelectMany(descriptor => ModuleContextCatalog.Providers.Select(descriptor.ProviderContext))
+            .OfType<Type>()
             .ToArray();
 
         Assert.Equal(declared.Length, declared.Distinct().Count());

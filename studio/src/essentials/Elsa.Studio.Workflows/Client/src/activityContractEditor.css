@@ -36,6 +36,14 @@
 .ad-contract-editor.is-outcome .wf-properties-table th:nth-child(3),
 .ad-contract-editor.is-outcome .wf-properties-table td:nth-child(3) { width: 36px; }
 
+/* A wide view keeps the name column readable and gives the spare width to the space beside the emitted toggle. */
+@container (min-width: 640px) {
+  .ad-contract-editor.is-outcome .wf-properties-table th:nth-child(1),
+  .ad-contract-editor.is-outcome .wf-properties-table td:nth-child(1) { width: 320px; }
+  .ad-contract-editor.is-outcome .wf-properties-table th:nth-child(2),
+  .ad-contract-editor.is-outcome .wf-properties-table td:nth-child(2) { width: auto; text-align: start; }
+}
+
 .ad-contract-editor .wf-properties-table th,
 .ad-contract-editor .wf-properties-table td {
   min-width: 0;

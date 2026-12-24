@@ -395,7 +395,7 @@ public sealed class JsonHashRecipeReceiptTests
 
     private sealed class Fixture : IDisposable
     {
-        internal string Root { get; } = Directory.CreateTempSubdirectory("elsa-s9-recipe-").FullName;
+        internal string Root { get; } = JsonSourceFixtureDirectory.Create("elsa-s9-recipe-");
         internal string ImagePath { get; }
         internal Assembly Assembly { get; }
         internal IReadOnlyList<Assembly> Assemblies { get; }
@@ -459,7 +459,7 @@ public sealed class JsonHashRecipeReceiptTests
         {
             if (externalResolver is not null) AppDomain.CurrentDomain.AssemblyResolve -= externalResolver;
             privateContext?.Unload();
-            var expected = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
+            var expected = JsonSourceFixtureDirectory.ParentPrefix;
             var target = Path.GetFullPath(Root);
             Assert.StartsWith(expected, target, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             // Windows keeps an image loaded into the test process locked; the temp tree is left for the OS then.

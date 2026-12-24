@@ -50,8 +50,7 @@ the Native model's definitions.
     state and history size limits still bound the turn, and so does `MaxActivitiesPerBurst` (10,000 activities, the
     same however loaded the host is). `MaxBurstDuration` (30 s) is a backstop that keeps one turn from holding its node,
     not a correctness bound. Past either the workflow faults with `native.burst.limit`, saying what it ran and what to
-    change. The 1,000-item ForEach cap stands. A PostgreSQL host reads whether its store format takes self-sends from
-    `PostgresPreviewHosting.TakesSelfSends`.
+    change. The 1,000-item ForEach cap stands. The built-in PostgreSQL and SQLite stores take self-sends.
 - `KernelHttpEdge` matches a request's method and edge-relative path against the published routes before reading its body.
   `Start` makes a workflow start with the request and its decoded route values as the trigger. With `HttpWaits` enabled,
   `Wait` makes an event request on the resolved key of the published template. A mid-flow HTTP Endpoint declares a literal

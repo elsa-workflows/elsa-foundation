@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Workflows.Dashboard;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.dashboards")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Dashboard")]
 [ShellFeature(

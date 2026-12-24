@@ -17,23 +17,21 @@ internal static class PostgresRootPlanSelectionChecks
     private const string Source = "selection-source";
     private const string Target = "selection-target";
 
-    internal static async Task<int> RunAsync(bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootTimers(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the plan selection fixture uses an empty store");
 
         var store = Store();
-        await store.CreateAsync(1);
+        await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
         var blue = ContractScopes.Bind("plan-blue");
         var red = ContractScopes.Bind("plan-red");
         // The timer qualification profile uses the same PostgreSQL ingress as the preview host.
@@ -54,10 +52,8 @@ internal static class PostgresRootPlanSelectionChecks
         var foreign = await Start(red, "foreign-eligible", NativeSource(complete: false));
 
         var ownerStore = Store();
-        await ownerStore.EnableRootSelfSendsAsync(stop);
-        var roots = (await ownerStore.BindWorkerPartitionAsync(0, stop)).Scope;
         var host = new DurableHost([new Worker("plan-selection-owner", 0, ownerStore,
-            new ActorAdapter(new EfStore.RootHeaders(roots), actorType, ownerStore.RootSelfIssuer), new WorkerOptions { Partitions = 1 })]);
+            await ProductStore.BindOwnerAsync(ownerStore, actorType, stop), new WorkerOptions { Partitions = 1 })]);
         await host.HeartbeatAsync(Defaults.Lease, stop);
         await using var owner = await host.ActivateAsync(0, stop)
             ?? throw new InvalidOperationException("The fixture owner could not take its partition.");

@@ -24,6 +24,22 @@ internal static class ProviderBaselineChecks
         if (!result.Landed)
             throw new InvalidOperationException("The initial checkpoint did not commit.");
 
+        // A second run is replaced and deleted. The journal check below reads only the first run.
+        const string replaced = "0/provider-baseline-replaced";
+        foreach (var turn in new[]
+        {
+            Make.Turn(replaced, Make.Row(replaced, 1, state), journal: null),
+            Make.Turn(replaced, Make.Row(replaced, 2, state), expected: 1, journal: null),
+            Make.Delete(replaced, 2)
+        })
+        {
+            result = await store.CommitAsync(new(0, lease.Epoch, lease.Position + 1, leaseDuration, false, [turn], [], []));
+            if (!result.Landed)
+                throw new InvalidOperationException("An ordinary update or delete did not commit.");
+        }
+        if ((await store.LoadAsync([replaced])).Count != 0)
+            throw new InvalidOperationException("The deleted run is still stored.");
+
         await fixture.Reopen!(partitionCount);
         var reopened = fixture.NewClient();
         if ((await reopened.LoadAsync([instance])).Single() != checkpoint)

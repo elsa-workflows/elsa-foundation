@@ -27,7 +27,7 @@ def local_imports(path):
             continue
         found.add(current)
         text = (ROOT / current).read_text(encoding="utf-8")
-        for name in re.findall(r"^(?:from|import) (\w+)", text, re.MULTILINE):
+        for name in re.findall(r"^ *(?:from|import) (\w+)", text, re.MULTILINE):
             if (TOOLS / f"{name}.py").is_file():
                 pending.append(f"tools/docker-profiles/{name}.py")
     return found
@@ -124,7 +124,7 @@ class CorePairWorkflowTests(unittest.TestCase):
         self.assertIn('--server-builder-sdk "$SDK_IMAGE"', jobs["package-run"])
         self.assertIn('--foundation-runtime-base "$ASPNET_IMAGE"', jobs["package-run"])
         # Bake reads the Foundation layouts outside the plan directory only with this grant.
-        self.assertIn('docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f bake.json',
+        self.assertIn('docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f payload.json',
                       jobs["core"])
 
     def test_producer_tools_come_from_the_same_files_as_the_workflow(self):
@@ -133,13 +133,15 @@ class CorePairWorkflowTests(unittest.TestCase):
         invoked = set(re.findall(rf"(?:python3 |/src/){TOOL.pattern}", self.producer))
         self.assertEqual(invoked, {SERVER_SMOKE, STUDIO_SMOKE} | {
             f"tools/docker-profiles/{name}.py" for name in
-            ("oci_layout", "core_package_run", "plan_core_pair", "core_pair", "core_pair_signin")})
+            ("oci_layout", "core_package_run", "plan_core_pair", "core_pair", "core_pair_signin", "rivetline_core")})
         imported = set().union(*(local_imports(path) for path in invoked))
         self.assertIn("tools/docker-profiles/profile_acceptance.py", imported)
         self.assertEqual(imported, checked)
         self.assertIn(".github/workflows/core-pair-producer.yml", jobs["source"])
         self.assertIn('contents/$path?ref=$REQUESTED_COMMIT', jobs["source"])
-        for path in ("tools/contributor-pair-proof/core-signin.mjs",
+        for path in ("tools/docker-profiles/rivetline/.config/dotnet-tools.json",
+                     "tools/docker-profiles/rivetline/NuGet.config",
+                     "tools/contributor-pair-proof/core-signin.mjs",
                      "tools/contributor-pair-proof/package.json",
                      "tools/contributor-pair-proof/package-lock.json"):
             self.assertIn(path, jobs["source"])
@@ -237,28 +239,14 @@ class CorePairWorkflowTests(unittest.TestCase):
         jobs = blocks(self.docker, "jobs", 2)
         self.assertIn("if: >-\n"
                       "      github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' &&\n"
-                      "      github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)",
+                      "      github.ref == 'refs/heads/main' && !inputs.produce_core_pair",
                       jobs["admission"])
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.image_builder_core && "
-                      "!inputs.produce_core_pair", jobs["image-builder-core"])
+        self.assertNotIn("image_builder_core", inputs)
+        self.assertNotIn("image-builder-core", jobs)
         self.assertIn("exclusive: ${{ !(inputs.publish || inputs.build_profiles || "
-                      "inputs.publish_profiles || inputs.image_builder_core) }}", jobs["core-pair"])
-        check = steps(jobs["image-builder-core"])["Check the requested build"]
-        self.assertIn("OTHER_MODES: ${{ inputs.publish || inputs.build_profiles || inputs.publish_profiles }}", check)
-        self.assertIn('if [[ "$REQUESTED_COMMIT" != "$GITHUB_SHA" || "$OTHER_MODES" == true ]]; then', check)
+                      "inputs.publish_profiles) }}", jobs["core-pair"])
         concurrency = blocks(self.docker, "concurrency", 2)["group"]
         self.assertIn("inputs.produce_core_pair", concurrency)
-
-    def test_image_builder_verifies_core(self):
-        """Image Builder carries no settings/ directory or add-on feed, so it builds Core, which needs neither."""
-        inputs = blocks(self.docker, "on", 2)["workflow_dispatch"]
-        self.assertIn("image_builder_core:", inputs)
-        jobs = blocks(self.docker, "jobs", 2)
-        self.assertNotIn("image-builder-essentials", jobs)
-        build = steps(jobs["image-builder-core"])["Build and verify an offline Core image"]
-        self.assertIn("local-server-profile.py --profile core --image-builder", build)
-        self.assertIn('smoke.py "$ELSA_PROFILE_IMAGE" --variant core', build)
-        self.assertNotIn("image_builder_essentials", self.docker)
 
     def run_profile_selection(self, release):
         step = steps(blocks(self.docker, "jobs", 2)["versions"])["Select the server profile build and publication matrix"]

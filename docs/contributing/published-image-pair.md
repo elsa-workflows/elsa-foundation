@@ -11,6 +11,8 @@ The published stack is a local demo: it uses demo credentials and SQLite workflo
 > verified NuGet packages. The Workbench Studio app uses `elsaworkflows/elsa-studio-workbench`, and the bare shell uses
 > `elsaworkflows/elsa-studio-foundation`. Use the pinned digests below to reproduce the recorded run.
 
+The nightly check reads a [local snapshot](../../tools/contributor-pair-proof/fixtures/48bfcea5.compose.yml.fixture) of the matching Compose file and verifies its SHA-256 before substituting the project name, digests and loopback ports. When updating this replay, verify both images and their Compose revision together. The public quick start evolves independently.
+
 ## Prepare an isolated, pinned stack
 
 You need Docker Engine and the Compose v2 plugin. Start from the canonical Compose file at the recorded Foundation revision [`48bfcea5f5bc8c05189e9b5f334064e8408ffcba`](https://raw.githubusercontent.com/elsa-workflows/elsa-foundation/48bfcea5f5bc8c05189e9b5f334064e8408ffcba/docker/compose/docker-compose.images.yml), not the current-tree [canonical Compose file](../../docker/compose/docker-compose.images.yml), and save a temporary copy as `pair-compose.yml`:

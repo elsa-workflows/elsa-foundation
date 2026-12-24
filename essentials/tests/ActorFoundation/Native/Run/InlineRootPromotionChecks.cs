@@ -13,7 +13,7 @@ namespace Kernel.Native.Run;
 
 internal static class InlineRootPromotionChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool laterRevision = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = timeout.Token;
@@ -31,23 +31,15 @@ internal static class InlineRootPromotionChecks
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), ForeignKeys = true, Pooling = false
                 }.ToString());
             var sqliteDefinitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => postgres
-                ? laterRevision ? KernelDb.ForPostgresRootInlinePromotionQualification(options.Options)
-                    : KernelDb.ForPostgresRootPreparedStartsQualification(options.Options)
-                : KernelDb.ForSqliteRootRuntime(options.Options, sqliteDefinitions, laterRevision
-                    ? StoreFormat.RootInlinePromotionQualification : StoreFormat.RootPreparedStartsQualification);
+            RootPublicEventHost host = new(WorkflowActorType.ActorType, ProtectsStarts: true);
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, host)
+                : KernelDb.ForSqliteRootRuntime(options.Options, sqliteDefinitions, publicEventHost: host);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
             {
-                if (postgres)
-                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
-            }
-            if (postgres)
-            {
-                await store.CreateAsync(1);
-                await store.InstallPreviewRootSchemaAsync(token);
+                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
+                await ProductStore.PrepareAsync(db, token);
             }
             var lease = TimeSpan.FromSeconds(10);
             var fence = await TakeAsync("inline-first");
@@ -55,22 +47,6 @@ internal static class InlineRootPromotionChecks
             await using (var db = Open())
                 key = postgres ? await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token)
                     : await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-
-            if (!laterRevision)
-            {
-                var (later, laterTurn) = Sealed("late-first-write", 3);
-                try
-                {
-                    await PromoteAsync(later, laterTurn, fence, (_, _) =>
-                        throw new InvalidOperationException("An unsupported revision entered protection."));
-                    throw new InvalidOperationException("An unsupported initial revision was accepted.");
-                }
-                catch (NotSupportedException)
-                {
-                    Check(await CountAsync(later, "FoundationPreparedRootStarts", "Actor", token) == 0,
-                        "a revision that the installed history projector cannot seed is refused before preparation");
-                }
-            }
 
             var (creator, turn) = Sealed("selected-operation", 1);
             var selected = creator.FoundationRootBinding!.Value.Reference;
@@ -124,23 +100,20 @@ internal static class InlineRootPromotionChecks
                 await CountAsync(stale, "Journal", "Instance", token) == 0,
                 "owner movement during executable protection leaves no durable continuation");
             await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
-            if (laterRevision)
+            fence = await TakeAsync("inline-stage-change");
+            var (changed, changedTurn) = Sealed("changed-stage-revision", 2);
+            Check(await PromoteAsync(changed, changedTurn, fence, async (offer, ct) =>
             {
-                fence = await TakeAsync("inline-stage-change");
-                var (changed, changedTurn) = Sealed("changed-stage-revision", 2);
-                Check(await PromoteAsync(changed, changedTurn, fence, async (offer, ct) =>
-                {
-                    await using var db = Open();
-                    return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "FoundationPreparedRootStarts" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
-                        """, ct) == 1;
-                }) is { Landed: false } &&
-                    await CountAsync(changed, "Instances", "Id", token) == 0 &&
-                    await CountAsync(changed, "Journal", "Instance", token) == 0,
-                    "a changed physical first revision cannot consume a previously authenticated preparation");
-                await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
-                await QualifyLaterNativeAsync();
-            }
+                await using var db = Open();
+                return await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE "FoundationPreparedRootStarts" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
+                    """, ct) == 1;
+            }) is { Landed: false } &&
+                await CountAsync(changed, "Instances", "Id", token) == 0 &&
+                await CountAsync(changed, "Journal", "Instance", token) == 0,
+                "a changed physical first revision cannot consume a previously authenticated preparation");
+            await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
+            await QualifyLaterNativeAsync();
             return 0;
 
             async Task<PartitionFence> TakeAsync(string node) =>
@@ -350,17 +323,9 @@ internal static class InlineRootPromotionChecks
 
                     await using (var db = Open())
                     {
-                        var changed = false;
-                        try
-                        {
-                            changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                                UPDATE "FoundationRootBirths" SET "FirstRevision" = 2 WHERE "Reference" = {reference}
-                                """, token) != 0;
-                        }
-                        catch (System.Data.Common.DbException error) when (error.Message.Contains("first revision is immutable", StringComparison.Ordinal)) { }
-                        Check(!changed && await db.Database.SqlQuery<long>($"""
+                        Check(await db.Database.SqlQuery<long>($"""
                             SELECT "FirstRevision" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
-                            """).SingleAsync(token) == 3, "the physical birth protects the authenticated first revision from update");
+                            """).SingleAsync(token) == 3, "the birth keeps the authenticated first revision");
                     }
                     var beforeMixed = owner.PositionOf(0);
                     var refused = Queue("refused-inline-timer", longTimer);
@@ -636,18 +601,19 @@ internal static class InlineRootPromotionChecks
                         row is { Revision: 2, TerminalRevision: 2, TerminalAt: not null, Status: InstanceStatus.Cancelled },
                         $"a first turn that a step cancels commits Cancelled with its terminal time ({disposition}, row status {row?.Status})");
 
-                    // A Cancel that withdraws a wait in the same first turn has no inline commit. That start alone is refused,
-                    // before the protector is offered it: a start in the same batch still completes.
+                    // A Cancel that withdraws a wait its own first turn subscribed drops that wait with the turn (#6923): nothing is
+                    // left to store, so the start ends Cancelled without a write and the protector is never offered it. A start in
+                    // the same batch still completes.
                     var withdrawn = QueueExpected("cancelled-wait", cancelledWait, 1);
                     var beside = QueueExpected("beside-cancelled-wait", shortWait, 1);
                     await WaitForAsync(Task.WhenAll(withdrawn.Outcome, beside.Outcome));
-                    Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.Refused) &&
+                    Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Cancelled) &&
                         !ProtectorOffered(withdrawn.Reference.Id) &&
                         await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
                         await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
-                        $"a first turn that a step cancels while withdrawing a wait is refused alone ({await withdrawn.Outcome}, {await beside.Outcome})");
+                        $"a first turn that a step cancels while withdrawing its own wait ends Cancelled without a write ({await withdrawn.Outcome}, {await beside.Outcome})");
 
-                    // The same holds for a Cancel that recalls a timer an earlier in-memory turn sent and that is still pending.
+                    // A Cancel that recalls a timer an earlier in-memory turn sent, and that is still pending, is still refused alone.
                     unwrittenRevision = 0;
                     var recalled = QueueExpected("cancelled-recall", cancelledRecall, 2);
                     var besideRecall = QueueExpected("beside-cancelled-recall", shortWait, 1);

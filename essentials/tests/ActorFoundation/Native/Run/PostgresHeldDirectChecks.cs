@@ -24,13 +24,12 @@ internal static class PostgresHeldDirectChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootReplies(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The fixture needs a fresh database.");
         var store = Store();
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await store.CreateAsync(1);
-        await admission.InstallAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
         var scope = EmbeddedTenant.Bind(Tenant);
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
             WorkflowActor.WorkflowActor.ActorType);
@@ -205,9 +204,11 @@ internal static class PostgresHeldDirectChecks
     internal static async Task<(DurableHost Host, Worker Worker)> PrepareAsync(EfStore source, string node,
         WorkflowRegistry registry, WorkerOptions options, CancellationToken stop)
     {
+        await ProductStore.EnableOwnerAsync(source, stop);
         var (roots, count) = await source.BindWorkerPartitionAsync(0, stop);
-        var type = new ActorAdapter(new EfStore.RootHeaders(roots), new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]),
-            rootHeldReplies: true);
+        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
+        var type = new ActorAdapter(source.WorkerHeaders(roots), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
+            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes);
         var worker = new Worker(node, 0, source, type, options with { Partitions = count });
         return (new DurableHost([worker]), worker);
     }

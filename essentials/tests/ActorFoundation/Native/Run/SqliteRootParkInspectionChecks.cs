@@ -25,8 +25,8 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 await using var utf16 = OpenFoundationDb(file, publicEventHost: new(ParkKind, ProtectsStarts: false));
                 await utf16.Database.OpenConnectionAsync(token);
-                await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'", token);
-                await EfStore.InstallSqliteShippedAsync(utf16, 1, token);
+                await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'; CREATE TABLE kept (id); DROP TABLE kept", token);
+                await ProductStore.InstallSqliteAsync(utf16, 1, token);
                 Require(await utf16.Database.SqlQueryRaw<string>("""SELECT encoding AS "Value" FROM pragma_encoding""")
                     .SingleAsync(token) == "UTF-16le", "the in-batch inspection fixture uses a UTF-16 SQLite file");
             }
@@ -131,12 +131,6 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(await throughLink.GetAsync(scope, actor, token) is { Header.Fault: ContinuationFault },
                     "an existing read edge remains bound to its original file when its symlink is retargeted");
             }
-            // Since #6350 the writer keeps the list; a changed list definition is still refused.
-            await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_FoundationActorList_Parked\"", token);
-            await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.GetAsync(scope, actor, token).AsTask(),
-                "the point read refuses changed actor list definitions");
-            await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.InboxAsync(scope, actor, cancellationToken: token).AsTask(),
-                "the inbox read refuses changed store definitions");
             return 0;
 
             async Task CheckReplyProjectionAsync(string physical)

@@ -75,6 +75,19 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   await expect(notice).toContainText("Renamed 'order' to 'purchase'. 1 script read was updated; 1 reference needs your attention.");
   await expect(notice).toContainText("reads variables by a computed name and could read 'order'");
   await capture(page, info, "rename-notice");
+  // A small phone leaves the editor less height than the notice needs, so the notice must scroll to its end.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 560 });
+  await capture(page, info, "rename-notice-short");
+  const lastReference = notice.getByRole("listitem").last();
+  await notice.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
+  await expect.poll(() => Promise.all([notice, lastReference].map(item => item.evaluate(element => {
+    const editor = element.closest(".wf-editor")!.getBoundingClientRect();
+    return element.getBoundingClientRect().bottom <= editor.bottom;
+  })))).toEqual([true, true]);
+  await capture(page, info, "rename-notice-short-end");
+  await page.setViewportSize(viewport);
+  await notice.evaluate(element => element.scrollTo({ top: 0 }));
 
   await notice.getByRole("button", { name: "Write Line · Text, go to input", exact: true }).click();
   await expect(designerTab).toHaveAttribute("aria-selected", "true");

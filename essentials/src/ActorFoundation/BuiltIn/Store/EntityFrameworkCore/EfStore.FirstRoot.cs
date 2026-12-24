@@ -198,7 +198,7 @@ public sealed partial class EfStore
         await using var transaction = await BeginPinnedRootOperationAsync(db, cancellationToken);
         // The SQLite runtime verified the marker and catalog in BeginPinnedRootOperationAsync.
         if (transaction is null && !db.UsesSqliteRootRuntime &&
-            (db.UsesRootValueProtocol || db.UsesRootTimedJobIssuance || db.UsesRootTimedJobSettlement || db.UsesRootReplyProtocol || db.UsesRootStableBody))
+            (db.UsesRootTimedJobSettlement || db.UsesRootReplyProtocol || db.UsesRootStableBody))
             await RequireStoreVersionsAsync(db, cancellationToken);
         return await ReadFirstRootImageAsync(db, tenant, reference, cancellationToken);
     }

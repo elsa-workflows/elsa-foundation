@@ -1040,7 +1040,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         baselineUnavailable={baselineQuery.isError}
         readOnly={providerReadOnly}
         capabilitiesUnavailable={capabilitiesQuery.isError || !capabilitiesQuery.data}
-        renderOutputValue={draft.provider.providerKey === "elsa.activity-graph" ? output => <ProviderEditorBoundary label="Output value editor" onFailure={() => setProviderEditorFailed(true)}><Suspense fallback={<p role="status">Loading value source…</p>}><ActivityGraphOutputValueEditor output={output} onRevealStep={revealOutputStep} context={context} definitionId={draft.definitionId} draftId={draft.draftId} revision={draft.revision} providerKey={draft.provider.providerKey} providerSchemaVersion={draft.provider.schemaVersion} manifestFingerprint={draft.provider.manifestFingerprint} contract={draft.contract} expressionEditors={expressionEditors} value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }} readOnly={providerReadOnly} onChange={updateImplementation} /></Suspense></ProviderEditorBoundary> : undefined}
+        renderOutputValue={draft.provider.providerKey === "elsa.activity-graph" ? output => <ProviderEditorBoundary label="Output value editor" onFailure={() => setProviderEditorFailed(true)}><Suspense fallback={<p role="status">Loading value source…</p>}><ActivityGraphOutputValueEditor output={output} typeCapabilities={capabilitiesQuery.data?.types ?? []} onRevealStep={revealOutputStep} context={context} definitionId={draft.definitionId} draftId={draft.draftId} revision={draft.revision} providerKey={draft.provider.providerKey} providerSchemaVersion={draft.provider.schemaVersion} manifestFingerprint={draft.provider.manifestFingerprint} contract={draft.contract} expressionEditors={expressionEditors} value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }} readOnly={providerReadOnly} onChange={updateImplementation} /></Suspense></ProviderEditorBoundary> : undefined}
         onChange={updateContract}
         onLocalValidityChange={updateLocalContractValidity}
       /></div>}
@@ -1103,7 +1103,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     </section>
   </>;
 
-  return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : ""}${graphWorkbenchActive && !graphDesignerViewActive ? " is-interface-workspace" : ""}`} aria-labelledby="activity-draft-title">
+  return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : " wf-tokens"}${graphWorkbenchActive && !graphDesignerViewActive ? " is-interface-workspace" : ""}`} aria-labelledby="activity-draft-title">
     <div className={`ad-draft-editor-body${workspaceContribution ? " has-workspace-contribution" : ""}${hasWorkspaceTestHost ? " has-workspace-test-host" : ""}`} data-active-panel={workspaceTestHostPanel}>
     {hasWorkspaceTestHost ? <div className="ad-workspace-test-tabs" role="tablist" aria-label="Agent workspace panels">
       <button type="button" role="tab" aria-selected={workspaceTestHostPanel === "editor"} aria-controls="agent-workspace-editor-panel" onClick={() => setWorkspaceTestHostPanel("editor")}>Instructions</button>
@@ -1203,7 +1203,11 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
                   <div className="ad-authoring-advanced-actions">
                     <button type="button" onClick={async event => { setActiveView("code"); event.currentTarget.closest("details")?.removeAttribute("open"); await waitForAuthoringView(); document.getElementById(tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId)?.focus(); }} disabled={!contractLocallyValid}>Edit code</button>
                     <button type="button" onClick={() => setMigrationOpen(true)} disabled={readOnly || !draftIsActive || revisionSensitiveActionsBlocked}>Migrate provider</button>
-                    <button type="button" onClick={() => void validateSavedRevision()} disabled={dependentActionsBlocked}><CheckCircle2 size={16} /> {validating ? "Saving & validating…" : "Validate saved revision"}</button>
+                    <button type="button" onClick={() => {
+                      // Validation disables this button, and a focused button that is disabled drops focus out of the menu.
+                      moreActionsTriggerRef.current?.focus();
+                      void validateSavedRevision();
+                    }} disabled={dependentActionsBlocked}><CheckCircle2 size={16} /> {validating ? "Saving & validating…" : "Validate saved revision"}</button>
                   </div>
                 </div>
               </details>

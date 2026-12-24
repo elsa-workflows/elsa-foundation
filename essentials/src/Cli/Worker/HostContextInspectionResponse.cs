@@ -15,6 +15,7 @@ internal sealed class HostContextInspectionResponse
     [System.Text.Json.Serialization.JsonPropertyName("validate")]
     public HostLivePayload<HostValidateEntry>? ValidateOperation { get; init; }
     public HostLivePayload<HostPostMigrateEntry>? PostMigrate { get; init; }
+    public IReadOnlyList<string>? Skipped { get; init; }
     public HostConfigurationContextFacts? ConfigurationContext { get; init; }
     public WorkerError? Error { get; init; }
 

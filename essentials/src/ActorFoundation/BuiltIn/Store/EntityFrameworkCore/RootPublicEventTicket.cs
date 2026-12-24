@@ -19,7 +19,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
 
     internal static RootPublicEventTicket Authored(EventRow publication, Message issued, long acceptedAt)
     {
-        if (!RootAdmissionWire.FitsRetainedEventPayload(publication.Payload) || publication.KeepUntil > long.MaxValue - acceptedAt)
+        if (!FoundationMetadataLimits.FitsRetainedEventPayload(publication.Payload) || publication.KeepUntil > long.MaxValue - acceptedAt)
             throw new StoreException(Failure.Definite, "The authored Event cannot retain its exact body or deadline.");
         var occurrence = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new[] { "authored", publication.Key, publication.Id }));
         return new(issued.Id, issued.Target, publication.Key, publication.Id, Guid.NewGuid(), occurrence, ReceiptUntil: null)

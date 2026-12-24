@@ -177,11 +177,11 @@ public sealed class JsonHashReviewRegisterTests
 
     private sealed class GoldenFiles : IDisposable
     {
-        internal string Root { get; } = Path.Join(Path.GetTempPath(), "elsa-s9-golden-register-" + Guid.NewGuid().ToString("N"));
-        internal GoldenFiles() => Directory.CreateDirectory(Root);
+        internal string Root { get; } = JsonSourceFixtureDirectory.Create("elsa-s9-golden-register-");
+
         public void Dispose()
         {
-            var parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
+            var parent = JsonSourceFixtureDirectory.ParentPrefix;
             var target = Path.GetFullPath(Root);
             Assert.StartsWith(parent, target, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             Directory.Delete(target, recursive: true);

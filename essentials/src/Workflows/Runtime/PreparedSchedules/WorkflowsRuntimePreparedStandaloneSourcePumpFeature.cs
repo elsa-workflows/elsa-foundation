@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Tasks.Core;
 using Elsa.Tasks.Schedules;
 using Elsa.Persistence.Core.Contracts;
@@ -10,6 +11,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Runtime.Scheduling;
 
+[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestFeatureCategory("Workflows")]
+[ManifestFeatureCategory("Runtime")]
+[ManifestFeatureCategory("Triggers")]
 [ShellFeature(
     name: "WorkflowsRuntimePreparedStandaloneSourcePump",
     DisplayName = "Workflows Runtime Prepared Standalone Source Pump",

@@ -548,8 +548,9 @@ start. A `null` written by a Set or an output capture to a `Boolean`, number, da
 | Not applied | An enum-typed or other registered value-type *variable* is treated as accepting `null`, because the kernel maps a publication without the type registry, which a restart does not have (open decision, #6794). A reusable activity's own variables and a Set Output's value keep no null contract. A consumed Run JavaScript result that is `undefined` reads `null` on a kernel host as on the designer's runtime, whose script evaluator materializes it so; `VF-UNDEF-001` is the publication refusal of a bound result whose script has no return statement. |
 
 Tests: `NullPolicyKernelTests`, and in `NullPolicyNativeConversionParityTests` the PublishEvent `EventName` and the
-no-return refusal cases. The tests that read a workflow variable's value or an input's value snapshot after a run stay
-skipped on #6764, which gives the kernel's run read those values.
+no-return, no-assignment and exported-definition cases. The test that reads a step's input after a run stays skipped on
+#6764, which gives the kernel host's inspection those values. The policy matrix stays skipped on #6801 until its
+expectations follow this table.
 
 ## Assumptions
 
