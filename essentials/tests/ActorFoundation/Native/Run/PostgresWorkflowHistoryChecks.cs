@@ -194,13 +194,6 @@ internal static class PostgresWorkflowHistoryChecks
         throw new InvalidOperationException("Expected the workflow history query to be refused.");
     }
 
-    private static async Task RequireFormatRefusal(Func<Task> action)
-    {
-        try { await action(); }
-        catch (StoreFormatException) { return; }
-        throw new InvalidOperationException("Expected a workflow history format refusal.");
-    }
-
     private static void Check(bool condition, string label)
     {
         if (!condition) throw new InvalidOperationException(label);
