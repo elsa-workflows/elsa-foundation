@@ -36,6 +36,8 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     [SkippableTheory]
     [InlineData($"DROP TABLE {History}", NoHistory)]
     [InlineData($"DELETE FROM {History}", NoHistory)]
+    [InlineData($"DROP TABLE {History}; DROP TABLE \"KernelStoreVersions\"", NoHistory)]
+    [InlineData($"DELETE FROM {History}; DROP TABLE \"KernelStoreVersions\"", NoHistory)]
     [InlineData($"UPDATE {History} SET \"MigrationId\" = '20261201000000_Initial'", UnknownMigration)]
     [InlineData($"INSERT INTO {History} VALUES ('20990101000000_Newer', '10.0.10')", UnknownMigration)]
     [InlineData("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = 41", OtherVersion)]

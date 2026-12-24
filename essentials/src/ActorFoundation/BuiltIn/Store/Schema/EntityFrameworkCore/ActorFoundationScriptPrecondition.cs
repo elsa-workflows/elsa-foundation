@@ -2,6 +2,7 @@ using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
@@ -13,16 +14,19 @@ internal static class ActorFoundationScriptPrecondition
 {
     public static string PostgreSql(ActorFoundationDbContext context)
     {
-        var migrations = context.GetService<IMigrationsAssembly>();
-        var markers = migrations.Migrations.ToDictionary(
+        var assembly = context.GetService<IMigrationsAssembly>();
+        var migrations = assembly.Migrations.ToDictionary(
             migration => migration.Key,
-            migration => Marker(migration.Key, migrations.CreateMigration(migration.Value, ActorFoundationPostgreSqlDbContext.ExpectedProviderName)));
+            migration => assembly.CreateMigration(migration.Value, ActorFoundationPostgreSqlDbContext.ExpectedProviderName));
+        var markers = migrations.ToDictionary(migration => migration.Key, migration => Marker(migration.Key, migration.Value));
+        var tables = migrations.Values.SelectMany(migration => migration.UpOperations).OfType<CreateTableOperation>().Select(table => $"'\"{table.Name}\"'");
         var history = $"\"{ActorFoundationEfModule.HistoryTableName}\"";
 
         return $"""
             DO $ELSA$
             DECLARE
                 unknown text;
+                existing text;
                 latest text;
                 expected text;
                 actual text;
@@ -37,9 +41,11 @@ internal static class ActorFoundationScriptPrecondition
                         USING HINT = 'Use a new database, or the Elsa version that created this one.';
                 END IF;
                 IF latest IS NULL THEN
-                    IF to_regclass('"KernelStoreVersions"') IS NOT NULL THEN
-                        RAISE EXCEPTION 'This database holds engine tables without a migration history. An earlier Elsa preview created them, and they cannot be upgraded.'
-                            USING HINT = 'Use a new database, or delete the engine''s tables.';
+                    SELECT string_agg(name, ', ' ORDER BY name) INTO existing FROM unnest(ARRAY[{string.Join(", ", tables)}]) AS name
+                        WHERE to_regclass(name) IS NOT NULL;
+                    IF existing IS NOT NULL THEN
+                        RAISE EXCEPTION 'This database holds engine tables without a migration history: %. An earlier Elsa preview may have created them, and they cannot be upgraded.', existing
+                            USING HINT = 'Use a new database, or delete these tables if they are the engine''s.';
                     END IF;
                     RETURN;
                 END IF;

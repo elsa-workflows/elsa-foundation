@@ -358,7 +358,7 @@ migration has a transaction of its own: when a later one fails, the earlier ones
 
 The `ActorFoundation` file first checks the database, and stops without changes when:
 
-- the engine's tables exist without a migration history, as earlier previews created them;
+- any of the engine's tables exists without a migration history, as in a database of an earlier preview;
 - the history holds a migration the file does not know, such as one from a newer Elsa version; or
 - the version marker in `KernelStoreVersions` differs from what the latest applied migration wrote.
 
