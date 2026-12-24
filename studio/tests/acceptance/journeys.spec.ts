@@ -13,6 +13,7 @@ import { cleanupDashboardJourney } from "./dashboardJourneySupport";
 import { nativeDashboardsJourney } from "./nativeDashboardsJourney";
 import { dashboardComparisonJourney } from "./dashboardComparisonJourney";
 import { dashboardHomeJourney } from "./dashboardHomeJourney";
+import { homeRunHealthJourney } from "./homeRunHealthJourney";
 import { activityDefinitionTitleJourney } from "./activityDefinitionTitleJourney";
 import { activityVersionChangeJourney } from "./activityVersionChangeJourney";
 import { collectionVariableDefaultsJourney } from "./collectionVariableDefaultsJourney";
@@ -1370,6 +1371,10 @@ test.describe("timezone presentation", () => {
 
 test("workflow state native and imported authoring and inspection", async ({ page }, info) => {
   await stepWorkflowStateJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("Home counts workflow runs", async ({ page }, info) => {
+  await homeRunHealthJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("run error names the step as authored", async ({ page }, info) => {

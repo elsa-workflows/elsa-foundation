@@ -80,13 +80,14 @@ export default tseslint.config(
   {
     // Config and Node-side tooling files run in a Node environment. This includes the
     // standalone node scripts (repo-root scripts/ and per-package scripts/ dirs, e.g.
-    // scripts/prepare-npm-package.mjs and StudioUi's build-tokens.mjs) which use
+    // scripts/prepare-npm-package.mjs and the UI kit's build-tokens.mjs) which use
     // `process`/`console` and are executed with `node`, never shipped to the browser.
     files: [
       '**/*.config.{js,ts,mjs,cjs}',
       '**/vite.*.config.ts',
       'studio/scripts/**/*.mjs',
       'studio/src/**/scripts/**/*.mjs',
+      'studio/ui/scripts/*.mjs',
       'studio/tests/**/scripts/**/*.mjs',
       'studio/examples/**/scripts/**/*.mjs',
       'extensions/*/studio/**/scripts/**/*.mjs',

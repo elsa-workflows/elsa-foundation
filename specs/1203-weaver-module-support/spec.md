@@ -418,7 +418,7 @@ Negative cases:
 - **FR-013**: Every effect MUST declare its risk, privilege classes, stale check and receipt.
   - **Risk order**: ReadOnly < ReviewRequired < Destructive < Admin. *Destructive* removes or replaces existing state. *Admin* touches sensitive or administrative state.
   - **Effective risk**: the higher of the descriptor's risk and the risk the module reports at preparation.
-  - **Gating**: [ADR 0003](../../docs/adr/0003-weaver-direct-apply-risk-classification-is-elsa-owned.md) keeps classification Elsa-owned. Gating comes from the classes.
+  - **Gating**: [ADR 0003](../../docs/adr/0081-mediate-agent-harness-capabilities.md) keeps classification Elsa-owned. Gating comes from the classes.
   - **Unaffected**: spec 1193's client working-state Destructive batches are unaffected.
 
   Stale checks run at execution (FR-006).

@@ -7,7 +7,7 @@
 | Create workflow | Internal `/workflows/definitions?homeAction=create`; Workflows consumes only recognized create, preserves other query/hash/history state and invokes existing creation once. |
 | Browse workflows / Browse all | Existing `/workflows/definitions` route. |
 | Continue one / chosen candidate | `/workflows/definitions?definition=<encoded exact definition ID>`; load that definition's current draft. |
-| Needs attention | Runs-owned `/workflows/instances?incidentHealth=active`, with no added lifecycle predicate. |
+| Needs attention | Runs-owned `/workflows/instances?status=Faulted`. |
 
 Home uses existing guarded internal navigation. Links retain native modified-click behavior. No Home backend write. Recognized create plus selected definition consumes the intent and retains the editor; unknown intent never opens creation. The lazy list must acknowledge a consumed request so later list remount does not replay it.
 

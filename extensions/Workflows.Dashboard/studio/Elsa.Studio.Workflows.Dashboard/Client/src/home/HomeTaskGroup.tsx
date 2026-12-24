@@ -112,7 +112,7 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
 
   const createHref = taskHref("/workflows/definitions", { homeAction: "create" });
   const browseHref = taskHref("/workflows/definitions");
-  const attentionHref = taskHref("/workflows/instances", { incidentHealth: "active" });
+  const attentionHref = taskHref("/workflows/instances", { status: "Faulted" });
   const handleLinkClick = (event: MouseEvent<HTMLAnchorElement>, href: string, afterNavigate?: () => void) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.currentTarget.target || event.currentTarget.hasAttribute("download")) return;
     event.preventDefault();
@@ -124,7 +124,7 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
       <div className="home-task-group-heading">
         <div>
           <h3 id="home-task-group-title">Workflow tasks</h3>
-          <p>Start a workflow, continue a draft, or review active incidents.</p>
+          <p>Start a workflow, continue a draft, or review failed runs.</p>
         </div>
       </div>
       <div className="home-task-group-actions">
@@ -148,7 +148,7 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
         {canReadRuntime ? (
           <a className="home-task-card" href={attentionHref} onClick={event => handleLinkClick(event, attentionHref)}>
             <span className="home-task-card-icon"><CircleAlert size={19} aria-hidden="true" /></span>
-            <span className="home-task-card-copy"><strong>Needs attention</strong><span>Review runs with active incidents.</span></span>
+            <span className="home-task-card-copy"><strong>Needs attention</strong><span>Review runs that failed.</span></span>
             <ArrowRight size={16} aria-hidden="true" />
           </a>
         ) : (
@@ -245,7 +245,7 @@ function taskHref(path: string, parameters: Record<string, string> = {}) {
   url.pathname = path;
   url.searchParams.delete("definition");
   url.searchParams.delete("homeAction");
-  url.searchParams.delete("incidentHealth");
+  url.searchParams.delete("status");
   for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
   return `${url.pathname}${url.search}${url.hash}`;
 }

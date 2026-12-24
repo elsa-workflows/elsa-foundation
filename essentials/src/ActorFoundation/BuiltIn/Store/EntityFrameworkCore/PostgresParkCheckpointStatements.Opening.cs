@@ -55,10 +55,11 @@ internal sealed partial class PostgresParkCheckpointStatements
                 [.. write.GetArguments(), openRevision]);
         var keys = park.Inputs.Select(ParkStorageId).ToArray();
         var pinsResult = recorded && RecordsConsumedRootJob(db);
-        var live = park.Opening && !recorded && park.Jobs is not null
-            ? await ReadLiveRootJobAsync(db, park.Root.Actor, park.Root.Partition, park.Model, park.Jobs, cancellationToken) : null;
+        var consumedId = pinsResult ? keys[0] : null;
+        var live = park.Opening && WithoutConsumedJob(park.Jobs, park.Root.Actor, consumedId) is { } liveJobs
+            ? await ReadLiveRootJobAsync(db, park.Root.Actor, park.Root.Partition, park.Model, liveJobs, cancellationToken) : null;
         if (live is not null) await ProtectLiveJobAsync(db, park.Root.Actor, park.Root.Partition, live, cancellationToken);
-        write = WithLiveParkJob(db, WithParkJobResult(db, write, pinsResult ? keys[0] : null), live?.Proof);
+        write = WithLiveParkJob(db, WithParkJobResult(db, write, consumedId), live?.Proof);
         if (!pinsResult && await db.Database.ExecuteSqlInterpolatedAsync(write, cancellationToken) != 1) return false;
 
         // A different input can mature between dispatch and Park. Lock the dispatched identities.

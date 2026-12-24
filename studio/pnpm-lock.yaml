@@ -80,7 +80,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       '@elsa-workflows/studio-workflows':
         specifier: workspace:*
         version: link:../../../../Workflows/studio/Elsa.Studio.Workflows/Client
@@ -117,7 +117,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       react:
         specifier: ^18.0.0 || ^19.0.0
         version: 19.2.7
@@ -148,7 +148,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -182,7 +182,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       '@microsoft/signalr':
         specifier: ^8.0.7
         version: 8.0.29
@@ -216,7 +216,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -250,7 +250,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -284,7 +284,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       react:
         specifier: ^18.0.0 || ^19.0.0
         version: 19.2.7
@@ -315,7 +315,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       react:
         specifier: ^18.0.0 || ^19.0.0
         version: 19.2.7
@@ -346,7 +346,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -380,7 +380,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lossless-json:
         specifier: 4.3.2
         version: 4.3.2
@@ -476,7 +476,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -510,7 +510,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -544,7 +544,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -578,7 +578,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       react:
         specifier: ^18.0.0 || ^19.0.0
         version: 19.2.7
@@ -603,7 +603,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -649,7 +649,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -708,7 +708,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -745,7 +745,7 @@ importers:
         version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../../../../studio/src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../../studio/ui
       '@tanstack/react-query':
         specifier: ^5.101.0
         version: 5.101.0(react@19.2.7)
@@ -797,7 +797,7 @@ importers:
         version: link:../../src/essentials/Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../ui
       '@elsa-workflows/studio-workflows':
         specifier: workspace:*
         version: link:../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client
@@ -840,7 +840,7 @@ importers:
         version: link:../../src/essentials/Elsa.Studio.CodeEditor/Client
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../src/essentials/Elsa.Studio.Hosting/StudioUi
+        version: link:../../ui
       react:
         specifier: ^19.1.0
         version: 19.2.7
@@ -874,7 +874,7 @@ importers:
         version: link:../../Elsa.Studio.Hosting/StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../../Elsa.Studio.Hosting/StudioUi
+        version: link:../../../../ui
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.7)
@@ -997,7 +997,7 @@ importers:
         version: link:../StudioSdk
       '@elsa-workflows/studio-ui':
         specifier: workspace:*
-        version: link:../StudioUi
+        version: link:../../../../ui
       '@types/react':
         specifier: ^19.2.17
         version: 19.2.17
@@ -1018,18 +1018,30 @@ importers:
         specifier: ^4.5.0
         version: 4.5.4(rollup@4.62.0)(typescript@5.9.3)(vite@7.3.5)
 
-  src/essentials/Elsa.Studio.Hosting/StudioUi:
+  ui:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
-        version: link:../StudioSdk
+        version: link:../src/essentials/Elsa.Studio.Hosting/StudioSdk
       react:
         specifier: ^18.0.0 || ^19.0.0
         version: 19.2.7
+      react-dom:
+        specifier: ^18.0.0 || ^19.0.0
+        version: 19.2.7(react@19.2.7)
     devDependencies:
+      '@radix-ui/react-dialog':
+        specifier: ^1.1.6
+        version: 1.1.17(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@types/react':
         specifier: ^19.2.17
         version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.2.3(@types/react@19.2.17)
+      lucide-react:
+        specifier: ^0.468.0
+        version: 0.468.0(react@19.2.7)
       vite-plugin-dts:
         specifier: ^4.5.0
         version: 4.5.4(rollup@4.62.0)(typescript@5.9.3)(vite@7.3.5)

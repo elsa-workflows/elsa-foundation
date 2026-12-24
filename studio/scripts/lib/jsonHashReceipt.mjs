@@ -97,7 +97,7 @@ export function readJsonHashGoldenEvidence(repoRoot, owners) {
 }
 
 export function shippingTypeScriptSources(repoRoot) {
-  const clients = [], files = [];
+  const clients = [join(repoRoot, "studio/ui")], files = [];
   function findClients(folder) {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       if (!entry.isDirectory() || ["node_modules", "bin", "obj", ".git"].includes(entry.name)) continue;

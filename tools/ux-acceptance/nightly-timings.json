@@ -57,6 +57,7 @@
     "publication blockers explain how to correct agent settings": {"maxTraceSeconds": 120.89, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},
     "repair scoped JavaScript references": {"maxTraceSeconds": 120.657, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "review and apply an exact activity version change": {"maxTraceSeconds": 9.733, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
+    "Home counts workflow runs": {"maxTraceSeconds": 8.803, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "run error names the step as authored": {"maxTraceSeconds": 10.207, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "save template toast": {"maxTraceSeconds": 9.981, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},
     "saved dashboard period comparison and membership": {"maxTraceSeconds": 3.221, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},

@@ -76,6 +76,14 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await page.goto(`/workflows/instances/${encodeURIComponent(headerRun)}`);
   const header = page.getByRole("group", { name: "Run workspace actions", exact: true });
   await expect(header.locator(".wf-detail-header__identity")).toContainText("Running");
+  // The running step stays readable while its row is selected; a phone opens the step's details over the list.
+  const waiting = page.getByRole("region", { name: "Executed activities", exact: true }).locator(".wf-activity-timeline-row");
+  await expect(waiting).toContainText("Running");
+  await waiting.click();
+  const activities = page.getByRole("tab", { name: "Timeline", exact: true });
+  if (await activities.count()) await activities.click();
+  await expect(waiting).toHaveAttribute("aria-pressed", "true");
+  await capture(page, info, "run-selected-running-step");
   const more = header.getByRole("button", { name: "More run actions", exact: true });
   await more.click();
   const headerMenu = page.getByRole("menu", { name: "More run actions", exact: true });

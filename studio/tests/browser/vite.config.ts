@@ -62,7 +62,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@elsa-workflows/studio-sdk": resolve(__dirname, "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk/index.ts"),
-      "@elsa-workflows/studio-ui": resolve(__dirname, "../../src/essentials/Elsa.Studio.Hosting/StudioUi/src/index.ts"),
+      "@elsa-workflows/studio-ui/styles.css": resolve(__dirname, "../../ui/src/styles.css"),
+      "@elsa-workflows/studio-ui/internal/useNoticeTimer": resolve(__dirname, "../../ui/src/feedback/useNoticeTimer.ts"),
+      "@elsa-workflows/studio-ui": resolve(__dirname, "../../ui/src/index.ts"),
       "@elsa-workflows/studio-code-editor": resolve(__dirname, "../../src/essentials/Elsa.Studio.CodeEditor/Client/src/index.ts"),
       "@microsoft/signalr": resolve(__dirname, "../../../extensions/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Client/node_modules/@microsoft/signalr"),
       "@xyflow/react": resolve(__dirname, "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react")

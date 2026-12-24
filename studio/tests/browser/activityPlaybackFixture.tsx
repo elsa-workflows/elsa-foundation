@@ -5,7 +5,7 @@ import { ActivityPlaybackControls } from "../../../extensions/Workflows/studio/E
 import { useActivityPlayback } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/useActivityPlayback";
 import type { PlaybackPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/activityPlaybackApi";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import "../../src/essentials/Elsa.Studio.Hosting/StudioUi/src/styles.css";
+import "../../ui/src/styles.css";
 
 interface FixtureState {
   requests: { position: string; sequenceToken: string | null }[];

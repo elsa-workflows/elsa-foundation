@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { WorkflowTagsRoute } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/tags/WorkflowTagsPage";
 import { WorkflowViewsRoute } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowViewsPage";
-import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";

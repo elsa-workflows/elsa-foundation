@@ -1,4 +1,4 @@
-import { StudioButton } from "../ui/forms/Button";
+import { StudioButton } from "@elsa-workflows/studio-ui";
 import React from "react";
 import type { StudioWeaverPromptStarterContribution } from "../../sdk";
 

@@ -9,7 +9,7 @@ import { WorkflowTemplatesPage } from "../../../extensions/Workflows/studio/Elsa
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { setNotifications } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import { createEditorContext } from "./activityDuplicateEditorFixture";
 import type { WorkflowTemplate } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/workflowTemplates";
 

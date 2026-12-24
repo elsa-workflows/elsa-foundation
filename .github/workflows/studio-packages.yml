@@ -341,7 +341,7 @@ jobs:
         run: |
           for dir in \
             src/essentials/Elsa.Studio.Hosting/StudioSdk \
-            src/essentials/Elsa.Studio.Hosting/StudioUi \
+            ui \
             src/essentials/Elsa.Studio.CodeEditor/Client \
             ../extensions/Workflows/studio/Elsa.Studio.Workflows/Client; do
             node scripts/prepare-npm-package.mjs "$dir" "$VERSION"
@@ -358,7 +358,7 @@ jobs:
           DEST="$(pwd)/packages/npm"
           for dir in \
             src/essentials/Elsa.Studio.Hosting/StudioSdk \
-            src/essentials/Elsa.Studio.Hosting/StudioUi \
+            ui \
             src/essentials/Elsa.Studio.CodeEditor/Client \
             ../extensions/Workflows/studio/Elsa.Studio.Workflows/Client; do
             (cd "$dir" && pnpm pack --pack-destination "$DEST")

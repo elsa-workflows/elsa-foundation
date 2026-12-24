@@ -30,7 +30,7 @@ import {
 import type { GraphPaletteElement } from "../canvas/graphPaletteElements";
 import { createNodeId } from "./editorHelpers";
 import type { WorkflowEdge, WorkflowErrorInput } from "./editorTypes";
-import { forgetRemovedNodes, type WorkflowDraftRecipe } from "./workflowDocument";
+import { editorCommandHistory, forgetRemovedNodes, type OrdinaryWorkflowEditHistory, type WorkflowDraftRecipe } from "./workflowDocument";
 import { planActivityDrop } from "./addActivityRouting";
 import type { ScopeFrame } from "../workflow-model/workflowAdapter";
 import { observeReusableActivity } from "../runs/activities/reusableActivityObservability";
@@ -70,7 +70,7 @@ interface WorkflowCanvasParams {
   elements?: readonly GraphPaletteElement[];
   selectedNodeId: string | null;
   // Document mutations (from useWorkflowDocument). The canvas never touches the reducer directly.
-  editDraft(recipe: WorkflowDraftRecipe): void;
+  editDraft(recipe: WorkflowDraftRecipe, history?: OrdinaryWorkflowEditHistory): void;
   editDraftAndSelect(recipe: WorkflowDraftRecipe, selectedNodeId: string | null): void;
   select(selectedNodeId: string | null): void;
   // Recover from a stale/broken frame path by returning to the workflow root.
@@ -215,7 +215,7 @@ export function useWorkflowCanvas({
           rootActivity: updateScopeOwner(rootActivity, currentFrames, nextOwner, catalogByVersion)
         }
       };
-    });
+    }, options?.removedNodeIds ? editorCommandHistory : undefined);
   }, [catalogByVersion, isUnsupportedDesigner, editDraft, mode, readOnly]);
 
   const observeReusablePlacement = useCallback((activity: ActivityCatalogItem) => {

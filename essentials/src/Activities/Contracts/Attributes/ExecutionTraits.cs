@@ -13,15 +13,15 @@ public sealed class WaitsOnTimerOnlyAttribute : Attribute;
 public sealed class BackgroundAttribute : Attribute
 {
     /// <summary>
-    /// The input that may override the background deadline: its contract key, or the name of the property that declares it
+    /// The input that may override the time limit: its contract key, or the name of the property that declares it
     /// (for example <c>nameof(Timeout)</c>), which is read as that input's key.
     /// </summary>
     public string? TimeoutInput { get; init; }
 
-    /// <summary>The deadline in milliseconds when the input is unbound or nonpositive, or zero for no deadline.</summary>
+    /// <summary>The time limit in milliseconds when the input is unbound or nonpositive, or zero for no limit. It counts from the moment a host starts the activity.</summary>
     public long DefaultTimeoutMilliseconds { get; init; }
 
-    /// <summary>The outcome selected when the deadline expires; without one, the activity faults.</summary>
+    /// <summary>The outcome selected when the time limit passes; without one, the activity faults.</summary>
     public string? TimeoutOutcome { get; init; }
 }
 

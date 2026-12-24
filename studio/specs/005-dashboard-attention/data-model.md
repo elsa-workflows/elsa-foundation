@@ -196,7 +196,8 @@ Output:
 - `startedCount`, `succeededCount`, `failedCount`, `cancelledCount`,
   `incompleteCount`.
 - `incidentBearingRunCount`, `incidentCount`, `runningCount`.
-- failure and incident-bearing percentages.
+- failure and incident-bearing percentages. The incident figures are null when the
+  host does not count incidents.
 - ordered time buckets.
 - bounded highest-failure definition summaries.
 - optional availability/reason.

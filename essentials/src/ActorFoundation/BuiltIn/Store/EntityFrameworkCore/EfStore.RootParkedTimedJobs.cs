@@ -10,9 +10,16 @@ public sealed partial class EfStore
     internal sealed record ParkedTimedJob(long Generation, string Result, string? Ticket, string? Deadline);
 
     private static ParkedTimedJob JobMembership(string actor, JobRegistration job, bool paired) => new(job.Generation,
-        StoredJobId(InboxKey.JobResult(actor, job.Key, 1, job.Generation)),
+        JobResultId(actor, job),
         paired ? StoredJobId(InboxKey.Ticket(actor, job.Key, 1, job.Generation)) : null,
         paired ? StoredJobId(RootJobTicket.Deadline(actor, job.Key, job.Generation, 1).InboxKey) : null);
+
+    private static string JobResultId(string actor, JobRegistration job) =>
+        StoredJobId(InboxKey.JobResult(actor, job.Key, 1, job.Generation));
+
+    // The jobs that go on beside a result that the Park consumed. Recover keeps exactly these registrations.
+    internal static string? WithoutConsumedJob(string? registry, string actor, string? consumedId) => consumedId is null ? registry
+        : JobRegistry.Write(JobRegistry.Read(registry).FindAll(job => JobResultId(actor, job) != consumedId));
 
     private static List<JobRegistration>? ParkedRegistry(string? registry)
     {

@@ -214,9 +214,15 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
   // Move focus into the browser once it is placed, and again when its content settles, unless the author already
   // moved focus to another of its controls.
   const contentKey = view.status === "answered" ? `${view.result.state}:${groups.length}:${awaitingSave}` : view.status;
+  const focusFrame = useRef<number | null>(null);
+  const cancelPendingFocus = useCallback(() => {
+    if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
+    focusFrame.current = null;
+  }, []);
   useLayoutEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => {
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = null;
       const panel = panelRef.current;
       if (!panel) return;
       const focused = panel.ownerDocument.activeElement;
@@ -229,8 +235,8 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
         ?? panel;
       preferred.focus();
     });
-    return () => cancelAnimationFrame(frame);
-  }, [contentKey, open]);
+    return cancelPendingFocus;
+  }, [cancelPendingFocus, contentKey, open]);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
@@ -295,7 +301,12 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
         {memberEnabled && view.status === "answered" ? <ActivityDataMemberBrowser
           host={host} target={target} result={view.result} current={!!currentListing && view.result.baseRevision === host.baseRevision}
           refreshing={view.refreshing === true} onSelect={commit} onRefusal={refuse} onRefresh={retry}
-          expression={expression ? { type: expression.type, onSelect: (result, source) => { expression.onSelect(result, source); onClose("none"); } } : undefined} />
+          expression={expression ? { type: expression.type, onSelect: (result, source) => {
+            // Insertion focuses the editor before React removes the chooser.
+            cancelPendingFocus();
+            expression.onSelect(result, source);
+            onClose("none");
+          } } : undefined} />
           : expression && view.status === "answered" && (listsSources(view.result) || view.result.state === "incompatible" && view.result.code === "activity-data.parameter-response-unreadable") ? <p className="wf-data-chooser-note" role="status">This server does not support compatible expression data insertion. Your expression is preserved.</p>
           : <ActivityDataBrowserContent
           view={view}

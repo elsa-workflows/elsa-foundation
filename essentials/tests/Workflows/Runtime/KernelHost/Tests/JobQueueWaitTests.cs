@@ -1,0 +1,116 @@
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Activities = Elsa.Activities;
+using Contract = Kernel.Foundation.Contracts;
+using Native = Kernel.Native;
+using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>A run does not add a job to a full queue. The wait is part of its saved state.</summary>
+public sealed class JobQueueWaitTests : IDisposable
+{
+    private readonly ServiceProvider _services = RegisteredParallelTests.Host.BuildServices(collection =>
+        Activities.ActivityServiceCollectionExtensions.AddActivity<SelectiveItemRetryTests.BackgroundItem>(collection));
+    private readonly Native.Workflow _workflow;
+    private readonly List<string> _calls = [];
+    private bool _full = true;
+
+    public JobQueueWaitTests()
+    {
+        var branches = new[] { Branch("job", "Tests.BackgroundItem"), Branch("inline", "Tests.Leaf") };
+        var root = Node("parallel", "Elsa.Parallel",
+            structure: Structure(Parallel.StructureKind, new
+            {
+                branches = branches.Select(branch => new { name = branch.ExecutableNodeId, activity = branch.ExecutableNodeId }),
+                threshold = (int?)null
+            }),
+            slots: branches.Select(branch => Slot(Parallel.BranchSlotName(branch.ExecutableNodeId), branch)).ToArray());
+        _workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null,
+            activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
+
+        static Core.Models.ExecutableNode Branch(string id, string type) =>
+            Node(id, type, descriptorType: Activities.ActivityRegistry.CatalogConsumer);
+    }
+
+    [Fact]
+    public async Task A_job_waits_for_room_while_another_branch_goes_on()
+    {
+        var started = await NativeTurn.StartAsync(Open(), _workflow);
+        Assert.Empty(started.Jobs);
+        Assert.Equal(["inline"], _calls);
+        var look = AssertWaits(started, seconds: 1, tries: 1);
+
+        var again = await started.DeliverAtAsync(Open(), started.Now + 1000, look);
+        Assert.Empty(again.Jobs);
+        look = AssertWaits(again, seconds: 2, tries: 2);
+
+        _full = false;
+        var resumed = await again.DeliverAtAsync(Open(), again.Now + 2000, look);
+        Assert.Single(resumed.Jobs);
+        Assert.Null(resumed.Native.JobQueueWait);
+        Assert.Empty(resumed.Recalled);
+        Assert.Equal(Contract.ActorStatus.Finished, (await resumed.FinishJobsAsync(Open())).Status);
+        Assert.Equal(["inline", "job"], _calls);
+    }
+
+    [Fact]
+    public async Task Any_turn_starts_the_job_once_the_queue_has_room()
+    {
+        var started = await NativeTurn.StartAsync(Open(), _workflow);
+        var look = AssertWaits(started, seconds: 1, tries: 1);
+        // A second turn while the queue is full does not schedule a second look.
+        var other = await started.DeliverAsync(Open());
+        Assert.Empty(other.Sent);
+        Assert.Equal(started.Native.JobQueueWait, other.Native.JobQueueWait);
+
+        _full = false;
+        var resumed = await other.DeliverAsync(Open());
+        // The stores refuse a job without a time limit, also when its activity declares none.
+        Assert.NotNull(resumed.JobTimeouts[Assert.Single(resumed.Jobs).Key]);
+        Assert.Equal([look.Id], resumed.Recalled);
+        Assert.Null(resumed.Native.JobQueueWait);
+    }
+
+    [Fact]
+    public async Task A_cancelled_run_takes_its_next_look_back()
+    {
+        var started = await NativeTurn.StartAsync(Open(), _workflow);
+        var look = AssertWaits(started, seconds: 1, tries: 1);
+        var cancelled = await started.DeliverAsync(Open(), new Contract.Message("cancel", Native.NativeKinds.Cancel, null));
+        Assert.Equal(Contract.ActorStatus.Cancelled, cancelled.Status);
+        Assert.Equal([look.Id], cancelled.Recalled);
+        Assert.Empty(cancelled.Jobs);
+    }
+
+    [Fact]
+    public async Task A_recovered_run_gets_its_next_look_back()
+    {
+        var started = await NativeTurn.StartAsync(Open(), _workflow);
+        var look = AssertWaits(started, seconds: 1, tries: 1);
+        var timer = Assert.Single(Open().RestoreWaits(started.Instance, started.State).Timers);
+        Assert.Equal(new(look.Id, Native.NativeKinds.Continue, null, started.Now + 1000), timer);
+    }
+
+    public void Dispose() => _services.Dispose();
+
+    private static Contract.Message AssertWaits(NativeTurn turn, int seconds, int tries)
+    {
+        var look = Assert.Single(turn.Sent).Message;
+        Assert.Equal(Native.NativeKinds.Continue, look.Kind);
+        Assert.Equal(new(look.Id, turn.Now + seconds * 1000, tries), turn.Native.JobQueueWait);
+        return look;
+    }
+
+    private Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(_workflow), new FixtureNativeOptions
+    {
+        HostedComposites = new InstalledComposites(_services.GetRequiredService<IServiceScopeFactory>()),
+        JobQueueIsFull = () => _full,
+        RunRegisteredLeaf = (call, _) =>
+        {
+            _calls.Add(call.Node);
+            return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done"));
+        }
+    });
+}

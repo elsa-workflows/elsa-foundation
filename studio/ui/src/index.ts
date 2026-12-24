@@ -1,0 +1,37 @@
+/**
+ * The public surface of `@elsa-workflows/studio-ui`.
+ *
+ * Everything here depends only on React, the Studio SDK and the design tokens. The Studio host serves one
+ * shared copy through its import map, and module clients mark the package external. Parts bound to the host's
+ * dialog and notification controllers live in the host.
+ */
+export * from "./data-grid/DataGrid";
+export * from "./data-grid/rowInteraction";
+export * from "./data-grid/StudioTimestamp";
+export * from "./feedback/FeedbackStates";
+export * from "./feedback/ActionNotice";
+export * from "./feedback/StatusChip";
+export * from "./feedback/StatusPill";
+export * from "./forms/Button";
+export * from "./forms/ChoiceFields";
+export * from "./forms/Field";
+export * from "./forms/StudioNewResourceDialog";
+export * from "./forms/SearchInput";
+export * from "./forms/SettingEditors";
+export * from "./inspector/Inspector";
+export * from "./identity/CopyableIdentifier";
+export * from "./layout/Breadcrumbs";
+export * from "./layout/Tabs";
+export * from "./layout/Stepper";
+export * from "./layout/Toolbar";
+export * from "./layout/Page";
+export * from "./layout/RefreshControl";
+export * from "./layout/DialogFooter";
+export * from "./layout/VersionHistory";
+export * from "./layout/ResizeHandle";
+export * from "./layout/SidePanelLayout";
+export * from "./list/ListRow";
+export * from "./overlay/AnchoredPopover";
+export * from "./overlay/StudioDialog";
+export * from "./stat/StatTile";
+export * from "./disclosure";

@@ -1,9 +1,9 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/tokens.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/disclosure/disclosure.css";
+import "../../ui/src/tokens.css";
+import "../../ui/src/components.css";
+import "../../ui/src/disclosure/disclosure.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css";
 import "./fixture.css";

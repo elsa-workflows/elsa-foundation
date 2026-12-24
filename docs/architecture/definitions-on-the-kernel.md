@@ -179,9 +179,10 @@ and secret checks still happen when the step is scheduled or invoked.
 The worker runs after the requesting turn commits, in the job's tenant. `TimeoutInput` accepts the registered
 input key or the property name that declares it. At scheduling, a positive timeout no longer than one day
 (milliseconds or a duration) overrides `DefaultTimeoutMilliseconds`. An omitted, null or invalid value uses the
-positive default, if one is declared. Without a usable input or a positive default, the declaration supplies no
-deadline. The committed deadline includes queue time. On expiry the activity completes on `TimeoutOutcome` if
-declared, or faults if none is declared.
+positive default, if one is declared. Without a usable input or a positive default, the activity has no time limit.
+The limit counts from the moment a host starts the activity, so waiting in the queue costs nothing. On expiry the
+activity completes on `TimeoutOutcome` if declared, or faults if none is declared, also when its code ignores its
+cancellation.
 A worker can also validate its own inputs. Send HTTP Request refuses an invalid timeout before sending.
 
 Connection admission, secret resolution and recorded-fault masking follow the same tenant-scoped rules as an inline

@@ -14,9 +14,11 @@ export type Node = { nodeId: string; activityVersionId: string; inputs: { refere
 export type State = { rootActivity: Node; variables: unknown[]; inputs: unknown[]; outputs: unknown[] };
 export type Created = { definition: { id: string }; draftId: string };
 type Draft = { state: State; layout: unknown; activityPresentation: unknown };
-export type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string;
+export type Context = { request: { definitionId: string; nodeId: string; inputKey: string; documentRevision: string; expectedSnapshotHash?: string;
   query?: { source?: Binding; parameterSource?: unknown; expressionType?: string; memberPath?: string[] }; snapshot: State };
-  response: { state: string; documentRevision: string; analysis?: { memberReadsEnabled?: boolean; sources: { binding: Binding | null; shape?: { state: string; kind: string } }[] } } };
+  response: { state: string; documentRevision: string; snapshotHash?: string;
+    analysis?: { memberReadsEnabled?: boolean; expressionParametersEnabled?: boolean; expressionType?: string;
+      sources: { binding: Binding | null; shape?: { state: string; kind: string }; parameterSource?: unknown; parameterPath?: string[] }[] } } };
 type Execution = { activityExecutionId: string; authoredActivityId: string; status: string };
 
 export function wireIdentity(value: unknown): string {

@@ -31,9 +31,15 @@ export function forgetRemovedNodes(draft: WorkflowDraft, removedNodeIds: Iterabl
 // WorkflowEditor. Modelling it as one reducer makes the transitions (and, crucially, *what resets when*)
 // explicit and unit-testable, instead of implied by the ordering of setState calls in each handler.
 export interface OrdinaryWorkflowEditHistory {
-  before: { restore(): void };
-  after: { restore(): void };
+  // Left out by an edit whose parts arrive together, so that the parts before it stay in the same history entry.
+  before?: { restore(): void };
+  after?: { restore(): void };
 }
+/**
+ * Marks a paste, a duplicate or a deletion. History records it at once instead of merging it with an edit that
+ * follows in quick succession.
+ */
+export const editorCommandHistory: OrdinaryWorkflowEditHistory = {};
 /** Transient reducer receipts retain each boundary even when React batches several edits. */
 export interface OrdinaryWorkflowEditTransition {
   id: number;

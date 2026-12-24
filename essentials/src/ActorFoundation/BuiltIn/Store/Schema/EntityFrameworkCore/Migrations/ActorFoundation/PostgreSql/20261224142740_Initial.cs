@@ -234,8 +234,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: table => new
                 {
                     Singleton = table.Column<int>(type: "integer", nullable: false),
-                    ScheduleActor = table.Column<string>(type: "text", nullable: true, collation: "C"),
-                    WorkerTenant = table.Column<string>(type: "text", nullable: true, collation: "C")
+                    ScheduleActor = table.Column<string>(type: "text", nullable: true, collation: "C")
                 },
                 constraints: table =>
                 {
@@ -1224,8 +1223,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
             migrationBuilder.InsertData(
                 table: "FoundationScheduleOwnerMode",
-                columns: new[] { "Singleton", "ScheduleActor", "WorkerTenant" },
-                values: new object[] { 1, null, null });
+                columns: new[] { "Singleton", "ScheduleActor" },
+                values: new object[] { 1, null });
 
             migrationBuilder.InsertData(
                 table: "KernelStoreVersions",

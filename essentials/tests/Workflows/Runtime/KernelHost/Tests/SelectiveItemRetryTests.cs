@@ -317,7 +317,6 @@ public sealed class SelectiveItemRetryTests
         var failBodyOnce = failInputs && repeatableBindings && selective;
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = 1,
             Expressions = inputs,
             RepeatableRegisteredInputs = repeatableBindings,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
@@ -539,7 +538,6 @@ public sealed class SelectiveItemRetryTests
         var repaired = false;
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = 1,
             Expressions = expression,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>
@@ -640,7 +638,6 @@ public sealed class SelectiveItemRetryTests
         var repaired = false;
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = 1,
             Expressions = expression,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>
@@ -733,7 +730,6 @@ public sealed class SelectiveItemRetryTests
         var repaired = false;
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = 1,
             Expressions = expression,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>
@@ -809,11 +805,10 @@ public sealed class SelectiveItemRetryTests
     }
 
     [Theory]
-    [InlineData(false, int.MaxValue)]
-    [InlineData(true, int.MaxValue)]
-    [InlineData(true, 1)]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Rescheduling_one_faulted_item_preserves_siblings_and_the_batches_remaining_obligation(
-        bool background, int maxOutstandingJobs)
+        bool background)
     {
         using var services = RegisteredParallelTests.Host.BuildServices(
             collection =>
@@ -824,14 +819,13 @@ public sealed class SelectiveItemRetryTests
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         var items = Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
             slots: [Slot("Items", Leaf("a", background), Leaf("b", background),
-                Leaf("c", background && maxOutstandingJobs > 1))]);
+                Leaf("c", background))]);
         var executable = Executable(Sequence("root", items, SetOutput("after", "completed", Literal("value", true, "Boolean"))));
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
         var calls = new List<string>();
         var repaired = new HashSet<string>(StringComparer.Ordinal) { "c" };
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = maxOutstandingJobs,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>
             {
@@ -843,16 +837,9 @@ public sealed class SelectiveItemRetryTests
         });
 
         var firstTurn = await NativeTurn.StartAsync(Open(), workflow);
-        if (maxOutstandingJobs == 1)
-        {
-            Assert.Single(firstTurn.Jobs);
-            Assert.Equal(["c"], calls);
-            Assert.Empty((await firstTurn.ResumeAsync(Open())).Jobs);
-        }
-        else
-            Assert.Equal(background ? 3 : 0, firstTurn.Jobs.Count);
+        Assert.Equal(background ? 3 : 0, firstTurn.Jobs.Count);
 
-        var firstCalls = maxOutstandingJobs == 1 ? new[] { "c", "a", "b" } : ["a", "b", "c"];
+        string[] firstCalls = ["a", "b", "c"];
         var waiting = await FinishJobs(firstTurn);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Equal(firstCalls, calls);
@@ -879,7 +866,6 @@ public sealed class SelectiveItemRetryTests
             for (var remaining = 3; scheduled.Jobs.Count > 0; remaining--)
             {
                 Assert.True(remaining > 0);
-                if (maxOutstandingJobs == 1) Assert.Single(scheduled.Jobs);
                 scheduled = await scheduled.FinishJobsAsync(Open());
             }
             return scheduled;

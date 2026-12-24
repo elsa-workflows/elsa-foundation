@@ -9,9 +9,7 @@ namespace Kernel.Native.Run;
 
 internal static partial class WorkerPickupRouteChecks
 {
-    private static readonly string[] RefillKeys = ["a", "b", "c", "d", "e"];
-
-    internal static async Task<int> RunHeldReadsAsync(bool fenceInBatch, bool refill = false)
+    internal static async Task<int> RunHeldReadsAsync(bool fenceInBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var token = budget.Token;
@@ -27,50 +25,24 @@ internal static partial class WorkerPickupRouteChecks
             var actor = new Probe();
             using var first = new HeldRead();
             using var second = new HeldRead();
-            using var revisited = new HeldRead();
-            using var nextReader = new HeldRead();
-            using var releaseB = new ManualResetEventSlim();
-            using var releaseC = new ManualResetEventSlim();
-            var enteredB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var enteredC = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (refill)
-                actor.Callback = (job, stop) =>
-                {
-                    if (job.Key == "b")
-                    {
-                        enteredB.TrySetResult();
-                        releaseB.Wait(stop);
-                    }
-                    else if (job.Key == "c")
-                    {
-                        enteredC.TrySetResult();
-                        releaseC.Wait(stop);
-                    }
-                    return job.Key;
-                };
             var firstVisits = 0;
             var nextRoute = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var errors = new ConcurrentQueue<Exception>();
-            var pickup = new QualifiedWorkerPickup(scope.Tenant, RouteAsync);
+            var pickup = CheckJobWorkers.For(scope.Tenant, actor, RouteAsync);
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
                 new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, fenceInBatch, token, errors.Enqueue, requests,
-                workerPickup: pickup);
+                jobWorkers: pickup);
 
             try
             {
-                if (refill) await VerifyRefillAsync();
-                else await VerifyCancellationAsync();
+                await VerifyCancellationAsync();
                 return 0;
             }
             finally
             {
                 first.Release.TrySetResult();
                 second.Release.TrySetResult();
-                revisited.Release.TrySetResult();
-                nextReader.Release.TrySetResult();
-                releaseB.Set();
-                releaseC.Set();
             }
 
             async Task VerifyCancellationAsync()
@@ -92,7 +64,7 @@ internal static partial class WorkerPickupRouteChecks
                 await Task.WhenAny(nextRoute.Task, Task.Delay(350, token));
                 Check(!nextRoute.Task.IsCompleted && !first.Exited.Task.IsCompleted && !second.Exited.Task.IsCompleted &&
                     await ReadAsync(next, 0) is { Number: 0, Slot: null },
-                    "cancelling a cold read does not release its lookup permit while the physical read still owns its scope");
+                    "cancelling a cold read does not release its slot while the physical read still owns its scope");
 
                 first.Release.TrySetResult();
                 await first.Exited.Task.WaitAsync(token);
@@ -114,37 +86,6 @@ internal static partial class WorkerPickupRouteChecks
                     "a late positive read after stop grants nothing and leaves the original protected row unassigned");
             }
 
-            async Task VerifyRefillAsync()
-            {
-                var run = await StartAsync("refill");
-                await Task.WhenAll(first.Opened.Task, enteredB.Task, enteredC.Task).WaitAsync(token);
-                Check(!second.Opened.Task.IsCompleted && actor.Entries == 2,
-                    "B and C fill the execution slots while A's eligibility reader remains open");
-
-                releaseB.Set();
-                await actor.AppliedB.Task.WaitAsync(token);
-                await second.Opened.Task.WaitAsync(token);
-                first.Release.TrySetResult();
-                await revisited.Opened.Task.WaitAsync(token);
-
-                await Task.WhenAny(nextReader.Opened.Task, Task.Delay(600, token));
-                Check(!second.Exited.Task.IsCompleted && !revisited.Exited.Task.IsCompleted &&
-                    !nextReader.Opened.Task.IsCompleted && await ReadAsync(run, 4) is { Number: 0, Slot: null, EnteredAt: null },
-                    "E cannot open a third physical reader while D and the rechecked A still hold both permits");
-
-                revisited.Release.TrySetResult();
-                second.Release.TrySetResult();
-                releaseC.Set();
-                await nextReader.Opened.Task.WaitAsync(token);
-                nextReader.Release.TrySetResult();
-                await FinishedAsync(run);
-                Check(actor.Entries == RefillKeys.Length && errors.IsEmpty,
-                    "all five callbacks settle without a second execution");
-                for (var generation = 0; generation < RefillKeys.Length; generation++)
-                    Check(await ReadAsync(run, generation) is { Number: 1, Slot: null },
-                        $"the settled {RefillKeys[generation]} receipt records only its first attempt");
-            }
-
             async Task<Contract.ActorRef> StartAsync(string data)
             {
                 var result = await starts.StartAsync(data, Spec(data), token);
@@ -158,9 +99,7 @@ internal static partial class WorkerPickupRouteChecks
                 HeldRead? hold = job.Key switch
                 {
                     "a" when Interlocked.Increment(ref firstVisits) == 1 => first,
-                    "a" when refill => revisited,
-                    "held-read" or "d" => second,
-                    "e" when refill => nextReader,
+                    "held-read" => second,
                     _ => null
                 };
                 if (job.Key == "b") await first.Opened.Task.WaitAsync(stop);
