@@ -192,7 +192,7 @@ passes back beyond the lease. A heartbeat statement carries a timeout of a third
 its own-record write together carry one timeout of a third of the lease, as one command or under one deadline, and the
 take's `lease_until` is the time taken in that write, so the bound does not depend on where in a statement the
 engine reads its clock. PostgreSQL's statement timeout
-and MongoDB's `maxTimeMS` enforce it on the server; on SQL Server (attention) and MySQL (`KILL QUERY`) the client's
+and MongoDB's `maxTimeMS` enforce it on the server; on SQL Server (attention) and MySQL (`KILL CONNECTION`) the client's
 timer sends the cancel, so there the bound assumes the client's timer runs, and K4 qualifies it. Under that assumption
 a heartbeat or take sent just before the gate closes renews within that time or not at all: the lease expires within two and a third leases
 of the last completed pass, and the takeover follows within one lock bound (below) and one balancing round after that.
@@ -202,8 +202,14 @@ them whatever the lease says (as it did under the per-partition lease). Two boun
 sending COMMIT when the monotonic time since its batch was sent has passed the lease, the guard's deadline checked at
 the commit step, on every engine; this covers a client that pauses between the batch's answer and COMMIT. The server
 bounds a holder whose client is gone or silent: PostgreSQL's `idle_in_transaction_session_timeout` and statement
-timeout, MongoDB's `transactionLifetimeLimitSeconds`, and on SQL Server and MySQL the end of the dead client's session
-by connection keepalive. A take waits at most its own lock timeout (`LOCK_TIMEOUT`, `innodb_lock_wait_timeout`,
+timeout, MongoDB's `transactionLifetimeLimitSeconds`, MySQL's `wait_timeout`, and on SQL Server the end of the dead
+client's session by connection keepalive. MySQL support requires that idle limit: the store sets it on its own session, to
+the lease in whole seconds and at least one, before the transaction takes its first lock (a projection, which has no
+lease, uses 10 seconds). The limit does not reach an application that uses the same connection string: the store opens
+those sessions in a connection pool of its own, which has the same maximum size as the application's pool and counts
+separately against the server's `max_connections`. On a connection that the host opened itself, or whose password it can
+no longer read, the store reads the session's limits first and puts them back afterwards. A take waits at most its own
+lock timeout (`LOCK_TIMEOUT`, `innodb_lock_wait_timeout`,
 PostgreSQL's `lock_timeout`), no longer than the lease and set for the take alone: after it, the pooled connection's
 lock timeout reads back at the engine's default; past it the take fails as a transient error, its transaction is
 rolled back, and it is retried at the next balancing round. A client that is stuck and never resumes, while its
@@ -222,6 +228,28 @@ partition stops renewing when any of its Workers is wedged, and so gives up all 
 A turn whose body loops runs off the pass, so passes keep completing; that was so under the per-partition beat too, and
 it is not a lease matter. The operator's forced take ([observability](observability.md)) or a model-level turn timeout
 moves such work.
+
+### MySQL connection requirements
+
+Prefer a connection string targeting one MySQL server. The store reads the credentials before opening the connection.
+If the host supplies an already open password-authenticated connection, it must have opened it with
+`Persist Security Info=true`. Otherwise Connector/NET hides the password and the store cannot open the separate
+session it needs to end a stalled transaction on time. That setting leaves credentials readable. Keep the connection
+string out of logs. The store restores the original idle and lock limits on a surviving host session. If restoring
+those limits fails, it closes the affected connection and clears its pool to prevent the next borrower inheriting
+the short limits. The host should be prepared to reopen the connection. A cleanup failure does not undo a commit.
+
+When the store waits for its own pooled connection, caller cancellation or lease expiry ends the wait for the caller.
+The driver can finish opening the connection later. The store disposes that checkout without starting a transaction.
+The driver may still use resources until its connection timeout, so configure a finite timeout.
+
+Budget for both pools per process and distinct connection string. For example, with `Maximum Pool Size=100`, the
+application and the store can together hold 200 connections. Multiply by the number of processes and allow additional
+capacity for concurrent unpooled cancellations, administration and other clients. Check this total against
+`max_connections` before rollout. If the server is full, cancellation may have to wait for a free connection.
+
+Cancellation has to reach the server that owns the transaction. Only direct, single-server connections have been
+qualified here. Proxies and multi-host connection strings require separate verification.
 
 ## What the fence transaction also does
 

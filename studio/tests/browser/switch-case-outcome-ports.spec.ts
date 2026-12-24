@@ -55,11 +55,14 @@ for (const host of ["workflow", "activity"]) test(`${host}: case wires follow re
   await expect(cases(page).getByRole("textbox", { name: "Case 2 label", exact: true })).toHaveValue("Accepted");
   await page.screenshot({ path: testInfo.outputPath(`${host}-switch-case-ports.png`) });
 
-  page.once("dialog", async dialog => { expect(dialog.message()).toContain("outgoing connections"); await dialog.dismiss(); });
+  const confirmation = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await cases(page).getByRole("button", { name: "Remove case 2", exact: true }).click();
+  await expect(confirmation).toContainText("outgoing connections");
+  await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
   await expect(port(page, "Accepted")).toBeVisible();
-  page.once("dialog", dialog => dialog.accept());
   await cases(page).getByRole("button", { name: "Remove case 2", exact: true }).click();
+  await confirmation.getByRole("button", { name: "Remove case", exact: true }).click();
   await expect(port(page, "Accepted")).toHaveCount(0);
   await expect(page.locator(".react-flow__edge")).toHaveCount(0);
   await save(page, host);
