@@ -173,8 +173,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 """, cancellationToken);
         if (db.UsesRootParkedOperators)
             await EfStore.InstallRootParkClearingAsync(db, cancellationToken);
-        if (db.UsesRootValueProtocol)
-            await EfStore.InstallRootValuesAsync(db, cancellationToken);
         // The actor list and its one projector follow the profile's capabilities, terminal marks included.
         await EfStore.InstallRootActorListAsync(db, cancellationToken);
         if (db.UsesRootRetentionPolicy)

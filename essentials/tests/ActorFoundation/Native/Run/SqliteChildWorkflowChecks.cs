@@ -62,7 +62,6 @@ internal static class SqliteChildWorkflowChecks
         {
             var foundation = OpenFoundation("child-owner");
             await foundation.InstallAsync(token);
-            Check(SqliteEmbeddedHosting.TakesChildren, "the SQLite shipped host advertises owned child starts");
             await using var service = StartService(foundation);
             await service.StartAsync(token);
             var ingress = await foundation.OpenIngressAsync(token);

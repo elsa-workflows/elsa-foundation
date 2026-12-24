@@ -126,7 +126,7 @@ internal sealed partial class PostgresRootAdmission
             await RootPublicEventHost.ReadAsync(db, Bind, token);
         else
             await RootPublicEventHost.RequireAsync(db, host, Bind, token);
-        if (db.AllowsDisabledAuthoredStandaloneEvents)
+        if (db.UsesAuthoredStandaloneEvents)
             await RootAuthoredStandaloneEvents.ReadTenantAsync(db, Bind, token);
         await transaction.CommitAsync(token);
     }

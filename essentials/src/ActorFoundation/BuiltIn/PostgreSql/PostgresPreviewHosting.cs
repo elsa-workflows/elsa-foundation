@@ -11,11 +11,6 @@ namespace Kernel.Foundation.Postgres;
 /// <summary>Starts the Built-in Actor Foundation on an installed PostgreSQL Core Preview store.</summary>
 public static partial class PostgresPreviewHosting
 {
-    /// <summary>Selects the preview format for a dedicated PostgreSQL database with one outstanding untimed Native job per generated root.</summary>
-    public static KernelDb CreateNativeJobContext(DbContextOptions<KernelDb> options) => KernelDb.ForPostgresRootJobs(options);
-
-    /// <summary>Selects a dedicated PostgreSQL preview format with one outstanding timed Native job per generated root.</summary>
-    public static KernelDb CreateTimedNativeJobContext(DbContextOptions<KernelDb> options) => KernelDb.ForPostgresRootTimedJobPreview(options);
 
     /// <summary>Opens the PostgreSQL store that the EF migrations of the Actor Foundation create, for reads and requests.</summary>
     public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options) => KernelDb.ForPostgresRootShipped(options);
@@ -46,36 +41,6 @@ public static partial class PostgresPreviewHosting
         return new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant };
     }
 
-    /// <summary>Selects the dedicated preview format for qualifying indexed playback.</summary>
-    public static KernelDb CreatePlaybackQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootPlaybackQualification(options);
-
-    /// <summary>Selects the dedicated preview format for qualifying descendant playback.</summary>
-    public static KernelDb CreatePlaybackDescendantsQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootPlaybackDescendantsQualification(options);
-
-    /// <summary>Selects the dedicated preview format for qualifying trusted schedule controls.</summary>
-    public static KernelDb CreateScheduleControlsQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootScheduleControlsQualification(options);
-
-    /// <summary>Installs or verifies a dedicated schedule-control qualification database.</summary>
-    public static Task InstallScheduleControlsQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreateScheduleControlsQualificationContext(options), cancellationToken);
-    }
-
-    /// <summary>Selects the private profile for qualifying managed schedules with the complete shipped workflow runtime.</summary>
-    public static KernelDb CreateManagedSchedulesQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootManagedSchedulesQualification(options);
-
-    /// <summary>Installs or verifies a dedicated managed schedule qualification database.</summary>
-    public static Task InstallManagedSchedulesQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreateManagedSchedulesQualificationContext(options), cancellationToken);
-    }
-
     /// <summary>Binds the trusted control transport to the host's chosen auxiliary schedule actor.</summary>
     public static Contract.IScheduleRootControls BindScheduleControls(Func<KernelDb> create, string scheduleActorType)
     {
@@ -102,33 +67,6 @@ public static partial class PostgresPreviewHosting
             ArgumentNullException.ThrowIfNull(scope);
             return await admission.ApplyScheduleControlAsync(scope.Tenant, intent, cancellationToken);
         }
-    }
-
-    /// <summary>Installs or verifies a dedicated descendant playback qualification database.</summary>
-    public static Task InstallPlaybackDescendantsQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreatePlaybackDescendantsQualificationContext(options), cancellationToken);
-    }
-
-    /// <summary>Installs or verifies a dedicated playback qualification database.</summary>
-    public static Task InstallPlaybackQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreatePlaybackQualificationContext(options), cancellationToken);
-    }
-
-    /// <summary>Uses the dedicated preview store format for qualifying retained terminal output.</summary>
-    public static KernelDb CreateTerminalOutputQualificationContext(DbContextOptions<KernelDb> options, bool withTimers = false) =>
-        KernelDb.ForRootTerminalOutputQualification(options, format: withTimers
-            ? StoreFormat.RootS6TerminalOutputQualification : StoreFormat.RootTerminalOutputQualification);
-
-    /// <summary>Installs or verifies a database dedicated to terminal output qualification.</summary>
-    public static Task InstallTerminalOutputQualificationAsync(DbContextOptions<KernelDb> options, bool withTimers = false,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreateTerminalOutputQualificationContext(options, withTimers), cancellationToken);
     }
 
     /// <summary>
@@ -213,82 +151,6 @@ public static partial class PostgresPreviewHosting
                     WHERE owned.classid = dependency.classid AND owned.objid = dependency.objid AND owned.deptype = 'e')
             ORDER BY 1 LIMIT 6
             """).ToListAsync(cancellationToken);
-
-    /// <summary>
-    /// Whether a node on the format <paramref name="create"/> takes an actor's self-sends. A host gives the answer to
-    /// its model (for the Native model, <c>NativeExecutionOptions.SelfSends</c>), so that a model which continues a long
-    /// burst in a self-send on a format with them runs it in one turn on a format without them.
-    /// </summary>
-    public static bool TakesSelfSends(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootSelfProtocol;
-    }
-
-    /// <summary>Whether the selected profile supports managed schedule delivery and irreversible cohort retirement.</summary>
-    public static bool TakesManagedSchedules(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootScheduleControls && db.UsesRootScheduleLineage;
-    }
-
-    /// <summary>Whether the selected PostgreSQL profile supports protected held root preparation.</summary>
-    public static bool TakesPreparedStarts(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootPreparedStarts;
-    }
-
-    /// <summary>Whether the selected PostgreSQL profile supports inline promotion.</summary>
-    public static bool TakesInlineStarts(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootInlinePromotion;
-    }
-
-    /// <summary>Whether the selected profile takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralRequestTestRuns(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootHeldEphemeralRequestTestRuns;
-    }
-
-    /// <summary>Whether the selected format takes durable actor-owned timers, as used by the Native Delay activity.</summary>
-    public static bool TakesTimers(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootTimers;
-    }
-
-    /// <summary>Whether the selected format takes attached and detached workflow starts from an owned turn.</summary>
-    public static bool TakesChildren(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootChildren;
-    }
-
-    /// <summary>Whether the selected format records a sequenced workflow journal.</summary>
-    public static bool TakesSequencedJournal(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootSequencedJournal;
-    }
-
-    /// <summary>Whether the selected profile can register and deliver live HTTP waits.</summary>
-    public static bool TakesRequestWaits(Func<KernelDb> create)
-    {
-        ArgumentNullException.ThrowIfNull(create);
-        using var db = create();
-        return db.UsesRootLiveEventWaits;
-    }
 
     /// <summary>
     /// Opens the Foundation's ingress and reads on an installed PostgreSQL Core Preview store, for the configured actor type.

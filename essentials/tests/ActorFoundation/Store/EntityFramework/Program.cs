@@ -289,7 +289,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags, 
         };
         var options = builder.AddInterceptors(interceptors).Options;
         if (providerDefinitions)
-            return () => KernelDb.ForUnshippedComposition(options, StoreFormat.SqlServerMySqlDefinitionsQualification, RootCapabilities.None);
+            return () => KernelDb.ForSqlServerMySqlDefinitionsQualification(options);
         return () => new KernelDb(options);
     }
 

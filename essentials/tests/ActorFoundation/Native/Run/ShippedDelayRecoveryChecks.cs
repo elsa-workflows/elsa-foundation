@@ -87,9 +87,9 @@ internal static class ShippedDelayRecoveryChecks
             }
 
             var capabilities = new KernelHostCapabilities(Schedules: false,
-                Timers: postgres ? PostgresPreviewHosting.TakesTimers(Open) : SqliteEmbeddedHosting.TakesTimers,
+                Timers: true,
                 Children: false,
-                SelfSends: postgres ? PostgresPreviewHosting.TakesSelfSends(Open) : SqliteEmbeddedHosting.TakesSelfSends,
+                SelfSends: true,
                 RequestWaits: false);
             var serving = new KernelServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",

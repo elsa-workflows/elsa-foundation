@@ -28,7 +28,7 @@ public sealed partial class EfStore
         }
         var key = await RootChildStatements.For(db).ReadIssuerKeyAsync(db, token);
         if (ProtectChildBirths is not null) _rootChildIssuanceKey = key;
-        _takesAttachedTestRuns = db.UsesRootAttachedTestRuns;
+        _takesAttachedTestRuns = db.UsesRootHeldEphemeralRequestTestRuns;
         _rootChildReference = (tenant, address) => FoundationRootCreator.ReferenceFor(key, tenant, address);
         _rootChildMessageHandle = seed => FoundationSelfSend.Handle(key, "child-" + seed);
     }

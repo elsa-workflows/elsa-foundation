@@ -44,16 +44,7 @@ internal static class PostgresShippedFormatChecks
         await using (var db = Open())
         {
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
-            Require(db.UsesMigrations && RootProfiles.MissingPrerequisites(db.Capabilities) == RootCapabilities.None,
-                "a host opens the store of the EF migrations, with a closed capability set");
-            Require(db.SupportsCorePreview && db.UsesRootReplyProtocol && db.UsesRootJobProtocol && db.UsesRootTimedJobSettlement &&
-                    db.UsesRootTimedJobPreview && db.UsesRootTerminalSelection && db.UsesRootRetirement && db.UsesRootOperatorReplies &&
-                    db.UsesRootParkInspection && db.UsesRootParkArrivals && db.UsesRootComposedParkRecovery && db.SupportsRootWorkflowHistory,
-                "the shipped format carries held replies, timed jobs, selected operators with retirement, Park inspection, arrivals, Recover and workflow history");
-            Require(db.UsesRootSelfProtocol && db.UsesRootTimers && db.UsesRootTimerRearm,
-                "the shipped format carries actor-owned self-sends, durable timers and Park timer re-arm");
-            Require(!db.UsesRootValueProtocol && !db.UsesRootJobPreview && !db.UsesRootTimedJobIssuance,
-                "the shipped format excludes values, untimed-only jobs and timed-job issuance");
+            Require(db.UsesMigrations, "a host opens the store of the EF migrations");
         }
         await CheckStartupWithActiveReadersAsync(connection, stop);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch);

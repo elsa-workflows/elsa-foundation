@@ -40,7 +40,7 @@ public sealed partial class EfStore
             db.UsesRootStableBody && db.UsesRootLiveEventWaits;
         if ((!db.UsesRootInlinePromotion && (atomicPrimary is null || !supportsAtomic)) || !OwnedCommit ||
             atomicPrimary is not null && !supportsAtomic ||
-            additionalScope is not null && !db.UsesRootEphemeralTestRuns)
+            additionalScope is not null && !db.UsesRootHeldEphemeralRequestTestRuns)
             throw new NotSupportedException("Inline starts require an owned promotion profile that supports the selected scope.");
         await using var transaction = await (Engine?.BeginAsync(db, token) ?? db.Database.BeginTransactionAsync(token));
         var origin = await PinInlineRootSourceAsync(db, token);

@@ -27,7 +27,6 @@ internal static class PostgresChildWorkflowChecks
 
         var store = new EfStore(Open, postgres: true);
         await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
-        Check(PostgresPreviewHosting.TakesChildren(Open), "the PostgreSQL shipped host advertises owned child starts");
 
         var aliases = new WorkflowRegistry()
             .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),

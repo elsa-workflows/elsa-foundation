@@ -210,15 +210,7 @@ public static partial class SqliteEmbeddedHosting
         private sealed class Admission(SqliteDirectRequests owner, string path, TimeSpan window, ProtectRootStartAsync? protectRootStart,
             bool supportsPublicEvents, bool supportsKeys) : IHeldRootAdmission
         {
-            public bool SupportsEvents => SupportsPublicEvents || (owner.QualificationFormat is { } format
-                ? format == StoreFormat.RootLiveEventQualification || format == StoreFormat.RootPlaybackDescendantsQualification ||
-                  format == StoreFormat.RootManagedSchedulesQualification || format == StoreFormat.RootPreparedStartsQualification ||
-                  format == StoreFormat.RootInlinePromotionQualification ||
-                  format == StoreFormat.RootAuthoredEventsQualification || format == StoreFormat.RootEventStartsQualification ||
-                  format == StoreFormat.RootEventStartReceiptsQualification || format == StoreFormat.RootEventStartScanQualification ||
-                  format == StoreFormat.RootDirectTestRunQualification || format == StoreFormat.RootSharedActivationQualification ||
-                  format == StoreFormat.RootKeyedStartsQualification || format is { SupportsIsolatedInlineQualification: true }
-                : TakesRequestWaits);
+            public bool SupportsEvents => true;
 
             public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
