@@ -111,7 +111,7 @@ internal sealed partial class ActorAdapter
         {
             var revision = checked(row.Revision + 1);
             var next = refusal is null ? row with
-                { Status = Durable.InstanceStatus.Running, Fault = null, Jobs = facts.KeepsRegisteredJob ? row.Jobs : null, Revision = revision }
+                { Status = Durable.InstanceStatus.Running, Fault = null, Jobs = facts.RecoveredJobRegistry, Revision = revision }
                 : row with { Revision = revision };
             return new(input.Actor)
             {

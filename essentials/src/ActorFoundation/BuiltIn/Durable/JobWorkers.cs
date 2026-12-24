@@ -145,11 +145,11 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     /// </summary>
     internal async Task DrainAsync(TimeSpan grace, CancellationToken token)
     {
-        await CancelAsync(_closing);
+        await _closing.CancelAsync();
         // A running job holds its slot, and no job starts without one.
         var held = 0;
         if (await TakeSlotsAsync(grace)) return;
-        await CancelAsync(_abandoned);
+        await _abandoned.CancelAsync();
         await TakeSlotsAsync(AbandonGrace);
 
         async Task<bool> TakeSlotsAsync(TimeSpan limit)
@@ -209,7 +209,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
         finally
         {
-            await CancelAsync(closing);
+            await closing.CancelAsync();
             await Task.WhenAll(jobs);
         }
 
@@ -269,7 +269,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         {
             if (await store.ReadQueuedWorkerDispatchAsync(queued, scheduleType, closing.Token) is not { } dispatch) return null;
             // The lookup may block or ignore its cancellation. It owns no grant, so a stopping host does not wait for it.
-            var handler = await Task.Run(() => find(dispatch, closing.Token).AsTask(), closing.Token).WaitAsync(closing.Token);
+            using var lookup = new HandlerCancellation(closing.Token);
+            var handler = await Task.Run(() => find(dispatch, lookup.Token).AsTask(), closing.Token).WaitAsync(closing.Token);
             if (handler?.Type != dispatch.Model) return null;
             // Only the locked grant decides. Another host may have the job by now, or its workflow may run enough jobs.
             return await store.TryGrantDispatchedWorkerJobAsync(dispatch, WorkerFor(dispatch), _jobsPerWorkflow, _workerLease, closing.Token) is { } grant
@@ -284,11 +285,30 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         }
     }
 
-    // A cancellation callback of a job or a lookup cannot fault its host.
-    private static async Task CancelAsync(CancellationTokenSource source)
+    /// <summary>
+    /// Passes the cancellation of the host on to a handler. What the handler does when it is cancelled can block or fail, and
+    /// nothing waits for it. The source is never disposed, because a handler that still runs would then miss its cancellation.
+    /// </summary>
+    private sealed class HandlerCancellation : IDisposable
     {
-        try { await source.CancelAsync(); }
-        catch (AggregateException) { }
+        private readonly CancellationTokenSource _source = new();
+        private readonly CancellationTokenRegistration[] _registrations;
+
+        internal HandlerCancellation(params CancellationToken[] tokens) =>
+            _registrations = [.. tokens.Select(token => token.UnsafeRegister(static state => ((HandlerCancellation)state!).Cancel(), this))];
+
+        internal CancellationToken Token => _source.Token;
+
+        internal async void Cancel()
+        {
+            try { await _source.CancelAsync(); }
+            catch (AggregateException) { }
+        }
+
+        public void Dispose()
+        {
+            foreach (var registration in _registrations) registration.Dispose();
+        }
     }
 
     private async Task RunAcceptanceAsync(IWorkerJobStore store, AcceptStagedResult acceptStaged, string tenant, int partitions,
@@ -419,7 +439,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         // of its result. Giving the job back only cancels its handler.
         using var lease = CancellationTokenSource.CreateLinkedTokenSource(stop);
         using var granted = CancellationTokenSource.CreateLinkedTokenSource(lease.Token);
-        using var work = CancellationTokenSource.CreateLinkedTokenSource(granted.Token, _abandoned.Token);
+        using var work = new HandlerCancellation(granted.Token, _abandoned.Token);
         Task<JobFinished?>? callback = null;
         try
         {
@@ -437,8 +457,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         catch (Exception error) { reportError(error); }
         finally
         {
-            // Disposing the source would hide the cancellation from a handler that still runs.
-            if (callback is { IsCompleted: false }) await CancelAsync(work);
+            if (callback is { IsCompleted: false }) work.Cancel();
         }
 
         async Task FinishAsync(Task<JobFinished?> callback)
@@ -481,7 +500,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
                         if (await store.TryRenewWorkerGrantAsync(current, _workerLease, lease.Token) is not { } renewed)
                         {
                             // The job was cancelled or timed out, or another attempt has it.
-                            await CancelAsync(granted);
+                            await granted.CancelAsync();
                             return;
                         }
                         if (renewed.LeaseUntil <= current.LeaseUntil) continue;

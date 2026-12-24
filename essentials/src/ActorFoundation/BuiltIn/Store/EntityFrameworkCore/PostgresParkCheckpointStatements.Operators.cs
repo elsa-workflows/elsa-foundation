@@ -145,9 +145,10 @@ internal sealed partial class PostgresParkCheckpointStatements
             return false;
         await WriteRootListAsync(db, terminate.Root.Actor, null, token);
         if (!terminate.BindParkJobPage(job, out var effects)) return false;
-        if (job is { } pinnedJob && (pinnedJob.Live is { } live
-            ? effects?.JobPage is null && !await DeleteRootTimedRowsAsync(db, new(terminate.Root.Actor, 1), live.Ids, token)
-            : !await ClearConsumedRootJobAsync(db, terminate.Root.Actor, terminate.Root.Partition, pinnedJob.ConsumedId, token))) return false;
+        if (job is { } pinnedJob && (
+            !await ClearConsumedRootJobAsync(db, terminate.Root.Actor, terminate.Root.Partition, pinnedJob.ConsumedId, token) ||
+            pinnedJob.Live is { } live && effects?.JobPage is null &&
+                !await DeleteRootTimedRowsAsync(db, new(terminate.Root.Actor, 1), live.Ids, token))) return false;
         // An Open withholds the root's inputs until the end: one the owner read ahead is marked unseen, and the owner forgets
         // its copy by the same predicate (Worker), so the next poll reads it again under the clearing's filter.
         if (terminate.Clearing is null && !terminate.Ends && ClearsParkInPages(db))

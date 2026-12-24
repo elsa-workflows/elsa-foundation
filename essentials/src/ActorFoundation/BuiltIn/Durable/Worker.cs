@@ -4020,14 +4020,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _woken = true;
         }
         if (unit.Slot is { CurrentRow.Status: InstanceStatus.Faulted } restored && unit.Row is { Status: InstanceStatus.Running } recovered &&
-            unit.Consumed is [{ Message.Operator: { RootParkMark: not null } recover }])
+            unit.Consumed is [{ Message.Operator.RootParkMark: not null }])
         {
             // Recover reads the released cohort before other inputs. An entered timed ticket of this
             // same generation keeps its driver and waits for its durable row to be read again.
             foreach (var item in restored.Inbox.Where(item => item.Durable && !item.Taken).ToArray())
             {
-                if (recover.RootParkFacts is { KeepsRegisteredJob: true } && item.IsDurableJobTicket &&
-                    item.JobDeadline is not null && Volatile.Read(ref item.JobEntered) && item.Key is { } key &&
+                if (item.IsDurableJobTicket && item.JobDeadline is not null && Volatile.Read(ref item.JobEntered) && item.Key is { } key &&
                     item.Message.TargetCreation == recovered.Creation && JobRegistry.Generation(recovered, key) == item.Message.JobGeneration)
                     (item.Marked, item.AwaitPoll) = (false, true);
                 else Forget(item);

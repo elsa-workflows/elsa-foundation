@@ -68,6 +68,9 @@ The host logs a full queue. No setting turns the wait off: a high `JobsPerHost` 
 A cancelled workflow cancels its running jobs: at once on the owner's host, within 5 seconds on another. A job may run more
 than once, so its code needs the effect key below. Its result is applied once.
 
+When a workflow cannot apply the result of a job, it is parked and its other jobs go on. Recovering the workflow drops only
+that result.
+
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
   [Messages.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
   [Worker.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Worker.cs)). The worker calls the actor type's

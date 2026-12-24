@@ -47,10 +47,11 @@ for fence in checked in-batch; do
   for scenario in normal kill-queued kill-before kill-after dispose-held-turn contended-admission; do
     dotnet "$runner" worker-result-bound-wake sqlite "$fence" "$scenario"
   done
-  for scenario in timely staged renewal; do
+  for scenario in timely staged renewal broken-result; do
     dotnet "$runner" qualified-parked-worker-result sqlite "$fence" "$scenario"
   done
   env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1000 1 authored normal "$fence"
   env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator retained "$fence"
   env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached "$fence"
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached-result "$fence"
 done

@@ -48,6 +48,7 @@ internal static partial class WorkerPickupRouteChecks
                 {
                     if (job.Key == StuckJob)
                     {
+                        stop.Register(() => release.Wait(CancellationToken.None));
                         stuck.TrySetResult();
                         release.Wait(CancellationToken.None);
                         return null;
@@ -75,7 +76,7 @@ internal static partial class WorkerPickupRouteChecks
             {
                 if (singleWorker)
                 {
-                    // It runs into its deadline and ignores that, so nothing else can start if it keeps the only slot.
+                    // It runs into its deadline and hangs on its cancellation, so nothing else can start if it keeps the only slot.
                     await StartAsync(StuckJob);
                     await stuck.Task.WaitAsync(token);
                 }

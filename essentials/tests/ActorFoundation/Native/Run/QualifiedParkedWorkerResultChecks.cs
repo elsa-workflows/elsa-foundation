@@ -77,6 +77,7 @@ internal static class QualifiedParkedWorkerResultChecks
             if (scenario == "staged")
                 Check(await store.StageWorkerCompletionAsync(b, value, token) == StageWorkerCompletion.Staged,
                     "B stages its result while Running before the owner can apply it");
+            if (scenario == "broken-result") return await CheckBrokenResultAsync();
             var before = await SnapshotAsync(a, b);
 
             var poison = await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "park-actor", "poison", cancellationToken: token);
@@ -265,6 +266,37 @@ internal static class QualifiedParkedWorkerResultChecks
                 }
             }
 
+            // Applying B's result parks the actor while A still runs. A goes on, and Recover drops only B's result.
+            async Task<int> CheckBrokenResultAsync()
+            {
+                firstActor.Breaks = B;
+                Check(await firstBinding.SubmitAsync(b, value, TimeSpan.FromSeconds(45), token) == WorkerResultDisposition.Accepted,
+                    "the owner accepts B's result");
+                await UntilAsync(first.Node, async () => await RootAsync() is { ParkAt: not null });
+                var broken = await SnapshotAsync(a, b);
+                Describe("broken", broken);
+                Check(broken.Rows is [{ Generation: 0 }, { Generation: 0 }] && ProtectedExactly(broken) && broken.A.Slot == a.Slot,
+                    "the Park protects the ticket and deadline of the job that still runs");
+                Check(await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromSeconds(45), token) is not null &&
+                    await firstBinding.SubmitAsync(a, new(A, Json.Write("value-A"), null), TimeSpan.FromSeconds(45), token) == WorkerResultDisposition.Accepted,
+                    "the running job keeps its grant and saves its result in the Park");
+                var saved = await SnapshotAsync(a, b);
+                Check(SamePark(broken, saved) && saved.Rows is [{ Generation: 0, Kind: Kinds.JobFinished }] && ProtectedExactly(saved) &&
+                    firstActor.Applications == 0, "the saved result waits for the Park to end");
+
+                var selection = (await first.Reads.GetAsync(scope, target, token))!.Selection;
+                await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-broken", Contract.Kinds.Recover,
+                    Json.Write(new Contract.OperatorCommand(selection, Mode: Contract.RecoverMode.Resume, ExpectedTarget: target)), cancellationToken: token);
+                await UntilAsync(first.Node, async () => await RootAsync() is { State: { } state } && Json.Read<State>(state).Applied is not null);
+                var recovered = await SnapshotAsync(a, b);
+                Describe("recovered", recovered);
+                Check(recovered.Root is { Status: InstanceStatus.Running, ParkAt: null, Jobs: null } && recovered.Rows.Length == 0 &&
+                    recovered.Protected.Length == 0 && firstActor.Applications == 1 &&
+                    Json.Read<State>(recovered.Root.State!).Applied is { Key: A }, "Recover applies A's result once and drops B's broken result");
+                await first.Node.StopAsync(token);
+                return 0;
+            }
+
             Task<EfStore.RootImage?> RootAsync() => store.ReadFirstRootAsync(Tenant, target.Id, token);
             async Task<long> ClockAsync()
             {
@@ -412,6 +444,7 @@ internal static class QualifiedParkedWorkerResultChecks
     {
         internal int Entries { get; private set; }
         internal int Applications { get; private set; }
+        internal string? Breaks { get; set; }
         public string Type => Kind;
         public bool Withholds(Contract.ActorHeader header) => false;
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
@@ -441,7 +474,8 @@ internal static class QualifiedParkedWorkerResultChecks
                 else if (input is { Kind: Contract.Kinds.JobFinished, Payload: not null })
                 {
                     var result = Json.Read<JobFinished>(input.Payload);
-                    if (result.Key != B) throw new InvalidOperationException("A must retain its live pair during B's recovery.");
+                    if (result.Key == Breaks) throw new InvalidOperationException("Applying this result fails.");
+                    if (result.Key != B && Breaks is null) throw new InvalidOperationException("A must retain its live pair during B's recovery.");
                     Applications++;
                     turn.Record(JournalMarker);
                     turn.State = Json.Write(Json.Read<State>(turn.State) with { Applied = result });

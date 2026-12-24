@@ -251,16 +251,17 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (args.TimeLimit is not { } limit) return Result(await RunAsync(cancellationToken));
 
-        using var expired = new CancellationTokenSource(TimeSpan.FromMilliseconds(limit));
-        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, expired.Token);
-        // Code that ignores its cancellation runs on after the limit, but nothing waits for it.
-        try { return Result(await Task.Run(() => RunAsync(running.Token), cancellationToken).WaitAsync(expired.Token)); }
-        catch (Exception) when (expired.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            return Result(node.BackgroundPlacement?.TimeoutOutcome is { } outcome
-                ? new(TransitionKind.Complete, null, outcome)
-                : new(TransitionKind.Fault, null, "Faulted", new ActivityFault("job", "timeout")));
-        }
+        var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task activity = Task.Run(() => RunAsync(running.Token), CancellationToken.None);
+        await activity.WaitAsync(TimeSpan.FromMilliseconds(Math.Min(limit, uint.MaxValue - 1))).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (activity.IsCompleted)
+            using (running) return Result(await (Task<Transition>)activity);
+
+        // The code is told that its time is up, and nothing waits for it. Its source stays undisposed, or the code would not hear of it.
+        _ = running.CancelAsync();
+        return Result(node.BackgroundPlacement?.TimeoutOutcome is { } outcome
+            ? new(TransitionKind.Complete, null, outcome)
+            : new(TransitionKind.Fault, null, "Faulted", new ActivityFault("job", "timeout")));
 
         async Task<Transition> RunAsync(CancellationToken token)
         {

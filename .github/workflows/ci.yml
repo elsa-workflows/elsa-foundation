@@ -2515,8 +2515,8 @@ jobs:
               case "$check" in
                 worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
                 worker-discovery-boundaries) scenarios=("" sparse) ;;
-                qualified-parked-worker-result) scenarios=(timely staged renewal) ;;
-                qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park) ;;
+                qualified-parked-worker-result) scenarios=(timely staged renewal broken-result) ;;
+                qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park attached-park-result) ;;
                 *) scenarios=("") ;;
               esac
               for scenario in "${scenarios[@]}"; do
@@ -2528,6 +2528,7 @@ jobs:
                   qualified-job-cascade/authored-boundary) arguments=("$check" 1000 1 authored normal "$fence") ;;
                   qualified-job-cascade/operator-retained) arguments=("$check" 1001 1 operator retained "$fence") ;;
                   qualified-job-cascade/attached-park) arguments=("$check" 1001 1 operator park-attached "$fence") ;;
+                  qualified-job-cascade/attached-park-result) arguments=("$check" 1001 1 operator park-attached-result "$fence") ;;
                   *)
                     arguments=("$check" postgres "$fence")
                     if [ -n "$scenario" ]; then arguments+=("$scenario"); fi

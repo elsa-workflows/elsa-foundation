@@ -452,16 +452,20 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task An_activity_that_runs_past_its_time_limit_completes_on_the_declared_timeout_outcome(bool ignoresCancellation)
     {
         var output = new StringWriter();
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var workflow = Native.Wf.Workflow("background", Native.TestWf.Flowchart("flow",
             [HostedBackground(timeout: 50), Native.TestWf.WriteLine("late", "timed out"), Native.TestWf.WriteLine("ok", "done")],
             [new Native.Connection("partner", "late", "TimedOut"), new Native.Connection("partner", "ok", "Done")]));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new FixtureNativeOptions { ConsoleOutput = output, RunRegisteredLeaf = Hang(ignoresCancellation) });
+            new FixtureNativeOptions { ConsoleOutput = output, RunRegisteredLeaf = Hang(ignoresCancellation, told) });
+        var first = await NativeTurn.StartAsync(model, workflow);
 
-        var done = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
+        // A host runs its jobs without xUnit's synchronization context, which changes the order of cancellation callbacks.
+        var done = await Task.Run(() => first.FinishJobsAsync(model));
 
         Assert.Equal(Contract.ActorStatus.Finished, done.Status);
         Assert.Equal("timed out", output.ToString().Trim());
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -495,6 +499,21 @@ public sealed class InstalledCredentialAndBackgroundTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), cancelled.Token));
+    }
+
+    // Its code still runs, so giving the job back would run it twice at the same time.
+    [Fact]
+    public async Task A_cancelled_job_whose_code_runs_past_its_time_limit_times_out()
+    {
+        var workflow = Native.Wf.Workflow("background", HostedBackground(timeout: 200));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
+            new FixtureNativeOptions { RunRegisteredLeaf = Hang(ignoresCancellation: true) });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var (key, arguments) = Assert.Single(first.Jobs);
+
+        var result = await model.ExecuteJobAsync(new TenantJob(first.Instance.Ref, key, arguments, Tenant), new CancellationToken(canceled: true));
+
+        Assert.Equal("TimedOut", Assert.IsType<Native.BackgroundResult>(result).Outcome);
     }
 
     [Fact]
@@ -606,9 +625,11 @@ public sealed class InstalledCredentialAndBackgroundTests
         }
     }
 
-    private static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> Hang(bool ignoresCancellation) =>
+    private static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> Hang(bool ignoresCancellation,
+        TaskCompletionSource? told = null) =>
         async (_, token) =>
         {
+            token.Register(() => told?.TrySetResult());
             await Task.Delay(Timeout.InfiniteTimeSpan, ignoresCancellation ? CancellationToken.None : token);
             throw new InvalidOperationException("Unreachable.");
         };

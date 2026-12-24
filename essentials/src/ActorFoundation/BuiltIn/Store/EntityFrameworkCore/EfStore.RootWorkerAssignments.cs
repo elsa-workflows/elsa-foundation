@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -117,7 +118,7 @@ public sealed partial class EfStore
 
     private sealed record StoredWorkerJob(int OriginPartition, string OriginActor, long OriginCreation, long Deadline, int AttemptNumber,
         int? Slot, string? Worker, string? Attempt, long? LeaseUntil, long? EnteredAt, long? ReceiptUntil, string? Jobs,
-        string? ParkProof, string? ParkHeader, bool HasPendingCompletion);
+        string? ParkProof, string? ParkResult, string? ParkHeader, bool HasPendingCompletion);
 
     // Only the internal worker host may call this on an eligible job. Publishing an assignment is
     // deliberately after CommitAsync. No workflow-owner epoch is carried in the reservation.
@@ -278,7 +279,7 @@ public sealed partial class EfStore
         return true;
     }
 
-    private static bool MatchesWorkerGrant(StoredWorkerJob? row, WorkerJobGrant grant) => row is not null &&
+    private static bool MatchesWorkerGrant([NotNullWhen(true)] StoredWorkerJob? row, WorkerJobGrant grant) => row is not null &&
         row.Slot == grant.Slot && row.Worker == grant.Worker && row.Attempt == grant.Attempt && row.AttemptNumber == grant.AttemptNumber &&
         row.Deadline == grant.Deadline && row.OriginPartition == grant.Origin.Partition && row.OriginActor == grant.Origin.Actor &&
         row.OriginCreation == grant.Origin.Creation && grant.Origin.Tenant == grant.Job.Tenant;
@@ -291,6 +292,7 @@ public sealed partial class EfStore
             SELECT a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber",
                 a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."ReceiptUntil", i."Jobs",
                 CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationParkLiveJob" END AS "ParkProof",
+                i."FoundationParkJobResult" AS "ParkResult",
                 CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationHeader" END AS "ParkHeader",
                 a."PendingResult" IS NOT NULL AS "HasPendingCompletion"
             FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
@@ -303,7 +305,7 @@ public sealed partial class EfStore
                 AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
                     OR ({allowParked} AND i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
                         AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
-                        AND i."FoundationParkClearing" IS NULL AND i."FoundationParkJobResult" IS NULL))
+                        AND i."FoundationParkClearing" IS NULL))
             """;
         var postgres = db.Database.IsNpgsql();
         // Match the Instances primary key for the point lookup. Assignment and birth identity use ordinal keys.
@@ -317,7 +319,8 @@ public sealed partial class EfStore
     private static async Task<ParkedTimedJob?> LockParkedWorkerJobInputsAsync(KernelDb db, WorkerJobIdentity job,
         StoredWorkerJob row, CancellationToken token)
     {
-        if (job.Creation != 1 || row.ParkProof is null || row.ParkHeader is null || ParkedRegistry(row.Jobs) is not { } jobs ||
+        if (job.Creation != 1 || row.ParkProof is null || row.ParkHeader is null ||
+            ParkedRegistry(WithoutConsumedJob(row.Jobs, job.Actor, row.ParkResult)) is not { } jobs ||
             ReadParkedMembership(row.ParkProof, job.Actor, jobs) is not { } members ||
             members.SingleOrDefault(member => member.Generation == job.Generation) is not { Ticket: { } ticket, Deadline: { } due } member)
             return null;

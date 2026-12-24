@@ -96,7 +96,7 @@ public sealed partial class EfStore
                         AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
                             OR (i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
                                 AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
-                                AND i."FoundationParkClearing" IS NULL AND i."FoundationParkJobResult" IS NULL))) AS "Eligible"
+                                AND i."FoundationParkClearing" IS NULL))) AS "Eligible"
                 FROM page a LEFT JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
                     AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
                 LEFT JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
