@@ -1,12 +1,14 @@
+extern alias ActivityContracts;
+
 using CShells.Features;
 using Elsa.Activities.Graph.Runtime.Activation;
 using Elsa.Activities.Graph.Runtime.Services;
 using Elsa.Activities.Runtime.Contracts;
 using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Graph.Runtime;
 
@@ -24,7 +26,7 @@ public sealed class GraphActivitiesRuntimeHostingFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Complete)));
+        services.AddActivity<Activities.Complete>();
 
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityActivationStrategy, GraphActivityActivationStrategy>());
         // Distinct type per capability -- see ClrActivityConsumerCapability's remarks.

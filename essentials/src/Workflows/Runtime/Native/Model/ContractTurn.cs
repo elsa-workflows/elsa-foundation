@@ -22,7 +22,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     public bool CapturesPublishedAssignments =>
         State.Mode != Modes.Ephemeral && turn.Instance is { ExecutableSelection: not null, TestScopeId: null };
     public ExactWorkflowStart? ExactStart =>
-        turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance
+        turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance && instance.Tenant == subject.Tenant
             ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)
             : null;
     public long Now => turn.Now;

@@ -265,7 +265,7 @@ public sealed partial class EfStore
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
-            RetiredReplies = db.RetiredReplies ?? [], RetentionRefusals = retentionRefusals
+            RetiredReplies = db.RetiredReplies ?? [], RetentionRefusals = retentionRefusals, InboxWrites = db.InboxWrites
         };
     }
 
@@ -551,7 +551,7 @@ public sealed partial class EfStore
             return await PollAsync(fence.Partition, fence.Epoch, horizon, limit, cancellationToken);
         }
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken, genericPlans: PostgresSetPoll(db));
         return await PollOwnedAsync(db, owned, horizon, limit, cancellationToken);
     }
 
@@ -580,7 +580,6 @@ public sealed partial class EfStore
             : string.Format(System.Globalization.CultureInfo.InvariantCulture, poll, 0, 0, (long)horizon.TotalMilliseconds, limit, "{0}", "{1}");
         if (_ordinaryRoots is { } root)
         {
-            await UseGenericPollPlanAsync(db, cancellationToken);
             var result = ToGeneratedPoll(await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken), root, db);
             return await WithRootParkFactsAsync(db, result, cancellationToken);
         }

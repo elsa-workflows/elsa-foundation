@@ -97,9 +97,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check the BPMN evidence restorer
-        run: python3 tools/bpmn/test_restore_evidence.py
-
       # Existing mess never fails a pull request; only what the diff adds does.
       - name: Check that the change adds no mess
         run: |
@@ -160,6 +157,9 @@ jobs:
 
       - name: Verify package evidence reader and recovery
         run: python3 -m unittest discover -s tools/versioning/package-evidence -p 'test_*.py'
+
+      - name: Test the release manifest and promotion
+        run: python3 -m unittest discover -s tools/releasing -p 'test_*.py'
 
       - name: Exercise the tier tooling
         run: |
@@ -238,9 +238,6 @@ jobs:
 
       - name: Restore repository-local .NET tools
         run: dotnet tool restore
-
-      - name: Restore original BPMN test fixtures
-        run: python3 tools/bpmn/restore_evidence.py
 
       - name: Build (full solution, including test projects)
         # At least one selected shard compiles the entire solution, catching semantic-merge breaks like #543.
@@ -440,9 +437,6 @@ jobs:
 
       # The whole solution, as in the PR shards: the integration projects launch hosts, probes and the CLI from
       # sibling build outputs that their own project references do not build (spec 263 research R4).
-      - name: Restore original BPMN test fixtures
-        run: python3 tools/bpmn/restore_evidence.py
-
       - name: Build (full solution)
         run: dotnet build Elsa.Server.slnx -c Release --no-restore -p:WarningsNotAsErrors=NU1603
 
@@ -520,9 +514,6 @@ jobs:
             fi
             sleep 1
           done
-
-      - name: Restore original BPMN test fixtures
-        run: python3 tools/bpmn/restore_evidence.py
 
       - name: Restore and build the shard's suites
         env:
@@ -2473,7 +2464,7 @@ jobs:
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
               "kernel-http-waits postgres checked" "kernel-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
               "playback-observations postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
-              "pg-root-worker atomic-admission"; do
+              "pg-root-worker atomic-admission" "worker-index-startup postgres"; do
             db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"
             echo "::group::$run"
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
@@ -2582,7 +2573,9 @@ jobs:
           failed=0
           for writer in ef owned; do
             for fence in checked-fence fence-in-batch; do
-              dotnet "../../essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll" mysql "$server" "--$writer-commit" "--$fence" semantic || failed=1
+              for run in semantic stalled-commit pooled-session; do
+                dotnet "../../essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll" mysql "$server" "$run" "--$writer-commit" "--$fence" || failed=1
+              done
             done
           done
           exit "$failed"

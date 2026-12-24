@@ -34,12 +34,13 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Expression), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity("Elsa.Cron", Icon = "CalendarClock")]
+[Activity(ActivityType, Icon = Icon)]
 [TriggerActivity]
 public sealed class Cron : Activity<CronResult>, Contracts.IActivity
 {
     /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>
     public const string ActivityType = "Elsa.Cron";
+    private const string Icon = "CalendarClock";
 
     /// <summary>
     /// The cron expression, as an authored literal (UTC). Five fields = standard cron; six/seven fields enable
@@ -49,6 +50,10 @@ public sealed class Cron : Activity<CronResult>, Contracts.IActivity
     [ActivityInput(Key = nameof(Expression))]
     [Required]
     public string Expression { get; set; } = null!;
+
+    internal static Contracts.ActivityRegistration Register(IServiceProvider services) =>
+        SchedulingRegistration.RegisterRecurrence<Cron, CronResult>(services, ActivityType, Icon, nameof(Expression),
+            resultPath: "expression", static _ => new Cron());
 
     protected override ValueTask<ActivityTransition<CronResult>> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(ActivityTransition.Complete(new CronResult(Expression)));

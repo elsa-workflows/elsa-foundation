@@ -6,11 +6,11 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Elsa.Persistence.EntityFramework;
 
 /// <summary>
-/// <c>Database.MigrateAsync</c> for a SQLite database, without the two ways EF's migration lock hangs a start after a crash (#2196).
+/// The SQLite half of <see cref="EfMigrationLock"/>: it avoids the two ways EF's migration lock hangs a start after a crash (#2196).
 /// EF takes SQLite's lock by inserting a row into <c>__EFMigrationsLock</c> and deleting it when the migration ends, takes it on
 /// every call even when nothing is pending, and retries for ever with no stale-lock timeout. A process killed in between leaves the
 /// row behind, and every later start that migrates the file waits for it until someone deletes it by hand. The other providers
-/// release their lock when the connection drops, so they need none of this and pass straight through.
+/// release their lock when the connection drops, so they need none of this.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,26 +43,6 @@ public static class EfSqliteMigrationLock
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    /// Applies <paramref name="context"/>'s pending migrations as <c>Database.MigrateAsync</c> does, on SQLite only after the lock
-    /// has been waited for, and not at all when none are pending.
-    /// </summary>
-    /// <param name="options">The host's migrate options; <see cref="EfMigrateOptions.SqliteMigrationLockStaleAfter"/> is how long a held lock is waited for before it is reported.</param>
-    /// <exception cref="EfMigrationLockStaleException">Migrations are pending and the lock has been held longer than the bound.</exception>
-    public static async Task MigrateAsync(DbContext context, EfMigrateOptions options, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(options);
-        if (IsSqlite(context))
-        {
-            if (!(await context.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
-                return;
-            await AwaitReleasedAsync(context, options, cancellationToken);
-        }
-
-        await context.Database.MigrateAsync(cancellationToken);
-    }
-
-    /// <summary>
     /// Returns once <paramref name="context"/>'s SQLite database holds no migration lock, which is immediately on any other provider.
     /// A lock taken after this returns is waited for by EF itself.
     /// </summary>
@@ -81,7 +61,7 @@ public static class EfSqliteMigrationLock
         }
     }
 
-    private static bool IsSqlite(DbContext context) =>
+    internal static bool IsSqlite(DbContext context) =>
         string.Equals(context.Database.ProviderName, EfProviderNames.Sqlite, StringComparison.Ordinal);
 
     /// <summary>The lock the database holds, or null when it holds none. A database that does not exist yet holds none, and is not created by asking.</summary>

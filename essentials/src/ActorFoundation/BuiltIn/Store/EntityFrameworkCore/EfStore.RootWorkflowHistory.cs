@@ -113,7 +113,7 @@ public sealed partial class EfStore
             ?? throw new StoreFormatException("The shipped workflow history format marker is missing.");
         await VerifyRootWorkflowHistoryAsync(db, version, token, verifyActorList: true);
         await PostgresRootAdmission.VerifyInstalledShippedRootAsync(db, token);
-        await RequirePostgresWorkerPickupIndexesAsync(db, token);
+        await RequireWorkerIndexesAsync(db, token);
         // The catalog comparisons rendered transient definitions. Leave the installed store untouched.
         await transaction.RollbackAsync(token);
         await PostgresRootAdmission.RequirePublicEventHostAsync(db, db.PublicEventHost, token);

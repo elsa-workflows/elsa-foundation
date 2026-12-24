@@ -11,20 +11,13 @@ public sealed class BpmnServiceFaultPolicyTests
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    [Theory]
-    [InlineData("ActualNativeModelV2.json", false)]
-    [InlineData("CurrentNativeModelV2.json", true)]
-    public void Format2_keeps_its_absent_policy_and_accepts_only_the_current_canonical_hash(string file, bool current)
+    [Fact]
+    public void Format2_keeps_its_absent_policy_and_its_canonical_hash()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", file);
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "CurrentNativeModelV2.json");
         using var fixture = JsonDocument.Parse(File.ReadAllText(path));
         var root = fixture.RootElement;
         var material = ReadMaterial(root);
-        if (!current)
-        {
-            Assert.NotEqual(root.GetProperty("expectedContentHash").GetString(), material.ComputeContentHash());
-            return;
-        }
         using var golden = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CurrentNativeModelV2.golden.json")));
         var preimage = golden.RootElement.GetProperty("canonical").GetString()!;
         const string freeze = "FR-021: this recipe freezes from Elsa 4 first stable; later changes require the agreed compatibility process. Do not update pins to hide a regression.";

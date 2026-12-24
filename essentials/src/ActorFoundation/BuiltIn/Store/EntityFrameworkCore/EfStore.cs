@@ -261,6 +261,10 @@ public class KernelDb : DbContext
     internal bool UsesRootOperatorReplies => Has(RootCapabilities.OperatorReplies);
 
     internal List<RetiredReply>? RetiredReplies { get; set; }
+
+    /// <summary>The partitions whose inbox the open transaction wrote where their owner cannot see it. Whoever commits
+    /// tells those owners (<see cref="OwnerWake"/>); otherwise they find the rows at their next periodic poll.</summary>
+    internal HashSet<int> InboxWrites { get; } = [];
     internal Dictionary<string,string> AliasGuards {get;}=new(StringComparer.Ordinal);
     internal HashSet<string> InsertAliasGuards {get;}=new(StringComparer.Ordinal);
     internal HashSet<string> GuardedAliases {get;}=new(StringComparer.Ordinal);
@@ -944,7 +948,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     public async ValueTask<Polled> PollAsync(int partition, long epoch, TimeSpan horizon, int limit, CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken, genericPlans: PostgresSetPoll(db));
         return await PollOneAsync(db, partition, epoch, horizon, limit, cancellationToken);
     }
 
@@ -965,7 +969,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                     var (actors, revisions) = await ReadWithheldCohortsAsync(db, [new(partition, epoch, 0)], limit, cancellationToken);
                     args = RootCohortStatements.For(db).WithDecisions(args, actors, revisions);
                 }
-                await UseGenericPollPlanAsync(db, cancellationToken);
                 var page = await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken);
                 var result = ToGeneratedPoll(page, root, db);
                 return await WithRootParkFactsAsync(db, result, cancellationToken);
@@ -1110,17 +1113,10 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration"{PollBirthColumns(db)}
         """;
 
+    // The set poll's transaction asks for generic plans. In plan_cache_mode auto, PostgreSQL planned the poll again on most
+    // executions: its generic estimate (about 2,000) is above its custom one (about 900), though pg-root-poll-plan shows
+    // both read the same rows and pages. Planning it took 7.5 ms against 0.2 ms of execution (#6485).
     private bool PostgresSetPoll(KernelDb db) => Engine is null && postgres && db.UsesRootDueBacklog;
-
-    // The set poll keeps its generic plan in the pinned root transaction it runs in. In plan_cache_mode auto, PostgreSQL
-    // planned it again on most executions: its generic estimate (about 2,000) is above its custom one (about 900), though
-    // pg-root-poll-plan shows both read the same rows and pages. Planning it took 7.5 ms against 0.2 ms of execution (#6485).
-    // The setting is local to the transaction, which ends with the poll's reads.
-    private async Task UseGenericPollPlanAsync(KernelDb db, CancellationToken cancellationToken)
-    {
-        if (PostgresSetPoll(db) && db.Database.CurrentTransaction is not null)
-            await RootAdmissionStatements.For(db).UseGenericPlansAsync(db, cancellationToken);
-    }
 
     private string PollSql(KernelDb db) => Engine?.Poll ?? (PostgresSetPoll(db)
         ? RootWorkerStatements.For(db).SetPoll(PollClock(db), PollMessages(db), PollQualifiedInputs(db), PollColumns(db), PageColumns) :
@@ -1484,10 +1480,19 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await using var db = create();
         await using var pinned = db.UsesRootParkOpening ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
         if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
-        var keep = db.UsesRootParkOpening ? """ AND "FoundationKeptBy" IS NULL""" : "";
-        var removed = await db.Database.ExecuteSqlRawAsync(Q($"""DELETE FROM "Messages" WHERE "Done" <> {False} AND "KeepUntil" < {Now}{keep}; DELETE FROM "Events" WHERE "KeepUntil" < {Now}"""), cancellationToken);
+        var dialect = RequireDialect();
+        List<string> deletes =
+        [
+            Delete("Messages", "KeepUntil", $""" AND "Done" = {dialect.True}""" + (db.UsesRootParkOpening ? """ AND "FoundationKeptBy" IS NULL""" : "")),
+            Delete("Events", "KeepUntil")
+        ];
+        if (db.UsesRootOperatorProtocol)
+            deletes.AddRange([Delete("FoundationRootReceipts", "Until"), Delete("FoundationDirectReceipts", "Until"), Delete("FoundationOperatorReceipts", "Until")]);
+        var removed = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", deletes)), cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
         return removed;
+
+        string Delete(string table, string until, string and = "") => dialect.DeleteExpired(table, until, ExpiredRowSweep.Batch, and);
     }
 
     private MessageEntity MailKey(InboxKey key, long seen = 0, long trial = 0)

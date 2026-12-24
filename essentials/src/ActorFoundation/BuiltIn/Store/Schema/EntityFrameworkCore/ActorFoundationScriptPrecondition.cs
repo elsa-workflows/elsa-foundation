@@ -1,8 +1,3 @@
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
 /// <summary>
@@ -13,10 +8,7 @@ internal static class ActorFoundationScriptPrecondition
 {
     public static string PostgreSql(ActorFoundationDbContext context)
     {
-        var migrations = context.GetService<IMigrationsAssembly>();
-        var markers = migrations.Migrations.ToDictionary(
-            migration => migration.Key,
-            migration => Marker(migration.Key, migrations.CreateMigration(migration.Value, ActorFoundationPostgreSqlDbContext.ExpectedProviderName)));
+        var markers = ActorFoundationStorePrecondition.Markers(context);
         var history = $"\"{ActorFoundationEfModule.HistoryTableName}\"";
 
         return $"""
@@ -51,15 +43,5 @@ internal static class ActorFoundationScriptPrecondition
                 END IF;
             END $ELSA$;
             """;
-    }
-
-    /// <summary>The version marker the store holds once <paramref name="migration"/> is its latest, from the rows the migration's own model seeds.</summary>
-    private static string Marker(string id, Migration migration)
-    {
-        var marker = migration.TargetModel.FindEntityType(typeof(StoreVersionEntity).FullName!)?.GetSeedData()
-            .SingleOrDefault(row => row[nameof(StoreVersionEntity.Id)] is 1);
-        return marker is null
-            ? throw new InvalidOperationException($"Migration '{id}' has no version marker, so a script cannot check the store it leaves.")
-            : $"{marker[nameof(StoreVersionEntity.StoreSchema)]}/{marker[nameof(StoreVersionEntity.MessageProtocol)]}/{marker[nameof(StoreVersionEntity.JournalCodec)]}";
     }
 }

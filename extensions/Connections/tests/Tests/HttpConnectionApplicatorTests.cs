@@ -1,3 +1,4 @@
+using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Exceptions;
@@ -25,7 +26,7 @@ public sealed class HttpConnectionApplicatorTests
         await using var scope = provider.CreateAsyncScope();
         var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
-        var applicator = scope.ServiceProvider.GetRequiredService<Elsa.Activities.Http.Connections.IHttpConnectionApplicator>();
+        var applicator = scope.ServiceProvider.GetRequiredService<IHttpConnectionApplicator>();
         var mask = (RecordingMask)scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>();
 
         await secrets.CreateAsync(Tenant, new CreateSecretRequest
@@ -46,8 +47,7 @@ public sealed class HttpConnectionApplicatorTests
         });
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/v1");
-        var context = new ActivityExecutionContext("wf", "actexec-1", "attempt-1", "node-1", CancellationToken.None);
-        await applicator.ApplyAsync(request, new Elsa.Activities.Runtime.Core.Models.ConnectionReference("acme", "http"), context);
+        await applicator.ApplyAsync(request, new ConnectionReference("acme", "http"));
 
         Assert.Equal("Bearer tok-apply", request.Headers.GetValues("Authorization").Single());
         Assert.True(mask.HasRegistrations("actexec-1"));
@@ -114,15 +114,14 @@ public sealed class HttpConnectionApplicatorTests
                 [HttpConnectionSecretFields.Token] = new() { Value = "tok-closed" }
             }
         });
-        var admission = new WorkflowConnectionAdmission();
+        var admission = scope.ServiceProvider.GetRequiredService<WorkflowConnectionAdmission>();
         admission.Close();
-        var applicator = ActivatorUtilities.CreateInstance<Elsa.Connections.Workflows.Services.HttpConnectionApplicator>(scope.ServiceProvider, admission);
+        var applicator = scope.ServiceProvider.GetRequiredService<IHttpConnectionApplicator>();
         var mask = (RecordingMask)scope.ServiceProvider.GetRequiredService<IRuntimeSecretMask>();
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/v1");
-        var context = new ActivityExecutionContext("wf", "actexec-closed", "attempt-1", "node-1", CancellationToken.None);
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
-            applicator.ApplyAsync(request, new ConnectionReference("acme", "http"), context).AsTask());
+            applicator.ApplyAsync(request, new ConnectionReference("acme", "http")).AsTask());
 
         // Spec 1260: its own code, not ConnectionUnavailable, and a message that says the refusal is about the run.
         Assert.Equal(ConnectionFaultCodes.NotAdmitted, refused.Code);
@@ -133,7 +132,38 @@ public sealed class HttpConnectionApplicatorTests
         Assert.False(((Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification)refused).IsRetryable);
         Assert.Equal(ConnectionFaultCodes.NotAdmitted, ((Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification)refused).FailureCode);
         Assert.False(request.Headers.Contains("Authorization"));
-        Assert.False(mask.HasRegistrations("actexec-closed"));
+        Assert.False(mask.HasRegistrations("actexec-1"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Apply_refuses_missing_scope_or_invocation_reader_before_resolution(bool hasAdmission)
+    {
+        await using var provider = ConnectionsTestComposition.CreateProvider(workflows: true, configure: services =>
+        {
+            services.RemoveAllKeyed<Func<WorkflowConnectionAdmission, string?>>(typeof(WorkflowConnectionAdmission));
+            if (!hasAdmission)
+                services.RemoveAll<WorkflowConnectionAdmission>();
+            services.Replace(ServiceDescriptor.Scoped<IWorkflowExecutionPartitionAccessor>(_ => new FixedPartition(Tenant)));
+            services.Replace(ServiceDescriptor.Scoped<IRuntimeSecretMask, RecordingMask>());
+            services.Replace(ServiceDescriptor.Scoped<IConnectionResolver, UnexpectedResolver>());
+        });
+        await using var scope = provider.CreateAsyncScope();
+        var applicator = scope.ServiceProvider.GetRequiredService<IHttpConnectionApplicator>();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/v1");
+
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
+            applicator.ApplyAsync(request, new ConnectionReference("acme", "http")).AsTask());
+
+        Assert.Equal(ConnectionFaultCodes.NotAdmitted, refused.Code);
+        Assert.Null(request.Headers.Authorization);
+    }
+
+    private sealed class UnexpectedResolver : IConnectionResolver
+    {
+        public ValueTask<IResolvedConnection> ResolveAsync(ConnectionResolveRequest request, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Resolution was reached without an admitted invocation.");
     }
 
     // A custom authenticator that sets its credential directly records nothing itself; the applicator records it, so the
@@ -158,11 +188,10 @@ public sealed class HttpConnectionApplicatorTests
                 [HttpConnectionSecretFields.Token] = new() { Value = "tok-direct" }
             }
         });
-        var applicator = scope.ServiceProvider.GetRequiredService<Elsa.Activities.Http.Connections.IHttpConnectionApplicator>();
+        var applicator = scope.ServiceProvider.GetRequiredService<IHttpConnectionApplicator>();
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/v1");
-        var context = new ActivityExecutionContext("wf", "actexec-direct", "attempt-1", "node-1", CancellationToken.None);
 
-        await applicator.ApplyAsync(request, new ConnectionReference("custom", "http"), context);
+        await applicator.ApplyAsync(request, new ConnectionReference("custom", "http"));
 
         Assert.Equal("tok-direct", request.Headers.GetValues(DirectHeaderAuthenticator.Header).Single());
         using var client = new HttpClient(new Elsa.Connections.Http.HttpConnectionRedirectHandler(new RedirectTo("https://elsewhere.example/landing")));
@@ -230,10 +259,9 @@ public sealed class HttpConnectionApplicatorTests
                 [HttpConnectionSecretFields.Token] = new() { Value = "tok-direct" }
             }
         });
-        var applicator = scope.ServiceProvider.GetRequiredService<Elsa.Activities.Http.Connections.IHttpConnectionApplicator>();
+        var applicator = scope.ServiceProvider.GetRequiredService<IHttpConnectionApplicator>();
         var request = new HttpRequestMessage(HttpMethod.Get, url);
-        await applicator.ApplyAsync(request, new ConnectionReference("custom", "http"),
-            new ActivityExecutionContext("wf", "actexec-direct", "attempt-1", "node-1", CancellationToken.None));
+        await applicator.ApplyAsync(request, new ConnectionReference("custom", "http"));
         return request;
     }
 

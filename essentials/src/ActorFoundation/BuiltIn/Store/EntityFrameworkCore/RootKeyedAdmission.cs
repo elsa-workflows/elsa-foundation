@@ -248,9 +248,12 @@ internal static class RootKeyedAdmission
             return new(prior.Generation, row.Retired, row.HasCascadeObligation);
         }
 
-        Task EnqueueAsync(string id, long scope, string kind, string header, string? payload, long? keepUntil) =>
-            statements.EnqueueAsync(db, life.Address.Id, partition, id, scope, kind, header, payload, request.Due, keepUntil, replyTo,
-                fence, token);
+        Task EnqueueAsync(string id, long scope, string kind, string header, string? payload, long? keepUntil)
+        {
+            db.InboxWrites.Add(partition);
+            return statements.EnqueueAsync(db, life.Address.Id, partition, id, scope, kind, header, payload, request.Due, keepUntil,
+                replyTo, fence, token);
+        }
     }
 
     internal static void RequireSource(bool ready)

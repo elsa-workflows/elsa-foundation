@@ -8,7 +8,6 @@ using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
-using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Serialization;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Primitives.Models;
@@ -20,18 +19,15 @@ namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 /// <summary>Binds admitted contracts to configured metadata, without consulting runtime alias authority.</summary>
 internal sealed class ClrActivitySerializedShapeSource(
     IOptions<ClrReconciliationOptions> options,
-    IClrAssemblyScanner scanner,
+    ClrActivityReconciliationSource reconciliationSource,
     IVariableTypeDescriptorCatalog types,
     IActivityContractCapabilityCatalog capabilities,
     ILogger<ClrActivitySerializedShapeSource> logger,
     IActivityDefinitionHasher? hasher = null,
-    ClrActivityReconciliationSource? reconciliationSource = null,
-    IActivityTypeVersionResolver? versionResolver = null,
-    IEnumerable<RuntimeActivityRegistration>? runtimeRegistrations = null) : IActivitySerializedShapeSource
+    IActivityTypeVersionResolver? versionResolver = null) : IActivitySerializedShapeSource
 {
     private readonly ClrReconciliationOptions _options = options.Value;
     private readonly IActivityTypeVersionResolver _versions = versionResolver ?? new ActivityTypeVersionResolver();
-    private readonly Type[] _runtimeTypes = runtimeRegistrations?.Select(registration => registration.ActivityType).ToArray() ?? [];
     private static readonly JsonSerializerOptions DescriptorOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
 
     public ValueTask<ActivitySerializedShape?> DescribeResultAsync(IActivityDefinitionVersion admittedVersion,
@@ -55,11 +51,11 @@ internal sealed class ClrActivitySerializedShapeSource(
             var descriptor = admittedVersion.DescriptorPayload.Deserialize<ClrActivityDescriptor>(DescriptorOptions);
             if (descriptor is null || descriptor.TypeAlias != admittedVersion.Definition.ActivityTypeKey)
                 return Answer(Unavailable(revision, "activity.shape.descriptor-mismatch"));
-            var versions = reconciliationSource?.ReadVersions(cancellationToken) ?? scanner.Scan(_options.ResolvedFolderPath);
-            var current = versions.Where(x => x.ActivityTypeKey == descriptor.TypeAlias && x.Version == admittedVersion.Version).ToArray();
+            var current = reconciliationSource.ReadMatchingVersions(descriptor.TypeAlias, admittedVersion.Version, cancellationToken)
+                .Take(2).ToArray();
             if (current.Length != 1)
                 return Answer(Unavailable(revision, "activity.shape.source-version-unavailable"));
-            var model = current[0];
+            var (model, installedType) = current[0];
             if (model.Descriptor is not ClrActivityDescriptor currentDescriptor || currentDescriptor.TypeAlias != descriptor.TypeAlias)
                 return Answer(Unavailable(revision, "activity.shape.descriptor-mismatch"));
             var candidate = new ActivityDefinitionVersionModel(admittedVersion.Id, model.Version, admittedVersion.DefinitionId,
@@ -71,29 +67,11 @@ internal sealed class ClrActivitySerializedShapeSource(
 
             var dlls = Directory.EnumerateFiles(_options.ResolvedFolderPath, "*.dll", SearchOption.TopDirectoryOnly).ToArray();
             using var context = new MetadataLoadContext(new PathAssemblyResolver(ClrMetadataResolver.BuildResolverPaths(dlls, logger)));
-            var classNames = _runtimeTypes.Where(type => ClrAssemblyScanner.DeclaredCatalogKey(type.GetCustomAttributesData()) == descriptor.TypeAlias &&
-                    LegacyAttributes.ActivityTypeMetadata.GetRegisteredVersion(type) == model.Version)
-                .Select(type => type.FullName!).Distinct(StringComparer.Ordinal).ToArray();
-            var matchingTypes = new List<Type>();
-            foreach (var dll in dlls)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                Assembly assembly;
-                try { assembly = context.LoadFromAssemblyPath(dll); }
-                catch (BadImageFormatException) { continue; }
-                if (classNames.Length == 0 && assembly.GetType(descriptor.TypeAlias, throwOnError: false, ignoreCase: false) is { } legacyType &&
-                    ClrAssemblyScanner.DeclaredCatalogKey(legacyType.GetCustomAttributesData()) is null)
-                    matchingTypes.Add(legacyType);
-
-                var candidates = classNames.Length == 0 ? ReadTypes(assembly) : classNames
-                    .Select(className => assembly.GetType(className, throwOnError: false, ignoreCase: false)).OfType<Type>();
-                foreach (var candidateType in candidates)
-                    if (Matches(cancellationToken, candidateType, descriptor.TypeAlias, model.Version))
-                        matchingTypes.Add(candidateType);
-            }
-            if (matchingTypes.Count != 1)
+            var activityType = reconciliationSource.UsesInstalledRegistrations
+                ? FindInstalledType(context, dlls, installedType, descriptor.TypeAlias, model.Version, cancellationToken)
+                : FindScannedType(context, dlls, descriptor.TypeAlias, model.Version, cancellationToken);
+            if (activityType is null)
                 return Answer(Unavailable(revision, "activity.shape.metadata-type-unavailable"));
-            var activityType = matchingTypes[0];
             using var activityAsset = File.OpenRead(activityType.Assembly.Location);
             var metadataSeed = Convert.ToHexString(SHA256.HashData(activityAsset)).ToLowerInvariant();
             var results = activityType.GetInterfaces().Where(i => i.IsGenericType &&
@@ -202,7 +180,63 @@ internal sealed class ClrActivitySerializedShapeSource(
     private static bool Describable(ActivitySerializedShape shape) =>
         shape.State is ActivitySerializedShapeState.Known or ActivitySerializedShapeState.Truncated;
 
-    // Every proven node of a declared-type tree becomes Declared, so no member below the root reads as proven.
+    private Type? FindInstalledType(MetadataLoadContext context, IEnumerable<string> dlls, Type? installedType,
+        string key, string version, CancellationToken cancellationToken)
+    {
+        if (installedType?.FullName is not { } typeName || installedType.Assembly.IsDynamic)
+            return null;
+
+        var identity = installedType.Assembly.FullName;
+        string? matchedPath = null;
+        foreach (var dll in dlls)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AssemblyName name;
+            try { name = AssemblyName.GetAssemblyName(dll); }
+            catch (BadImageFormatException) { continue; }
+            if (!StringComparer.OrdinalIgnoreCase.Equals(name.FullName, identity))
+                continue;
+            if (matchedPath is not null)
+                return null;
+            matchedPath = dll;
+        }
+
+        if (matchedPath is null)
+            return null;
+
+        // Read a configured file through the metadata-only context. Same-name rebuilds cannot stand in for the installed module.
+        var assembly = context.LoadFromAssemblyPath(matchedPath);
+        var candidate = assembly.GetType(typeName, throwOnError: false, ignoreCase: false);
+        if (candidate is null || candidate.Module.ModuleVersionId != installedType.Module.ModuleVersionId ||
+            !StringComparer.OrdinalIgnoreCase.Equals(candidate.Assembly.FullName, identity))
+            return null;
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return (ClrAssemblyScanner.DeclaredCatalogKey(candidate.GetCustomAttributesData()) ?? candidate.FullName) == key &&
+            _versions.Resolve(candidate, assembly) == version ? candidate : null;
+    }
+
+    private Type? FindScannedType(MetadataLoadContext context, IEnumerable<string> dlls, string key, string version,
+        CancellationToken cancellationToken)
+    {
+        var matches = new List<Type>();
+        foreach (var dll in dlls)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Assembly assembly;
+            try { assembly = context.LoadFromAssemblyPath(dll); }
+            catch (BadImageFormatException) { continue; }
+            if (assembly.GetType(key, throwOnError: false, ignoreCase: false) is { } legacyType &&
+                ClrAssemblyScanner.DeclaredCatalogKey(legacyType.GetCustomAttributesData()) is null)
+                matches.Add(legacyType);
+
+            foreach (var candidate in ReadTypes(assembly))
+                if (Matches(cancellationToken, candidate, key, version))
+                    matches.Add(candidate);
+        }
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
     private bool Matches(CancellationToken cancellationToken, Type type, string key, string version)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -222,6 +256,7 @@ internal sealed class ClrActivitySerializedShapeSource(
         catch (ReflectionTypeLoadException error) { return error.Types.OfType<Type>(); }
     }
 
+    // Every proven node of a declared-type tree becomes Declared, so no member below the root reads as proven.
     private static ActivitySerializedShape AsDeclared(ActivitySerializedShape shape) => shape with
     {
         State = shape.State is ActivitySerializedShapeState.Known or ActivitySerializedShapeState.Truncated ? ActivitySerializedShapeState.Declared : shape.State,

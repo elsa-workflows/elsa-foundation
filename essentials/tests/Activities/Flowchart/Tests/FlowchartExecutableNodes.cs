@@ -11,7 +11,8 @@ internal static class FlowchartExecutableNodes
         string id,
         IReadOnlyList<string> childIds,
         IReadOnlyList<FlowchartConnection> connections,
-        string? startNodeId = null)
+        string? startNodeId = null,
+        IReadOnlyDictionary<string, FlowchartNodeMetadata>? nodeMetadata = null)
     {
         var children = childIds.Select(NewLeaf).ToArray();
         return new ExecutableNode(
@@ -27,7 +28,7 @@ internal static class FlowchartExecutableNodes
             structure: new ExecutableActivityStructure(
                 FlowchartActivity.StructureKind,
                 FlowchartActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new FlowchartStructure(connections: connections, startNodeId: startNodeId))));
+                JsonSerializer.SerializeToElement(new FlowchartStructure(connections: connections, startNodeId: startNodeId, nodeMetadata: nodeMetadata))));
     }
 
     private static ExecutableNode NewLeaf(string id) =>

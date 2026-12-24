@@ -12,6 +12,9 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
 
     string? IEfMigrationPrecondition.GetScriptSql() => ActorFoundationScriptPrecondition.PostgreSql(this);
 
+    Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => ActorFoundationStorePrecondition.GetRefusalAsync(
+        this, "SELECT to_regclass('\"KernelStoreVersions\"') IS NOT NULL AS \"Value\"", cancellationToken);
+
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         // The numbered columns name their type, so that the migrations need no provider package.
@@ -37,6 +40,7 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
         modelBuilder.Entity<MessageEntity>(b =>
         {
             b.HasIndex(x => new { x.Partition, x.Target, x.Seq }, "IX_Messages_Partition_Target_Seq").HasFilter("NOT \"Done\"");
+            b.HasIndex(x => x.KeepUntil, "IX_Messages_KeepUntil").HasFilter("\"Done\" AND \"FoundationKeptBy\" IS NULL");
             b.HasIndex(x => new { x.Partition, x.Seen, x.Due, x.Seq }, "IX_FoundationRootInbox_CohortGroups")
                 .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%'")
                 .HasAnnotation("Npgsql:IndexInclude", new[] { nameof(MessageEntity.Target) });
@@ -58,9 +62,13 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
     private const string Tenant = "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'";
 }
 
-public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundationSqliteDbContext> options) : ActorFoundationDbContext(options)
+public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundationSqliteDbContext> options) : ActorFoundationDbContext(options),
+    IEfMigrationPrecondition
 {
     public const string ExpectedProviderName = EfProviderNames.Sqlite;
+
+    Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => ActorFoundationStorePrecondition.GetRefusalAsync(
+        this, "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'KernelStoreVersions') AS \"Value\"", cancellationToken);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

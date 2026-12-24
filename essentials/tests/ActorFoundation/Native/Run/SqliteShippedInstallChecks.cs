@@ -1,4 +1,5 @@
 using Elsa.ActorFoundation.TestSupport;
+using Elsa.Persistence.EntityFramework;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Postgres;
@@ -82,7 +83,7 @@ internal static class SqliteShippedInstallChecks
             Task VerifyOperationalFormatAsync() => EfStore.RequireSqliteRootAdmissionAsync(db, verified, token);
             await VerifyOperationalFormatAsync();
             await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.RootFailedDeliveryRecovery.MessageProtocol - 1), token);
-            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
+            await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
                 "SQLite refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still reads the live protocol marker");
