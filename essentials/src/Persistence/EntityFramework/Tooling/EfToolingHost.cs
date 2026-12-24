@@ -210,7 +210,7 @@ public static class EfToolingHost
         if (command == EfToolingCommands.List)
             return ListModules(ordered);
 
-        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!, request.Schema);
+        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!);
         var response = await Run(kept);
         response.Skipped = skipped;
         return response;
@@ -477,20 +477,16 @@ public static class EfToolingHost
     /// such a module still refuses. A selection never becomes empty, and never loses a module that another one needs: it refuses.
     /// </summary>
     internal static (IReadOnlyList<EfModuleDescriptor> Kept, IReadOnlyList<string>? Skipped) LeaveOut(
-        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider, string? schema)
+        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider)
     {
         if (selection is { Kind: not (EfToolingSelection.AllKind or EfToolingSelection.FromHostKind) })
-        {
-            string[] schemaless = string.IsNullOrWhiteSpace(schema) ? [] : [.. modules.Where(module => module.ConnectsItself).Select(module => module.Name)];
-            return schemaless.Length == 0 ? (modules, null) : throw EfToolingRefusal.Resolution("module-uses-default-schema",
-                "A selected module always uses the default schema of its own connection. Run it without a schema.", schemaless);
-        }
+            return (modules, null);
 
         var all = selection is not { Kind: EfToolingSelection.FromHostKind };
         var skipped = modules
             .Select(module => (Module: module, Reason:
                 all && module.ProviderContext(provider) is null ? $"'{module.Name}' does not support {provider}."
-                : module.ConnectsItself ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name}, its connection and no schema."
+                : module.ConnectsItself ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name} and its connection."
                 : null))
             .Where(entry => entry.Reason is not null).ToArray();
         var kept = modules.Except(skipped.Select(entry => entry.Module)).ToArray();

@@ -20,10 +20,10 @@ public sealed class ModuleSchemaMigrationTests
     private const string Schema = "elsa_alt";
 
     [SkippableFact]
-    public Task Every_module_that_takes_a_schema_installs_into_it_on_postgresql() => RunAsync("PostgreSql");
+    public Task Every_module_installs_into_a_custom_schema_on_postgresql() => RunAsync("PostgreSql");
 
     [SkippableFact]
-    public Task Every_module_that_takes_a_schema_installs_into_it_on_sql_server() => RunAsync("SqlServer");
+    public Task Every_module_installs_into_a_custom_schema_on_sql_server() => RunAsync("SqlServer");
 
     /// <summary>
     /// MySQL refuses the schema setting, because a MySQL schema is a database. What a MySQL host does instead is

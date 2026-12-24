@@ -1145,14 +1145,6 @@ public sealed class EfToolingHostTests : IDisposable
         var named = await PlanAsync(new { Kind = "modules", Modules = new[] { module } });
         Assert.Equal([module], named.Planned);
         Assert.Empty(named.Skipped);
-
-        // Its tables always go in the default schema of its own connection.
-        foreach (var host in new[] { closure, tooling })
-        {
-            var elsewhere = await RunAsync(new { Version = 1, Command = "plan", Provider = "PostgreSql", Schema = "elsa", Selection = new { Kind = "modules", Modules = new[] { module } } }, host);
-            AssertExit(EfToolingExitCode.ResolutionFailure, elsewhere);
-            Assert.Equal("module-uses-default-schema", elsewhere.Response.GetProperty("error").GetProperty("code").GetString());
-        }
     }
 
     [Fact]
