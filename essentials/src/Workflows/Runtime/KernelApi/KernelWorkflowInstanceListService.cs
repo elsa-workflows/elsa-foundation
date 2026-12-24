@@ -77,7 +77,7 @@ internal sealed class KernelWorkflowInstanceListService(
                     continue;
                 states.Add(state);
                 if (states.Count == query.PageSize)
-                    return (states, index + 1 < page.Items.Count ? candidate.View.Position : page.Next);
+                    return (states, index + 1 < page.Items.Count ? candidate.View.Continuation : page.Next);
             }
             next = page.Next;
             if (next is null) break;

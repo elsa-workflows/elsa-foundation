@@ -106,7 +106,7 @@ public sealed class KernelRunListTests
             if (query.Order == ActorListOrder.NewestFirst) matching = matching.OrderByDescending(Time).ToArray();
             var skip = from is { } token ? int.Parse(token.Value) : 0;
             var page = matching.Skip(skip).Take(2).ToArray();
-            return ValueTask.FromResult(new Page<ActorView>(page.Select((view, index) => view with { Position = new PageToken((skip + index + 1).ToString()) }).ToArray(),
+            return ValueTask.FromResult(new Page<ActorView>(page.Select((view, index) => view with { Continuation = new PageToken((skip + index + 1).ToString()) }).ToArray(),
                 skip + 2 < matching.Length ? new PageToken((skip + 2).ToString()) : null, 1_000));
 
             static long Time(ActorView view) => view.Header.EndedAt ??

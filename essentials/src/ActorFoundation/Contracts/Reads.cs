@@ -24,7 +24,7 @@ public sealed record ActorView(ActorHeader Header, string? Selection, ParkView? 
 {
     /// <summary>In a list, the continuation that starts after this actor.</summary>
     [JsonIgnore]
-    public PageToken? Position { get; init; }
+    public PageToken? Continuation { get; init; }
 }
 
 /// <summary>

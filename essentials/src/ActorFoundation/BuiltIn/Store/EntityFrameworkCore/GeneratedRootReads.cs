@@ -186,9 +186,9 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         var page = await store.ReadRootActorListAsync(scope.Tenant, query, after, _pageSize + 1, cancellationToken);
         var items = page.Items.Take(_pageSize).Select(row => View(scope, row, page.AsOf) with
         {
-            Position = new(cursor.SealActorList(context, new(row.SortAt, row.Reference)))
+            Continuation = new(cursor.SealActorList(context, new(row.SortAt, row.Reference)))
         }).ToArray();
-        return new(items, page.Items.Count > _pageSize ? items[^1].Position : null, page.AsOf);
+        return new(items, page.Items.Count > _pageSize ? items[^1].Continuation : null, page.AsOf);
     }
 
     private ActorView View(BoundScope scope, EfStore.RootListItem row, long asOf)

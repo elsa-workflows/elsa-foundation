@@ -63,13 +63,13 @@ internal sealed class ActorList : IActorReads
             .Where(row => after.Reference is null || order.Compare(row.Place, after) > 0)
             .OrderBy(row => row.Place, order)
             .Take(_pageSize + 1)
-            .Select(row => View(scope.Tenant, row.Actor, snapshot.AsOf) with { Position = new(_store.SealActorListCursor(context, row.Place)) })
+            .Select(row => View(scope.Tenant, row.Actor, snapshot.AsOf) with { Continuation = new(_store.SealActorListCursor(context, row.Place)) })
             .ToList();
         PageToken? next = null;
         if (page.Count > _pageSize)
         {
             page.RemoveAt(_pageSize);
-            next = page[^1].Position;
+            next = page[^1].Continuation;
         }
         return new(new Page<ActorView>(page, next, snapshot.AsOf));
     }
