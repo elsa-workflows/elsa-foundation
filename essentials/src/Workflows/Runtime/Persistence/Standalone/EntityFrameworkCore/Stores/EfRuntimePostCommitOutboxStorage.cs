@@ -23,7 +23,6 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
     EfWorkflowExecutableSourceReferenceStore? retentionReferences,
     IWorkflowExecutableRootWriteLeaseManager? retentionLeases,
     bool preparedStandaloneOnly,
-    IEfOutboxWorkflowDispatchCompletion? dispatchCompletion = null,
     IRuntimePreparedRequestAdapter? requests = null)
     : IRuntimePostCommitOutboxStore, IPostCommitOutboxLookupStore, IRuntimePostCommitOutboxClaimStore,
       IRuntimePostCommitOutboxClaimCompletionStore, IEfRuntimePostCommitOutboxOwner
@@ -36,17 +35,6 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
 
     internal bool Uses(RuntimeDbContext expected, PersistenceScope scope) =>
         ReferenceEquals(context, expected) && accessContextAccessor.Current.Scope == scope;
-
-    public bool CanInspectHistorySources(IRuntimeHistoryStore history)
-    {
-        if (history is not IEfRuntimeHistorySourceOwner reader || !reader.UsesPhysicalHistory(context, accessContextAccessor)) return false;
-        try
-        {
-            _ = accessContextAccessor.Current.RequireScope();
-            return context.Database.IsRelational() && RuntimeHistoryEfModule.HasProjectionModel(context);
-        }
-        catch (InvalidOperationException) { return false; }
-    }
 
     internal bool CanRetainPreparedExecutables(IWorkflowExecutableStore executables, IWorkflowExecutableSourceReferenceStore references) =>
         PreparedStandaloneOnly && CanRetainExecutableFamily(executables, references);
@@ -68,51 +56,6 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
         catch (InvalidOperationException) { return false; }
         catch (Exception exception) when (exception is IOException or OperationCanceledException || EfRelationalExceptionClassifier.IsProviderFailure(exception))
         { throw new StimulusDeliveryRetentionException(null, exception); }
-    }
-
-    public async ValueTask SavePendingAsync(
-        RuntimePostCommitOutboxItem item,
-        CancellationToken cancellationToken = default)
-    {
-        ValidatePending(item);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = EfRuntimeOperationalStoreSupport.RequireScope(accessContextAccessor);
-        var id = RowId(scope, item.OutboxItemId);
-        var existing = await LoadAsync(scope, item.OutboxItemId, tracking: false, cancellationToken);
-        if (existing is not null)
-        {
-            var current = ReadChecked(existing, scope, item.OutboxItemId);
-            if (current.IsEquivalentPendingItem(item))
-                return;
-            throw DifferentPendingItem(item.OutboxItemId);
-        }
-
-        if (item.RecipientSnapshot?.RetentionAcceptanceVersion is not null)
-            throw new InvalidOperationException("A pending source cannot mint verified cohort acceptance.");
-        var row = ToEntity(item, scope, id, revision: 1, WriteVersion(item));
-        context.RuntimePostCommitOutbox.Add(row);
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-        }
-        catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey))
-        {
-            Detach(row);
-            var winner = await LoadAsync(scope, item.OutboxItemId, tracking: false, cancellationToken);
-            if (winner is null)
-                throw new InvalidOperationException(
-                    $"Post-commit outbox item '{item.OutboxItemId}' conflicted during creation but could not be reloaded.",
-                    exception);
-            var current = ReadChecked(winner, scope, item.OutboxItemId);
-            if (current.IsEquivalentPendingItem(item))
-                return;
-            throw DifferentPendingItem(item.OutboxItemId, exception);
-        }
-        catch
-        {
-            Detach(row);
-            throw;
-        }
     }
 
     public ValueTask<RuntimePostCommitOutboxItem?> FindDurableAsync(string outboxItemId, CancellationToken cancellationToken = default)
@@ -196,26 +139,15 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
                     {
                         var progress = subscriptions.Progress.Single(item => item.RecipientId == recipient.RecipientId);
                         if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch) continue;
-                        if (source.Status == RuntimePostCommitOutboxStatus.Delivered &&
-                            (TransferredToActorPin(source, progress) ||
-                             await EfRuntimeExecutionLivenessRow.IsWorkflowExecutionDeletionTombstonedAsync(context, scope, recipient.StartIdentity.WorkflowExecutionId, cancellationToken)))
-                            continue;
+                        if (source.Status == RuntimePostCommitOutboxStatus.Delivered && TransferredToActorPin(source, progress)) continue;
                         roots.Add(recipient.Material.ArtifactId);
                     }
                     foreach (var wait in subscriptions.WaitDelivery?.Recipients ?? [])
-                        if (source.Status != RuntimePostCommitOutboxStatus.Delivered ||
-                            !await EfRuntimeExecutionLivenessRow.IsWorkflowExecutionDeletionTombstonedAsync(context, scope, wait.Identity.WorkflowExecutionId, cancellationToken))
-                            roots.Add(wait.Expected.RegistrationCapture!.Executable.ArtifactId);
+                        roots.Add(wait.Expected.RegistrationCapture!.Executable.ArtifactId);
                 }
                 if (source.RecipientSnapshot is not { } cohort) continue;
                 foreach (var start in cohort.Starts)
-                {
-                    var key = source.RequireWorkflowIntent().IdempotencyKey ?? throw new InvalidDataException("A saved start cohort has no deterministic source key.");
-                    var target = KeyedWorkflowStartIdentity.For(key, start.Executable.ArtifactId).WorkflowExecutionId;
-                    if (source.Status != RuntimePostCommitOutboxStatus.Delivered ||
-                        !await EfRuntimeExecutionLivenessRow.IsWorkflowExecutionDeletionTombstonedAsync(context, scope, target, cancellationToken))
-                        roots.Add(start.Executable.ArtifactId);
-                }
+                    roots.Add(start.Executable.ArtifactId);
             }
             EnsureCommittedSourceBoundary();
             return roots.Order(StringComparer.Ordinal).ToArray();
@@ -255,26 +187,6 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
             if (page.Length < ProviderPageSize) return sources;
             after = page[^1].Id;
         }
-    }
-
-    internal async ValueTask FenceExecutionDependencyAsync(string scope, string workflowExecutionId, CancellationToken cancellationToken)
-    {
-        var row = await EfRuntimeExecutionLivenessRow.WorkflowExecutionDeletionOwnershipRows(context, scope, workflowExecutionId)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (EfRuntimeExecutionLivenessRow.IsWorkflowExecutionDeletionTombstone(row, scope, workflowExecutionId))
-            throw new InvalidDataException("A saved cohort execution dependency was retired before acceptance.");
-        if (row is null)
-        {
-            var state = new ExecutionLivenessState(RuntimeExecutionOwnershipStateId.For(workflowExecutionId), workflowExecutionId,
-                null, null, null, null, [], new Dictionary<string, string> { [RuntimeMetadataKeys.OwnershipFencingToken] = "0" });
-            context.ExecutionLivenessStates.Add(EfRuntimeExecutionLivenessRow.ToEntity(context, state, scope, 1));
-            await context.SaveChangesAsync(cancellationToken); // Acquire the unique missing-owner fence before source CAS.
-            return;
-        }
-        _ = RuntimeSchemaWriteVersion.Operational(context, row.SchemaVersion);
-        var touched = await context.ExecutionLivenessStates.Where(candidate => candidate.Id == row.Id && candidate.Revision == row.Revision)
-            .ExecuteUpdateAsync(update => update.SetProperty(candidate => candidate.Revision, row.Revision + 1), cancellationToken);
-        if (touched != 1) throw new DbUpdateConcurrencyException("Cohort execution ownership changed before acceptance.");
     }
 
     public async ValueTask<RuntimePostCommitOutboxItem?> FindAsync(
@@ -552,44 +464,12 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
                    ?? throw NotFound(completion.Claim.OutboxItemId);
         var current = ReadChecked(row, scope, completion.Claim.OutboxItemId);
 
-        EfOutboxWorkflowDispatchFacts? dispatch = null;
-        RuntimePostCommitOutboxEntity? followUpRow = null;
-        if (completion.WorkflowDispatch is { } projectedDispatch)
-        {
-            if (dispatchCompletion is null)
-                throw new NotSupportedException("The prepared EF outbox cannot project classic workflow dispatch completion.");
-            dispatch = await dispatchCompletion.ReadAsync(scope, projectedDispatch, cancellationToken);
-        }
-
         var resolution = RuntimePostCommitOutboxClaimTransitions.ResolveCompletion(
-            completion,
-            current,
-            dispatch?.Existing,
-            dispatch?.Child);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            completion, current, currentDispatch: null, childExecution: null);
         try
         {
             Copy(row, resolution.OutboxItem, scope, checked(row.Revision + 1), WriteVersion(resolution.OutboxItem));
-            if (dispatch is not null && resolution.WorkflowDispatch is { } projected)
-                dispatchCompletion!.Stage(scope, dispatch, projected);
-
-            if (resolution.FollowUpOutboxItem is { } followUp)
-            {
-                followUpRow = await LoadAsync(scope, followUp.OutboxItemId, tracking: true, cancellationToken);
-                if (followUpRow is null)
-                {
-                    followUpRow = ToEntity(followUp, scope, RowId(scope, followUp.OutboxItemId), revision: 1, WriteVersion(followUp));
-                    context.RuntimePostCommitOutbox.Add(followUpRow);
-                }
-                else
-                {
-                    var existingFollowUp = ReadChecked(followUpRow, scope, followUp.OutboxItemId);
-                    if (!existingFollowUp.IsEquivalentTo(followUp))
-                        throw DifferentPendingItem(followUp.OutboxItemId);
-                }
-            }
             await context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
             return resolution.Outcome;
         }
         catch (DbUpdateConcurrencyException exception)
@@ -615,7 +495,7 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
             // also fails, claim expiry returns the item to the sweep, whose redelivery is idempotent. The resumption
             // pump absorbs this throw into its sweep backoff; a coalescing drain propagates it to its caller once the
             // session has deactivated, which is accepted because reaching here at all requires a stalled delivery.
-            await RollbackAndDetachAsync(transaction, row, dispatch?.Row, followUpRow);
+            Detach(row);
             var latest = await LoadAsync(scope, completion.Claim.OutboxItemId, tracking: false, cancellationToken);
             if (latest is not null)
             {
@@ -632,19 +512,10 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            await RollbackAndDetachAsync(transaction, row, dispatch?.Row, followUpRow);
+            Detach(row);
             var reconciled = await LoadAsync(scope, completion.Claim.OutboxItemId, tracking: false, cancellationToken);
             if (reconciled is not null && ReadChecked(reconciled, scope, completion.Claim.OutboxItemId).IsEquivalentTo(resolution.OutboxItem))
-            {
-                var dispatchReconciled = resolution.WorkflowDispatch is not { } settledDispatch ||
-                    await dispatchCompletion!.MatchesAsync(scope, settledDispatch, cancellationToken);
-                // Check only the follow-up the resolution wrote: child evidence discards the one the completion carried.
-                var followUpReconciled = resolution.FollowUpOutboxItem is not { } writtenFollowUp ||
-                    await LoadAsync(scope, writtenFollowUp.OutboxItemId, tracking: false, cancellationToken) is { } followUpEntry &&
-                    ReadChecked(followUpEntry, scope, writtenFollowUp.OutboxItemId).IsEquivalentTo(writtenFollowUp);
-                if (dispatchReconciled && followUpReconciled)
-                    return resolution.Outcome;
-            }
+                return resolution.Outcome;
             throw;
         }
     }
@@ -731,17 +602,6 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
 
     internal string WriteVersion(RuntimePostCommitOutboxItem item) => RuntimePostCommitOutboxWriteVersion.For(context, item);
 
-    internal static void ValidatePending(RuntimePostCommitOutboxItem item)
-    {
-        ArgumentNullException.ThrowIfNull(item);
-        if (item.Status != RuntimePostCommitOutboxStatus.Pending)
-            throw new InvalidOperationException("Only pending post-commit outbox items can be saved as pending.");
-        if (item.SourceKind == RuntimeDeliverySourceKind.StandaloneIngress || item.SubscriptionDelivery is not null || item.SavedStimulusStarts is not null)
-            throw new NotSupportedException("A generic pending/checkpoint writer cannot accept standalone sources or captured subscription responsibility.");
-        ArgumentException.ThrowIfNullOrWhiteSpace(item.RequireWorkflowIntent().WorkflowExecutionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(item.DeliveryKind);
-    }
-
     private static RuntimePostCommitOutboxItem WithDeliveryState(
         RuntimePostCommitOutboxItem item,
         RuntimePostCommitOutboxStatus status,
@@ -784,9 +644,6 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
             ? RuntimePostCommitOutboxStatus.FailedFinal
             : status;
 
-    private static InvalidOperationException DifferentPendingItem(string id, Exception? inner = null) =>
-        new($"Post-commit outbox item '{id}' already exists with a different intent or status.", inner);
-
     private static InvalidOperationException NotFound(string id) =>
         new($"Post-commit outbox item '{id}' was not found.");
 
@@ -795,24 +652,6 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
         // A failed optimistic write must not leave a modified entity in the scoped context for a later operation.
         // Do not clear the entire tracker: checkpoint participants may have staged sibling rows on this context.
         context.Entry(entity).State = EntityState.Detached;
-    }
-
-    internal async ValueTask RollbackAndDetachAsync(
-        IDbContextTransaction transaction,
-        params object?[] entities)
-    {
-        try
-        {
-            await transaction.RollbackAsync();
-        }
-        catch
-        {
-            // Preserve the original failure; disposal still closes the provider transaction.
-        }
-
-        await transaction.DisposeAsync();
-        foreach (var entity in entities.Where(entity => entity is not null))
-            context.Entry(entity!).State = EntityState.Detached;
     }
 
     private enum CandidateSelection

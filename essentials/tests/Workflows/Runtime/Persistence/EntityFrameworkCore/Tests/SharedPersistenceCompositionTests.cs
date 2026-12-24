@@ -62,7 +62,6 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         var lifecycle = Assert.IsType<EfWorkflowTestScopeStore>(services.GetRequiredService<IWorkflowTestScopeStore>());
         var admission = services.GetRequiredService<IWorkflowTestScopeAdmissionStore>();
         Assert.Same(lifecycle, admission);
-        Assert.IsType<EfWorkflowTestScopeCleanupStore>(services.GetRequiredService<IWorkflowTestScopeCleanupStore>());
         await lifecycle.CreateAsync(test, now);
         await admission.AssertOpenAsync(test, now);
 

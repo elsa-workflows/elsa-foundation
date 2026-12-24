@@ -303,9 +303,9 @@ public sealed class EfCoreDependencyGuardTests
     }
 
     [Fact]
-    public void Every_admitted_Dashboard_run_health_project_resolves_only_its_reviewed_EF_closure()
+    public void Every_admitted_Dashboard_portfolio_project_resolves_only_its_reviewed_EF_closure()
     {
-        var offenders = Adr0073DashboardRunHealthEf.ExpectedEfPackagesByProject
+        var offenders = Adr0073DashboardPortfolioEf.ExpectedEfPackagesByProject
             .SelectMany(project => RestoreConfigurations.SelectMany(configuration =>
             {
                 var resolved = ReadProjectEfPackages(project.Key, configuration);
@@ -317,7 +317,7 @@ public sealed class EfCoreDependencyGuardTests
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        Assert.True(offenders.Length == 0, Report("drift from the reviewed Dashboard run-health EF closure", offenders));
+        Assert.True(offenders.Length == 0, Report("drift from the reviewed Dashboard portfolio EF closure", offenders));
     }
 
     [Fact]
@@ -805,7 +805,7 @@ public sealed class EfCoreDependencyGuardTests
                     Adr0073OpenTelemetryEf.IsProjectPath(relativePath) ||
                     Adr0073IdentityEf.IsProjectPath(relativePath) ||
                     Adr0073RuntimeBookmarksEf.IsProjectPath(relativePath) ||
-                    Adr0073DashboardRunHealthEf.IsProjectPath(relativePath) ||
+                    Adr0073DashboardPortfolioEf.IsProjectPath(relativePath) ||
                     Adr0073PublishingSnapshotReviewEf.IsProjectPath(relativePath) ||
                     Adr0073WorkflowsDesignEf.IsProjectPath(relativePath) ||
                     Adr0073ActivitiesDesignEf.IsProjectPath(relativePath) ||
@@ -1167,8 +1167,8 @@ public sealed class EfCoreDependencyGuardTests
         ];
     }
 
-    /// <summary>The opt-in Dashboard run-health reader, backed by the admitted Runtime EF projection.</summary>
-    internal static class Adr0073DashboardRunHealthEf
+    /// <summary>The opt-in Dashboard portfolio reader, backed by the admitted EF modules.</summary>
+    internal static class Adr0073DashboardPortfolioEf
     {
         private const string Prefix = "essentials/src/Workflows/Dashboard/Persistence/EntityFrameworkCore/";
         public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject =

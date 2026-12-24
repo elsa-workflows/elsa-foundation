@@ -144,9 +144,6 @@ public sealed class EfToolingFinalizationTests : IAsyncLifetime
         var authoredEventCohorts = families.Single(family => family.GetProperty("family").GetString() == "RuntimeAuthoredEventCohort");
         Assert.Equal(["1.0.0"], authoredEventCohorts.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
         Assert.Equal(JsonValueKind.Null, authoredEventCohorts.GetProperty("finalizedVersion").ValueKind);
-        var history = families.Single(family => family.GetProperty("family").GetString() == "RuntimeHistory");
-        Assert.Equal(["1.0.0"], history.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        Assert.Equal(JsonValueKind.Null, history.GetProperty("finalizedVersion").ValueKind);
         var eventPublications = families.Single(family => family.GetProperty("family").GetString() == "RuntimeKernelEventPublication");
         Assert.Equal(["1.0.0"], eventPublications.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
         Assert.Equal(JsonValueKind.Null, eventPublications.GetProperty("finalizedVersion").ValueKind);
@@ -162,22 +159,14 @@ public sealed class EfToolingFinalizationTests : IAsyncLifetime
         var tasks = families.Single(family => family.GetProperty("family").GetString() == "UserTasks");
         Assert.Equal(["1.0.0"], tasks.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
         Assert.Equal(JsonValueKind.Null, tasks.GetProperty("finalizedVersion").ValueKind);
-        var model = families.Single(family => family.GetProperty("family").GetString() == "RuntimeModelState");
-        Assert.Equal(JsonValueKind.Null, model.GetProperty("finalizedVersion").ValueKind);
-        Assert.Equal(["1.0.0", "1.1.0"], model.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
         var standalone = families.Single(family => family.GetProperty("family").GetString() == "StandaloneTriggers");
         Assert.Equal(JsonValueKind.Null, standalone.GetProperty("finalizedVersion").ValueKind);
         Assert.Equal(["1.0.0", "1.1.0"], standalone.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        var queue = families.Single(family => family.GetProperty("family").GetString() == "RuntimeSchedulerWork");
-        Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0"], queue.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
         var secrets = families.Single(family => family.GetProperty("family").GetString() == SecretsEfModule.SchemaFamily);
         Assert.Single(secrets.GetProperty("holds").EnumerateArray());
         var runtime = families.Single(family => family.GetProperty("family").GetString() == RuntimeArtifactEfModule.SchemaFamily);
         Assert.Equal(JsonValueKind.Null, runtime.GetProperty("finalizedVersion").ValueKind);
         Assert.Equal([RuntimeArtifactEfModule.SchemaVersion, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion], runtime.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        var background = families.Single(family => family.GetProperty("family").GetString() == RuntimeBackgroundActivityWorkEfModule.SchemaFamily);
-        Assert.Equal(JsonValueKind.Null, background.GetProperty("finalizedVersion").ValueKind);
-        Assert.Equal([RuntimeBackgroundActivityWorkEfModule.SchemaVersion], background.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
     }
 
     /// <summary>

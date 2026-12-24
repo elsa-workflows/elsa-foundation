@@ -16,7 +16,6 @@ internal sealed class KernelRetentionWorker(RetentionPass pass, BoundScope tenan
     private static readonly TimeSpan BetweenSweeps = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(5);
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(1);
-    private static readonly ActorStatus[] Ended = [ActorStatus.Finished, ActorStatus.Cancelled, ActorStatus.Faulted];
 
     internal async Task RunAsync(CancellationToken token)
     {
@@ -32,7 +31,7 @@ internal sealed class KernelRetentionWorker(RetentionPass pass, BoundScope tenan
                         await activate(token);
                         activated = true;
                     }
-                    foreach (var status in Ended) await SweepAsync(status, token);
+                    await SweepAsync(token);
                 }
                 catch (Exception error) when (error is DbException { IsTransient: true } or TimeoutException)
                 {
@@ -49,24 +48,29 @@ internal sealed class KernelRetentionWorker(RetentionPass pass, BoundScope tenan
             logger.LogError(error, "Kernel retention stopped for tenant {Tenant}. Restart the shell after correcting the fault.", tenant.Tenant);
         }
     }
-    private async Task SweepAsync(ActorStatus status, CancellationToken token)
+
+    // One page of each status in turn, so a status that never runs out does not hold up the others.
+    private async Task SweepAsync(CancellationToken token)
     {
-        PageToken? next = null;
-        do
+        Queue<(ActorStatus Status, PageToken? From)> pages = new([(ActorStatus.Finished, null), (ActorStatus.Cancelled, null), (ActorStatus.Faulted, null)]);
+        while (pages.TryDequeue(out var current))
         {
             // A manager can change the windows while a long sweep runs.
             if (!await refresh(token)) return;
-            var page = await pass.RunAsync(tenant, status, next, token);
-            if (page.Last is null) return;
-            next = page.Next;
-        } while (next is not null);
+            var page = await pass.RunAsync(tenant, current.Status, current.From, token);
+            if (page.Last is not null && page.Next is { } next) pages.Enqueue((current.Status, next));
+        }
     }
 
     // The owners delete at their own pace, between the runs they serve. A run can also refuse its deletion, so the wait ends.
-    internal static async Task WaitUntilDeletedAsync(IActorReads reads, BoundScope tenant, ActorRef run, CancellationToken token)
+    internal static async Task WaitUntilDeletedAsync(IActorReads reads, BoundScope tenant, IReadOnlyList<ActorRef> runs, CancellationToken token)
     {
         var started = Stopwatch.GetTimestamp();
-        while (await reads.GetAsync(tenant, run, token) is not null && Stopwatch.GetElapsedTime(started) < LongestWait)
-            await Task.Delay(BetweenLooks, token);
+        foreach (var run in runs)
+            while (await reads.GetAsync(tenant, run, token) is not null)
+            {
+                if (Stopwatch.GetElapsedTime(started) >= LongestWait) return;
+                await Task.Delay(BetweenLooks, token);
+            }
     }
 }
