@@ -29,14 +29,21 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   });
 
   const workflowName = `Invoice approval ${suffix}`;
-  definitionIds.push((await api<{ definition: { id: string } }>("definitions", "POST", { name: workflowName, folderId: parent.id })).definition.id);
+  const created = await api<{ definition: { id: string }; draft: { id: string } }>("definitions", "POST", { name: workflowName, folderId: parent.id });
+  definitionIds.push(created.definition.id);
+  // A saved version beside the draft fills the Latest version column.
+  await api(`drafts/${created.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
 
   await page.goto(`/workflows/definitions?folderId=${parent.id}`);
   const phone = page.viewportSize()!.width < 700;
+  await page.mouse.move(0, 0);
   const table = page.getByRole("region", { name: "Workflow definitions table", exact: true });
   await expect(table.getByRole("row", { name: `Open workflow definition ${workflowName}`, exact: true })).toBeVisible();
   // On a desktop the whole table fits beside the sidebar and the folders. A phone scrolls it sideways.
-  if (!phone) await expect.poll(() => table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  const expectTableFits = async () => {
+    if (!phone) await expect.poll(() => table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  };
+  await expectTableFits();
   await capture(page, info, "folders-definitions-table");
   if (phone) await page.locator(".wf-folder-mobile-actions").getByRole("button", { name: "Folders", exact: true }).click();
   const folders = phone
@@ -64,4 +71,22 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await expect(page.getByRole("button", { name: "Refresh workflow definitions", exact: true })).toHaveText("Refresh");
   await page.mouse.move(0, 0);
   await capture(page, info, "folders-recycle-bin");
+
+  // The same table in a minimal look, with the draft explanation open.
+  const look = info.project.use.colorScheme === "dark" ? "builtin:graphite" : "builtin:atelier";
+  await page.addInitScript(theme => {
+    localStorage.setItem("elsa-studio-theme", theme);
+    localStorage.removeItem("elsa-studio-workspace-style");
+    localStorage.removeItem("elsa-studio-color-scheme");
+  }, look);
+  await page.goto(`/workflows/definitions?folderId=${parent.id}`);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", look);
+  await expect(page.locator("html")).toHaveAttribute("data-workspace-style", "minimal");
+  const draft = table.locator(".wf-definition-draft-details > summary");
+  await expect(draft).toBeVisible();
+  await draft.click();
+  await expect(table.locator(".wf-definition-draft-copy")).toBeVisible();
+  await expectTableFits();
+  await page.mouse.move(0, 0);
+  await capture(page, info, "folders-definitions-table-minimal");
 }
