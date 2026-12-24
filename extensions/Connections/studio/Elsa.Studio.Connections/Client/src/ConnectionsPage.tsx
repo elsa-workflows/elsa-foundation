@@ -1,24 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus } from "lucide-react";
-import type { StudioDialogApi, StudioEndpointContext, StudioNotificationApi } from "@elsa-workflows/studio-sdk";
-import { StudioAlert, StudioButton, StudioSearchInput, StudioPage, StudioPageHeader, StudioCollectionFooter, StudioCollectionToolbar } from "@elsa-workflows/studio-ui";
-import { deleteConnection, getConnectionDescriptors, listConnections, revokeConnection, testConnection } from "./connectionsApi";
+import { Cable } from "lucide-react";
+import { StudioHttpError, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import { StudioAlert, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { connectionListLimit, deleteConnection, getConnectionDescriptors, listConnections, revokeConnection, testConnection } from "./connectionsApi";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "./connectionTypes";
 import { ConnectionCreateDialog } from "./ConnectionCreateDialog";
 import { ConnectionDetailDialog, type ConnectionAction } from "./ConnectionDetailDialog";
-import { ConnectionList } from "./ConnectionList";
+import { connectionSchemeLabel, ConnectionStatusBadge, connectionTypeLabel } from "./connectionPresentation";
 
 type Notice = { message: string; error?: boolean };
 
 export function ConnectionsPage({ context, dialogs, notifications }: { context: StudioEndpointContext; dialogs: StudioDialogApi; notifications?: StudioNotificationApi }) {
   const [search, setSearch] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
   const searchRef = useRef(search); searchRef.current = search;
   const [items, setItems] = useState<ConnectionMetadata[]>([]);
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  // Held apart from the items, because a search can leave out the connection whose details are open.
+  const [selectedItem, setSelected] = useState<ConnectionMetadata | null>(null);
   const [descriptors, setDescriptors] = useState<ConnectionDescriptorsResponse | null>(null);
   const [creating, setCreating] = useState(false);
-  const [editingName, setEditingName] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ConnectionMetadata | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
   const currentContextRef = useRef(context);
   const loadRequestRef = useRef(0);
   const operationRef = useRef<object | null>(null);
-  const searchFormRef = useRef<HTMLFormElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const focusAfterCreate = useRef(false);
   const createOpener = useRef<HTMLElement | null>(null);
   const owner = useMemo(() => ({ context }), [context]);
@@ -36,8 +36,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
   const contextIsLoaded = loadedContext === context;
   const visibleItems = contextIsLoaded ? items : [];
   const visibleDescriptors = contextIsLoaded ? descriptors : null;
-  const selected = visibleItems.find(item => item.name === selectedName) ?? null;
-  const editingConnection = editingName ? (visibleItems.find(item => item.name === editingName) ?? null) : null;
+  const selected = contextIsLoaded ? selectedItem : null;
 
   const load = useCallback(async (query: string, knownDescriptors?: ConnectionDescriptorsResponse | null) => {
     const requestContext = context;
@@ -51,17 +50,15 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
       if (requestId !== loadRequestRef.current || currentContextRef.current !== requestContext) return;
       setItems(list.items);
       setDescriptors(descriptorResponse);
-      setAppliedSearch(query.trim());
-      setSelectedName(current => {
-        const candidate = current;
-        return list.items.some(item => item.name === candidate) ? candidate : null;
-      });
+      setSelected(current => list.items.find(item => item.name === current?.name) ?? current);
     } catch (cause) {
       if (requestId !== loadRequestRef.current || currentContextRef.current !== requestContext) return;
       setLoadError(cause instanceof Error ? cause.message : "Connections could not be loaded.");
-      setItems([]);
-      setDescriptors(null);
-      setSelectedName(null);
+      if (cause instanceof StudioHttpError && (cause.status === 401 || cause.status === 403)) {
+        setItems([]);
+        setDescriptors(null);
+        setSelected(null);
+      }
     } finally {
       if (requestId === loadRequestRef.current && currentContextRef.current === requestContext) {
         setLoadedContext(requestContext);
@@ -75,13 +72,12 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
   useEffect(() => {
     setItems([]);
     setDescriptors(null);
-    setSelectedName(null);
+    setSelected(null);
     setCreating(false);
-    setEditingName(null);
+    setEditing(null);
     setNotice(null);
     setBusy(null);
     setSearch("");
-    setAppliedSearch("");
     operationRef.current = null;
     void load("");
     return invalidateRequests;
@@ -92,7 +88,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
       focusAfterCreate.current = false;
       // Creating an item can remove the empty-state button that opened the dialog.
       if (!document.activeElement || document.activeElement === document.body)
-        (createOpener.current?.isConnected ? createOpener.current : searchFormRef.current?.querySelector<HTMLInputElement>("input"))?.focus();
+        (createOpener.current?.isConnected ? createOpener.current : searchInput.current)?.focus();
     }
   }, [creating]);
 
@@ -106,8 +102,8 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
     setNotice(null);
     try {
       if (action === "Edit") {
-        setSelectedName(null);
-        setEditingName(connection.name);
+        setSelected(null);
+        setEditing(connection);
         operationRef.current = null;
         setBusy(null);
         return;
@@ -125,6 +121,10 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
         if (action === "Revoke") await revokeConnection(requestContext, connection.name);
         else await deleteConnection(requestContext, connection.name);
         if (!isCurrent()) return;
+        // Shown right away, because the refresh below can fail or leave the connection out.
+        const revoked: ConnectionMetadata | null = action === "Revoke" ? { ...connection, status: "Revoked" } : null;
+        setItems(current => current.flatMap(item => item.name === connection.name ? revoked ?? [] : item));
+        setSelected(revoked);
         notifications?.notify({ level: "success", title: `Connection '${connection.name}' ${action === "Revoke" ? "revoked" : "deleted"}.` });
         await load(searchRef.current);
       }
@@ -138,37 +138,47 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
   const notification = contextIsLoaded && notice ? <StudioAlert tone={notice.error ? "danger" : "info"}
     dismiss={{ label: "Dismiss notification", onDismiss: () => setNotice(null) }}>{notice.message}</StudioAlert> : null;
 
-  return <StudioPage className="connections-shell" aria-label="Connections management">
-    <StudioPageHeader title="Connections" headingLevel={2} description="Connect your services once, then reuse them in your workflows."
-      refresh={{ id: "connections", label: "Refresh connections", refreshing: loading, autoRefresh: true, onRefresh: () => load(searchRef.current) }}
-      actions={<StudioButton variant="primary" size="md" onClick={() => { createOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setNotice(null); setCreating(true); }} disabled={!visibleDescriptors}><Plus size={16} aria-hidden="true" />New connection</StudioButton>} />
-    <StudioCollectionToolbar>
-      <form ref={searchFormRef} className="connections-search" role="search" aria-label="Connections" onSubmit={event => event.preventDefault()}>
-        <StudioSearchInput className="connections-search-control" aria-label="Search connections" placeholder="Search connections" value={search} onChange={event => { setSearch(event.target.value); void load(event.target.value, visibleDescriptors); }} />
-      </form>
-    </StudioCollectionToolbar>
-    {!selected ? notification : null}
-    {loadError && contextIsLoaded ? <p className="connections-load-error">{loadError}</p> : null}
-    <ConnectionList items={visibleItems} descriptors={visibleDescriptors} loading={loading || !contextIsLoaded} error={!!loadError && contextIsLoaded} searched={!!appliedSearch} onRetry={() => void load(search)} onClear={() => { setSearch(""); void load(""); }} onCreate={visibleDescriptors ? () => { createOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setNotice(null); setCreating(true); } : undefined} onOpen={name => { setNotice(null); setSelectedName(name); }} />
-    {!loading && contextIsLoaded && !loadError ? <StudioCollectionFooter><span>{visibleItems.length} {visibleItems.length === 1 ? "connection" : "connections"}</span></StudioCollectionFooter> : null}
-    {visibleItems.length === 100 && !loading ? <p className="connections-limit">Showing the first 100 matches. Search by name to narrow the list.</p> : null}
-    {selected ? <ConnectionDetailDialog key={selected.name} connection={selected} descriptors={visibleDescriptors} busy={busy} notification={notification} onClose={() => setSelectedName(null)} onAction={action => void runAction(action, selected)} restoreFocus={() => searchFormRef.current?.querySelector<HTMLInputElement>("input")?.focus()} /> : null}
+  const openCreate = () => {
+    createOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setNotice(null);
+    setCreating(true);
+  };
+
+  return <>
+    <StudioCollectionPage title="Connections" description="Connect your services once, then reuse them in your workflows."
+      resource={{ singular: "connection", plural: "connections" }} items={visibleItems} getKey={item => item.name}
+      loading={loading || !contextIsLoaded} error={contextIsLoaded ? loadError : null} onRefresh={() => load(searchRef.current)}
+      create={{ onCreate: openCreate, disabled: !visibleDescriptors }}
+      search={{ value: search, onChange: value => { setSearch(value); void load(value, visibleDescriptors); }, inputRef: searchInput }}
+      onOpen={item => { setNotice(null); setSelected(item); }}
+      empty={{ icon: <Cable size={20} />, description: "Connect a service to use it in your workflows." }}
+      truncated={visibleItems.length === connectionListLimit}
+      notice={selected ? null : notification}
+      columns={[
+        { id: "name", header: "Name", render: item => item.displayName && item.displayName !== item.name
+          ? <>{item.displayName} <code className="connections-technical-name">{item.name}</code></> : item.name },
+        { id: "status", header: "Status", kind: "status", render: item => <ConnectionStatusBadge status={item.status} /> },
+        { id: "service", header: "Service", render: item => connectionTypeLabel(visibleDescriptors, item.typeName) },
+        { id: "authentication", header: "Authentication", render: item => connectionSchemeLabel(visibleDescriptors, item.authScheme) },
+        { id: "lastTested", header: "Last tested", priority: "low", render: item => <StudioTimestamp value={item.lastTestedAt} format="date-time" fallback="Not tested yet" invalidFallback="Unavailable" /> }
+      ]} />
+    {selected ? <ConnectionDetailDialog key={selected.name} connection={selected} descriptors={visibleDescriptors} busy={busy} notification={notification} onClose={() => setSelected(null)} onAction={action => void runAction(action, selected)} restoreFocus={() => searchInput.current?.focus()} /> : null}
     {creating && visibleDescriptors ? <ConnectionCreateDialog context={context} descriptors={visibleDescriptors} onCancel={() => setCreating(false)} onCreated={(created, canNotify) => {
       if (currentOwner.current !== owner) return;
       if (canNotify) {
         focusAfterCreate.current = true;
         notifications?.notify({ level: "success", title: `Connection '${created.name}' created.` });
-        setCreating(false); setSelectedName(null);
+        setCreating(false); setSelected(null);
       }
       void load(searchRef.current);
     }} /> : null}
-    {editingConnection && visibleDescriptors ? <ConnectionCreateDialog context={context} descriptors={visibleDescriptors} initialConnection={editingConnection} onCancel={() => setEditingName(null)} onCreated={(updated, canNotify) => {
+    {editing && visibleDescriptors ? <ConnectionCreateDialog context={context} descriptors={visibleDescriptors} initialConnection={editing} onCancel={() => setEditing(null)} onCreated={(updated, canNotify) => {
       if (currentOwner.current !== owner) return;
       if (canNotify) {
         notifications?.notify({ level: "success", title: `Connection '${updated.name}' updated.` });
-        setEditingName(null); setSelectedName(null);
+        setEditing(null); setSelected(null);
       }
       void load(searchRef.current);
     }} /> : null}
-  </StudioPage>;
+  </>;
 }
