@@ -1,6 +1,6 @@
 # AI-authored dashboards: interaction design and UX acceptance
 
-**Status:** Implementation and scoped composed acceptance recorded for [#3604](https://github.com/elsa-workflows/elsa-foundation/issues/3604). The [downloadable evidence ledger](evidence/2026-11-13/README.md) contains original screenshots, matching ARIA, safe traces and exact-source receipts. The final keyboard/editor/Home and resulting-main witnesses pass; this finishing PR records the independently reviewed publication evidence; earlier failed/unavailable/interrupted attempts retain their recorded outcomes.
+**Status:** Implementation and scoped composed acceptance recorded for [#3604](https://github.com/elsa-workflows/elsa-foundation/issues/3604). The [downloadable evidence ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1217-ai-dashboards/evidence/2026-11-13/README.md) contains original screenshots, matching ARIA, safe traces and exact-source receipts. The final keyboard/editor/Home and resulting-main witnesses pass; this finishing PR records the independently reviewed publication evidence; earlier failed/unavailable/interrupted attempts retain their recorded outcomes.
 
 ## User goal and confirmed boundaries
 
@@ -128,7 +128,7 @@ The independent acceptance/spec reviewer receives the user goal, references, thi
 | Acceptance field | Current record |
 | --- | --- |
 | UX acceptance | **Accepted — exact resulting-main qualification passed; final evidence publication recorded by PR #4444** |
-| Reviewed PR head / tested source SHA | Exact heads and source-specific receipts in [delivery evidence](evidence/2026-11-13/README.md); none relabeled as later-head proof |
+| Reviewed PR head / tested source SHA | Exact heads and source-specific receipts in [delivery evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1217-ai-dashboards/evidence/2026-11-13/README.md); none relabeled as later-head proof |
 | Actions run and downloadable artifacts | Actions queued/cancelled states remain explicit. Original PNG/ARIA pairs in the linked manifest, ten accepted safe traces and allowlisted exact-source reports and allowlisted reports are retained in the evidence ledger. |
 | Actual provider qualification | Passed: real Copilot SDK 1.0.4 through Weaver; current full keyboard and resulting-main witnesses explicitly use `gpt-5.6-sol`. Historical weekly `gpt-6.1-sol` and separate unsupported `gpt-5.6-sol` receipts retain their own identities. |
 | Independent numerical/metric verification | Passed: weekly62.5/50/+12.5 →75/25/+50 →80/25/+55; Acme owner 120000/reader 60000 and Enterprise 300000; comparison4/3/+1 |
@@ -142,7 +142,7 @@ Passing a schema test, build, fixture demo or first milestone does not change th
 
 | Criterion | Accepted evidence |
 | --- | --- |
-| SC-001 | Actual full keyboard Workflow authoring, consequential clarification/query refinement, native save, dashboard arrangement/sharing/drill and same-store provider-disabled restart; R5 plus [resulting-main receipt](evidence/2026-11-13/resulting-main-receipt.json). |
+| SC-001 | Actual full keyboard Workflow authoring, consequential clarification/query refinement, native save, dashboard arrangement/sharing/drill and same-store provider-disabled restart; R5 plus [resulting-main receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1217-ai-dashboards/evidence/2026-11-13/resulting-main-receipt.json). |
 | SC-002 | Independently recomputed weekly comparison 62.5/50/+12.5 →75/25/+50 →80/25/+55 and Acme elapsed-time owner 120000/reader 60000, Enterprise 300000; current reports and inspected exact-value views. |
 | SC-003 | Native four-profile editing plus real provider-disabled restart; every23 current native phase adds zero SDK sends, saved definitions remain durable. |
 | SC-004 | Native/API/package tenant, ACL/history/copy and source-field/record controls; actual independent readers, current-principal403, editor save/copy/no-share/direct403. No server result cache is introduced. |

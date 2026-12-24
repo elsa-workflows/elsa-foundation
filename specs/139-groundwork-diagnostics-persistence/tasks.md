@@ -189,7 +189,7 @@
     disabled-mode missing admission, restart idempotency, and pre-mutation drift refusal; the
     complete suite passed 56/56.
 - [X] T045 [P] [US4] Add enabled/disabled/provider-selection and one-store registration tests in `tests/Elsa/Diagnostics/Persistence/Tests/DiagnosticsPersistenceFeatureTests.cs`
-  - Evidence: [`evidence/us4-composition-results.json`](evidence/us4-composition-results.json) binds exact implementation head `e70995de5` to 148/148 diagnostics persistence cases, 6/6 combined deployment-schema cases, and the full 53/53 unified-host suite. Its SQLite fixture resolves both Groundwork stores and proves no EF diagnostics store is registered or selected.
+  - Evidence: [`evidence/us4-composition-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/us4-composition-results.json) binds exact implementation head `e70995de5` to 148/148 diagnostics persistence cases, 6/6 combined deployment-schema cases, and the full 53/53 unified-host suite. Its SQLite fixture resolves both Groundwork stores and proves no EF diagnostics store is registered or selected.
 - [X] T046 [P] [US4] Add readiness tests proving provider/schema failures never fall back to empty or in-memory durable results in `tests/Elsa/Diagnostics/Persistence/Tests/DiagnosticsPersistenceReadinessTests.cs`
   - Evidence: Readiness and no-fallback tests passed in the 34-test batch.
 - [ ] T047 [US4] Add final dependency/public-surface tests for zero diagnostics EF and zero core Groundwork references in `tests/Elsa/Diagnostics/Persistence/Tests/DiagnosticsPersistenceArchitectureTests.cs`
@@ -200,7 +200,7 @@
 - [X] T048 [US4] Contribute each concrete schema declaration to the shared Groundwork validate/apply CLI path from `src/Elsa/Diagnostics/StructuredLogs/Persistence/Groundwork/GroundworkStructuredLogsPersistenceFeature.cs` and `src/Elsa/Diagnostics/OpenTelemetry/Persistence/Groundwork/GroundworkOpenTelemetryPersistenceFeature.cs`
   - Evidence: Both concrete features contribute schema to the combined deployment source; schema and feature tests passed.
 - [X] T049 [US4] Implement Groundwork persistence feature composition and readiness in `src/Elsa/Diagnostics/StructuredLogs/Persistence/Groundwork/` and `src/Elsa/Diagnostics/OpenTelemetry/Persistence/Groundwork/`
-  - Evidence: [`evidence/us4-composition-results.json`](evidence/us4-composition-results.json) records 53/53 unified-host cases, including the four direct generic provider routes and real SQLite activation, plus a clean `Elsa.Server` Release build with 0 errors. The 29 clean-build warnings are existing preview.81 obsolescence debt in unchanged source and are disclosed in the manifest. Final four-provider promotion remains T057.
+  - Evidence: [`evidence/us4-composition-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/us4-composition-results.json) records 53/53 unified-host cases, including the four direct generic provider routes and real SQLite activation, plus a clean `Elsa.Server` Release build with 0 errors. The 29 clean-build warnings are existing preview.81 obsolescence debt in unchanged source and are disclosed in the manifest. Final four-provider promotion remains T057.
   - Preview.94 follow-up: each unified provider registers Groundwork's public diagnostic deployment
     applier and the shared Prepare-order-1 initializer, so startup auto-apply includes missing
     diagnostic streams while runtime session opening stays read-only. Focused diagnostics,
@@ -221,7 +221,7 @@
 
 ### Historical exact 0.4.0-preview.3 recertification checkpoint (immutable)
 
-- Evidence: [`evidence/preview0403-recertification-results.json`](evidence/preview0403-recertification-results.json)
+- Evidence: [`evidence/preview0403-recertification-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/preview0403-recertification-results.json)
   records current package currency, 97/97 shared diagnostics correctness and architecture tests,
   29/32 Structured Logs v2 tests with SQLite executed and three unavailable-provider skips, 8/11
   OpenTelemetry v2 tests with SQLite executed and three unavailable-provider skips, and 3/3

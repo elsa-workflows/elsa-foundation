@@ -1,6 +1,6 @@
 # Shared persistence research and decisions
 
-Status: Phase 0 research complete; Phase 1 contracts and 45-task breakdown passed integrated design review; #1967 publication completed through PR #1973 and #1968 implementation is active. This is not implementation evidence. The reviewed discovery records are [persistence boundaries](../../docs/reports/runtime-composition/persistence-boundaries.md) and [effective configuration](../../docs/reports/runtime-composition/effective-configuration.md).
+Status: Phase 0 research complete; Phase 1 contracts and 45-task breakdown passed integrated design review; #1967 publication completed through PR #1973 and #1968 implementation is active. This is not implementation evidence. The reviewed discovery records are [persistence boundaries](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/persistence-boundaries.md) and [effective configuration](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/effective-configuration.md).
 
 ## R1. Resolve before feature binding
 

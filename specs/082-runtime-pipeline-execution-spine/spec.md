@@ -14,7 +14,7 @@ The runtime pipeline contract already exists (`IWorkflowRuntimeMiddleware` / `IA
 
 Move 1 makes the pipeline live by *wrapping* handler dispatch (Option B "wrap, not replace"): the handler stays intact as the pipeline's `Invoke`-slot body, the built-in slots stay pass-throughs, and execution is byte-for-byte identical to today. Move 2 (relocating handler-inlined phases into slot middleware) is explicitly **out of scope**.
 
-This is accepted-decision implementation work under the [Runtime Execution Seam](../../docs/program-goals/runtime-execution-seam.md) bucket. Sizing: [pipeline wiring sizing](../../docs/reports/runtime-execution-pipeline-wiring-sizing.md).
+This is accepted-decision implementation work under the [Runtime Execution Seam](../../docs/program-goals/runtime-execution-seam.md) bucket. Sizing: [pipeline wiring sizing](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-execution-pipeline-wiring-sizing.md).
 
 ## User Scenarios & Testing *(mandatory)*
 

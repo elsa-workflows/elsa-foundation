@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-03
 
-**Status**: Implemented; [evidence](evidence/README.md)
+**Status**: Implemented; [evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1201-etl-rabbitmq-source/evidence/README.md)
 
 **Input**: The ingestion half of the fifth criterion of [#2908](https://github.com/elsa-workflows/elsa-foundation/issues/2908): "RabbitMQ JSON ingestion/delivery proves manual acknowledgements and publisher confirms around failure/replay boundaries." Delivery with publisher confirms is [spec 1200](../1200-etl-rabbitmq-delivery/spec.md). Part of [Program #2892](https://github.com/elsa-workflows/elsa-foundation/issues/2892).
 
