@@ -53,7 +53,7 @@ jobs:
           done
 
   build:
-    name: Build and smoke the images (${{ matrix.arch }})
+    name: Build and check the images (${{ matrix.arch }})
     needs: source
     strategy:
       matrix:
@@ -114,18 +114,48 @@ jobs:
           python3 tools/docker-profiles/release_images.py build --packages "$RUNNER_TEMP/packages" --studio "$RUNNER_TEMP/studio" \
             --platform "$PLATFORM" --sdk-image "$SDK_IMAGE" --aspnet-image "$ASPNET_IMAGE" --output "$IMAGES"
 
+      - name: Install the candidate's migration tool
+        env:
+          SDK_IMAGE: ${{ needs.source.outputs.sdk }}
+        run: |
+          package=$(basename "$RUNNER_TEMP"/packages/nuget/dotnet-elsa.*.nupkg .nupkg)
+          docker run --rm -v "$RUNNER_TEMP/packages/nuget:/feed:ro" -v "$RUNNER_TEMP/elsa-cli:/cli" "$SDK_IMAGE" \
+            dotnet tool install dotnet-elsa --tool-path /cli --version "${package#dotnet-elsa.}" --add-source /feed
+
       # An image is named by what docker load reports: a tag on the classic image store, an id on the containerd store.
       - name: Smoke the Essentials pair offline
+        id: smoke
         run: |
           load() {
             python3 tools/docker-profiles/oci_layout.py loadable --tag "$1:smoke" "$IMAGES/$1.oci.tar" "$RUNNER_TEMP/$1.tar" > /dev/null
             docker load --input "$RUNNER_TEMP/$1.tar" | sed -E 's/^Loaded image( ID)?: //'
           }
           server=$(load elsa-essentials-host)
-          python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300
+          python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300 \
+            --migration-tool "$RUNNER_TEMP/elsa-cli"
           studio=$(load elsa-studio)
           python3 studio/docker/profiles/essentials/smoke.py "$studio" --context "$IMAGES/inputs/studio" \
             --etl "$RUNNER_TEMP/studio/nuget"/Elsa.Studio.Etl.*.nupkg --output "$RUNNER_TEMP/studio-smoke"
+          printf 'server=%s\nstudio=%s\n' "$server" "$studio" >> "$GITHUB_OUTPUT"
+
+      - name: Install the locked Playwright harness
+        working-directory: tools/contributor-pair-proof
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/install-chromium
+        with:
+          working-directory: tools/contributor-pair-proof
+      - name: Exercise the pair in a browser
+        env:
+          SERVER_IMAGE: ${{ steps.smoke.outputs.server }}
+          STUDIO_IMAGE: ${{ steps.smoke.outputs.studio }}
+        run: python3 tools/docker-profiles/essentials_evidence.py "$SERVER_IMAGE" "$STUDIO_IMAGE" "$RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence-${{ matrix.arch }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

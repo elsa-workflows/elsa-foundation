@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Exercise the pinned Essentials image pair on a disposable native Linux AMD64 runner."""
+"""Exercise a loaded Essentials Server and Studio pair in a browser: the standalone triggers, then Tasks and Forms.
+
+Run smoke.py on both images first. It checks their pinned packages and that they start offline from an empty cache.
+"""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import json
-import os
 from pathlib import Path
-import platform
 import secrets
 import subprocess
 import tempfile
@@ -19,24 +20,10 @@ from uuid import uuid4
 from profile_acceptance import actor_activity_completions, publish_and_execute
 from smoke import (
     LOGIN_PATH, COOKIE_DIRECTORY, SHELL_FEATURES, WRITE_LINE, WRITE_LINE_NODE,
-    docker, prepare_cookie_header, profile_activity, read_image_file, read_json,
-    request, submit_lean_sequence, verify_manifest, verify_pinned_packages, wait_ready,
+    docker, prepare_cookie_header, profile_activity, read_image_file, read_json, request, submit_lean_sequence, wait_ready,
 )
 
 
-IMAGE_SOURCE = "964c4c4e15a36ffce7c1f2c72e51cd0f6f906ed6"
-IMAGE_PINS = {
-    "server": (
-        "elsaworkflows/elsa-essentials-host",
-        "sha256:ea5a2a430462ae34c1f1e867ecbc0d513844d1f01baaf7abb5ea53d4a56ae379",
-        "sha256:48943346f3dd2a78fa0570c232e5ce47becabd5fed4f88f9301e2d70d194aafb",
-    ),
-    "studio": (
-        "elsaworkflows/elsa-studio",
-        "sha256:57e9ae88efc231e7aec30e908252417d9b1a0c8572b4efa991794f4b596dccb3",
-        "sha256:fc83b4eb705e37cba333ee0e1459d078f288df1945f67f2c5b23265cb6a7f127",
-    ),
-}
 SERVER_ADDRESS = "172.30.58.2"
 STUDIO_ADDRESS = "172.30.58.3"
 SERVER_URL = "http://127.0.0.1:13000"
@@ -44,48 +31,12 @@ STUDIO_URL = "http://127.0.0.1:14000"
 STUDIO_PROFILE = "/studio-profile"
 TRIGGERS = "/runtime/standalone-triggers"
 PUBLISH_EVENT = "Elsa.PublishEvent"
-BROWSER_PROOF = Path(__file__).resolve().parents[1] / "contributor-pair-proof" / "essentials-evidence.mjs"
+BROWSER_PROOFS = Path(__file__).resolve().parents[1] / "contributor-pair-proof"
 
 
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
-
-
-def verify_native_runner():
-    host = f"{platform.system()}/{platform.machine()}"
-    engine = docker("version", "--format", "{{.Server.Os}}/{{.Server.Arch}}")
-    require(host == "Linux/x86_64" and engine == "linux/amd64",
-            f"Native Linux AMD64 is required. Host {host}, Docker engine {engine}.")
-    return {"host": host, "engine": engine}
-
-
-def pull_verified_image(role, repository, index_digest, child_digest):
-    index_ref = f"{repository}@{index_digest}"
-    child_ref = f"{repository}@{child_digest}"
-    index = json.loads(docker("buildx", "imagetools", "inspect", "--raw", index_ref))
-    amd64_children = [item["digest"] for item in index["manifests"]
-                      if item["platform"].get("os") == "linux" and item["platform"].get("architecture") == "amd64"]
-    require(amd64_children == [child_digest], f"Unexpected Linux AMD64 selection for {index_ref}")
-    child = json.loads(docker("buildx", "imagetools", "inspect", "--raw", child_ref))
-    config_digest = child["config"]["digest"]
-    docker("pull", "--platform", "linux/amd64", child_ref)
-    image, = json.loads(docker("image", "inspect", child_ref))
-    require((image["Os"], image["Architecture"]) == ("linux", "amd64"), f"Wrong platform for {child_ref}")
-    require(child_ref in image["RepoDigests"] and image["Id"] in {config_digest, child_digest},
-            f"The pulled image does not match the reviewed manifest for {child_ref}")
-    # The curated server inherits base labels. Its producer receipt binds the pinned child to source.
-    revision = image["Config"]["Labels"].get("org.opencontainers.image.revision")
-    if role == "studio":
-        require(revision == IMAGE_SOURCE, f"The Studio image does not identify the reviewed source for {child_ref}")
-    return {"index": index_ref, "reference": child_ref, "configDigest": config_digest,
-            "imageId": image["Id"], "revisionLabel": revision}
-
-
-def verify_empty_cache(reference):
-    files = docker("run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", "sh", reference,
-                   "-ec", 'if test -d /app/.nuplane; then find /app/.nuplane -type f -print -quit; fi')
-    require(not files, f"The published image already contains Nuplane cache files: {reference}")
 
 
 def cleanup(*args):
@@ -106,14 +57,13 @@ def start_container(stack, network, address, name, reference, settings, director
     return container, started
 
 
-def studio_modules(expected, started):
+def wait_for_studio(expected, started):
     opener = build_opener(ProxyHandler({}))
     while time.monotonic() - started < 150:
         try:
             with opener.open(f"http://{STUDIO_ADDRESS}:8080/_elsa/studio/modules", timeout=3) as response:
-                loaded = sorted(module["id"] for module in json.load(response)["modules"])
-            if loaded == expected:
-                return {"readySeconds": round(time.monotonic() - started, 3), "modules": loaded}
+                if sorted(module["id"] for module in json.load(response)["modules"]) == expected:
+                    return
         except URLError:
             pass
         time.sleep(0.5)
@@ -198,84 +148,80 @@ def prove_trigger(container, kind, configuration, marker):
             "artifactId": publication["artifactId"], "output": marker, "producer": producer}
 
 
-def qualify(output, receipt):
-    receipt["runner"] = verify_native_runner()
-    receipt["images"] = {role: pull_verified_image(role, *pin) for role, pin in IMAGE_PINS.items()}
-    server = receipt["images"]["server"]["reference"]
-    studio = receipt["images"]["studio"]["reference"]
-    for reference in (server, studio):
-        verify_empty_cache(reference)
-    receipt["coldStartup"] = {"initialNuplaneCachesEmpty": True,
-                              "serverPins": verify_pinned_packages(server, allow_add_ons=True),
-                              "studioPins": verify_manifest(studio, f"{STUDIO_PROFILE}/desired.json", f"{STUDIO_PROFILE}/nuplane.lock.json")}
+@contextmanager
+def running_pair(server, studio):
+    """Start a fresh pair on an internal network and yield the Server container and its admin password."""
     lock = json.loads(read_image_file(studio, f"{STUDIO_PROFILE}/nuplane.lock.json"))
-    expected_modules = sorted([entry["id"] for entry in lock["packages"]] + ["Elsa.Studio.Backends", "Elsa.Studio.FeatureManagement"])
-    require("Elsa.Studio.UserTasks" in expected_modules, "The pinned Studio profile lacks User Tasks")
-
-    fixture = uuid4().hex[:12]
+    modules = sorted([entry["id"] for entry in lock["packages"]] + ["Elsa.Studio.Backends", "Elsa.Studio.FeatureManagement"])
     password = f"Essentials1!{secrets.token_hex(16)}"
     with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
-        network = f"essentials-proof-{fixture}"
+        network = f"essentials-proof-{uuid4().hex[:12]}"
         docker("network", "create", "--internal", "--subnet", "172.30.58.0/24", network)
         stack.callback(cleanup, "network", "rm", network)
-        require(docker("network", "inspect", "--format", "{{.Internal}}", network) == "true",
-                "The fixture network is not internal")
         directory = Path(temporary)
-        server_container, started = start_container(stack, network, SERVER_ADDRESS, "essentials-server", server, {
+        container, started = start_container(stack, network, SERVER_ADDRESS, "essentials-server", server, {
             "ASPNETCORE_ENVIRONMENT": "Development",
             "Cors__AllowedOrigins__0": STUDIO_URL,
             f"{SHELL_FEATURES}FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__4": STUDIO_URL,
             f"{SHELL_FEATURES}FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword": password,
         }, directory)
-        seconds, ready = wait_ready(server_container, started, 150)
-        receipt["coldStartup"].update({"internalDockerNetwork": True, "serverReadySeconds": seconds, "serverReadiness": ready})
+        wait_ready(container, started, 150)
         _, started = start_container(stack, network, STUDIO_ADDRESS, "essentials-studio", studio, {
             "ASPNETCORE_ENVIRONMENT": "Development",
             "Studio__BackendBaseUrl": SERVER_URL, "Studio__BackendServerBaseUrl": "http://essentials-server:8080",
         }, directory)
-        receipt["coldStartup"]["studio"] = studio_modules(expected_modules, started)
-        receipt["coldStartup"]["networkTopology"] = "internal bridge with host-loopback browser relays"
-        docker("exec", server_container, "mkdir", "-p", "-m", "700", COOKIE_DIRECTORY)
-        login = read_json(server_container, LOGIN_PATH, {"username": "admin", "password": password}, authenticated=False)
-        require(login["status"] == "authenticated", "The disposable Server login failed")
-        prepare_cookie_header(server_container)
-        trigger_types = read_json(server_container, "/runtime/standalone-trigger-types")["items"]
-        configurations = {
-            "http": {"method": "POST", "path": f"{fixture}-http", "sourceAccess": "Anonymous"},
-            "event": {"eventName": f"{fixture}-event"},
-            "timer": {"interval": "PT15S"},
-            "cron": {"expression": "*/15 * * * * *", "timezone": "UTC"},
-        }
-        require(configurations.keys() <= {item["typeKey"] for item in trigger_types}, "Default server trigger catalog is incomplete")
-        for kind, configuration in configurations.items():
-            print(f"Exercising the {kind} trigger", flush=True)
-            receipt["triggers"][kind] = prove_trigger(server_container, kind, configuration, f"{fixture}-{kind}")
-        for field in ("deliveryId", "executionId"):
-            identifiers = {result[field] for result in receipt["triggers"].values()}
-            require(len(identifiers) == len(configurations) and all(identifiers),
-                    f"Trigger cases did not yield distinct nonempty {field} values")
-        subprocess.run(["node", str(BROWSER_PROOF), SERVER_URL, STUDIO_URL, SERVER_ADDRESS, STUDIO_ADDRESS, str(output)],
-                       input=json.dumps({"password": password, "triggers": receipt["triggers"]}), text=True,
-                       check=True, timeout=150)
-        receipt["studioVerifiedRuns"] = len(receipt["triggers"])
+        wait_for_studio(modules, started)
+        yield container, password
+
+
+def run_browser(proof, output, facts, timeout):
+    subprocess.run(["node", str(BROWSER_PROOFS / proof), SERVER_URL, STUDIO_URL, SERVER_ADDRESS, STUDIO_ADDRESS, str(output)],
+                   input=json.dumps(facts), text=True, check=True, timeout=timeout)
+
+
+def prove_triggers(container, password, output):
+    fixture = uuid4().hex[:12]
+    docker("exec", container, "mkdir", "-p", "-m", "700", COOKIE_DIRECTORY)
+    login = read_json(container, LOGIN_PATH, {"username": "admin", "password": password}, authenticated=False)
+    require(login["status"] == "authenticated", "The disposable Server login failed")
+    prepare_cookie_header(container)
+    trigger_types = read_json(container, "/runtime/standalone-trigger-types")["items"]
+    configurations = {
+        "http": {"method": "POST", "path": f"{fixture}-http", "sourceAccess": "Anonymous"},
+        "event": {"eventName": f"{fixture}-event"},
+        "timer": {"interval": "PT15S"},
+        "cron": {"expression": "*/15 * * * * *", "timezone": "UTC"},
+    }
+    require(configurations.keys() <= {item["typeKey"] for item in trigger_types}, "Default server trigger catalog is incomplete")
+    triggers = {}
+    for kind, configuration in configurations.items():
+        print(f"Exercising the {kind} trigger", flush=True)
+        triggers[kind] = prove_trigger(container, kind, configuration, f"{fixture}-{kind}")
+    (output / "triggers.json").write_text(json.dumps(triggers, indent=2) + "\n", encoding="utf-8")
+    for field in ("deliveryId", "executionId"):
+        identifiers = {result[field] for result in triggers.values()}
+        require(len(identifiers) == len(configurations) and all(identifiers),
+                f"Trigger cases did not yield distinct nonempty {field} values")
+    run_browser("essentials-evidence.mjs", output, {"password": password, "triggers": triggers}, 150)
+
+
+def prove_tasks_and_forms(container, password, output):
+    run_browser("essentials-composed-tasks.mjs", output, {"password": password}, 360)
+    require((output / "tasks-forms.json").is_file(), "The browser did not record its qualification receipt")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    output = parser.parse_args().output.resolve()
-    output.mkdir(parents=True, exist_ok=False)
-    receipt = {
-        "qualificationSource": os.environ.get("GITHUB_SHA"), "imageSource": IMAGE_SOURCE,
-        "workflowSource": os.environ.get("GITHUB_WORKFLOW_SHA"),
-        "runId": os.environ.get("GITHUB_RUN_ID"), "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
-        "conclusion": "failure", "triggers": {},
-    }
-    try:
-        qualify(output, receipt)
-        receipt["conclusion"] = "success"
-    finally:
-        (output / "report.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    parser.add_argument("server", help="the loaded elsa-essentials-host image")
+    parser.add_argument("studio", help="the loaded elsa-studio image")
+    parser.add_argument("output", type=Path, help="new directory for receipts and screenshots")
+    args = parser.parse_args()
+    for name, prove in (("triggers", prove_triggers), ("tasks-forms", prove_tasks_and_forms)):
+        output = args.output.resolve() / name
+        output.mkdir(parents=True)
+        with running_pair(args.server, args.studio) as (container, password):
+            prove(container, password, output)
+        print(f"Passed: {name}", flush=True)
 
 
 if __name__ == "__main__":
