@@ -58,6 +58,10 @@ test("long incident guidance reflows at 200% effective zoom and keeps keyboard d
     .map(element => `${element.tagName.toLowerCase()}.${String(element.className).replaceAll(" ", ".")}: ${element.scrollWidth} > ${element.clientWidth}`));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), overflow.join("; ")).toBeLessThanOrEqual(1);
   expect(await nextStep.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  // A wider font than the one installed here must not push the copy button out either.
+  const style = await page.addStyleTag({ content: "* { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }" });
+  expect(await nextStep.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await style.evaluate(element => (element as HTMLElement).remove());
   expect(await seriousViolations(page)).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
