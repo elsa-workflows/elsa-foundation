@@ -31,8 +31,8 @@ internal static class PostgresRootRetirementChecks
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new RootReads(cold, cursor, 12);
         var allowDelete = false;
-        var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-            (scope, _) => ReferenceEquals(scope, tenant), stop,
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, _) => ReferenceEquals(scope, tenant),
             (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
@@ -96,13 +96,6 @@ internal static class PostgresRootRetirementChecks
         await RetirementRollback(before, pendingDelete, pending, RetirementRejection.ProjectionSuppressed);
 
         await FormatLockSharesTakeDeadline();
-        var shadow = await OpenShadowAsync();
-        try
-        {
-            await Own("shadow", shadow);
-            throw new InvalidOperationException("An owner bound a store whose tables come from two schemas.");
-        }
-        catch (StoreFormatException) { Console.WriteLine("ok an owner refuses a store whose tables come from two schemas"); }
         long positionAfterRetirement;
         await using (var owner = await Own("successor"))
         {
@@ -188,41 +181,13 @@ internal static class PostgresRootRetirementChecks
             ingress.SendAsync(tenant, new Contract.Target.Ref(actor), operation, Contract.Kinds.Delete,
                 JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop);
 
-        async Task<EfStore> OpenShadowAsync()
-        {
-            await using var db = Open();
-            var schema = await db.Database.SqlQueryRaw<string>("SELECT current_schema() AS \"Value\"").SingleAsync(stop);
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE SCHEMA retirement_shadow;
-                CREATE TABLE retirement_shadow."Instances" AS TABLE "Instances";
-                CREATE TABLE retirement_shadow."FoundationRootBirths" (LIKE "FoundationRootBirths" INCLUDING ALL);
-                CREATE TABLE retirement_shadow."Messages" (LIKE "Messages" INCLUDING ALL);
-                CREATE TABLE retirement_shadow."Partitions" (LIKE "Partitions" INCLUDING ALL);
-                INSERT INTO retirement_shadow."Partitions" SELECT * FROM "Partitions";
-                UPDATE retirement_shadow."Partitions" SET "Owner" = NULL, "Epoch" = "Epoch" - 1;
-                CREATE TABLE retirement_shadow."Nodes" (LIKE "Nodes" INCLUDING ALL);
-                INSERT INTO retirement_shadow."Nodes" SELECT * FROM "Nodes";
-                """, stop);
-            var altered = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE retirement_shadow."Instances" AS target
-                SET "State" = source."State", "FoundationStateWire" = source."FoundationStateWire"
-                FROM "Instances" AS source WHERE source."Id" = {before.Actor.Id} AND target."Id" = {protectedBefore.Actor.Id}
-                """, stop);
-            Check(altered == 1, "the shadow source keeps the terminal stamp and omits the protected invocation");
-            using var identifiers = new NpgsqlCommandBuilder();
-            var shadowConnection = new NpgsqlConnectionStringBuilder(connection)
-            {
-                SearchPath = "retirement_shadow," + identifiers.QuoteIdentifier(schema)
-            };
-            var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(shadowConnection.ConnectionString).Options;
-            return new(() => ProductStore.OpenPostgres(shadowOptions), postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-        }
-
         async Task FormatLockSharesTakeDeadline()
         {
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await StoreFormatLock.TakeExclusiveAsync(db, stop);
+            await db.Database.ExecuteSqlRawAsync("""
+                SELECT pg_advisory_xact_lock(48602346, ('"KernelStoreVersions"'::regclass::oid::bigint - 2147483648)::integer)
+                """, stop);
             try
             {
                 await cold.TakeAsync(0, "blocked-at-format", TimeSpan.FromMilliseconds(1500), stop);
@@ -268,7 +233,7 @@ internal static class PostgresRootRetirementChecks
         async Task RetirementRefusesLeftovers(EfStore.RootImage current, Message command)
         {
             var store = Store();
-            await ProductStore.EnableOwnerAsync(store, stop);
+            await store.PrepareOwnerAsync(stop);
             await store.BindWorkerPartitionAsync(0, stop);
             var lease = (await store.TakeAsync(0, "leftovers", Defaults.Lease, stop))!;
             var instance = new InstanceRow(current.Actor.Id, current.Model, current.Definition, current.Status,
@@ -302,7 +267,7 @@ internal static class PostgresRootRetirementChecks
         async Task RetirementRollback(EfStore.RootImage current, Message command, Message future, RetirementRejection rejection)
         {
             var store = Store();
-            await ProductStore.EnableOwnerAsync(store, stop);
+            await store.PrepareOwnerAsync(stop);
             await store.BindWorkerPartitionAsync(0, stop);
             var lease = (await store.TakeAsync(0, "late-refusal", Defaults.Lease, stop))!;
             var priorHistory = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);

@@ -8,15 +8,14 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmission
 {
-    private RootSource? _atomicStartSource;
+    private RootIssuer? _atomicStartIssuer;
 
     internal async Task<Contract.Admission?> AdmitAtomicRootStartAsync(string tenant, string operation, StartSpec spec,
         ProtectAndAdmitRootStartAsync protectAndCommit,
         CancellationToken token, CancellationToken caller)
     {
         FoundationRootCreator.RequireCreator(operation, spec);
-        var prepared = Volatile.Read(ref _atomicStartSource) ?? await ReadAtomicStartSourceAsync(token);
-        var issuer = prepared.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
+        var issuer = Volatile.Read(ref _atomicStartIssuer) ?? await ReadAtomicStartIssuerAsync(token);
         var storedOperation = ProtectedStartRules.OneWayOperation(operation);
         var digest = ProtectedStartRules.OneWayOperationDigest(operation);
         var name = tenant + "_" + Guid.NewGuid().ToString("N");
@@ -75,8 +74,8 @@ internal sealed partial class PostgresRootAdmission
             await using var db = create();
             await using var read = await db.Database.BeginTransactionAsync(ct);
             var statements = RootAdmissionStatements.For(db);
-            var current = await statements.PinAsync(db, loadIssuer: false, ct);
-            return await statements.ReadStartReceiptAsync(db, current, tenant, digest, liveOnly, ct);
+            await statements.LockFormatAsync(db, ct);
+            return await statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly, ct);
         }
 
         async ValueTask<bool> WriteCreatorAsync(SharedStoreTransaction shared, CancellationToken ct)
@@ -84,33 +83,30 @@ internal sealed partial class PostgresRootAdmission
             var transaction = SharedTransactions.Open(shared);
             winner = null;
             await using var db = create();
-            RequirePressureProfile(db);
             var statements = RootAdmissionStatements.For(db);
             db.Database.SetDbConnection(transaction.Connection ?? throw new InvalidOperationException("Missing shared PostgreSQL connection."));
             await using var joined = await db.Database.UseTransactionAsync(transaction, ct);
-            var current = await statements.PinAsync(db, loadIssuer: true, ct);
-            if (current?.Issuer is not { } actual || !current.SameStore(prepared) ||
-                actual.Partitions != issuer.Partitions || !CryptographicOperations.FixedTimeEquals(actual.Key, issuer.Key))
+            var current = await statements.LockFormatAndReadIssuerAsync(db, ct);
+            if (current.Partitions != issuer.Partitions || !CryptographicOperations.FixedTimeEquals(current.Key, issuer.Key))
             {
                 // Fail this start and read the store again for the next one: a reinstalled store has a new issuer.
-                Interlocked.CompareExchange(ref _atomicStartSource, null, prepared);
+                Interlocked.CompareExchange(ref _atomicStartIssuer, null, issuer);
                 throw new StoreFormatException("The shared PostgreSQL connection did not resolve the selected root store.");
             }
-            var write = await statements.WriteStartAsync(db, current, new(tenant, digest, reference, window,
+            var write = await statements.WriteStartAsync(db, new(tenant, digest, reference, window,
                 creator, fingerprint, header, payload, null), ct);
             if (write.Enqueued) return true;
             if (write.Claimed) throw new StoreFormatException("The shared transaction must write its accepted creator.");
-            winner = await statements.ReadStartReceiptAsync(db, current, tenant, digest, liveOnly: false, ct);
+            winner = await statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly: false, ct);
             return false; // Rolling back also discards the unused pin.
         }
     }
 
-    private async Task<RootSource> ReadAtomicStartSourceAsync(CancellationToken token)
+    private async Task<RootIssuer> ReadAtomicStartIssuerAsync(CancellationToken token)
     {
         await using var db = create();
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var source = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: true, token)
-            ?? throw new StoreFormatException("Atomic published starts require the pinned PostgreSQL root store.");
-        return Interlocked.CompareExchange(ref _atomicStartSource, source, null) ?? source;
+        var issuer = await RootAdmissionStatements.For(db).LockFormatAndReadIssuerAsync(db, token);
+        return Interlocked.CompareExchange(ref _atomicStartIssuer, issuer, null) ?? issuer;
     }
 }

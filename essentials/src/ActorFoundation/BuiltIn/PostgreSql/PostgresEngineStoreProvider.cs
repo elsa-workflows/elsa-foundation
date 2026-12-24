@@ -108,11 +108,9 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         {
             await using var db = OpenDatabase();
             await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
-            var statements = RootAdmissionStatements.For(db);
-            var pin = await statements.PinScheduleSourceAsync(db, writing: false, token);
+            await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
             return await RootScheduleInventory.MatchesAsync(db, job.Tenant, new(schedule.Definition, schedule.Key),
-                _host.ScheduleActorType, reference.Id, job.Actor, job.Partition, token,
-                sql => statements.BindScheduleRootSource(sql, pin));
+                _host.ScheduleActorType, reference.Id, job.Actor, job.Partition, token);
         }
 
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)

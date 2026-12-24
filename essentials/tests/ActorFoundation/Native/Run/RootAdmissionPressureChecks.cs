@@ -25,7 +25,6 @@ internal static class RootAdmissionPressureChecks
         try
         {
             var options = new DbContextOptionsBuilder<KernelDb>();
-            var definitions = new SqliteAdmissionDefinitions();
             if (postgres)
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
@@ -34,8 +33,8 @@ internal static class RootAdmissionPressureChecks
 
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type, false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: eventHost);
+            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, eventHost)
+                : KernelDb.ForRoots(options.Options, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres);
             await using var db = Open();
             if (postgres)
@@ -44,7 +43,7 @@ internal static class RootAdmissionPressureChecks
                 await ProductStore.PrepareAsync(Open, token);
             }
             else
-                await ProductStore.InstallSqliteAsync(db, 1, token);
+                await ProductStore.PrepareAsync(db, token);
 
             const string node = "pressure-node";
             var scope = ContractScopes.Bind("pressure-probe");
@@ -178,19 +177,14 @@ internal static class RootAdmissionPressureChecks
                     Timeout = 2
                 };
                 var singleOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(singleConnection.ConnectionString).Options;
-                var singleConnectionStore = new EfStore(OpenWithOwnedConnection, postgres: true);
-                var preview = await singleConnectionStore.OpenPreviewRootIngressAsync(actor.Type, TimeSpan.FromHours(1), token);
-                var selected = await singleConnectionStore.OpenSelectedRootIngressAsync(actor.Type, TimeSpan.FromHours(1),
-                    (caller, target) => Authorize(caller, target, Contract.Kinds.Terminate), token);
-                Check(await preview.SendAsync(scope, Start("serve"), "cold-preview-start", Contract.Kinds.Start, cancellationToken: token) is
-                        { Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null } &&
-                    await selected.SendAsync(scope, Start("serve"), "cold-selected-start", Contract.Kinds.Start, cancellationToken: token) is
+                var standalonePostgres = await PostgresPreviewHosting.OpenFoundationAsync(OpenWithOwnedConnection, actor.Type, cancellationToken: token);
+                Check(await standalonePostgres.SendAsync(scope, Start("serve"), "cold-single-connection-start", Contract.Kinds.Start, cancellationToken: token) is
                         { Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },
-                    "both low-level PostgreSQL factories apply shared pressure using one pooled connection");
+                    "PostgreSQL ingress applies shared pressure using one pooled connection");
 
                 KernelDb OpenWithOwnedConnection()
                 {
-                    var context = KernelDb.ForPostgresRootShipped(singleOptions);
+                    var context = KernelDb.ForRoots(singleOptions);
                     try
                     {
                         context.Database.OpenConnection();

@@ -24,7 +24,7 @@ public sealed partial class Worker
     {
         get
         {
-            if (_type is not ActorAdapter { UsesWorkerAssignments: true }) return 0;
+            if (_type is not ActorAdapter { HoldsRoots: true }) return 0;
             lock (_workerResultsSync) return _workerResults.Count;
         }
     }
@@ -62,7 +62,7 @@ public sealed partial class Worker
     // Called with the owner lock. Only the epoch and worker generation are published to submitting threads.
     private void PublishQualifiedResultOwner(int partition, long epoch)
     {
-        if (_type is not ActorAdapter { UsesWorkerAssignments: true } || _releasing || _handingOver.Contains(partition)) return;
+        if (_type is not ActorAdapter { HoldsRoots: true } || _releasing || _handingOver.Contains(partition)) return;
         lock (_workerResultsSync)
             if (!_workerResultsClosed)
                 (_workerResultOwners ??= [])[partition] = new(epoch, _generation);
@@ -70,7 +70,7 @@ public sealed partial class Worker
 
     private void WithdrawQualifiedResultOwners(IReadOnlyCollection<int>? partitions = null)
     {
-        if (_type is not ActorAdapter { UsesWorkerAssignments: true }) return;
+        if (_type is not ActorAdapter { HoldsRoots: true }) return;
         lock (_workerResultsSync) RemoveQualifiedResultOwners(partitions);
     }
 

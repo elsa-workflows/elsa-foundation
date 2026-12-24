@@ -34,9 +34,8 @@ internal static class PostgresRootPlanSelectionChecks
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var blue = ContractScopes.Bind("plan-blue");
         var red = ContractScopes.Bind("plan-red");
-        // The timer qualification profile uses the same PostgreSQL ingress as the preview host.
         var ingress = new PostgresRootIngress(admission, PublicActor.ActorType);
-        var reads = await store.OpenPreviewRootReadsAsync(pageSize: 16, cancellationToken: stop);
+        var reads = await ProductStore.OpenReadsAsync(store, Open, stop, pageSize: 16);
         var runtime = new WorkflowRuntime(ingress, reads);
         var fixture = new MigrationSelectionFixture(Source, Target, NativeExecutionModel.ModelKey, OtherModel.ModelKey);
         var registry = new WorkflowRegistry()
@@ -74,7 +73,7 @@ internal static class PostgresRootPlanSelectionChecks
         Check((await store.ReadFirstRootAsync(blue.Tenant, eligible.Id, stop))?.State is not null,
             "the candidate has an authoritative body before the read-path isolation");
 
-        await fixture.RunAsync(ingress, (pageSize, token) => Store().OpenPreviewRootReadsAsync(pageSize, token),
+        await fixture.RunAsync(ingress, async (pageSize, token) => await ProductStore.OpenReadsAsync(Store(), Open, token, pageSize),
             blue, red, eligible, colliding, Next, WithoutOwnerBody, stop);
         return 0;
 

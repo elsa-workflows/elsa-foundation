@@ -63,7 +63,6 @@ internal static class PostgresWorkflowHistoryChecks
             try { await api.TailAsync(scope, first.Items[0].Ref, saved, ct); throw new InvalidOperationException("Accepted a history bookmark on the journal."); }
             catch (ArgumentException error) when (error.ParamName == "from") { }
             Check(true, "history bookmarks bind filters and read kind");
-            await CheckReadSourcePin();
             return 0;
         }
 
@@ -184,42 +183,6 @@ internal static class PostgresWorkflowHistoryChecks
         Task<long> Clock() => db.Database.SqlQueryRaw<long>("""
             SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value"
             """).SingleAsync(ct);
-
-        async Task CheckReadSourcePin()
-        {
-            var schema = await db.Database.SqlQueryRaw<string>("SELECT current_schema() AS \"Value\"").SingleAsync(ct);
-            using var identifiers = new NpgsqlCommandBuilder();
-            var quoted = identifiers.QuoteIdentifier(schema);
-            await RequireShadowRefusal("""CREATE TABLE fixture_history_source."Instances" (id integer);""",
-                "a checkpoint table from another schema refuses the read issuer");
-            await RequireShadowRefusal($"""
-                CREATE TABLE fixture_history_source."KernelStoreVersions" (LIKE {quoted}."KernelStoreVersions" INCLUDING ALL);
-                INSERT INTO fixture_history_source."KernelStoreVersions" SELECT * FROM {quoted}."KernelStoreVersions";
-                CREATE TABLE fixture_history_source."FoundationRootIssuer" (LIKE {quoted}."FoundationRootIssuer" INCLUDING ALL);
-                INSERT INTO fixture_history_source."FoundationRootIssuer"
-                    SELECT true, sha256('fixture-shadow-issuer'::bytea), "Partitions" FROM {quoted}."FoundationRootIssuer";
-                """, "a store marker and issuer from another schema refuse the read issuer");
-
-            async Task RequireShadowRefusal(string setup, string label)
-            {
-                await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA fixture_history_source; " + setup, ct);
-                try
-                {
-                    var shadow = new NpgsqlConnectionStringBuilder(connection)
-                    {
-                        SearchPath = "fixture_history_source," + quoted
-                    }.ConnectionString;
-                    var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(shadow).Options;
-                    await RequireFormatRefusal(() => new PostgresRootAdmission(() => ProductStore.OpenPostgres(shadowOptions), TimeSpan.FromHours(1))
-                        .OpenJournalCursorAsync(ct));
-                    Check(true, label);
-                }
-                finally
-                {
-                    await db.Database.ExecuteSqlRawAsync("DROP SCHEMA fixture_history_source CASCADE", CancellationToken.None);
-                }
-            }
-        }
     }
 
     private sealed record PhysicalRun(long Revision, long UpdatedAt, bool SameTransaction);

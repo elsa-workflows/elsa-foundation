@@ -35,18 +35,15 @@ internal static partial class SqliteHostLifetimeChecks
             var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(observation, rollback);
             if (authored) builder.AddInterceptors(cohortPlan);
             var options = builder.Options;
-            var definitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions, publicEventHost: new(fixture, false));
+            KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(fixture, false));
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
-            await ProductStore.InstallSqliteAsync(db, partitions, token);
+            await ProductStore.PrepareAsync(db, token, partitions);
             var scope = EmbeddedTenant.Bind(fixture);
-            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1), definitions);
+            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
             var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
             var store = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
+            await store.PrepareOwnerAsync(token);
             var reads = new RootReads(store, cursor, 8);
             var executor = new SqliteArrivalActor(fixture);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindSqliteWorkerNode(executor.Withholds)), executor,
@@ -197,8 +194,8 @@ internal static partial class SqliteHostLifetimeChecks
                 await CheckParkInboxCatchUpAsync(recoveryOwner);
                 var guardFile = new SqliteConnectionStringBuilder(connection) { DataSource = Path.Combine(directory.FullName, "guard.db") };
                 var guardOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(guardFile.ConnectionString).Options;
-                await using var guards = KernelDb.ForSqliteRootShipped(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false));
-                await ProductStore.InstallSqliteAsync(guards, 1, token);
+                await using var guards = KernelDb.ForRoots(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false));
+                await ProductStore.PrepareAsync(guards, token);
                 await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;
             }
@@ -490,9 +487,7 @@ internal static partial class SqliteHostLifetimeChecks
                         """, token);
 
                     var sampler = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-                    await sampler.EnableRootSelfSendsAsync(token);
-                    await sampler.EnableRootJobsAsync(token);
-                    await sampler.EnableRootChildrenAsync(token);
+                    await sampler.PrepareOwnerAsync(token);
                     sampler.BindSqliteWorkerNode(executor.Withholds);
                     Require((await sampler.PollAsync(partition, epoch, TimeSpan.Zero, 1, token)).Messages.Count == 0,
                         "an earlier group fills the only header slot when the SQLite sampler freezes its ceiling");

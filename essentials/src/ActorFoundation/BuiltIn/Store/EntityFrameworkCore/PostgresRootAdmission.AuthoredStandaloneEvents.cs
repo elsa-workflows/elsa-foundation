@@ -2,7 +2,6 @@ using System.Data;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
 
@@ -10,23 +9,19 @@ internal sealed partial class PostgresRootAdmission
 {
     internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Contract.BoundScope scope) =>
         new BoundAuthoredStandaloneEventOutbox(
-            (after, token) => WithAuthoredStandaloneEventSourceAsync((db, bind) =>
-                RootAuthoredStandaloneEvents.ReadAsync(db, scope, after, bind, token), token),
-            (occurrence, fingerprint, token) => WithAuthoredStandaloneEventSourceAsync((db, bind) =>
-                RootAuthoredStandaloneEvents.AcknowledgeAsync(db, scope, occurrence, fingerprint, bind, token), token));
+            (after, token) => WithAuthoredStandaloneEventSourceAsync(db =>
+                RootAuthoredStandaloneEvents.ReadAsync(db, scope, after, token), token),
+            (occurrence, fingerprint, token) => WithAuthoredStandaloneEventSourceAsync(db =>
+                RootAuthoredStandaloneEvents.AcknowledgeAsync(db, scope, occurrence, fingerprint, token), token));
 
     private async Task<T> WithAuthoredStandaloneEventSourceAsync<T>(
-        Func<KernelDb, Func<FormattableString, FormattableString>, Task<T>> work, CancellationToken token)
+        Func<KernelDb, Task<T>> work, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesAuthoredStandaloneEvents) throw new NotSupportedException("This PostgreSQL profile cannot transfer authored standalone Events.");
         db.Database.SetCommandTimeout(TimeSpan.FromSeconds(2));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        EfStore.RefuseSqliteShippedRuntime(db);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
-            throw new StoreFormatException("Authored standalone Events require the pinned PostgreSQL store.");
-        await LockPublicEventStartTablesAsync(db, token);
-        var result = await work(db, sql => BindPublicEventStarts(db, sql, pin));
+        await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
+        var result = await work(db);
         await transaction.CommitAsync(token);
         return result;
     }

@@ -12,7 +12,7 @@ internal abstract class CommonLiveJobStatements : RootLiveJobStatements
     internal override Task<LiveRootJobRow[]> ReadLiveMetadataAsync(KernelDb db, string actor, int partition, long generation,
         CancellationToken token) =>
         db.Database.SqlQueryRaw<LiveRootJobRow>($"""
-            SELECT m."Id", m."Kind", m."Seq", m."Due", ({ValidLiveRootJob("m.")} AND {ReferencesLiveJob("m", sameActor: true)}) IS TRUE AS "Valid"
+            SELECT m."Id", m."Kind", m."Seq", m."Due", ({ValidLiveRootJob("m.")} AND {ReferencesLiveJob("m")}) IS TRUE AS "Valid"
             FROM "Messages" m WHERE m."Partition" = {"{0}"} AND m."Target" = {"{1}"} AND m."JobGeneration" = {"{2}"}
                 AND {IsLiveRootJob("m.")}
             LIMIT 3
@@ -85,12 +85,6 @@ internal sealed class PostgresLiveJobStatements : CommonLiveJobStatements
 
     private protected override string LockRows => "FOR UPDATE";
 
-    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
-    {
-        await RequireStoreVersionsAsync(db, token);
-        return await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
-    }
-
     internal override Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {actor} AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids})
@@ -105,12 +99,6 @@ internal sealed class SqliteLiveJobStatements : CommonLiveJobStatements
     private SqliteLiveJobStatements() { }
 
     private protected override string LockRows => "";
-
-    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
-    {
-        await RequireSqliteOperationalFormatAsync(db, token);
-        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-    }
 
     internal override Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""

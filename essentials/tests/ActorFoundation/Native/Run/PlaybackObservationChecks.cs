@@ -38,10 +38,9 @@ internal static partial class PlaybackChecks
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ConnectionString).Options;
-        var definitions = new SqliteAdmissionDefinitions();
         KernelDb OpenWith(DbContextOptions<KernelDb> with) => postgres
             ? PostgresPreviewHosting.CreateShippedContext(with, actor.Type, protectsStarts: false)
-            : KernelDb.ForSqliteRootRuntime(with, definitions);
+            : KernelDb.ForRoots(with);
         KernelDb Open() => OpenWith(options);
         var reads = new EfStore(Open, postgres);
         var query = new ActorPlaybackQuery(2, 0, null, null);
@@ -149,7 +148,7 @@ internal static partial class PlaybackChecks
             var admitted = postgres
                 ? await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).AdmitRootOperatorAsync(scope.Tenant, exact.Id, "playback-delete",
                     ContractKinds.Delete, null, null, token, ended.Selection) is not null
-                : (await new SqliteRootAdmission(Open, TimeSpan.FromHours(1), definitions).OperateAsync(scope.Tenant, exact, "playback-delete",
+                : (await new SqliteRootAdmission(Open, TimeSpan.FromHours(1)).OperateAsync(scope.Tenant, exact, "playback-delete",
                     ContractKinds.Delete, ended.Selection!, null, null, token)).Outcome == AdmissionOutcome.Accepted;
             Require(admitted, "the selected Delete is admitted");
             while (await actors.GetAsync(scope, exact, token) is not null) await Task.Delay(25, token);

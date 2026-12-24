@@ -41,8 +41,8 @@ internal static class PostgresHeldOperatorChecks
             return IsCommitted(input, reply.Item is "deleted" || reply.Error == "missing", revision).GetAwaiter().GetResult();
         });
         var allowDelete = false;
-        var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-            (scope, _) => ReferenceEquals(scope, tenant), stop, (scope, _) => allowDelete && ReferenceEquals(scope, tenant),
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => allowDelete && ReferenceEquals(scope, tenant),
             (requests, receiver, Clock));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry().Add(Wf.Workflow("wait", Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")));
@@ -184,7 +184,7 @@ internal static class PostgresHeldOperatorChecks
                     following = await db.Messages.AsNoTracking().SingleOrDefaultAsync(row =>
                         row.Target == firstInput.Target.Id && row.Id != firstInput.InboxKey.Id && !row.Done && row.ReplyTo != null, stop);
                 }
-                Remember(PostgresRootAdmission.DecodeOperator(db, following, competing.Id));
+                Remember(PostgresRootAdmission.DecodeOperator(following, competing.Id));
                 var key = following.Id;
                 retirement.BeforeScrub = async () =>
                 {
@@ -205,9 +205,8 @@ internal static class PostgresHeldOperatorChecks
             var delayedSelection = (await reads.GetAsync(tenant, delayed, stop))!;
             var queue = new AdmissionPause();
             var pausedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(queue.Opening, queue.Commit).Options;
-            var pausedStore = new EfStore(() => ProductStore.OpenPostgres(pausedOptions), postgres: true, fenceInBatch: inBatch);
-            var pausedIngress = await pausedStore.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-                (scope, _) => ReferenceEquals(scope, tenant), stop, (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
+            var pausedIngress = ProductStore.OpenIngress(() => ProductStore.OpenPostgres(pausedOptions), PublicActor.ActorType,
+                (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
 
             var opening = queue.Opening.Arm();
             var blocked = Call(delayedSelection, "blocked", Clock() + 700, edge: pausedIngress).AsTask();
@@ -322,9 +321,8 @@ internal static class PostgresHeldOperatorChecks
             }
             var reservation = new CapacityRead();
             var limitOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(reservation).Options;
-            var limitStore = Store(() => ProductStore.OpenPostgres(limitOptions));
-            var limitEdge = await limitStore.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-                (scope, _) => ReferenceEquals(scope, tenant), stop, (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
+            var limitEdge = ProductStore.OpenIngress(() => ProductStore.OpenPostgres(limitOptions), PublicActor.ActorType,
+                (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
             var slotUnderLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseSlot = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             reservation.BeforeCount = () =>
@@ -352,7 +350,7 @@ internal static class PostgresHeldOperatorChecks
                 var limitedRoot = (await cold.ReadFirstRootAsync(tenant.Tenant, limited.Id, stop))!.Actor.Id;
                 var held = await db.Messages.AsNoTracking().Where(row => row.Target == limitedRoot && !row.Done && row.ReplyTo != null)
                     .ToListAsync(stop);
-                var remainingOperation = held.Select(row => PostgresRootAdmission.DecodeOperator(db, row, limited.Id).Id)
+                var remainingOperation = held.Select(row => PostgresRootAdmission.DecodeOperator(row, limited.Id).Id)
                     .SingleOrDefault(id => id is "last-a" or "last-b");
                 var contenderDigests = new[] { FoundationRootCreator.OperationDigest("last-a"), FoundationRootCreator.OperationDigest("last-b") };
                 var lastReceipts = await db.Database.SqlQuery<string>($"""
@@ -481,7 +479,7 @@ internal static class PostgresHeldOperatorChecks
             var stored = await db.Messages.AsNoTracking().SingleAsync(row => row.Id == input.InboxKey.Id, stop);
             try
             {
-                PostgresRootAdmission.DecodeOperator(stored, actor.Id, true, true, true, true);
+                PostgresRootAdmission.DecodeOperator(stored, actor.Id, true, true);
                 throw new InvalidOperationException("An earlier profile accepted the held operator envelope.");
             }
             catch (StoreException error) when (error.Failure == Failure.Definite)

@@ -457,12 +457,6 @@ public sealed class DurableTurn
 
     private InboxKey IssuedAt(int ordinal) => InboxKey.Issued($"{Origin}#{Revision}.{ordinal:D4}");
 
-    internal string SendFromActor(InstanceRef target, long targetCreation, string kind, string? payload = null, long? dueAt = null)
-    {
-        var id = InboxKey.Issued($"{Origin}#{Revision}.{_ordinal++:D4}");
-        return Send(id, target, kind, payload, new SendOptions(TargetCreation: targetCreation, DueAt: dueAt), actorAuthored: true);
-    }
-
     internal string SendToSelf(Func<string, string> issue, string kind, string? payload, long? dueAt, bool recordOrdinal = false)
     {
         Kinds.RequireApplicationSend(kind);
@@ -490,17 +484,16 @@ public sealed class DurableTurn
         return id;
     }
 
-    private string Send(InboxKey id, InstanceRef target, string kind, object? payload, SendOptions? options = null, string? receivedAt = null,
-        bool actorAuthored = false, bool encodedPayload = false, bool boundMessage = false, long jobGeneration = 0)
+    private string Send(InboxKey id, InstanceRef target, string kind, object? payload, SendOptions? options = null, string? receivedAt = null, bool encodedPayload = false, bool boundMessage = false, long jobGeneration = 0)
     {
         if (options is { Delay: not null, DueAt: not null })
             throw new ArgumentException("Supply either an absolute due time or a delay.", nameof(options));
         var due = options?.DueAt;
         if (options?.Delay is { } delay) due = Services.Now + (long)delay.TotalMilliseconds;
-        var body = actorAuthored || encodedPayload ? (string?)payload : payload is null ? null : Json.Write(payload);
+        var body = encodedPayload ? (string?)payload : payload is null ? null : Json.Write(payload);
         var message = (new Message(id.Id, target, kind, body, receivedAt ?? Id, options?.Start,
             due, TargetCreation: options?.TargetCreation ?? options?.Start?.Creation?.Generation ?? (target == Actor && _input.Creation > 0 ? _input.Creation : null), SenderCreation: _input.Creation)
-            { ActorAuthored = actorAuthored, JobGeneration = jobGeneration }).WithInboxScope(id.Scope);
+            { JobGeneration = jobGeneration }).WithInboxScope(id.Scope);
         if (boundMessage && !FoundationMetadataLimits.FitsComposed(message))
             throw new MetadataLimitExceeded(nameof(payload), FoundationMetadataLimits.MessageContentBytes);
         _sent.Add(kind is Kinds.Job or Kinds.JobDeadline or Kinds.Meet or Kinds.Publish ? message.AsKernelTicket() : message);

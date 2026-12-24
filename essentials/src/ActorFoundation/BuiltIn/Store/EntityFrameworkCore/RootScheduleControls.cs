@@ -84,60 +84,7 @@ internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision,
 
 internal static class RootScheduleControls
 {
-    internal const string Table = "FoundationScheduleControls";
     internal const long InboxRetentionMilliseconds = 3_600_000;
-
-    internal static string Columns(bool sqlite)
-    {
-        var text = sqlite ? "TEXT COLLATE BINARY" : """text COLLATE "C" """;
-        var revision = sqlite ? "INTEGER" : "bigint";
-        return $"""
-            "Tenant" {text} NOT NULL,
-            "Key" {text} NOT NULL,
-            "Definition" {text} NOT NULL,
-            "ActorType" {text} NOT NULL,
-            "Revision" {revision} NOT NULL,
-            "Kind" {text} NOT NULL,
-            "Fingerprint" {text} NOT NULL,
-            "Reference" {text} REFERENCES "FoundationScheduleRoots" ("Reference"),
-            PRIMARY KEY ("Tenant", "Key")
-            """;
-    }
-
-    internal static async Task InstallPostgresAsync(KernelDb db, CancellationToken token)
-    {
-        await db.Database.ExecuteSqlRawAsync($"""CREATE TABLE IF NOT EXISTS "{Table}" ({Columns(sqlite: false)})""", token);
-        await RequirePostgresDefinitionsAsync(db, token);
-    }
-
-    internal static async Task RequirePostgresDefinitionsAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.UsesMigrations) return;
-        var valid = await db.Database.SqlQueryRaw<bool>("""
-            WITH relation AS (
-                SELECT r.oid, inventory.oid AS "Inventory"
-                FROM pg_catalog.pg_class r
-                JOIN pg_catalog.pg_class inventory ON inventory.oid = pg_catalog.to_regclass('"FoundationScheduleRoots"')
-                    AND inventory.relnamespace = r.relnamespace
-                WHERE r.oid = pg_catalog.to_regclass('"FoundationScheduleControls"') AND r.relkind = 'r'
-            ), columns AS (
-                SELECT array_agg(a.attname::text ORDER BY a.attnum) AS "Names",
-                    bool_and(CASE WHEN a.attnum = 5 THEN a.attnotnull AND a.atttypid = 'pg_catalog.int8'::regtype
-                        ELSE a.attnotnull = (a.attnum <> 8) AND a.atttypid = 'pg_catalog.text'::regtype
-                            AND a.attcollation = pg_catalog.to_regcollation('pg_catalog."C"') END) AS "TypesValid"
-                FROM relation JOIN pg_catalog.pg_attribute a ON a.attrelid = relation.oid
-                WHERE a.attnum > 0 AND NOT a.attisdropped
-            )
-            SELECT EXISTS (SELECT 1 FROM relation, columns
-                WHERE columns."TypesValid" AND columns."Names" = ARRAY['Tenant','Key','Definition','ActorType','Revision','Kind','Fingerprint','Reference']
-                    AND (SELECT count(*) FROM pg_catalog.pg_constraint c WHERE c.conrelid = relation.oid AND c.convalidated AND (
-                        (c.contype = 'p' AND c.conkey = ARRAY[1,2]::smallint[] AND NOT c.condeferrable)
-                        OR (c.contype = 'f' AND c.conkey = ARRAY[8]::smallint[] AND c.confrelid = relation."Inventory"
-                            AND c.confkey = ARRAY[4]::smallint[] AND NOT c.condeferrable))) = 2
-            ) AS "Value"
-            """).SingleAsync(token);
-        if (!valid) throw new StoreFormatException("The PostgreSQL schedule control definitions are incomplete.");
-    }
 
     internal static void RequireIntent(StoredScheduleControl control, string operation, string kind, string? payload)
     {
@@ -160,20 +107,14 @@ internal static class RootScheduleControls
             throw new StoreException(Failure.Definite, "The trusted schedule control differs from its recorded intent.");
     }
 
-    internal sealed record Watermark(bool SourceReady, string? Tenant, string? Key, string? Definition, string? ActorType,
-        long? Revision, string? Kind, string? Fingerprint, string? Reference)
+    internal sealed record Watermark(string Tenant, string Key, string Definition, string ActorType,
+        long Revision, string Kind, string Fingerprint, string? Reference)
     {
         internal ScheduleControlResult? Classify(string tenant, string actorType, ScheduleControlIntent intent, string? reference)
         {
-            if (!SourceReady) throw new StoreFormatException("The pinned schedule control store changed during admission.");
-            if (Revision is null)
-            {
-                if (reference is not null) throw new StoreFormatException("The schedule root has no control watermark.");
-                return null;
-            }
             if (Tenant != tenant || Key != intent.Key.Key || Definition != intent.Key.Definition || ActorType != actorType ||
                 Revision <= 0 || Kind is not ("set" or "stop") || Reference != reference ||
-                Kind == "set" && Reference is null || Fingerprint is null || !FoundationRootCreator.IsGeneratedReference(Fingerprint))
+                Kind == "set" && Reference is null || !FoundationRootCreator.IsGeneratedReference(Fingerprint))
                 throw new StoreFormatException("The schedule control watermark differs from its scoped identity.");
             if (Revision > intent.Revision) return new(ScheduleControlOutcome.Stale, ActorReference);
             if (Revision < intent.Revision) return null;
@@ -184,18 +125,29 @@ internal static class RootScheduleControls
         private ActorRef? ActorReference => Reference is null ? null : new(Reference);
     }
 
-    internal static Task<Watermark> ReadAsync(KernelDb db, string tenant, ScheduleRootKey key, CancellationToken token,
-        Func<FormattableString, FormattableString>? bind = null) =>
-        RootScheduleStatements.For(db).ReadControlAsync(db, tenant, key.Key, bind, token);
+    /// <summary>
+    /// The answer to a control that the key's watermark settles, or null when the control is the key's next one. Without a
+    /// watermark the key can have no schedule root either.
+    /// </summary>
+    internal static ScheduleControlResult? Settle(Watermark? current, string tenant, string actorType, ScheduleControlIntent intent,
+        string? reference)
+    {
+        if (current is not null) return current.Classify(tenant, actorType, intent, reference);
+        if (reference is not null) throw new StoreFormatException("The schedule root has no control watermark.");
+        return null;
+    }
+
+    internal static Task<Watermark?> ReadAsync(KernelDb db, string tenant, ScheduleRootKey key, CancellationToken token) =>
+        RootScheduleStatements.For(db).ReadControlAsync(db, tenant, key.Key, token);
 
     internal static async Task WriteAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent, string? reference,
-        Watermark prior, CancellationToken token, Func<FormattableString, FormattableString>? bind = null)
+        Watermark? prior, CancellationToken token)
     {
         var fingerprint = intent.Fingerprint(tenant, actorType);
         var statements = RootScheduleStatements.For(db);
-        var written = prior.Revision is null
-            ? await statements.InsertControlAsync(db, tenant, actorType, intent, fingerprint, reference, bind, token)
-            : await statements.AdvanceControlAsync(db, tenant, actorType, intent, fingerprint, reference, prior, bind, token);
+        var written = prior is null
+            ? await statements.InsertControlAsync(db, tenant, actorType, intent, fingerprint, reference, token)
+            : await statements.AdvanceControlAsync(db, tenant, actorType, intent, fingerprint, reference, prior, token);
         if (written != 1)
             throw new StoreFormatException("The schedule control watermark changed before its atomic write.");
     }

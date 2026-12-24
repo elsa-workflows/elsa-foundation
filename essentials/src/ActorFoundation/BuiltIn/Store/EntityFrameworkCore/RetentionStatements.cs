@@ -7,7 +7,7 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The database operations of tenant retention for one engine (#6350 step 3): reading and applying a tenant's policy, the
 /// policy that operator admission and retention deletes see, and the newly eligible quote. Each member owns its engine's
-/// transaction, source pin and format checks, as the callers ran them before; the callers keep their profile checks.
+/// transaction and format check.
 /// </summary>
 internal abstract class RetentionStatements
 {
@@ -31,15 +31,15 @@ internal abstract class RetentionStatements
 
     /// <summary>
     /// The tenant's policy inside an admission transaction, held against change until it ends. SQLite takes the admission
-    /// clock <paramref name="now"/>; PostgreSQL reads its own clock against the pinned <paramref name="marker"/>.
+    /// clock <paramref name="now"/>; PostgreSQL reads its own clock.
     /// </summary>
-    internal abstract Task<RetentionAdmissionPolicy> ReadAdmissionPolicyAsync(KernelDb db, string tenant, long? marker, long? now,
+    internal abstract Task<RetentionAdmissionPolicy> ReadAdmissionPolicyAsync(KernelDb db, string tenant, long? now,
         CancellationToken token);
 
     /// <summary>
     /// Prepares the policy reads of one commit batch, in the commit's lock order, and returns the reader for each tenant and type.
     /// </summary>
-    internal abstract Task<BatchPolicyReader> OpenBatchAsync(KernelDb db, uint? marker, CancellationToken token);
+    internal abstract Task<BatchPolicyReader> OpenBatchAsync(KernelDb db, CancellationToken token);
 
     /// <summary>
     /// The number of ended roots of the tenant and encoded actor <paramref name="type"/> that <paramref name="after"/> makes

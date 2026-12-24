@@ -73,24 +73,22 @@ internal static class RootAdmissionWire
     }
 
     internal static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind, string? payload,
-        long? due, bool held, StoredEventWait? eventWait = null, StoredScheduleControl? scheduleControl = null,
-        bool authoredEvent = false, string? eventOccurrence = null, bool keyed = false) =>
-        EncodeDirect(id, creation, kind, EncodePayload(payload), due, held, eventWait, scheduleControl, authoredEvent, eventOccurrence, keyed);
+        long? due, bool held, StoredEventWait? eventWait = null, StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null, bool keyed = false) =>
+        EncodeDirect(id, creation, kind, EncodePayload(payload), due, held, eventWait, scheduleControl, eventOccurrence, keyed);
 
     internal static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind,
         (string? Text, bool Escaped) stored, long? due, bool held, StoredEventWait? eventWait = null,
-        StoredScheduleControl? scheduleControl = null, bool authoredEvent = false, string? eventOccurrence = null, bool keyed = false)
+        StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null, bool keyed = false)
     {
         var (storedPayload, escaped) = stored;
         var escapedKind = kind.Contains('\0') ? kind : null;
-        var prefix = (eventOccurrence is not null, authoredEvent, keyed, held) switch
+        var prefix = (eventOccurrence is not null, keyed, held) switch
         {
-            (true, _, _, true) => HeldPublicEventDirectPrefix,
-            (true, _, _, false) => PublicEventDirectPrefix,
-            (_, true, _, _) => AuthoredEventDirectPrefix,
-            (_, _, true, true) => HeldKeyedDirectPrefix,
-            (_, _, true, false) => KeyedDirectPrefix,
-            (_, _, false, true) => HeldDirectPrefix,
+            (true, _, true) => HeldPublicEventDirectPrefix,
+            (true, _, false) => PublicEventDirectPrefix,
+            (_, true, true) => HeldKeyedDirectPrefix,
+            (_, true, false) => KeyedDirectPrefix,
+            (_, false, true) => HeldDirectPrefix,
             _ => DirectPrefix
         };
         var header = new StoredDirect(id, creation, escaped, due == 0, escapedKind)

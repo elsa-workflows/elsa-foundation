@@ -25,9 +25,6 @@ internal abstract class CommonRootChildStatements : RootChildStatements
     /// <summary>The clause that holds the read row until the transaction ends, or empty.</summary>
     private protected abstract string LockRow { get; }
 
-    /// <summary>The table qualifier that excludes inherited tables, or empty.</summary>
-    private protected abstract string Only { get; }
-
     private FormattableString Dialect(FormattableString query)
     {
         var sql = query.Format
@@ -60,12 +57,9 @@ internal abstract class CommonRootChildStatements : RootChildStatements
     internal override Task<int> OpenCascadeAsync(KernelDb db, string reference, long revision, int cursor, string children,
         string? jobs, CancellationToken token)
     {
-        FormattableString insert = db.UsesRootWorkerAssignments ? (FormattableString)$"""
+        FormattableString insert = (FormattableString)$"""
             INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children", "Jobs")
             VALUES ({reference}, {revision}, {cursor}, {children}/*json-cast*/, {jobs}/*json-cast*/)
-            """ : $"""
-            INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children")
-            VALUES ({reference}, {revision}, {cursor}, {children}/*json-cast*/)
             """;
         return db.Database.ExecuteSqlInterpolatedAsync(Dialect(insert), token);
     }
@@ -82,7 +76,7 @@ internal abstract class CommonRootChildStatements : RootChildStatements
 
     internal override Task<StoredCascade?> ReadCascadeAsync(KernelDb db, string reference, CancellationToken token)
     {
-        var jobs = db.UsesRootWorkerAssignments ? "\"Jobs\"/*text-cast*/" : "NULL";
+        var jobs = "\"Jobs\"/*text-cast*/";
         var select = FormattableStringFactory.Create("""
             SELECT "Revision", "Cursor", "Children"/*text-cast*/ AS "Children", /*jobs*/ AS "Jobs"
             FROM "FoundationRootChildCascades" WHERE "Reference" = {0}/*lock*/
@@ -103,20 +97,17 @@ internal abstract class CommonRootChildStatements : RootChildStatements
             WHERE "Reference" = {reference} AND "Revision" = {revision} AND "Cursor" = {cursor}
             """, token);
 
-    internal override Task<ProofRead> ReadBirthProofAsync(KernelDb db, FoundationChildIssuance birth, string tenant, string child,
-        int partition, long epoch, string parent, string creator, Func<FormattableString, FormattableString>? bind,
-        CancellationToken token)
-    {
-        FormattableString query = $"""
+    internal override Task<int> ReadBirthProofAsync(KernelDb db, FoundationChildIssuance birth, string tenant, string child,
+        int partition, long epoch, string parent, string creator,
+        CancellationToken token) =>
+        db.Database.SqlQuery<int>($"""
             /* root child birth proof */
-            WITH source AS MATERIALIZED (/*child-birth-source*/)
             SELECT CASE
-                WHEN NOT source."SourceReady" THEN 0
                 WHEN EXISTS (
-                    SELECT 1 FROM /*only*/"FoundationRootBirths" b
-                    JOIN /*only*/"Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                    SELECT 1 FROM "FoundationRootBirths" b
+                    JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
                         AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                    JOIN /*only*/"Journal" j ON j."Instance" = i."Id" AND j."Partition" = i."Partition"
+                    JOIN "Journal" j ON j."Instance" = i."Id" AND j."Partition" = i."Partition"
                         AND j."Revision" = -1 AND j."Entries" = '["delete"]'
                     WHERE b."Reference" = {child} AND b."Tenant" = {tenant}
                         AND b."Actor" = {birth.Child} AND b."Partition" = {partition} AND b."Creation" = 1
@@ -124,47 +115,33 @@ internal abstract class CommonRootChildStatements : RootChildStatements
                         AND i."Retired" AND i."Status" <> {(int)InstanceStatus.Running}
                         AND i."FoundationTerminalRevision" > 0 AND i."FoundationTerminalAt" IS NOT NULL
                         AND i."FoundationWriteRevision" = i."Revision") THEN 1
-                WHEN NOT EXISTS (SELECT 1 FROM /*only*/"FoundationRootBirths" b WHERE b."Reference" = {child})
-                    AND NOT EXISTS (SELECT 1 FROM /*only*/"FoundationRootBirths" b WHERE b."Actor" = {birth.Child})
-                    AND NOT EXISTS (SELECT 1 FROM /*only*/"Instances" i WHERE i."Id" = {birth.Child} AND i."Partition" = {partition})
-                    AND NOT EXISTS (SELECT 1 FROM /*only*/"Messages" m WHERE m."InboxScope" = 0 AND m."Id" = {creator})
-                    AND (EXISTS (SELECT 1 FROM /*only*/"Partitions" p WHERE p."Id" = {partition} AND p."Epoch" > {epoch})
+                WHEN NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Reference" = {child})
+                    AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Actor" = {birth.Child})
+                    AND NOT EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = {birth.Child} AND i."Partition" = {partition})
+                    AND NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."InboxScope" = 0 AND m."Id" = {creator})
+                    AND (EXISTS (SELECT 1 FROM "Partitions" p WHERE p."Id" = {partition} AND p."Epoch" > {epoch})
                         OR EXISTS (
-                            SELECT 1 FROM /*only*/"FoundationRootBirths" b
-                            JOIN /*only*/"Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                            SELECT 1 FROM "FoundationRootBirths" b
+                            JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
                                 AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
                             WHERE b."Reference" = {parent} AND b."Tenant" = {tenant}
                                 AND b."Actor" = {birth.Parent} AND b."Partition" = {partition} AND b."Creation" = 1
                                 AND b."Fingerprint" = {birth.ParentFingerprint}
                                 AND i."Revision" >= {birth.ParentRevision}
                                 AND (i."Revision" = 1 OR i."FoundationWriteRevision" = i."Revision"))) THEN 2
-                ELSE 0 END AS "Proof", source."SourceReady" FROM source
-            """;
-        query = FormattableStringFactory.Create(query.Format.Replace("/*only*/", Only, StringComparison.Ordinal), query.GetArguments());
-        query = bind is not null ? bind(query) : FormattableStringFactory.Create(
-            query.Format.Replace("/*child-birth-source*/", """SELECT true AS "SourceReady" """, StringComparison.Ordinal), query.GetArguments());
-        return db.Database.SqlQuery<ProofRead>(query).SingleAsync(token);
-    }
+                ELSE 0 END AS "Value"
+            """).SingleAsync(token);
 }
 
 /// <summary>
-/// The PostgreSQL owned root child statements: the shared text with JSON casts, a row lock on the cascade, inherited tables
-/// excluded from the proof, and child starts and inputs from <c>jsonb_to_recordset</c> rows. The inbox sequence is the column's
-/// default. The issuer key is read in the pinned root namespace, the ended registry close locks the root's row, and the birth
-/// proof reads a pinned physical source.
+/// The PostgreSQL owned root child statements: the shared text with JSON casts, a row lock on the cascade, and child starts and inputs from <c>jsonb_to_recordset</c> rows. The inbox sequence is the column's
+/// default. The ended registry close locks the root's row.
 /// </summary>
 internal sealed partial class PostgresRootChildStatements : CommonRootChildStatements
 {
     internal static readonly PostgresRootChildStatements Instance = new();
 
     private PostgresRootChildStatements() { }
-
-    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
-    {
-        await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, token);
-        if (pinned is null) await EfStore.RequireStoreVersionsAsync(db, token);
-        return await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
-    }
 
     internal override Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token) =>
         db.Instances.FromSqlInterpolated($"""
@@ -188,7 +165,6 @@ internal sealed partial class PostgresRootChildStatements : CommonRootChildState
     private protected override string JsonCast => "::jsonb";
     private protected override string TextCast => "::text";
     private protected override string LockRow => " FOR UPDATE";
-    private protected override string Only => "ONLY ";
 
     internal override async Task<bool> InsertStartsAsync(KernelDb db, string tenant, string envelopes, int count,
         CancellationToken token) =>
@@ -237,12 +213,6 @@ internal sealed class SqliteRootChildStatements : CommonRootChildStatements
 
     private SqliteRootChildStatements() { }
 
-    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
-    {
-        await EfStore.RequireSqliteOperationalFormatAsync(db, token);
-        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-    }
-
     internal override Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token) =>
         throw new NotSupportedException("The locked ended child registry read requires PostgreSQL.");
 
@@ -250,17 +220,16 @@ internal sealed class SqliteRootChildStatements : CommonRootChildStatements
         List<CreationAddress> registry, CancellationToken token) =>
         throw new NotSupportedException("The locked ended child registry write requires PostgreSQL.");
 
-    internal override Task<FoundationChildBirthProof> WithBirthProofSourceAsync(KernelDb db,
-        Func<byte[], Func<FormattableString, FormattableString>?, Task<FoundationChildBirthProof>> confirm, CancellationToken token) =>
+    internal override Task<FoundationChildBirthProof> ConfirmBirthAsync(KernelDb db,
+        Func<byte[], Task<FoundationChildBirthProof>> confirm, CancellationToken token) =>
         EfStore.ReadSqliteRootSnapshotAsync(db, async _ => await confirm(
-            await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null), token);
+            await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token)), token);
 
     private protected override string SeqColumn => """, "Seq" """;
     private protected override string NextSeq => """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages")""";
     private protected override string JsonCast => "";
     private protected override string TextCast => "";
     private protected override string LockRow => "";
-    private protected override string Only => "";
 
     // The owned commit includes both writes and the creating parent's checkpoint.
     internal override async Task<bool> InsertStartsAsync(KernelDb db, string tenant, string envelopes, int count,

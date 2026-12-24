@@ -7,7 +7,6 @@ namespace Kernel.Durable;
 /// <summary>The opaque actor metadata budget, expressed in UTF-8 bytes before provider encoding.</summary>
 internal static class HeaderLimits
 {
-    internal const int MaxTypeBytes = Durable.FoundationMetadataLimits.NameBytes;
     internal const int MaxTypeDataBytes = Durable.FoundationMetadataLimits.TypeDataBytes;
     internal const int MaxLabels = 5;
     internal const int MaxLabelBytes = 1_024;

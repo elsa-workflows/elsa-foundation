@@ -63,7 +63,7 @@ internal sealed class ChildBirthProtectionChecks(Func<KernelDb> open, Contract.B
     private async Task CheckBeforeWriteAsync(IReadOnlyList<PendingChildBirth> births, CancellationToken token)
     {
         await using var db = open();
-        if (db.UsesSqliteRootRuntime) db.Database.SetCommandTimeout(1);
+        if (db.Database.IsSqlite()) db.Database.SetCommandTimeout(1);
         await using var write = await db.Database.BeginTransactionAsync(token);
         if (db.Database.IsNpgsql()) await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", token);
         // Ask the backend to take the same write lock the owner's checkpoint would need. A callback
@@ -87,7 +87,7 @@ internal sealed class ChildBirthProtectionChecks(Func<KernelDb> open, Contract.B
 
     private async Task<string> ParentReferenceAsync(PendingChildBirth child, KernelDb db, CancellationToken token)
     {
-        var key = db.UsesSqliteRootRuntime ? await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token)
+        var key = db.Database.IsSqlite() ? await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token)
             : await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
         var issue = FoundationChildIssuance.Verify(key, scope.Tenant, child.Actor, child.Issuance)
             ?? throw new InvalidOperationException("The prepared child issuance cannot be authenticated in its physical store.");

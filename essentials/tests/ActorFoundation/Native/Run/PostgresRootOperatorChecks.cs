@@ -235,7 +235,7 @@ internal static class PostgresRootOperatorChecks
                 await exact.ExecuteUpdateAsync(change => change.SetProperty(m => m.Start, header), ct);
             }
         }
-        await ProductStore.EnableOwnerAsync(store, ct);
+        await store.PrepareOwnerAsync(ct);
         await store.BindWorkerPartitionAsync(0, ct);
         var duration = TimeSpan.FromSeconds(30);
         var lease = (await store.TakeAsync(0, "operator-cold", duration, ct))!;
@@ -251,7 +251,7 @@ internal static class PostgresRootOperatorChecks
                 "the other root's earlier command is inside the poll horizon and still in the future");
         }
         var fixedStore = NewStore();
-        await ProductStore.EnableOwnerAsync(fixedStore, ct);
+        await fixedStore.PrepareOwnerAsync(ct);
         await fixedStore.BindWorkerRootsAsync([("blue", refs[0].Id), ("blue", refs[1].Id)], ct);
         Check((await fixedStore.PollAsync(0, lease.Epoch, horizon, 8, ct)).Messages.Select(m => m.Message).SequenceEqual([ordered[0], independent]),
             "fixed root bindings return the same eligible prefixes");

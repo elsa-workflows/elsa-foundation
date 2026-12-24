@@ -6,7 +6,6 @@ using Kernel.WorkflowActor;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
 
@@ -18,7 +17,6 @@ namespace Kernel.Native.Run;
 /// </summary>
 internal static class PostgresShippedHistoryChecks
 {
-    private const string ShadowSchema = "composed_shadow";
     private const string Model = "composed";
     private const string Definition = "definition-a";
 
@@ -45,8 +43,8 @@ internal static class PostgresShippedHistoryChecks
         var tenant = EmbeddedTenant.Bind("compose");
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new RootReads(cold, cursor, 12);
-        var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-            (scope, _) => ReferenceEquals(scope, tenant), stop, (scope, _) => ReferenceEquals(scope, tenant));
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var actorType = new PublicActor([new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("finish", TestWf.Sequence("instant"))))]);
         var target = (await runtime.StartAsync(tenant, "retired", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
@@ -96,7 +94,7 @@ internal static class PostgresShippedHistoryChecks
                 """, stop);
             await EfStore.WriteRootListAsync(db, id, header, stop);
         }
-        Check((await Seeded(null)) is [{ TerminalRevision: null, ParkAt: null, SupportsSelection: true }, { TerminalRevision: null, ParkAt: null }],
+        Check((await Seeded(null)) is [{ TerminalRevision: null, ParkAt: null }, { TerminalRevision: null, ParkAt: null }],
             "both seeded runs are listed as running and unmarked");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "FoundationWriteRevision" = 2,
@@ -121,7 +119,6 @@ internal static class PostgresShippedHistoryChecks
             seeded.Single(item => item.Reference == "ref-ended").UpdatedAt == marked[0].EndedAt,
             "workflow history records both seeded runs");
 
-        await ShadowedHistoryRefused();
         return 0;
 
         async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
@@ -159,27 +156,6 @@ internal static class PostgresShippedHistoryChecks
             }
         }
 
-        // The history reader refuses an actor list, store marker or history table that an earlier schema of the search path shadows.
-        async Task ShadowedHistoryRefused()
-        {
-            var schema = await db.Database.SqlQueryRaw<string>("""SELECT current_schema() AS "Value" """).SingleAsync(stop);
-            using var identifiers = new NpgsqlCommandBuilder();
-            var shadowed = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
-                { SearchPath = ShadowSchema + "," + identifiers.QuoteIdentifier(schema) }.ConnectionString).Options;
-            var shadow = new EfStore(() => OpenFor(shadowed), postgres: true);
-            await db.Database.ExecuteSqlRawAsync($"CREATE SCHEMA {ShadowSchema}", stop);
-            Check((await History(shadow)).Items.Count == 2, "the history reader reads through an empty earlier schema");
-            foreach (var (relation, label) in new[] { ("FoundationActorList", "actor list"), ("KernelStoreVersions", "kernel marker"),
-                ("FoundationWorkflowHistory", "history table") })
-            {
-                await db.Database.ExecuteSqlRawAsync($"""CREATE TABLE {ShadowSchema}."{relation}" AS TABLE "{relation}" """, stop);
-                await Refused(() => History(shadow), "the history reader refuses a shadowed " + label);
-                await db.Database.ExecuteSqlRawAsync($"""DROP TABLE {ShadowSchema}."{relation}" """, stop);
-            }
-            await db.Database.ExecuteSqlRawAsync($"""DROP SCHEMA {ShadowSchema} CASCADE""", stop);
-            Check((await History(shadow)).Items.Count == 2, "the history reader reads again once nothing shadows its schema");
-        }
-
         Task<EfStore.RootWorkflowHistoryPage> History(EfStore store) =>
             store.ReadRootWorkflowHistoryAsync(tenant.Tenant, Model, Definition, null, null, null, null, null, 10, stop);
 
@@ -213,13 +189,6 @@ internal static class PostgresShippedHistoryChecks
             await using var read = Open();
             return await read.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == message.InboxKey.Scope && row.Id == message.InboxKey.Id, stop);
         }
-    }
-
-    private static async Task Refused<T>(Func<Task<T>> read, string label)
-    {
-        try { await read(); }
-        catch (StoreFormatException) { Check(true, label); return; }
-        throw new InvalidOperationException("Expected a refusal: " + label);
     }
 
     private static void Check(bool ok, string label)

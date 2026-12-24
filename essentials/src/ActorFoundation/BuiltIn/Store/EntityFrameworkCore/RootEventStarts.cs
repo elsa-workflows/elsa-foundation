@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Kernel.Foundation.Hosting;
@@ -11,100 +10,34 @@ namespace Kernel.EntityFramework;
 /// <summary>Provider-owned registrations and accepted event starts. Removing a registration leaves its selected targets intact.</summary>
 internal static partial class RootEventStarts
 {
-    internal const string Slots = "FoundationEventStartSlots";
-    internal const string Registrations = "FoundationEventStartRegistrations";
-    internal const string Targets = "FoundationEventStartTargets";
     private const string OutsideEventIdPrefix = "~protected-public/1:";
-    internal const string MatchIndex = "IX_FoundationEventStartRegistrations_Match";
-    internal const string PendingIndex = "IX_FoundationEventStartTargets_Pending";
-    internal const string SlotPendingIndex = "IX_FoundationEventStartTargets_SlotPending";
-    internal const string MatchColumns = """("Tenant", "Key", "Slot", "Node")""";
-    internal const string PendingColumns = """("Tenant", "Id") WHERE "Reference" IS NULL""";
-    internal const string SlotPendingColumns = """("Tenant", "Slot", "Revision") WHERE "Reference" IS NULL""";
-    internal const string ReceiptIndex = "IX_FoundationEventStartTargets_Receipt";
-    internal const string ReceiptColumns = """("Tenant", "ReceiptUntil", "Id") WHERE "Reference" IS NOT NULL""";
-    internal const string ScanIndex = "IX_FoundationEventStartTargets_Scan";
-    internal const string ScanColumns = """("Tenant", "Ordinal") WHERE "Reference" IS NULL""";
-    internal const string Source = "/*event-start-source*/";
     internal const long ReplayWindowMilliseconds = 60 * 60 * 1000;
     internal const int PageSize = 64;
-
-    internal static string SlotColumns(bool sqlite)
-    {
-        var (text, number) = Types(sqlite);
-        return $"""
-            "Tenant" {text} NOT NULL, "Slot" {text} NOT NULL,
-            "Revision" {number} NOT NULL CHECK ("Revision" > 0),
-            "Fingerprint" {text} NOT NULL, PRIMARY KEY ("Tenant", "Slot")
-            """;
-    }
-
-    internal static string RegistrationColumns(bool sqlite)
-    {
-        var (text, _) = Types(sqlite);
-        return $"""
-            "Tenant" {text} NOT NULL, "Slot" {text} NOT NULL, "Node" {text} NOT NULL,
-            "Key" {text} NOT NULL, "Authority" {text} NOT NULL,
-            PRIMARY KEY ("Tenant", "Slot", "Node"),
-            FOREIGN KEY ("Tenant", "Slot") REFERENCES "{Slots}" ("Tenant", "Slot")
-            """;
-    }
-
-    internal static string TargetColumns(bool sqlite, bool retainsReceipts, bool orderedScan)
-    {
-        var (text, number) = Types(sqlite);
-        var receiptColumn = retainsReceipts ? $""" "ReceiptUntil" {number} NOT NULL CHECK ("ReceiptUntil" >= 0), """ : "";
-        var ordinalColumn = !orderedScan ? "" : sqlite
-            ? """ "Ordinal" INTEGER PRIMARY KEY AUTOINCREMENT, """
-            : """ "Ordinal" bigint GENERATED ALWAYS AS IDENTITY UNIQUE CHECK ("Ordinal" > 0), """;
-        var targetKey = sqlite && orderedScan ? """UNIQUE ("Tenant", "Id")""" : """PRIMARY KEY ("Tenant", "Id")""";
-        return $"""
-            "Tenant" {text} NOT NULL, "Id" {text} NOT NULL, "Slot" {text} NOT NULL, "Node" {text} NOT NULL,
-            "Revision" {number} NOT NULL CHECK ("Revision" > 0),
-            "Key" {text} NOT NULL, "EventId" {text} NOT NULL, "Authority" {text}, "Payload" {text},
-            "Reference" {text} UNIQUE REFERENCES "FoundationRootBirths" ("Reference"),
-            "Intent" {text}, "BirthFingerprint" {text}, {receiptColumn}{ordinalColumn}{targetKey},
-            CHECK (("Reference" IS NULL AND "Authority" IS NOT NULL AND "Intent" IS NULL AND "BirthFingerprint" IS NULL)
-                OR ("Reference" IS NOT NULL AND "Authority" IS NULL AND "Payload" IS NULL AND "Intent" IS NOT NULL AND "BirthFingerprint" IS NOT NULL))
-            """;
-    }
-
-    private static (string Text, string Number) Types(bool sqlite) => sqlite
-        ? ("TEXT COLLATE BINARY", "INTEGER") : ("""text COLLATE "C" """, "bigint");
 
     private sealed record RegistrationRow(string Node, string Key, string Authority);
 
     // A slot update and authored publisher take the same event-key locks. The slot is guarded first so
     // a concurrent higher revision cannot replace the old key set before it has been locked.
     internal static async Task<EventRegistrationResult> ApplyAsync(KernelDb db, string tenant, string slot, long revision,
-        IReadOnlyList<EventStartRegistration> registrations, Func<FormattableString, FormattableString>? bind, CancellationToken token)
+        IReadOnlyList<EventStartRegistration> registrations, CancellationToken token)
     {
-        RequireTransaction(db, bind);
+        RequireTransaction(db);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(revision);
         var rows = EncodePublication(slot, registrations, tenant);
-        if (!db.UsesRootEventStartReceipts && registrations.Any(registration => registration.Mode is not null))
-            throw new ArgumentException("The selected Event profile does not store authored persistence modes.");
         var envelope = JsonSerializer.Serialize(rows);
         var fingerprint = FoundationRootCreator.OperationDigest(envelope);
 
         var statements = StartTargetStatements.For(db);
         await statements.LockSlotAsync(db, tenant, slot, token);
-        var prior = await statements.ReadSlotAsync(db, tenant, slot, bind, token);
-        if (!prior.SourceReady) throw SourceChanged();
-        if (revision < prior.Revision) return EventRegistrationResult.Stale;
-        if (revision == prior.Revision)
+        var prior = await statements.ReadSlotAsync(db, tenant, slot, token);
+        if (revision < prior?.Revision) return EventRegistrationResult.Stale;
+        if (revision == prior?.Revision)
             return prior.Fingerprint == fingerprint ? EventRegistrationResult.Duplicate : EventRegistrationResult.Conflict;
 
-        await statements.LockKeysAsync(db, tenant, slot, rows.Select(row => row.Key), bind, token);
-        if (await statements.UpsertSlotAsync(db, tenant, slot, revision, fingerprint, bind, token) != 1) throw SourceChanged();
-        await statements.DeleteRegistrationsAsync(db, tenant, slot, bind, token);
-        if (rows.Count == 0)
-        {
-            if (!await statements.IsSourceReadyAsync(db, bind, token)) throw SourceChanged();
-            return EventRegistrationResult.Applied;
-        }
-
-        if (await statements.InsertRegistrationsAsync(db, tenant, slot, envelope, bind, token) != rows.Count) throw SourceChanged();
+        await statements.LockKeysAsync(db, tenant, slot, rows.Select(row => row.Key), token);
+        if (await statements.UpsertSlotAsync(db, tenant, slot, revision, fingerprint, token) != 1) throw RowsChanged();
+        await statements.DeleteRegistrationsAsync(db, tenant, slot, token);
+        if (rows.Count != 0 && await statements.InsertRegistrationsAsync(db, tenant, slot, envelope, token) != rows.Count) throw RowsChanged();
         return EventRegistrationResult.Applied;
     }
 
@@ -112,106 +45,82 @@ internal static partial class RootEventStarts
         [.. EventStartRegistration.Encode(slot, registrations)
             .Select(item => new RegistrationRow(item.Registration.Node, Qualify(tenant, item.Registration.Key), item.Authority))];
 
-    internal static async Task<(int Count, long Bytes)> CaptureAsync(KernelDb db, EventRow publication, long publicationUntil, int available, long availableBytes,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
-    {
-        var matches = await FindMatchesAsync(db, publication.FoundationTenant!, publication.Key, available + 1, bind, token);
-        if (matches.Count == 0) return default;
-        var packedPayload = PackPayload(publication.Payload);
-        var payloadBytes = packedPayload is null ? 0 : Encoding.UTF8.GetByteCount(packedPayload);
-        var bytes = matches.Sum(match => match.Bytes!.Value + payloadBytes);
-        if (matches.Count > available || bytes > availableBytes)
-            throw new StoreException(Failure.Definite, "The authored event's start targets exceed the atomic delivery limit.");
-        await InsertMatchesAsync(db, publication, publicationUntil, matches, packedPayload, bind, token);
-        return (matches.Count, bytes);
-    }
-
     private static string? PackPayload(string? payload) => payload is null ? null : DurableKeyJson.Write(payload);
 
-    private static async Task<List<MatchRow>> FindMatchesAsync(KernelDb db, string tenant, string key, int limit,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    private static Task<List<MatchRow>> FindMatchesAsync(KernelDb db, string tenant, string key, int limit, CancellationToken token)
     {
-        RequireTransaction(db, bind);
-        var matches = await StartTargetStatements.For(db).FindMatchesAsync(db, tenant, key, limit, bind, token);
-        if (!matches[0].SourceReady) throw SourceChanged();
-        return matches is [{ Slot: null }] ? [] : matches;
+        RequireTransaction(db);
+        return StartTargetStatements.For(db).FindMatchesAsync(db, tenant, key, limit, token);
     }
 
     private static async Task InsertMatchesAsync(KernelDb db, EventRow publication, long publicationUntil,
-        List<MatchRow> matches, string? packedPayload, Func<FormattableString, FormattableString>? bind, CancellationToken token,
-        string? stagedOccurrence = null)
+        List<MatchRow> matches, string? packedPayload, string stagedOccurrence, CancellationToken token)
     {
         var tenant = publication.FoundationTenant!;
         // The key lock (or SQLite writer) keeps the bounded quote current. Only matched rows load the registered authority.
         var identities = JsonSerializer.Serialize(matches.Select(match => new
         {
             match.Slot, match.Node, match.Revision,
-            Id = TargetId(tenant, publication.Id, match.Slot!, match.Node!)
+            Id = TargetId(tenant, publication.Id, match.Slot, match.Node)
         }));
         var written = await StartTargetStatements.For(db).InsertMatchesAsync(db, identities, tenant, publication.Key, publication.Id,
-            packedPayload, publicationUntil, stagedOccurrence, bind, token);
-        if (written != matches.Count) throw SourceChanged();
+            packedPayload, publicationUntil, stagedOccurrence, token);
+        if (written != matches.Count) throw RowsChanged();
     }
 
     // The cursor belongs to one scan. A new sweep must restart from null so a later publication behind it is found.
-    internal static async Task<IReadOnlyList<EventStartTarget>> ListAsync(KernelDb db, string tenant, string? after,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task<IReadOnlyList<EventStartTarget>> ListAsync(KernelDb db, string tenant, string? after, CancellationToken token)
     {
-        RequireTransaction(db, bind);
-        var rows = await StartTargetStatements.For(db).ListTargetsAsync(db, tenant, after, bind, token);
-        if (!rows[0].SourceReady) throw SourceChanged();
-        return rows[0].Id is null ? [] : rows.Select(row => Project(db, tenant, row)).ToArray();
+        RequireTransaction(db);
+        var rows = await StartTargetStatements.For(db).ListTargetsAsync(db, tenant, after, token);
+        return rows.Select(row => Project(tenant, row)).ToArray();
     }
 
-    internal static async Task<(EventStartTarget? Pending, string? Settled)> ReadWorkAsync(KernelDb db, string tenant, string target,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task<(EventStartTarget? Pending, string? Settled)> ReadWorkAsync(KernelDb db, string tenant, string target, CancellationToken token)
     {
-        RequireTransaction(db, bind);
-        var row = await StartTargetStatements.For(db).ReadTargetAsync(db, tenant, target, bind, token);
-        if (!row.SourceReady || row.Reference is not null && !row.Birth) throw SourceChanged();
-        if (row.Id is null) throw Refused();
-        return row.Reference is { } reference ? (null, reference) : (Project(db, tenant, row), null);
+        RequireTransaction(db);
+        var row = await StartTargetStatements.For(db).ReadTargetAsync(db, tenant, target, token);
+        if (row is null) throw Refused();
+        if (row.Reference is not null && !row.Birth) throw RowsChanged();
+        return row.Reference is { } reference ? (null, reference) : (Project(tenant, row), null);
     }
 
-    private static EventStartTarget Project(KernelDb db, string tenant, TargetRow row)
+    private static EventStartTarget Project(string tenant, TargetRow row)
     {
         var authority = ReadRegistration(row.Authority!);
-        var storedEventId = row.EventId!;
-        if (Qualify(tenant, authority.Key) != row.Key || row.Id != TargetId(tenant, storedEventId, row.Slot!, authority.Node))
-            throw SourceChanged();
+        var storedEventId = row.EventId;
+        if (Qualify(tenant, authority.Key) != row.Key || row.Id != TargetId(tenant, storedEventId, row.Slot, authority.Node))
+            throw RowsChanged();
         var eventId = storedEventId;
         if (storedEventId.StartsWith(OutsideEventIdPrefix, StringComparison.Ordinal))
         {
-            if (!db.UsesProtectedPublicEventStarts) throw SourceChanged();
             string[] identity;
             try { identity = DurableKeyJson.Read<string[]>(storedEventId[OutsideEventIdPrefix.Length..]); }
-            catch (JsonException) { throw SourceChanged(); }
+            catch (JsonException) { throw RowsChanged(); }
             if (identity is not [{ } occurrence, { Length: > 0 } publicId] ||
                 !FoundationRootCreator.IsGeneratedReference(occurrence) ||
                 publicId.StartsWith('~') || !FoundationMetadataLimits.FitsName(publicId))
-                throw SourceChanged();
+                throw RowsChanged();
             eventId = publicId;
         }
-        return new(tenant, row.Id!, row.Slot!, row.Revision!.Value, eventId, authority.Key,
+        return new(tenant, row.Id, row.Slot, row.Revision, eventId, authority.Key,
             row.Payload is { } body ? DurableKeyJson.Read<string>(body) : null, authority);
     }
 
     // Under the target lock, the prepared start may only use the admission metadata frozen with this exact target.
     // A fulfilled target proves exact birth independently of the ordinary (expiring) start receipt.
-    internal static async Task<string?> CheckTargetAsync(KernelDb db, string tenant, string id, StartSpec spec,
-        Func<FormattableString, FormattableString>? bind, bool lockRow, CancellationToken token)
+    internal static async Task<string?> CheckTargetAsync(KernelDb db, string tenant, string id, StartSpec spec, bool lockRow, CancellationToken token)
     {
-        RequireTransaction(db, bind);
+        RequireTransaction(db);
         var statements = StartTargetStatements.For(db);
-        var row = await statements.CheckTargetAsync(db, tenant, id, lockRow, bind, token);
-        if (!row.SourceReady) throw SourceChanged();
-        if (row.Id is null) throw Refused();
+        var row = await statements.CheckTargetAsync(db, tenant, id, lockRow, token);
+        if (row is null) throw Refused();
         if (row.Reference is { } reference)
         {
             // A locked target can be refreshed after the winner commits while its birth is still
             // outside this statement's earlier snapshot. Read the proof again while holding the target.
             if (!row.Birth && (!statements.LocksTarget(lockRow) ||
-                (await ReadWorkAsync(db, tenant, id, bind, token)).Settled != reference)) throw SourceChanged();
+                (await ReadWorkAsync(db, tenant, id, token)).Settled != reference)) throw RowsChanged();
             return row.Intent == Intent(spec) ? reference : throw Refused();
         }
         var registration = ReadRegistration(row.Authority!);
@@ -220,18 +129,16 @@ internal static partial class RootEventStarts
         return null;
     }
 
-    internal static async Task SettleAsync(KernelDb db, string tenant, string id, StartSpec spec, PreparedRootStart stage,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task SettleAsync(KernelDb db, string tenant, string id, StartSpec spec, PreparedRootStart stage, CancellationToken token)
     {
-        if (await StartTargetStatements.For(db).SettleAsync(db, tenant, id, stage, Intent(spec), bind, token) != 1)
-            throw SourceChanged();
+        if (await StartTargetStatements.For(db).SettleAsync(db, tenant, id, stage, Intent(spec), token) != 1)
+            throw RowsChanged();
     }
 
-    internal static Task<int> PruneSettledAsync(KernelDb db, string tenant,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static Task<int> PruneSettledAsync(KernelDb db, string tenant, CancellationToken token)
     {
-        RequireTransaction(db, bind);
-        return db.UsesRootEventStartReceipts ? StartTargetStatements.For(db).PruneSettledAsync(db, tenant, bind, token) : Task.FromResult(0);
+        RequireTransaction(db);
+        return StartTargetStatements.For(db).PruneSettledAsync(db, tenant, token);
     }
 
     internal static async Task<Contract.Admission> RelayAsync(string target, Func<EventStartTarget, Contract.StartSpec> start,
@@ -245,7 +152,7 @@ internal static partial class RootEventStarts
         {
             var (pending, settled) = await read(budget.Token);
             if (settled is not null) return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(settled));
-            var selected = start(pending ?? throw SourceChanged());
+            var selected = start(pending ?? throw RowsChanged());
             var spec = new StartSpec(selected.Type, selected.TypeData, selected.Input, Ephemeral: selected.Ephemeral,
                 History: (History)selected.History);
             return await admit(spec, budget.Token) ?? Unavailable();
@@ -258,11 +165,10 @@ internal static partial class RootEventStarts
             RetryAfter: TimeSpan.FromSeconds(1));
     }
 
-    internal static async Task<bool> ConfirmDrainedAsync(KernelDb db, string tenant, string slot, long revision,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task<bool> ConfirmDrainedAsync(KernelDb db, string tenant, string slot, long revision, CancellationToken token)
     {
-        RequireTransaction(db, bind);
-        return await StartTargetStatements.For(db).ConfirmDrainedAsync(db, tenant, slot, revision, bind, token);
+        RequireTransaction(db);
+        return await StartTargetStatements.For(db).ConfirmDrainedAsync(db, tenant, slot, revision, token);
     }
 
     internal static string Operation(string target) => "~prepared-event-start/1:" + target;
@@ -272,7 +178,7 @@ internal static partial class RootEventStarts
     private static string Intent(StartSpec spec) => FoundationRootCreator.OperationDigest(DurableKeyJson.Write(spec));
     private static string Qualify(string tenant, string key) => tenant + "_" + key;
     private static RootAdmissionRefused Refused() => new(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
-    private static StoreFormatException SourceChanged() => new("The selected event-start source changed or is incomplete.");
+    private static StoreFormatException RowsChanged() => new("The selected event start rows changed or are incomplete.");
 
     private static EventStartRegistration ReadRegistration(string authority)
     {
@@ -281,13 +187,8 @@ internal static partial class RootEventStarts
         return registration;
     }
 
-    private static void RequireTransaction(KernelDb db, Func<FormattableString, FormattableString>? bind)
+    private static void RequireTransaction(KernelDb db)
     {
-        if (!db.UsesRootEventStarts || db.Database.CurrentTransaction is null || db.Database.IsNpgsql() != (bind is not null))
-            throw new StoreFormatException("Event starts require the selected provider transaction and profile.");
+        if (db.Database.CurrentTransaction is null) throw new InvalidOperationException("Event starts require a transaction.");
     }
-
-    internal static FormattableString Bind(FormattableString query, Func<FormattableString, FormattableString>? bind) =>
-        bind?.Invoke(query) ?? EfStore.UseSqliteRootClock(FormattableStringFactory.Create(
-            query.Format.Replace(Source, """SELECT true AS "SourceReady" """, StringComparison.Ordinal), query.GetArguments()));
 }

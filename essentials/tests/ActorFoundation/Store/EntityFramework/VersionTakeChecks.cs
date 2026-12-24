@@ -25,7 +25,7 @@ internal static class VersionTakeChecks
             await Refuses(async () => { await store.TakeAsync([0, 1], "unknown-set", lease); }, $"Stored {unsupported}.");
             Check(before.Same(await Snapshot()), "the incompatible single and set takes leave epochs, owners and node records unchanged");
         }
-        await SetFormatAsync(create, StoreFormat.Current);
+        await SetFormatAsync(create, StoreFormat.Plain);
         var first = await store.TakeAsync([0, 1], "owner", lease);
         Check(first.Taken is [{ Epoch: 1 }, { Epoch: 1 }], "a supported marker admits an atomic set take");
 
@@ -42,12 +42,12 @@ internal static class VersionTakeChecks
                 var batch = new CommitBatch(fence.Partition, fence.Epoch, fence.Position, lease, false, [send], [], []);
                 assertOwnedRefusal = reason => CheckOwnedRefusalAsync(observed, batch, writes, reason);
 
-                var unsupported = StoreFormat.Current with { MessageProtocol = 0 };
+                var unsupported = StoreFormat.Plain with { MessageProtocol = 0 };
                 await SetFormatAsync(create, unsupported);
                 await assertOwnedRefusal($"Stored {unsupported}.");
                 Check(!await profile.Messages.AnyAsync(message => message.Id == inputId), "the refused commit leaves no outbound input");
 
-                await SetFormatAsync(create, StoreFormat.Current);
+                await SetFormatAsync(create, StoreFormat.Plain);
                 Check((await observed.CommitAsync(batch)).Landed && writes.Calls == 2 &&
                     await profile.Messages.AnyAsync(message => message.Id == inputId),
                     "the same SQLite owner commits after restoring the supported marker");
@@ -87,11 +87,11 @@ internal static class VersionTakeChecks
                     "an owned commit over an already-open SQLite connection leaves the caller's reader usable");
             }
 
-        await SetFormatAsync(create, StoreFormat.Current with { MessageProtocol = 0 });
+        await SetFormatAsync(create, StoreFormat.Plain with { MessageProtocol = 0 });
         var owned = await Snapshot();
         await Refuses(async () => { await store.RetakeAsync(0, "owner", 1, lease); }, "message protocol=0");
         Check(owned.Same(await Snapshot()), "refusing a retake leaves its existing node record and fence unchanged");
-        await SetFormatAsync(create, StoreFormat.Current);
+        await SetFormatAsync(create, StoreFormat.Plain);
         Check(await store.RetakeAsync(0, "owner", 1, lease) is { Epoch: 2 }, "retake succeeds after restoring a supported marker");
 
         await using (var db = create())
@@ -163,7 +163,7 @@ internal static class VersionTakeChecks
 
     internal static StoreFormat[] IncompatibleFormats()
     {
-        var current = StoreFormat.Current;
+        var current = StoreFormat.Plain;
         return [current with { StoreSchema = current.StoreSchema - 1 }, current with { StoreSchema = current.StoreSchema + 1 },
             current with { MessageProtocol = current.MessageProtocol - 1 }, current with { MessageProtocol = current.MessageProtocol + 1 },
             current with { JournalCodec = current.JournalCodec - 1 }, current with { JournalCodec = current.JournalCodec + 1 }];

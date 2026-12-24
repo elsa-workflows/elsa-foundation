@@ -270,7 +270,7 @@ internal static class PostgresRootTimedJobSettlement
         EfStore Store(Func<KernelDb>? factory = null) => new(factory ?? Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         async Task<Worker> Take(EfStore store, string name)
         {
-            await ProductStore.EnableOwnerAsync(store, stop);
+            await store.PrepareOwnerAsync(stop);
             var roots = await store.BindWorkerRootsAsync([(Tenant, actor.Id)], stop);
             var worker = new Worker(name, roots.Partition, store, PostgresNativeRootOwner.Adapter(store, roots, registry),
                 new WorkerOptions

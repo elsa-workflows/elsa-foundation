@@ -109,7 +109,7 @@ internal static partial class KernelAuthoredEventChecks
                 async Task InstallAsync(string actorType, bool protectsStarts)
                 {
                     await using var db = Context(actorType, protectsStarts);
-                    await PostgresRootAdmission.InstallAsync(db, token);
+                    await EfStore.PrepareMigratedStoreAsync(db, await db.Partitions.CountAsync(token), token);
                 }
 
                 KernelDb Context(string actorType, bool protectsStarts) =>
