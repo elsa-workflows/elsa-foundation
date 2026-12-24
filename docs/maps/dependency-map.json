@@ -20466,11 +20466,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Publishing.Core",
-          "path": "essentials/src/Workflows/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Activities.Bpmn.Core",
           "path": "extensions/Bpmn/src/Core/Elsa.Activities.Bpmn.Core.csproj"
         },
