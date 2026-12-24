@@ -287,19 +287,23 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
 
     /// <summary>
     /// Passes the cancellation of the host on to a handler. What the handler does when it is cancelled can block or fail, and
-    /// nothing waits for it. The source is never disposed, because a handler that still runs would then miss its cancellation.
+    /// nothing waits for it. A handler that outlives its host is still told: the source is never disposed.
     /// </summary>
     private sealed class HandlerCancellation : IDisposable
     {
         private readonly CancellationTokenSource _source = new();
+        private readonly CancellationToken[] _tokens;
         private readonly CancellationTokenRegistration[] _registrations;
 
-        internal HandlerCancellation(params CancellationToken[] tokens) =>
+        internal HandlerCancellation(params CancellationToken[] tokens)
+        {
+            _tokens = tokens;
             _registrations = [.. tokens.Select(token => token.UnsafeRegister(static state => ((HandlerCancellation)state!).Cancel(), this))];
+        }
 
         internal CancellationToken Token => _source.Token;
 
-        internal async void Cancel()
+        private async void Cancel()
         {
             try { await _source.CancelAsync(); }
             catch (AggregateException) { }
@@ -308,6 +312,8 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         public void Dispose()
         {
             foreach (var registration in _registrations) registration.Dispose();
+            // A disposed registration drops the callback that it has not run yet.
+            if (_tokens.Any(token => token.IsCancellationRequested)) Cancel();
         }
     }
 
@@ -440,7 +446,6 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         using var lease = CancellationTokenSource.CreateLinkedTokenSource(stop);
         using var granted = CancellationTokenSource.CreateLinkedTokenSource(lease.Token);
         using var work = new HandlerCancellation(granted.Token, _abandoned.Token);
-        Task<JobFinished?>? callback = null;
         try
         {
             var now = await store.ReadWorkerTimeAsync(lease.Token);
@@ -448,17 +453,13 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
             lease.CancelAfter(TimeSpan.FromMilliseconds(grant.LeaseUntil - now));
 
             // A synchronous handler can run before the entry call returns its task.
-            callback = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
+            var callback = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
                 grant, WorkerFor(dispatch), adapter, work.Token, dispatch.TicketPayload, dispatch.Binding, handler), work.Token);
             var attempt = FinishAsync(callback);
             await Task.WhenAll(attempt, RenewAsync(attempt));
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { reportError(error); }
-        finally
-        {
-            if (callback is { IsCompleted: false }) work.Cancel();
-        }
 
         async Task FinishAsync(Task<JobFinished?> callback)
         {
