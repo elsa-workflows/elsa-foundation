@@ -66,10 +66,48 @@ internal static partial class SqliteHostLifetimeChecks
             var sibling = CallAsync(compound, "sibling");
             await PendingAsync(compound, 2);
             var laterPark = await AddFutureParkAsync(compound);
-            var expired = CallAsync(expires, "expires", window: 900);
-            await PendingAsync(expires, 1);
-            Require(await expired is { Error: "timeout", Status: Contract.ActorStatus.Running },
+
+            var beforeDeadline = await reader.ReadFirstRootAsync(scope.Tenant, expires.Id, token);
+            if (beforeDeadline is not { Status: InstanceStatus.Running, Revision: 1 })
+                throw new InvalidOperationException($"Expected a committed Running checkpoint before admission. Status={beforeDeadline?.Status}, revision={beforeDeadline?.Revision}.");
+            var expireCommand = Command(expires);
+            var deadline = await replies.ReadClockAsync(token) + 900;
+            var expired = ingress.RequestAsync(scope, new Contract.Target.Ref(expires), "expires", Contract.Kinds.Terminate,
+                expireCommand, null, new(null, deadline), token).AsTask();
+            var beforeRows = await WaitForPendingAsync(beforeDeadline.Actor.Id, 1, expired);
+            var admissionOffsetMs = await replies.ReadClockAsync(token) - deadline;
+            var stillWaiting = !expired.IsCompleted && admissionOffsetMs < 0;
+            var reply = await expired;
+            var replyOffsetMs = await replies.ReadClockAsync(token) - deadline;
+
+            var afterDeadline = await reader.ReadFirstRootAsync(scope.Tenant, expires.Id, token);
+            var afterRows = await ReadPendingAsync(beforeDeadline.Actor.Id);
+            var admitted = beforeRows.Count == 1 ? beforeRows[0] : null;
+            var held = afterRows.Count == 1 ? afterRows[0] : null;
+            var originalRoute = admitted?.ReplyTo is { } route && ReplyTo.Parse(route) is
+                { Node: "held-operators", BeforeCommit: false } address && address.Deadline == deadline;
+            var sameCommand = admitted is not null && held is not null &&
+                (admitted.Id, admitted.InboxScope, admitted.Seq, admitted.Partition, admitted.Target, admitted.Kind, admitted.Start, admitted.Due, admitted.ReplyTo) ==
+                (held.Id, held.InboxScope, held.Seq, held.Partition, held.Target, held.Kind, held.Start, held.Due, held.ReplyTo);
+            var sameCheckpoint = afterDeadline is { Status: InstanceStatus.Running, Revision: 1 } && afterDeadline.Actor == beforeDeadline.Actor;
+            var expectedReply = reply is { Error: "timeout", Status: Contract.ActorStatus.Running, Channel: null, Item: null };
+            var heldTerminate = admitted is { Kind: Kinds.Terminate, Start: not null };
+            var heldAcrossDeadline = stillWaiting && replyOffsetMs >= 0 && heldTerminate && originalRoute && sameCommand && sameCheckpoint;
+            if (!expectedReply || !heldAcrossDeadline)
+            {
+                var error = reply.Error switch { null => "none", "timeout" or "missing" or "lost" or "repeat" => reply.Error, _ => "other" };
+                Console.WriteLine($"Held timeout: error={error}, status={reply.Status?.ToString() ?? "none"}, " +
+                    $"channel present={reply.Channel is not null}, item present={reply.Item is not null}, reply observed {replyOffsetMs} ms from deadline.");
+                Console.WriteLine($"Committed before: status={beforeDeadline.Status}, revision={beforeDeadline.Revision}, held count={beforeRows.Count}, " +
+                    $"admission observed {admissionOffsetMs} ms from deadline, caller still waiting before deadline={stillWaiting}, " +
+                    $"held termination={heldTerminate}, expected route={originalRoute}.");
+                Console.WriteLine($"Committed after: status={afterDeadline?.Status}, revision={afterDeadline?.Revision}, held count={afterRows.Count}, " +
+                    $"same running checkpoint={sameCheckpoint}, same held command={sameCommand}.");
+            }
+            Require(expectedReply,
                 "the deadline returns a committed status while the admitted operator waits for an owner");
+            Require(heldAcrossDeadline, "the same committed Running checkpoint and held command survive the caller's deadline");
+            var expiringCommand = admitted!;
 
             var ended = (await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token))!;
             var protectedSelection = PostgresRootSelection.SealTerminal(cursor, scope.Tenant, protectedActor.Id,
@@ -117,8 +155,15 @@ internal static partial class SqliteHostLifetimeChecks
                 await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token) is { Status: InstanceStatus.Finished, Revision: 1 },
                 "a protected Delete replies after settling its refusal and preserves the root");
             await WaitForRootAsync(reader, scope.Tenant, expires, 2, token);
-            Require(await reader.ReadFirstRootAsync(scope.Tenant, expires.Id, token) is { Status: InstanceStatus.Cancelled },
-                "the durable command can finish after its caller's deadline");
+            var recovered = await reader.ReadFirstRootAsync(scope.Tenant, expires.Id, token);
+            var consumed = await db.Messages.AsNoTracking().SingleOrDefaultAsync(row => row.Partition == expiringCommand.Partition &&
+                row.Target == expiringCommand.Target && row.Id == expiringCommand.Id && row.Seq == expiringCommand.Seq, token);
+            var didTerminate = recovered is { Status: InstanceStatus.Cancelled, Revision: 2, TerminalRevision: 2 } && recovered.Actor == beforeDeadline.Actor;
+            if (!didTerminate || consumed is not { Done: true })
+                Console.WriteLine($"Recovery after held timeout: status={recovered?.Status}, revision={recovered?.Revision}, " +
+                    $"terminal revision={recovered?.TerminalRevision}, same actor={recovered?.Actor == beforeDeadline.Actor}, " +
+                    $"original command found={consumed is not null}, done={consumed?.Done}.");
+            Require(didTerminate && consumed is { Done: true }, "the original command is consumed once and cancels the same actor after the deadline");
             var refusal = await refusedCompound;
             var jobState = await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token);
             Require(refusal is { Error: "stale selection" } &&
@@ -159,11 +204,18 @@ internal static partial class SqliteHostLifetimeChecks
             async Task<List<MessageEntity>> PendingAsync(Contract.ActorRef root, int count)
             {
                 var actor = (await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token))!.Actor.Id;
+                return await WaitForPendingAsync(actor, count);
+            }
+
+            Task<List<MessageEntity>> ReadPendingAsync(string actor) => db.Messages.AsNoTracking()
+                .Where(row => row.Target == actor && row.ReplyTo != null && !row.Done).OrderBy(row => row.Seq).ToListAsync(token);
+
+            async Task<List<MessageEntity>> WaitForPendingAsync(string actor, int count, Task? reply = null)
+            {
                 while (true)
                 {
-                    var rows = await db.Messages.AsNoTracking().Where(row => row.Target == actor && row.ReplyTo != null && !row.Done)
-                        .OrderBy(row => row.Seq).ToListAsync(token);
-                    if (rows.Count == count) return rows;
+                    var rows = await ReadPendingAsync(actor);
+                    if (rows.Count == count || reply?.IsCompleted is true) return rows;
                     await Task.Delay(25, token);
                 }
             }

@@ -316,7 +316,7 @@ public sealed class ImportedReusableValueReadTests
 /// </summary>
 public sealed class ImportedReusableVariableWriteTests
 {
-    [Fact(Skip = "#6664: the caller publishes, but its run faults with javascript.failed: the body's RunJavaScript reads and sets a variable (setTotal(getTotal() * 0.9)), and the kernel's RunJavaScript gives its program args only.")]
+    [Fact]
     public async Task ApplyDiscount_imports_publishes_and_discounts_on_every_call()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -330,7 +330,11 @@ public sealed class ImportedReusableVariableWriteTests
         {
             var run = await host.RunAsync(caller);
 
-            Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+            if (run.Workflow is not { Status: WorkflowExecutionStatus.Completed })
+            {
+                var fault = run.Workflow is { } workflow ? await host.ReadFaultAsync(workflow.WorkflowExecutionId) : null;
+                Assert.Fail($"{run.Describe()}; fault: {fault}");
+            }
             Assert.Contains(run.Activities, state =>
                 state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
             // The Actor timeline carries no outcome names. The body's decision reads the discounted total, so the one

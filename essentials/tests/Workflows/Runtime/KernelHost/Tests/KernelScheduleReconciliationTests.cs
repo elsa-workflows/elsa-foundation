@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Elsa.ActorFoundation.TestSupport;
 using Elsa.Persistence.Core.Contracts;
@@ -33,7 +34,13 @@ public sealed class KernelScheduleReconciliationTests
     private const string Key = "schedule:definition:trigger";
 
     [Fact]
-    public async Task Reconciliation_settles_scoped_control_delivery_and_retirement()
+    public Task Reconciliation_settles_scoped_control_delivery_and_retirement() => CheckReconciliationAsync(stopDuringMalformedVisit: false);
+
+    [Fact]
+    public Task Reconciliation_stops_without_a_worker_error_when_a_malformed_occurrence_is_in_flight() =>
+        CheckReconciliationAsync(stopDuringMalformedVisit: true);
+
+    private static async Task CheckReconciliationAsync(bool stopDuringMalformedVisit)
     {
         var executable = ExecutableOf("artifact", "definition", Node("trigger", Types.Timer, [Literal("Interval", "PT1S", "String")]));
         var material = new InMemoryWorkflowExecutableStore();
@@ -66,6 +73,8 @@ public sealed class KernelScheduleReconciliationTests
             .AddScoped<IRuntimeKernelScheduleOccurrenceDeliveryStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceRetirementStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceStore>(sp => sp.GetRequiredService<RuntimeLedger>())
+            .AddSingleton(new PersistenceModeOptions())
+            .AddSingleton(FixtureActivityRegistry(KernelHostCapabilities.All))
             .AddSingleton<IWorkflowExecutableStore>(material)
             .AddSingleton<IWorkflowExecutableSourceReferenceStore>(references);
         await using var runtime = services.BuildServiceProvider(validateScopes: true);
@@ -73,9 +82,15 @@ public sealed class KernelScheduleReconciliationTests
         var log = new RecordingLogger();
         var provider = new KernelScheduleProvider(Apply, Admit, Confirm);
         var worker = new KernelScheduleReconciliationWorker(runtime.GetRequiredService<IServiceScopeFactory>(), Named, ContractScopes.Bind("default"),
-            KernelHostCapabilities.All, null, provider, _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), clock, log);
+            KernelHostCapabilities.All, SelectSchedules, provider, _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), clock, log);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var count = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        if (stopDuringMalformedVisit)
+        {
+            await StopDuringMalformedVisitAsync(worker, log, fixture, count, deadline.Token);
+            return;
+        }
+
         var running = worker.RunAsync(count.Token);
         try
         {
@@ -114,6 +129,7 @@ public sealed class KernelScheduleReconciliationTests
                     log.Messages.Any(message => message.Contains("different durable intent", StringComparison.Ordinal)) &&
                     log.Messages.Any(message => message.Contains("tenant or exact target", StringComparison.Ordinal)),
                 "superseded, conflicted and wrong-tenant controls have distinct diagnostics");
+            Assert.Contains(log.Warnings, warning => warning is InvalidDataException);
             await fixture.RepeatControl.Task.WaitAsync(deadline.Token);
             Require(fixture.Controls.Take(3).SequenceEqual([(Unqualified, (string?)null), (Unqualified, "second-page"), (Unqualified, (string?)null)]) &&
                     fixture.ControlAttempts == 2 && fixture.ControlWrites == 1 && fixture.StopAttempts == 2,
@@ -127,11 +143,14 @@ public sealed class KernelScheduleReconciliationTests
         Require(log.Errors.IsEmpty, "ordinary cancellation does not report a schedule fault");
         var failure = new InvalidOperationException("Reading the reconciliation clock failed.");
         var faulted = new KernelScheduleReconciliationWorker(runtime.GetRequiredService<IServiceScopeFactory>(), Named,
-            ContractScopes.Bind("default"), KernelHostCapabilities.All, null, provider,
+            ContractScopes.Bind("default"), KernelHostCapabilities.All, SelectSchedules, provider,
             _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), new FailingTimestampClock(failure), log);
         await faulted.RunAsync(deadline.Token);
         Require(log.Errors.TryDequeue(out var reported) && ReferenceEquals(reported, failure),
             "an escaping schedule fault is reported immediately, without waiting for shell shutdown");
+
+        static Native.NativeSchedule[] SelectSchedules(Native.Workflow workflow) =>
+            [.. Native.PrototypeSchedules.ForPublications([workflow]).All];
 
         RuntimeKernelScheduleOccurrence Offer(TriggerScope scope, long generation) =>
             new(scope, Key, Schedule.Id, "Green", "publication", 1, generation, Timer, Now, Now.AddMinutes(1),
@@ -174,6 +193,38 @@ public sealed class KernelScheduleReconciliationTests
             fixture.Proofs.Add(item);
             return ValueTask.FromResult(item == released);
         }
+    }
+
+    private static async Task StopDuringMalformedVisitAsync(KernelScheduleReconciliationWorker worker, RecordingLogger log,
+        Fixture fixture, CancellationTokenSource stop, CancellationToken deadline)
+    {
+        var observing = new AsyncLocal<bool>();
+        InvalidDataException? malformedPin = null;
+        EventHandler<FirstChanceExceptionEventArgs> stopOnMalformedPin = (_, args) =>
+        {
+            if (observing.Value && malformedPin is null &&
+                args.Exception is InvalidDataException { Message: "A committed occurrence has an invalid pinned workflow start." } error)
+            {
+                malformedPin = error;
+                stop.Cancel();
+            }
+        };
+
+        // Request shutdown at the synchronous throw, before the worker classifies the failure.
+        AppDomain.CurrentDomain.FirstChanceException += stopOnMalformedPin;
+        observing.Value = true;
+        try { await worker.RunAsync(stop.Token).WaitAsync(deadline); }
+        finally
+        {
+            observing.Value = false;
+            AppDomain.CurrentDomain.FirstChanceException -= stopOnMalformedPin;
+        }
+
+        Assert.NotNull(malformedPin);
+        Assert.Empty(log.Errors);
+        Assert.DoesNotContain(log.Warnings, warning => ReferenceEquals(warning, malformedPin));
+        Assert.False(fixture.Admissions.ContainsKey(fixture.Malformed.Id));
+        Assert.False(fixture.Marks.ContainsKey(fixture.Malformed.Id));
     }
 
     private static void Require(bool result, string name)
@@ -387,12 +438,14 @@ public sealed class KernelScheduleReconciliationTests
     {
         internal readonly ConcurrentQueue<string> Messages = new();
         internal readonly ConcurrentQueue<Exception> Errors = new();
+        internal readonly ConcurrentQueue<Exception> Warnings = new();
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             Messages.Enqueue(formatter(state, exception));
             if (logLevel == LogLevel.Error && exception is not null) Errors.Enqueue(exception);
+            if (logLevel == LogLevel.Warning && exception is not null) Warnings.Enqueue(exception);
         }
     }
 }

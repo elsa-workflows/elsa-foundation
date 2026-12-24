@@ -311,7 +311,7 @@ internal static class MigrationPlanRunnerChecks
     }
 
     private static Workflow Definition(string name, string output, string eventName = "approval") => Wf.Workflow(name,
-        Wf.Sequence("sequence", Wf.Event("wait", eventName), Wf.Set("tail", "output", output)), ("output", null));
+        TestWf.Sequence("sequence", TestWf.Event("wait", eventName), Wf.Set("tail", "output", output)), ("output", null));
 
     private sealed class OtherExecutionModel : Models.IExecutionModel, Models.ISimpleModelMigration
     {

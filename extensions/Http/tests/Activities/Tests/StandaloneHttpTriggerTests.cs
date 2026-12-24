@@ -1,3 +1,4 @@
+using Elsa.Activities.Http.Kernel;
 using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
@@ -132,6 +133,46 @@ public sealed class StandaloneHttpTriggerTests
     }
 
     [Fact]
+    public async Task Ready_replay_returns_the_committed_response_without_prompting_the_processor()
+    {
+        using var fixture = new Fixture(mode: "WorkflowResponse", withProcessor: true);
+        fixture.Port.Replayed = true;
+        fixture.RetainedResponse = Reply();
+        fixture.Processor.OnProcess = () => throw new InvalidOperationException("The processor is blocked by another writer.");
+
+        await fixture.InvokeAsync();
+
+        Assert.Equal(201, fixture.Http.Response.StatusCode);
+        Assert.Equal("committed-response", Encoding.UTF8.GetString(((MemoryStream)fixture.Http.Response.Body).ToArray()));
+        Assert.Equal("actor-response", fixture.Http.Response.Headers[HttpWorkflowResponse.WorkflowInstanceIdHeader].ToString());
+        Assert.Equal(0, fixture.Processor.Calls);
+        Assert.Equal([RuntimeIngressTransportState.AwaitingResponse, RuntimeIngressTransportState.WriteCompleted], fixture.Observer.Items.Select(item => item.State));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Fresh_and_unresolved_responses_still_prompt_for_delivery(bool replayed, bool legacy)
+    {
+        using var fixture = new Fixture(mode: "WorkflowResponse", withProcessor: true);
+        fixture.Port.Replayed = replayed;
+        fixture.RetainedResponse = replayed
+            ? new(legacy ? RuntimeStandaloneHttpResponseState.Legacy : RuntimeStandaloneHttpResponseState.Pending)
+            : Reply();
+        fixture.Processor.OnProcess = () => fixture.RetainedResponse = Reply();
+
+        await fixture.InvokeAsync();
+
+        Assert.Equal(201, fixture.Http.Response.StatusCode);
+        Assert.Equal(1, fixture.Processor.Calls);
+        Assert.Equal("committed-response", Encoding.UTF8.GetString(((MemoryStream)fixture.Http.Response.Body).ToArray()));
+    }
+
+    private static RuntimeStandaloneHttpResponse Reply() => new(RuntimeStandaloneHttpResponseState.Ready, "actor-response", 201, "text/plain",
+        JsonSerializer.SerializeToElement("committed-response"), new Dictionary<string, string>());
+
+    [Fact]
     public async Task Workflow_response_deadline_is_504_and_does_not_reverse_durable_admission()
     {
         using var fixture = new Fixture(mode: "WorkflowResponse", timeout: TimeSpan.FromMilliseconds(50));
@@ -239,6 +280,7 @@ public sealed class StandaloneHttpTriggerTests
         internal readonly Reader Reader;
         internal readonly Port Port;
         internal readonly Observer Observer = new();
+        internal readonly ProcessorProbe Processor = new();
         internal readonly RuntimeIngressReservation Reservation;
         internal readonly RuntimeIngressAdmissionReceipt Receipt;
         internal RuntimeStandaloneHttpResponse RetainedResponse { get; set; } = new(RuntimeStandaloneHttpResponseState.Pending);
@@ -246,7 +288,8 @@ public sealed class StandaloneHttpTriggerTests
         internal readonly HttpTriggerSourceContext SourceContext;
         private readonly ServiceProvider services;
         private readonly StandaloneHttpTriggerMiddleware middleware;
-        internal Fixture(bool partial = false, string mode = "AsyncFanOut", string body = "{\"amount\":18446744073709551615}", int maxBytes = 1024, TimeSpan? timeout = null, int policyCount = 1)
+        internal Fixture(bool partial = false, string mode = "AsyncFanOut", string body = "{\"amount\":18446744073709551615}", int maxBytes = 1024,
+            TimeSpan? timeout = null, int policyCount = 1, bool withProcessor = false)
         {
             CapturedMode = mode;
             var scope = new TriggerScope(new("physical-http-scope"), "actual-tenant");
@@ -274,6 +317,7 @@ public sealed class StandaloneHttpTriggerTests
             Port = new(Receipt);
             var collection = new ServiceCollection().AddLogging().AddPersistenceCore(scope.Persistence.Value);
             new Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(collection);
+            if (withProcessor) collection.AddSingleton<IRuntimePostCommitOutboxProcessor>(Processor);
             collection.AddScoped<IRuntimeStandaloneHttpResponseReader>(provider => new RetainedReader(
                 provider.GetRequiredService<IPersistenceAccessContextAccessor>(), scope, Receipt.Item.OutboxItemId, () => RetainedResponse));
             services = collection.BuildServiceProvider();
@@ -294,6 +338,25 @@ public sealed class StandaloneHttpTriggerTests
         internal JsonElement Response() => JsonDocument.Parse(((MemoryStream)Http.Response.Body).ToArray()).RootElement.Clone();
         public void Dispose() => services.Dispose();
     }
+    private sealed class ProcessorProbe : IRuntimePostCommitOutboxProcessor
+    {
+        internal int Calls { get; private set; }
+        internal Action? OnProcess { get; set; }
+
+        public bool SupportsSourceKind(RuntimeDeliverySourceKind sourceKind) => true;
+        public bool SupportsSubscriptionDelivery(RuntimeDeliverySourceKind sourceKind, string deliveryKind, int protocolVersion) => true;
+
+        public ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(RuntimePostCommitOutboxProcessRequest request,
+            CancellationToken cancellationToken)
+        {
+            Assert.Equal(1, request.Limit);
+            Assert.Equal(RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind, request.IntentKind);
+            Calls++;
+            OnProcess?.Invoke();
+            return ValueTask.FromResult(new RuntimePostCommitOutboxProcessResult([]));
+        }
+    }
+
     private sealed class RetainedReader(IPersistenceAccessContextAccessor access, TriggerScope expected, string sourceId,
         Func<RuntimeStandaloneHttpResponse> read) : IRuntimeStandaloneHttpResponseReader
     {

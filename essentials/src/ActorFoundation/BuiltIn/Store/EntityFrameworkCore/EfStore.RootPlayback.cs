@@ -9,9 +9,10 @@ public sealed partial class EfStore
     internal const string PlaybackName = "FoundationJournalPlayback";
     private const string PlaybackInvalidName = "FoundationJournalPlaybackInvalid";
 
-    private static readonly string TimestampRange = FormattableString.Invariant(
+    internal static readonly string TimestampRange = FormattableString.Invariant(
         $"BETWEEN {DateTimeOffset.MinValue.ToUnixTimeMilliseconds()} AND {DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()}");
     private const string PlaybackFields = "'NativeStructure', 'Kind', 'At', 'Frame', 'Node', 'Parent'";
+    private const string PlaybackDiagnosticFields = "'Code', 'Message', 'Open', 'Severity', 'Details'";
 
     private static string PlaybackColumns(string integer, string text) => $"""
         "Partition" integer NOT NULL, "Actor" {text} NOT NULL, "Position" {integer} NOT NULL,
@@ -34,7 +35,7 @@ public sealed partial class EfStore
         FOREIGN KEY ("Partition", "Position") REFERENCES "{SequencedJournalName}" ("Partition", "Position") ON DELETE CASCADE
         """;
 
-    // The projection's own SQL, kept as the history audit's oracle (EfStore.RootHistoryAudit.cs): NEW is the sequenced
+    // The history audit's independent SQL (EfStore.RootHistoryAudit.cs): NEW is the sequenced
     // journal row being checked. The Native writer reserves version 1 JSON objects for structural facts. Public authored
     // diagnostics remain JSON strings. Select one eligible first observation per exact execution in commit order.
     private static string PlaybackFirstRows(string entriesSql, bool bounded) => $"""
@@ -59,13 +60,13 @@ public sealed partial class EfStore
         HAVING COUNT(*) > 0
         """;
 
-    private const string PlaybackRawRow = """
+    internal const string PlaybackRawRow = """
         j."Partition" = NEW."Partition" AND j."Position" = NEW."Position"
             AND j."Instance" = NEW."Actor" AND j."Revision" = NEW."Revision"
         """;
 
-    private static string PlaybackObservations(string cells, Func<string, string> type, Func<string, string> value,
-        string number, string text, string timestamp, string objectFields, string projection)
+    internal static string PlaybackObservations(string cells, Func<string, string> type, Func<string, string> value,
+        string number, string text, string timestamp, string objectFields, string projection, bool sqlite)
     {
         var markerType = type("NativeStructure");
         var kind = value("Kind");
@@ -73,51 +74,44 @@ public sealed partial class EfStore
         var node = $"({type("Node")} = '{text}' AND length({value("Node")}) > 0)";
         string Null(string field) => $"COALESCE({type(field)}, 'null') = 'null'";
         var outcome = $"{kind} IN ('2', '3', '4', '5')";
+        var diagnostic = $"{kind} IN ('6', '7')";
+        var activity = $"{frame} AND {node} AND COALESCE({type("Parent")}, 'null') IN ('{text}', 'null')";
+        var open = type("Open");
+        var booleanTypes = sqlite ? "'true', 'false'" : "'boolean'";
+        var falseValue = sqlite ? "0" : "false";
+        var details = type("Details");
+        var detailFields = sqlite
+            ? "json_each(CASE WHEN json_type(cell, '$.Details') = 'object' THEN json_extract(cell, '$.Details') ELSE json_object() END)"
+            : "json_each(CASE WHEN json_typeof(cell->'Details') = 'object' THEN cell->'Details' ELSE json_build_object() END)";
+        var detailType = sqlite ? "detail.type" : "json_typeof(detail.value)";
+        var diagnosticShape = $"""
+            ({type("Code")} = '{text}' AND length({value("Code")}) > 0
+                AND COALESCE({type("Message")}, 'null') IN ('{text}', 'null')
+                AND COALESCE({type("Severity")}, 'null') IN ('{text}', 'null')
+                AND ({open} IS NULL OR {open} IN ({booleanTypes}))
+                AND COALESCE({details}, 'null') IN ('object', 'null')
+                AND NOT EXISTS (SELECT 1 FROM {detailFields} detail WHERE {detailType} NOT IN ('{text}', 'null'))
+                AND ({kind} = '6' OR ({type("Message")} = '{text}' AND {value("Severity")} IN ('Information', 'Warning')
+                    AND ({open} IS NULL OR {value("Open")} = '{falseValue}'))))
+            """;
         return $"""
             SELECT "Slot", {value("Frame")} AS "Activity", {projection} AS "Observation",
                 CASE WHEN {markerType} IS NULL THEN 0
                     WHEN {markerType} = '{number}' AND {value("NativeStructure")} = '1' AND {type("Kind")} = '{number}'
                         AND {timestamp} AND NOT EXISTS (
                             SELECT 1 FROM {objectFields} field WHERE field.key IN ({PlaybackFields})
+                                OR ({diagnostic} AND field.key IN ({PlaybackDiagnosticFields}))
                             GROUP BY field.key HAVING COUNT(*) > 1)
                         AND (
                             ({kind} IN ('0', '-0') AND {Null("Frame")} AND {Null("Node")} AND {Null("Parent")}) OR
                             ({kind} = '1' AND {frame} AND {Null("Node")} AND {Null("Parent")}) OR
-                            ({outcome} AND {frame} AND {node} AND COALESCE({type("Parent")}, 'null') IN ('{text}', 'null')))
+                            ({outcome} AND {activity}) OR
+                            ({diagnostic} AND {activity} AND {diagnosticShape}))
                         THEN CASE WHEN {outcome} THEN 1 ELSE 0 END
                     ELSE 2 END AS "Disposition"
             FROM ({cells}) parsed
             """;
     }
-
-    // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
-    // validating At, making records playable that Native's integral JSON decoder refuses.
-    internal static readonly string PostgresPlaybackObservations = PlaybackObservations($"""
-        SELECT slot - 1 AS "Slot", cell
-        FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
-            CASE WHEN json_typeof(j."Entries"::json) = 'array'
-                THEN j."Entries"::json ELSE json_build_array(j."Entries"::json) END
-        ) WITH ORDINALITY item(cell, slot)
-        WHERE {PlaybackRawRow}
-        """, key => $"json_typeof(cell->'{key}')", key => $"(cell->>'{key}') COLLATE \"C\"", "number", "string", $"""
-        (CASE WHEN json_typeof(cell->'At') = 'number' AND length(cell->>'At') <= 16
-            AND cell->>'At' ~ '^-?(0|[1-9][0-9]*)$' THEN (cell->>'At')::bigint {TimestampRange} ELSE false END)
-        """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
-        json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
-            'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
-        """);
-
-    internal static readonly string SqlitePlaybackObservations = PlaybackObservations($"""
-        SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
-        FROM "Journal" j, json_each(CASE WHEN json_type(j."Entries") = 'array' THEN j."Entries"
-            ELSE json_array(json(j."Entries")) END) item
-        WHERE {PlaybackRawRow}
-        """, key => $"json_type(cell, '$.{key}')", key => $"CAST(json_extract(cell, '$.{key}') AS TEXT) COLLATE BINARY",
-        "integer", "text", $"(typeof(json_extract(cell, '$.At')) = 'integer' AND json_extract(cell, '$.At') {TimestampRange})",
-        "json_each(cell)", """
-        json_object('NativeStructure', 1, 'Kind', json_extract(cell, '$.Kind'), 'At', json_extract(cell, '$.At'),
-            'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
-        """);
 
     // The writer writes the Playback rows (EfStore.RootHistoryWriter.cs, #6350); the definitions are tables and indexes only.
     private static string PostgresPlaybackDefinitions(bool descendants) => $"""
@@ -151,6 +145,7 @@ public sealed partial class EfStore
 
     internal static async Task RequirePostgresPlaybackAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var check = FormattableStringFactory.Create($$"""
             SELECT {{PostgresPlaybackReady("marker.tableoid", db.UsesRootPlaybackDescendants)}} AS "Value"
             FROM "KernelStoreVersions" marker WHERE marker."Id" = {0}
@@ -325,7 +320,18 @@ public sealed partial class EfStore
                     total, target, items, asOf);
         }
 
-        Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class => statements.ReadRowsAsync<T>(db, query, source, token);
+        async Task<T[]> ReadRowsAsync<T>(FormattableString query) where T : class
+        {
+            try
+            {
+                return await statements.ReadRowsAsync<T>(db, query, source, token);
+            }
+            // Only the read guarded by the pinned source maps a changed source; a read without one keeps its own error.
+            catch (Exception error) when (source is not null && statements.IsChangedSource(error))
+            {
+                throw new StoreFormatException("The playback read changed its physical source.", error);
+            }
+        }
 
         static ActorPlaybackEntry Entry(PlaybackRow row, long position, string? previous, string? next) =>
             new(position, row.Sequence, row.Revision, row.CommitOrdinal, row.Observation, row.RecordedAt, previous, next);

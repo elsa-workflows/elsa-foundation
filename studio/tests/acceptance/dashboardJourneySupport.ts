@@ -2,6 +2,7 @@ import * as keyboardUi from "./dashboardKeyboard";
 import { expect, type APIRequestContext, type Page, type Request, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 const pendingDashboardCleanup = new WeakMap<Page, () => Promise<void>>();
 
@@ -71,7 +72,7 @@ export async function seedDashboardRuns(backend: Backend, suffix: string) {
     const ids: string[] = [];
     const observedInstances: { workflowExecutionId: string; status: string }[] = [];
     for (let index = 0; index < 3; index++) {
-      const run = await backend.api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+      const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => backend.response(p, "POST", d), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
       ids.push(run.workflowExecutionId);
       await expect.poll(() => runStatus(path => backend.response(path), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
       observedInstances.push({ workflowExecutionId: run.workflowExecutionId, status: (await backend.api<{ instance: { status: string } }>(`/runtime/workflows/instances/${run.workflowExecutionId}`)).instance.status });

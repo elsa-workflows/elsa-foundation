@@ -1037,13 +1037,10 @@ public sealed partial class ActivityTemplatePlacementTests
                 .EnumerateArray()
                 .Select(value => value.GetString()!)
                 .ToArray();
-            return new(
-                structure.Kind,
-                structure.SchemaVersion,
-                JsonSerializer.SerializeToElement(new
-                {
-                    activities = authoredIds.Select(id => authoredToExecutableNodeIds[id]).ToArray()
-                }));
+            var remapped = structure.Payload.EnumerateObject()
+                .ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
+            remapped["activities"] = JsonSerializer.SerializeToElement(authoredIds.Select(id => authoredToExecutableNodeIds[id]).ToArray());
+            return new(structure.Kind, structure.SchemaVersion, JsonSerializer.SerializeToElement(remapped));
         }
     }
 

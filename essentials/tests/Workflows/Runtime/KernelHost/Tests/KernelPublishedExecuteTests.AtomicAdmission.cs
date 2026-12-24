@@ -98,10 +98,7 @@ public sealed partial class KernelPublishedExecuteTests
             SetOutput("output", "message", Literal("value", "one transaction"))));
         var retracted = ExecutableOf("atomic-retracted", "atomic-retracted", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "never runs"))));
-        // Deployment order of the shared store: the Actor Foundation installs into the empty database, then Runtime migrates.
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
-            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -239,7 +236,7 @@ public sealed partial class KernelPublishedExecuteTests
             await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", CancellationToken.None);
         }
 
-        private static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
+        internal static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
         {
             await using var connection = new Npgsql.NpgsqlConnection(connectionString);
             await connection.OpenAsync(token);
@@ -265,9 +262,7 @@ public sealed partial class KernelPublishedExecuteTests
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, atomicAdmission: atomicAdmission);
         var waiting = ExecutableOf("wake-waiting", "wake-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:00.100", "TimeSpan")])));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
-            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+        await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -346,7 +341,8 @@ public sealed partial class KernelPublishedExecuteTests
     private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
         bool? firstTurn = false, int? owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
         Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool? atomicAdmission = true,
-        bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null)
+        bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -374,6 +370,7 @@ public sealed partial class KernelPublishedExecuteTests
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
         Compiled.RegisterFixtureActivities(builder.Services);
+        configureServices?.Invoke(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicAdmission = atomicAdmission,

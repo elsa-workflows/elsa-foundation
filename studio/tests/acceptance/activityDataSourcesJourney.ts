@@ -13,7 +13,8 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     storageDriverType: "elsa.json", default: { expressionType: "Object", value: JSON.stringify({ customer: { id: sentinel } }) } });
   const input = { referenceKey: "request-payload", name: "payload", displayName: "Request payload", category: null,
     type: { alias: "Object", collectionKind: "Single" }, storageDriverType: null, isNullable: false, isRequired: false };
-  const created = await s.seed("scoped and declared", s.root([s.line()], "sequence", [variable("inner-payload", "inner-id")]), [input], [variable("outer-payload", "outer-id")]);
+  const created = await s.seed("scoped and declared", s.root([await s.observer(), s.observed()], "sequence", [variable("inner-payload", "inner-id")]),
+    [input], [variable("outer-payload", "outer-id")], [s.observedOutput]);
   const inner: Binding = { expressionType: "VariableMember", value: { referenceKey: "inner-payload", declaringScopeId: "root", memberPath: ["customer", "id"] } };
   const outer: Binding = { expressionType: "VariableMember", value: { referenceKey: "outer-payload", declaringScopeId: "workflow", memberPath: ["customer", "id"] } };
   const declared: Binding = { expressionType: "WorkflowRequestMember", value: { memberKey: "payload", memberPath: ["customer", "id"] } };
@@ -44,14 +45,12 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     await expect.poll(() => contextRequests - asked, { message: "one request per accepted member, none for the refused one" }).toBe(2);
     await expect(s.chooser().getByRole("button", { name: "Use this value", exact: true })).toBeEnabled();
   }
-  // Owner decision (https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004, point 1):
-  // until #6684 is settled, this journey checks the kernel host's publish refusal instead of running each binding. The
-  // root Sequence declares its own Payload, which the host refuses (#6684), for every binding below.
-  const containerRefusal = /activity-unsupported: Node 'root': The container declares its own variables, which this host does not map yet\./;
-  async function refused(label: string, name: string) {
-    const dialog = await s.publishRefused(created, label, containerRefusal);
-    await capture(page, info, name);
-    await dialog.getByRole("button", { name: "Close", exact: true }).click(); await expect(dialog).toHaveCount(0);
+  // The kernel runs a Sequence's own variables (#6684), so each binding is published and run. The sources hold different
+  // values, and the two variables share the name Payload, so a run that reads the wrong scope commits the wrong value.
+  const payload = { payload: { customer: { id: "declared-id" } } };
+  async function run(expected: string, name: string) {
+    const result = await s.publishRun(created, expected, payload);
+    await s.captureCommittedRun(created, result, capture, name);
   }
   async function chooseCurrent(created: Created, binding: Binding) {
     await s.commit(created, binding, () => s.chooser().getByRole("button", { name: "Use this value", exact: true }).press("Enter"));
@@ -82,14 +81,14 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
   await s.trigger().click(); await variables().getByRole("option").filter({ hasText: "Sequence" }).press("Enter"); await literal(); await chooseCurrent(created, inner);
   await s.history(created, null, inner); await s.codeApply(created);
   await expect(s.reference()).toContainText("Sequence"); await expect(s.reference()).toContainText("customer › id");
-  await capture(page, info, "variable-reference"); await s.assertComposition("Variable member"); await refused("inner", "variable-refused");
+  await capture(page, info, "variable-reference"); await s.assertComposition("Variable member"); await run("inner-id", "variable-run");
   await s.replace().click(); await variables().getByRole("option").filter({ hasText: "Workflow" }).press("Enter"); await literal(); await chooseCurrent(created, outer);
   await s.open(created); await expect(s.reference()).toContainText("Workflow"); await capture(page, info, "outer-variable-reference");
-  await refused("outer", "outer-variable-refused");
+  await run("outer-id", "outer-variable-run");
   await s.replace().click(); await s.chooser().getByRole("group", { name: "Workflow inputs", exact: true }).getByRole("option", { name: /Request payload/ }).press("Enter");
   await literal(); await chooseCurrent(created, declared); await s.history(created, outer, declared); await s.codeApply(created);
   await expect(s.reference()).toContainText("Request payload"); await capture(page, info, "declared-reference");
-  await refused("declared", "declared-refused");
+  await run("declared-id", "declared-run");
 
   // Unsupported saved values remain byte-for-byte authored objects until explicit repair, including future fields.
   const unsupported = await s.seed("unsupported request", s.root([s.line()]), [input]);

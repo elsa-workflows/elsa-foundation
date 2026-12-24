@@ -465,4 +465,18 @@ public sealed class JsonDefaultFixtureActivity : FixtureActivity
 
     [ActivityInput(DefaultValue = "{}")]
     public string Text { get; set; } = null!;
+
+    // Collection inputs declare a JSON array default (spec 1256 FR-004).
+    [ActivityInput(DefaultValue = "[\"GET\"]")]
+    public ICollection<string>? Methods { get; set; }
+
+    [ActivityInput(DefaultValue = "[1,2]")]
+    public int[]? Numbers { get; set; }
+
+    [ActivityInput(DefaultValue = "GET")]
+    public ICollection<string>? NotArray { get; set; }
+
+    // An Object-syntax default is JSON text by that syntax's convention.
+    [ActivityInput(DefaultValue = "[\"GET\"]", DefaultSyntax = "Object")]
+    public ICollection<string>? ObjectText { get; set; }
 }

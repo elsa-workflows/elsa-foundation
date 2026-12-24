@@ -22,44 +22,24 @@ namespace Kernel.Native.Run;
 // recovery refuses Suspend. S5b-1: the parked root's view seals its Park selection (revision and time), which admission
 // requires for a Terminate, held or not, on a parked root. The owner ends the root in one commit when its kept rows fit
 // one page: Cancelled and unsuspended with its terminal mark, every kept row cleared and its Park mark gone, journalled
-// "terminated". A stale Park is refused as "selection" and a larger one as "page". Of the shipped formats only RootShipped
-// takes these paths, the S5b-3b Delete of a parked root among them; the qualification profiles carry none.
+// "terminated". A stale Park is refused as "selection" and a larger one as "page". Shipped protocols 40 and 41
+// take these paths, including S5b-3b Delete of a parked root. The qualification profiles carry none.
 internal static class PostgresRootParkedOperatorChecks
 {
     private const string PlantChild = """ "Children" = '[{"Id":"fixture","Creation":1}]' """;
-    private static readonly StoreFormat Composed = StoreFormat.Current with { MessageProtocol = 95 };
-    private static readonly StoreFormat ComposedJobs = StoreFormat.Current with { MessageProtocol = 94 };
-    private static readonly StoreFormat ComposedArrivals = StoreFormat.Current with { MessageProtocol = 93 };
-    private static readonly StoreFormat ComposedRecovery = StoreFormat.Current with { MessageProtocol = 92 };
     private const string JobsSchema = "parked_jobs";
     private const string ArrivalsSchema = "parked_arrivals";
-    private const string Format22Schema = "parked_format22";
     private const string RecoverySchema = "parked_recovery";
     private const string ClearingSchema = "parked_clearing";
-    private static readonly StoreFormat ComposedClearing = StoreFormat.Current with { MessageProtocol = 90 };
     private const string ThenDeleteSchema = "parked_then_delete";
-    private static readonly StoreFormat ComposedThenDelete = StoreFormat.Current with { MessageProtocol = 89 };
     private const string DeleteSchema = "parked_delete";
-    private static readonly StoreFormat ComposedDelete = StoreFormat.Current with { MessageProtocol = 88 };
-    private const string ProbeDiscarded = """{"Outcome":"protected","Disposition":"discarded","Operation":"probe","Cleared":0}""";
-    private const string ProbeProtected = """{"Outcome":"protected","Disposition":"terminated","Operation":"probe","Cleared":0}""";
     private const string Fault = "deliberate actor failure";
     private const string ProbeRefusal = """{"Outcome":"refused","Operation":"probe","Reason":"parked"}""";
-    private const string ProbeTerminated = """{"Outcome":"terminated","Operation":"probe","Cleared":0}""";
     private const string ProbeClearing = """{"Outcome":"clearing","Operation":"probe","Cleared":1}""";
 
     // The operator outcome entries of a root's journal, in order.
     private static string[] Outcomes(IEnumerable<JournalRow> journal) =>
         [.. journal.Select(row => row.Entries).Where(entry => entry.StartsWith("{\"Outcome\":", StringComparison.Ordinal))];
-
-    // The checkpoint, journal and refusal-outcome triggers. A probe that fails any other way is the probe's own error.
-    private static readonly string[] TriggerMessages =
-    [
-        "Qualified actor checkpoint requires a qualified update",
-        "Qualified actor journal requires the next running checkpoint revision",
-        "An operator outcome entry requires the checkpoint write at its revision",
-        "A recover outcome entry requires the checkpoint write at its revision"
-    ];
 
     private sealed record InputRow(long Seq, string Id, string Kind, bool Done, short? KeptBy, bool Content);
     private sealed record ControlRow(long Due, long KeepUntil, string Start);
@@ -67,15 +47,15 @@ internal static class PostgresRootParkedOperatorChecks
     private sealed record PublishedResult(string Id, long Seq, string Kind, long Due, long Generation, string? Start,
         string? Payload, string? Sender, long? KeepUntil, string? ReplyTo, long Seen, int Attempts, long Trial, bool Done, short? KeptBy);
 
-    internal static async Task<int> RunAsync(bool owned, bool inBatch, bool shippedSet = false)
+    // The product store, bound to this fixture's actor type.
+    private static KernelDb OpenStore(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, Probe.Type, false);
+
+    internal static async Task<int> RunAsync(bool inBatch, string? only = null)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        var capabilities = shippedSet ? RootProfiles.Shipped
-            : RootProfiles.Formats[StoreFormat.RootOperatorReplies] | RootProfiles.Formats[StoreFormat.RootParkInspection];
-        KernelDb Open() => shippedSet ? KernelDb.ForPostgresRootShipped(options, new(Probe.Type, false))
-            : KernelDb.ForUnshippedComposition(options, Composed, capabilities);
+        KernelDb Open() => OpenStore(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(240));
         var stop = timeout.Token;
         await using var db = Open();
@@ -88,15 +68,31 @@ internal static class PostgresRootParkedOperatorChecks
                 PostgresRootIngress.RefusalError("StaleSelection") == "stale selection" &&
                 PostgresRootIngress.RefusalError("TargetMismatch") == "target" && PostgresRootIngress.RefusalError("Ended") == "missing",
             "the ingress reports a held command refused on a parked root as \"parked\", \"park outstanding\" or \"resolution open\"");
-        Check(RootProfiles.MissingPrerequisites(capabilities) == RootCapabilities.None && db.UsesRootParkedOperators &&
-                db.UsesRootParkArrivals == shippedSet && db.UsesRootTerminalSelection && db.UsesRootOperatorReplies && db.UsesRootTerminateThenDelete,
-            "the closed composed set carries Park opening and inspection with the format 17 operator chain");
-        ShippedFormatsUnchanged();
 
         var tenant = EmbeddedTenant.Bind("parked");
-        var main = new Set("parked", Open, owned, inBatch, tenant, stop);
-        await main.InstallAsync(createTables: false);
-        await RefuseRecoveredParkCommands();
+        // Each part has its own schema, so any one of them can run alone.
+        (string Name, Func<Task> Run)[] parts =
+        [
+            ("operators", OperatorsAsync), ("stale-selection", RefuseRecoveredParkCommands), ("resolution", ShippedParkResolutionAsync),
+            ("withholding", AuthoredWithholdingSet), ("hosted-withholding", HostedAuthoredWithholdingAsync), ("live-refusal", LiveCompoundRefusalSet),
+            ("result-park", () => RecordedResultParkSet(recovery: false)), ("result-recovery", () => RecordedResultParkSet(recovery: true)),
+            ("job-pending", () => LiveJobParkSet(publishFirst: false)), ("job-terminate", () => LiveJobParkSet(publishFirst: false, terminate: true)),
+            ("job-published", () => LiveJobParkSet(publishFirst: true)), ("job-invalid", () => LiveJobParkSet(publishFirst: true, invalidResult: true)),
+            ("job-reversed", () => LiveJobParkSet(publishFirst: false, reversedPair: true)), ("joint-recovery", ComposedParkRecoveryAsync),
+            ("cohort", WithheldReleasedCohortAsync), ("cohort-progress", ReleasedCohortCandidateProgressAsync), ("arrivals", ArrivalsSet),
+            ("reread", RereadAfterKeepSet), ("clearing", ClearingSet), ("then-delete", ThenDeleteSet), ("delete", DeleteSet), ("jobs", JobsInspection)
+        ];
+        if (only is not null && parts.All(part => part.Name != only))
+            throw new ArgumentException("Unknown part. Use one of: " + string.Join(", ", parts.Select(part => part.Name)));
+        foreach (var part in parts)
+            if (only is null || part.Name == only)
+                await part.Run();
+        return 0;
+
+        async Task OperatorsAsync()
+        {
+        var main = new Set("parked", Open, inBatch, tenant, stop);
+        await main.InstallAsync();
         await using var mainOwner = await main.OwnAsync();
         var probe = main.Probe;
         var early = await main.StartAsync("early");
@@ -143,7 +139,6 @@ internal static class PostgresRootParkedOperatorChecks
                 !await main.OperateAsync(early, "delete-other", Contract.Kinds.Delete, parkLate) &&
                 !await main.OperateAsync(late, "delete-stale", Contract.Kinds.Delete, main.SealPark(late, before.Revision + 1, (await main.ParkAtAsync(before))!.Value)),
             "admission refuses a parked root's running selection, another root's Park and a stale Park, for a Terminate and a Delete");
-        if (shippedSet)
         {
             await main.DriveAsync(late, image => image is { Revision: 3, Status: InstanceStatus.Faulted });
             Check(!probe.Saw(late, "ordinary"), "the shipped profile keeps the now-due input as an arrival");
@@ -151,10 +146,10 @@ internal static class PostgresRootParkedOperatorChecks
         Check(await main.TerminateAsync(late, "terminate-late", parkLate), "a Terminate with the root's Park selection is admitted");
         var inbox = (await main.Cold.ReadRootInboxAsync(tenant.Tenant, late.Id, 0, "", 10, stop)).Rows;
         Check(inbox is [{ Id: "withheld" } first, { Id: "fail-late", KeptBy: ParkKeepReason.Consumed }, { Id: "terminate-late", KeptBy: null }] &&
-            first.KeptBy == (shippedSet ? ParkKeepReason.Arrived : null),
+            first.KeptBy == ParkKeepReason.Arrived,
             "inspection lists the ordinary input, the kept fault input and the pending Terminate in FIFO order");
-        await main.DriveAsync(late, image => image is { Status: InstanceStatus.Cancelled } && image.Revision == (shippedSet ? 4 : 3));
-        await main.TerminatedAsync(late, "terminate-late", cleared: shippedSet ? 2 : 1);
+        await main.DriveAsync(late, image => image is { Status: InstanceStatus.Cancelled } && image.Revision == 4);
+        await main.TerminatedAsync(late, "terminate-late", cleared: 2);
         await main.SettledInputsAsync(late);
         Check(await main.InputsAsync(late) is [{ Id: var withheld, Done: true }, { Kind: "fail", Done: true, KeptBy: null, Content: false },
                 { Kind: Contract.Kinds.Terminate, Done: true }] && withheld.StartsWith(late.Id, StringComparison.Ordinal) &&
@@ -167,23 +162,23 @@ internal static class PostgresRootParkedOperatorChecks
         await main.RetiredAsync(late);
 
         // A row with jobs, children or custom handles is refused as "outstanding": the end cannot cancel or cascade them yet, and
-        // retirement refuses them. No closed composed set reaches one through the owner, so a bypassed write plants children.
+        // retirement refuses them. No closed composed set reaches one through the owner, so a raw write plants children.
         Check(await main.SendAsync(planned, "fail-planned", "fail"), "a failing input is admitted for the planned root");
         var plannedPark = await main.DriveAsync(planned, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
         var parkPlanned = await main.ParkSelectionAsync(planned, 2);
-        await main.BypassAsync(plannedPark, PlantChild);
+        await main.AlterStoredRowAsync(plannedPark, PlantChild);
         try
         {
             // The shipped owner loads child registries. Re-read the fixture row after its out-of-band change.
-            if (shippedSet) await main.RetakeAsync();
+            await main.RetakeAsync();
             Check(await main.OperateAsync(planned, "terminate-planned", Contract.Kinds.Terminate, parkPlanned, reply: true),
                 "a held Terminate with the Park selection is admitted for the root with children");
             await main.DriveAsync(planned, image => image is { Revision: 3 });
         }
-        finally { await main.BypassAsync(plannedPark, """ "Children" = NULL """); }
+        finally { await main.AlterStoredRowAsync(plannedPark, """ "Children" = NULL """); }
         await main.SettledAsync(planned, "terminate-planned", reason: "outstanding");
         main.Answered("terminate-planned", "ParkOutstanding");
-        if (shippedSet) await main.RetakeAsync();
+        await main.RetakeAsync();
         // A subscription counts as outstanding too, so the Terminate is refused instead of failing its commit.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ('planned', {plannedPark.Actor.Id}, 'planned', 0)
@@ -309,9 +304,9 @@ internal static class PostgresRootParkedOperatorChecks
             "a held Terminate with the Park selection is admitted");
         var earlyImage = await main.ImageAsync(early);
         var earlyAt = await main.ParkAtAsync(earlyImage);
-        await main.BypassAsync(earlyImage, $""" "FoundationParkAt" = {earlyAt + 1} """);
+        await main.AlterStoredRowAsync(earlyImage, $""" "FoundationParkAt" = {earlyAt + 1} """);
         try { await main.DriveAsync(early, image => image is { Revision: 4 }); }
-        finally { await main.BypassAsync(earlyImage, $""" "FoundationParkAt" = {earlyAt} """); }
+        finally { await main.AlterStoredRowAsync(earlyImage, $""" "FoundationParkAt" = {earlyAt} """); }
         await main.SettledAsync(early, "terminate-moved", reason: "selection");
         main.Answered("terminate-moved", "StaleSelection");
 
@@ -346,8 +341,7 @@ internal static class PostgresRootParkedOperatorChecks
         await main.DriveAsync(suspendedResume, image => image is { Revision: 4, Status: InstanceStatus.Faulted });
         await main.SettledAsync(suspendedResume, "resume-fails", suspended.State, suspended: true);
         var suspendedParkSelection = await main.ParkSelectionAsync(suspendedResume, 3);
-        if (shippedSet)
-            Check(!await main.OperateAsync(suspendedResume, "recover-suspended-park", Contract.Kinds.Recover, suspendedParkSelection),
+        Check(!await main.OperateAsync(suspendedResume, "recover-suspended-park", Contract.Kinds.Recover, suspendedParkSelection),
                 "one-page Recover refuses a suspended Park before admitting an occurrence");
         Check(!await main.OperateAsync(suspendedResume, "resume-parked", Contract.Kinds.Resume) &&
                 !await main.TerminateAsync(suspendedResume, "running-suspended-park") &&
@@ -358,7 +352,6 @@ internal static class PostgresRootParkedOperatorChecks
         await main.TerminatedAsync(suspendedResume, "terminate-suspended-park", cleared: 0, suspended.State);
         main.Answered("terminate-suspended-park", "terminated");
 
-        await RefusalTriggers();
 
         // The retired root's inputs all settled; a held one was answered "missing" once, and an unheld one not at all.
         async Task HeldInputsAnsweredAsync(string actor, string held, string? request, string unheld, long due)
@@ -372,21 +365,6 @@ internal static class PostgresRootParkedOperatorChecks
         }
         await ParkedRootPredicates();
 
-        // Format 22 still refuses Terminate at admission and at decode.
-        var unreachable = new DbContextOptionsBuilder<KernelDb>().UseNpgsql("Host=parked-refusal.invalid").Options;
-        Check(await new PostgresRootAdmission(() => KernelDb.ForPostgresRootParkRecovery(unreachable), TimeSpan.FromHours(1))
-                .AdmitRootOperatorAsync(tenant.Tenant, early.Id, "format-22", Contract.Kinds.Terminate, null, null, stop, main.Selections[early]) is null,
-            "format 22 refuses a Terminate at admission before it opens a connection");
-        try
-        {
-            PostgresRootAdmission.DecodeOperator(KernelDb.ForPostgresRootParkRecovery(unreachable), stored, early.Id);
-            throw new InvalidOperationException("Format 22 decoded a stored Terminate.");
-        }
-        catch (StoreException error) when (error.Message == "Unexpected stored one-way operator envelope.")
-        {
-            Check(true, "format 22 refuses a stored Terminate at decode");
-        }
-        if (shippedSet)
         {
             var root = await main.StartAsync("shipped-paged-delete");
             var payload = Json.Write(new string('x', ParkRecoveryCredit.LimitBytes / 2 + 1_024));
@@ -398,41 +376,62 @@ internal static class PostgresRootParkedOperatorChecks
                 "one shipped faulting turn retains both inputs");
             await CheckProtectionCeilingAsync(main, root, shippedPark, cleared: 1);
         }
-        if (shippedSet && owned)
-        {
-            await ShippedParkResolutionAsync();
-            await AuthoredWithholdingSet();
-            await HostedAuthoredWithholdingAsync();
-            await LiveCompoundRefusalSet();
-            await RecordedResultParkSet(recovery: false);
-            await RecordedResultParkSet(recovery: true);
-            await RecordedResultParkSet(recovery: true, currentPin: true);
-            await LiveJobParkSet(publishFirst: false);
-            await LiveJobParkSet(publishFirst: false, terminate: true);
-            await LiveJobParkSet(publishFirst: true);
-            await LiveJobParkSet(publishFirst: true, invalidResult: true);
-            await LiveJobParkSet(publishFirst: false, reversedPair: true);
-            await ComposedParkRecoveryAsync();
-            await WithheldReleasedCohortAsync();
-            await ReleasedCohortCandidateProgressAsync();
+
+            // The catalog proof covers the operator receipts: a receipts view in the marker schema fails it before admission.
+            // The proof is taken again at the next heartbeat, not in every transaction; ForgetAll stands for that proof.
+            async Task ReceiptsPinned()
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE "FoundationOperatorReceipts" RENAME TO fixture_receipts;
+                    CREATE VIEW "FoundationOperatorReceipts" AS SELECT * FROM fixture_receipts;
+                    """, stop);
+                PostgresProvedSources.ForgetAll();
+                try
+                {
+                    await main.Admission.AdmitRootOperatorAsync(tenant.Tenant, late.Id, "pinned", Contract.Kinds.Terminate, null, null, stop, main.Selections[late]);
+                    throw new InvalidOperationException("A Terminate was admitted beside an unpinned receipts relation.");
+                }
+                catch (StoreFormatException error) when (error.Message == "The PostgreSQL schedule lineage source or its definitions are incomplete.")
+                {
+                    Check(true, "after the next catalog proof the Park pin refuses a Terminate whose receipts relation is not a marker-schema table");
+                }
+                finally
+                {
+                    await db.Database.ExecuteSqlRawAsync("""
+                        DROP VIEW "FoundationOperatorReceipts"; ALTER TABLE fixture_receipts RENAME TO "FoundationOperatorReceipts";
+                        """, stop);
+                }
+            }
+
+            // The parked-root admission predicates, each broken alone in the stored row and then restored.
+            async Task ParkedRootPredicates()
+            {
+                var image = await main.ImageAsync(early);
+                var parkAt = await main.ParkAtAsync(image);
+                foreach (var (predicate, broken, restored) in new (string, string, string)[]
+                {
+                    ("lacks a Park mark", """ "FoundationParkAt" = NULL """, $""" "FoundationParkAt" = {parkAt} """),
+                    ("has a terminal revision", $""" "FoundationTerminalRevision" = {image.Revision} """, """ "FoundationTerminalRevision" = NULL """)
+                })
+                {
+                    await main.AlterStoredRowAsync(image, broken);
+                    bool admitted;
+                    try { admitted = await main.TerminateAsync(early, "predicate-" + predicate.Length, parkEarly); }
+                    finally { await main.AlterStoredRowAsync(image, restored); }
+                    Check(!admitted, $"admission refuses a Park selection for a Faulted root that {predicate}");
+                }
+                Check(await main.TerminateAsync(early, "predicate-control", parkEarly), "the restored parked root admits its Park selection again");
+            }
         }
-        await RecoverNeverMeetsSuspendedPark();
-        await ArrivalsSet();
-        await RereadAcrossFormats();
-        await ClearingSet();
-        await ThenDeleteSet();
-        await DeleteSet();
-        await JobsInspection();
-        return 0;
 
         async Task ShippedParkResolutionAsync()
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA park_resolution", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "park_resolution" }.ConnectionString;
             var projectionOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenProjection() => KernelDb.ForPostgresRootShipped(projectionOptions, new(Probe.Type, false));
-            await using var set = new Set("park-resolution", OpenProjection, owned, inBatch, tenant, stop);
-            await set.InstallAsync(createTables: true);
+            KernelDb OpenProjection() => OpenStore(projectionOptions);
+            await using var set = new Set("park-resolution", OpenProjection, inBatch, tenant, stop);
+            await set.InstallAsync();
             var reads = await set.Cold.OpenPreviewRootReadsAsync(8, stop);
             Contract.ActorRef root = default;
             FoundationParkMark? mark = null;
@@ -522,8 +521,8 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA authored_withholding", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "authored_withholding" }.ConnectionString;
             var ownOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenAuthored() => KernelDb.ForPostgresRootShipped(ownOptions, new(Probe.Type, false));
-            await using var set = new Set("authored-withholding", OpenAuthored, owned, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            KernelDb OpenAuthored() => OpenStore(ownOptions);
+            await using var set = new Set("authored-withholding", OpenAuthored, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             const string operation = "terminate-author-withheld";
             const string ordinaryOperation = "terminate-deliverable";
             const string compoundOperation = "compound-author-withheld";
@@ -571,7 +570,7 @@ internal static class PostgresRootParkedOperatorChecks
                 }
                 return Task.CompletedTask;
             };
-            await set.InstallAsync(createTables: true);
+            await set.InstallAsync();
             var owner = await set.OwnAsync();
             var withheld = await set.StartAsync("withheld-by-header", Probe.WithheldBody);
             var deliverable = await set.StartAsync("deliverable-by-header");
@@ -622,8 +621,8 @@ internal static class PostgresRootParkedOperatorChecks
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "hosted_authored_withholding" }.ConnectionString;
             var hostOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
             KernelDb OpenHosted() => PostgresPreviewHosting.CreateShippedContext(hostOptions, Probe.Type, protectsStarts: false);
-            await using var set = new Set("hosted-authored", OpenHosted, owned, inBatch, tenant, stop);
-            await set.InstallAsync(createTables: true);
+            await using var set = new Set("hosted-authored", OpenHosted, inBatch, tenant, stop);
+            await set.InstallAsync();
 
             const string name = "authored-host";
             var actor = new Probe();
@@ -654,8 +653,8 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA live_compound_refusal", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "live_compound_refusal" }.ConnectionString;
             var ownOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenLive() => KernelDb.ForPostgresRootShipped(ownOptions, new(Probe.Type, false));
-            await using var set = new Set("live-compound", OpenLive, owned, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            KernelDb OpenLive() => OpenStore(ownOptions);
+            await using var set = new Set("live-compound", OpenLive, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             const string operation = "compound-after-job";
             Contract.ActorRef root = default;
             EfStore.RootImage? before = null;
@@ -669,7 +668,7 @@ internal static class PostgresRootParkedOperatorChecks
                 }
                 return await writer.CommitAsync(batch, token);
             };
-            await set.InstallAsync(createTables: true);
+            await set.InstallAsync();
             var owner = await set.OwnAsync();
             root = await set.StartAsync("compound-races-job");
             var image = await set.ImageAsync(root);
@@ -709,19 +708,15 @@ internal static class PostgresRootParkedOperatorChecks
             }
         }
 
-        async Task RecordedResultParkSet(bool recovery, bool currentPin = false)
+        async Task RecordedResultParkSet(bool recovery)
         {
             const string key = Probe.FaultingJob;
-            var schema = currentPin ? "recorded_result_resume" : recovery ? "recorded_result_recovery" : "recorded_result_park";
-            await db.Database.ExecuteSqlRawAsync(currentPin ? "CREATE SCHEMA recorded_result_resume"
-                : recovery ? "CREATE SCHEMA recorded_result_recovery" : "CREATE SCHEMA recorded_result_park", stop);
+            var schema = recovery ? "recorded_result_recovery" : "recorded_result_park";
+            await db.Database.ExecuteSqlRawAsync(recovery ? "CREATE SCHEMA recorded_result_recovery" : "CREATE SCHEMA recorded_result_park", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString;
             var resultOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            var protocol = StoreFormat.Current with { MessageProtocol = 86 };
-            var capabilities = RootProfiles.ParkCompositionBase | RootProfiles.Formats[StoreFormat.RootParkRecovery];
-            KernelDb OpenResult() => recovery ? KernelDb.ForUnshippedComposition(resultOptions, protocol, capabilities)
-                : KernelDb.ForPostgresRootShipped(resultOptions, new(Probe.Type, false));
-            await using var set = new Set(schema, OpenResult, owned, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            KernelDb OpenResult() => OpenStore(resultOptions);
+            await using var set = new Set(schema, OpenResult, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             EfStore.RootImage? before = null;
             PublishedResult? published = null;
             set.Write = async (writer, batch, token) =>
@@ -733,7 +728,7 @@ internal static class PostgresRootParkedOperatorChecks
                 }
                 return await writer.CommitAsync(batch, token);
             };
-            await set.InstallAsync(createTables: true);
+            await set.InstallAsync();
             var owner = (Worker)await set.OwnAsync();
             var root = await set.StartAsync("recorded-result");
             if (recovery) set.Probe.RecordedJobPlans.Add(root.Id);
@@ -765,41 +760,21 @@ internal static class PostgresRootParkedOperatorChecks
             EfStore.RootImage after;
             if (recovery)
             {
-                if (currentPin)
-                {
-                    await using var guards = OpenResult();
-                    await RecordedJobRecoveryChecks.AssertInstalledGuardsAsync(guards, parked, Check, stop);
-                }
-                else
-                {
-                    await set.ExecuteAsync($"""ALTER TABLE "Instances" DROP COLUMN "FoundationParkJobResult" """);
-                    await set.InstallAsync(createTables: false);
-                    await using var read = OpenResult();
-                    Check(await ReadResultAsync(actor, stop) == kept && await read.Database.SqlQuery<bool>($"""
-                        SELECT "FoundationParkJobResult" IS NULL AS "Value" FROM "Instances" WHERE "Id" = {actor}
-                        """).SingleAsync(stop), "reinstalling over the prior staged PostgreSQL shape leaves an existing Park with a null pin");
-                }
+                await using (var guards = OpenResult())
+                    await RecordedJobRecoveryChecks.AssertPinnedResultAsync(guards, parked, Check, stop);
                 const string operation = "recover-recorded-result-park";
                 Check(await set.OperateAsync(root, operation, Contract.Kinds.Recover, selection),
                     "the recovery composition admits Recover for the Park with the retained job registration");
-                if (currentPin)
-                {
-                    var recovered = await set.DriveAsync(root, row => row is { Revision: 5, Status: InstanceStatus.Running });
-                    await using var read = OpenResult();
-                    var outcome = (await set.Cold.ReadJournalOfAsync(0, actor, 0, stop))[^1];
-                    Check(recovered is { Jobs: null, NextJobGeneration: 1, ParkAt: null } && recovered.State == parked.State &&
-                        outcome.Entries == Json.Write(new { Outcome = "recovered", Operation = operation, Restored = 0, Cleared = 1, AlreadyRearmed = 0 }) &&
-                        !await read.Messages.AnyAsync(row => row.Target == actor && row.InboxScope == EfStore.RootTimedJobScope, stop) &&
-                        set.Probe.Count(root, Contract.Kinds.JobFinished) == 1 && successor.Owns,
-                        "Recover clears the consumed recorded result and its registration without replay or generation reuse");
-                    return;
-                }
-                after = await set.DriveAsync(root, row => row is { Revision: 5, Status: InstanceStatus.Faulted });
-                var journal = await set.Cold.ReadJournalOfAsync(0, actor, 0, stop);
-                Check(journal[^1].Entries == Json.Write(new { Outcome = "refused", Operation = operation, Reason = "plan" }),
-                    "the staged owner journals a plan refusal for an older Park with a missing result pin");
+                var recovered = await set.DriveAsync(root, row => row is { Revision: 5, Status: InstanceStatus.Running });
+                await using var read = OpenResult();
+                var outcome = (await set.Cold.ReadJournalOfAsync(0, actor, 0, stop))[^1];
+                Check(recovered is { Jobs: null, NextJobGeneration: 1, ParkAt: null } && recovered.State == parked.State &&
+                    outcome.Entries == Json.Write(new { Outcome = "recovered", Operation = operation, Restored = 0, Cleared = 1, AlreadyRearmed = 0 }) &&
+                    !await read.Messages.AnyAsync(row => row.Target == actor && row.InboxScope == EfStore.RootTimedJobScope, stop) &&
+                    set.Probe.Count(root, Contract.Kinds.JobFinished) == 1 && successor.Owns,
+                    "Recover clears the consumed recorded result and its registration without replay or generation reuse");
+                return;
             }
-            else
             {
                 Check(await set.OperateAsync(root, "terminate-recorded-result-park", Contract.Kinds.Terminate, selection, reply: true) &&
                     await set.OperateAsync(root, "delete-recorded-result-park", Contract.Kinds.Delete, selection, reply: true),
@@ -840,12 +815,9 @@ internal static class PostgresRootParkedOperatorChecks
             var gate = new LiveJobCommitGate();
             var metadata = new LiveJobMetadataObservation();
             var jobOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(gate, metadata).Options;
-            var protocol = StoreFormat.Current with { MessageProtocol = 86 };
-            var capabilities = RootProfiles.ParkCompositionBase | RootProfiles.Formats[StoreFormat.RootParkRecovery];
-            KernelDb OpenJob() => terminate ? KernelDb.ForPostgresRootShipped(jobOptions, new(Probe.Type, false))
-                : KernelDb.ForUnshippedComposition(jobOptions, protocol, capabilities);
-            await using var set = new Set(schema, OpenJob, owned, inBatch, tenant, stop) { UsesAuthoredWithholding = true, PollLimit = 1 };
-            await set.InstallAsync(createTables: true);
+            KernelDb OpenJob() => OpenStore(jobOptions);
+            await using var set = new Set(schema, OpenJob, inBatch, tenant, stop) { UsesAuthoredWithholding = true, PollLimit = 1 };
+            await set.InstallAsync();
             var actor = "";
             var movedFault = false;
             if (publishFirst)
@@ -876,16 +848,6 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(root, "issue-live-job", "issue-live-job"), "the staged PostgreSQL root admits a timed job before Park");
             var issued = await set.DriveAsync(root, row => row is { Revision: 2, Status: InstanceStatus.Running });
             await set.PassUntilAsync(() => set.Probe.JobEntered.Task.IsCompleted);
-            if (!publishFirst && !reversedPair)
-            {
-                var timed = await ReadTimedRowsAsync();
-                var deadline = timed.Single(row => row.Kind == Kinds.JobDeadline);
-                var ticket = timed.Single(row => row.Kind == Kinds.Job);
-                await using var guards = OpenJob();
-                await RecordedJobRecoveryChecks.AssertParkRequiresLiveReferencesAsync(guards, issued,
-                    FormattableString.Invariant($"{ticket.Id}/{ticket.Seq}/{ticket.Due}:{deadline.Id}/{deadline.Seq}/{deadline.Due}"),
-                    Check, stop);
-            }
             if (reversedPair)
                 await set.ExecuteAsync($"""
                     UPDATE "Messages" SET "Seq" = (SELECT max("Seq") + 100 FROM "Messages")
@@ -907,7 +869,7 @@ internal static class PostgresRootParkedOperatorChecks
             if (!invalidResult && !reversedPair)
             {
                 await using var guards = OpenJob();
-                await RecordedJobRecoveryChecks.AssertLiveJobGuardsAsync(guards, park, publishFirst, Check, stop);
+                await RecordedJobRecoveryChecks.AssertPinnedLiveJobAsync(guards, park, publishFirst, Check, stop);
             }
             var selection = await set.ParkSelectionAsync(root, park.Revision);
             if (publishFirst) await set.RetakeAsync();
@@ -929,7 +891,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(recovered.Jobs == park.Jobs && recovered.NextJobGeneration == park.NextJobGeneration && recovered.ParkAt is null &&
                 (await ReadTimedRowsAsync()).SequenceEqual(before), "Recover keeps the exact pending timed rows and registration");
             await using (var guards = OpenJob())
-                await RecordedJobRecoveryChecks.AssertOrdinaryCheckpointRetainsJobAsync(guards, recovered, publishFirst, Check, stop);
+                await RecordedJobRecoveryChecks.AssertProtectedJobIsHeldAsync(guards, recovered, publishFirst, Check, stop);
             if (publishFirst)
                 Check(before is [{ Payload.Length: > ParkRecoveryCredit.LimitBytes }] && metadata.Columns.Count >= 2 &&
                     metadata.Columns.All(columns => columns.SequenceEqual(new[] { "Id", "Kind", "Seq", "Due", "Valid" }, StringComparer.Ordinal)),
@@ -965,28 +927,27 @@ internal static class PostgresRootParkedOperatorChecks
                 try
                 {
                     await gate.Bound.Task.WaitAsync(stop);
-                    await using var contender = new NpgsqlConnection(settings);
-                    await contender.OpenAsync(stop);
-                    await using var update = new NpgsqlCommand("""
-                        UPDATE "Messages" SET "Due" = "Due" + 1
-                        WHERE "Target" = @actor AND "InboxScope" = @scope AND "Kind" = @kind
-                        """, contender);
-                    update.Parameters.AddWithValue("actor", actor);
-                    update.Parameters.AddWithValue("scope", EfStore.RootTimedJobScope);
-                    update.Parameters.AddWithValue("kind", Kinds.JobDeadline);
-                    var mutation = update.ExecuteNonQueryAsync(stop);
+                    // The second writer holds the same lease and position, read before the Park commits, and wants the same row.
+                    var contended = new NpgsqlConnectionStringBuilder(settings) { ApplicationName = "park-contender" }.ConnectionString;
+                    var contenderOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(contended).Options;
+                    KernelDb OpenContender() => OpenStore(contenderOptions);
+                    var contender = new EfStore(OpenContender, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+                    PartitionEntity fence;
+                    await using (var read = OpenContender()) fence = await read.Partitions.AsNoTracking().SingleAsync(stop);
+                    var deadline = RootJobTicket.Deadline(actor, Probe.LiveJob, 0, 1).InboxKey;
+                    var before = await ReadTimedRowsAsync();
+                    var write = contender.CommitAsync(new(0, fence.Epoch, fence.Position, Defaults.Lease, false, [], [], [deadline]), stop).AsTask();
                     await using var observer = new NpgsqlConnection(settings);
                     await observer.OpenAsync(stop);
-                    await using var blocked = new NpgsqlCommand("SELECT cardinality(pg_blocking_pids(@pid)) > 0", observer);
-                    blocked.Parameters.AddWithValue("pid", contender.ProcessID);
-                    while (!mutation.IsCompleted && await blocked.ExecuteScalarAsync(stop) is not true)
+                    await using var blocked = new NpgsqlCommand("""
+                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = 'park-contender' AND cardinality(pg_blocking_pids(pid)) > 0)
+                        """, observer);
+                    while (!write.IsCompleted && await blocked.ExecuteScalarAsync(stop) is not true)
                         await Task.Delay(5, stop);
-                    Check(!mutation.IsCompleted, "the two PostgreSQL writes contend on the timed row while Park commits");
+                    Check(!write.IsCompleted, "a second writer of the timed row waits for the Park's commit");
                     gate.Resume.TrySetResult();
-                    var refused = false;
-                    try { await mutation; }
-                    catch (PostgresException error) when (error.SqlState == "23514") { refused = true; }
-                    Check(refused, "the timed row writer sees the committed Park and preserves the deadline");
+                    Check(!(await write).Landed && (await ReadTimedRowsAsync()).SequenceEqual(before),
+                        "the second writer then finds the position moved and leaves the parked ticket and deadline as they were");
                     return await opening;
                 }
                 finally { gate.Resume.TrySetResult(); }
@@ -1006,9 +967,9 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA joint_park_recovery", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "joint_park_recovery" }.ConnectionString;
             var jointOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenJoint() => KernelDb.ForPostgresRootShipped(jointOptions, new(Probe.Type, false));
-            await using var set = new Set("joint-park-recovery", OpenJoint, owned, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
-            await set.InstallAsync(createTables: true);
+            KernelDb OpenJoint() => OpenStore(jointOptions);
+            await using var set = new Set("joint-park-recovery", OpenJoint, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await set.InstallAsync();
             var ingress = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(OpenJoint, Probe.Type,
                 (caller, _, kind) => ReferenceEquals(caller, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover,
                 cancellationToken: stop);
@@ -1167,7 +1128,7 @@ internal static class PostgresRootParkedOperatorChecks
             const string raceId = "competing-exact-operator-id";
             var receiptBarrier = new OperatorReceiptInsertBarrier();
             var raceOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(receiptBarrier).Options;
-            KernelDb OpenRace() => KernelDb.ForPostgresRootShipped(raceOptions, new(Probe.Type, false));
+            KernelDb OpenRace() => OpenStore(raceOptions);
             var raceFirst = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(OpenRace, Probe.Type,
                 (caller, target, kind) => ReferenceEquals(caller, tenant) && target == suspending && kind == Contract.Kinds.Suspend,
                 cancellationToken: stop);
@@ -1208,8 +1169,7 @@ internal static class PostgresRootParkedOperatorChecks
                 await set.SendAsync(clearing, "clearing-2", "fail", payload: payload),
                 "the joint profile admits two inputs whose total exceeds one clearing page");
             var clearingPark = await set.DriveAsync(clearing, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-            Check(!await set.TriggerProbeEntriesAsync(clearingPark, [ProbeRefusal, ProbeClearing], write: null,
-                    expectedRefusal: Set.SecondRangeAtOneRevision),
+            Check(await set.RefusesSecondEntryAsync(clearingPark, ProbeRefusal, ProbeClearing),
                 "the shipped sequenced journal refuses a clearing entry at the same revision as a refusal");
             clearingSelection = await set.ParkSelectionAsync(clearing, clearingPark.Revision);
             Check(await set.OperateAsync(clearing, "start-clearing", Kinds.Terminate, clearingSelection, reply: true) &&
@@ -1241,11 +1201,9 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA withheld_cohort", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "withheld_cohort" }.ConnectionString;
             var cohortOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            var protocol = StoreFormat.Current with { MessageProtocol = 86 };
-            var capabilities = RootProfiles.ParkCompositionBase | RootProfiles.Formats[StoreFormat.RootParkRecovery];
-            KernelDb OpenCohort() => KernelDb.ForUnshippedComposition(cohortOptions, protocol, capabilities);
-            await using var set = new Set("withheld-cohort", OpenCohort, owned, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
-            await set.InstallAsync(createTables: true);
+            KernelDb OpenCohort() => OpenStore(cohortOptions);
+            await using var set = new Set("withheld-cohort", OpenCohort, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await set.InstallAsync();
             var first = (Worker)await set.OwnAsync();
             var root = await set.StartAsync("withheld-released-cohort", Probe.WithheldBody);
             set.Probe.FailsOn.Add((root.Id, Contract.Kinds.Terminate));
@@ -1282,14 +1240,12 @@ internal static class PostgresRootParkedOperatorChecks
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "bounded_cohort_sample" }.ConnectionString;
             var observation = new RaceHook(settings);
             var sampleOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(observation).Options;
-            var protocol = StoreFormat.Current with { MessageProtocol = 86 };
-            var capabilities = RootProfiles.ParkCompositionBase | RootProfiles.Formats[StoreFormat.RootParkRecovery];
-            KernelDb OpenSample() => KernelDb.ForUnshippedComposition(sampleOptions, protocol, capabilities);
-            await using var set = new Set("bounded-cohort-sample", OpenSample, owned, inBatch, tenant, stop)
+            KernelDb OpenSample() => OpenStore(sampleOptions);
+            await using var set = new Set("bounded-cohort-sample", OpenSample, inBatch, tenant, stop)
             {
                 UsesAuthoredWithholding = true, PollLimit = 1, PartitionCount = 2
             };
-            await set.InstallAsync(createTables: true);
+            await set.InstallAsync();
             await set.OwnAsync();
             var withheld = await set.StartAsync("withheld", Probe.WithheldBody);
             var partition = new InstanceRef((await set.ImageAsync(withheld)).Actor.Id).Partition;
@@ -1374,14 +1330,11 @@ internal static class PostgresRootParkedOperatorChecks
                 var wideSettings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "wide_idle_cohort" }.ConnectionString;
                 var commands = new RaceHook(wideSettings);
                 var wideOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(wideSettings).AddInterceptors(commands).Options;
-                KernelDb OpenWide() => KernelDb.ForUnshippedComposition(wideOptions, protocol, capabilities);
-                await using (var context = OpenWide()) await context.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
+                KernelDb OpenWide() => OpenStore(wideOptions);
                 var owner = new EfStore(OpenWide, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
                 const int count = 1_024;
-                await owner.CreateAsync(count);
-                await new PostgresRootAdmission(OpenWide, TimeSpan.FromHours(1)).InstallAsync(stop);
-                await owner.EnableRootJobsAsync(stop);
-                await owner.EnableRootChildrenAsync(stop);
+                await ProductStore.PrepareAsync(OpenWide, stop, count);
+                await ProductStore.EnableOwnerAsync(owner, stop);
                 owner.BindWorkerNode(set.Probe.Withholds);
                 var fences = (await owner.TakeAsync(Enumerable.Range(0, count).ToArray(), "wide-idle", FixtureLease, stop)).Taken;
                 try
@@ -1440,8 +1393,7 @@ internal static class PostgresRootParkedOperatorChecks
                     .Select(row => new PartitionFence(row.Id, row.Epoch, row.Position)).ToArrayAsync(stop);
                 var epoch = fences.Single(fence => fence.Partition == partition).Epoch;
                 var sampler = new EfStore(OpenSample, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                await sampler.EnableRootJobsAsync(stop);
-                await sampler.EnableRootChildrenAsync(stop);
+                await ProductStore.EnableOwnerAsync(sampler, stop);
                 sampler.BindWorkerNode(set.Probe.Withholds);
                 await MarkReleasedAsync(0);
                 for (var pass = 0; pass < 4; pass++)
@@ -1469,8 +1421,7 @@ internal static class PostgresRootParkedOperatorChecks
                         {Kinds.Terminate}, -64 + row, 0, 0, 0, false FROM generate_series(1, 32) row
                     """);
                 var wideSampler = new EfStore(OpenSample, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                await wideSampler.EnableRootJobsAsync(stop);
-                await wideSampler.EnableRootChildrenAsync(stop);
+                await ProductStore.EnableOwnerAsync(wideSampler, stop);
                 wideSampler.BindWorkerNode(set.Probe.Withholds);
                 var loaded = await wideSampler.PollAsync(fences, TimeSpan.Zero, 128, stop);
                 Check(loaded.Messages.Any(row => row.Message.Kind == Kinds.Terminate &&
@@ -1480,8 +1431,7 @@ internal static class PostgresRootParkedOperatorChecks
                 async Task ProbeRefreshAsync()
                 {
                     var refresh = new EfStore(OpenSample, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                    await refresh.EnableRootJobsAsync(stop);
-                    await refresh.EnableRootChildrenAsync(stop);
+                    await ProductStore.EnableOwnerAsync(refresh, stop);
                     refresh.BindWorkerNode(set.Probe.Withholds);
                     var actor = waiting.Actor.Id;
                     var original = await LastControlAsync();
@@ -1549,14 +1499,11 @@ internal static class PostgresRootParkedOperatorChecks
             set.Probe.Unreadable.Add(root.Id);
             Check(await set.OperateAsync(root, operation, Contract.Kinds.Delete, selection, keepFor: TimeSpan.Zero),
                 "an unreadable source refuses the first Delete before Open, with a short-lived receipt");
-            var idle = await set.DriveAsync(root, image => image is not null && image.Revision == park.Revision + 1);
+            await set.DriveAsync(root, image => image is not null && image.Revision == park.Revision + 1);
             Check(await set.ClearingAsync(root) == new Set.ClearingRow(null, null) &&
                 (await set.Cold.ReadJournalOfAsync(0, park.Actor.Id, 0, stop))[^1].Entries == unavailable,
                 "the first refusal committed without opening a clearing");
             var stopEntry = FoundationRootParkFacts.ProtectionStopped(operation, cleared);
-            Check(!await set.TriggerProbeAsync(idle, stopEntry, Continue(idle)) &&
-                !await set.TriggerProbeEntriesAsync(idle, [unavailable, stopEntry], Continue(idle)),
-                "an idle Park refuses a stop outcome both alone and beside a valid refusal");
             set.Probe.Unreadable.Remove(root.Id);
             set.Probe.ReadableOnce.Add(root.Id);
             Check(await set.OperateAsync(root, operation, Contract.Kinds.Delete, selection, reply: true),
@@ -1565,13 +1512,9 @@ internal static class PostgresRootParkedOperatorChecks
             var firstFailure = park.Revision + 3;
             for (var refusal = 0; refusal < FoundationRootParkFacts.MaxProtectionRefusals - 1; refusal++)
             {
-                var current = await set.DriveAsync(root, image => image is not null && image.Revision == firstFailure + refusal);
+                await set.DriveAsync(root, image => image is not null && image.Revision == firstFailure + refusal);
                 Check(await set.ClearingAsync(root) == new Set.ClearingRow(operation, cleared),
                     "a final-page retry remains in the current clearing");
-                if (refusal == 0)
-                    Check(!await set.TriggerProbeAsync(current, stopEntry,
-                        Change(current, """ "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL """)),
-                        "the PostgreSQL guard rejects an exact clearing stop before the retry ceiling");
                 await set.ExecuteAsync($"""
                     UPDATE "Messages" SET "Due" = 0 WHERE "Target" = {park.Actor.Id} AND "Kind" = {Kinds.Delete} AND NOT "Done"
                     """);
@@ -1600,154 +1543,6 @@ internal static class PostgresRootParkedOperatorChecks
             await set.RetiredAsync(root);
         }
 
-        // The early recovery qualification profiles have no shared operator chain.
-        async Task RecoverNeverMeetsSuspendedPark()
-        {
-            var recoveryTerminations = RootProfiles.Formats[StoreFormat.RootParkRecovery] | RootProfiles.Formats[StoreFormat.RootTerminalSelection];
-            Check(RootProfiles.MissingPrerequisites(recoveryTerminations) == RootCapabilities.None, "Park recovery composes with termination in a closed set");
-            foreach (var (label, recovery) in new (string, Func<KernelDb>)[]
-            {
-                ("format 22", () => KernelDb.ForPostgresRootParkRecovery(unreachable)),
-                ("the composed recovery set", () => KernelDb.ForUnshippedComposition(unreachable, ComposedRecovery, recoveryTerminations))
-            })
-            {
-                var refusing = new PostgresRootAdmission(recovery, TimeSpan.FromHours(1));
-                foreach (var kind in new[] { Contract.Kinds.Suspend, Contract.Kinds.Resume })
-                {
-                    bool refused;
-                    try { refused = await refusing.AdmitRootOperatorAsync(tenant.Tenant, early.Id, "suspend-recovery", kind, null, null, stop) is null; }
-                    catch (Exception) { refused = false; }     // reaching the unreachable host means admission went on
-                    Check(refused, $"{label} refuses a {kind} at admission before it opens a connection, so no Park there is suspended");
-                }
-            }
-        }
-
-        void ShippedFormatsUnchanged()
-        {
-            // The shipped root format takes the parked-operator paths.
-            Check(RootProfiles.Formats.Where(entry => entry.Key != StoreFormat.RootShipped)
-                    .All(entry => (entry.Value & RootCapabilities.ParkOpening) == 0 || (entry.Value & RootCapabilities.Termination) == 0) &&
-                KernelDb.ForPostgresRootShipped(options).UsesRootParkedOperators,
-                "the shipped root format carries Park with termination, and the qualification formats retain their operator paths");
-            foreach (var shipped in new Func<DbContextOptions<KernelDb>, KernelDb>[] { KernelDb.ForPostgresRootParkOpening,
-                KernelDb.ForPostgresRootParkInspection, KernelDb.ForPostgresRootParkArrivals, KernelDb.ForPostgresRootParkRecovery,
-                KernelDb.ForPostgresRootOperators, KernelDb.ForPostgresRootTerminations, KernelDb.ForPostgresRootOperatorReplies })
-                if (shipped(options) is var profile && (profile.UsesRootParkedOperators ||
-                    profile.RecordsRootParkRevision != profile.UsesRootParkArrivals || profile.ProjectsRootParkRevision != profile.UsesRootParkRecovery))
-                    throw new InvalidOperationException("A shipped profile changed its parked-operator or Park revision paths.");
-            Check(true, "the shipped Park and operator profiles do not use the parked-operator paths and keep their Park revision columns");
-        }
-
-        // The catalog proof covers the operator receipts: a receipts view in the marker schema fails it before admission.
-        // The proof is taken again at the next heartbeat, not in every transaction; ForgetAll stands for that proof.
-        async Task ReceiptsPinned()
-        {
-            await db.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "FoundationOperatorReceipts" RENAME TO fixture_receipts;
-                CREATE VIEW "FoundationOperatorReceipts" AS SELECT * FROM fixture_receipts;
-                """, stop);
-            PostgresProvedSources.ForgetAll();
-            try
-            {
-                await main.Admission.AdmitRootOperatorAsync(tenant.Tenant, late.Id, "pinned", Contract.Kinds.Terminate, null, null, stop, main.Selections[late]);
-                throw new InvalidOperationException("A Terminate was admitted beside an unpinned receipts relation.");
-            }
-            catch (StoreFormatException error) when (error.Message == (shippedSet
-                ? "The PostgreSQL schedule lineage source or its definitions are incomplete."
-                : "Park requires the source tables in the marker schema."))
-            {
-                Check(true, "after the next catalog proof the Park pin refuses a Terminate whose receipts relation is not a marker-schema table");
-            }
-            finally
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP VIEW "FoundationOperatorReceipts"; ALTER TABLE fixture_receipts RENAME TO "FoundationOperatorReceipts";
-                    """, stop);
-            }
-        }
-
-        // Raw writes against the checkpoint, journal and refusal-outcome triggers, each rolled back.
-        async Task RefusalTriggers()
-        {
-            var parked = await main.ImageAsync(early);
-            var live = await main.ImageAsync(running);
-            var suspendedPark = await main.ImageAsync(suspendedTerminate);
-            Check(await main.TriggerProbeAsync(parked, null, Continue(parked)) == shippedSet,
-                shippedSet ? "the shipped arrivals guard allows an unchanged Park checkpoint without a journal entry" :
-                    "the earlier checkpoint guard requires a refusal entry for a parked revision move");
-            Check(await main.TriggerProbeAsync(parked, ProbeRefusal, Continue(parked)) &&
-                    await main.TriggerProbeAsync(suspendedPark, ProbeRefusal, Continue(suspendedPark)),
-                "a refused entry with only the revision moved passes the triggers on a parked root, suspended or not (rolled back)");
-            // Every column of the row: the change alone passes on a Running root, beside a refused entry it is refused on both.
-            foreach (var (column, change) in RowChanges(wire: true, parkRevision: true))
-            {
-                Check(await main.TriggerProbeAsync(live, null, Change(live, change)) &&
-                        !await main.TriggerProbeAsync(live, ProbeRefusal, Change(live, change)) &&
-                        !await main.TriggerProbeAsync(parked, ProbeRefusal, Change(parked, change)),
-                    $"a refused entry is refused when {column} changes, on a Running and on a parked root");
-            }
-            // A lone refused entry passes the insert trigger but is refused at commit, so the next write at that revision still lands.
-            Check(!await main.LoneEntryCommitsAsync(parked, ProbeRefusal) && !await main.LoneEntryCommitsAsync(live, ProbeRefusal),
-                "a lone refused entry with no checkpoint write is refused at commit, on a parked and on a Running root");
-            Check(await main.TriggerProbeAsync(parked, ProbeRefusal, Continue(parked)) &&
-                    (await main.Cold.ReadJournalOfAsync(0, parked.Actor.Id, 0, stop)).All(entry => entry.Revision <= parked.Revision) &&
-                    (await main.Cold.ReadJournalOfAsync(0, live.Actor.Id, 0, stop)).All(entry => entry.Revision <= live.Revision),
-                "after a refused lone entry the parked and Running roots stay writable at the next revision");
-            // S5b: a parked root with no kept row ends beside a terminated entry (rolled back). Without that entry, beside a
-            // refused one, with its Park mark kept, with its state changed or with a kept row left, the write is refused.
-            Check(await main.TriggerProbeAsync(suspendedPark, ProbeTerminated, End(suspendedPark)) &&
-                    !await main.TriggerProbeAsync(suspendedPark, null, End(suspendedPark)) &&
-                    !await main.TriggerProbeAsync(suspendedPark, ProbeRefusal, End(suspendedPark)) &&
-                    !await main.TriggerProbeAsync(suspendedPark, ProbeTerminated, End(suspendedPark, parkAt: "\"FoundationParkAt\"")) &&
-                    !await main.TriggerProbeAsync(suspendedPark, ProbeTerminated, End(suspendedPark, state: "\"State\" || ' '")) &&
-                    !await main.TriggerProbeAsync(parked, ProbeTerminated, End(parked)),
-                "a terminated entry passes only with the parked root ended, its Park mark cleared, its state kept and no kept row left");
-            foreach (var (column, planted, cleared) in new[]
-            {
-                ("jobs", """ "Jobs" = 'fixture' """, """ "Jobs" = NULL """),
-                ("children", PlantChild, """ "Children" = NULL """),
-                ("custom handles", """ "CustomHandles" = 'fixture' """, """ "CustomHandles" = NULL """),
-                ("no fault", """ "Fault" = NULL """, $""" "Fault" = '{DurableKeyJson.Write(Fault)}' """)
-            })
-            {
-                await main.BypassAsync(suspendedPark, planted);
-                bool ended;
-                try { ended = await main.TriggerProbeAsync(suspendedPark, ProbeTerminated, End(suspendedPark)); }
-                finally { await main.BypassAsync(suspendedPark, cleared); }
-                Check(!ended, $"a terminated entry is refused for a parked root with {column}");
-            }
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ('probe', {suspendedPark.Actor.Id}, 'probe', 0)
-                """, stop);
-            bool subscribed;
-            try { subscribed = await main.TriggerProbeAsync(suspendedPark, ProbeTerminated, End(suspendedPark)); }
-            finally { await db.Database.ExecuteSqlRawAsync("""DELETE FROM "Subscriptions" WHERE "Key" = 'probe'""", stop); }
-            Check(!subscribed && await main.TriggerProbeAsync(suspendedPark, ProbeTerminated, End(suspendedPark)),
-                "a terminated entry is refused for a parked root with a subscription, and passes again without it");
-            Check(!await main.LoneEntryCommitsAsync(suspendedPark, ProbeTerminated) && !await main.LoneEntryCommitsAsync(live, ProbeTerminated),
-                "a lone terminated entry with no checkpoint write is refused at commit, on a parked and on a Running root");
-        }
-
-        // The parked-root admission predicates, each broken alone through a bypassed checkpoint write and then restored.
-        async Task ParkedRootPredicates()
-        {
-            var image = await main.ImageAsync(early);
-            var parkAt = await main.ParkAtAsync(image);
-            foreach (var (predicate, broken, restored) in new (string, string, string)[]
-            {
-                ("lacks a Park mark", """ "FoundationParkAt" = NULL """, $""" "FoundationParkAt" = {parkAt} """),
-                ("has a terminal revision", $""" "FoundationTerminalRevision" = {image.Revision} """, """ "FoundationTerminalRevision" = NULL """)
-            })
-            {
-                await main.BypassAsync(image, broken);
-                bool admitted;
-                try { admitted = await main.TerminateAsync(early, "predicate-" + predicate.Length, parkEarly); }
-                finally { await main.BypassAsync(image, restored); }
-                Check(!admitted, $"admission refuses a Park selection for a Faulted root that {predicate}");
-            }
-            Check(await main.TerminateAsync(early, "predicate-control", parkEarly), "the restored parked root admits its Park selection again");
-        }
-
         // A keep ahead of a Recover read in the same poll. Shipped format 22 keeps its behaviour: the stale Recover fails its
         // commit, the owner stands down and the next owner recovers the root. In a composed set with recovery and parked
         // operators, a Consumed keep (an arrival at its attempt limit re-parks the root) marks the Recover unseen, so the same
@@ -1761,9 +1556,7 @@ internal static class PostgresRootParkedOperatorChecks
             var clearingConnection = new NpgsqlConnectionStringBuilder(connection) { SearchPath = ClearingSchema }.ConnectionString;
             var clearingHold = new RaceHook(clearingConnection);
             var clearingOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(clearingConnection).AddInterceptors(clearingHold).Options;
-            var clearingCapabilities = RootProfiles.Formats[StoreFormat.RootParkArrivals] | RootProfiles.Formats[StoreFormat.RootTerminalSelection] |
-                RootProfiles.Formats[StoreFormat.RootTimers] | RootCapabilities.OperatorReplies;
-            KernelDb OpenClearing() => KernelDb.ForUnshippedComposition(clearingOptions, ComposedClearing, clearingCapabilities);
+            KernelDb OpenClearing() => OpenStore(clearingOptions);
             EfStore? frozen = null;
             var pageChecked = false;
             var cleared = new List<long?>();
@@ -1772,13 +1565,12 @@ internal static class PostgresRootParkedOperatorChecks
             // The commit observer reads the large root, so it is assigned before the observer is installed.
             Contract.ActorRef large = default;
             (string Actor, long Due)? holdAfterOpen = null;
-            await using var set = new Set("parked-clearing", OpenClearing, owned, inBatch, tenant, stop);
+            await using var set = new Set("parked-clearing", OpenClearing, inBatch, tenant, stop);
             set.Write = Write;
-            await set.InstallAsync(createTables: true);
+            await set.InstallAsync();
             await set.OwnAsync();
             var bytes = await set.StartAsync("clearing-bytes");
             large = await set.StartAsync("clearing-large");
-            var probed = await set.StartAsync("clearing-probe");
             var between = await set.StartAsync("clearing-between");
             var ahead = await set.StartAsync("clearing-ahead");
 
@@ -1798,8 +1590,6 @@ internal static class PostgresRootParkedOperatorChecks
                     ["""{"Outcome":"clearing","Operation":"bytes-terminate","Cleared":4}""", """{"Outcome":"terminated","Operation":"bytes-terminate","Cleared":6}"""],
                 "the Park larger than 4 MiB opens with a page of four rows and ends with the last two");
             await set.TerminatedAsync(bytes, "bytes-terminate", cleared: 6);
-
-            var parkedProbe = await ParkProbeAsync();
 
             // 402 kept rows: one failing input, one arrival and 400 copies of it under their own operations.
             Check(await set.SendAsync(large, "large-fail", "fail"), "the clearing set admits a failing input for the large Park");
@@ -1825,7 +1615,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(cleared is [170, 340] && pageChecked, $"the first owner opened the clearing and cleared one page before it stopped ({string.Join(", ", cleared)})");
 
             // Mid-clearing: the arrivals are pending and unkept, a third Terminate is refused at admission, the view still names the
-            // Park and seals no terminal selection, and the checkpoint trigger takes only the clearing's own writes.
+            // Park and seals no terminal selection.
             var mid = await set.ImageAsync(large);
             var midInputs = await set.InputsAsync(large);
             Check(midInputs.Count(row => row.KeptBy is not null) == 62 && midInputs.Where(row => row.Id.Contains("/" + FoundationRootCreator.OperationDigest("during-1") + "/") ||
@@ -1837,37 +1627,6 @@ internal static class PostgresRootParkedOperatorChecks
             var midSelection = await set.SelectionAsync(large);
             Check(mid is { Status: InstanceStatus.Faulted, TerminalRevision: null } && set.OpensPark(large, midSelection) && !set.OpensTerminal(large, midSelection),
                 "mid-clearing the root stays Faulted and the view seals its Park selection, with no terminal selection");
-            Check(await set.TriggerProbeAsync(mid, null, Raw(mid, """ "FoundationParkCleared" = "FoundationParkCleared" + 1 """)) &&
-                    !await set.TriggerProbeAsync(mid, """["x"]""", Raw(mid, """ "FoundationParkCleared" = "FoundationParkCleared" + 1 """)) &&
-                    !await set.TriggerProbeAsync(mid, null, Raw(mid, """ "FoundationParkCleared" = "FoundationParkCleared" - 1 """)) &&
-                    !await set.TriggerProbeAsync(mid, null, Raw(mid, """ "FoundationParkClearing" = 'other', "FoundationParkCleared" = "FoundationParkCleared" + 1 """)) &&
-                    !await set.TriggerProbeAsync(mid, null, Raw(mid, $$""" "FoundationParkClearingKind" = '{{Kinds.Delete}}', "FoundationParkCleared" = "FoundationParkCleared" + 1 """)) &&
-                    !await set.TriggerProbeAsync(mid, null, Raw(mid, """ "FoundationParkCleared" = "FoundationParkCleared" + 1, "State" = "State" || ' ' """)) &&
-                    !await set.TriggerProbeAsync(mid, null, Continue(mid)) &&
-                    await set.TriggerProbeAsync(mid, ProbeRefusal, Continue(mid)) &&
-                    !await set.TriggerProbeAsync(mid, ProbeRefusal, Raw(mid, """ "FoundationParkCleared" = "FoundationParkCleared" + 1 """)),
-                "mid-clearing the trigger takes a page write alone, and a refusal that moves only the revision, and nothing else");
-            Check(await set.TriggerProbeAsync(parkedProbe, ProbeClearing, Raw(parkedProbe, $$""" "FoundationParkClearing" = 'probe', "FoundationParkCleared" = 1, "FoundationParkClearingKind" = '{{Kinds.Terminate}}' """)) &&
-                    !await set.TriggerProbeAsync(parkedProbe, null, Raw(parkedProbe, $$""" "FoundationParkClearing" = 'probe', "FoundationParkCleared" = 1, "FoundationParkClearingKind" = '{{Kinds.Terminate}}' """)) &&
-                    !await set.TriggerProbeAsync(parkedProbe, ProbeClearing, Raw(parkedProbe, $$""" "FoundationParkClearing" = 'probe', "FoundationParkCleared" = 1, "FoundationParkClearingKind" = '{{Kinds.Terminate}}', "Suspended" = NOT "Suspended" """)) &&
-                    !await set.TriggerProbeAsync(parkedProbe, ProbeClearing, Continue(parkedProbe)),
-                "an Open passes only beside its clearing entry with the row kept, and a clearing entry needs the clearing it opens");
-            Check(!await set.TriggerProbeEntriesAsync(parkedProbe, [ProbeRefusal, ProbeClearing],
-                    Raw(parkedProbe, $$""" "FoundationParkClearing" = 'probe', "FoundationParkCleared" = 1, "FoundationParkClearingKind" = '{{Kinds.Terminate}}' """)),
-                "an Open beside a refused entry at the same revision is refused: a refusal pins the clearing's columns");
-            // A set without Terminate-then-delete takes no protected entry, even where a terminated one would end the root.
-            await set.ExecuteAsync($"""UPDATE "Messages" SET "FoundationKeptBy" = NULL WHERE "Target" = {parkedProbe.Actor.Id} AND "FoundationKeptBy" IS NOT NULL""");
-            try
-            {
-                Check(await set.TriggerProbeAsync(parkedProbe, ProbeTerminated, End(parkedProbe)) &&
-                        !await set.TriggerProbeAsync(parkedProbe, ProbeProtected, End(parkedProbe)),
-                    "a set without Terminate-then-delete ends a parked root beside a terminated entry and refuses a protected one");
-            }
-            finally
-            {
-                await set.ExecuteAsync($"""UPDATE "Messages" SET "FoundationKeptBy" = 0 WHERE "Target" = {parkedProbe.Actor.Id} AND "Kind" = 'fail'""");
-            }
-
             // A new owner continues from the durable state and ends the root.
             await set.RetakeAsync();
             await set.DriveAsync(large, image => image is { Status: InstanceStatus.Cancelled });
@@ -1987,10 +1746,10 @@ internal static class PostgresRootParkedOperatorChecks
                 await set.Cold.EnableRootSelfSendsAsync(stop);
                 var issuer = set.Cold.RootSelfIssuer!;
                 var timerAt = (await set.ImageAsync(root)).AsOf + 5_000;
-                await SeedAsync(0, "private-self", null);
-                await SeedAsync(1, "private-timer", timerAt);
+                // A due self-send goes before a later Terminate, so only a future timer can be read ahead of the Open.
+                await SeedAsync(0, "private-timer", timerAt);
                 Check(await set.TerminateAsync(root, "private-terminate", await set.ParkSelectionAsync(root, 2)),
-                    "the fixture admits a paged Terminate after the private deliveries");
+                    "the fixture admits a paged Terminate after the private timer");
 
 
                 async Task SeedAsync(int ordinal, string kind, long? due)
@@ -2008,7 +1767,7 @@ internal static class PostgresRootParkedOperatorChecks
                 }
 
                 await owner.PollAsync(stop);
-                Check(owner.InboxCountOf(parked.Actor.Id) == 3, "the owner read the Terminate, immediate self-send and future timer before Open");
+                Check(owner.InboxCountOf(parked.Actor.Id) == 2, "the owner read the Terminate and the future timer before Open");
                 await owner.FlushAsync(stop);
                 owner.RunTurn(parked.Actor.Id);
                 await set.ExecuteAsync($"""
@@ -2020,9 +1779,9 @@ internal static class PostgresRootParkedOperatorChecks
                 {
                     var inputs = answer.Messages.Where(item => item.Message.Target.Id == parked.Actor.Id).ToArray();
                     Check(inputs.Select(item => item.Message.Kind).Where(kind => kind != Kinds.Terminate)
-                        .SequenceEqual(new[] { "private-self", "private-timer" }) &&
+                        .SequenceEqual(["private-timer"]) &&
                         inputs.Single(item => item.Message.Kind == "private-timer").Message.Due > answer.Now,
-                        "a poll in flight samples the immediate self-send and still-future timer before Open");
+                        "a poll in flight samples the still-future timer before Open");
                     await set.ExecuteAsync($"""
                         UPDATE "Messages" SET "Seen" = {fence.Epoch}, "Trial" = {fence.Epoch}
                         WHERE "Target" = {parked.Actor.Id} AND "InboxScope" = {EfStore.RootSelfScope} AND NOT "Done"
@@ -2041,12 +1800,12 @@ internal static class PostgresRootParkedOperatorChecks
                 {
                     var privateRows = await read.Messages.Where(m => m.Target == parked.Actor.Id && m.InboxScope == EfStore.RootSelfScope)
                         .OrderBy(m => m.Seq).ToListAsync(stop);
-                    Check(privateRows is [{ Seen: 0, Trial: 0, Done: false }, { Seen: 0, Trial: 0, Done: false }],
-                        "the Open commit resets both private delivery marks without consuming either row");
+                    Check(privateRows is [{ Seen: 0, Trial: 0, Done: false }],
+                        "the Open commit resets the timer's marks without consuming it");
                     var elapsed = Math.Max(0, privateRows[^1].Due - (await set.ImageAsync(root)).AsOf);
                     await Task.Delay(TimeSpan.FromMilliseconds(elapsed + 30), stop);
                     await owner.PollAsync(stop);
-                    Check(owner.InboxCountOf(parked.Actor.Id) == 1, "only the clearing control polls after the private deliveries mature");
+                    Check(owner.InboxCountOf(parked.Actor.Id) == 1, "only the clearing control polls after the private timer matures");
                 }
                 await set.DriveAsync(root, row => row is { Status: InstanceStatus.Cancelled });
                 for (var pass = 0; pass < 100; pass++)
@@ -2059,8 +1818,8 @@ internal static class PostgresRootParkedOperatorChecks
                 }
                 await using (var read = OpenClearing())
                     Check(!await read.Messages.AnyAsync(m => m.Target == parked.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop) &&
-                        !set.Probe.Saw(root, "private-self") && !set.Probe.Saw(root, "private-timer") && !set.StoodDown,
-                        "both private deliveries are consumed only after the end without entering the actor or losing the owner");
+                        !set.Probe.Saw(root, "private-timer") && !set.StoodDown,
+                        "the private timer is consumed only after the end without entering the actor or losing the owner");
             }
 
             MessageEntity ControlRow(bool park)
@@ -2072,12 +1831,6 @@ internal static class PostgresRootParkedOperatorChecks
                     Park = park ? new FoundationParkMark(2, 1) : null, Window = park ? 1000L : (long?)null, Clear = true
                 });
                 return new MessageEntity { InboxScope = -4, Id = occurrence, Target = "fixture", Kind = Contract.Kinds.Terminate, Start = header, Due = 0, KeepUntil = 1 };
-            }
-
-            async Task<EfStore.RootImage> ParkProbeAsync()
-            {
-                Check(await set.SendAsync(probed, "probe-fail", "fail"), "the clearing set admits a failing input for the probe root");
-                return await set.DriveAsync(probed, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             }
 
             async ValueTask<Committed> Write(EfStore store, CommitBatch batch, CancellationToken token)
@@ -2120,16 +1873,14 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + ThenDeleteSchema, stop);
             var options = new DbContextOptionsBuilder<KernelDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = ThenDeleteSchema }.ConnectionString).Options;
-            var capabilities = RootProfiles.Formats[StoreFormat.RootOperatorReplies] | RootProfiles.Formats[StoreFormat.RootParkArrivals];
-            KernelDb OpenThenDelete() => KernelDb.ForUnshippedComposition(options, ComposedThenDelete, capabilities);
+            KernelDb OpenThenDelete() => OpenStore(options);
             EfStore? frozen = null;
             var pageSeen = false;
             var arrivals = new[] { "td-during-1", "td-during-2" };
             Contract.ActorRef large = default;
-            await using var set = new Set("parked-then-delete", OpenThenDelete, owned, inBatch, tenant, stop);
+            await using var set = new Set("parked-then-delete", OpenThenDelete, inBatch, tenant, stop);
             set.Write = Write;
-            await set.InstallAsync(createTables: true);
-            await set.Cold.InstallRootWorkflowHistoryAsync(stop);
+            await set.InstallAsync();
             await set.OwnAsync();
             var one = await set.StartAsync("td-one");
             large = await set.StartAsync("td-large");
@@ -2269,51 +2020,8 @@ internal static class PostgresRootParkedOperatorChecks
             set.Answered("td-kept-large", "started");
             set.Probe.Protects.Remove(keptLarge.Id);
 
-            // The parked retirement branch: a raw retirement passes on a parked root with nothing kept (rolled back), and each
-            // condition of the C# retirement lock refuses it.
             Check(await set.TerminateAsync(probed, "td-probe-terminate"), "a Terminate whose own turn fails is admitted for the probe root");
             await set.DriveAsync(probed, image => image is { Revision: 3, Status: InstanceStatus.Faulted });
-            var parkedProbe = await set.ImageAsync(probed);
-            Check(await set.TriggerProbeAsync(parkedProbe, null, Retire(parkedProbe)), "a parked root with nothing kept passes the parked retirement (rolled back)");
-            Check(await set.TriggerProbeAsync(parkedProbe, ProbeProtected, End(parkedProbe)),
-                "a parked root with nothing kept ends Cancelled beside a protected entry (rolled back)");
-            foreach (var (label, planted, cleared) in new[]
-            {
-                ("jobs", """ "Jobs" = 'fixture' """, """ "Jobs" = NULL """),
-                ("children", PlantChild, """ "Children" = NULL """),
-                ("a parent", """ "Parent" = 'fixture' """, """ "Parent" = NULL """),
-                ("custom handles", """ "CustomHandles" = 'fixture' """, """ "CustomHandles" = NULL """)
-            })
-            {
-                await set.BypassAsync(parkedProbe, planted);
-                bool retired;
-                try { retired = await set.TriggerProbeAsync(parkedProbe, null, Retire(parkedProbe)); }
-                finally { await set.BypassAsync(parkedProbe, cleared); }
-                Check(!retired, $"the parked retirement is refused for a root with {label}");
-            }
-            foreach (var (label, plant, remove) in new (string, FormattableString, FormattableString)[]
-            {
-                ("a subscription", $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ('probe', {parkedProbe.Actor.Id}, 'probe', 0)""",
-                    $"""DELETE FROM "Subscriptions" WHERE "Key" = 'probe'"""),
-                ("a pending row that is not a direct input", $"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
-                    VALUES (-4, 'probe-pending', 0, {parkedProbe.Actor.Id}, 'ordinary', 4102444800000, 0, 0, 0, false)
-                    """, $"""DELETE FROM "Messages" WHERE "Id" = 'probe-pending'"""),
-                ("a kept row", $"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "KeepUntil", "Seen", "Attempts", "Trial", "Done", "FoundationKeptBy")
-                    VALUES (-4, 'probe-kept', 0, {parkedProbe.Actor.Id}, 'ordinary', 0, 1, 0, 0, 0, true, 1)
-                    """, $"""DELETE FROM "Messages" WHERE "Id" = 'probe-kept'""")
-            })
-            {
-                await set.ExecuteAsync(plant);
-                bool retired;
-                try { retired = await set.TriggerProbeAsync(parkedProbe, null, Retire(parkedProbe)); }
-                finally { await set.ExecuteAsync(remove); }
-                Check(!retired, $"the parked retirement is refused for a root with {label}");
-            }
-            Check(!await set.LoneEntryCommitsAsync(parkedProbe, ProbeProtected), "a lone protected entry with no checkpoint write is refused at commit");
-            Check(!await set.TriggerProbeAsync(parkedProbe, ProbeProtected, Continue(parkedProbe)),
-                "a protected entry beside a write that leaves the root parked is refused: it needs the root ended Cancelled");
             return;
 
             async ValueTask<Committed> Write(EfStore store, CommitBatch batch, CancellationToken token)
@@ -2342,13 +2050,7 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + DeleteSchema, stop);
             var options = new DbContextOptionsBuilder<KernelDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = DeleteSchema }.ConnectionString).Options;
-            var capabilities = RootProfiles.Formats[StoreFormat.RootRetirement] | RootCapabilities.OperatorReplies |
-                RootProfiles.Formats[StoreFormat.RootParkArrivals];
-            KernelDb OpenDelete() => KernelDb.ForUnshippedComposition(options, ComposedDelete, capabilities);
-            await using (var check = OpenDelete())
-                Check(RootProfiles.MissingPrerequisites(capabilities) == RootCapabilities.None && check.UsesRootParkedOperators &&
-                        check.UsesRootRetirement && !check.UsesRootTerminateThenDelete && check.UsesRootParkArrivals && check.UsesRootOperatorReplies,
-                    "the Delete set carries Park arrivals with retirement and held replies, without Terminate-then-delete");
+            KernelDb OpenDelete() => OpenStore(options);
             EfStore? frozen = null;
             var pageSeen = false;
             var during = new Dictionary<string, (Contract.ActorRef Root, string Park, string[] Arrivals)>();
@@ -2356,10 +2058,9 @@ internal static class PostgresRootParkedOperatorChecks
             var opened = new Dictionary<string, Action>();
             var retries = new List<(string Entry, Set.ClearingRow Clearing, int Kept, long Delay, bool Admitted)>();
             string? parkUnreadableShared = null;
-            await using var set = new Set("parked-delete", OpenDelete, owned, inBatch, tenant, stop);
+            await using var set = new Set("parked-delete", OpenDelete, inBatch, tenant, stop);
             set.Write = Write;
-            await set.InstallAsync(createTables: true);
-            await set.Cold.InstallRootWorkflowHistoryAsync(stop);
+            await set.InstallAsync();
             await set.OwnAsync();
             var one = await set.StartAsync("del-one");
             large = await set.StartAsync("del-large");
@@ -2376,11 +2077,10 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(one, "del-one-fail", "fail"), "the Delete set admits a failing input");
             var onePark = await set.DriveAsync(one, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             var parkOne = await set.ParkSelectionAsync(one, 2);
-            Check(!await set.OperateAsync(one, "del-one-then-delete", Contract.Kinds.Terminate, parkOne, thenDelete: true) &&
-                    !await set.OperateAsync(large, "del-one-other", Contract.Kinds.Delete, parkOne) &&
+            Check(!await set.OperateAsync(large, "del-one-other", Contract.Kinds.Delete, parkOne) &&
                     !await set.OperateAsync(one, "del-one-stale", Contract.Kinds.Delete, set.SealPark(one, 3, (await set.ParkAtAsync(onePark))!.Value)) &&
                     await set.HistoryRowsAsync(one) == 1,
-                "the Delete set refuses a Terminate-then-delete, and a Delete with another root's Park or a stale Park; the parked root has its history row");
+                "admission refuses a Delete with another root's Park or a stale Park; the parked root has its history row");
             Check(await set.OperateAsync(one, "del-one", Contract.Kinds.Delete, parkOne, reply: true), "a held Delete with the Park selection is admitted");
             await set.RetiredAsync(one);
             Check((await set.Cold.ReadJournalOfAsync(0, onePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
@@ -2540,9 +2240,9 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.OperateAsync(stale, "del-stale", Contract.Kinds.Delete, await set.ParkSelectionAsync(stale, 2), reply: true),
                 "a held Delete with the Park selection is admitted for the stale root");
             var staleAt = await set.ParkAtAsync(staleImage);
-            await set.BypassAsync(staleImage, $""" "FoundationParkAt" = {staleAt + 1} """);
+            await set.AlterStoredRowAsync(staleImage, $""" "FoundationParkAt" = {staleAt + 1} """);
             try { await set.DriveAsync(stale, image => image is { Revision: 3 }); }
-            finally { await set.BypassAsync(staleImage, $""" "FoundationParkAt" = {staleAt} """); }
+            finally { await set.AlterStoredRowAsync(staleImage, $""" "FoundationParkAt" = {staleAt} """); }
             await set.SettledAsync(stale, "del-stale", reason: "selection");
             set.Answered("del-stale", "StaleSelection");
 
@@ -2563,46 +2263,8 @@ internal static class PostgresRootParkedOperatorChecks
             await set.SettledAsync(residue, "del-residue", reason: "outstanding");
             set.Answered("del-residue", "ParkOutstanding");
 
-            // The discard end and the parked retirement that keeps the status, as raw writes on a parked root with nothing kept
-            // (rolled back). The discard needs its entry, its terminal mark and the Suspended flag kept; its entry needs the
-            // root Faulted with the Park cleared; a retirement needs its terminal mark and nothing kept.
             Check(await set.TerminateAsync(probed, "del-probe-terminate"), "a Terminate whose own turn fails is admitted for the probe root");
             await set.DriveAsync(probed, image => image is { Revision: 3, Status: InstanceStatus.Faulted });
-            var parkedProbe = await set.ImageAsync(probed);
-            // A discard is the last page of a clearing: without an open clearing it is refused, so a single page never discards.
-            Check(!await set.TriggerProbeAsync(parkedProbe, ProbeDiscarded, Discard(parkedProbe)),
-                "a discard of a parked root with no open clearing is refused");
-            await set.BypassAsync(parkedProbe, $$""" "FoundationParkClearing" = 'del-probe-clearing', "FoundationParkCleared" = 1, "FoundationParkClearingKind" = '{{Kinds.Delete}}' """);
-            bool[] clearingProbes;
-            try
-            {
-                clearingProbes =
-                [
-                    await set.TriggerProbeAsync(parkedProbe, ProbeDiscarded, Discard(parkedProbe)),
-                    !await set.TriggerProbeAsync(parkedProbe, null, Discard(parkedProbe)),
-                    !await set.TriggerProbeAsync(parkedProbe, ProbeTerminated, Discard(parkedProbe)),
-                    !await set.TriggerProbeAsync(parkedProbe, ProbeDiscarded, Discard(parkedProbe, """, "Suspended" = NOT "Suspended" """)),
-                    !await set.TriggerProbeAsync(parkedProbe, ProbeDiscarded, Discard(parkedProbe, terminal: false))
-                ];
-            }
-            finally { await set.BypassAsync(parkedProbe, """ "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL """); }
-            Check(clearingProbes.All(passed => passed),
-                "with an open clearing, a discarded entry passes beside the discard end only: its entry, Suspended kept and a new terminal mark");
-            Check(!await set.TriggerProbeAsync(parkedProbe, ProbeDiscarded, End(parkedProbe)) &&
-                    !await set.TriggerProbeAsync(parkedProbe, ProbeDiscarded, Continue(parkedProbe)) &&
-                    !await set.LoneEntryCommitsAsync(parkedProbe, ProbeDiscarded),
-                "a discarded entry passes only beside the discard end: Faulted, Suspended kept, a new terminal mark and the Park cleared");
-            Check(await set.TriggerProbeAsync(parkedProbe, null, RetireFaulted(parkedProbe)) &&
-                    !await set.TriggerProbeAsync(parkedProbe, null, RetireFaulted(parkedProbe, terminal: false)),
-                "a parked root with nothing kept passes the parked retirement still Faulted (rolled back), and only with its terminal mark");
-            await set.ExecuteAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "KeepUntil", "Seen", "Attempts", "Trial", "Done", "FoundationKeptBy")
-                VALUES (-4, 'del-probe-kept', 0, {parkedProbe.Actor.Id}, 'ordinary', 0, 1, 0, 0, 0, true, 1)
-                """);
-            bool keptRetired;
-            try { keptRetired = await set.TriggerProbeAsync(parkedProbe, null, RetireFaulted(parkedProbe)); }
-            finally { await set.ExecuteAsync($"""DELETE FROM "Messages" WHERE "Id" = 'del-probe-kept'"""); }
-            Check(!keptRetired, "the parked retirement still Faulted is refused for a root with a kept row");
             return;
 
             // Parks the root on a failing input and keeps arrivals beside it: one, then the given number of raw copies.
@@ -2691,50 +2353,32 @@ internal static class PostgresRootParkedOperatorChecks
             }
         }
 
-        async Task RereadAcrossFormats()
+        async Task RereadAfterKeepSet()
         {
-            foreach (var (label, schema, format22) in new[] { ("format 22", Format22Schema, true), ("the composed recovery set", RecoverySchema, false) })
-            {
-#pragma warning disable EF1003 // the schema name is one of this fixture's constants
-                await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
-#pragma warning restore EF1003
-                var schemaConnection = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString;
-                var hold = new RaceHook(schemaConnection);
-                var schemaOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(schemaConnection).AddInterceptors(hold).Options;
-                var recoveryTerminations = RootProfiles.Formats[StoreFormat.RootParkRecovery] | RootProfiles.Formats[StoreFormat.RootTerminalSelection];
-                Func<KernelDb> openSchema = format22 ? () => KernelDb.ForPostgresRootParkRecovery(schemaOptions)
-                    : () => KernelDb.ForUnshippedComposition(schemaOptions, ComposedRecovery, recoveryTerminations);
-                await using (var check = openSchema())
-                    Check(check.UsesRootParkRecovery && check.UsesRootParkedOperators != format22, $"{label} carries Park recovery" +
-                        (format22 ? " without parked operators" : " with parked operators"));
-                await using var set = new Set("parked-" + schema, openSchema, owned, inBatch, tenant, stop);
-                await set.InstallAsync(createTables: true);
-                await set.OwnAsync();
-                var root = await set.StartAsync(schema + "-root");
-                Check(await set.SendAsync(root, schema + "-fail", "fail"), $"{label} admits a failing input");
-                var parked = await set.DriveAsync(root, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-                var due = parked.AsOf + 1_500;
-                Check(await set.SendAsync(root, schema + "-input", "ordinary", due), $"{label} admits an input due shortly");
-                if (!format22) await set.AttemptLimitAsync(root, schema + "-input");
-                Check(await set.OperateAsync(root, schema + "-recover", Contract.Kinds.Recover, await set.ParkSelectionAsync(root, 2)),
-                    $"{label} admits a Recover with the Park selection behind it");
-                hold.Hold(parked.Actor.Id, due);
-                var first = set.Owner;
-                if (format22)
-                {
-                    await set.PassUntilAsync(() => set.StoodDown);
-                    Check(hold.Held == 1 && await set.ImageAsync(root) is { Status: InstanceStatus.Faulted },
-                        "format 22: the stale Recover failed its commit after the keep, and the owner stood down");
-                    await set.RetakeAsync();
-                }
-                var recovered = await set.DriveAsync(root, image => image is { Status: InstanceStatus.Running });
-                var journal = await set.Cold.ReadJournalOfAsync(0, recovered.Actor.Id, 0, stop);
-                Check(journal[^1].Entries == Json.Write(new { Outcome = "recovered", Operation = schema + "-recover",
-                        Restored = format22 ? 1 : 0, Cleared = format22 ? 1 : 2, AlreadyRearmed = 0 }) &&
-                        (format22 || ReferenceEquals(set.Owner, first) && !set.StoodDown),
-                    format22 ? "format 22: the next owner read the Recover again and recovered the root with the kept arrival"
-                        : "the composed recovery set: the owner that re-parked the root read the Recover again and recovered it, with no stand-down");
-            }
+            const string schema = RecoverySchema;
+            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
+            var schemaConnection = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString;
+            var hold = new RaceHook(schemaConnection);
+            var schemaOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(schemaConnection).AddInterceptors(hold).Options;
+            KernelDb OpenRecovery() => OpenStore(schemaOptions);
+            await using var set = new Set("parked-" + schema, OpenRecovery, inBatch, tenant, stop);
+            await set.InstallAsync();
+            await set.OwnAsync();
+            var root = await set.StartAsync(schema + "-root");
+            Check(await set.SendAsync(root, schema + "-fail", "fail"), $"the recovery set admits a failing input");
+            var parked = await set.DriveAsync(root, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
+            var due = parked.AsOf + 1_500;
+            Check(await set.SendAsync(root, schema + "-input", "ordinary", due), $"the recovery set admits an input due shortly");
+            await set.AttemptLimitAsync(root, schema + "-input");
+            Check(await set.OperateAsync(root, schema + "-recover", Contract.Kinds.Recover, await set.ParkSelectionAsync(root, 2)),
+                $"the recovery set admits a Recover with the Park selection behind it");
+            hold.Hold(parked.Actor.Id, due);
+            var first = set.Owner;
+            var recovered = await set.DriveAsync(root, image => image is { Status: InstanceStatus.Running });
+            var journal = await set.Cold.ReadJournalOfAsync(0, recovered.Actor.Id, 0, stop);
+            Check(journal[^1].Entries == Json.Write(new { Outcome = "recovered", Operation = schema + "-recover",
+                    Restored = 0, Cleared = 2, AlreadyRearmed = 0 }) && ReferenceEquals(set.Owner, first) && !set.StoodDown,
+                "the owner that re-parked the root read the Recover again and recovered it, with no stand-down");
         }
 
         async Task RefuseRecoveredParkCommands()
@@ -2742,11 +2386,9 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA stale_park_selection", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "stale_park_selection" }.ConnectionString;
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            var profile = StoreFormat.Current with { MessageProtocol = 87 };
-            var capabilities = RootProfiles.Formats[StoreFormat.RootParkRecovery] | RootProfiles.Formats[StoreFormat.RootOperatorReplies];
-            KernelDb OpenComposed() => KernelDb.ForUnshippedComposition(options, profile, capabilities);
-            await using var set = new Set("stale-park-selection", OpenComposed, owned, inBatch, tenant, stop);
-            await set.InstallAsync(createTables: true);
+            KernelDb OpenComposed() => OpenStore(options);
+            await using var set = new Set("stale-park-selection", OpenComposed, inBatch, tenant, stop);
+            await set.InstallAsync();
             await set.OwnAsync();
             var root = await set.StartAsync("recover-before-terminate");
             Check(await set.SendAsync(root, "stale-park-fail", "fail"), "the composed stale-selection root receives a failing input");
@@ -2772,19 +2414,6 @@ internal static class PostgresRootParkedOperatorChecks
             Check(pending.Where(row => row.Kind == Kinds.Terminate).Select(row => row.Id)
                     .SequenceEqual(new[] { "stale-terminate", "stale-terminate-delete" }),
                 "the composed inbox projects both durable Park-selected command envelopes before settlement");
-            await using (var profileDb = OpenComposed())
-            {
-                var (controlId, controlHeader) = PostgresRootAdmission.ClearControl(root.Id, "clear", Kinds.Terminate, mark, 3_600_000, false);
-                try
-                {
-                    PostgresRootAdmission.InspectOperatorHeader(profileDb, controlHeader, root.Id, controlId, Kinds.Terminate, 0, false);
-                    throw new InvalidOperationException("The recovery composition projected a clearing continuation.");
-                }
-                catch (StoreException error) when (error.Message == "The recovery composition requires a Park-selected Terminate.")
-                {
-                    Check(true, "the same composition refuses internal clearing controls");
-                }
-            }
             var owner = set.Owner;
             var recovered = await set.DriveAsync(root, image => image is { Status: InstanceStatus.Running, Revision: 5 });
             await set.SettledInputsAsync(root);
@@ -2810,20 +2439,14 @@ internal static class PostgresRootParkedOperatorChecks
             var arrivalConnection = new NpgsqlConnectionStringBuilder(connection) { SearchPath = ArrivalsSchema }.ConnectionString;
             var race = new RaceHook(arrivalConnection);
             var arrivalOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(arrivalConnection).AddInterceptors(race).Options;
-            var arrivalCapabilities = RootProfiles.Formats[StoreFormat.RootParkArrivals] | RootProfiles.Formats[StoreFormat.RootTerminalSelection] |
-                RootCapabilities.OperatorReplies;
-            KernelDb OpenArrivals() => KernelDb.ForUnshippedComposition(arrivalOptions, ComposedArrivals, arrivalCapabilities);
-            await using (var check = OpenArrivals())
-                Check(RootProfiles.MissingPrerequisites(arrivalCapabilities) == RootCapabilities.None && check.UsesRootParkedOperators &&
-                        check.UsesRootParkArrivals && !check.UsesRootParkRecovery && check.UsesRootStableBody,
-                    "the closed arrivals set carries Park arrivals with terminal selection, termination and held replies");
-            await using var set = new Set("parked-arrivals", OpenArrivals, owned, inBatch, tenant, stop);
-            await set.InstallAsync(createTables: true);
+            KernelDb OpenArrivals() => OpenStore(arrivalOptions);
+            await using var set = new Set("parked-arrivals", OpenArrivals, inBatch, tenant, stop);
+            await set.InstallAsync();
             await set.OwnAsync();
             var plain = await set.StartAsync("arrivals-plain");
             var asleep = await set.StartAsync("arrivals-suspended");
             var holding = await set.StartAsync("arrivals-held");
-            var awake = await set.StartAsync("arrivals-running");
+            await set.StartAsync("arrivals-running");
             var raceKeep = await set.StartAsync("arrivals-race-keep");
             var raceMark = await set.StartAsync("arrivals-race-mark");
             var raceChildren = await set.StartAsync("arrivals-race-children");
@@ -2910,9 +2533,32 @@ internal static class PostgresRootParkedOperatorChecks
             await set.RetakeAsync();
             await set.DriveAsync(raceChildren, image => image is { Revision: 3 });
             await set.SettledAsync(raceChildren, "race-children-terminate", reason: "outstanding");
-            Check(await set.InputsAsync(raceChildren) is [{ Kind: "fail", KeptBy: (short)ParkKeepReason.Consumed }, { Kind: Contract.Kinds.Terminate, Done: true, KeptBy: null }] &&
-                    race.TriggerRefusals == 0,
-                "the lock refused the commit before any write, so no trigger refused it: the Terminate was not kept, and the fault input stays kept");
+            Check(await set.InputsAsync(raceChildren) is [{ Kind: "fail", KeptBy: (short)ParkKeepReason.Consumed }, { Kind: Contract.Kinds.Terminate, Done: true, KeptBy: null }],
+                "the lock refused the commit before any write: the Terminate was not kept, and the fault input stays kept");
+
+            // Every other leftover planted in the same window fails the commit too, and the root ends once it is gone.
+            foreach (var (label, plant, remove) in new (string, Func<string, string>, Func<string, string>)[]
+            {
+                ("jobs", id => $"""UPDATE "Instances" SET "Jobs" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "Instances" SET "Jobs" = NULL WHERE "Id" = '{id}'"""),
+                ("handles", id => $"""UPDATE "Instances" SET "CustomHandles" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "Instances" SET "CustomHandles" = NULL WHERE "Id" = '{id}'"""),
+                ("subscription", id => $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ('race', '{id}', 'race', 0)""", _ => """DELETE FROM "Subscriptions" WHERE "Key" = 'race'""")
+            })
+            {
+                var raceLeftover = await set.StartAsync("arrivals-race-" + label);
+                Check(await set.SendAsync(raceLeftover, $"race-{label}-fail", "fail"), $"the arrivals set admits a failing input for the root raced with {label}");
+                var leftover = await set.DriveAsync(raceLeftover, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
+                Check(await set.TerminateAsync(raceLeftover, $"race-{label}-terminate", await set.ParkSelectionAsync(raceLeftover, 2)),
+                    $"the arrivals set admits a Terminate for the root raced with {label}");
+                var fired = race.Fired + 1;
+                race.Arm(leftover.Actor.Id, plant(leftover.Actor.Id));
+                await set.PassUntilAsync(() => race.Fired == fired);
+                Check(await set.ImageAsync(raceLeftover) is { Revision: 2, Status: InstanceStatus.Faulted },
+                    $"the commit that met planted {label} rolled back, and its owner stood down");
+                await set.ExecuteAsync(FormattableStringFactory.Create(remove(leftover.Actor.Id)));
+                await set.RetakeAsync();
+                await set.DriveAsync(raceLeftover, image => image is { Status: InstanceStatus.Cancelled });
+                await set.TerminatedAsync(raceLeftover, $"race-{label}-terminate", cleared: 1);
+            }
 
             // An arrival read with the Terminate and kept first by the same owner: the keep makes the Terminate's Park facts
             // stale, so the owner reads it again and ends the root itself, clearing the arrival. The hook holds the poll's
@@ -2948,16 +2594,6 @@ internal static class PostgresRootParkedOperatorChecks
                 "the owner refuses the held Terminate on the parked root and the Park keeps the arrival behind it");
             set.Answered("arrivals-held-terminate", "Parked");
 
-            var parked = await set.ImageAsync(holding);
-            var live = await set.ImageAsync(awake);
-            Check(await set.TriggerProbeAsync(parked, ProbeRefusal, Continue(parked)),
-                "in the arrivals set a refused entry with only the revision moved passes the triggers (rolled back)");
-            foreach (var (column, change) in RowChanges(wire: true, parkRevision: true))
-                Check(await set.TriggerProbeAsync(live, null, Change(live, change)) &&
-                        !await set.TriggerProbeAsync(live, ProbeRefusal, Change(live, change)) &&
-                        !await set.TriggerProbeAsync(parked, ProbeRefusal, Change(parked, change)),
-                    $"in the arrivals set a refused entry is refused when {column} changes, on a Running and on a parked root");
-            Check(!await set.LoneEntryCommitsAsync(parked, ProbeRefusal), "in the arrivals set a lone refused entry is refused at commit");
         }
 
         // A composed Park set with jobs inspects its direct inputs, kept and pending, and never lists its job rows.
@@ -2966,13 +2602,10 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + JobsSchema, stop);
             var jobsOptions = new DbContextOptionsBuilder<KernelDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = JobsSchema }.ConnectionString).Options;
-            var jobs = RootProfiles.Formats[StoreFormat.RootParkInspection] | RootCapabilities.JobProtocol;
-            KernelDb OpenJobs() => KernelDb.ForUnshippedComposition(jobsOptions, ComposedJobs, jobs);
-            await using (var created = OpenJobs()) await created.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
+            KernelDb OpenJobs() => OpenStore(jobsOptions);
+            await ProductStore.PrepareAsync(OpenJobs, stop);
             var store = new EfStore(OpenJobs, postgres: true);
-            await store.CreateAsync(1);
             var jobsAdmission = new PostgresRootAdmission(OpenJobs, TimeSpan.FromHours(1));
-            await jobsAdmission.InstallAsync(stop);
             var jobsIngress = new PostgresRootIngress(jobsAdmission, Probe.Type);
             var root = (await jobsIngress.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, "{}")), "jobs-root", Contract.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
@@ -3003,78 +2636,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check((await store.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, "", 10, stop)).Rows is
                     [{ Id: "kept", KeptBy: ParkKeepReason.Consumed }, { Id: "pending", KeptBy: null }],
                 "inspection of the Park and jobs set lists the kept and the pending input and no job row");
-            try
-            {
-                await new EfStore(() => KernelDb.ForPostgresRootJobs(unreachable), postgres: true).ReadRootInboxAsync(tenant.Tenant, root.Id, 0, "", 10, stop);
-                throw new InvalidOperationException("The shipped jobs format inspected its inbox.");
-            }
-            catch (NotSupportedException)
-            {
-                Check(true, "the shipped jobs format still refuses inbox inspection");
-            }
         }
-    }
-
-    private static FormattableString Continue(EfStore.RootImage root) => $"""
-        UPDATE "Instances" SET "Revision" = "Revision" + 1, "FoundationWriteRevision" = "Revision" + 1 WHERE "Id" = {root.Actor.Id}
-        """;
-
-    // The parked root's end as the terminate commit writes it, with the Park mark and state given.
-    private static FormattableString End(EfStore.RootImage root, string parkAt = "NULL", string state = "\"State\"") => FormattableStringFactory.Create(
-        "UPDATE \"Instances\" SET \"Revision\" = \"Revision\" + 1, \"FoundationWriteRevision\" = \"Revision\" + 1, \"Status\" = 3, " +
-        "\"Suspended\" = false, \"FoundationParkAt\" = " + parkAt + ", \"FoundationParkRevision\" = NULL, " +
-        "\"FoundationTerminalRevision\" = \"Revision\" + 1, \"FoundationTerminalAt\" = 1, \"State\" = " + state + " WHERE \"Id\" = {0}", root.Actor.Id);
-
-    private static FormattableString Raw(EfStore.RootImage root, string change) => Change(root, change);
-
-    // A parked root's retirement as the Terminate-then-delete commit writes it.
-    private static FormattableString Retire(EfStore.RootImage root) => Change(root, """
-        "State" = 'null', "FoundationHeader" = NULL, "FoundationStateWire" = NULL, "Model" = '', "Definition" = '', "Fault" = NULL,
-        "StateVersion" = 1, "History" = 2, "NextJobGeneration" = NULL, "Suspended" = false, "Retired" = true, "Status" = 3,
-        "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL, "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL,
-        "FoundationTerminalRevision" = "Revision" + 1, "FoundationTerminalAt" = 1
-        """);
-
-    // S5b-3b: a protected Delete's end: the Park and its mark cleared, a new terminal mark, the row otherwise as it was.
-    private static FormattableString Discard(EfStore.RootImage root, string extra = "", bool terminal = true) => Change(root, """
-        "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL, "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL
-        """ + (terminal ? """, "FoundationTerminalRevision" = "Revision" + 1, "FoundationTerminalAt" = 1""" : "") + extra);
-
-    // A parked root's retirement as a Delete writes it: still Faulted, with or without its terminal mark.
-    private static FormattableString RetireFaulted(EfStore.RootImage root, bool terminal = true) => Change(root, """
-        "State" = 'null', "FoundationHeader" = NULL, "FoundationStateWire" = NULL, "Model" = '', "Definition" = '', "Fault" = NULL,
-        "StateVersion" = 1, "History" = 2, "NextJobGeneration" = NULL, "Suspended" = false, "Retired" = true,
-        "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL, "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL
-        """ + (terminal ? """, "FoundationTerminalRevision" = "Revision" + 1, "FoundationTerminalAt" = 1""" : ""));
-
-    private static FormattableString Change(EfStore.RootImage root, string change) => FormattableStringFactory.Create(
-        "UPDATE \"Instances\" SET \"Revision\" = \"Revision\" + 1, \"FoundationWriteRevision\" = \"Revision\" + 1, " + change +
-        " WHERE \"Id\" = {0}", root.Actor.Id);
-
-    // One change per Instances column besides the identity, revision and fence columns. The state wire exists with a stable
-    // body and the Park revision with Park arrivals. Retired has its own guard, the physical retirement trigger, which runs first.
-    private static IEnumerable<(string Column, string Change)> RowChanges(bool wire, bool parkRevision)
-    {
-        yield return ("Status", "\"Status\" = 3");
-        yield return ("Suspended", "\"Suspended\" = NOT \"Suspended\"");
-        yield return ("State", "\"State\" = \"State\" || ' '");
-        yield return ("StateVersion", "\"StateVersion\" = \"StateVersion\" + 1");
-        yield return ("FoundationHeader", "\"FoundationHeader\" = \"FoundationHeader\" || ' '");
-        yield return ("Fault", "\"Fault\" = coalesce(\"Fault\", '\"\"') || ' '");
-        yield return ("History", "\"History\" = CASE WHEN \"History\" = 0 THEN 1 ELSE 0 END");
-        yield return ("Jobs", "\"Jobs\" = coalesce(\"Jobs\", '') || 'x'");
-        yield return ("Children", "\"Children\" = coalesce(\"Children\", '') || 'x'");
-        yield return ("Parent", "\"Parent\" = coalesce(\"Parent\", '') || 'x'");
-        yield return ("FoundationParkAt", "\"FoundationParkAt\" = coalesce(\"FoundationParkAt\", 0) + 1");
-        // A previous revision changes this column without claiming a new terminal stamp without its timestamp.
-        yield return ("FoundationTerminalRevision", "\"FoundationTerminalRevision\" = \"Revision\"");
-        yield return ("FoundationTerminalAt", "\"FoundationTerminalAt\" = coalesce(\"FoundationTerminalAt\", 0) + 1");
-        yield return ("Model", "\"Model\" = \"Model\" || 'x'");
-        yield return ("Definition", "\"Definition\" = \"Definition\" || 'x'");
-        yield return ("NextJobGeneration", "\"NextJobGeneration\" = coalesce(\"NextJobGeneration\", 0) + 1");
-        yield return ("CustomHandles", "\"CustomHandles\" = coalesce(\"CustomHandles\", '') || 'x'");
-        if (wire) yield return ("FoundationStateWire", "\"FoundationStateWire\" = coalesce(\"FoundationStateWire\", ''::bytea) || '\\x00'::bytea");
-        if (parkRevision) yield return ("FoundationParkRevision", "\"FoundationParkRevision\" = coalesce(\"FoundationParkRevision\", 0) + 1");
     }
 
     // One composed set: its store, admission, ingress, reads and the probe actor behind one owner of partition 0.
@@ -3089,7 +2651,7 @@ internal static class PostgresRootParkedOperatorChecks
         public void Send(string node, Reply reply) { lock (_sent) _sent.Add((node, reply)); }
     }
 
-    private sealed class Set(string name, Func<KernelDb> open, bool owned, bool inBatch, Contract.BoundScope tenant, CancellationToken stop)
+    private sealed class Set(string name, Func<KernelDb> open, bool inBatch, Contract.BoundScope tenant, CancellationToken stop)
         : IAsyncDisposable
     {
         private Contract.IIngress _ingress = null!;
@@ -3107,26 +2669,16 @@ internal static class PostgresRootParkedOperatorChecks
         internal Dictionary<Contract.ActorRef, string> Selections { get; } = [];
         private readonly Dictionary<Contract.ActorRef, EfStore.RootImage> _running = [];
 
-        private EfStore Store() => new(open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        private EfStore Store() => new(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
 
-        internal async Task InstallAsync(bool createTables)
+        internal async Task InstallAsync()
         {
-            if (createTables)
-                await using (var created = open()) await created.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
             Cold = Store();
-            await Cold.CreateAsync(PartitionCount);
             Admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
-            await using var profile = open();
-            if (profile.RequiredFormat == StoreFormat.RootShipped)
-                await Cold.InstallPreviewRootSchemaAsync(stop);
-            else
-                await Admission.InstallAsync(stop);
+            await ProductStore.PrepareAsync(open, stop, PartitionCount);
             _cursor = await Admission.OpenJournalCursorAsync(stop);
             _reads = new PostgresRootReads(Cold, _cursor, 12);
-            // Format 22 has no selected-root ingress; its Recover is admitted directly.
-            _ingress = profile.UsesRootTerminalSelection
-                ? await Cold.OpenSelectedRootIngressAsync(Probe.Type, TimeSpan.FromHours(1), (scope, _) => ReferenceEquals(scope, tenant), stop)
-                : new PostgresRootIngress(Admission, Probe.Type, authorizeRecover: (_, _) => true);
+            _ingress = await Cold.OpenSelectedRootIngressAsync(Probe.Type, TimeSpan.FromHours(1), (scope, _) => ReferenceEquals(scope, tenant), stop);
         }
 
         // Sees every commit an owner of the set writes, with that owner's store.
@@ -3139,18 +2691,9 @@ internal static class PostgresRootParkedOperatorChecks
         internal async Task<IScopeActivation> OwnAsync()
         {
             var store = Store();
-            await using (var profile = open())
-                if (profile.UsesRootSelfProtocol) await store.EnableRootSelfSendsAsync(stop);
-            if (UsesAuthoredWithholding) await store.EnableRootJobsAsync(stop);
-            if (UsesAuthoredWithholding) await store.EnableRootChildrenAsync(stop);
-            var scope = UsesAuthoredWithholding ? store.BindWorkerNode(Probe.Withholds)
-                : (await ShippedComposition.BindWorkerPartitionAsync(store, open, 0, stop)).Scope;
-            // A set with direct held replies dispatches held inputs, as PostgresPreviewHosting wires its owner.
-            bool heldReplies;
-            await using (var profile = open()) heldReplies = profile.UsesRootReplyProtocol;
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(scope), Probe, rootHeldReplies: heldReplies,
-                rootJobHandle: UsesAuthoredWithholding ? store.RootJobHandle : null,
-                rootTimedJobClock: UsesAuthoredWithholding && store.RootTimedJobSettlementEnabled ? store.ReadRootTimedJobPublicationTimeAsync : null);
+            await ProductStore.EnableOwnerAsync(store, stop);
+            var scope = UsesAuthoredWithholding ? store.BindWorkerNode(Probe.Withholds) : (await store.BindWorkerPartitionAsync(0, stop)).Item1;
+            var adapter = ProductStore.Adapter(store, scope, Probe);
             IKernelStore kernel = store;
             if (Write is { } write)
             {
@@ -3460,68 +3003,37 @@ internal static class PostgresRootParkedOperatorChecks
                     (only.Reply.Item is CreationResult { Result: var refusal } ? refusal == result : Equals(only.Reply.Item, result)),
                 $"the owner answers the held caller of {request} once, with {result}");
 
-        // A committed checkpoint write with the checkpoint trigger disabled, for one row of the fixture.
-        internal async Task BypassAsync(EfStore.RootImage root, string change)
+        // Changes one stored row of the fixture outside the engine.
+        internal async Task AlterStoredRowAsync(EfStore.RootImage root, string change)
         {
             await using var db = open();
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_require_root_checkpoint_writer""", stop);
             var format = change.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
             if (await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create("UPDATE \"Instances\" SET " + format + " WHERE \"Id\" = {0}", root.Actor.Id), stop) != 1)
-                throw new InvalidOperationException("The bypass did not change exactly the root row.");
-            // The child settlement trigger may have queued a deferred check for this same-revision update.
-            await db.Database.ExecuteSqlRawAsync("SET CONSTRAINTS ALL IMMEDIATE", stop);
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_require_root_checkpoint_writer""", stop);
+                throw new InvalidOperationException("The fixture did not change exactly the root row.");
             await transaction.CommitAsync(stop);
         }
 
-        // One raw journal entry at the next revision, then one write, in a transaction that is always rolled back after its
-        // deferred checks run. True when all pass the triggers; false when one of them refuses.
-        internal Task<bool> TriggerProbeAsync(EfStore.RootImage root, string? entries, FormattableString? write) =>
-            TriggerProbeEntriesAsync(root, entries is null ? [] : [entries], write);
-
-        // Several raw entries at the next revision, then one write, always rolled back.
-        internal async Task<bool> TriggerProbeEntriesAsync(EfStore.RootImage root, string[] entries, FormattableString? write, string? expectedRefusal = null)
+        // True when the sequenced journal's key refuses a second entry at the root's next revision; always rolled back.
+        internal async Task<bool> RefusesSecondEntryAsync(EfStore.RootImage root, string first, string second)
         {
             await using var db = open();
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
+            await InsertEntryAsync(db, root, first);
             try
             {
-                foreach (var entry in entries) await InsertEntryAsync(db, root, entry);
-                if (write is not null && await db.Database.ExecuteSqlInterpolatedAsync(write, stop) != 1)
-                    throw new InvalidOperationException("The trigger probe did not write exactly the root row.");
-                await db.Database.ExecuteSqlRawAsync("SET CONSTRAINTS ALL IMMEDIATE", stop);
-                return true;
-            }
-            catch (Exception error) when (IsTriggerRefusal(error, expectedRefusal))
-            {
+                await InsertEntryAsync(db, root, second);
                 return false;
+            }
+            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)
+                is { SqlState: "23505", TableName: "FoundationSequencedJournal" })
+            {
+                return true;
             }
             finally
             {
                 await transaction.RollbackAsync(CancellationToken.None);
             }
-        }
-
-        // One raw journal entry at the next revision with no checkpoint write, committed. True when the commit lands.
-        internal async Task<bool> LoneEntryCommitsAsync(EfStore.RootImage root, string entries)
-        {
-            await using var db = open();
-            await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            try
-            {
-                await InsertEntryAsync(db, root, entries);
-                await transaction.CommitAsync(stop);
-            }
-            catch (Exception error) when (IsTriggerRefusal(error))
-            {
-                return false;
-            }
-            // A landed probe entry would wedge the root at that revision; remove it so the fixture stays usable.
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "Journal" WHERE "Instance" = {root.Actor.Id} AND "Revision" = {root.Revision + 1}
-                """, stop);
-            return true;
         }
 
         // A raw entry, and on a profile with the sequenced journal its range as the owned writer writes it (#6350).
@@ -3532,18 +3044,11 @@ internal static class PostgresRootParkedOperatorChecks
                 SELECT 0, coalesce(max("Position"), 0) + 1, {root.Actor.Id}, {root.Revision + 1}, {entries} FROM "Journal" WHERE "Partition" = 0
                 """, stop);
             if (db.UsesRootSequencedJournal)
-                await db.Database.ExecuteSqlRawAsync(EfStore.SequencedJournalRanges("""
+                await db.Database.ExecuteSqlRawAsync(WorkflowHistoryStatements.For(db).JournalRanges("""
                     (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "Journal" WHERE "Partition" = 0) AS "vPosition", {0} AS "vCount") r
-                    """, sqlite: false), [EfStore.SequencedJournalEntryCount(entries)], stop);
+                    """), [EfStore.SequencedJournalEntryCount(entries)], stop);
         }
 
-        // Since #6350 a second range at one revision breaks the sequenced journal's unique key; the trigger that refused it is gone.
-        internal const string SecondRangeAtOneRevision = "a second sequenced range at one revision";
-
-        private static bool IsTriggerRefusal(Exception error, string? expectedRefusal = null) =>
-            (error as PostgresException ?? error.InnerException as PostgresException) is { } refused && (expectedRefusal == SecondRangeAtOneRevision
-                ? refused is { SqlState: "23505", TableName: "FoundationSequencedJournal" }
-                : refused.SqlState == "23514" && (expectedRefusal is null ? TriggerMessages.Contains(refused.MessageText) : refused.MessageText == expectedRefusal));
     }
 
     private sealed class OperatorReceiptInsertBarrier : DbCommandInterceptor
@@ -3623,19 +3128,10 @@ internal static class PostgresRootParkedOperatorChecks
         internal int Held => Volatile.Read(ref _held);
         // Holds the next Park facts read for the actor until database time reaches the given time. It writes nothing.
         internal void Hold(string actor, long until) => _hold = (actor, until);
-        private int _refused;
-        // Commands of the set that a trigger refused: a commit lock refuses before any write, so it adds none.
-        internal int TriggerRefusals => Volatile.Read(ref _refused);
         internal bool ObserveCohortPlan { get; set; }
         internal int? CohortPlanPartition { get; set; }
         internal List<(int[] Partitions, int PerPartition)> CohortWindows { get; } = [];
         internal List<string> CohortPlan { get; } = [];
-
-        public override Task CommandFailedAsync(DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
-        {
-            if (eventData.Exception is PostgresException { SqlState: "23514" }) Interlocked.Increment(ref _refused);
-            return Task.CompletedTask;
-        }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)

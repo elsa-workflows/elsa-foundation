@@ -19,7 +19,7 @@ internal static partial class KernelAuthoredEventChecks
         using var barrier = new PageCommitBarrier(timeout.Token, afterProducer ? IsAuthoredTicketInsert : IsDispatchUpdate);
         Contract.IActorType model = afterProducer ? new ProtectedSnapshotActor() : new PagedEventActor();
         await using var owner = (await OpenAsync(model, provider, path, inBatch, timeout.Token,
-            pagedPublicEvents: true, node: PagedFirstOwner, attachExisting: true)).Owner;
+            node: PagedFirstOwner, attachExisting: true)).Owner;
         await Task.Delay(Timeout.InfiniteTimeSpan, timeout.Token);
         return 1;
 

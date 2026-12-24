@@ -49,15 +49,22 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         ReferenceEquals(physical.Context, context);
 
     ValueTask<bool> IAtomicPublishedExecutablePins.TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
-        WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
+        WorkflowExecutableSourceReference source, Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
         CancellationToken budget, CancellationToken caller) =>
-        PinObservedAndAdmitAsync(pins, slot, source, admit, canCommit, budget, caller);
+        PinObservedAndAdmitAsync(pins, slot, source, Opened(admit), canCommit, budget, caller);
 
     ValueTask<bool> IAtomicPublishedExecutablePins.TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins,
-        AtomicPublishedExecutableAuthority authority, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
+        AtomicPublishedExecutableAuthority authority, Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
         CancellationToken budget, CancellationToken caller) =>
         PinLockedAndAdmitAsync(pins, authority.DefinitionId, authority.SlotName, authority.SourceReferenceId, authority.Matches,
-            admit, canCommit, budget, caller);
+            Opened(admit), canCommit, budget, caller);
+
+    // The contract's opaque handle holds this store's own transaction.
+    private static Func<DbTransaction, CancellationToken, ValueTask<bool>> Opened(Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> admit)
+    {
+        ArgumentNullException.ThrowIfNull(admit);
+        return (transaction, token) => admit(new(transaction), token);
+    }
 
     // The two forms behind the Runtime-internal contract. Their parameter types are public, so the provider checks can call them.
     internal ValueTask<bool> PinObservedAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,

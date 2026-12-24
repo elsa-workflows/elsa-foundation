@@ -19,7 +19,11 @@ using Elsa.Activities.Flowchart.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
+using Elsa.Events;
 using Elsa.Events.Core.Contracts;
+using Elsa.Serialization.Core;
+using Elsa.Serialization.Testing;
+using Elsa.Tasks.Core;
 using Elsa.Primitives.Entities;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Persistence;
@@ -1957,6 +1961,133 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal(ValueConversionMode.None, executable.NodesById["set-text"].InputBindings["value"].ConversionPlan!.Mode);
     }
 
+    [Theory]
+    [InlineData("$result", "Any", "Test.RegistryLaunchResult")]
+    [InlineData("ChildId", "String", "String")]
+    public async Task Registered_result_selection_pins_the_stored_contract(string projection, string target, string source)
+    {
+        var compiler = await RegisteredResultCompiler(projection, target);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        var contract = Assert.IsType<Elsa.Activities.Runtime.Core.Models.ActivityContract>(executable.NodesById["launch"].ActivityContract);
+        Assert.Equal("1.2.0", contract.ContractVersion);
+        Assert.Equal("elsa.activity-registry", contract.DescriptorKind);
+        Assert.Equal("Test.RegistryLaunchResult", contract.Result.Type.Alias);
+        Assert.True(contract.Result.IsRequired);
+        var input = Assert.Single(contract.Inputs).Value;
+        Assert.True(input.IsRequired);
+        Assert.False(input.IsNullable);
+        Assert.Equal("String", input.Type.Alias);
+        Assert.Equal("Done", Assert.Single(contract.Outcomes));
+        var member = Assert.Single(contract.Result.Projections).Value;
+        Assert.Equal("ChildId", member.Key);
+        Assert.Equal("childId", member.Path);
+        Assert.Equal("String", member.Type.Alias);
+        Assert.True(member.IsRequired);
+        Assert.Equal(ValueRepresentation.TextValue, member.EffectiveSourceRepresentation);
+        Assert.Equal(ActivityValueLifecycle.Result, contract.Result.Policy.Lifecycle);
+
+        var read = executable.NodesById["observe"].InputBindings["value"];
+        Assert.Equal(projection, read.ActivityResult?.ProjectionKey);
+        Assert.Equal(source, read.ConversionPlan?.SourceType.Alias);
+    }
+
+    [Fact]
+    public async Task Registered_result_selection_refuses_an_undeclared_projection()
+    {
+        var compiler = await RegisteredResultCompiler("Unknown", "String");
+
+        var error = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        var refusal = Assert.IsType<ActivityDataSelectionRejectedException>(error.InnerException);
+        Assert.Contains(refusal.Findings, finding => finding.Type == "ActivityData/UnknownProjection");
+    }
+
+    [Fact]
+    public async Task Registry_source_root_accepts_a_descriptor_written_by_the_catalog_payload_serializer()
+    {
+        var version = await RegisteredResultVersion();
+        var compiler = RegistryNodeCompiler();
+
+        var root = compiler.CompileSourceOwnedRoot(version);
+
+        Assert.Equal("1.2.0", root.ActivityTypeVersion);
+        Assert.Equal("Test.RegistryLaunchResult", root.ActivityContract!.Result.Type.Alias);
+    }
+
+    [Fact]
+    public async Task Registry_source_root_refuses_a_descriptor_for_another_version()
+    {
+        var version = await RegisteredResultVersion("1.0.0");
+        var compiler = RegistryNodeCompiler();
+
+        var error = Assert.Throws<ArgumentException>(() => compiler.CompileSourceOwnedRoot(version));
+
+        Assert.Contains("invalid registered descriptor", error.Message, StringComparison.Ordinal);
+    }
+
+    private ExecutableNodeCompiler RegistryNodeCompiler()
+    {
+        var types = TestWellKnownTypeRegistry.Create();
+        return new(_activityStructureService, types, new RuntimeInputBindingCompiler(types), LeafOutputCompiler());
+    }
+
+    private async Task<WorkflowExecutableCompiler> RegisteredResultCompiler(string projection, string alias)
+    {
+        var registered = await RegisteredResultVersion();
+        var producer = new ActivityNode("launch", registered.Id,
+            [new WorkflowArgumentState("Target", ArgumentValue.FromClr("published-child", "Literal"), null, null, null, null)], []);
+        var observe = DynamicSetIntrinsicNode("observe", "observed",
+            new { producerNodeId = "launch", projectionKey = projection }, "ActivityResult");
+        var initial = JsonSerializer.Deserialize<JsonElement>(alias == "Any" ? "{}" : "\"initial\"");
+        var workflow = WorkflowVersion(SequenceNode("root", [producer, observe]),
+            variables: [new("observed", "Observed", new(alias), null, new ArgumentValue(initial, "Literal"))]);
+        var types = TestWellKnownTypeRegistry.Create();
+        types.RegisterType(typeof(SequenceActivity), typeof(SequenceActivity).FullName!);
+        return TestCompiler.Create(new FakeVersionStore(workflow), new FakeActivityVersionStore([registered, _sequenceActivity]),
+            _activityStructureService, types);
+    }
+
+    private static async Task<ActivityDefinitionVersion> RegisteredResultVersion(string descriptorVersion = "1.2.0")
+    {
+        var services = SerializationServices.Compose();
+        new EventsFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        await using (var scope = provider.CreateAsyncScope())
+            foreach (var task in scope.ServiceProvider.GetServices<IStartupTask>())
+                await task.ExecuteAsync(CancellationToken.None);
+
+        var descriptor = new Elsa.Activities.ActivityDescriptor(
+            "Test.RegistryLaunch", descriptorVersion, Elsa.Activities.ActivityKind.Leaf,
+            [new("Target", "String", Required: true, WorkflowReference: true)],
+            [new("ChildId", "String", "childId", SourceRepresentation: ValueRepresentation.TypedValue)],
+            ["Done"], [], null, IsTrigger: false, Elsa.Activities.SideEffectProfile.External, EffectFree: false,
+            WaitsOnTimerOnly: false, Background: null, new("Registry Launch"))
+        {
+            Result = new("Test.RegistryLaunchResult")
+        };
+        var payload = provider.GetRequiredService<IPayloadSerializer>().SerializeToElement(descriptor);
+        Assert.Equal("Leaf", payload.GetProperty("kind").GetString());
+        Assert.Equal("External", payload.GetProperty("sideEffects").GetString());
+        Assert.Equal("TypedValue", payload.GetProperty("outputs")[0].GetProperty("sourceRepresentation").GetString());
+
+        return new("1.2.0", "registry-launch")
+        {
+            Id = "registry-launch-version",
+            Definition = new ActivityDefinition { Id = "registry-launch", ActivityTypeKey = "Test.RegistryLaunch", Category = "Test" },
+            ProviderKey = "elsa.activity-registry",
+            ConsumerKey = "elsa.activity-registry",
+            ProviderSchemaVersion = "1",
+            ConsumerSchemaVersion = "1",
+            DescriptorPayload = payload,
+            Inputs = [new("Target", "Target", new("String"), null, "Target", null, IsNullable: false, IsRequired: true)],
+            Outputs = [new("ChildId", "ChildId", new("String"), null, "Child ID", null, IsNullable: false, IsRequired: true,
+                SourceRepresentation: ValueRepresentation.TextValue)]
+        };
+    }
+
     private static RuntimeOutputCaptureCompiler LeafOutputCompiler() =>
         new(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
 
@@ -3092,6 +3223,37 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal("String", declaration.Type.Alias);
         Assert.Equal("hello", declaration.InitialBinding!.Literal!.InlineValue!.Value.GetString());
         Assert.NotEqual(without.Identity.ArtifactHash, with.Identity.ArtifactHash);
+    }
+
+    [Fact]
+    public async Task BindsAssignmentCaptureToOnePublishedRootDeclaration()
+    {
+        var node = Node("write-one", Text("hello"));
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("balance", "Balance", new("Int32"), null, null);
+        var selected = variable with { CaptureAssignments = true };
+        var now = DateTimeOffset.UtcNow;
+
+        var ordinary = await Compiler(WorkflowVersion(node, variables: [variable])).CompileAsync(NewRequest(now));
+        var optedIn = await Compiler(WorkflowVersion(node, variables: [selected])).CompileAsync(NewRequest(now));
+        Assert.False(Assert.Single(ordinary.WorkflowVariables).CaptureAssignments);
+        Assert.True(Assert.Single(optedIn.WorkflowVariables).CaptureAssignments);
+        Assert.NotEqual(ordinary.Identity.ArtifactHash, optedIn.Identity.ArtifactHash);
+
+        var roundTrip = JsonSerializer.Deserialize<RuntimeVariableDeclaration>(JsonSerializer.Serialize(Assert.Single(optedIn.WorkflowVariables)));
+        Assert.True(roundTrip!.CaptureAssignments);
+        var old = JsonSerializer.Serialize(Assert.Single(ordinary.WorkflowVariables));
+        Assert.DoesNotContain(nameof(RuntimeVariableDeclaration.CaptureAssignments), old, StringComparison.OrdinalIgnoreCase);
+        Assert.False(JsonSerializer.Deserialize<RuntimeVariableDeclaration>(old)!.CaptureAssignments);
+
+        var second = selected with { ReferenceKey = "other", Name = "Other" };
+        var multiple = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Compiler(WorkflowVersion(node, variables: [selected, second])).CompileAsync(NewRequest(now)).AsTask());
+        Assert.Contains("one", multiple.Message, StringComparison.OrdinalIgnoreCase);
+
+        var nested = SequenceNode("sequence", [node], [selected]);
+        var local = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Compiler(WorkflowVersion(nested)).CompileAsync(NewRequest(now)).AsTask());
+        Assert.Contains("workflow-root", local.Message, StringComparison.Ordinal);
     }
 
     [Fact]

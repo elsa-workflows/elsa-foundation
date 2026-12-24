@@ -3,13 +3,13 @@ using Elsa.Activities.Compensation.Activities;
 using Elsa.Activities.Compensation.Internal;
 using Elsa.Activities.Compensation.Models;
 using Elsa.Activities.Compensation.Tests.Support;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Xunit;
+using RuntimeActivityInput = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
 
 namespace Elsa.Activities.Compensation.Tests;
 
@@ -110,7 +110,10 @@ public sealed class CompensationTargetValidatorTests
     public void The_target_input_asks_Studio_for_the_enclosing_scope_picker(Type activityType, string uiHint)
     {
         // Studio's target editor (spec 258 T321) claims these hints; renaming one silently drops the picker.
-        var input = activityType.GetProperty("Scope")!.GetCustomAttributes(typeof(ActivityInputAttribute), false).Cast<ActivityInputAttribute>().Single();
+        var input = activityType.GetProperty("Scope")!
+            .GetCustomAttributes(typeof(RuntimeActivityInput), inherit: false)
+            .Cast<RuntimeActivityInput>()
+            .Single();
 
         Assert.Equal(("scope", uiHint), (input.Key, input.UIHint));
     }

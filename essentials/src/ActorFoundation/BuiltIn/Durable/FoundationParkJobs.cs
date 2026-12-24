@@ -165,6 +165,22 @@ public sealed partial class InMemoryStore
         return otherWaitBytes + ParkJobRecipeBytes(payload) <= MaxRestoreBytes && FoundationMetadataLimits.FitsContent(payload);
     }
 
+    internal static bool FitsRegisteredParkJobRecipes(InstanceRow row, IReadOnlyList<JobRegistration> registrations,
+        IEnumerable<ParkJobRecipe> recipes, long bytes)
+    {
+        var remaining = registrations.ToDictionary(job => job.Key, job => job.Generation, StringComparer.Ordinal);
+        foreach (var recipe in recipes)
+        {
+            if (!FitsParkJobRecipe(recipe) || !remaining.Remove(recipe.Key, out var generation) ||
+                generation < 0 || generation >= (row.NextJobGeneration ?? 1)) return false;
+            var payload = EncodeParkJobRecipe(row, recipe, generation, out _);
+            if (!FoundationMetadataLimits.FitsContent(payload)) return false;
+            bytes += ParkJobRecipeBytes(payload);
+            if (bytes > MaxRestoreBytes) return false;
+        }
+        return remaining.Count == 0;
+    }
+
     private static bool FitsParkJobRecipe(ParkJobRecipe recipe) => recipe.Key is not null &&
         FoundationMetadataLimits.FitsName(recipe.Key, preservesCodeUnits: true) && FoundationMetadataLimits.FitsContent(recipe.Arguments);
 

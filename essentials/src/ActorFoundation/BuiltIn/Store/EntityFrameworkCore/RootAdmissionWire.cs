@@ -50,14 +50,10 @@ internal static class RootAdmissionWire
         public StoredScheduleControl? ScheduleControl { get; init; }
     }
 
-    internal static void RequireCreator(string operation, StartSpec spec)
-    {
-        if (!FoundationMetadataLimits.IsOutsideMessageId(operation) || spec is { Parent: not null } or { Creation: not null } ||
-            spec.ParentCreation != 0 || !FoundationMetadataLimits.FitsName(spec.Model))
-            throw new ArgumentException("Invalid root creator metadata.");
-        FoundationMetadataLimits.RequireContent(spec.Definition, nameof(spec), FoundationMetadataLimits.TypeDataBytes);
-        FoundationMetadataLimits.RequireContent(spec.Input, nameof(spec), FoundationMetadataLimits.StartContentBytes);
-    }
+    // KeepFor shortens only the operator receipt. Other deliveries restored or cleared by
+    // this command receive the ordinary outside-message window at settlement.
+    internal static (long ReceiptMs, long ParkMs) OperatorWindows(TimeSpan deduplicationWindow, TimeSpan? keepFor) =>
+        ((long)ReceiptWindow(deduplicationWindow, keepFor).TotalMilliseconds, (long)deduplicationWindow.TotalMilliseconds);
 
     internal static TimeSpan ReceiptWindow(TimeSpan deduplicationWindow, TimeSpan? keepFor)
     {
@@ -70,7 +66,7 @@ internal static class RootAdmissionWire
     {
         // Keep the input raw when it can travel as text. The reversible envelope also carries every UTF-16 code unit.
         var spec = creator.Start!;
-        var escaped = RequiresEnvelope(spec.Input);
+        var escaped = FoundationMetadataLimits.RequiresEnvelope(spec.Input);
         var storedSpec = escaped ? spec : spec with { Input = null };
         return (CreatorPrefix + DurableKeyJson.Write(new StoredRoot(creator.Id, storedSpec, escaped, creator.Due == 0)),
             escaped ? null : spec.Input);
@@ -107,16 +103,8 @@ internal static class RootAdmissionWire
         (replyTo is null ? 0 : Encoding.UTF8.GetByteCount(replyTo)) <= EfStore.RootContentBytes;
 
     internal static (string? Text, bool Escaped) EncodePayload(string? payload) =>
-        RequiresEnvelope(payload) ? (DurableKeyJson.Write(payload!), true) : (payload, false);
+        FoundationMetadataLimits.RequiresEnvelope(payload) ? (DurableKeyJson.Write(payload!), true) : (payload, false);
 
     internal static string? DecodePayload(string? text, bool escaped) =>
         escaped ? DurableKeyJson.Read<string>(text!) : text;
-
-    internal static bool FitsRetainedEventPayload(string? payload) =>
-        FoundationMetadataLimits.FitsContent(payload, FoundationMetadataLimits.EventContentBytes) &&
-        (!RequiresEnvelope(payload) ||
-         FoundationMetadataLimits.FitsContent(DurableKeyJson.Write(payload!), FoundationMetadataLimits.EventContentBytes));
-
-    private static bool RequiresEnvelope(string? value) =>
-        value is not null && (value.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(value));
 }

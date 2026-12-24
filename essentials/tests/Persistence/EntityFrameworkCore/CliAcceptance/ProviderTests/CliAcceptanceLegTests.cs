@@ -123,11 +123,22 @@ public sealed class CliAcceptanceLegTests
             }
 
             var shell = WorkbenchShell.Development with { Settings = settings };
-            await using var workbench = await WorkbenchProcess.StartAsync(shell);
+            await using var workbench = await WorkbenchProcess.StartAsync(shell, MigrateEngineFile);
         }
         finally
         {
             Directory.Delete(output, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// The Workbench keeps its workflow engine in its own SQLite file whatever engine the other modules use, so an
+    /// operator migrates that file with a second command, against the Workbench itself.
+    /// </summary>
+    private static void MigrateEngineFile(string contentRoot)
+    {
+        var apply = DotnetElsaTool.Apply(Path.GetDirectoryName(WorkbenchBuild.AssemblyPath())!, "Sqlite", "ActorFoundation",
+            $"Data Source={Path.Combine(contentRoot, "elsa-workbench-actors.db")}");
+        Assert.True(apply.ExitCode == 0, $"apply exited {apply.ExitCode}.\nstdout: {apply.Output}\nstderr: {apply.Error}");
     }
 }

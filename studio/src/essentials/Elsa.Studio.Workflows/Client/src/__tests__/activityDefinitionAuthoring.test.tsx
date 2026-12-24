@@ -178,6 +178,36 @@ describe("Activity Definition authoring", () => {
     expect(window.localStorage.length).toBe(0);
   });
 
+  it("moves focus to the more actions trigger before Validate disables itself, so the menu stays open", async () => {
+    const initial = fullDraft();
+    const postJson = vi.fn(() => new Promise(() => {}));
+    const rendered = renderPage({
+      editor: { draftId: initial.draftId, onManage: vi.fn() },
+      postJson,
+      getJson: async url => {
+        if (url === "/capabilities") return capabilities();
+        if (url === `/design/activities/drafts/${initial.draftId}`) return initial;
+        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+        throw new Error(`Unexpected GET ${url}`);
+      }
+    });
+    await waitForText(rendered.container, "Validate saved revision");
+    const menu = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-more-actions")!;
+    const trigger = menu.querySelector<HTMLElement>(":scope > summary")!;
+    trigger.tabIndex = 0;
+    const validate = buttonByText(rendered.container, "Validate saved revision");
+    menu.open = true;
+    openDetails(rendered.container.querySelector(".ad-authoring-advanced")!);
+    validate.focus();
+    expect(document.activeElement).toBe(validate);
+
+    click(validate);
+    await waitFor(() => expect(postJson).toHaveBeenCalled());
+    expect(validate.disabled).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    expect(menu.open).toBe(true);
+  });
+
   it("clones once on a real edit, retains edits across the route replacement and preserves undisclosed source layout", async () => {
     let resolveClone!: (draft: ActivityDefinitionDraftView) => void;
     const clone = { ...fullDraft({ payload: { edit: 0 } }), sourceVersionId: "activity-version-1", layout: [{ nodeId: "root", data: { x: 120, y: 80 } }] };
@@ -2187,6 +2217,46 @@ describe("Activity Definition authoring", () => {
     }
     await waitFor(() => expect(document.activeElement?.classList.contains("ad-graph-outcome-mappings")).toBe(true));
     expect(rendered.container.querySelector<HTMLElement>("[aria-label='Outcomes']")?.hidden).toBe(false);
+    await rendered.unmount();
+  });
+
+  it("focuses a collapsed output's value source once its lazily loaded editor arrives", async () => {
+    const draft = fullDraft({ revision: 3 });
+    const output = (key: string): (typeof draft.contract.outputs)[number] => ({
+      referenceKey: key.toLowerCase(),
+      name: key,
+      type: { alias: "String", collectionKind: "Single" },
+      isRequired: false,
+      isNullable: true,
+      storageDriverKey: "elsa.json",
+      durability: "Required",
+      description: null
+    });
+    draft.contract.outputs = [output("First"), output("Second")];
+    draft.provider.payload = { ...(draft.provider.payload as object), outputMappings: [{ outputReferenceKey: "second", source: null }] };
+    const rendered = renderPage({
+      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
+      contributions: [graphContribution()],
+      getJson: async (url: string) => {
+        if (url === "/capabilities") return capabilities();
+        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+        if (url === "/design/activities/drafts/activity-draft-1") return draft;
+        throw new Error(`Unexpected GET ${url}`);
+      },
+      postJson: async () => ({
+        draftId: draft.draftId, revision: draft.revision, isValid: false,
+        validatedAt: "2026-07-17T10:01:00Z",
+        diagnostics: [{ code: "activity.graph.output-source", severity: "Error", message: "The output value source is missing or is not a valid expression.",
+          subject: { kind: "ActivityDraft", id: draft.draftId, revision: draft.revision },
+          location: { providerKey: draft.provider.providerKey, jsonPointer: "/outputMappings/0/source" }, metadata: {} }]
+      })
+    });
+    await waitForText(rendered.container, "Saved revision 3");
+    click(buttonByText(rendered.container, "Validate saved revision"));
+    await waitForText(rendered.container, "activity.graph.output-source");
+    click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.output-source']")!);
+    await waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset.outputReferenceKey).toBe("second"));
+    expect(document.activeElement?.classList.contains("ad-output-value-source")).toBe(true);
     await rendered.unmount();
   });
 

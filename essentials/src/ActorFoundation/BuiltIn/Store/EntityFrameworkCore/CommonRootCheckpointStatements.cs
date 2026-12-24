@@ -97,16 +97,9 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     internal override async Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token)
     {
-        try
-        {
-            await db.Database.ExecuteSqlRawAsync("""
-                LOCK TABLE "FoundationWorkflowHistory", "FoundationWorkflowTerminalOutputs" IN ACCESS SHARE MODE
-                """, token);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType)
-        {
-            throw new StoreFormatException("The workflow terminal output history is missing from the installed root schema.", error);
-        }
+        await db.Database.ExecuteSqlRawAsync("""
+            LOCK TABLE "FoundationWorkflowHistory", "FoundationWorkflowTerminalOutputs" IN ACCESS SHARE MODE
+            """, token);
         if (!await db.Database.SqlQueryRaw<bool>("""
             SELECT (SELECT count(*) = 2 FROM pg_catalog.pg_class source
                 WHERE source.oid IN (to_regclass('"FoundationWorkflowHistory"'), to_regclass('"FoundationWorkflowTerminalOutputs"'))
@@ -121,16 +114,11 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
             throw new StoreFormatException("The workflow terminal output history is incomplete in the installed root schema.");
     }
 
+    internal override bool IsMissingRelation(Exception error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType };
+
     internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) =>
         EfStore.RequirePostgresRetainedRootResponsesAsync(db, token);
-
-    internal override async Task RequireValuesAsync(KernelDb db, CancellationToken token)
-    {
-        if (!await db.Database.SqlQueryRaw<bool>("""
-            SELECT to_regclass('"FoundationRootValues"') IS NOT NULL AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The generated-root value table is missing.");
-    }
 
     internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
         CancellationToken token) =>
@@ -181,10 +169,9 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     internal override Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
 
-    internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
+    internal override bool IsMissingRelation(Exception error) => false;
 
-    internal override Task RequireValuesAsync(KernelDb db, CancellationToken token) =>
-        throw new NotSupportedException("The generated-root value check requires PostgreSQL.");
+    internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
 
     internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
         CancellationToken token) =>

@@ -29,7 +29,7 @@ POSTGRES_KERNEL_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__Po
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
 CORE = "core"
 ACTOR_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
-WRITE_LINE = "Elsa.Activities.Primitives.Activities.WriteLine"
+WRITE_LINE = "Elsa.WriteLine"
 WRITE_LINE_NODE = "write-line"
 LOGIN_PATH = "/_elsa/identity/login"
 IDENTITY_BOOTSTRAP_PATH = "/_elsa/identity/bootstrap"
@@ -37,16 +37,16 @@ IDENTITY_SESSION_PATH = "/_elsa/identity/session"
 # The local sign-in provider id and kind the ASP.NET Core Identity feature advertises through bootstrap.
 LOCAL_IDENTITY_PROVIDER = "aspnetcore-identity"
 LOCAL_IDENTITY_KIND = "password"
-# The baked Core lock must carry the Identity API its matching Studio signs in through (#6619).
-CORE_REQUIRED_PACKAGES = ("elsa.foundation.identity.api",)
+# The baked Core lock must carry the Identity API and token issuer its matching Studio uses (#6619).
+CORE_REQUIRED_PACKAGES = ("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict")
 COOKIE_DIRECTORY = "/tmp/elsa-profile-smoke"
 COOKIE_JAR = f"{COOKIE_DIRECTORY}/cookies"
 COOKIE_HEADER = f"{COOKIE_DIRECTORY}/cookie-header"
 OPTIONAL_TRIGGER_TYPES = {"http": ("http",), "cron": ("cron", "timer")}
 OPTIONAL_TRIGGER_ACTIVITIES = {
-    "http": "Elsa.Activities.Http.Activities.HttpEndpoint",
-    "cron": "Elsa.Activities.Scheduling.Activities.Cron",
-    "timer": "Elsa.Activities.Scheduling.Activities.Timer",
+    "http": "Elsa.HttpEndpoint",
+    "cron": "Elsa.Cron",
+    "timer": "Elsa.Timer",
 }
 STANDALONE_TRIGGER_CAPABILITY = "elsa.api.standalone-triggers"
 HTTP_ENDPOINTS_CAPABILITY = "elsa.http.workflow-endpoints"
@@ -54,8 +54,8 @@ USER_TASKS_CAPABILITY = "elsa.api.user-tasks"
 EXPRESSIONS_CAPABILITY = "elsa.api.expressions"
 # The type JavaScriptExpressionDescriptor registers and /expressions/descriptors lists.
 JAVASCRIPT_EXPRESSION = "JavaScript"
-RUN_JAVASCRIPT = "Elsa.Activities.Scripting.Activities.RunJavaScript"
-CREATE_USER_TASK = "Elsa.Activities.Primitives.Activities.CreateUserTask"
+RUN_JAVASCRIPT = "Elsa.RunJavaScript"
+CREATE_USER_TASK = "Elsa.CreateUserTask"
 # A capability id or link relation naming User Tasks or Forms, and an activity type key naming either.
 USER_TASK_OR_FORM_NAME = re.compile(r"(?<![a-z])(user-tasks?|forms?)(?![a-z])")
 USER_TASK_OR_FORM_TYPE = re.compile(r"UserTask|\bForms?\b")
@@ -188,7 +188,7 @@ def verify_curated_profile(container, args):
     required_links = {"tasks", "form-definitions", "publish-form", "targets", "complete"}
     if user_tasks is None or not required_links.issubset(link["rel"] for link in user_tasks["links"]):
         raise RuntimeError("Curated Essentials omitted User Tasks and Forms capability links")
-    if not matching_activities(container, "Elsa.Activities.Primitives.Activities.CreateUserTask"):
+    if not matching_activities(container, CREATE_USER_TASK):
         raise RuntimeError("Curated Essentials omitted Create User Task from the activity catalog")
 
     return {"tokenExchange": "verified", "bearerAuthorization": "verified", "corsOrigin": origin, "registryFeeds": feeds,
@@ -309,7 +309,7 @@ def profile_activity(container, type_key, node_id, inputs=None, structure=None):
 
 
 def submit_lean_sequence(container, name, activities):
-    root = profile_activity(container, "Elsa.Activities.Sequence.Activities.Sequence", "root",
+    root = profile_activity(container, "Elsa.Sequence", "root",
                             structure={"kind": "elsa.sequence.structure", "schemaVersion": "1.0.0",
                                        "payload": {"activities": activities}})
     draft = read_json(container, "/design/workflows/definitions/submit", {
@@ -488,7 +488,9 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                         raise RuntimeError(line.strip())
                 if preset:
                     verify_run_after_restart(container, args, results, preset)
-                if verify_resume:
+                if verify_resume and args.variant == CORE:
+                    results["sqliteEventResume"] = verify_core_resume(container, args)
+                elif verify_resume:
                     results["suspendedRunAfterRestart"] = verify_delayed_run_after_restart(container, args)
             except (RuntimeError, KeyError, ValueError, subprocess.CalledProcessError):
                 print(json.dumps(results), flush=True)
@@ -530,10 +532,42 @@ def verify_run_after_restart(container, args, results, preset):
     results["completedRunAfterRestart"] = "verified"
 
 
+def verify_core_resume(container, args):
+    """Use Core's own Event primitive. Delay would add an optional Scheduling dependency."""
+    from event_resume import is_waiting, poll_run, require_same_wait, resume_wait
+
+    def publish(name, activities):
+        definition, version = submit_lean_sequence(container, name, activities)
+        publication = read_json(container, f"/publishing/workflows/{version}/publish", {})
+        return {"definitionId": definition, "definitionVersionId": version, "artifactId": publication["artifactId"],
+                "sourceReferenceId": publication["sourceReferenceId"]}
+
+    event = f"core-resume-{uuid4().hex}"
+    marker = f"{event}-completed"
+    fixture = publish(event, [
+        profile_activity(container, WRITE_LINE, "before", {"text": f"{event}-entered"}),
+        profile_activity(container, "Elsa.Event", "event-wait", {"EventName": event, "CanStartWorkflow": False}),
+        profile_activity(container, WRITE_LINE, "after", {"text": marker}),
+    ])
+    producer = publish(f"{event}-publisher", [
+        profile_activity(container, "Elsa.PublishEvent", "publish-event", {"EventName": event, "Payload": {"resume": True}}),
+    ])
+    fixture["workflowExecutionId"] = read_json(container, f"/runtime/workflows/executables/{fixture['artifactId']}/execute",
+                                               {"sourceReferenceId": fixture["sourceReferenceId"]})["workflowExecutionId"]
+    before = poll_run(container, fixture, is_waiting, "Core never committed an Event wait")
+    docker("exec", container, "sh", "-ec", "test -s /app/data/elsa.db && test -s /app/data/elsa-kernel.db")
+    docker("restart", container)
+    wait_ready(container, time.monotonic(), args.timeout)
+    authenticate(container, args)
+    require_same_wait(before, poll_run(container, fixture, is_waiting, "Lost Core Event wait after restart"))
+    result = resume_wait(container, fixture, before, producer, marker)
+    return {"executionId": fixture["workflowExecutionId"], "before": before, **result}
+
+
 def verify_delayed_run_after_restart(container, args):
     marker = f"elsa-profile-restart-{uuid4().hex}"
     _, version = submit_lean_sequence(container, marker, [
-        profile_activity(container, "Elsa.Activities.Scheduling.Activities.Delay", "delay", {"Duration": "00:00:20"}),
+        profile_activity(container, "Elsa.Delay", "delay", {"Duration": "00:00:20"}),
         profile_activity(container, WRITE_LINE, WRITE_LINE_NODE, {"text": marker}),
     ])
     publication = read_json(container, f"/publishing/workflows/{version}/publish", {})
@@ -657,10 +691,7 @@ def read_image_file(image_id, path):
                   "--entrypoint", "cat", image_id, path)
 
 
-def verify_pinned_packages(image_id, allow_add_ons, image_builder=False, required_packages=()):
-    if image_builder:
-        return verify_manifest(image_id, "/app/profile/profile-desired.json", "/app/profile/nuplane.lock.json", required_packages)
-
+def verify_pinned_packages(image_id, allow_add_ons, required_packages=()):
     settings = json.loads(read_image_file(image_id, "/app/appsettings.json"))["Nuplane"]
     feed_name = "profile-packages"
     manifest_path = "/app/profile-desired.json"
@@ -721,12 +752,21 @@ def verify_foundation_host_without_attention(image_id):
         raise RuntimeError("The Foundation host carries Elsa.Attention.Core")
 
 
+def disposable_signing_key():
+    """Return a fresh PKCS#8 RSA key for this private Core smoke fixture."""
+    generated = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                               capture_output=True, check=True)
+    encoded = subprocess.run(["openssl", "pkcs8", "-topk8", "-nocrypt", "-outform", "DER"],
+                             input=generated.stdout, capture_output=True, check=True)
+    return base64.b64encode(encoded.stdout).decode("ascii")
+
+
 def verify_profile(args):
     providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == ESSENTIALS else ()
     if args.variant == CORE:
         providers = CORE_REQUIRED_PACKAGES
     args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == ESSENTIALS,
-                                                       image_builder=args.image_builder, required_packages=providers)
+                                                       required_packages=providers)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
         directory = Path(temporary)
         args.env_file = directory / "smoke.env"
@@ -736,6 +776,9 @@ def verify_profile(args):
             "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo": "true",
         }
         settings["WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey"] = secrets.token_hex(32)
+        if args.variant == CORE:
+            settings["FoundationIdentityOpenIddict__SigningKey"] = disposable_signing_key()
+            settings["FoundationIdentityOpenIddict__EncryptionKey"] = secrets.token_hex(32)
         if args.variant == ESSENTIALS:
             settings["Secrets__EncryptionKey"] = secrets.token_hex(32)
         lines = [f"{SHELL_FEATURES}{name}={value}\n" for name, value in settings.items()]
@@ -744,6 +787,7 @@ def verify_profile(args):
             args.management_key = secrets.token_hex(32)
             lines.append(f"Elsa__ModuleManagement__ApiKey={args.management_key}\n")
         args.env_file.write_text("".join(lines))
+        args.env_file.chmod(0o600)
 
         if args.variant == CORE:
             verify_foundation_host_without_attention(args.image_id)
@@ -751,7 +795,7 @@ def verify_profile(args):
             args.expect_activity.append(RUN_JAVASCRIPT)
             args.omit_activity.extend(OPTIONAL_TRIGGER_ACTIVITIES.values())
             args.omit_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
-            smoke(args)
+            smoke(args, verify_resume=args.verify_core_resume)
             return
 
         args.expect_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
@@ -775,6 +819,7 @@ def main():
     parser.add_argument("--expect-trigger", action="append", default=[], help="standalone trigger type required in the catalog")
     parser.add_argument("--omit-trigger", action="append", default=[], help="standalone trigger type required absent from the catalog")
     parser.add_argument("--log", type=Path, help="save the container log, including on failure")
+    parser.add_argument("--verify-core-resume", action="store_true", help="Verify a suspended Core workflow resumes after a SQLite restart")
     parser.add_argument("--ready-only", action="store_true", help="measure readiness without running the workflow")
     parser.add_argument("--timeout", type=int, default=120, help="maximum startup wait in seconds")
     args = parser.parse_args()
@@ -784,8 +829,7 @@ def main():
     try:
         image = json.loads(docker("image", "inspect", "--format", "{{json .}}", args.image))
         args.image_id = image["Id"]
-        args.image_builder = "io.valenceworks.image-profile.base-id" in (image["Config"]["Labels"] or {})
-        args.shell_settings = "/app/profile/shells.json" if args.image_builder else "/app/shells.json"
+        args.shell_settings = "/app/shells.json"
         if args.variant:
             verify_profile(args)
         else:

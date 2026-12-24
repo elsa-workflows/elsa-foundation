@@ -92,6 +92,7 @@ public sealed partial class EfStore
                     System.Text.RegularExpressions.RegexOptions.Singleline) : sql), token);
             if (db.UsesRootTerminalOutput)
                 await db.Database.ExecuteSqlRawAsync(PostgresRootTerminalOutputDefinition, token);
+            if (db.UsesRootAssignmentCapture) await InstallPostgresAssignmentsAsync(db, token);
             if (db.UsesRootSequencedJournal)
                 await db.Database.ExecuteSqlRawAsync(PostgresSequencedJournal, token);
             if (db.UsesRootPlayback)
@@ -112,6 +113,7 @@ public sealed partial class EfStore
             ?? throw new StoreFormatException("The shipped workflow history format marker is missing.");
         await VerifyRootWorkflowHistoryAsync(db, version, token, verifyActorList: true);
         await PostgresRootAdmission.VerifyInstalledShippedRootAsync(db, token);
+        await RequirePostgresWorkerPickupIndexesAsync(db, token);
         // The catalog comparisons rendered transient definitions. Leave the installed store untouched.
         await transaction.RollbackAsync(token);
         await PostgresRootAdmission.RequirePublicEventHostAsync(db, db.PublicEventHost, token);
@@ -127,7 +129,8 @@ public sealed partial class EfStore
     {
         RequireHistoryVersion(version, WorkflowHistoryVersion(db));
         await RequireRootWorkflowHistorySourceAsync(db, installed: true, token, verifyActorList);
-        if (db.UsesRootTerminalOutput) await RootCheckpointStatements.For(db).RequireTerminalOutputsAsync(db, token);
+        if (db.UsesRootTerminalOutput) await RequireTerminalOutputHistoryAsync(db, token);
+        if (db.UsesRootAssignmentCapture) await RequirePostgresAssignmentSchemaAsync(db, token);
         if (db.UsesRootSequencedJournal) await RequirePostgresSequencedJournalAsync(db, token);
         if (db.UsesRootPlayback) await RequirePostgresPlaybackAsync(db, token);
     }
@@ -143,13 +146,13 @@ public sealed partial class EfStore
             SELECT to_regclass('"FoundationActorList"') IS NOT NULL
                 AND (NOT {installed} OR to_regclass('"FoundationWorkflowHistory"') IS NOT NULL)
                 AND EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_trigger source
-                    JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                    JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                        AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                    WHERE source.tgrelid = to_regclass('"Instances"')
-                        AND source.tgname::text = ANY({required}) AND source.tgenabled IN ('O', 'A')
-                    GROUP BY source.tgrelid HAVING count(*) = {required.Length}
+                    SELECT 1 FROM pg_catalog.pg_class relation
+                    WHERE relation.oid = to_regclass('"Instances"') AND {required.Length} = (
+                        SELECT count(*) FROM pg_catalog.pg_trigger source
+                        JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
+                            AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
+                        WHERE source.tgrelid = relation.oid
+                            AND source.tgname::text = ANY({required}) AND source.tgenabled IN ('O', 'A'))
                 ) AS "Value"
             """).SingleAsync(token))
             throw new StoreFormatException("The installed workflow history source or one of its projection triggers is incomplete.");
@@ -165,8 +168,15 @@ public sealed partial class EfStore
             return await WorkflowHistoryStatements.For(db).ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime,
                 afterRef, limit, token);
         if (!postgres) throw new NotSupportedException("Qualified workflow history requires PostgreSQL or a shipped SQLite root store.");
-        return await WorkflowHistoryStatements.For(db).ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime, afterRef,
-            limit, token);
+        var statements = WorkflowHistoryStatements.For(db);
+        try
+        {
+            return await statements.ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime, afterRef, limit, token);
+        }
+        catch (Exception error) when (statements.IsMissingProjection(error))
+        {
+            throw new StoreFormatException("The qualified workflow history projection is missing.", error);
+        }
     }
 
     internal static void RequireHistoryVersion(int? version, int expected)

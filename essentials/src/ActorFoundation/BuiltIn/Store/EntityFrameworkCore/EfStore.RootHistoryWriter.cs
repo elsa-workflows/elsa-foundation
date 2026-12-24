@@ -6,7 +6,7 @@ namespace Kernel.EntityFramework;
 
 // The writer's Playback rows (#6350, owner decision of 2 December). The writer that appends a qualified journal row writes
 // its range (EfStore.RootSequencedJournal.cs), then the Playback rows below in the same transaction: the host classifies
-// the row's entries with the rules the projection trigger applied, and plain statements number them against the actor's
+// the row's entries, and plain statements number the playable observations against the actor's
 // earlier rows. The database parses no JSON.
 public sealed partial class EfStore
 {
@@ -19,14 +19,16 @@ public sealed partial class EfStore
     private static readonly long TimestampLow = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
     private static readonly long TimestampHigh = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
     private static readonly string[] StructureFields = ["NativeStructure", "Kind", "At", "Frame", "Node", "Parent"];
+    private static readonly string[] DiagnosticFields = ["Code", "Message", "Open", "Severity", "Details"];
 
     /// <summary>
-    /// The Playback facts of one journal row, by the rules the projection trigger applied (PlaybackObservations): an array's
+    /// The Playback facts of one journal row, independently checked by the history audit (PlaybackObservations): an array's
     /// elements, or the one value, each at its place. An object whose NativeStructure field is absent is no structure. One
     /// that has it is valid when NativeStructure is the number 1, Kind is a number, At an integral timestamp of at most 16
     /// characters, none of the six fields repeats, and Frame, Node and Parent fit the Kind: 0 none, 1 a frame, 2 to 5 (an
-    /// outcome) a frame and a node and a string or no parent. Every other value that has the field is invalid. The first
-    /// outcome of each activity is a candidate; the first invalid entry marks the row.
+    /// outcome) and 6 or 7 (a diagnostic) a frame and a node and a string or no parent. Diagnostics must also have
+    /// their known diagnostic shape. Only the first outcome of each activity is a candidate. The first invalid entry
+    /// marks the row.
     /// </summary>
     /// <param name="sqlite">SQLite's json reads a number only when it is an integer, and its json_object writes the observation compactly with its own escapes; PostgreSQL's json keeps each value as written.</param>
     internal static (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position, string entries, bool sqlite)
@@ -66,9 +68,15 @@ public sealed partial class EfStore
             value.GetString() is { Length: > 0 } text && !(sqlite && text[0] == '\0');
         var lexeme = Lexeme(kind, sqlite);
         var outcome = lexeme is "2" or "3" or "4" or "5";
-        var shaped = lexeme is "0" or "-0" ? Absent("Frame") && Absent("Node") && Absent("Parent")
-            : lexeme == "1" ? Text("Frame") && Absent("Node") && Absent("Parent")
-            : outcome && Text("Frame") && Text("Node") && (Absent("Parent") || fields["Parent"].ValueKind == JsonValueKind.String);
+        bool HasActivity() => Text("Frame") && Text("Node") &&
+            (Absent("Parent") || fields["Parent"].ValueKind == JsonValueKind.String);
+        var shaped = lexeme switch
+        {
+            "0" or "-0" => Absent("Frame") && Absent("Node") && Absent("Parent"),
+            "1" => Text("Frame") && Absent("Node") && Absent("Parent"),
+            "6" or "7" => HasActivity() && HasDiagnosticShape(cell, warning: lexeme == "7", sqlite),
+            _ => outcome && HasActivity()
+        };
         if (!shaped) return 2;
         if (!outcome) return 0;
         activity = fields["Frame"].GetString();
@@ -76,6 +84,33 @@ public sealed partial class EfStore
         observation = sqlite ? SqliteObservation(fields) : PostgresObservation(fields);
         return 1;
     }
+
+    // The Native journal's incident and warning shapes. Read them for classification alone. Their fields never enter
+    // a playback observation, even if the diagnostic names the frame's first visible occurrence.
+    private static bool HasDiagnosticShape(JsonElement cell, bool warning, bool sqlite)
+    {
+        var fields = new Dictionary<string, JsonElement>();
+        foreach (var field in cell.EnumerateObject())
+            if (Array.IndexOf(DiagnosticFields, field.Name) >= 0 && !fields.TryAdd(field.Name, field.Value)) return false;
+
+        if (!fields.TryGetValue("Code", out var code) || code.ValueKind != JsonValueKind.String ||
+            code.GetString() is not { Length: > 0 } text || sqlite && text[0] == '\0') return false;
+        var message = fields.GetValueOrDefault("Message");
+        var severity = fields.GetValueOrDefault("Severity");
+        var open = fields.GetValueOrDefault("Open").ValueKind;
+        var details = fields.GetValueOrDefault("Details");
+        if (!IsOptionalText(message) || !IsOptionalText(severity) ||
+            open is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False)) return false;
+        if (details.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
+            (details.ValueKind != JsonValueKind.Object || details.EnumerateObject().Any(item => !IsOptionalText(item.Value))))
+            return false;
+
+        return !warning || message.ValueKind == JsonValueKind.String && open != JsonValueKind.True &&
+            severity.ValueKind == JsonValueKind.String && severity.GetString() is "Information" or "Warning";
+    }
+
+    private static bool IsOptionalText(JsonElement value) =>
+        value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String;
 
     // PostgreSQL: json_typeof 'number'. SQLite: json_type 'integer', which a number written without fraction or exponent
     // within 64 bits is.

@@ -438,7 +438,7 @@ public sealed class JsonBaselineConstructionContextTests
 
     private sealed class Sources : IDisposable
     {
-        private readonly string root = Path.Join(Path.GetTempPath(), "elsa-json-construction-targets-" + Guid.NewGuid().ToString("N"));
+        private readonly string root = JsonSourceFixtureDirectory.Create("elsa-json-construction-targets-");
         private readonly bool external;
         private readonly string dependencyName;
         private readonly string[] defines;
@@ -507,7 +507,7 @@ public sealed class JsonBaselineConstructionContextTests
 
         public void Dispose()
         {
-            var prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
+            var prefix = JsonSourceFixtureDirectory.ParentPrefix;
             Assert.StartsWith(prefix, Path.GetFullPath(root), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             // Windows keeps an image loaded into the test process locked; the temp tree is left for the OS then.
             try { Directory.Delete(root, recursive: true); }

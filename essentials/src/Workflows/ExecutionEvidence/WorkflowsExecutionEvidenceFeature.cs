@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Workflows.ExecutionEvidence;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-execution-evidence")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Runtime")]
 [ManifestFeatureCategory("Diagnostics")]

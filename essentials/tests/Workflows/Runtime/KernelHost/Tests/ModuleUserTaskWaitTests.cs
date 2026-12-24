@@ -1,0 +1,253 @@
+using System.Text.Json;
+using Elsa.Activities;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
+using Elsa.UserTasks;
+using Elsa.Workflows.Runtime.Core.UserTasks;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+public sealed class ModuleUserTaskWaitTests
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public async Task Rehydrated_activity_keeps_the_opening_handle_and_only_completes_the_accepted_response()
+    {
+        var context = new ActivityExecutionContext("run", "review", "0", 1, "review-0");
+        var opening = await ((IStatefulActivity)new CreateUserTask { AssigneeId = "reviewer" }).ExecuteAsync(context, null);
+        var work = Assert.IsType<Wait.Work>(Assert.Single(opening.Waits!));
+        Assert.Equal("user-task.open", work.Name);
+        Assert.True(work.OpensTrackedWait);
+        Assert.Equal(TimeSpan.FromMinutes(1), work.Timeout);
+        var taskId = opening.State!.Value.GetProperty("taskId").GetString()!;
+        Assert.Equal(taskId, work.Arguments!.Value.GetProperty("operationKey").GetString());
+
+        // Recreate the activity at every boundary, including the two different retry paths.
+        async Task<ActivityTransition> Resume(ActivityTransition step, object? value) =>
+            await ((IStatefulActivity)new CreateUserTask()).ResumeAsync(context, step.State!.Value,
+                JsonSerializer.SerializeToElement(value, Json));
+
+        var retry = await Resume(opening, new { retry = true });
+        var repeated = Assert.IsType<Wait.Work>(Assert.Single(retry.Waits!));
+        Assert.True(repeated.OpensTrackedWait);
+        Assert.Equal(work.Arguments.Value.GetRawText(), repeated.Arguments!.Value.GetRawText());
+        Assert.Equal("user-task.open-refused", (await Resume(retry, new { value = false })).Fault?.Code);
+        var live = await Resume(retry, new { value = true });
+        Assert.Equal($"user-task:{taskId}", Assert.IsType<Wait.Event>(Assert.Single(live.Waits!)).Key);
+        Assert.Equal("user-task.response-invalid", (await Resume(live, new { taskId = "other", completionId = "ok" })).Fault?.Code);
+
+        var settling = await Resume(live, new { taskId, completionId = "ok" });
+        var settlement = Assert.IsType<Wait.Work>(Assert.Single(settling.Waits!));
+        Assert.Equal("user-task.settle", settlement.Name);
+        Assert.False(settlement.OpensTrackedWait);
+        var delayed = await Resume(settling, new { retry = true });
+        Assert.Equal(TimeSpan.FromSeconds(5), Assert.IsType<Wait.Delay>(Assert.Single(delayed.Waits!)).Duration);
+        var resumed = await Resume(delayed, null);
+        var attempted = Assert.IsType<Wait.Work>(Assert.Single(resumed.Waits!));
+        Assert.Equal(settlement.Name, attempted.Name);
+        Assert.Equal(settlement.Arguments!.Value.GetRawText(), attempted.Arguments!.Value.GetRawText());
+        var response = new UserTaskResponse(taskId, "ok", "Approve", JsonSerializer.SerializeToElement(new { }, Json));
+        Assert.Equal("user-task.response-invalid", (await Resume(resumed, new { value = response with { CompletionId = "other" } })).Fault?.Code);
+        var done = await Resume(resumed, new { value = response });
+        Assert.Equal(ActivityTransitionKind.Complete, done.Kind);
+        Assert.Equal("Approve", done.Outcome);
+        Assert.Equal("ok", done.Result!.Value.GetProperty("completionId").GetString());
+
+        var cancelled = await ((IStatefulActivity)new CreateUserTask()).OnCancelled(context, live.State!.Value);
+        var close = Assert.IsType<Effect.BackgroundWork>(Assert.Single(cancelled!.Effects!));
+        Assert.Equal("user-task.close", close.Name);
+        Assert.Equal(taskId, close.Arguments!.Value.GetProperty("taskId").GetString());
+    }
+
+    [Fact]
+    public async Task Earlier_completion_waits_for_the_opening_handle_and_acknowledges_only_the_exact_response()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"elsa-user-task-module-{Guid.NewGuid():N}.db");
+        var scopeId = new PersistenceScope("module-test");
+        var waits = new Waits();
+        var events = new Events();
+        var services = new ServiceCollection().AddLogging();
+        services.AddSingleton(scopeId).AddSingleton(TimeProvider.System);
+        services.AddSingleton<IWorkflowWaits>(waits).AddSingleton<IWorkflowEvents>(events);
+        services.AddScoped<IUserTaskAccess, PermitAssignment>();
+        new RuntimeArtifactsEntityFrameworkCoreFeature { ConnectionString = $"Data Source={path};Pooling=False" }.ConfigureServices(services);
+        new RuntimeUserTaskArchiveEntityFrameworkCoreFeature().ConfigureServices(services);
+        new UserTasksRuntimeFeature().ConfigureServices(services);
+        try
+        {
+            await using var composition = services.BuildServiceProvider();
+            await using (var migration = composition.CreateAsyncScope())
+                await migration.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync();
+            var runtime = composition.GetRequiredService<IActorUserTaskRuntime>();
+            await using var scope = await composition.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(scopeId);
+            var jobs = scope.ServiceProvider.GetServices<IActivityWork>().ToDictionary(work => work.Name);
+            var open = jobs["user-task.open"];
+            var settle = jobs["user-task.settle"];
+            var firstWait = (Run: "exact-run", Handle: "w2");
+            var taskId = $"t{new string('a', 63)}";
+            var creation = new UserTaskCreation(firstWait.Run, taskId, "review", taskId, "Review", null, "assignee",
+                null, ["Approve"], [], null, JsonSerializer.SerializeToElement(new { }));
+            var openingWork = new ActivityWorkContext(JsonSerializer.SerializeToElement(creation, Json),
+                firstWait.Run, "review", firstWait.Handle, "physical-open", 1);
+
+            var isolatedWork = openingWork with
+            {
+                RunId = "isolated-run",
+                Arguments = JsonSerializer.SerializeToElement(creation with { WorkflowExecutionId = "isolated-run" }, Json)
+            };
+            Assert.False((await open.RunAsync(isolatedWork, default))!.Value.GetProperty("value").GetBoolean());
+            waits.Statuses[firstWait] = new(WaitState.Parked);
+            Assert.True((await open.RunAsync(openingWork, default))!.Value.GetProperty("retry").GetBoolean());
+            waits.Statuses[firstWait] = new(WaitState.Opening);
+            Assert.True((await open.RunAsync(openingWork, default))!.Value.GetProperty("value").GetBoolean());
+            Assert.True((await open.RunAsync(openingWork with { Attempt = 2 }, default))!.Value.GetProperty("value").GetBoolean());
+
+            var journal = Assert.IsAssignableFrom<IActorUserTaskJournal>(scope.ServiceProvider.GetRequiredService<IUserTaskStore>());
+            var opened = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, taskId));
+            Assert.Equal(openingWork.WaitId, opened.ActorRecipient!.WaitId);
+            var response = new UserTaskResponse(taskId, "accepted-event", "Approve", JsonSerializer.SerializeToElement(new { }));
+            var accepted = opened with
+            {
+                Status = UserTaskStatus.CompletionPending, Revision = 2,
+                Decision = new("request", "assignee", response, DateTimeOffset.UtcNow)
+            };
+            Assert.True(await journal.TryWriteAsync(accepted, 1));
+            await runtime.ReconcileAsync(accepted);
+            waits.Statuses[firstWait] = new(WaitState.Parked);
+            await runtime.ReconcileAsync(accepted);
+            Assert.Empty(events.Publications);
+
+            waits.Statuses[firstWait] = new(WaitState.Live);
+            await runtime.ReconcileAsync(accepted);
+            await runtime.ReconcileAsync(accepted);
+            Assert.Equal(2, events.Publications.Count);
+            Assert.All(events.Publications, publication =>
+            {
+                Assert.Equal($"user-task:{taskId}", publication.Key);
+                Assert.Equal(response.CompletionId, publication.Id);
+            });
+
+            waits.Statuses[firstWait] = new(WaitState.Resumed, "different-event");
+            await runtime.ReconcileAsync(accepted);
+            Assert.Equal(UserTaskStatus.CompletionPending, (await journal.FindAsync(scopeId.Value, taskId))!.Status);
+            Assert.Empty(waits.Acknowledged);
+
+            waits.Statuses[firstWait] = new(WaitState.Resumed, response.CompletionId);
+            ActivityWorkContext Settlement(string waitId, string completionId) => openingWork with
+            {
+                EffectKey = "physical-settle",
+                WaitId = waitId,
+                Arguments = JsonSerializer.SerializeToElement(new { taskId, completionId }, Json)
+            };
+            Assert.Equal(JsonValueKind.Null,
+                (await settle.RunAsync(Settlement("stale", response.CompletionId), default))!.Value.GetProperty("value").ValueKind);
+            Assert.Equal(JsonValueKind.Null,
+                (await settle.RunAsync(Settlement(firstWait.Handle, "different-completion"), default))!.Value.GetProperty("value").ValueKind);
+            var settled = (await settle.RunAsync(Settlement(firstWait.Handle, response.CompletionId), default))!.Value
+                .GetProperty("value").Deserialize<UserTaskResponse>(Json);
+            Assert.NotNull(settled);
+            Assert.Equal(response.CompletionId, settled.CompletionId);
+            await runtime.ReconcileAsync(accepted);
+            var completed = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, taskId));
+            Assert.Equal(UserTaskStatus.Completed, completed.Status);
+            Assert.Empty(waits.Acknowledged);
+            // A stale receipt cannot release a committed decision. Only the exact event may be acknowledged.
+            waits.Statuses[firstWait] = new(WaitState.Resumed, "unrelated");
+            await runtime.ReconcileAsync(completed);
+            Assert.Empty(waits.Acknowledged);
+            // The run-local handle can recur. Terminating another run must leave the first receipt pending.
+            var otherWait = (Run: "terminated-run", Handle: firstWait.Handle);
+            var otherId = $"t{new string('b', 63)}";
+            var other = creation with { WorkflowExecutionId = otherWait.Run, InvocationId = otherId, OperationKey = otherId };
+            var otherWork = openingWork with
+            {
+                RunId = otherWait.Run,
+                WaitId = otherWait.Handle,
+                EffectKey = "other-physical-open",
+                Arguments = JsonSerializer.SerializeToElement(other, Json)
+            };
+            var pendingReceipt = new WaitStatus(WaitState.Resumed, response.CompletionId);
+            waits.Statuses[firstWait] = pendingReceipt;
+            waits.Statuses[otherWait] = new(WaitState.Opening);
+            Assert.True((await open.RunAsync(otherWork, default))!.Value.GetProperty("value").GetBoolean());
+            var orphan = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, otherId));
+            Assert.Equal(otherWait.Run, orphan.ActorRecipient!.ActorId);
+            Assert.Equal(otherWait.Handle, orphan.ActorRecipient.WaitId);
+            waits.Statuses[otherWait] = new(WaitState.Gone);
+
+            await runtime.ReconcileAsync(orphan);
+            await runtime.ReconcileAsync(orphan);
+            var closed = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, otherId));
+            Assert.Equal(UserTaskStatus.Cancelled, closed.Status);
+            Assert.Equal(orphan.Revision + 1, closed.Revision);
+            Assert.Single(closed.History, entry => entry.Operation == "cancelled");
+            await runtime.ReconcileAsync(closed);
+
+            var retained = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, taskId));
+            Assert.Equal(UserTaskStatus.Completed, retained.Status);
+            Assert.Equal(completed.Revision, retained.Revision);
+            Assert.Equal(completed.History.ToArray(), retained.History.ToArray());
+            Assert.False(retained.ActorAcknowledged);
+            Assert.Equal(pendingReceipt, await waits.FindAsync(firstWait.Run, firstWait.Handle));
+            Assert.Empty(waits.Acknowledged);
+            Assert.Equal(2, events.Publications.Count);
+
+            await runtime.ReconcileAsync(retained);
+            await runtime.ReconcileAsync(retained);
+            Assert.Equal((firstWait.Run, firstWait.Handle, response.CompletionId), Assert.Single(waits.Acknowledged));
+            Assert.Equal(WaitState.Gone, (await waits.FindAsync(firstWait.Run, firstWait.Handle)).State);
+            Assert.True((await journal.FindAsync(scopeId.Value, taskId))!.ActorAcknowledged);
+            var stillClosed = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, otherId));
+            Assert.Equal(UserTaskStatus.Cancelled, stillClosed.Status);
+            Assert.Equal(closed.Revision, stillClosed.Revision);
+            Assert.Equal(closed.History.ToArray(), stillClosed.History.ToArray());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private sealed class Waits : IWorkflowWaits
+    {
+        internal Dictionary<(string Run, string Handle), WaitStatus> Statuses { get; } = [];
+        internal List<(string Run, string Handle, string Event)> Acknowledged { get; } = [];
+
+        public ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default) =>
+            new(Statuses.GetValueOrDefault((runId, waitId), new(WaitState.Gone)));
+
+        public ValueTask AcknowledgeAsync(string runId, string waitId, string eventId, CancellationToken cancellationToken = default)
+        {
+            Acknowledged.Add((runId, waitId, eventId));
+            Statuses.Remove((runId, waitId));
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class Events : IWorkflowEvents
+    {
+        internal List<(string Key, string Id)> Publications { get; } = [];
+
+        public ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken = default)
+        {
+            Publications.Add((key, options.EventId));
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<EventReply> RequestAsync(string key, JsonElement? payload, RequestOptions options, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class PermitAssignment : IUserTaskAccess
+    {
+        public ValueTask<UserTaskActor> GetActorAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask AuthorizeAsync(UserTaskRecord task, string operation, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask ValidateAssignmentAsync(string tenantId, string? assigneeId, string? groupId, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+    }
+}

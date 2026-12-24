@@ -22,7 +22,11 @@ public sealed record ExecutableNodeMetadataClaim(
 public sealed record ExecutableDependencyClaim(
     string ExecutableNodeId,
     string ArtifactId,
-    string ArtifactHash);
+    string ArtifactHash)
+{
+    /// <summary>The workflow-reference input that owns this dependency, when the node has named child targets.</summary>
+    public string? ReferenceInput { get; init; }
+}
 
 /// <summary>
 /// Immutable node-metadata and exact-dependency claims returned by one compilation source.

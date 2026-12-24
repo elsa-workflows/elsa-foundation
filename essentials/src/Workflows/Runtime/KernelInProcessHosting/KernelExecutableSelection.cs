@@ -9,6 +9,22 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed record KernelExecutableSelection(string Workflow, string Definition, WorkflowExecutableIdentity? Executable,
     WorkflowPublishedStart? PublishedStart, WorkflowTestStart? TestStart)
 {
+    internal static bool IsDetachedWork(string type, string typeData)
+    {
+        try
+        {
+            return WorkflowActor.DescribeStart(type, typeData) is
+            {
+                Model: DetachedRegisteredWork.ModelKey, Workflow: DetachedRegisteredWork.ModelKey,
+                Definition: DetachedRegisteredWork.ModelKey, ExecutableSelection: null, PublishedStart: null, TestStart: null
+            };
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     internal static KernelExecutableSelection? Read(string type, string typeData)
     {
         try

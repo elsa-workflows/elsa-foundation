@@ -200,11 +200,13 @@ public sealed partial class EfStore
     internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
         var timedFault = turn.Status == InstanceStatus.Faulted && db.RootStateFamily.Ends(turn.Status);
+        // A Cancelled end comes from a Terminate, a parent's child input, or the model's own step Cancel on ordinary inputs (#6739).
         var terminated = db.UsesRootTermination && turn.Status == InstanceStatus.Cancelled &&
-            (turn.OperatorTermination || db.UsesRootChildren && turn.Inputs is [{ FoundationRootChildInput: true }]);
+            (turn.OperatorTermination || db.UsesRootChildren && turn.Inputs is [{ FoundationRootChildInput: true }] ||
+                turn.Inputs.All(input => input.Operator is null));
         if (turn.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated ||
             turn.Current.Suspended && !terminated || turn.OperatorSuspension is not null ||
-            !turn.TimedJob && turn.JobCompletion is not null || turn.Values is not null ||
+            !turn.TimedJob && turn.JobCompletion is not null ||
             (turn.Issue is not null || turn.Recalls is not null) && !db.UsesRootSelfProtocol)
             throw new NotSupportedException("The staged SQLite root worker supports ordinary and timed job checkpoints.");
 
@@ -311,15 +313,14 @@ public sealed partial class EfStore
         var messages = rows.Select(row => DecodeRootInput(db, row, reference, issue)).ToArray();
         if (!SameInputs(messages, expected) || messages.Any(message => message.TargetCreation != actor.Creation) ||
             expectedEnvelopes is not null && !messages.SequenceEqual(expectedEnvelopes)) return false;
-        var registered = ended is null ? [] : await CloseSqliteEndedChildRegistryAsync(db, ended, messages, token);
-        if (registered is null) return false;
+        if (ended is not null && !await CloseSqliteEndedChildRegistryAsync(db, ended, messages, token)) return false;
         var self = expected.Where(key => key.Scope == -1).Select(key => key.Id).ToArray();
         if (self.Length > 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "Messages" WHERE "InboxScope" = {RootSelfScope}
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(self)})) AND "Target" = {actor.Id}
                 AND "Partition" = {home} AND "EventMatch" IS NULL AND "KeepUntil" IS NULL AND NOT "Done"
             """, token) != self.Length) return false;
-        var children = messages.Where(IsSqliteInternalChildInput).Select(message => message.InboxKey.Id).Except(registered).ToArray();
+        var children = messages.Where(IsSqliteInternalChildInput).Select(message => message.InboxKey.Id).ToArray();
         if (children.Length > 0 && !await DeleteSqliteRootChildInputsAsync(db, actor, home, children, token)) return false;
         var outside = messages.Where(message => message.InboxScope == InboxKey.FoundationOccurrenceScope &&
             !IsSqliteInternalChildInput(message)).Select(message => message.InboxKey.Id).ToArray();

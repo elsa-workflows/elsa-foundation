@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Persistence;
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,13 +12,11 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Services.Values;
-using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Admission = Kernel.Foundation.Contracts.Admission;
 
@@ -25,21 +24,20 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null)
+    BoundScope testTenant, KernelEventPublicationRelay? events = null,
+    bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null,
+    Elsa.Activities.ActivityKeyRegistry? activityKeys = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan PeerPublicationRefreshInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan InlineSettlementBudget = TimeSpan.FromSeconds(5);
 
-    private IHostedService? _owner;
-    private IAsyncDisposable? _lifetime;
-    private HttpClient? _client;
-    private KernelShellFoundation? _foundation;
+    private IEngineOwner? _owner;
+    private EngineStoreAccess? _foundation;
     private KernelExecutableProtection? _protection;
     internal KernelExecutableProtection? Protection => _protection;
-    private (KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar)? _schedules;
+    private (KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar, KernelScheduleProvider Provider)? _schedules;
     private bool _prepared;
     private IProtectedRootStarts? _publishedStarts;
     private IProtectedRootStarts? _testStarts;
@@ -50,50 +48,14 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private readonly CancellationTokenSource _maintenanceStop = new();
     private Task? _maintenance;
 
-    private async ValueTask<INativeHttpConnectionMask?> ApplyHttpConnectionAsync(HttpRequestMessage request,
-        string name, string? jobTenant, string executionId, CancellationToken cancellationToken)
-    {
-        if (jobTenant is null || !StringComparer.Ordinal.Equals(jobTenant, tenant.Tenant))
-            return null;
-
-        var mask = new HttpConnectionMask(executionId);
-        try
-        {
-            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            if (scope.ServiceProvider.GetService<IWorkflowHttpConnectionApplier>() is { } applier)
-            {
-                await applier.ApplyAsync(request, name, jobTenant, mask.SecretMask, executionId, cancellationToken);
-                return mask;
-            }
-        }
-        catch
-        {
-            mask.Dispose();
-            throw;
-        }
-
-        mask.Dispose();
-        return null;
-    }
-
-    private sealed class HttpConnectionMask(string executionId) : INativeHttpConnectionMask
-    {
-        public IRuntimeSecretMask SecretMask { get; } = new DefaultRuntimeSecretMask();
-
-        public string Mask(string value) => SecretMask.Mask(executionId, value);
-
-        public void Dispose() => SecretMask.Release(executionId);
-    }
-
     /// <summary>
-    /// Prepare phase, before the EF modules migrate (#6350): decides the kernel's connection and, when it shares the Runtime
-    /// store's database, installs the kernel store into it first. The Actor Foundation installs only into an empty database
-    /// or its own store, so one connection string works from an empty database.
+    /// Prepare phase, beside the other EF modules: decides the kernel's connection, then applies or validates its migrations.
+    /// A command that only migrates runs this phase too.
     /// </summary>
-    internal async Task InstallSharedStoreFirstAsync(CancellationToken token)
+    internal async Task PrepareStoreAsync(CancellationToken token)
     {
         await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
-        if (storage.SharesRuntimeConnection) await storage.InstallBeforeMigrationsAsync(token);
+        await storage.PrepareStoreAsync(token);
     }
 
     internal async Task PreparePublicationsAsync(CancellationToken token)
@@ -106,19 +68,15 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             await using var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope);
             if (runtime.ServiceProvider.GetRequiredService<IRuntimeIngressDeliveryStore>() is not IRuntimePreparedStartHandoff)
                 throw new InvalidOperationException("Prepared standalone starts require the selected Runtime EF handoff.");
-            if (storage.TakesAuthoredStandaloneEvents)
+            if (storage.ServesStandaloneSources)
                 _ = runtime.ServiceProvider.GetRequiredService<IRuntimeAuthoredStandaloneEventIngress>();
         }
-        _protection = protectChildExecutables || storage.TakesPreparedStarts
-            ? new KernelExecutableProtection(scopes, persistenceScope, tenant, serving, storage, clock,
-                logs.CreateLogger<KernelExecutableProtection>(), testTenant)
-            : null;
-        if (userTasks is not null) await userTasks.RequireJournalAsync(token);
-        await storage.InstallAsync(token, storage.TakesPreparedStarts ? _protection!.ProtectHeldStartAsync : null);
+        _protection = new KernelExecutableProtection(scopes, persistenceScope, tenant, serving, storage, clock,
+            logs.CreateLogger<KernelExecutableProtection>(), testTenant);
+        await storage.InstallAsync(_protection.ProtectHeldStartAsync, token);
         _foundation = await storage.OpenAsync(token);
-        userTasks?.Bind(_foundation.Ingress);
         _schedules = await CreateScheduleWorkerAsync(token);
-        if (_protection is not null) await _protection.RequireAsync(token);
+        await _protection.RequireAsync(token);
         await ServePublicationsAsync(token);
         _prepared = true;
     }
@@ -126,11 +84,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     public async Task StartAsync(CancellationToken token)
     {
         await PreparePublicationsAsync(token);
-        var protection = _protection;
+        var protection = _protection!;
         var schedules = _schedules;
         if (events is not null) await events.RestoreAsync(token);
 
-        _client = NativeHttpOptions.CreateClient();
         var expressions = new PortableNativeExpressions(() =>
         {
             var scope = scopes.CreateAsyncScope();
@@ -139,61 +96,52 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             Scripts = new ScopedScripts(scopes),
-            Decisions = serving.Capabilities.Decisions ? new ScopedDecisions(scopes, persistenceScope) : null,
-            HostedActivities = new ScopedInstalledActivities(scopes, persistenceScope),
-            UserTaskJobs = userTasks,
+            RunRegisteredLeaf = RunRegisteredLeafAsync,
+            LegacyTestWaitLabel = ReadLegacyTestWaitKey,
+            RunRegisteredWork = RunRegisteredWorkAsync,
+            DetachedRegisteredWork = true,
+            HostedComposites = new InstalledComposites(scopes),
+            ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
+            AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
-            Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
             Expressions = expressions,
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
+            MaxOutstandingJobs = 1,
+            AssignmentBackedJobAdmission = Foundation.AssignmentBackedJobAdmission,
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
-            AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
-            StampPreparedHttpWaits = storage.TakesPreparedHttpWaits,
+            AuthoredEventStarts = true,
             ServedWorkflow = serving.ServedWorkflow,
-            ValidateTestRunChildInputs = storage.TakesAttachedTestRuns ? ValidateTestRunChildInputsAsync : null,
+            ValidateTestRunChildInputs = ValidateTestRunChildInputsAsync,
+            ValidatePublishedChildInputs = ValidatePublishedChildInputsAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
-        InlineRootRequests? inline = null;
-        if (storage.TakesEphemeralTestRuns)
+        bool recordCompletion;
+        await using (var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope))
+            recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
+        InlineRootRequests inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection.ProtectHeldStartAsync,
+            testTenant, status => !recordCompletion && status == ActorStatus.Finished)
         {
-            await using var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            var recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
-            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync,
-                testTenant ?? throw new InvalidOperationException("Inline Test Runs require the isolated tenant."),
-                status => !recordCompletion && status == ActorStatus.Finished)
-            {
-                AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicFirstTurnOwners,
-                GroupCommit = storage.AtomicGroupCommit,
-                GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
-                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
-                DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
-            };
-        }
-        else if (storage.TakesInlineStarts || storage.AtomicFirstTurn)
-            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
-            {
-                AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicFirstTurnOwners,
-                GroupCommit = storage.AtomicGroupCommit,
-                GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
-                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
-                DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
-            };
+            AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
+            CommitOwners = storage.AtomicFirstTurnOwners,
+            GroupCommit = storage.AtomicGroupCommit,
+            GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
+            // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+            DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+        };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
-            protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
+        _owner = storage.CreateOwner(new(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), auxiliary,
+            protection.ProtectAsync, inline, retention.Window, Environment.FailFast, logs));
         await _owner.StartAsync(token);
-        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
-            ? storage.BindAtomicPublishedStarts(tenant, protection!) : storage.BindPublishedStarts(tenant));
-        if (testTenant is not null) Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
+        Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
+            ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));
+        Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
-        if (inline is not null) Volatile.Write(ref _publishedInlineStarts, new(inline, model));
+        Volatile.Write(ref _publishedInlineStarts, new(inline, model));
         var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete);
         var worker = new KernelRetentionWorker(pass, tenant,
             token => retention.InitializeAsync(Foundation.RetentionPolicies, token),
@@ -201,19 +149,20 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
+        if (Foundation.Reads is IActorCommittedRetirementReads retirements)
+            maintenance.Add(Task.Run(() => new RegisteredWaitAcknowledgmentCleanup(scopes, persistenceScope, tenant, retirements,
+                logs.CreateLogger<RegisteredWaitAcknowledgmentCleanup>()).RunAsync(maintenanceToken)));
+        if (Foundation.Reads is IActorAssignmentCapture assignments)
+            maintenance.Add(Task.Run(() => ExpireAssignmentsAsync(assignments, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
             maintenance.Add(Task.Run(() => RefreshPeerPublicationsAsync(maintenanceToken)));
         if (schedules is { } managed) maintenance.Add(Task.Run(() => managed.Worker.RunAsync(maintenanceToken)));
-        if (protection is not null) maintenance.Add(Task.Run(() => protection.RunAsync(maintenanceToken)));
-        if (testTenant is not null)
-        {
-            var expired = new KernelDirectTestRunRetirement(testTenant, Foundation.Reads, storage.OpenOperatorsAsync, clock,
-                logs.CreateLogger<KernelDirectTestRunRetirement>());
-            maintenance.Add(Task.Run(() => expired.RunAsync(maintenanceToken)));
-        }
-        if (events is not null) maintenance.Add(Task.Run(() => events.RunAsync(protection!, maintenanceToken)));
-        if (userTasks is not null) maintenance.Add(Task.Run(() => userTasks.RunAsync(maintenanceToken)));
-        if (storage.TakesAuthoredStandaloneEvents)
+        maintenance.Add(Task.Run(() => protection.RunAsync(maintenanceToken)));
+        var expired = new KernelDirectTestRunRetirement(testTenant, Foundation.Reads, storage.OpenOperatorsAsync, clock,
+            logs.CreateLogger<KernelDirectTestRunRetirement>());
+        maintenance.Add(Task.Run(() => expired.RunAsync(maintenanceToken)));
+        if (events is not null) maintenance.Add(Task.Run(() => events.RunAsync(protection, maintenanceToken)));
+        if (storage.ServesStandaloneSources)
         {
             var outbox = storage.BindAuthoredStandaloneEvents(tenant);
             var relay = new KernelStandaloneEventRelay(outbox, scopes, new(persistenceScope, tenant.Tenant), clock,
@@ -303,10 +252,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             : ValueTask.FromResult(new Admission(AdmissionOutcome.Refused, Reason: RefusalReason.NodeBusy, RetryAfter: TimeSpan.FromSeconds(1)));
     }
 
-    public async ValueTask<Reply> StartHeldTestAsync(string operationId, StartSpec start, WorkflowTestRunHttpBudget budget, CancellationToken token)
+    public async ValueTask<Reply> StartHeldTestAsync(string operationId, StartSpec start, WorkflowTestRunReplyBudget budget, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (testTenant is null || Volatile.Read(ref _testStarts) is null)
+        if (Volatile.Read(ref _testStarts) is null)
             return new(null, null, Error: "lost") { RefusalReason = RefusalReason.NodeBusy, RetryAfter = TimeSpan.FromSeconds(1) };
         var now = await storage.ReadClockAsync(token);
         var remaining = budget.Remaining;
@@ -317,12 +266,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     public Task<RootStartProof> ConfirmPreparedTestAsync(ActorRef actor, string issuance, CancellationToken token) =>
-        testTenant is null ? Task.FromResult(RootStartProof.Unresolved) :
-            storage.ConfirmPreparedStartAsync(testTenant, actor, issuance, token);
-
-    internal bool TakesEphemeralTestRuns => storage.TakesEphemeralTestRuns;
-    internal bool TakesAttachedTestRuns => storage.TakesAttachedTestRuns;
-    internal bool TakesHeldEphemeralHttp => storage.TakesHeldEphemeralHttp;
+        storage.ConfirmPreparedStartAsync(testTenant, actor, issuance, token);
 
     internal async ValueTask<InlineStartOutcome> StartInlineTestAsync(WorkflowTestScope test, StartSpec start, Workflow executable,
         CancellationToken token)
@@ -336,7 +280,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     internal async ValueTask<InlineHeldStartOutcome> StartInlineHeldTestAsync(WorkflowTestScope test, Guid attempt, StartSpec start,
-        Workflow executable, WorkflowTestRunHttpBudget budget, CancellationToken token)
+        Workflow executable, WorkflowTestRunReplyBudget budget, CancellationToken token)
     {
         if (Volatile.Read(ref _publishedInlineStarts) is not { } inline)
             return new(await SettleUnqueuedAsync(new(InlineStartDisposition.Unavailable)), null);
@@ -430,13 +374,41 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     public ValueTask<IActorReads> ReadAsync(CancellationToken token) => ValueTask.FromResult(Foundation.Reads);
 
+    private async Task ExpireAssignmentsAsync(IActorAssignmentCapture store, CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15), clock);
+        var logger = logs.CreateLogger<KernelShellRuntime>();
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                try
+                {
+                    while (await store.ExpireAssignmentsAsync(tenant, token) > 0)
+                        await Task.Delay(TimeSpan.FromMilliseconds(50), clock, token);
+                }
+                catch (Exception error) when (!token.IsCancellationRequested)
+                {
+                    logger.LogWarning("Assignment payload expiry could not finish ({ErrorType}).", error.GetType().Name);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
     public ValueTask<KernelRetentionStatus> ReadRetentionStatusAsync(CancellationToken token) =>
         retention.ReadStatusAsync(Foundation.RetentionPolicies, token);
 
-    private KernelShellFoundation Foundation => _foundation ??
+    private EngineStoreAccess Foundation => _foundation ??
         throw new InvalidOperationException("The kernel shell has not opened its Actor Foundation.");
 
-    private async ValueTask<(KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar)?> CreateScheduleWorkerAsync(CancellationToken token)
+    internal ValueTask<ScheduleControlResult> ApplyRecurringEventControlAsync(string key, long revision, ScheduleControlKind kind,
+        string? header, CancellationToken token) => _schedules?.Provider.ApplyRecurringEventAsync is { } apply
+        ? apply(key, revision, kind, header, token)
+        : ValueTask.FromException<ScheduleControlResult>(new NotSupportedException("This host does not support durable recurring events."));
+
+    private async ValueTask<(KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar, KernelScheduleProvider Provider)?>
+        CreateScheduleWorkerAsync(CancellationToken token)
     {
         if (!serving.Capabilities.Schedules) return null;
         await using var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope);
@@ -448,8 +420,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var scope = RuntimeKernelScheduleControl.CanonicalScope(new(persistenceScope, tenant.Tenant));
         var provider = await storage.OpenSchedulesAsync(tenant, token);
         var calendar = new CronosCalendar();
-        return (new(scopes, scope, tenant, serving.Capabilities, calendar, provider, storage.ReadClockAsync,
-            clock, logs.CreateLogger<KernelScheduleReconciliationWorker>()), calendar);
+        return (new(scopes, scope, tenant, serving.Capabilities, serving.SchedulesOf, provider, storage.ReadClockAsync,
+            clock, logs.CreateLogger<KernelScheduleReconciliationWorker>()), calendar, provider);
     }
 
     private async Task ServePublicationsAsync(CancellationToken token)
@@ -504,11 +476,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         // routes still use their strict mapping and separate serving authority.
         var reconstruction = KernelHostCapabilities.All with
         {
-            Decisions = serving.Capabilities.Decisions,
-            UserTaskWaits = serving.Capabilities.UserTaskWaits
+            Decisions = serving.Capabilities.Decisions
         };
         return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
-            scopedHttpTransport: testTenant is not null,
             activityRegistry: LegacyActivitySource.ForCapabilities(scope.ServiceProvider, reconstruction));
     }
 
@@ -534,20 +504,28 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
-    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token)
+    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
+        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
+        ValidateChildInputsAsync(selection, supplied, "dispatch.test.material-unavailable", "dispatch.test.invalid-input", token);
+
+    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidatePublishedChildInputsAsync(
+        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
+        ValidateChildInputsAsync(selection, supplied, "dispatch.material-unavailable", "dispatch.input.invalid", token);
+
+    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateChildInputsAsync(
+        TestRunChildSelection selection, JsonObject? supplied, string unavailable, string invalid, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
         var executable = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(selection.ArtifactId, token);
         if (executable is null || executable.Identity != NativeExecutableMapper.ReadMaterialSelection(selection.ExecutableSelection, selection.ArtifactId) ||
             executable.InputContract is not { Version: WorkflowExecutableInputContract.CurrentVersion } contract)
-            return (null, new("dispatch.test.material-unavailable", "The selected child executable does not carry an available input contract."));
+            return (null, new(unavailable, "The selected child executable does not carry an available input contract."));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
-        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs);
+        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs, executable.ValuePolicies);
         if (!result.IsValid)
-            return (null, new("dispatch.test.invalid-input", string.Join(" ", result.Findings.Select(finding => finding.Message))));
+            return (null, new(invalid, string.Join(" ", result.Findings.Select(finding => finding.Message))));
         var normalized = new JsonObject();
         foreach (var input in result.NormalizedInputs)
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));
@@ -566,15 +544,11 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             try
             {
-                if (_lifetime is not null) await _lifetime.DisposeAsync();
+                if (_owner is not null) await _owner.DisposeAsync();
             }
             finally
             {
-                try
-                {
-                    if (inline is not null) await DrainInlineSettlementsAsync(inline);
-                }
-                finally { _client?.Dispose(); }
+                if (inline is not null) await DrainInlineSettlementsAsync(inline);
             }
         }
     }
@@ -589,35 +563,87 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
-    private sealed class ScopedDecisions(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeDecisions
+    internal string? ReadLegacyTestWaitKey(string key) =>
+        activityKeys?.CanDeliverHistoricalTestWait(key) == true ? key : null;
+
+    // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
+    // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
+    // under the shell's own Test Run namespace (#6396, spec 1261).
+    private async ValueTask<Transition> RunRegisteredLeafAsync(NativeHostedCall call, CancellationToken cancellationToken)
     {
-        public async ValueTask<NativeDecisionResult> EvaluateAsync(NativeDecisionInvocation invocation, CancellationToken cancellationToken)
-        {
-            if (!string.Equals(invocation.Tenant, persistenceScope.Value, StringComparison.Ordinal))
-                return new("Refused", null, new("decisions.invalid-pin", "The decision invocation belongs to another tenant."));
-            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<INativeDecisions>().EvaluateAsync(invocation, cancellationToken);
-        }
+        // The invoker disposes the scope before releasing the mask, so a disposal failure is masked too.
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var admitted = ConnectionTenantFor(call.Tenant);
+        return await scope.ServiceProvider.GetRequiredService<RegisteredLeafInvocation>().RunInScopeAsync(scope, call, cancellationToken,
+            appliesConnections: admitted is not null, secretTenant: admitted);
     }
 
-    // An installed activity gets its services from a scope of the shell's partition, one per run, as a decision does.
-    private sealed class ScopedInstalledActivities(IServiceScopeFactory scopes, PersistenceScope persistenceScope) : INativeHostedActivities
+    private ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, RegisteredWorkRequest request, CancellationToken cancellationToken) =>
+        RunRegisteredWorkAsync(job, job.Actor.Id, request.PublicWaitId ?? request.WaitId, request, cancellationToken);
+
+    private ValueTask<JsonElement?> RunDetachedRegisteredWorkAsync(IJob job, DetachedRegisteredWorkRequest request,
+        CancellationToken cancellationToken) => RunRegisteredWorkAsync(job, request.RunId, null, request.Work, cancellationToken);
+
+    internal async ValueTask<IReadOnlySet<string>> ReadAcknowledgedRegisteredWaitsAsync(string actorTenant, ActorRef actor,
+        IReadOnlyDictionary<string, string> receipts, CancellationToken token)
     {
-        public async ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken)
-        {
-            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            return await scope.ServiceProvider.GetRequiredService<InstalledActivities>().RunAsync(scope.ServiceProvider, call, cancellationToken);
-        }
+        if (!StringComparer.Ordinal.Equals(actorTenant, tenant.Tenant)) return new HashSet<string>(StringComparer.Ordinal);
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var store = scope.ServiceProvider.GetService<IRegisteredWaitAcknowledgments>();
+        return store is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : await store.FindAcknowledgedAsync(actorTenant, actor.Id, receipts, token);
     }
 
-    private sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
+    internal async ValueTask AcknowledgeRegisteredWaitAsync(string runId, string waitId, string eventId, CancellationToken token)
     {
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var store = scope.ServiceProvider.GetService<IRegisteredWaitAcknowledgments>() ??
+            throw new NotSupportedException("The selected Runtime store does not support durable workflow wait acknowledgement.");
+        await store.AcknowledgeAsync(tenant.Tenant, runId, waitId, eventId, token);
+    }
+
+    private async ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, string runId, string? waitId, RegisteredWorkRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (ConnectionTenantFor(job.Tenant) is null)
+            throw new InvalidOperationException("Registered activity work belongs to another shell.");
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var work = scope.ServiceProvider.GetServices<Elsa.Activities.IActivityWork>()
+            .SingleOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, request.Name))
+            ?? throw new InvalidOperationException("No activity work handler is registered for the committed operation.");
+        var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
+        return await work.RunAsync(new(arguments, runId, request.Node, waitId, request.EffectKey,
+            job.AttemptNumber), cancellationToken);
+    }
+
+    /// <summary>
+    /// The tenant whose connections a run admitted under <paramref name="admitted"/> gets, or null for none: the shell's
+    /// <paramref name="tenant"/>, for a run of that tenant and for a direct Test Run, whose actors live in the shell's private
+    /// Test Run namespace <paramref name="testTenant"/> but which belongs to the shell's tenant (spec 1261). The namespace
+    /// holds no connections of its own, so a Test Run's are resolved under the shell's tenant. Any other scope gets none.
+    /// </summary>
+    internal static string? ConnectionTenant(string? admitted, string tenant, string? testTenant) =>
+        admitted is not null && (StringComparer.Ordinal.Equals(admitted, tenant) ||
+            testTenant is not null && StringComparer.Ordinal.Equals(admitted, testTenant)) ? tenant : null;
+
+    /// <summary>The tenant whose connections a run admitted under <paramref name="admitted"/> gets on this shell, or null.</summary>
+    internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant.Tenant);
+
+    /// <summary>The shell's script engine: one service scope per evaluation, with the step's workflow state (spec 1264).</summary>
+    internal sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
+    {
+        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
+            CancellationToken cancellationToken) =>
+            EvaluateAsync(script, arguments, undefinedAsNull, null, cancellationToken);
+
+        // The step's workflow state goes through to the evaluator (spec 1264); without it a script has no variables.
         public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
-            CancellationToken cancellationToken)
+            INativeStepState? state, CancellationToken cancellationToken)
         {
             await using var scope = scopes.CreateAsyncScope();
             var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
-            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
+            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, state, cancellationToken);
         }
     }
 }
@@ -638,11 +664,9 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
     }
 }
 
-internal sealed class InstallSharedKernelStore(KernelShellRuntime runtime) : IShellInitializer
+internal sealed class PrepareKernelStore(KernelShellRuntime runtime) : IShellInitializer
 {
-    internal const int PrepareOrder = -40;
-
-    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.InstallSharedStoreFirstAsync(cancellationToken);
+    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.PrepareStoreAsync(cancellationToken);
 }
 
 internal sealed class PrepareKernelPublications(KernelShellRuntime runtime) : IShellInitializer

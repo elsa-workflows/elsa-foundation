@@ -22,7 +22,20 @@ public sealed partial class EfStore
         if (!postgres && db.UsesSqliteRootRuntime)
             return await RootJournalStatements.For(db).ReadPageAsync(db, tenant, reference, fromPosition, limit, cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root journal reads require PostgreSQL or a shipped SQLite root store.");
-        return await RootJournalStatements.For(db).ReadPageAsync(db, tenant, reference, fromPosition, limit, cancellationToken);
+        var statements = RootJournalStatements.For(db);
+        try
+        {
+            return await statements.ReadPageAsync(db, tenant, reference, fromPosition, limit, cancellationToken);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The root journal has an unreadable schema.", error);
+        }
+        catch (Exception error) when (statements.IsRejectedSchema(error))
+        {
+            await RequireStoreVersionsAsync(db, cancellationToken);
+            throw;
+        }
     }
 
     internal static RootJournalPage BuildRootJournalPage(IReadOnlyList<JournalProjection> sampled)

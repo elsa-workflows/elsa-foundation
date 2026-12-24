@@ -34,7 +34,7 @@ public sealed class KernelRuns
         if (view is null)
             return (true, null);
         if (view.Header.Ref != actor || view.Header.Tenant != Tenant.Tenant ||
-            Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is not { } run)
+            Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is not { Model: not Kernel.Native.DetachedRegisteredWork.ModelKey } run)
             return (false, null);
         return (false, (view, run));
     }
@@ -48,6 +48,34 @@ public sealed class KernelRuns
             ? await output.ReadTerminalOutputAsync(Tenant, actor, endedAt, includeValues, cancellationToken)
             : null;
     }
+
+    /// <summary>
+    /// Reads this run's committed state in the host's tenant, for inspection (spec 1266); null when the foundation offers
+    /// no such read or holds no state for the run.
+    /// </summary>
+    internal async ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(ActorRef actor, CancellationToken cancellationToken = default) =>
+        await _reads(cancellationToken) is IActorCommittedStateReads state
+            ? await state.ReadCommittedStateAsync(Tenant, actor, cancellationToken)
+            : null;
+
+    internal async ValueTask<bool> SupportsAssignmentCaptureAsync(CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture { SupportsAssignmentCapture: true };
+
+    internal async ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(ActorRef actor,
+        long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture capture
+            ? await capture.ListAssignmentsAsync(Tenant, actor, afterRevision, afterOrdinal, limit, token)
+            : [];
+
+    internal async ValueTask<ActorAssignmentPayload?> ReadAssignmentAsync(ActorRef actor, long revision, int ordinal,
+        string subject, string correlation, CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture capture
+            ? await capture.ReadAssignmentAsync(Tenant, actor, revision, ordinal, subject, correlation, token)
+            : null;
+
+    internal async ValueTask<bool> EraseAssignmentAsync(ActorRef actor, long revision, int ordinal, CancellationToken token) =>
+        await _reads(token) is IActorAssignmentCapture capture &&
+        await capture.EraseAssignmentAsync(Tenant, actor, revision, ordinal, token);
 
     /// <summary>Reads a committed journal page for this run in the host's tenant.</summary>
     public async ValueTask<Page<JournalEntry>> TailAsync(ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default)
@@ -132,7 +160,7 @@ public sealed class KernelRuns
         {
             var page = await reads.ListAsync(Tenant, query, from, cancellationToken);
             foreach (var view in page.Items)
-                yield return view.Header.Tenant == Tenant.Tenant && Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is { } run &&
+                yield return view.Header.Tenant == Tenant.Tenant && Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is { Model: not Kernel.Native.DetachedRegisteredWork.ModelKey } run &&
                     (run.TestStart is not null) == isolated ? (view, run) : null;
             from = page.Next;
         } while (from is not null);

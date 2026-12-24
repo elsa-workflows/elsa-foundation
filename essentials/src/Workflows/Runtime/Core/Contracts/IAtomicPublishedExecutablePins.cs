@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Contracts;
@@ -6,6 +5,9 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 // The transaction reads and locks the current rows at these coordinates before validating the stamped start.
 internal sealed record AtomicPublishedExecutableAuthority(string DefinitionId, string SlotName, string SourceReferenceId,
     Func<WorkflowActivationSlot, WorkflowExecutableSourceReference, bool> Matches);
+
+// The open transaction of a Runtime store, as an opaque handle: only a storage provider looks inside.
+internal sealed record RuntimeStoreTransaction(object ProviderTransaction);
 
 // A Runtime store whose engine the kernel store can share (PostgreSQL today) admits the prepared root on its own physical
 // transaction (#6350).
@@ -29,16 +31,17 @@ internal interface IAtomicPublishedExecutablePins
     bool HasPhysicalPublicationAuthority(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources);
 
     ValueTask<bool> TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, WorkflowActivationSlot slot,
-        WorkflowExecutableSourceReference source, Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
+        WorkflowExecutableSourceReference source, Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
         CancellationToken budget, CancellationToken caller);
 
     ValueTask<bool> TryPinAndAdmitAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, AtomicPublishedExecutableAuthority authority,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
+        Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit,
         CancellationToken budget, CancellationToken caller);
 
     // The starts of several publications admitted in one transaction (the owners' group commit, #6350). Every publication
     // must have an open protection row, so no pin is written: the transaction share-locks each publication's slot and
-    // source, then each protection row, in one fixed order, and calls admit once.
+    // source, then each protection row, in one fixed order, and calls admit. A write conflict is retried in a new
+    // transaction within the budget, which calls admit again.
     // - True: the write is committed.
     // - False: nothing of this call is visible. A publication no longer matches, a protection row is not open, or admit
     //   or canCommit returned false. The caller then admits the starts on their own.
@@ -46,5 +49,5 @@ internal interface IAtomicPublishedExecutablePins
     //   settle it, because no pin is left to read back.
     ValueTask<bool> TryAdmitProtectedAsync(
         IReadOnlyList<(IReadOnlyCollection<RuntimeKernelExecutablePin> Pins, AtomicPublishedExecutableAuthority Authority)> publications,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit, CancellationToken budget, CancellationToken caller);
+        Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit, CancellationToken budget, CancellationToken caller);
 }

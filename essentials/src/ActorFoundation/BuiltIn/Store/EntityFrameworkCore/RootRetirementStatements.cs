@@ -152,6 +152,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
                 """, token);
+        await ClearSkippedParkEventsAsync(db, retirement.Root.Reference, token);
         FormattableString marker = $"""
             INSERT INTO "Journal" ("Instance", "Partition", "Position", "Revision", "Entries")
             SELECT {retirement.Root.Actor}, {retirement.Root.Partition}, {retirement.Position}, -1, '["delete"]'
@@ -187,7 +188,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                     AND ({parked.Clearing}::text IS NULL OR "FoundationParkClearingKind" = {retirement.Command.Kind})
                     AND coalesce("FoundationParkCleared", 0) = {parked.Cleared}) AS "Value"
                 """).SingleAsync(token)) return false;
-            var kept = await ReadKeptAsync(db, retirement.Root.Actor, retirement.Root.Partition, true, token,
+            var kept = await ParkCheckpointStatements.For(db).ReadKeptAsync(db, retirement.Root.Actor, retirement.Root.Partition, true, token,
                 parked.Clearing is null ? int.MaxValue : InMemoryStore.ParkPageLimit + 1);
             if (KeptSetDigest(kept) != parked.KeptDigest || kept.Count != parked.Count || PageLength(kept) != kept.Count) return false;
             var ids = kept.Select(row => row.Id).ToArray();

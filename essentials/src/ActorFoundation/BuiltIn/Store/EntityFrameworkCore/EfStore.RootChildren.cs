@@ -28,7 +28,7 @@ public sealed partial class EfStore
         }
         var key = await RootChildStatements.For(db).ReadIssuerKeyAsync(db, token);
         if (ProtectChildBirths is not null) _rootChildIssuanceKey = key;
-        _takesAttachedTestRuns = db.UsesRootAttachedTestRuns;
+        _takesAttachedTestRuns = db.UsesRootHeldEphemeralRequestTestRuns;
         _rootChildReference = (tenant, address) => FoundationRootCreator.ReferenceFor(key, tenant, address);
         _rootChildMessageHandle = seed => FoundationSelfSend.Handle(key, "child-" + seed);
     }
@@ -39,6 +39,7 @@ public sealed partial class EfStore
         IReadOnlyList<PendingChildBirth>? PendingBirths)
     {
         internal RootChildCascade? Cascade { get; init; }
+        internal RootCascadeJobPage? JobPage { get; init; }
         internal bool BirthsProtected { private get; set; }
 
         internal async Task<bool> BindAsync(KernelDb db, string tenant, CancellationToken token)
@@ -50,6 +51,7 @@ public sealed partial class EfStore
                 if (db.UsesRootScheduleLineage && !await RootScheduleLineage.BindChildrenAsync(db, tenant, ParentReference,
                     Starts.Select(start => start.Reference).ToArray(), token)) return false;
             }
+            if (JobPage is { } jobs && !await DischargeRootJobPageAsync(db, jobs, token)) return false;
             await BindRootChildInputsAsync(db, tenant, Inputs, token);
             if (Cascade is { } cascade && !await OpenRootChildCascadeAsync(db, cascade, token)) return false;
             if (Notice is not { } notice) return true;
@@ -219,6 +221,8 @@ public sealed partial class EfStore
         };
     }
 
+    // Removes the children whose final notice is among the turn's keys. The caller settles every key in the same transaction
+    // or rolls back, so a removed child never leaves its notice behind.
     private static async Task<bool> CloseEndedChildRegistryAsync(KernelDb db, WorkerRoot root, IReadOnlyList<InboxKey> keys,
         CancellationToken token)
     {
@@ -315,65 +319,4 @@ public sealed partial class EfStore
             .WithInboxScope(InboxKey.FoundationOccurrenceScope);
     }
 
-    private const string RemovedTerminalChildren = """
-        SELECT 1 FROM jsonb_array_elements(OLD."Children"::jsonb) AS removed(child)
-        WHERE NOT coalesce(NEW."Children"::jsonb, '[]'::jsonb) @> jsonb_build_array(removed.child)
-        """;
-
-    // The parent can close a registry entry only against the final notice of that exact committed child life.
-    private static readonly string PendingFinalChildNotice = FormattableString.Invariant($"""
-        SELECT 1 FROM "Messages" m JOIN "FoundationRootBirths" b
-            ON b."Actor" = m."Sender" AND b."Partition" = m."Partition" AND b."Tenant" = OLD."FoundationTenant"
-        JOIN "Instances" child ON child."Id" = b."Actor" AND child."Partition" = b."Partition"
-            AND child."FoundationReference" = b."Reference" AND child."FoundationTenant" = b."Tenant"
-        CROSS JOIN LATERAL (SELECT CASE WHEN left(m."Start", {RootChildNoticePrefix.Length}) = '{RootChildNoticePrefix}'
-            THEN substring(m."Start" FROM {RootChildNoticePrefix.Length + 1})::jsonb END AS wire) notice
-        CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(notice.wire->'Payload') = 'string'
-            THEN (notice.wire->>'Payload')::jsonb END AS body) payload
-        CROSS JOIN LATERAL (SELECT 'c' || length(b."Actor") || '_' || b."Actor" || '_' || b."Creation"
-            || '#' || child."FoundationTerminalRevision" || '.end' AS handle) canonical
-        WHERE m."Target" = OLD."Id" AND m."Partition" = OLD."Partition" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
-            AND m."Kind" = '{Kinds.ChildFinished}' AND m."Due" = 0 AND m."EventMatch" IS NULL AND NOT m."Done"
-            AND m."ReplyTo" IS NULL AND m."KeepUntil" IS NULL AND m."Payload" IS NULL AND m."JobGeneration" = 0
-            AND m."Id" = OLD."FoundationReference" || '/child/' || {ChildNoticeDigest("canonical.handle")}
-            AND b."Actor" = removed.child->>'Id' AND b."Creation" = 1 AND to_jsonb(b."Creation") = removed.child->'Creation'
-            AND child."FoundationTerminalRevision" > 0 AND child."FoundationTerminalAt" IS NOT NULL
-            AND (child."Parent" = OLD."Id" OR child."Retired")
-            AND notice.wire->'Final' = 'true'::jsonb AND notice.wire->>'Id' = canonical.handle
-            AND payload.body->>'Child' = b."Actor" AND payload.body->'Creation' = to_jsonb(b."Creation")
-            AND payload.body->'Final' = 'true'::jsonb AND payload.body->'Status' = to_jsonb(child."Status")
-            AND child."Status" IN ({(int)InstanceStatus.Finished}, {(int)InstanceStatus.Faulted}, {(int)InstanceStatus.Cancelled})
-        """);
-
-    // Generated child terminal handles are ASCII. Their operation digest hashes big-endian UTF-16 code units.
-    private static string ChildNoticeDigest(string handle) => $"""
-        upper(encode(sha256(decode(regexp_replace(encode(convert_to({handle}, 'UTF8'), 'hex'),
-            '([0-9a-f][0-9a-f])', '00' || chr(92) || '1', 'g'), 'hex')), 'hex'))
-        """;
-
-    private static readonly string TerminalChildRegistryWrite = $"""
-        IF TG_OP = 'UPDATE' AND COALESCE(OLD."FoundationTerminalRevision" = OLD."Revision", false)
-            AND NOT OLD."Retired" AND OLD."Children" IS NOT NULL
-            AND (to_jsonb(NEW) - 'Children') = (to_jsonb(OLD) - 'Children')
-            AND coalesce(NEW."Children"::jsonb, '[]'::jsonb) <@ OLD."Children"::jsonb
-            AND NOT EXISTS ({RemovedTerminalChildren} AND NOT EXISTS ({PendingFinalChildNotice}))
-            AND jsonb_array_length(coalesce(NEW."Children"::jsonb, '[]'::jsonb)) < jsonb_array_length(OLD."Children"::jsonb)
-        THEN RETURN NEW; END IF;
-        """;
-
-    // The owner must consume its selected notice in the same fenced commit as the registry change.
-    private static readonly string RequireSettledTerminalChildNotice = $"""
-        CREATE OR REPLACE FUNCTION kernel_require_terminal_child_notice_settlement() RETURNS trigger LANGUAGE plpgsql AS $fn$
-        BEGIN
-            IF EXISTS ({RemovedTerminalChildren} AND EXISTS ({PendingFinalChildNotice}))
-            THEN RAISE EXCEPTION 'A closed child registry entry must settle its final notice' USING ERRCODE = '23514'; END IF;
-            RETURN NEW;
-        END
-        $fn$;
-        DROP TRIGGER IF EXISTS kernel_require_terminal_child_notice_settlement ON "Instances";
-        CREATE CONSTRAINT TRIGGER kernel_require_terminal_child_notice_settlement AFTER UPDATE ON "Instances"
-        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD."Revision" = NEW."Revision"
-            AND OLD."Children" IS DISTINCT FROM NEW."Children" AND OLD."FoundationReference" IS NOT NULL)
-        EXECUTE FUNCTION kernel_require_terminal_child_notice_settlement();
-        """;
 }

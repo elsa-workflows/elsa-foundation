@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo, stack: CorePreviewStack,
   capture: Capture, receipt: Receipt) {
@@ -29,7 +30,7 @@ export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo,
     } }, variables: [], inputs: [], outputs: [] }
   });
   const published = await api<{ artifactId: string }>(`/publishing/workflows/${encodeURIComponent(workflow.version.id)}/publish`, {});
-  const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${encodeURIComponent(published.artifactId)}/execute`, {});
+  const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.post(`${stack.backend}${p}`, { data: d }), `/runtime/workflows/executables/${encodeURIComponent(published.artifactId)}/execute`, {});
   const runId = encodeURIComponent(started.workflowExecutionId);
   const runPath = `/runtime/workflows/instances/${runId}`;
   const recoveryPath = `${runPath}/recovery`;
@@ -39,9 +40,13 @@ export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo,
   await expect.poll(async () => (await api<{ status: string }>(recoveryPath)).status).toBe("Available");
 
   await page.goto(browserPath);
-  const action = page.getByRole("button", { name: "Recover", exact: true });
-  await expect(action).toBeVisible();
-  await expect(page.getByText("This run is parked. Recover it to accept new work.")).toBeVisible();
+  // This HTTP reply channel has gone away. Resume and send a fresh request after recovery.
+  const advanced = page.locator(".wf-park-recovery summary").filter({ hasText: /^Advanced$/ });
+  const action = page.getByRole("button", { name: "Resume without retry", exact: true });
+  await expect(advanced).toBeVisible();
+  await expect(action).toBeHidden();
+  await expect(page.getByRole("button", { name: "Retry failed delivery" })).toHaveCount(0);
+  await expect(page.getByText("This run is parked. Retry is unavailable for this delivery.")).toBeVisible();
   await capture(page, info, "parked-run");
 
   const evidence = await api<{ faultSummary: string; deliveries: { state: string; kind: string }[] }>(`${runPath}/park`);
@@ -81,13 +86,17 @@ export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo,
   });
   await page.reload();
   await expect.poll(() => denyFirstRead).toBe(true);
+  await expect(advanced).toHaveCount(0);
   await expect(action).toHaveCount(0);
   await page.unroute(sameRecovery);
   await page.getByRole("button", { name: "Refresh execution", exact: true }).click();
+  await advanced.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Skipping the failed delivery can leave this run waiting indefinitely.")).toBeVisible();
   await expect(action).toBeVisible();
 
   await page.route(sameRecovery, async route => {
-    if (route.request().method() === "POST") await route.continue({ postData: JSON.stringify({ token: "stale-qualification-selection" }) });
+    if (route.request().method() === "POST") await route.continue({ postData: JSON.stringify({ mode: "Resume", token: "stale-qualification-selection" }) });
     else await route.continue();
   });
   const stale = page.waitForResponse(response => sameRecovery(new URL(response.url())) && response.request().method() === "POST");
@@ -113,7 +122,9 @@ export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo,
   });
   const admitted = page.waitForResponse(response => sameRecovery(new URL(response.url())) && response.request().method() === "POST");
   await action.click();
-  expect((await admitted).status()).toBe(202);
+  const admission = await admitted;
+  expect(admission.status()).toBe(202);
+  expect(admission.request().postDataJSON()).toEqual({ mode: "Resume", token: expect.any(String) });
   const cleared = page.getByText("This run is no longer parked.");
   await expect(cleared).toBeVisible();
   expect(failedConfirmation).toBe(true);
@@ -139,6 +150,6 @@ export async function corePreviewParkRecoveryJourney(page: Page, info: TestInfo,
   await receipt(info, "park-recovery.json", { runId: started.workflowExecutionId,
     authorization: "browser visibility after controlled 403; actual server grants qualified by #6039",
     inspectedPark: { deliveryCount: evidence.deliveries.length, openedByKeyboard: true, narrowWidth: 390, hiddenAfterRecovery: true },
-    stale: 409, admitted: 202, confirmationReadRetried: failedConfirmation, submissions,
+    mode: "Resume", stale: 409, admitted: 202, confirmationReadRetried: failedConfirmation, submissions,
     committed: "NotParked", continued: responseBody, terminal: "Completed" });
 }

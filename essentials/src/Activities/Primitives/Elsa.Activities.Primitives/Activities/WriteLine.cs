@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 
@@ -11,6 +13,7 @@ namespace Elsa.Activities.Primitives.Activities;
 // The text is written out of the workflow to the console, so a secret binding is refused there.
 // ADR 0093 (spec 1230): meets C1-C10; C7/C8: a re-run writes the console line again, no workflow state differs; synchronous.
 [BackgroundExecutionSafe]
+[ActivityContracts::Elsa.Activities.EffectFree]
 [RefusesSecretBinding("text", SecretBindingRefusalReason.EchoedToOutput)]
 [Activity("Elsa.WriteLine", Icon = "Terminal")]
 [ActivityOutcome("Done")]

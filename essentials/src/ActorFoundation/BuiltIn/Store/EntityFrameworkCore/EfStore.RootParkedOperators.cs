@@ -193,9 +193,12 @@ public sealed partial class EfStore
         {
             if (turn.FoundationCascade is not { Input: null } cascade ||
                 !JobRegistry.Read(current.Jobs).SequenceEqual(cascade.Entries.Jobs)) throw RootShape();
+            var pagesJobs = !cascade.Entries.Jobs.IsEmpty && _ordinaryRoots?.UsesWorkerAssignments == true;
             if (!cascade.Entries.Children.IsEmpty)
-                effects = WithPendingChildCascade(root, row, current, cascade, effects);
+                effects = WithPendingChildCascade(root, row, current, cascade, effects, pagesJobs);
             else if (current.Children is not null) throw RootShape();
+            if (pagesJobs)
+                effects = WithPagedRootJobs(root, row, cascade.Entries, effects);
         }
         else if (turn.FoundationCascade is not null) throw RootShape();
         if (row != WorkerRow(root, current) with
@@ -218,205 +221,13 @@ public sealed partial class EfStore
             });
     }
 
-    // The checkpoint writer's branch for that commit: a parked root becomes Cancelled and unsuspended with its Park mark
-    // cleared and its terminal mark written, its fault kept, every kept row already cleared, no jobs, children, custom
-    // handles or subscriptions, and the rest of the row unchanged, beside a "terminated" entry at its revision. The raw command is formatted, so the literal brace is doubled.
-    // S5b-3b: in a set with retirement, the last page of a Delete's clearing that finds the row protected is the same write
-    // with the row left Faulted and its Suspended flag kept, beside a "protected" "discarded" entry.
-    private static string ParkedTerminateCheckpoint(KernelDb db)
-    {
-        var Parked = ParkedClearingRow(db);
-        const string columns = """
-            ROW(_."State", _."StateVersion", _."FoundationHeader", _."Fault", _."History", _."Jobs", _."Children", _."Parent",
-                _."Model", _."Definition", _."NextJobGeneration", _."CustomHandles" /*wire*/)
-            """;
-        string Row(string side, bool endsAttached = false) => columns.Replace("_.", side + ".", StringComparison.Ordinal)
-            .Replace("OLD.\"Children\"", ParkedRegistry("Children", endsAttached), StringComparison.Ordinal)
-            .Replace("OLD.\"Jobs\"", ParkedRegistry("Jobs", endsAttached), StringComparison.Ordinal)
-            .Replace("/*wire*/", db.UsesRootStableBody ? $""", {side}."FoundationStateWire" """ : "", StringComparison.Ordinal);
-        static string ParkedRegistry(string column, bool endsAttached) => endsAttached
-            ? $"""(CASE WHEN OLD."Parent" IS NOT NULL THEN NULL ELSE OLD."{column}" END)""" : $"OLD.\"{column}\"";
-        var keptScope = RootDefinitionStatements.For(db).TerminateKeptScope(db);
-        const string pageKind = """ AND NEW."FoundationParkClearingKind" = OLD."FoundationParkClearingKind" """;
-        string End(string ended, string kind, string entries) => $$$"""
-            ({{{ended}}} AND NOT NEW."Retired"
-                AND OLD."FoundationParkAt" IS NOT NULL AND OLD."FoundationParkRevision" > 0 AND OLD."FoundationTerminalRevision" IS NULL{{{ClearingKindMatches($"'{kind}'")}}}
-                AND NEW."FoundationParkAt" IS NULL AND NEW."FoundationParkRevision" IS NULL
-                AND NEW."FoundationTerminalRevision" = NEW."Revision" AND NEW."FoundationTerminalAt" IS NOT NULL
-                AND NEW."Jobs" IS NULL AND NEW."Children" IS NULL AND NEW."CustomHandles" IS NULL AND OLD."Fault" IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = NEW."Id")
-                AND {{{Row("NEW")}}} IS NOT DISTINCT FROM {{{Row("OLD", db.UsesRootChildren && kind == Kinds.Terminate)}}}
-                AND NOT EXISTS (SELECT 1 FROM "Messages" k WHERE k."Target" = NEW."Id" AND k."Partition" = NEW."Partition"
-                    AND {{{keptScope}}}k."FoundationKeptBy" IS NOT NULL)
-                AND EXISTS (SELECT 1 FROM "Journal" j WHERE j."Partition" = NEW."Partition" AND j."Instance" = NEW."Id"
-                    AND j."Revision" = NEW."Revision" AND ({{{entries}}})))
-            """;
-        // A discard is the last page of a clearing: a single page checked protection at its Open and never discards.
-        var discard = db.UsesRootRetirement ? " OR /*discard-end*/ " + End(
-            """OLD."Status" = 2 AND NEW."Status" = 2 AND NEW."Suspended" = OLD."Suspended" AND OLD."FoundationParkClearing" IS NOT NULL """, Kinds.Delete,
-            """j."Entries" LIKE '{{"Outcome":"protected","Disposition":"discarded",%' """) : "";
-        return End("""OLD."Status" = 2 AND NEW."Status" = 3 AND NOT NEW."Suspended" """, Kinds.Terminate,
-            """j."Entries" LIKE '{{"Outcome":"terminated",%' OR j."Entries" LIKE '{{"Outcome":"protected","Disposition":"terminated",%' """) + discard + $$$"""
-
-            OR /*clearing-open*/ (OLD."Status" = 2 AND NEW."Status" = 2 AND NOT NEW."Retired" AND NEW."Suspended" = OLD."Suspended"
-                AND OLD."FoundationParkClearing" IS NULL AND NEW."FoundationParkClearing" IS NOT NULL AND NEW."FoundationParkCleared" > 0
-                {{{Parked}}}
-                AND EXISTS (SELECT 1 FROM "Journal" j WHERE j."Partition" = NEW."Partition" AND j."Instance" = NEW."Id"
-                    AND j."Revision" = NEW."Revision" AND j."Entries" LIKE '{{"Outcome":"clearing",%'))
-            OR /*clearing-page*/ (OLD."Status" = 2 AND NEW."Status" = 2 AND NOT NEW."Retired" AND NEW."Suspended" = OLD."Suspended"
-                AND OLD."FoundationParkClearing" IS NOT NULL AND NEW."FoundationParkClearing" = OLD."FoundationParkClearing"{{{pageKind}}}
-                AND NEW."FoundationParkCleared" > OLD."FoundationParkCleared"
-                {{{Parked}}}
-                AND NOT EXISTS (SELECT 1 FROM "Journal" j WHERE j."Partition" = NEW."Partition" AND j."Instance" = NEW."Id"
-                    AND j."Revision" = NEW."Revision"))
-            """;
-    }
-
-    // Select the stop transition before ordinary checkpoint branches can accept the same journal revision.
-    private static string ParkClearingStopWrite(KernelDb db)
-    {
-        var entry = RootDefinitionStatements.For(db).ClearingStoppedEntry;
-        var matchesRefusal = MatchesParkProtectionRefusal(db, """OLD."FoundationParkClearing" """);
-        var priorRefusals = ParkProtectionRefusalsSql("""NEW."Id" """, """NEW."Partition" """, """NEW."Revision" """, matchesRefusal);
-        const string atRevision = """j."Partition" = NEW."Partition" AND j."Instance" = NEW."Id" AND j."Revision" = NEW."Revision" """;
-        // Repeat the partial index's predicate so the probe seeks to this revision of the actor, including on ordinary turns.
-        var stopped = atRevision + $"AND j.{RootOutcomeEntry} " + """AND j."Entries" LIKE '{{"Outcome":"clearing-stopped",%' """;
-        var kind = $""" AND OLD."FoundationParkClearingKind" = '{Kinds.Delete}' AND NEW."FoundationParkClearingKind" IS NULL """;
-        return $$$"""
-            CASE WHEN EXISTS (SELECT 1 FROM "Journal" j WHERE {{{stopped}}}) THEN
-                OLD."Status" = 2 AND NEW."Status" = 2 AND NOT NEW."Retired" AND NEW."Suspended" = OLD."Suspended"
-                AND OLD."FoundationParkClearing" IS NOT NULL AND NEW."FoundationParkClearing" IS NULL
-                AND NEW."FoundationParkCleared" IS NULL{{{kind}}}
-                {{{ParkedClearingRow(db)}}}
-                AND EXISTS (SELECT 1 FROM "Journal" j WHERE {{{stopped}}}
-                    AND CASE WHEN {{{ValidParkOutcomeJson(db, "j")}}} THEN {{{entry}}} ELSE false END)
-                AND (SELECT count(*) FROM "Journal" j WHERE {{{atRevision}}}) = 1
-                AND ({{{priorRefusals}}}) >= {{{FoundationRootParkFacts.MaxProtectionRefusals - 1}}}
-            ELSE
-            """;
-    }
-
-    // S5b-2: an open clearing's columns stay as they are, and a root whose Park is being cleared moves only beside a refused
-    // entry, so no keep lands while a clearing is open.
-    private const string ParkedClearingPinned = """
-        AND ROW(NEW."FoundationParkClearing", NEW."FoundationParkCleared") IS NOT DISTINCT FROM ROW(OLD."FoundationParkClearing", OLD."FoundationParkCleared")
-        """;
-    private static string ParkedClearingUnchanged(KernelDb db) => ParkedClearingPinned + RootDefinitionStatements.For(db).ClearingKindUnchanged;
-    private const string ParkedClearingKeeps = """
-        AND (OLD."FoundationParkClearing" IS NULL OR EXISTS (SELECT 1 FROM "Journal" j WHERE j."Partition" = NEW."Partition"
-            AND j."Instance" = NEW."Id" AND j."Revision" = NEW."Revision" AND j."Entries" LIKE '{{"Outcome":"refused",%'))
-        """;
-
-    // An Open and a page keep the Park mark and everything but the revision and the clearing's columns.
-    internal static string ParkedClearingRow(KernelDb db) => db.UsesRootStableBody
-        ? ParkedClearingRowSql + """ AND NEW."FoundationStateWire" IS NOT DISTINCT FROM OLD."FoundationStateWire" """ : ParkedClearingRowSql;
-    private const string ParkedClearingRowSql = """
-        AND OLD."FoundationParkAt" IS NOT NULL AND NEW."FoundationParkAt" = OLD."FoundationParkAt"
-                AND NEW."FoundationParkRevision" = OLD."FoundationParkRevision" AND NEW."FoundationTerminalRevision" IS NULL
-                AND NEW."FoundationTerminalAt" IS NULL
-                AND ROW(NEW."State", NEW."StateVersion", NEW."FoundationHeader", NEW."Fault", NEW."History", NEW."Jobs", NEW."Children",
-                    NEW."Parent", NEW."Model", NEW."Definition", NEW."NextJobGeneration", NEW."CustomHandles")
-                IS NOT DISTINCT FROM ROW(OLD."State", OLD."StateVersion", OLD."FoundationHeader", OLD."Fault", OLD."History", OLD."Jobs",
-                    OLD."Children", OLD."Parent", OLD."Model", OLD."Definition", OLD."NextJobGeneration", OLD."CustomHandles")
-        """;
-
-    // Park retirement adds its Park mark and kept-input conditions to the common retirement footprint checks.
-    // S5b-3b: a Delete retires it the same way, still Faulted; a Terminate-then-delete needs its capability.
-    private static string ParkedRetirementCheckpoint(KernelDb db) => ParkedRetirementSql
-        .Replace("/*retired-status*/", db.UsesRootTerminateThenDelete ? "IN (2, 3)" : "= 2", StringComparison.Ordinal)
-        .Replace("/*retired-clearing-kind*/", ClearingKindMatches(
-            $"""CASE WHEN NEW."Status" = 3 THEN '{Kinds.Terminate}' ELSE '{Kinds.Delete}' END"""), StringComparison.Ordinal);
-
-    private static string ClearingKindMatches(string kind) =>
-        $""" AND (OLD."FoundationParkClearingKind" IS NULL OR OLD."FoundationParkClearingKind" = {kind})""";
-
-    private static readonly string ParkedRetirementSql = """
-        (OLD."Status" = 2 AND OLD."FoundationParkAt" IS NOT NULL AND OLD."FoundationTerminalRevision" IS NULL/*retired-clearing-kind*/
-            AND NEW."Status" /*retired-status*/ AND NEW."FoundationTerminalRevision" = NEW."Revision" AND NEW."FoundationTerminalAt" IS NOT NULL
-            AND NEW."FoundationParkAt" IS NULL AND NEW."FoundationParkRevision" IS NULL
-            /*retire-kept*/ AND NOT EXISTS (SELECT 1 FROM "Messages" k WHERE k."Target" = NEW."Id" AND k."Partition" = NEW."Partition"
-                AND k."FoundationKeptBy" IS NOT NULL))
-        """;
-
-    // The journal trigger admits a "terminated" entry on the parked root at its next revision.
-    // A protected entry needs a set with Terminate-then-delete (terminated and kept) or retirement (a Delete's discard).
-    private static string ParkedTerminatedJournal(KernelDb db) => """
-        OR NEW."Entries" LIKE '{{"Outcome":"terminated",%' OR NEW."Entries" LIKE '{{"Outcome":"clearing",%'
-        """ + (db.UsesRootTerminateThenDelete ? """ OR NEW."Entries" LIKE '{{"Outcome":"protected","Disposition":"terminated",%' """ : "")
-        + (db.UsesRootRetirement ? """ OR NEW."Entries" LIKE '{{"Outcome":"protected","Disposition":"discarded",%' """ : "")
-        + (db.UsesRootRetirement ? """ OR NEW."Entries" LIKE '{{"Outcome":"clearing-stopped",%' """ : "");
-
-    // A composed set's refused entry pins the whole row but its revision, as format 22's refused-row rule does, at any status.
-    // Each column of the set's Instances table is compared; the Park revision and the state wire exist only with their capability.
-    private static string ParkedRefusalRow(KernelDb db)
-    {
-        const string columns = """
-            ROW(_."Status", _."Retired", _."Suspended", _."State", _."StateVersion", _."FoundationHeader", _."Fault", _."History",
-                _."Jobs", _."Children", _."Parent", _."FoundationParkAt" /*park-revision*/, _."FoundationTerminalRevision",
-                _."FoundationTerminalAt", _."Model", _."Definition", _."NextJobGeneration", _."CustomHandles" /*wire*/ /*clearing*/)
-            """;
-        string Row(string side) => columns.Replace("_.", side + ".", StringComparison.Ordinal)
-            .Replace("/*park-revision*/", db.RecordsRootParkRevision ? $""", {side}."FoundationParkRevision" """ : "", StringComparison.Ordinal)
-            .Replace("/*wire*/", db.UsesRootStableBody ? $""", {side}."FoundationStateWire" """ : "", StringComparison.Ordinal)
-            .Replace("/*clearing*/", $""", {side}."FoundationParkClearing", {side}."FoundationParkCleared" """ +
-                $""", {side}."FoundationParkClearingKind" """, StringComparison.Ordinal);
-        // The raw command is formatted, so the literal brace is doubled.
-        return $$$"""
-            AND NOT EXISTS (SELECT 1 FROM "Journal" j WHERE j."Partition" = NEW."Partition" AND j."Instance" = NEW."Id"
-                AND j."Revision" = NEW."Revision" AND {{{RootOutcomeEntry}}} AND j."Entries" LIKE '{{"Outcome":"refused",%'
-                AND {{{Row("NEW")}}} IS DISTINCT FROM {{{Row("OLD")}}})
-            """;
-    }
-
-    // A refused or terminated entry commits only with the checkpoint write at its revision, as format 22's outcome constraint
-    // requires; a lone entry would wedge the root. A terminated entry also needs the ended root with its Park mark cleared,
-    // Cancelled, or Faulted for a Delete's discard (S5b-3b). Format 22 installs its own constraint, which also covers recovered entries.
+    // A refused or terminated entry commits only with the checkpoint write at its revision, because a lone entry would wedge the
+    // root. The prepare methods above compare the entry with the command, and the checkpoint's update must count in its transaction.
     internal static Task InstallRootParkedOutcomeAsync(KernelDb db, CancellationToken token) =>
         db.Database.ExecuteSqlRawAsync("""
             CREATE INDEX IF NOT EXISTS "IX_FoundationRootJournal_Outcome" ON "Journal" ("Partition", "Instance", "Revision")
                 WHERE {RootOutcomeEntry};
-            CREATE OR REPLACE FUNCTION kernel_require_root_outcome_checkpoint() RETURNS trigger LANGUAGE plpgsql AS $fn$
-            BEGIN
-                IF EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = NEW."Instance" AND i."FoundationReference" IS NOT NULL
-                    AND NOT (i."Partition" = NEW."Partition" AND i."Revision" = NEW."Revision"
-                        AND /*outcome-checkpoint*/))
-                THEN RAISE EXCEPTION 'An operator outcome entry requires the checkpoint write at its revision' USING ERRCODE = '23514'; END IF;
-                RETURN NULL;
-            END
-            $fn$;
-            DROP TRIGGER IF EXISTS kernel_require_root_outcome_checkpoint ON "Journal";
-            CREATE CONSTRAINT TRIGGER kernel_require_root_outcome_checkpoint AFTER INSERT ON "Journal"
-                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.{RootOutcomeEntry})
-                EXECUTE FUNCTION kernel_require_root_outcome_checkpoint();
-            """.Replace("{RootOutcomeEntry}", RootOutcomeEntry, StringComparison.Ordinal)
-            .Replace("/*outcome-checkpoint*/", RootParkedOutcomeCheckpoint + (db.UsesRootRetirement ? StoppedParkOutcomeCheckpoint : ""), StringComparison.Ordinal), token);
-
-    // References i for the checkpoint and NEW for the inserted journal entry.
-    private const string RootParkedOutcomeCheckpoint = """
-        (NEW."Entries" NOT LIKE '{{"Outcome":"terminated",%' AND NEW."Entries" NOT LIKE '{{"Outcome":"protected",%'
-                        OR (i."Status" = CASE WHEN NEW."Entries" LIKE '{{"Outcome":"protected","Disposition":"discarded",%' THEN 2 ELSE 3 END
-                            AND NOT i."Retired" AND i."FoundationParkAt" IS NULL AND i."FoundationTerminalRevision" = NEW."Revision"))
-                    AND (NEW."Entries" NOT LIKE '{{"Outcome":"clearing",%' OR i."FoundationParkClearing" IS NOT NULL)
-        """;
-
-    private static string ClearAttachedParkJobPin(KernelDb db, string column) => db.UsesRootChildren ? $"""
-         OR (OLD."Status" = 2 AND NEW."Status" = 3 AND OLD."Parent" IS NOT NULL
-            AND NEW."FoundationParkAt" IS NULL AND NEW."{column}" IS NULL AND NEW."Jobs" IS NULL)
-        """ : "";
-
-    private static readonly string SettledParkedChildJob = $$$"""
-         AND (NEW."Entries" NOT LIKE '{{"Outcome":"terminated",%' OR i."Parent" IS NULL OR
-            (i."FoundationParkJobResult" IS NULL AND i."FoundationParkLiveJob" IS NULL
-                AND NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
-                    AND m."InboxScope" = {{{RootTimedJobScope}}})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" p WHERE p."Actor" = i."Id")))
-        """;
-
-    private const string StoppedParkOutcomeCheckpoint = """
-        AND (NEW."Entries" NOT LIKE '{{"Outcome":"clearing-stopped",%' OR
-            i."Status" = 2 AND NOT i."Retired" AND i."FoundationParkAt" IS NOT NULL
-            AND i."FoundationTerminalRevision" IS NULL AND i."FoundationParkClearing" IS NULL)
-        """;
+            """.Replace("{RootOutcomeEntry}", RootOutcomeEntry, StringComparison.Ordinal), token);
 
     // S5b-2: an open clearing on the parked root: the Terminate's operation and the rows cleared so far. Both are set only on a
     // Faulted row with its Park mark.
@@ -463,6 +274,26 @@ public sealed partial class EfStore
         internal string? Children { get; init; }
         internal string? Jobs { get; init; }
         internal FoundationSelfIssuer? SelfIssuer { get; init; }
+
+        internal bool BindParkJobPage(RecoverableRootJob? pinnedJob, out RootChildEffects? effects)
+        {
+            effects = ChildEffects;
+            if (effects is not { JobPage: { } page }) return true;
+            if (pinnedJob?.ConsumedId is not null)
+            {
+                // The Park writer settles a consumed pin. It still takes one logical position in the first cascade page.
+                effects = effects with { JobPage = null };
+                return true;
+            }
+            var entries = effects.Cascade?.Jobs?.Entries ?? page.Jobs;
+            if (pinnedJob?.Live is not { } live || ReadParkedMembership(live.Proof, Root.Actor, entries.ToList()) is not { } members)
+                return false;
+            if (effects.Cascade is { Jobs: { } jobs } cascade && members.Length > page.Jobs.Length)
+                effects = effects with { Cascade = cascade with { Jobs = jobs with
+                    { ParkedSuffix = Json.Write(members[page.Jobs.Length..]) } } };
+            effects = effects with { JobPage = page with { ProtectedMembers = members[..page.Jobs.Length] } };
+            return true;
+        }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {

@@ -72,6 +72,8 @@ class WorkflowScopeTests(unittest.TestCase):
 
     def test_release_evidence_uses_the_full_changed_set_on_push_and_merge_queue(self):
         for event in ('push', 'pull_request', 'merge_group'):
+            pack_guard = self.selected(event, ['Directory.Build.targets'])
+            self.assertTrue(pack_guard['package-evidence'] and pack_guard['studio'])
             self.assertTrue(self.selected(event, ['tools/versioning/package-evidence/generate.mjs',
                                                   'docs/README.md'])['package-evidence'])
             self.assertFalse(self.selected(event, ['docs/README.md'])['package-evidence'])

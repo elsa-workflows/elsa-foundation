@@ -94,7 +94,14 @@ for (const width of [320, 768, 1024, 1440]) {
     page.on("pageerror", error => errors.push(error.message));
     const tuple = await arrangeApi(page);
     await page.goto("/etl-connectors.html");
-    await page.getByRole("button", { name: "New definition", exact: true }).click();
+    const newDefinition = page.getByRole("button", { name: "New definition", exact: true });
+    await expect(newDefinition).toBeEnabled();
+    const primaryColors = await newDefinition.evaluate(async element => {
+      await Promise.all(element.getAnimations().map(animation => animation.finished));
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, text: style.color };
+    });
+    await newDefinition.click();
     const createDialog = page.getByRole("dialog", { name: "New ETL definition" });
     await createDialog.getByRole("textbox").fill("orders");
     await createDialog.getByRole("button", { name: "Create draft", exact: true }).press("Enter");
@@ -107,10 +114,6 @@ for (const width of [320, 768, 1024, 1440]) {
     await expect(page.locator(".studio-toast").getByText("Saved orders at revision 2.", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
     const publishButton = page.getByRole("button", { name: "Publish immutable version", exact: true });
-    const primaryColors = await page.getByRole("button", { name: "New definition", exact: true }).evaluate(element => {
-      const style = getComputedStyle(element);
-      return { background: style.backgroundColor, text: style.color };
-    });
     await expect(publishButton).toHaveCSS("background-color", primaryColors.background);
     await expect(publishButton).toHaveCSS("color", primaryColors.text);
     await publishButton.click();
@@ -124,7 +127,7 @@ for (const width of [320, 768, 1024, 1440]) {
     await expect(page.getByLabel("Saved pipeline selection", { exact: true })).toHaveText(tuple.selection);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
-    await page.getByRole("heading", { name: "Connector pipelines", exact: true }).scrollIntoViewIfNeeded();
+    await page.getByRole("heading", { name: "orders", exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `/tmp/3151-studio-connectors-${width}.png` });
     await page.getByRole("heading", { name: "Source connector", exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `/tmp/3151-studio-connector-source-${width}.png` });

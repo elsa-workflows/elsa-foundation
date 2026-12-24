@@ -9,14 +9,14 @@ internal sealed partial class PostgresRootAdmission
     internal static async Task VerifyScheduleOccurrenceStoreAsync(KernelDb db, CancellationToken token)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
-        await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
+        await PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
     }
 
     internal async Task<bool> IsScheduledOccurrenceRetiredAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec pinnedWorkflow,
         string actorReference, CancellationToken token, bool requireLineage = false)
     {
         occurrence.Validate();
-        RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
+        FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
         await using var db = create();
         if (!db.UsesRootScheduleSettlement) throw new NotSupportedException("The profile does not confirm scheduled workflow retirement.");
         if (requireLineage && !db.UsesRootScheduleLineage) return false;
@@ -24,7 +24,7 @@ internal sealed partial class PostgresRootAdmission
         // cohort in one snapshot, so it does not use a snapshot opened before a concurrent DDL transaction finished.
         await using var transaction = await db.Database.BeginTransactionAsync(db.UsesRootScheduleLineage
             ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.RepeatableRead, token);
-        var pin = await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
+        var pin = await PinScheduleSourceAsync(db, writing: false, token, loadIssuer: true);
         if (requireLineage && await RootScheduleInventory.FindAsync(db, tenant, occurrence.Schedule,
                 RootScheduleInventory.RequireActorType(scheduleActorType), token, query => RootAdmissionStatements.For(db).BindOccurrenceRootSource(query, pin, lineage: true))
             != occurrence.ScheduleReference)
@@ -40,14 +40,14 @@ internal sealed partial class PostgresRootAdmission
         StartSpec pinnedWorkflow, CancellationToken token)
     {
         occurrence.Validate();
-        RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
+        FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
         var actorType = RootScheduleInventory.RequireActorType(scheduleActorType);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
         await using var db = create();
         if (!db.UsesRootScheduleSettlement) throw new NotSupportedException("The profile does not admit scheduled workflow occurrences.");
         RequirePressureProfile(db);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
-        var pin = await RootAdmissionStatements.For(db).PinScheduleSourceAsync(db, writing: true, token);
+        var pin = await PinScheduleSourceAsync(db, writing: true, token);
         await RequireScheduleOwnerAsync(db, pin, actorType, token);
         if (await RootScheduleInventory.FindAsync(db, tenant, occurrence.Schedule, actorType, token, Bind) != occurrence.ScheduleReference)
             return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);

@@ -45,9 +45,23 @@ public sealed class EfSchemaMigrationsAssembly : MigrationsAssembly
         if (schema is null)
             return migration;
 
+        TypeInsertedColumns(migration.UpOperations);
         Qualify(migration.UpOperations, schema, migrationClass.Name);
         Qualify(migration.DownOperations, schema, migrationClass.Name);
         return migration;
+    }
+
+    // EF looks up the types of an inserted row in the model, by table and schema. The model of a scaffolded migration has no schema,
+    // so a qualified insert finds nothing. The migration that creates the table names the same types.
+    private static void TypeInsertedColumns(IReadOnlyList<MigrationOperation> operations)
+    {
+        var tables = operations.OfType<CreateTableOperation>().ToDictionary(table => table.Name, StringComparer.Ordinal);
+        foreach (var insert in operations.OfType<InsertDataOperation>().Where(insert => insert.ColumnTypes is null))
+        {
+            if (!tables.TryGetValue(insert.Table, out var table)) continue;
+            var types = insert.Columns.Select(name => table.Columns.SingleOrDefault(column => column.Name == name)?.ColumnType).ToArray();
+            if (types.All(type => type is not null)) insert.ColumnTypes = types!;
+        }
     }
 
     /// <summary>

@@ -60,7 +60,7 @@ class CoreServerSmokeTests(unittest.TestCase):
     def test_core_serves_javascript_without_triggers_or_user_tasks(self):
         result = self.check()["core"]
         self.assertEqual(result["expressionTypes"], ["JavaScript", "Literal"])
-        self.assertEqual(result["javaScriptActivity"], "Elsa.Activities.Scripting.Activities.RunJavaScript")
+        self.assertEqual(result["javaScriptActivity"], "Elsa.RunJavaScript")
         self.assertEqual(result["standaloneTriggerCatalog"], 404)
         self.assertEqual(result["unavailableUserTaskActivities"], [smoke.CREATE_USER_TASK])
         self.assertEqual(self.check(all_types=dict.fromkeys(self.addable, True))["core"]["unavailableUserTaskActivities"], [])
@@ -72,7 +72,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         missing = {key: value for key, value in self.capabilities.items() if key != "elsa.api.expressions"}
         self.assertRefused("did not advertise the expression descriptors", capabilities=missing)
         self.assertRefused("did not list the JavaScript expression type", expressions={"Literal", "Liquid"})
-        self.assertRefused("did not offer Elsa.Activities.Scripting.Activities.RunJavaScript",
+        self.assertRefused("did not offer Elsa.RunJavaScript",
                            addable=self.addable - {smoke.RUN_JAVASCRIPT})
 
     def test_core_must_not_serve_triggers(self):
@@ -129,9 +129,10 @@ class CoreServerSmokeTests(unittest.TestCase):
                 self.assertRefused(f"offers User Task or Forms activities: ['{type_key}']",
                                    addable=self.addable | {type_key})
 
-    def test_core_must_serve_the_identity_api_its_studio_signs_in_through(self):
-        """The Core Server lock names the Identity API, whose absence made Studio's bootstrap request return 404 (#6619)."""
-        self.assertEqual(smoke.CORE_REQUIRED_PACKAGES, ("elsa.foundation.identity.api",))
+    def test_core_must_serve_the_identity_api_and_token_issuer(self):
+        """The paired Studio needs both bootstrap and a cookie-to-bearer token exchange (#6619)."""
+        self.assertEqual(smoke.CORE_REQUIRED_PACKAGES,
+                         ("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict"))
         lock = {"generatedAt": "2026-12-10T00:00:00Z", "packages": [
             {"id": "Elsa.Foundation.Identity", "version": "1", "feed": "profile-packages"}]}
 
@@ -143,10 +144,11 @@ class CoreServerSmokeTests(unittest.TestCase):
             return mock.patch.object(smoke, "read_image_file", side_effect=lambda image, path: json.dumps(
                 document if path.endswith("lock.json") else manifest))
 
-        with baked("Elsa.Foundation.Identity.Api"):
+        with baked("Elsa.Foundation.Identity.Api", "Elsa.Foundation.Identity.OpenIddict"):
             self.assertEqual(smoke.verify_manifest("sha256:core", "/m.json", "/nuplane.lock.json",
-                                                   smoke.CORE_REQUIRED_PACKAGES), 2)
-        with baked(), self.assertRaisesRegex(RuntimeError, r"omits required provider archives: \['elsa.foundation.identity.api'\]"):
+                                                   smoke.CORE_REQUIRED_PACKAGES), 3)
+        with baked("Elsa.Foundation.Identity.Api"), self.assertRaisesRegex(
+                RuntimeError, r"omits required provider archives: \['elsa.foundation.identity.openiddict'\]"):
             smoke.verify_manifest("sha256:core", "/m.json", "/nuplane.lock.json", smoke.CORE_REQUIRED_PACKAGES)
 
     def test_uncounted_incidents_are_not_incidents(self):
@@ -167,19 +169,35 @@ class CoreServerSmokeTests(unittest.TestCase):
 
     def test_core_variant_omits_trigger_definitions(self):
         """The Core variant runs one smoke whose run_workflow also searches the full definition catalog."""
+        for resume in (False, True):
+            with self.subTest(resume=resume):
+                self.check_core_variant(resume)
+
+    def check_core_variant(self, resume):
+        command = ["smoke.py", "image", "--variant", "core"]
+        if resume:
+            command.append("--verify-core-resume")
+        image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
         with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(sys, "argv", command), \
+                mock.patch.object(smoke, "docker", return_value=image), \
                 mock.patch.object(smoke, "verify_pinned_packages", return_value=7) as pinned, \
+                mock.patch.object(smoke, "disposable_signing_key", return_value="private-test-key") as signing, \
                 mock.patch.object(smoke, "smoke") as run, \
                 mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
-            args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, expect_activity=[],
-                             omit_activity=[], expect_trigger=[], omit_trigger=[])
-            smoke.verify_profile(args)
+            smoke.main()
+            args = run.call_args.args[0]
             environment = Path(temporary, "smoke.env").read_text()
-        pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False,
-                                       required_packages=("elsa.foundation.identity.api",))
+            self.assertEqual(Path(temporary, "smoke.env").stat().st_mode & 0o777, 0o600)
+        pinned.assert_called_once_with("sha256:image", allow_add_ons=False,
+                                       required_packages=("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict"))
+        signing.assert_called_once_with()
+        self.assertIn(f"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey=private-test-key", environment)
+        self.assertRegex(environment, rf"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__EncryptionKey=[0-9a-f]{{64}}")
+        self.assertNotIn("FoundationIdentityOpenIddict__EncryptionKey=private-test-key", environment)
         foundation.assert_called_once_with("sha256:image")
-        run.assert_called_once_with(args)
+        run.assert_called_once_with(args, verify_resume=resume)
         self.assertEqual(args.pinned_package_count, 7)
         self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
         self.assertEqual(args.expect_activity, [smoke.RUN_JAVASCRIPT])
@@ -188,6 +206,17 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertEqual(args.expect_trigger, [])
         self.assertNotIn("Secrets__EncryptionKey", environment)
         self.assertNotIn("ModuleManagement", environment)
+
+    def test_postgresql_shell_settings_match_the_preset(self):
+        """The migration tool reads the providers from the JSON file, the host from the environment preset."""
+        prefix, suffix = smoke.SHELL_FEATURES, "__Provider"
+        preset = {name[len(prefix):-len(suffix)]: value
+                  for name, _, value in (line.partition("=") for line in
+                                         (smoke.ESSENTIALS_PRESETS / "postgresql.env").read_text().splitlines())
+                  if name.startswith(prefix) and name.endswith(suffix)}
+        settings = json.loads((ROOT / "docker/profiles/essentials/shells.PostgreSql.json").read_text())
+        features = settings["CShells"]["Shells"]["default"]["Features"]
+        self.assertEqual({name: feature["Provider"] for name, feature in features.items()}, preset)
 
     def test_variants_are_the_canonical_profile_names(self):
         """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""

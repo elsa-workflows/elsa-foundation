@@ -115,6 +115,7 @@ public sealed class HttpConnectionRedirectHandlerTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.MultipleChoices)]
     [InlineData(HttpStatusCode.MovedPermanently)]
     [InlineData(HttpStatusCode.Found)]
     [InlineData(HttpStatusCode.SeeOther)]
@@ -134,6 +135,56 @@ public sealed class HttpConnectionRedirectHandlerTests
         Assert.Equal(2, inner.Requests.Count);
         Assert.Equal("GET", inner.Requests[1].Method);
         Assert.True(string.IsNullOrEmpty(inner.Requests[1].Body));
+    }
+
+    // As .NET's own redirect handling does.
+    [Fact]
+    public async Task Redirect303_KeepsAHeadRequest()
+    {
+        var inner = new RecordingHandler(new Uri(Origin + LandingPath), HttpStatusCode.SeeOther);
+        using var handler = new HttpConnectionRedirectHandler(inner);
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Head, Origin + StartPath);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(2, inner.Requests.Count);
+        Assert.Equal("HEAD", inner.Requests[1].Method);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotModified)]
+    [InlineData(HttpStatusCode.UseProxy)]
+    public async Task A3xxThatIsNotARedirect_IsReturnedAsItIs(HttpStatusCode status)
+    {
+        var inner = new RecordingHandler(new Uri(Origin + LandingPath), status);
+        using var handler = new HttpConnectionRedirectHandler(inner);
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Origin + StartPath);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.Single(inner.Requests);
+    }
+
+    [Fact]
+    public async Task ARedirectThatDropsTheBody_DropsItsChunkedTransferEncoding()
+    {
+        var inner = new RecordingHandler(new Uri(Origin + LandingPath));
+        using var handler = new HttpConnectionRedirectHandler(inner);
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Post, Origin + StartPath)
+        {
+            Content = new StringContent("payload", Encoding.UTF8, "text/plain")
+        };
+        request.Headers.TransferEncodingChunked = true;
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("GET", inner.Requests[1].Method);
+        Assert.NotEqual(true, request.Headers.TransferEncodingChunked);
     }
 
     [Fact]
@@ -256,7 +307,7 @@ public sealed class HttpConnectionRedirectHandlerTests
             ConnectionName = "acme",
             Hosts = AllowedHostsPolicy.Fixed("origin.example"),
             AllowInsecureHttp = false,
-            QueryName = "key"
+            QueryNames = { "key" }
         });
 
         using var response = await client.SendAsync(request);

@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
-  "sourceSignature": "804ede7c8a871b589a751c1ea0d6e4be1523bcd47ab0f04a3002290133596e39",
-  "rootSignature": "ea634869c166717bd9fa0faa912461116b99a12be34e6b6d2fdb40d61bcb08cd",
+  "sourceSignature": "9bfb143498be7428e9be700f28ba00471abb5d21095d32e583acf1fb90480998",
+  "rootSignature": "c34f42e1bddf3685c5a3f626427e0fd9dfcc461b7003b181e54504c3a4f7422d",
   "authoritySignature": "e0c34a20431b71ed70fe49eca5facecb7cd53c1fae7d3c1c2f7a7b56003f9a82",
-  "moduleSignature": "64c2855b726894066710d7b36295f6961b7e08fae47e3503371df9e37e508c59",
+  "moduleSignature": "7fb433ce0cdcef930390397cf39928e0ff38473c83754220e9c33c7be921ec35",
   "owners": [
     {
       "identity": "extensions/Agent/studio/Elsa.Studio.Agent/Client/src/playgroundApi.ts::newIdempotencyKey",
@@ -1257,7 +1257,7 @@
       ]
     }
   ],
-  "rootCount": 846,
-  "sourceCount": 1640,
+  "rootCount": 850,
+  "sourceCount": 1644,
   "goldenSignature": "da41766fc8d1f3a0db865d3bf369141ee085e9f1e0760b25afc53cde2349e606"
 }

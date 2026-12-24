@@ -36,7 +36,19 @@ public interface IStandaloneTriggerIngressFactory
 }
 
 /// <summary>Installed source identity, owned by the composing module rather than a submitted signal.</summary>
-public sealed record StandaloneTriggerSourceDescriptor(string TypeKey, int SchemaVersion, string SourceFamily, ValueTypeDescriptor PayloadSchema);
+public sealed record StandaloneTriggerSourceDescriptor(string TypeKey, int SchemaVersion, string SourceFamily, ValueTypeDescriptor PayloadSchema)
+{
+    /// <summary>The module's single-recipient requirement for a source that returns the workflow's result.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<StandaloneTrigger, StandaloneTriggerResponseRequirement?>? ResponseRequirement { get; init; }
+}
+
+/// <summary>Source-owned refusal codes for the response's ownership and selected runtime.</summary>
+public sealed class StandaloneTriggerResponseRequirement(string ownerRequired, string unsupportedTarget)
+{
+    public string OwnerRequired { get; } = ownerRequired;
+    public string UnsupportedTarget { get; } = unsupportedTarget;
+}
 
 /// <summary>Installed source-policy support, resolved without invoking a request or occurrence callback.</summary>
 public sealed record StandaloneTriggerSourceCapability(StandaloneTriggerSourceDescriptor Descriptor, bool SupportsResourceAuthorization)

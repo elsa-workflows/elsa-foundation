@@ -135,16 +135,71 @@ instance that called the activity, and a run read shows the two labels as the ru
 One of the hidden activities
 (`NativeActivityCatalog.Unsupported`) is refused with the node named. Any other CLR node whose descriptor, pinned
 contract and activation agree on a type alias that no built-in uses is
-an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). It maps to a Native
-`HostedActivity` whose inputs pass by their contract keys and whose result projections read at their contract paths.
-The host (`InstalledActivities`) runs it through `NativeExecutionOptions.HostedActivities`: it creates the registered
-type from a scope of the shell's services, sets its `[ActivityInput]` properties by key, runs it, and answers with its
-result written with the activity value profile. A completion on an undeclared outcome, without a required result, or an
+an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). The mapper binds its
+registration's factory to a leaf whose inputs pass by their contract keys and whose result projections read at their
+contract paths. The engine executes that leaf through a scope of the shell's services. The scope admits its connections
+and credentials, binds its `[ActivityInput]` properties by key, and returns its transition. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
-register, one that waits, one placed in the background, and one with a credential, connection or structure input; the
-shell's toolbox hides such types in a set per reason (`kernel-installed-*`). A slot already published is restored
+register and one that waits; the shell's toolbox lists such a type as unavailable, with the refusal as its reason. A
+class on this old activity contract that takes child activities (a structure input) is refused too, since that contract
+has no callbacks for its children: the refusal says to derive it from `Elsa.Activities.CompositeActivity` and register it
+with `AddActivity` (below). A connection input is not refused (#6396):
+its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
+services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). The host applies its tenant's
+connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
+carries the instance's tenant. A direct Test Run counts as the shell's tenant (spec 1261): its actors live in the shell's
+private Test Run namespace, which keeps ingress and expiry apart but holds no connections, so its connections are the
+shell tenant's, for installed activities and Send HTTP Request alike. In a run of another tenant the host closes the run scope's
+`WorkflowConnectionAdmission`, so `HttpConnectionApplicator` refuses every connection however the activity built the
+reference, and an activity whose connection input is bound faults before it runs. Both refusals carry one code,
+`ConnectionNotAdmitted` (spec 1260), and one message that says the refusal is about the run and not the connection,
+that the host applies its connections only to runs of its own tenant, and what the author can do. It is never
+`ConnectionUnavailable`, which means a missing or broken connection. A connector throws its applicator's refusal; the host records that code and message on
+the step, not a generic `exception` fault.
+A credential input runs (spec 1263). It accepts only a secret reference (the credential-literal rule at publication),
+and the mapper keeps that reference on the hosted node (`HostedActivityRef.Secrets`), never in its inputs, so no value
+is in the published workflow, the run's state, its retry material or a background job's arguments. Each time the
+activity runs, the host resolves the reference through the shell's `IRuntimeSecretResolver`, under the tenant whose
+connections the run gets (the shell's tenant, for a run of that tenant or its Test Run namespace), registers the value
+with the scope's `IRuntimeSecretMask` and sets it on the input. A rotated secret is read by the next activation. A step
+faults before the activity runs with `hosted.secret-unavailable` (the shell composes no secret store or mask),
+`hosted.secret-not-admitted` (a run of another tenant) or `hosted.secret-unresolved` (the store's failure code, never its
+text). A secret bound to any other input stays refused.
+An installed activity runs in the background (spec 1263) when its class declares ADR 0101's `[Background]` trait,
+read into its registration, or the author placed the node in the background, which publication checks against the
+activity. It runs as the background job a built-in background activity runs as: the job runs the same hosted node
+through the host's runner, with the job's tenant, so connections, secrets and masking work as inline. A declared
+timeout input or default sets the job's deadline, and a passed deadline completes the step on the declared timeout
+outcome, or faults it without one. A node placed in the background whose class declares nothing has no deadline.
+What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation;
+the host masks the fault message it records with it, and releases the values when the activity ends. Only that fault
+text is masked: a result, a warning or a log line the activity writes with a revealed value is its own to keep clean, as
+for any activity. A slot already published is restored
 without that check, since a shell restores its publications before its startup tasks register its types. Anything else
 is refused as unknown.
+
+**Installed composites** (spec 1265, ADR 0101 slice 4, #6396). A node whose registration in the activity registry is
+a composite on the public contract (a class derived from `Elsa.Activities.CompositeActivity`, registered with
+`services.AddActivity<T>()`) maps to the engine's one internal installed-composite node, `Native.HostedComposite`. Its
+children keep their slots, in the order publication placed them, and its compiled structure payload rides on the node
+(and in its recovery material). The engine calls `NativeExecutionOptions.HostedComposites` for each callback, inside
+the turn; the in-process host's `InstalledComposites` resolves the pinned registration, creates the class in a service
+scope of its own (a fresh object per callback), sets its `[ActivityInput]` properties from their bindings as they
+evaluate now, and calls `Execute`, `OnChildCompleted`, `OnChildFaulted` or `IterationOf` with the public
+`CompositeContext`: its children by slot, its compiled structure, one input on demand, committed state (stored as
+`{ "version", "state" }` and migrated through `MigrateState` when the class's `StateVersion` differs), scheduling a
+child with a tag and variables, its running activations, cancelling one, completing and faulting. A callback that
+throws while the composite runs, schedules a node that is not its own child, cancels an activation it does not run, completes on an outcome the
+registration does not declare, calls `Record` (not kept for installed composites yet), or leaves the composite with no
+child running or scheduled faults the composite (`exception`, `hosted.composite-child-unknown`,
+`hosted.composite-activation-unknown`, `hosted.outcome-undeclared`, `hosted.composite-record-unsupported`,
+`hosted.composite-stalled`); a composite that faults takes its running and scheduled children with it. A child fault
+reaches `OnChildFaulted` under Fault (the run still ends on the first incident, as for any composite) and
+`OnChildCompleted` with outcome `Faulted` under ContinueWithIncidents. Mapping refuses a child in a slot the
+registration does not declare, a compiled structure of another kind or schema version, a credential or connection
+input and background placement. A trigger under an installed composite is no place a run begins (`StartChildren` is
+the rest of slice 4), and a live instance is not moved to another version across one. A leaf or a waiting activity on
+the public contract is still refused ("does not run the implementation registered"); slices 3 and 6 run them.
 
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
@@ -161,7 +216,10 @@ is refused as unknown.
 
 **Variables.** A `RuntimeVariableReference` carries a reference key and a declaring scope; Native names variables. The
 mapper maps keys to names through the declarations. Workflow variables, with their initial bindings, become the
-workflow's variables. Container-scoped variables are refused until the mapper slice settles their Native form.
+workflow's variables. The own variables of a Sequence, or of an installed composite whose structure supports scoped
+variables, become that node's variables, named by the node and the reference key. So one may share its name with a
+workflow variable; a read resolves by its declaring scope. Publication refuses a Flowchart that declares variables, and
+a container variable whose protection policy this host cannot keep.
 
 Native keeps the run's input under `input`, the workflow's outputs under `output`, and a loop's iteration values
 under `currentItem`, `currentIndex` and `index`. A workflow variable may have any of these names (#6797): the mapper
@@ -196,6 +254,17 @@ activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution 
 `variable.lost-update` (spec 1221 FR-011). A step whose inputs are refused faults before it starts, and the run read
 shows no start for it.
 
+**Picked members (#6949).** A binding that reads one member of a result, a variable or a workflow input keeps its source
+and the picked names apart (`MemberRead`). A member the value lacks fails the step before it starts with `VF-SEL-001`,
+unless the input is optional and accepts null, which the node's pinned contract says, or the activity's registration
+where the node pins none. A name looked up in a list, text, number or Boolean fails every input, with `VF-SEL-003`. A
+Set, Set Output or other intrinsic always needs the member. The message names the members and the source, never a
+value. A null source or a null on the way reads as null (spec 1215, binding contract section 4). A leaf that waited
+has its inputs evaluated again when it resumes, after its event is consumed; there a member that is gone, or a source
+that no longer has members, reads as null, and the input's own null rule applies (#6955). A composite's bound input
+properties are set at each callback (ADR 0101 rule 2), so a missing member fails it there as at its start; an installed
+composite that reads an input through its context, as If and ForEach do when they start, meets it only where it reads.
+
 **Variable writes (#6796).** Each written variable has a version per location, kept in the instance state: `w:/` for a
 workflow variable, `f:{frame}/` or `s:{scope}/` for a frame's or a lexical scope's, followed by its name. A step's read
 set holds the version of each variable it read; it is kept while the step waits, and a retry keeps it. Set and output
@@ -215,7 +284,7 @@ section lists what is applied.
 | WorkflowRequest, WorkflowRequestMember | a read of the run's `input`, with the member key and path |
 | ActivityResult, ActivityResultMember | `ResultBinding`, with the Native path of the projection (below) |
 | Expression (JavaScript, Liquid) | the host expression binding (decision 2) |
-| SecretRead | refused: secrets are outside release 1 |
+| SecretRead | refused: secrets are outside release 1, except on a credential input of an installed activity (spec 1263), where the host resolves it when the activity runs |
 
 - **Paths.** `VariableBinding` gains a path, as `ResultBinding` has. A Native path splits on `.`, so a member segment
   that holds a dot, or is empty, is refused. The host advertises this as the runtime capability link
@@ -264,7 +333,14 @@ section lists what is applied.
   the designer's activity returns (spec 1250): `ResponseBody` is the body as text, empty for an empty body and never
   parsed, and `ResponseHeaders` holds each header's values as an array under the name the server sent. A response that
   names a charset the host does not know faults the activity with `http.response.invalid`. Headers that carry
-  credentials back (`Set-Cookie` and the like) are still left out, as for any Native request.
+  credentials back (`Set-Cookie` and the like) are still left out, as for any Native request. Its whole result is the
+  designer's `{ statusCode, responseBody, responseHeaders }`, each member null without a response (spec 1257).
+- **Designer results.** Write HTTP Response, Cron, Timer, Run JavaScript and HTTP Endpoint take `DesignerResult` too
+  (spec 1257): each completes with the designer's result shape, so their outputs and whole result read as Studio
+  describes them. HTTP Endpoint adds the designer's request as `Request` beside the Native request's members. The HTTP
+  edge stamps the request with the path below its base path and the text of a JSON body, which the designer's request
+  holds; the path reads in lower case, as the designer normalizes it. Header names stay lower case, credentials stay out
+  and repeated fields stay joined, each as one value in an array. The HTTP Endpoint's whole result is not mapped.
 - **Captures and input.** Output captures become `Node.Captures`, and the input contract becomes the run's input.
 - **Dispatch.** A Dispatch Workflow names a definition, and the Native child start takes a workflow id. The mapper keeps
   the definition id as given. When the child starts, the Native model asks the host's
@@ -292,20 +368,22 @@ section lists what is applied.
     the execution of the step that evaluated the expression, and the host's log keeps a line too (#6795).
   - A candidate this host does not map keeps the mapper's refusal. Mapping still succeeds. The node faults only when a
     script reads that variable, also when the script catches the error. No publication reaches this today: a
-    container that declares variables is refused as a whole, and a compiled variable cannot be transient. The rule is
-    there for when one of the two is mapped.
+    container's own variables are mapped, a Flowchart that declares variables is refused as a whole, and a compiled
+    variable cannot be transient. The rule is there for when a candidate is one this host does not map.
   - A marker without candidates is what placement gives a script in a reusable activity's body, whose reads
     publication does not resolve. Every read it makes, named or computed, is served from the variables visible to the
-    node. The mapper lists them: the iteration variables of the loops around the node inside the body, then the body's
+    node. The mapper lists them: the variables of the loops and containers around the node inside the body, then the body's
     own variables (the workflow's, for such a marker outside a body). A ForEach whose `ExposeIndex` is the literal
     `false` contributes no `currentIndex`.
   - An expression without the marker gets no lookup, so it cannot read a variable it does not name.
 - **A body's variable named as a loop's own.** A bound read or a Set of a reusable activity's body variable named
-  `currentItem` or `currentIndex` inside a ForEach in that body, or `index` inside a For, is refused: Native resolves
-  a name innermost first and would use the loop's value. A workflow variable of such a name is kept apart (see
-  "Variables"), so it is never refused for its name. Under a
+  `currentItem` inside a ForEach in that body, `currentIndex` inside one that exposes its index, or `index` inside a
+  For, is refused: Native resolves a name innermost first and would use the loop's value. A ForEach whose `ExposeIndex`
+  is the literal `false` declares no `currentIndex` in Native either (spec 1256), so it hides nothing of that name. A
+  workflow variable of such a name is kept apart (see "Variables"), so it is never refused for its name. Under a
   marker without candidates the loop's own is listed and the body's is not, which is how publication resolves the name;
-  only `currentIndex` under a ForEach that hides its index is refused there.
+  under a ForEach whose `ExposeIndex` is the literal `false` no `currentIndex` of the loop is listed, so the body's
+  `currentIndex` is.
 - **The host.** It supplies `INativeExpressions` on `NativeExecutionOptions`, a synchronous evaluator, because bindings
   are evaluated synchronously inside a turn. The Workbench adapter calls the default shell's
   `IPortableExpressionEvaluator`, which applies the purity rules of the binding-pure profile and normalizes the result
@@ -325,6 +403,17 @@ section lists what is applied.
   JavaScript could move safely.
 - **Failure.** Without an evaluator, or when the evaluation throws, the activation faults with `expression.failed`,
   naming the node and input.
+- **A script body's workflow state (spec 1264, #6792).** A RunJavaScript node whose publication pinned a body read plan,
+  a may-write set or mark, or workflow-state access gets `Node.Script`: its pinned names, its computed-read candidates,
+  then every variable visible where it runs, each with the Native variable that serves it or the mapper's refusal; the
+  loops' items and indexes as read-only names; and whether it may use `workflowState`. The model gives the step an
+  `INativeStepState` over it. Reads go through the model's own read, so they are recorded for the lost-update rule.
+  Every write (a variable, an output, the correlation id, the instance name) is kept on the step state and applied in
+  the step's `Complete`: checked first (Set Output's rules, the label size, each variable's null contract, the node's
+  lost-update mode), then applied, the script's variable writes before the captures. A step that faults or is
+  cancelled applies none. A script in a reusable activity's body has no `workflowState` (VF-STATE-002). The host adapts the step state to the JavaScript evaluator's variable session and
+  workflow-state surface. This is an interim piece of ADR 0101 slice 3 (#6779), which owns where the surface goes when
+  RunJavaScript becomes its module class.
 
 ## Where it lives
 
@@ -352,8 +441,10 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 ## Outside this path
 
-- Secrets and Connections in bindings (refused, as above), and the conversions listed as refused under "Conversions".
-- Container-scoped variables, beyond what the mapper slice settles.
+- Secrets in bindings (refused, as above, except on an installed activity's credential input), and the conversions listed as refused under "Conversions". A connection
+  reference binds as a literal (#6396).
+- A Flowchart's own variables
+  ([#6684](https://github.com/elsa-workflows/elsa-foundation/issues/6684)).
 - The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
   variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.
   Activity inputs, Sets and captures into `Boolean`, number, date, time, `TimeSpan` and `Guid` variables apply
@@ -365,8 +456,6 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 - The record of a computed variable read (spec 1222 FR-010): the kernel keeps no input read set, so a read is not
   recorded with its version. The kernel also holds no withheld value, so the protection checks of FR-018 and FR-020
   have nothing to refuse here.
-- The `variables` root in a RunJavaScript body (spec 1222 FR-033): the kernel's RunJavaScript gives its program `args`
-  only, so a body that reads a variable fails.
 - The type default of an unset enum-typed variable (spec 1232 FR-001c): it reads null. A `Boolean` or number variable
   starts at `false` or `0` (#6794).
 - Studio's run views on the projections, which is the rest of K10.

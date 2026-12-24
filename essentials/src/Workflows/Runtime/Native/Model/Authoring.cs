@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Kernel.Native;
 
@@ -32,7 +33,11 @@ public abstract record Binding
 
 public sealed record LiteralBinding(JsonNode? Value) : Binding;
 /// <summary>A variable, or a member of it by a dotted path (a workflow input's member is the variable <c>input</c>'s).</summary>
-public sealed record VariableBinding(string Name, string? Path = null) : Binding;
+public sealed record VariableBinding(string Name, string? Path = null) : Binding
+{
+    /// <summary>The member picked out of the value read, or null to read it whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
+}
 
 /// <summary>A fact of the running instance.</summary>
 public sealed record InstanceBinding(InstanceField Field) : Binding;
@@ -68,7 +73,25 @@ public sealed record HostParameter(string Name, Binding Value);
 /// the node only when the script reads it.
 /// </summary>
 public sealed record HostVariableRead(string Name, string? Variable, string? Refusal = null);
-public sealed record ResultBinding(string Node, string? Path) : Binding;
+
+/// <summary>
+/// The workflow state a script node may use (#6792, spec 1264): the variables it may read and write, nearest scope first,
+/// each name once, with the Native variable that serves it or why this host refuses it; the names that are read-only to
+/// it (a loop's item and index); and whether it may use <c>workflowState</c> (outputs, correlation id, instance name).
+/// </summary>
+/// <remarks>Interim piece of ADR 0101 slice 3 (#6779): the mapper fills it from the node's pinned plans, naming no activity type.</remarks>
+public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IReadOnlyList<string> ReadOnly, bool WorkflowState)
+{
+    /// <summary>Whether two accesses give a script the same state, for the recovery comparison.</summary>
+    public bool SameAs(ScriptAccess? other) => other is not null && WorkflowState == other.WorkflowState &&
+        Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);
+}
+public sealed record ResultBinding(string Node, string? Path) : Binding
+{
+    /// <summary>The member picked out of the value read, or null to read it whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
+}
+internal sealed record SegmentedResultBinding(string Node, IReadOnlyList<string> Segments) : Binding;
 public sealed record ExpressionBinding(string Text) : Binding;
 
 // ---- the graph -----------------------------------------------------------------------------------------------------
@@ -139,14 +162,19 @@ public sealed record Connection(string Source, string Target, string Outcome = "
 /// <summary>One node of a definition: an activity type, its input bindings, its children and (for a flowchart) its connections.</summary>
 public sealed class Node(string id, Type type)
 {
+    private static readonly ConcurrentDictionary<Type, bool> NativeFirstBurstTypes = new();
+
     public string Id { get; } = id;
     public Type Type { get; } = type;
+    internal string? DeclaredActivityType { get; init; }
+    internal IReadOnlyList<string> PrototypeAbsentCaptures { get; } = typeof(IPrototypeCaptureBehavior).IsAssignableFrom(type)
+        ? ((IPrototypeCaptureBehavior)Activator.CreateInstance(type)!).PreserveAbsentCaptures : [];
     public Dictionary<string, Binding> Inputs { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Node> Children { get; } = [];
     public List<Connection> Connections { get; } = [];
     /// <summary>For a flowchart: the gateway kind of a child, by its id.</summary>
     public Dictionary<string, Gateway> Gateways { get; } = new(StringComparer.Ordinal);
-    /// <summary>For a Switch: its cases, in the order they are tried. A case's branch is the child in its slot (<see cref="Native.Switch.CaseSlot"/>).</summary>
+    /// <summary>For a Switch: its cases, in the order they are tried, and the slot each branch fills.</summary>
     public List<SwitchCase> Cases { get; } = [];
     /// <summary>For a GraphActivity: what it declares.</summary>
     public GraphBoundary? Graph { get; set; }
@@ -168,6 +196,9 @@ public sealed class Node(string id, Type type)
     public string? Slot { get; set; }
     /// <summary>The time allowed for a background activity's job.</summary>
     public TimeSpan? JobTimeout { get; init; }
+    /// <summary>For a script node: the workflow state its script may use (#6792, spec 1264); null where it uses none.</summary>
+    /// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
+    public ScriptAccess? Script { get; set; }
     /// <summary>
     /// Strict read-modify-write (spec 1221 FR-012): a write built on a read another write has since changed faults the
     /// step, and none of its writes apply. Set by the activity type or by an engineer through the design API.
@@ -175,10 +206,30 @@ public sealed class Node(string id, Type type)
     public bool FaultsOnLostUpdate { get; init; }
     /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
     public TestRunChildSelection? TestRunChild { get; init; }
-    /// <summary>For a <see cref="HostedActivity"/>: the installed .NET activity it runs.</summary>
+    internal IReadOnlyDictionary<string, TestRunChildSelection> WorkflowReferencePins { get; init; } =
+        new Dictionary<string, TestRunChildSelection>(StringComparer.Ordinal);
+    /// <summary>For a registered leaf or composite: the .NET activity it runs.</summary>
     internal HostedActivityRef? Hosted { get; init; }
+    /// <summary>
+    /// For a <see cref="HostedComposite"/>: the structure publication compiled for the node (its payload), which the installed
+    /// composite reads (spec 1265). Part of the node's recovery material.
+    /// </summary>
+    internal JsonNode? Structure { get; init; }
+    internal JsonNode? PreparedStructure { get; set; }
+    internal IReadOnlyList<Node> CompositeStartChildren { get; set; } = [];
+    internal IReadOnlyList<Node> CompositeDirectStarts { get; set; } = [];
+    internal IReadOnlyList<Node> CompositeScheduledStartPaths { get; set; } = [];
+    internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
+    internal bool? RegisteredFirstBurst { get; init; }
+    internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
+        (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
+            type.IsDefined(typeof(EffectFreeAttribute), inherit: false) ||
+            type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
     internal bool External, Background;
 }
+
+/// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
+internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue);
 
 /// <summary>Identifies the compiled executable that one isolated Dispatch Workflow may start.</summary>
 public sealed record TestRunChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
@@ -201,21 +252,24 @@ public sealed class Workflow
 
         void Validate(Node node, Node? parent)
         {
-            if ((node.Type == typeof(HostedActivity)) != (node.Hosted is not null))
+            if ((node.Type == typeof(RegisteredLeaf) || node.Type == typeof(HostedComposite)) != (node.Hosted is not null))
                 throw new InvalidOperationException(node.Hosted is null
                     ? $"Hosted activity '{node.Id}' in '{id}' names no installed activity."
                     : $"Node '{node.Id}' in '{id}' names an installed activity and is no hosted activity.");
             if (node.Hosted is { } hosted && string.IsNullOrWhiteSpace(hosted.Activity))
                 throw new InvalidOperationException($"Hosted activity '{node.Id}' in '{id}' names no installed activity.");
-            node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true };
-            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute));
+            if (node.Structure is not null && node.Type != typeof(HostedComposite))
+                throw new InvalidOperationException($"Node '{node.Id}' in '{id}' carries a compiled structure and is no installed composite.");
+            node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(RegisteredLeaf);
+            // An installed activity runs in the background by its own placement (spec 1263); any other by its class.
+            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(RegisteredLeaf) && node.Hosted?.Background is not null;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
-            if (node.Type == typeof(Switch)) Switch.Validate(node, id);
+            if (PrototypeCompositeShape.Definition(node.Type) is { } prototype) prototype.Validate(node, id);
             else if (node.Cases.Count != 0) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' has cases and is no Switch.");
             if (node.Type == typeof(GraphActivity)) GraphActivity.Validate(node, id);
             else if (node.Graph is not null) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares a boundary and is no GraphActivity.");
-            if (node.Type == typeof(Complete)) GraphActivity.ValidateExit(node, Boundary(parent), id);
+            if (typeof(IPrototypeBoundaryExit).IsAssignableFrom(node.Type)) GraphActivity.ValidateExit(node, Boundary(parent), id);
             if (node.Type == typeof(SetOutput))
             {
                 var boundary = Boundary(parent);
@@ -292,6 +346,11 @@ public sealed class Workflow
 
     public Node Root { get; }
     public IReadOnlyDictionary<string, JsonNode?> Variables { get; }
+
+    /// <summary>The optionally selected published root variable, identified independently of its runtime name.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NativeCapturedVariable? CapturedVariable { get; init; }
+
     public Dictionary<string, Node> Nodes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Node> Parents { get; } = new(StringComparer.Ordinal);
 }
@@ -379,7 +438,7 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null)
     {
-        if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = HostedInputs(node, evaluate) };
+        if (node.Type == typeof(HostedComposite)) return new HostedComposite { Ref = node.Hosted! };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (node.Inputs.TryGetValue(property.Name, out var binding))
@@ -425,6 +484,8 @@ internal static class Hydrator
     /// <summary>The materialized inputs of a leaf, for a background job that cannot read variables.</summary>
     public static JsonObject Snapshot(Node node, Func<Binding, JsonNode?> evaluate, bool defaultOnNull = false, Action<string>? substituted = null)
     {
+        // An installed composite binds its inputs at each callback through its context, so it keeps no snapshot.
+        if (node.Type == typeof(HostedComposite)) return [];
         if (node.Hosted is not null) return HostedInputs(node, evaluate);
         var snapshot = new JsonObject();
         foreach (var property in Of(node.Type))
@@ -438,7 +499,7 @@ internal static class Hydrator
 
     public static ActivityBase Create(Node node, JsonObject snapshot)
     {
-        if (node.Hosted is { } hosted) return new HostedActivity { Ref = hosted, Inputs = (JsonObject)snapshot.DeepClone() };
+        if (node.Type == typeof(HostedComposite)) return new HostedComposite { Ref = node.Hosted! };
         var activity = (ActivityBase)Activator.CreateInstance(node.Type)!;
         foreach (var property in Of(node.Type))
             if (snapshot.TryGetPropertyValue(property.Name, out var value)) property.SetValue(activity, Values.To(value, property.PropertyType));
@@ -451,7 +512,15 @@ internal static class Hydrator
         var inputs = new JsonObject();
         foreach (var (name, binding) in node.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal))
         {
-            try { inputs[name] = evaluate(binding)?.DeepClone(); }
+            try
+            {
+                var value = evaluate(binding);
+                if ((value is null || value.GetValueKind() == System.Text.Json.JsonValueKind.Null) &&
+                    node.Hosted!.RequiredNullRefusals.TryGetValue(name, out var target))
+                    throw new NativeExpressionException($"{NullContract.RefusedCode}: {target} does not accept null.")
+                        { Code = NullContract.RefusedCode };
+                inputs[name] = value?.DeepClone();
+            }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(name); }
         }
         return inputs;

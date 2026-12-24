@@ -32,7 +32,7 @@ internal static class RecoveryWitness
         var children = new List<Node> { leaf, Mark("final") };
         foreach (var name in new[] { "entry", "exit", "action" }.Where(p => p != phase)) children.Add(Mark(name));
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(def))).With(children.ToArray());
-        var root = nested ? Wf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine;
+        var root = nested ? TestWf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine;
         var wf = Wf.Workflow("chart-recovery", baseline ? Wf.Node<ChartCatch>("catch").With(root) : root); wf.InterventionRequested = true; NativeWorkflows.Registry.Add(wf);
         void Check(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }
         void Apply(Act a)

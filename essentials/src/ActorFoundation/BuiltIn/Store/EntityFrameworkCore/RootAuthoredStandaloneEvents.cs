@@ -1,4 +1,5 @@
 using Kernel.Durable;
+using Kernel.Foundation.Hosting;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -11,14 +12,13 @@ internal static class RootAuthoredStandaloneEvents
     internal const string PageColumns = """("CommittedAt", "Occurrence")""";
     private const int PageSize = 32;
 
-    internal static string HostColumns(bool sqlite, bool optionalPublisher)
+    internal static string HostColumns(bool sqlite)
     {
         var singleton = sqlite ? "INTEGER" : "boolean";
         var text = sqlite ? "TEXT COLLATE BINARY" : """text COLLATE "C" """;
-        var required = optionalPublisher ? "" : " NOT NULL";
         return $"""
             "Singleton" {singleton} PRIMARY KEY CHECK ("Singleton" = true) REFERENCES "FoundationRootIssuer" ("Singleton"),
-            "Tenant" {text}{required} CHECK (length("Tenant") BETWEEN 1 AND 64)
+            "Tenant" {text} CHECK (length("Tenant") BETWEEN 1 AND 64)
             """;
     }
 
@@ -43,11 +43,7 @@ internal static class RootAuthoredStandaloneEvents
     {
         var expected = db.PublicEventHost?.AuthoredStandaloneTenant;
         if (create)
-        {
-            if (expected is null && !db.AllowsDisabledAuthoredStandaloneEvents)
-                throw new StoreFormatException("Select an ordinary publisher scope for the authored standalone Event profile.");
             await StandaloneEventStatements.For(db).InsertHostAsync(db, expected, token);
-        }
         await ReadTenantAsync(db, bind: null, token);
     }
 
@@ -55,12 +51,11 @@ internal static class RootAuthoredStandaloneEvents
     {
         if (!db.UsesAuthoredStandaloneEvents || db.Database.CurrentTransaction is null)
             throw new NotSupportedException("Authored standalone Events require the selected provider transaction.");
-        var selected = await StandaloneEventStatements.For(db).ReadHostAsync(db, db.AllowsDisabledAuthoredStandaloneEvents, bind, token);
+        var selected = await StandaloneEventStatements.For(db).ReadHostAsync(db, bind, token);
         var expected = db.PublicEventHost?.AuthoredStandaloneTenant;
-        // A present singleton with SQL NULL explicitly disables the relay. Missing authority is invalid in either mode.
+        // A present singleton with SQL NULL explicitly disables the relay. Missing authority is invalid.
         if (!selected.SourceReady || selected.Installed is not true ||
-            (selected.Tenant is { } tenant ? !IsOrdinaryTenant(tenant) : !db.AllowsDisabledAuthoredStandaloneEvents) ||
-            (db.AllowsDisabledAuthoredStandaloneEvents || expected is not null) && selected.Tenant != expected)
+            selected.Tenant is { } tenant && !IsOrdinaryTenant(tenant) || selected.Tenant != expected)
             throw new StoreFormatException("The selected authored standalone Event publisher scope does not belong to the installed store.");
         return selected.Tenant;
     }

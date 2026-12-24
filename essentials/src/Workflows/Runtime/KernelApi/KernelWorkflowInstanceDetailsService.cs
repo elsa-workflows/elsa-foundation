@@ -14,11 +14,9 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 internal sealed class KernelWorkflowInstanceDetailsService(
     KernelRunReader runs,
     IActivityInspectionContextAsync authorization,
-    KernelRunManagementAccess management) : IWorkflowInstanceDetailsService
+    KernelRunManagementAccess management,
+    KernelRunInspection inspection) : IWorkflowInstanceDetailsService
 {
-    // A kernel turn commits one durable boundary and can execute several activities within it.
-    private static readonly RuntimePersistenceModeProjection Balanced = RuntimePersistenceModeProjection.For(PersistenceMode.Balanced);
-    private static readonly RuntimePersistenceModeProjection Ephemeral = RuntimePersistenceModeProjection.For(PersistenceMode.Ephemeral);
     private static readonly IReadOnlyDictionary<string, WorkflowOutputView> Outputs = FrozenDictionary<string, WorkflowOutputView>.Empty;
 
     public async Task<WorkflowInstanceDetailsView?> GetAsync(GetWorkflowInstance request, CancellationToken cancellationToken)
@@ -30,7 +28,10 @@ internal sealed class KernelWorkflowInstanceDetailsService(
         var canInspectSensitive = await authorization.CanInspectSensitiveValuesAsync(state, cancellationToken);
         var canManage = run.IsolatedReads is null && await management.CanManageAsync(
             await management.GetCallerAsync(cancellationToken), state, cancellationToken);
-        var mode = run.Header.Ephemeral ? Ephemeral : Balanced;
+        var (effectiveMode, variables) = await inspection.ReadAsync(run, cancellationToken);
+        var mode = run.Header.Ephemeral ? PersistenceMode.Ephemeral : effectiveMode;
+        var projection = mode is { } knownMode ? RuntimePersistenceModeProjection.For(knownMode) : null;
+        var supportsTimeline = KernelActivityTimeline.Supports(run.Header);
         return new WorkflowInstanceDetailsView(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
@@ -38,11 +39,27 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
                 ? Outputs
                 : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
-            mode.PersistenceMode,
-            mode.InspectionGranularity,
+            projection?.PersistenceMode,
+            supportsTimeline || projection is null
+                ? projection?.InspectionGranularity
+                : RuntimePersistenceModeProjection.BoundaryLevelGranularity,
             Permissions: new WorkflowInstancePermissionsView(canManage, canInspectSensitive))
-            { ActivitiesDeferred = KernelActivityTimeline.Supports(run.Header) };
+            {
+                ActivitiesDeferred = supportsTimeline,
+                Variables = ProjectVariables(run, variables, canInspectSensitive)
+            };
     }
+
+    // Spec 1266: each declared workflow variable, by name, under the reader's rule.
+    private static IReadOnlyList<WorkflowVariableView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
+        frame is null || run.Executable is not { } executable
+            ? null
+            : executable.WorkflowVariables
+                .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
+                .Select(declaration => WorkflowVariableView.From(declaration.VariableKey, declaration.Name,
+                    frame.Values[declaration.VariableKey], canInspectSensitive))
+                .ToArray();
 
     private static IReadOnlyDictionary<string, WorkflowOutputView> ProjectOutputs(ActorTerminalOutput? output, bool canInspectSensitive)
     {

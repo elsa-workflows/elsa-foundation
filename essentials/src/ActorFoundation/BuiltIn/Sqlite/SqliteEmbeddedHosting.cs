@@ -18,50 +18,24 @@ namespace Kernel.Foundation.Sqlite;
 /// <summary>Starts one Embedded node against an installed SQLite kernel qualification store.</summary>
 public static partial class SqliteEmbeddedHosting
 {
-    /// <summary>Whether the shipped SQLite format takes an actor's self-sends.</summary>
-    public static bool TakesSelfSends => RootProfiles.Shipped.HasFlag(RootCapabilities.SelfProtocol);
 
-    /// <summary>Whether the shipped SQLite format takes durable actor-owned timers.</summary>
-    public static bool TakesTimers => RootProfiles.Shipped.HasFlag(RootCapabilities.Timers);
-
-    /// <summary>Whether the shipped format takes attached and detached workflow starts from an owned turn.</summary>
-    public static bool TakesChildren => RootProfiles.Shipped.HasFlag(RootCapabilities.Children);
-
-    /// <summary>Whether the shipped format records a sequenced workflow journal.</summary>
-    public static bool TakesSequencedJournal => RootProfiles.Shipped.HasFlag(RootCapabilities.SequencedJournal);
-
-    /// <summary>Whether the shipped profile can register and deliver live HTTP waits.</summary>
-    public static bool TakesHttpWaits => RootProfiles.Shipped.HasFlag(RootCapabilities.LiveEventWaits);
-
-    /// <summary>Whether the shipped Embedded profile supports protected held root preparation.</summary>
-    public static bool TakesPreparedStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.PreparedStarts);
-
-    /// <summary>Whether the shipped Embedded profile supports inline promotion.</summary>
-    public static bool TakesInlineStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.InlinePromotion);
-
-    /// <summary>Whether the shipped format takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralHttpTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralHttpTestRuns);
-
-    /// <summary>Whether the shipped Embedded profile supports Event-triggered starts.</summary>
-    public static bool TakesEventStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStarts);
-
-    /// <summary>Whether the shipped Embedded profile supports Event start receipt retention.</summary>
-    public static bool RetainsEventStartReceipts => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStartReceipts);
-
-    /// <summary>Whether the shipped Embedded profile supports ordered Event replay.</summary>
-    public static bool TakesOrderedEventScan => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStartScan);
-
-    /// <summary>Verifies a dedicated shipped SQLite file with an installed Event host.</summary>
-    public static Task InstallShippedAsync(string databasePath, CancellationToken cancellationToken = default) =>
-        InstallShippedFileAsync(databasePath, cancellationToken);
-
-    /// <summary>Installs or verifies the shipped SQLite file for the configured actor and root start protection.</summary>
-    public static Task InstallShippedAsync(string databasePath, string actorType, bool protectsStarts,
-        CancellationToken cancellationToken = default) =>
-        InstallShippedFileAsync(databasePath, cancellationToken, publicEventHost: new(actorType, protectsStarts));
+    /// <summary>
+    /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, then writes the starting rows of a
+    /// new store or checks that an existing one belongs to this host. The EF migrations of the Actor Foundation create its tables.
+    /// </summary>
+    public static Task PrepareStoreAsync(string databasePath, string actorType, bool protectsStarts, Contract.BoundScope? publisherScope,
+        Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(migrate);
+        if (publisherScope is { IsHostIsolated: true })
+            throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
+        return InstallShippedFileAsync(databasePath, cancellationToken, qualificationFormat: null,
+            new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant }, migrate);
+    }
 
     internal static async Task<string> InstallShippedFileAsync(string databasePath, CancellationToken cancellationToken,
-        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null)
+        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null,
+        Func<string, CancellationToken, Task>? migrate = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -71,39 +45,15 @@ public static partial class SqliteEmbeddedHosting
         using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)) { }
         using var file = await AcquireRuntimeFileAsync(path, requests: null, cancellationToken);
         await using var db = KernelDb.ForSqliteRootShipped(file.Options, qualificationFormat, publicEventHost);
-        await EfStore.InstallSqliteShippedAsync(db, partitions: 1, cancellationToken);
+        if (db.UsesMigrations)
+        {
+            if (migrate is null) throw new InvalidOperationException("The EF migrations create this store. Supply what applies them.");
+            await migrate(db.Database.GetConnectionString()!, cancellationToken);
+            await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, cancellationToken);
+        }
+        else await EfStore.InstallSqliteShippedAsync(db, partitions: 1, cancellationToken);
         await UseWalAsync(db, cancellationToken);
         return file.Path;
-    }
-
-    internal static async Task<bool> UpgradeShippedFormatAsync(string path, RootPublicEventHost? publicEventHost,
-        CancellationToken token)
-    {
-        if (!File.Exists(path)) throw new InvalidOperationException("The previous shipped SQLite file does not exist.");
-        using var file = await AcquireRuntimeFileAsync(path, requests: null, token);
-        var upgradeConnection = new SqliteConnectionStringBuilder(file.ConnectionString) { Pooling = false }.ToString();
-        await using var upgrade = KernelDb.ForSqliteRootRuntime(HostingOptions(upgradeConnection), file.AdmissionDefinitions,
-            publicEventHost: publicEventHost);
-        var changed = await EfStore.TryUpgradeReleasedSqliteShippedAsync(upgrade, token);
-        KernelDb Previous() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            StoreFormat.RootShippedBeforeUserTasks, publicEventHost);
-        var store = new EfStore(Previous, postgres: false);
-        if (!changed) changed = await store.UpgradeShippedRootFormatAsync(token);
-        await using var current = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            publicEventHost: publicEventHost);
-        await EfStore.InstallSqliteShippedAsync(current, partitions: 1, token);
-        return changed;
-    }
-
-    internal static async ValueTask<Contract.CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(string path, Contract.BoundScope scope,
-        Contract.ActorRef actor, RootPublicEventHost? publicEventHost, CancellationToken cancellationToken)
-    {
-        using var file = AcquireFile(path);
-        var store = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            publicEventHost: publicEventHost), postgres: false);
-        return await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken) is { } checkpoint
-            ? new(checkpoint.State, (Contract.ActorStatus)checkpoint.Status, checkpoint.ParkAt is not null)
-            : null;
     }
 
     // A fault or kill may leave work running. Its runtime lease remains held through process exit.
@@ -125,7 +75,8 @@ public static partial class SqliteEmbeddedHosting
         Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true,
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
+        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
+        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         RequireFoundationActorType(actor.Type);
@@ -137,13 +88,15 @@ public static partial class SqliteEmbeddedHosting
                 rootTerminalOutputLimit: terminalOutputLimit, auxiliaryActor: auxiliaryActor,
                 local: requests is null ? null : (requests.Pending, node)),
             actor.Type, endProcess, options, fenceInBatch, cancellationToken, onFault, requests,
-            auxiliaryActorType: auxiliaryActor?.Type, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts);
+            auxiliaryActorType: auxiliaryActor?.Type, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
+            workerResults: workerResults, workerPickup: workerPickup);
     }
 
     private static async Task<RuntimeNode> StartCoreAsync(string databasePath, string node, Func<EfStore, int, IActorType> createActor,
         string? rootType, Action<string> endProcess, LoopOptions? options, bool fenceInBatch, CancellationToken cancellationToken,
         Action<Exception>? onFault, SqliteDirectRequests? requests, string? auxiliaryActorType = null,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
+        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
+        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -163,13 +116,16 @@ public static partial class SqliteEmbeddedHosting
             var shipped = rootType is not null;
             var eventHost = requests?.PublicEventHost ?? (requests is null && rootType is not null ? new(rootType, false) : null);
             KernelDb Open() => shipped ? KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-                qualificationFormat: requests?.QualificationFormat, publicEventHost: eventHost) : new(file.Options);
+                qualificationFormat: requests?.QualificationFormat, publicEventHost: eventHost, workerTenant: workerPickup?.Tenant) : new(file.Options);
 
             int partitions;
             bool selfSends, publicEventMaintenance;
             int terminalOutputLimit;
             await using (var db = Open())
             {
+                if (workerPickup is not null) workerResults ??= new();
+                QualifiedWorkerPickup.RequireOwner(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments,
+                    workerPickup, workerResults is not null);
                 selfSends = db.UsesRootSelfProtocol;
                 publicEventMaintenance = db.UsesRootPublicEventStarts;
                 if (auxiliaryActorType is not null && (!db.UsesRootScheduleInventory || !db.UsesRootTimedJobSettlement))
@@ -206,38 +162,68 @@ public static partial class SqliteEmbeddedHosting
             var workers = new WorkerOptions
             {
                 Partitions = partitions,
+                // A synchronous job callback must not occupy the shipped SQLite node scheduler.
+                JobScheduler = shipped ? TaskScheduler.Default : null,
+                WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
                 OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error),
                 Transport = requests,
                 Backlog = pressure?.Backlog
             };
-            var host = DurableHost.ForNode(node, watched, createActor(store, terminalOutputLimit), partitions, workers);
+            var adapter = createActor(store, terminalOutputLimit);
+            var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
             await store.PrimeAdmissionPressureAsync(cancellationToken);
             var publicEvents = publicEventMaintenance ? new SqliteRootAdmission(OpenMaintenance, TimeSpan.Zero, file.AdmissionDefinitions) : null;
+            var pickupReady = workerPickup is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
                 beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
             {
                 AfterCleanStop = file.Dispose
             };
             Volatile.Write(ref reporter, runtime);
+            requests?.AttachStartWake(runtime);
             try
             {
                 await runtime.StartAsync(host, cancellationToken);
                 inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                     runtime.WakeLocal, requests?.HeldEdge);
+                if (workerResults is not null)
+                {
+                    var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
+                    runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
+                    workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
+                }
+                pickupReady?.SetResult();
                 return runtime;
             }
             catch
             {
+                requests?.DetachStartWake(runtime);
                 await runtime.KillAsync();
                 throw;
             }
 
-            Task RunBesideAsync(CancellationToken stop)
+            async Task RunBesideAsync(CancellationToken stop)
             {
-                var watching = watchdog.RunAsync(stop);
-                return publicEvents is null ? watching : Task.WhenAll(watching,
-                    RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
+                try
+                {
+                    var watching = watchdog.RunAsync(stop);
+                    if (pickupReady is not null) watching = Task.WhenAll(watching, RunPickupAsync(stop));
+                    if (publicEvents is null) await watching;
+                    else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
                         error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
+                }
+                finally
+                {
+                    if (Volatile.Read(ref reporter) is { } owner) requests?.DetachStartWake(owner);
+                }
+            }
+
+            async Task RunPickupAsync(CancellationToken stop)
+            {
+                await pickupReady!.Task.WaitAsync(stop);
+                await workerPickup!.RunAsync(store, (ActorAdapter)adapter, workerResults!.AcceptStagedAsync, partitions,
+                    scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
+                    reporter!.RecordLoopError, options.PollInterval, stop);
             }
 
             KernelDb OpenMaintenance()
@@ -268,12 +254,14 @@ public static partial class SqliteEmbeddedHosting
     // synchronous = FULL, which syncs the WAL at every commit; NORMAL can lose the latest commits. The level is
     // per connection and a pooled connection keeps whatever a previous user set, so pin it at every open.
     internal static DbContextOptions<KernelDb> HostingOptions(string connectionString) =>
-        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(FullSynchronousCommits.Instance).Options;
+        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(HostedConnectionSettings.Instance).Options;
 
-    internal sealed class FullSynchronousCommits : DbConnectionInterceptor
+    internal sealed class HostedConnectionSettings : DbConnectionInterceptor
     {
-        internal static FullSynchronousCommits Instance { get; } = new();
-        private const string Pragma = "PRAGMA synchronous = FULL";
+        internal static HostedConnectionSettings Instance { get; } = new();
+        // Give SQLite a short chance to acquire the writer before the driver's coarser retry.
+        // Set this on every open as pooled connections retain the previous user's busy handler.
+        private const string Pragma = "PRAGMA synchronous = FULL; PRAGMA busy_timeout = 10";
 
         public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
         {

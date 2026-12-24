@@ -18,6 +18,12 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
 - Run details authorize structure and sensitive values for the exact committed Actor run. The retained
   API admits an isolated Test Run only through its matching scope and Actor binding. Balanced runs
   report boundary-level inspection because one Actor turn can commit several activities.
+- Run details list each workflow variable's current value (`variables`, spec 1266): the value the run's last commit
+  holds, read from the committed Native state through the foundation's optional `IActorCommittedStateReads`, while the
+  run runs, is suspended or has ended. A reader without the sensitive-inspect permission sees each variable redacted, as
+  outputs are; a sensitive declaration is redacted for every reader. A run whose state or executable cannot be read
+  (a store read that timed out or failed transiently included), and a published activity's Test Run, carry no
+  `variables`.
 - Run details mark the activity timeline for separate loading in Studio. Browse and point inspection use the Native model's committed Full journal,
   including Flowchart runs. The timeline uses turn times and shows activity order and nesting. For runs already in
   progress when this evidence was introduced, the timeline begins with the first recorded frame start.
@@ -51,11 +57,17 @@ Activity browse replays the requested run's journal through the committed
 revision captured by its first read and fixes that revision across cursors. Point inspection keeps only the requested frame
 and can stop when that frame reaches a terminal status. Both confirm the exact run still exists before returning.
 
+Point inspection of a frame that has an incident or a warning also reads the run's source reference, which holds the
+names the author gave the steps. A step the message names is shown as `'Name' (id)`; the journal keeps the id alone.
+A run without a source reference, a reference of another executable (a Test Run's child carries its parent's), and a
+step without a name read as stored. An id is read whole, among every step of the run's executable, before its name is
+looked up: a named id inside a longer one that has no name is not named.
+
 The kernel run summary defers activities and leaves incidents empty. Workbench retains named JSON results at the terminal
 workflow history checkpoint, up to the checkpoint byte and JSON depth limits. Final results are available even when
 optional diagnostic history capture is off. The run details authorize inspection before reading values. Structure-only
 callers see redacted output names. Retirement removes the result with its history. Actor headers and journal reads carry
 no output values.
 
-The shipped store uses [`StoreFormat.RootShipped`](../../../ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs)
-with the selected provider's shipped definitions.
+The shipped store uses [`StoreFormat.RootFailedDeliveryRecovery`](../../../ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs).
+EF migrations create its tables on PostgreSQL and SQLite.

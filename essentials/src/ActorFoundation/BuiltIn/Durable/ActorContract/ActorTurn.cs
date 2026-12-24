@@ -9,17 +9,16 @@ namespace Kernel.Durable;
 
 internal sealed partial class ActorAdapter
 {
-    private sealed class ActorTurn : Contract.IActorTurn, IRootValueTurn, Contract.IRetainedRootResponseTurn
+    private sealed class ActorTurn : Contract.IActorTurn, Contract.IRetainedRootResponseTurn
     {
         private readonly Durable.InMemoryStore? _inMemory;
         private readonly IRootDispatchHeaders? _roots;
         private readonly Durable.FoundationSelfIssuer? _issueSelf;
         private readonly Func<string, string>? _rootJobHandle;
-        private readonly bool _rootTimedJobIssuance;
-        private readonly RootValueReader? _readRootValue;
+        private readonly bool _rootTimedJobs;
         private readonly int _terminalOutputLimit;
         private readonly string? _primaryChildType;
-        private List<Durable.FoundationValue>? _values;
+        private List<Contract.ActorAssignmentCapture>? _assignments;
         private Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
         private readonly Durable.TurnInput _input;
         private readonly Durable.DurableTurn _turn;
@@ -32,20 +31,20 @@ internal sealed partial class ActorAdapter
         private Durable.FoundationHeaderChange? _header;
         private Contract.ActorStatus _status;
         private object? _output;
+        private string? _childNoticeMetadata;
         private RetainedRootResponse? _retainedResponse;
         private bool _emitted;
         private bool _migrated;
 
         public ActorTurn(Durable.InMemoryStore? store, IRootDispatchHeaders? roots, Durable.TurnInput input, Contract.ActorHeader header, object? ambient,
-            Durable.FoundationSelfIssuer? issueSelf, Func<string, string>? rootJobHandle, bool rootTimedJobIssuance, RootValueReader? readRootValue,
+            Durable.FoundationSelfIssuer? issueSelf, Func<string, string>? rootJobHandle, bool rootTimedJobs,
             int terminalOutputLimit, string? primaryChildType)
         {
             _inMemory = store;
             _roots = roots;
             _issueSelf = issueSelf;
             _rootJobHandle = rootJobHandle;
-            _rootTimedJobIssuance = rootTimedJobIssuance;
-            _readRootValue = readRootValue;
+            _rootTimedJobs = rootTimedJobs;
             _terminalOutputLimit = terminalOutputLimit;
             _primaryChildType = primaryChildType;
             _input = input;
@@ -75,22 +74,6 @@ internal sealed partial class ActorAdapter
         public IReadOnlyList<Contract.Message> Inbox { get; }
         public string? State { get; set; }
         public object? Ambient { get; }
-
-        Durable.FoundationValueReference IRootValueTurn.StoreValue(ReadOnlySpan<byte> payload)
-        {
-            if (_readRootValue is null || _row.FoundationDispatchHeader is null)
-                throw new NotSupportedException("Values require a persisted root in the qualification profile.");
-            var value = new Durable.FoundationValue(payload);
-            (_values ??= []).Add(value);
-            return value.Reference;
-        }
-
-        ValueTask<byte[]?> IRootValueTurn.ReadValueAsync(Durable.FoundationValueReference reference, CancellationToken cancellationToken)
-        {
-            if (_readRootValue is null || _row.FoundationDispatchHeader is not { } header)
-                throw new NotSupportedException("Values require a persisted root in the qualification profile.");
-            return _readRootValue(header, new(_row.Id, _row.Creation), reference, cancellationToken);
-        }
 
         void Contract.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
         {
@@ -175,7 +158,7 @@ internal sealed partial class ActorAdapter
         public void StartJob(string key, string? arguments = null, TimeSpan? timeout = null)
         {
             HeaderLimits.RequireName(key, nameof(key), preservesCodeUnits: true);
-            if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobIssuance)
+            if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobs)
                 throw new NotSupportedException("This PostgreSQL job profile supports untimed jobs.");
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
             long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
@@ -267,10 +250,20 @@ internal sealed partial class ActorAdapter
             (_status, _output) = (status, output);
         }
 
+        public void EndWithChildNotice(Contract.ActorStatus status, object? output, string noticeMetadata)
+        {
+            Durable.FoundationMetadataLimits.RequireContent(noticeMetadata, nameof(noticeMetadata), limit: 4096);
+            End(status, output);
+            _childNoticeMetadata = noticeMetadata;
+        }
+
         internal void EnsureTerminated()
         {
             if (_row.Status == Durable.InstanceStatus.Running && _status != Contract.ActorStatus.Cancelled)
+            {
                 (_status, _output) = (Contract.ActorStatus.Cancelled, null);
+                _childNoticeMetadata = null;
+            }
         }
 
         public void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels)
@@ -282,12 +275,20 @@ internal sealed partial class ActorAdapter
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 
+        public void CaptureAssignment(Contract.ActorAssignmentCapture assignment)
+        {
+            if (_roots is null)
+                throw new NotSupportedException("Assignment capture requires a retained actor.");
+
+            (_assignments ??= []).Add(assignment);
+        }
+
         public Durable.TurnOutcome Seal()
         {
             var wasRunning = _row.Status == Durable.InstanceStatus.Running;
             var ended = wasRunning && _status != Contract.ActorStatus.Running;
             var outcome = _turn.Outcome((Durable.InstanceStatus)_status);
-            outcome.FoundationValues = _values;
+            outcome.FoundationAssignmentCaptures = _assignments;
             outcome.FoundationRetainedResponse = _retainedResponse;
             var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == Contract.Kinds.Terminate) ||
                 ended && _status == Contract.ActorStatus.Cancelled;
@@ -311,7 +312,9 @@ internal sealed partial class ActorAdapter
                 Children = cascades ? null : Durable.ChildRegistry.Write(_children) };
             if (ended)
             {
-                if (row.Parent is not null) _turn.AddTerminalNotice(Notice(row, _output is null ? null : Durable.Json.Write(_output), final: true));
+                if (row.Parent is not null)
+                    _turn.AddTerminalNotice(Durable.FoundationChildNotice.Create(row,
+                        _output is null ? null : Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
                 outcome.Unsubscribe = true;
                 if (_terminalOutputLimit > 0 && _status == Contract.ActorStatus.Finished && _output is JsonObject outputs)
                     outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit);
@@ -326,7 +329,7 @@ internal sealed partial class ActorAdapter
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
-                if (ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant, _status) != false &&
+                if (_assignments is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant, _status) != false &&
                     cascade is null or { Count: 0 } && (_input.Row is null || _input.CheckpointTime < until) &&
                     _turn.SentCount == 0 && _turn.SubscribedCount == 0 &&
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable))
@@ -335,7 +338,7 @@ internal sealed partial class ActorAdapter
                 // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
                 // such a start that did not end is sealed. The store commits it with its timer when it waits on one
                 // timer of its own, and refuses it otherwise, so durable admission takes it.
-                if (!ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
+                if (_assignments is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {
                     _turn.WaitInMemory();
@@ -397,7 +400,10 @@ internal sealed partial class ActorAdapter
             if (message.Kind == Contract.Kinds.ChildFinished)
             {
                 var result = message.Read<Durable.FoundationChildNotice>();
-                var payload = Durable.Json.Write(new Contract.ChildFinished(sender!.Value, (Contract.ActorStatus)result.Status, result.Output, result.Final));
+                var payload = Durable.Json.Write(new Contract.ChildFinished(sender!.Value, (Contract.ActorStatus)result.Status, result.Output, result.Final)
+                {
+                    NoticeMetadata = result.NoticeMetadata
+                });
                 return new(id, message.Kind, payload, sender);
             }
             return new(id, message.Start is null ? message.Kind : Contract.Kinds.Start, message.Start?.Input ?? message.Payload, sender);

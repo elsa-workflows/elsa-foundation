@@ -2,6 +2,7 @@ import { confirmNewResource } from "../newResourceDialog";
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -48,7 +49,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
   } } });
   try {
     const published = await post(`/publishing/workflows/${definition.version.id}/publish`, {});
-    const run = await post(`/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.post(`${base}${p}`, { data: d }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
     let id = "";
     await expect.poll(async () => {
       const tasks = await get("/runtime/user-tasks?view=mine&limit=100");

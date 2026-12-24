@@ -1,6 +1,7 @@
 import { confirmNewResource } from "../newResourceDialog";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Spec 1228 (S-8): the type list offers the dynamic kind as "JSON", stored under the Any alias.
@@ -217,7 +218,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await review.getByRole("button", { name: "Publish", exact: true }).click();
   const published = await (await publication).json();
   await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
-  runId = (await post(`/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId })).workflowExecutionId;
+  runId = (await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.post(`${base}${p}`, { data: d }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId })).workflowExecutionId;
   let taskId = "";
   await expect.poll(async () => { taskId = (await get("/runtime/user-tasks?view=mine&limit=100")).items.find((item: { workflowExecutionId: string }) => item.workflowExecutionId === runId)?.id ?? ""; return taskId; }, { timeout: 30_000 }).not.toBe("");
   // Publishing a later form leaves this open task's original snapshot intact.
@@ -379,7 +380,7 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
     const definition = await post("/design/workflows/definitions/submit", { name: `Invalid ${variant} ${suffix}`, state: { variables: [], inputs: [], outputs: [], rootActivity: root } });
     registerDefinition(definition.definition.id);
     const publication = await post(`/publishing/workflows/${definition.version.id}/publish`, {});
-    const execution = await post(`/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
+    const execution = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.post(`${base}${p}`, { data: d }), `/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
     await expect.poll(() => runStatus(path => page.request.get(`${base}${path}`), execution.workflowExecutionId), { timeout: 30_000 }).toBe("Faulted");
     const fault = await get(`/runtime/workflows/instances/${execution.workflowExecutionId}`);
     const expected = variant === "assignment" ? "Select a task assignee or a group." : "Prefill must be a JSON object";

@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.StartTargetStatements;
@@ -9,53 +8,13 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
-/// <summary>The host's exact immutable publication and material selection for one authored entry node.</summary>
-public sealed record EventStartRegistration(string Node, string Key, string ActivationId, string SourceReferenceId, string ArtifactId,
-    string ExecutableSelection, Contract.StartSpec Template)
-{
-    /// <summary>The authored durable mode. An absent value uses Balanced.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Mode { get; init; }
-
-    /// <summary>Checks the registration's storage bounds before its upstream publication becomes authoritative.</summary>
-    public static void ValidatePublication(string slot, IReadOnlyList<EventStartRegistration> registrations) =>
-        RootEventStarts.ValidatePublication(slot, registrations);
-}
-
-public enum EventRegistrationResult { Applied, Duplicate, Stale, Conflict }
-
-public sealed record EventStartTarget(string Tenant, string Id, string Slot, long Revision, string EventId, string Key,
-    string? Payload, EventStartRegistration Registration);
-
-/// <summary>A pending target and its position in the physical insertion order.</summary>
-public sealed record EventStartScanItem(long Ordinal, EventStartTarget Target);
-
-/// <summary>Trusted Event registration and selected-target relay bound to one physical store and tenant.</summary>
-public interface IEventStartAdmissions
-{
-    Task<EventRegistrationResult> ApplyAsync(string slot, long revision, IReadOnlyList<EventStartRegistration> registrations, CancellationToken cancellationToken);
-    Task<IReadOnlyList<EventStartTarget>> ListAsync(string? after, CancellationToken cancellationToken);
-    Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, Contract.StartSpec> start, ProtectRootStartAsync protect,
-        CancellationToken cancellationToken);
-    Task<bool> ConfirmDrainedAsync(string slot, long revision, CancellationToken cancellationToken);
-
-    /// <summary>Prunes one bounded page of settled receipts past the supported replay window.</summary>
-    Task<int> PruneSettledAsync(CancellationToken cancellationToken) => Task.FromResult(0);
-}
-
-/// <summary>Bounded sweeps of accepted targets under a fixed provider insertion ceiling.</summary>
-public interface IOrderedEventStartAdmissions : IEventStartAdmissions
-{
-    Task<long> ReadPendingTailAsync(CancellationToken cancellationToken);
-    Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken);
-}
-
 /// <summary>Provider-owned registrations and accepted event starts. Removing a registration leaves its selected targets intact.</summary>
 internal static partial class RootEventStarts
 {
     internal const string Slots = "FoundationEventStartSlots";
     internal const string Registrations = "FoundationEventStartRegistrations";
     internal const string Targets = "FoundationEventStartTargets";
+    private const string OutsideEventIdPrefix = "~protected-public/1:";
     internal const string MatchIndex = "IX_FoundationEventStartRegistrations_Match";
     internal const string PendingIndex = "IX_FoundationEventStartTargets_Pending";
     internal const string SlotPendingIndex = "IX_FoundationEventStartTargets_SlotPending";
@@ -149,28 +108,9 @@ internal static partial class RootEventStarts
         return EventRegistrationResult.Applied;
     }
 
-    internal static void ValidatePublication(string slot, IReadOnlyList<EventStartRegistration> registrations) =>
-        EncodePublication(slot, registrations, null);
-
-    private static List<RegistrationRow> EncodePublication(string slot, IReadOnlyList<EventStartRegistration> registrations, string? tenant)
-    {
-        RequireName(slot);
-        if (registrations.Count > FoundationMetadataLimits.MaxTurnSends) throw new ArgumentException("Too many event starts for one publication.");
-        var rows = new List<RegistrationRow>(registrations.Count);
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        long bytes = 0;
-        foreach (var registration in registrations.OrderBy(item => item.Node, StringComparer.Ordinal))
-        {
-            Validate(registration);
-            if (!names.Add(registration.Node)) throw new ArgumentException("A publication has more than one event start on the same node.");
-            var authority = DurableKeyJson.Write(registration);
-            bytes += Encoding.UTF8.GetByteCount(authority);
-            if (bytes > FoundationMetadataLimits.MessageContentBytes)
-                throw new ArgumentException("The publication event registrations exceed their storage budget.");
-            rows.Add(new(registration.Node, tenant is null ? registration.Key : Qualify(tenant, registration.Key), authority));
-        }
-        return rows;
-    }
+    private static List<RegistrationRow> EncodePublication(string slot, IReadOnlyList<EventStartRegistration> registrations, string tenant) =>
+        [.. EventStartRegistration.Encode(slot, registrations)
+            .Select(item => new RegistrationRow(item.Registration.Node, Qualify(tenant, item.Registration.Key), item.Authority))];
 
     internal static async Task<(int Count, long Bytes)> CaptureAsync(KernelDb db, EventRow publication, long publicationUntil, int available, long availableBytes,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
@@ -220,7 +160,7 @@ internal static partial class RootEventStarts
         RequireTransaction(db, bind);
         var rows = await StartTargetStatements.For(db).ListTargetsAsync(db, tenant, after, bind, token);
         if (!rows[0].SourceReady) throw SourceChanged();
-        return rows[0].Id is null ? [] : rows.Select(row => Project(tenant, row)).ToArray();
+        return rows[0].Id is null ? [] : rows.Select(row => Project(db, tenant, row)).ToArray();
     }
 
     internal static async Task<(EventStartTarget? Pending, string? Settled)> ReadWorkAsync(KernelDb db, string tenant, string target,
@@ -230,15 +170,29 @@ internal static partial class RootEventStarts
         var row = await StartTargetStatements.For(db).ReadTargetAsync(db, tenant, target, bind, token);
         if (!row.SourceReady || row.Reference is not null && !row.Birth) throw SourceChanged();
         if (row.Id is null) throw Refused();
-        return row.Reference is { } reference ? (null, reference) : (Project(tenant, row), null);
+        return row.Reference is { } reference ? (null, reference) : (Project(db, tenant, row), null);
     }
 
-    private static EventStartTarget Project(string tenant, TargetRow row)
+    private static EventStartTarget Project(KernelDb db, string tenant, TargetRow row)
     {
         var authority = ReadRegistration(row.Authority!);
-        if (Qualify(tenant, authority.Key) != row.Key || row.Id != TargetId(tenant, row.EventId!, row.Slot!, authority.Node))
+        var storedEventId = row.EventId!;
+        if (Qualify(tenant, authority.Key) != row.Key || row.Id != TargetId(tenant, storedEventId, row.Slot!, authority.Node))
             throw SourceChanged();
-        return new(tenant, row.Id!, row.Slot!, row.Revision!.Value, row.EventId!, authority.Key,
+        var eventId = storedEventId;
+        if (storedEventId.StartsWith(OutsideEventIdPrefix, StringComparison.Ordinal))
+        {
+            if (!db.UsesProtectedPublicEventStarts) throw SourceChanged();
+            string[] identity;
+            try { identity = DurableKeyJson.Read<string[]>(storedEventId[OutsideEventIdPrefix.Length..]); }
+            catch (JsonException) { throw SourceChanged(); }
+            if (identity is not [{ } occurrence, { Length: > 0 } publicId] ||
+                !FoundationRootCreator.IsGeneratedReference(occurrence) ||
+                publicId.StartsWith('~') || !FoundationMetadataLimits.FitsName(publicId))
+                throw SourceChanged();
+            eventId = publicId;
+        }
+        return new(tenant, row.Id!, row.Slot!, row.Revision!.Value, eventId, authority.Key,
             row.Payload is { } body ? DurableKeyJson.Read<string>(body) : null, authority);
     }
 
@@ -286,7 +240,7 @@ internal static partial class RootEventStarts
     {
         if (!FoundationRootCreator.IsGeneratedReference(target)) return new(Contract.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(caller);
-        budget.CancelAfter(RootPreparedStarts.OneWayBudget);
+        budget.CancelAfter(ProtectedStartRules.OneWayBudget);
         try
         {
             var (pending, settled) = await read(budget.Token);
@@ -323,29 +277,8 @@ internal static partial class RootEventStarts
     private static EventStartRegistration ReadRegistration(string authority)
     {
         var registration = DurableKeyJson.Read<EventStartRegistration>(authority);
-        Validate(registration);
+        registration.Validate();
         return registration;
-    }
-
-    private static void Validate(EventStartRegistration registration)
-    {
-        RequireName(registration.Node);
-        RequireName(registration.ActivationId);
-        RequireName(registration.SourceReferenceId);
-        RequireName(registration.ArtifactId);
-        if (!registration.Key.StartsWith("event:", StringComparison.Ordinal) || registration.Key.Length == "event:".Length ||
-            !FoundationMetadataLimits.FitsLiveWaitName(registration.Key) ||
-            !FoundationMetadataLimits.FitsContent(registration.ExecutableSelection, FoundationMetadataLimits.TypeDataBytes) ||
-            string.IsNullOrEmpty(registration.ExecutableSelection) || registration.Mode is not (null or "Durable") ||
-            registration.Template is not { Input: null, Ephemeral: false } template || !Enum.IsDefined(template.History) ||
-            !FoundationMetadataLimits.FitsName(template.Type) ||
-            !FoundationMetadataLimits.FitsContent(template.TypeData, FoundationMetadataLimits.TypeDataBytes))
-            throw new ArgumentException("The event start registration does not carry a bounded authored authority.");
-    }
-
-    private static void RequireName(string value)
-    {
-        if (!FoundationMetadataLimits.FitsLiveWaitName(value)) throw new ArgumentException("The event start identity is invalid.");
     }
 
     private static void RequireTransaction(KernelDb db, Func<FormattableString, FormattableString>? bind)

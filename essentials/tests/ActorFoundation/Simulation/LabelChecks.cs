@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Kernel.Native;
 using static Kernel.Native.Wf;
+using static Kernel.Native.TestWf;
 using Contract = Kernel.Foundation.Contracts;
 using PublicRuntime = Kernel.WorkflowActor.WorkflowRuntime;
 using PublicWorkflow = Kernel.WorkflowActor.WorkflowActor;

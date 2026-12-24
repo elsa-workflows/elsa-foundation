@@ -22,6 +22,9 @@ internal abstract class RootCheckpointStatements
     /// <summary>Checks that the terminal output relations belong to the installed root schema, on engines that check it at run time.</summary>
     internal abstract Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token);
 
+    /// <summary>Whether <paramref name="error"/> says a terminal output relation is missing or is not a table.</summary>
+    internal abstract bool IsMissingRelation(Exception error);
+
     /// <summary>
     /// Records <paramref name="output"/> for the finished <paramref name="root"/> at <paramref name="revision"/>, returning the
     /// number of rows written: one when the committed history and actor checkpoint match.
@@ -35,9 +38,6 @@ internal abstract class RootCheckpointStatements
 
     /// <summary>Checks that the retained response relation belongs to the installed root source, on engines that check it at run time.</summary>
     internal abstract Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token);
-
-    /// <summary>Checks that the generated-root value table is installed.</summary>
-    internal abstract Task RequireValuesAsync(KernelDb db, CancellationToken token);
 
     /// <summary>
     /// Measures a root row's content in the database encoding: <paramref name="framing"/> bytes plus the stored lengths of

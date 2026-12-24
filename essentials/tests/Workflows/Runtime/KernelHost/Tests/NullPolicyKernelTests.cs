@@ -139,8 +139,8 @@ public sealed class NullPolicyKernelTests
         var root = Sequence("root",
             Node("batches", Types.For, [Literal("Start", 0, "Int32"), VariableRead("End", "v-count")], Structure("elsa.for.structure", new { body = "pass" }),
                 [Slot("For.Body", Sequence("pass", Set("clear", "v-count", Literal("Value", null))))]));
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root, Variable("v-count", "Count", 3))),
-            new Kernel.Native.NativeExecutionOptions { UseStructuralJournal = true });
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root, Variable("v-count", "Count", 3))),
+            new FixtureNativeOptions { UseStructuralJournal = true });
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
         Assert.Equal(3, turn.Recorded.Count(entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 3 &&
@@ -157,15 +157,22 @@ public sealed class NullPolicyKernelTests
                     Set("count", "v-sent", Literal("Value", 1, "Int32")),
                     Set("clear", "v-more", Literal("Value", null))))]),
             SetOutput("sent", "sent", VariableRead("value", "v-sent")));
-        return NativeTurn.StartAsync(NativeExecutableMapper.Map(WithValuePolicies(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")),
-            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new Kernel.Native.NativeExecutionOptions { UseStructuralJournal = true });
+        return NativeTurn.StartAsync(MapPrototype(WithValuePolicies(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")),
+            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new FixtureNativeOptions { UseStructuralJournal = true });
     }
 
-    private static Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false) =>
-        NativeTurn.StartAsync(NativeExecutableMapper.Map(WithValuePolicies(Executable(root,
+    private static async Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false)
+    {
+        using var services = ScriptFixtureServices();
+        var executable = WithValuePolicies(Executable(root,
             new RuntimeVariableDeclaration("retry-count", "RetryCount", new Elsa.Primitives.Models.ValueTypeDescriptor("Int32"), Durable, null),
             new RuntimeVariableDeclaration("customer-name", "CustomerName", new Elsa.Primitives.Models.ValueTypeDescriptor("String"), Durable, null)),
-            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new Kernel.Native.NativeExecutionOptions { Scripts = new NullScripts(), UseStructuralJournal = structuralJournal });
+            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull));
+        return await NativeTurn.StartAsync(MapRegisteredScript(executable, services), new FixtureNativeOptions
+        {
+            Scripts = new NullScripts(), RunRegisteredLeaf = ScriptFixtureRunner(services), UseStructuralJournal = structuralJournal
+        });
+    }
 
     // A script engine whose every script gives null, as `return null;` does.
     private sealed class NullScripts : Kernel.Native.INativeScripts

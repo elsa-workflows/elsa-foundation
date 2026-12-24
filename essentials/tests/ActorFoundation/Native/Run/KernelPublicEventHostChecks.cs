@@ -10,8 +10,7 @@ namespace Kernel.Native.Run;
 
 internal static partial class KernelAuthoredEventChecks
 {
-    internal static async Task<int> RunPublicEventHostAsync(string provider, bool inBatch, bool protectedStarts, bool observeReplies = false,
-        bool shipped = false)
+    internal static async Task<int> RunPublicEventHostAsync(string provider, bool inBatch, bool protectedStarts, bool observeReplies = false)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = stop.Token;
@@ -21,15 +20,14 @@ internal static partial class KernelAuthoredEventChecks
         var model = new PublicEventActor(value => liveAmbient.TrySetResult(value));
         var directory = Directory.CreateTempSubdirectory("public-event-host-");
         var path = Path.Combine(directory.FullName, "events.db");
-        var host = new RootPublicEventHost(model.Type, protectedStarts);
         try
         {
             var frames = new TaskCompletionSource<Reply>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, inBatch, token, publicEventHost: host,
+            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, inBatch, token, protectsStarts: protectedStarts,
                 observeReplies: observeReplies ? transport => new EventReplyObserver(transport, reply =>
                 {
                     if (reply.Status is not null) frames.TrySetResult(reply);
-                }) : null, shipped: shipped);
+                }) : null);
             await using (owner)
             {
                 const string startKey = "outside-start";
@@ -39,22 +37,21 @@ internal static partial class KernelAuthoredEventChecks
                 else
                     await ingress.SetStartAsync(scope, startKey, "start", creator, token);
 
-                if (shipped)
+                var keyed = new Contract.Target.Key("caller-key", creator);
+                if (protectedStarts)
+                    await RequireRefusalAsync<NotSupportedException>(() => ingress.SendAsync(scope, keyed, "keyed", Contract.Kinds.Start,
+                        cancellationToken: token).AsTask());
+                else
                 {
-                    var keyed = new Contract.Target.Key("caller-key", creator);
-                    if (protectedStarts)
-                        await RequireRefusalAsync<NotSupportedException>(() => ingress.SendAsync(scope, keyed, "keyed", Contract.Kinds.Start,
-                            cancellationToken: token).AsTask());
-                    else
-                    {
-                        var started = await ingress.SendAsync(scope, keyed, "keyed", Contract.Kinds.Start, cancellationToken: token);
-                        var duplicate = await ingress.SendAsync(scope, keyed, "keyed", Contract.Kinds.Start, cancellationToken: token);
-                        Check(started is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } &&
-                            duplicate is { Outcome: Contract.AdmissionOutcome.Duplicate } && duplicate.Actor == started.Actor,
-                            "the shipped generic host admits one exact caller-key life");
-                    }
+                    var started = await ingress.SendAsync(scope, keyed, "keyed", Contract.Kinds.Start, cancellationToken: token);
+                    var duplicate = await ingress.SendAsync(scope, keyed, "keyed", Contract.Kinds.Start, cancellationToken: token);
+                    Check(started is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } &&
+                        duplicate is { Outcome: Contract.AdmissionOutcome.Duplicate } && duplicate.Actor == started.Actor,
+                        "the shipped generic host admits one exact caller-key life");
                 }
 
+                var startOnly = await RequestAsync(startKey, "single-wait-only", "unused", singleWait: true);
+                Check(startOnly is { Error: "no waiter", Actor: null }, "a request for one wait does not reach a publication start");
                 var startReply = await RequestAsync(startKey, "creator", "start item");
                 Check(protectedStarts ? startReply.Error == "no waiter" :
                     startReply is { Channel: "held-event", Error: null } && startReply.Item?.ToString() == "start item",
@@ -68,8 +65,9 @@ internal static partial class KernelAuthoredEventChecks
                         item.Wait == "live", token))
                         await Task.Delay(25, token);
 
-                var liveReply = await RequestAsync(PublicEventActor.Key, "live", "live item", ambient);
-                Check(liveReply is { Status: Contract.ActorStatus.Finished, Error: null }, "the Event host still holds replies from exact live waits");
+                var liveReply = await RequestAsync(PublicEventActor.Key, "live", "live item", ambient, singleWait: true);
+                Check(liveReply is { Status: Contract.ActorStatus.Finished, Error: null } && liveReply.Actor == live.Actor,
+                    "the Event host returns the exact actor that answered a request for one live wait");
                 Check(liveAmbient.Task.IsCompletedSuccessfully && ReferenceEquals(liveAmbient.Task.Result, ambient),
                     "the live Event actor receives the caller's exact nonnull Ambient object");
                 if (observeReplies)
@@ -78,6 +76,19 @@ internal static partial class KernelAuthoredEventChecks
                 var details = await reads.GetAsync(scope, live.Actor!.Value, token);
                 Check(details is not null && DurableKeyJson.Read<string[]>(details.Header.TypeData) is [_, PublicEventActor.Key, "live", "live item", "live"],
                     "the live waiter received the exact outside Event even when generic starts were closed");
+
+                for (var index = 0; index < 2; index++)
+                    Check((await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live-waiter", "fixture")),
+                        $"ambiguous-{index}", Contract.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        "the ambiguous request fixture has two admitted actors");
+                await using (var db = open())
+                {
+                    var matching = db.Subscriptions.Where(item => item.Key == scope.Tenant + "_" + PublicEventActor.Key && item.Wait == "live");
+                    while (await matching.CountAsync(token) != 2) await Task.Delay(25, token);
+                    var ambiguous = await RequestAsync(PublicEventActor.Key, "ambiguous", "unused", singleWait: true);
+                    Check(ambiguous is { Error: "missing", Actor: null } && await matching.CountAsync(token) == 2,
+                        "a request cannot select one of several live waits or consume any of them");
+                }
             }
 
             if (provider == "postgres")
@@ -101,9 +112,8 @@ internal static partial class KernelAuthoredEventChecks
                     await PostgresRootAdmission.InstallAsync(db, token);
                 }
 
-                KernelDb Context(string actorType, bool protectsStarts) => shipped
-                    ? PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts)
-                    : PostgresPreviewHosting.CreatePublicEventHostQualificationContext(options, actorType, protectsStarts);
+                KernelDb Context(string actorType, bool protectsStarts) =>
+                    PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts);
             }
             else
             {
@@ -111,16 +121,13 @@ internal static partial class KernelAuthoredEventChecks
                 await RequireRefusalAsync<StoreFormatException>(() => InstallAsync("different-actor", protectedStarts));
                 if (protectedStarts)
                 {
-                    var wrongRequests = SqliteEmbeddedHosting.CreateRequests(path, "reopened", model.Type,
-                        qualificationFormat: shipped ? null : StoreFormat.RootPublicEventHostQualification);
+                    var wrongRequests = SqliteEmbeddedHosting.CreateRequests(path, "reopened", model.Type);
                     await RequireRefusalAsync<StoreFormatException>(() =>
                         SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, model.Type, wrongRequests, token));
                 }
 
-                Task InstallAsync(string actorType, bool protectsStarts) => shipped
-                    ? SqliteEmbeddedHosting.InstallShippedAsync(path, actorType, protectsStarts, token)
-                    : SqliteEmbeddedFoundation.ForPublicEventHostQualification(path, "reopened", actorType,
-                        protectsStarts ? (_, _) => ValueTask.FromResult(true) : null).InstallShippedAsync(token);
+                Task InstallAsync(string actorType, bool protectsStarts) =>
+                    ProductStore.InstallSqliteAsync(path, actorType, protectsStarts, token);
             }
 
             await using var resumed = await restart(token);
@@ -128,27 +135,24 @@ internal static partial class KernelAuthoredEventChecks
                 cancellationToken: token);
             Check(following is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.EventId: "outside" },
                 "the exact owner reopens without changing public publication authority");
-            if (shipped)
+            Check(following.Publication?.Status == Contract.PublicationStatus.Pending, "the shipped outside broadcast has its own pending owner ticket");
+            Contract.Admission replay;
+            do
             {
-                Check(following.Publication?.Status == Contract.PublicationStatus.Pending, "the shipped outside broadcast has its own pending owner ticket");
-                Contract.Admission replay;
-                do
-                {
-                    await Task.Delay(25, token);
-                    replay = await ingress.SendAsync(scope, new Contract.Target.Event("after-reopen"), "outside", "ignored", cancellationToken: token);
-                } while (replay.Publication is { Status: Contract.PublicationStatus.Pending });
-                Check(replay is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication.Status: Contract.PublicationStatus.Matched } &&
-                    replay.Publication.Incarnation == following.Publication!.Incarnation,
-                    "the shipped owner matches the same admitted outside publication");
-            }
+                await Task.Delay(25, token);
+                replay = await ingress.SendAsync(scope, new Contract.Target.Event("after-reopen"), "outside", "ignored", cancellationToken: token);
+            } while (replay.Publication is { Status: Contract.PublicationStatus.Pending });
+            Check(replay is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication.Status: Contract.PublicationStatus.Matched } &&
+                replay.Publication.Incarnation == following.Publication!.Incarnation,
+                "the shipped owner matches the same admitted outside publication");
             return 0;
 
-            async Task<Contract.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null)
+            async Task<Contract.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null, bool singleWait = false)
             {
                 await using var db = open();
                 var now = provider == "postgres" ? await RootAdmissionStatements.For(db).ReadClockAsync(db, token)
                     : await SqliteRootAdmission.ReadClockAsync(db, token);
-                return await ingress.RequestAsync(scope, new Contract.Target.Event(key), id, Contract.Kinds.Event, item, null,
+                return await ingress.RequestAsync(scope, new Contract.Target.Event(key) { SingleWait = singleWait }, id, Contract.Kinds.Event, item, null,
                     new(callerAmbient, now + 6000), token);
             }
         }

@@ -25,30 +25,6 @@ public static partial class PostgresPreviewHosting
             (executable, token) => HasLiveExecutableAsync(open, scope, executable, token));
     }
 
-    /// <summary>Creates the private PostgreSQL profile for retaining the first response of a prepared root.</summary>
-    public static KernelDb CreateRetainedResponseQualificationContext(DbContextOptions<KernelDb> options, string actorType)
-    {
-        RootPublicEventHost.RequireConfiguredActorType(actorType);
-        return KernelDb.ForPostgresRetainedRootResponseQualification(options, new(actorType, true));
-    }
-
-    /// <summary>Installs the private PostgreSQL retained response profile.</summary>
-    public static Task InstallRetainedResponseQualificationAsync(DbContextOptions<KernelDb> options, string actorType,
-        CancellationToken cancellationToken = default) =>
-        InstallPreviewFormatAsync(() => CreateRetainedResponseQualificationContext(options, actorType), cancellationToken);
-
-    /// <summary>Creates the private PostgreSQL profile with source-owned ordinary wait admission.</summary>
-    public static KernelDb CreatePreparedWaitQualificationContext(DbContextOptions<KernelDb> options, string actorType)
-    {
-        RootPublicEventHost.RequireConfiguredActorType(actorType);
-        return KernelDb.ForPostgresPreparedWaitQualification(options, new(actorType, true));
-    }
-
-    /// <summary>Installs the private prepared wait profile.</summary>
-    public static Task InstallPreparedWaitQualificationAsync(DbContextOptions<KernelDb> options, string actorType,
-        CancellationToken cancellationToken = default) =>
-        InstallPreviewFormatAsync(() => CreatePreparedWaitQualificationContext(options, actorType), cancellationToken);
-
     private static async Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(Func<KernelDb> open, Contract.BoundScope scope,
         Contract.ActorRef actor, string issuance, string responseKey, CancellationToken token)
     {
@@ -60,54 +36,6 @@ public static partial class PostgresPreviewHosting
         var birth = RootPreparedStarts.Verify(key, scope, actor, issuance);
         return birth is null ? null : await EfStore.ReadRetainedRootResponseAsync(db, birth, responseKey, token, bindSource);
     }
-
-    /// <summary>Creates a private PostgreSQL context that qualifies prepared held starts and managed schedules.</summary>
-    public static KernelDb CreatePreparedStartsQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootPreparedStartsQualification(options);
-
-    /// <summary>Installs the PostgreSQL prepared-start qualification profile.</summary>
-    public static Task InstallPreparedStartsQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken = default) =>
-        InstallPreviewFormatAsync(() => CreatePreparedStartsQualificationContext(options), cancellationToken);
-
-    /// <summary>Creates the PostgreSQL context for isolated root TestRun qualification.</summary>
-    public static KernelDb CreateDirectTestRunQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootDirectTestRunQualification(options);
-
-    /// <summary>Installs the private PostgreSQL profile for isolated root TestRun qualification.</summary>
-    public static Task InstallDirectTestRunQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken) =>
-        InstallPreviewFormatAsync(() => CreateDirectTestRunQualificationContext(options), cancellationToken);
-
-    /// <summary>Creates the PostgreSQL context for private Ephemeral Test Run qualification.</summary>
-    public static KernelDb CreateEphemeralTestRunQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootEphemeralTestRunQualification(options);
-
-    /// <summary>Installs the private Ephemeral Test Run format in an empty PostgreSQL fixture.</summary>
-    public static Task InstallEphemeralTestRunQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken) =>
-        InstallPreviewFormatAsync(() => CreateEphemeralTestRunQualificationContext(options), cancellationToken);
-
-    /// <summary>Creates the PostgreSQL context for qualifying attached children in isolated Test Runs.</summary>
-    public static KernelDb CreateAttachedTestRunQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootAttachedTestRunQualification(options);
-
-    /// <summary>Installs the attached Test Run qualification format in an empty PostgreSQL fixture.</summary>
-    public static Task InstallAttachedTestRunQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken) =>
-        InstallPreviewFormatAsync(() => CreateAttachedTestRunQualificationContext(options), cancellationToken);
-
-    /// <summary>Creates the PostgreSQL context for held Ephemeral HTTP Test Run qualification.</summary>
-    public static KernelDb CreateHeldEphemeralHttpQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootHeldEphemeralHttpQualification(options);
-
-    /// <summary>Installs the held Ephemeral HTTP Test Run qualification format in an empty PostgreSQL fixture.</summary>
-    public static Task InstallHeldEphemeralHttpQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken) =>
-        InstallPreviewFormatAsync(() => CreateHeldEphemeralHttpQualificationContext(options), cancellationToken);
-
-    /// <summary>Creates the PostgreSQL context for private inline start qualification.</summary>
-    public static KernelDb CreateInlineStartsQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootInlinePromotionQualification(options);
-
-    /// <summary>Installs the private PostgreSQL inline start qualification profile.</summary>
-    public static Task InstallInlineStartsQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken = default) =>
-        InstallPreviewFormatAsync(() => CreateInlineStartsQualificationContext(options), cancellationToken);
 
     /// <summary>Confirms the exact protected held start under the installed root source.</summary>
     public static async Task<RootStartProof> ConfirmPreparedStartAsync(Func<KernelDb> open, Contract.BoundScope scope,

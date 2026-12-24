@@ -5,6 +5,7 @@ import type { RuntimeHistoryBookmarkPage, RuntimeHistoryPage } from "../../src/e
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 import { waitCapturedPlaybackReady } from "./waitCapturedPlaybackReady";
 import { expectQualifiedTimelineCoverage } from "./expectQualifiedTimelineCoverage";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type RestartReceipt = { requestId: string; generation: number; beforePid: number; afterPid: number; beforeExitCode: number;
@@ -93,7 +94,7 @@ export async function timelineDiagnosticsJourney(page: Page, info: TestInfo, cap
     });
     definitions.push(submitted.definition.id);
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 30_000 }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
     runs.push(run.workflowExecutionId);
     await expect.poll(async () => (await details(run.workflowExecutionId)).activities.some(activity => activity.status === "Suspended"), { timeout: 30_000 }).toBe(true);
     return { title, submitted, published, id: run.workflowExecutionId };

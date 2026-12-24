@@ -33,13 +33,12 @@ internal abstract class CommonInlineParkStatements : InlineParkStatements
         CancellationToken token)
     {
         FormattableString read = $"""
-            SELECT * FROM /*inline-park-inputs*/ WHERE "Target" = {actor} AND "Partition" = {partition}
+            SELECT * FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "Trial" = 0
                 AND (("Due" <= {at} AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}) OR
                     ("Due" > {at} AND NOT "Done" AND "FoundationKeptBy" IS NULL))
             """;
-        return db.Messages.FromSqlInterpolated(FormattableStringFactory.Create(
-            read.Format.Replace("/*inline-park-inputs*/", PrivateInbox, StringComparison.Ordinal), read.GetArguments()))
+        return db.Messages.FromSqlInterpolated(read)
             .AsNoTracking().Where(message => ids.Contains(message.Id)).OrderBy(message => message.Seq).ToArrayAsync(token);
     }
 
@@ -51,14 +50,10 @@ internal abstract class CommonInlineParkStatements : InlineParkStatements
 
     /// <summary>The sequence of each input after the current maximum, where the engine writes sequences itself.</summary>
     private protected abstract string InlineSeq { get; }
-
-    /// <summary>The relation that holds the root's private self rows.</summary>
-    private protected abstract string PrivateInbox { get; }
 }
 
 /// <summary>
-/// The PostgreSQL inline Park statements: the PostgreSQL clock, <c>jsonb_to_recordset</c>, generated sequences and the private
-/// inbox view.
+/// The PostgreSQL inline Park statements: the PostgreSQL clock, <c>jsonb_to_recordset</c>, and generated sequences.
 /// </summary>
 internal sealed class PostgresInlineParkStatements : CommonInlineParkStatements
 {
@@ -75,8 +70,6 @@ internal sealed class PostgresInlineParkStatements : CommonInlineParkStatements
     private protected override string SeqColumn => "";
 
     private protected override string InlineSeq => "";
-
-    private protected override string PrivateInbox => PostgresPrivateInboxView;
 }
 
 /// <summary>
@@ -99,6 +92,4 @@ internal sealed class SqliteInlineParkStatements : CommonInlineParkStatements
     private protected override string SeqColumn => """, "Seq" """;
 
     private protected override string InlineSeq => """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages") + arrivals."Position" """;
-
-    private protected override string PrivateInbox => "\"Messages\"";
 }

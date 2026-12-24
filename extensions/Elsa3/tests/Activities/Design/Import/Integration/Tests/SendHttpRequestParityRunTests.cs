@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -20,6 +22,52 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class SendHttpRequestParityRunTests
 {
+    [Theory]
+    [InlineData(false, "Failed to connect")]
+    [InlineData(true, "Timeout")]
+    public async Task Imported_send_with_no_response_completes_and_continues_after_restart(bool timesOut, string expectedOutcome)
+    {
+        await using var receiver = await Receiver.Start();
+        using var refused = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        refused.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var target = timesOut ? receiver.Url + "/no-response" : $"http://{refused.LocalEndPoint}/";
+
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true, configureServices: ConfigureTransport);
+        var source = JsonNode.Parse(Elsa3ImportHost.Collection("http-expected-codes-done"))!.AsArray()[0]!.DeepClone();
+        var root = source["root"]!;
+        root["activities"]![0]!["url"]!["expression"]!["value"] = target;
+        root["connections"]![0]!["source"]!["port"] = expectedOutcome;
+        var published = await ImportPublish(host, source);
+        Assert.Equal(timesOut ? TimeSpan.FromSeconds(2) : Timeout.InfiniteTimeSpan, await host.ReadAsync(services =>
+        {
+            using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient("Elsa.Activities.Http.GuardedSend");
+            return Task.FromResult(client.Timeout);
+        }));
+        Check(await host.RunAsync(published));
+
+        await using var restarted = await host.RestartAsync(configureServices: ConfigureTransport);
+        Check(await restarted.RunAsync(published));
+        Assert.Equal(timesOut ? 2 : 0, receiver.Requests.Count);
+
+        // The real transport returns before the job's normal 60-second scheduler deadline.
+        void ConfigureTransport(IServiceCollection services)
+        {
+            if (timesOut)
+                services.PostConfigure<HttpClientFactoryOptions>("Elsa.Activities.Http.GuardedSend",
+                    options => options.HttpClientActions.Add(client => client.Timeout = TimeSpan.FromSeconds(2)));
+        }
+
+        void Check(RunState run)
+        {
+            Completed(run);
+            var call = Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "call");
+            Assert.Equal(ActivityExecutionStatus.Completed, call.Status);
+            Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "after" && activity.Status == ActivityExecutionStatus.Completed);
+            Assert.Equal(published.ArtifactId, run.Workflow!.PinnedExecutable.ArtifactId);
+            Assert.Equal(published.SourceReferenceId, run.Workflow.PinnedSource?.SourceReferenceId);
+        }
+    }
+
     [Fact(Skip = "#6339: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted). By the kernel's code it refuses a header that holds several values (Accept here), and it would also refuse the Authorization the conversion folds into the headers, because that header carries credentials.")]
     public async Task Headers_with_several_values_and_a_folded_script_authorization_are_sent()
     {
@@ -343,6 +391,11 @@ public sealed class SendHttpRequestParityRunTests
                 using var body = new StreamReader(context.Request.Body);
                 var headers = context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase);
                 receiver!.Requests.Enqueue(new(context.Request.Path.Value ?? "", context.Request.Method, context.Request.ContentType, await body.ReadToEndAsync(), headers));
+                if (context.Request.Path == "/no-response")
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+                    return;
+                }
                 context.Response.StatusCode = 200;
                 if (context.Request.Path == "/headers")
                 {

@@ -1,31 +1,27 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-async function expectCompletedPill(badge: Locator) {
-  await expect(badge).toHaveText("Completed");
-  const appearance = await badge.evaluate(element => {
+/** The Minimal workspace shows a status as a coloured dot and label, without a filled pill (#5334). */
+async function expectCompletedChip(chip: Locator) {
+  await expect(chip).toHaveText("Completed");
+  await expect(chip).toHaveAttribute("data-tone", "success");
+  const appearance = await chip.evaluate(element => {
     const styles = getComputedStyle(element);
+    const dot = getComputedStyle(element, "::before");
     const probe = document.createElement("span");
     probe.style.color = "var(--studio-success-fg)";
     document.body.append(probe);
     const successColor = getComputedStyle(probe).color;
     probe.remove();
-    return {
-      border: styles.borderTopColor,
-      background: styles.backgroundColor,
-      color: styles.color,
-      padding: [styles.paddingLeft, styles.paddingRight],
-      successColor
-    };
+    return { background: styles.backgroundColor, color: styles.color, dot: [dot.width, dot.height, dot.backgroundColor], successColor };
   });
 
-  expect(appearance.border).not.toBe("rgba(0, 0, 0, 0)");
-  expect(appearance.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(appearance.background).toBe("rgba(0, 0, 0, 0)");
   expect(appearance.color).toBe(appearance.successColor);
-  expect(appearance.padding).toEqual(["8px", "8px"]);
+  expect(appearance.dot).toEqual(["5px", "5px", appearance.successColor]);
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`keeps completed status pills clear in the Minimal workspace (${theme})`, async ({ page }, testInfo) => {
+  test(`keeps completed statuses distinct in the Minimal workspace (${theme})`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 950 });
     await page.addInitScript(() => {
       localStorage.setItem("elsa-studio-workspace-style", "minimal");
@@ -37,18 +33,17 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
 
     const summary = page.getByRole("region", { name: "Test run summary", exact: true });
-    const summaryBadge = summary.locator(".wf-status-badge");
-    await expect(summaryBadge).toHaveAttribute("data-status", "running");
+    const summaryBadge = summary.locator(".studio-status-chip");
+    await expect(summaryBadge).toHaveAttribute("data-tone", "accent");
     await expect(summaryBadge).toHaveText("Running");
     await expect(summaryBadge).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     await page.getByRole("button", { name: "Complete fixture execution", exact: true }).click();
-    await expect(summaryBadge).toHaveAttribute("data-status", "completed");
-    await expectCompletedPill(summaryBadge);
+    await expectCompletedChip(summaryBadge);
 
-    const canvasBadge = page.locator('.wf-node-runtime-strip .wf-status-badge[data-status="completed"]').first();
+    const canvasBadge = page.locator('.wf-node-runtime-strip .studio-status-chip[data-tone="success"]').first();
     await expect(canvasBadge).toBeVisible();
-    await expectCompletedPill(canvasBadge);
+    await expectCompletedChip(canvasBadge);
     await testInfo.attach(`minimal-completed-status-${theme}.png`, {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png"

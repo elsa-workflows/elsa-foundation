@@ -17,6 +17,7 @@ namespace Elsa.Decisions.Workflows.Actor;
 
 /// <summary>Registers decision authoring, immutable workflow pins, execution and controlled disclosure for Actor Foundation.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "ActorDecisionsWorkflows", DisplayName = "Actor Decision Workflows",
@@ -28,7 +29,7 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision),
-            UseNativeTwin: true, Availability: capabilities => capabilities is { Decisions: false }
+            Availability: capabilities => capabilities is { Decisions: false }
                 ? "Select Actor Decision Workflows on this shell to use Evaluate Decision."
                 : null));
 

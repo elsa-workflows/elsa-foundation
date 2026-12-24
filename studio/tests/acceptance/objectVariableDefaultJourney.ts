@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Binding = { expressionType: string; value: unknown };
@@ -149,7 +150,7 @@ export async function objectVariableDefaultJourney(page: Page, info: TestInfo, c
   expect(activation, "The published default activation").toBeTruthy();
   const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/publications/${activation}`);
   proof.publication = publication;
-  const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST",
+  const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(base + p, { method: "POST", data: d, timeout: 15_000 }), `/runtime/workflows/executables/${publication.artifactId}/execute`,
     { inputs: {}, sourceReferenceId: publication.sourceReferenceId });
   const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
   proof.workflowExecutionId = run.workflowExecutionId;

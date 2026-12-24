@@ -8,15 +8,37 @@ namespace Kernel.EntityFramework;
 
 internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, int pageSize, string provider)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
-      IActorRetentionReads, IActorParkInboxReads
+      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
+    ValueTask<CommittedActorCheckpoint?> IActorCommittedStateReads.ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken) => ReadInspectedStateAsync(scope, actor, cancellationToken);
+
+    public ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (scope.IsHostIsolated || !PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return ValueTask.FromResult(false);
+        return new(store.HasCommittedRootRetirementAsync(scope.Tenant, actor.Id, cancellationToken));
+    }
+
     private readonly int _pageSize = pageSize is > 0 and < int.MaxValue
         ? pageSize : throw new ArgumentOutOfRangeException(nameof(pageSize));
     private const int MaxParkInboxCursorBytes = 128 * 1024;
 
     private sealed record ParkInboxBookmark(FoundationParkMark Mark, long Revision, ParkPageCursor After);
 
+    public bool SupportsAssignmentCapture => store.SupportsAssignmentCapture();
+
     public bool SupportsParkInbox => store.SupportsParkInbox();
+
+    public async ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        cancellationToken.ThrowIfCancellationRequested();
+        return !scope.IsHostIsolated && PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) &&
+            PostgresRootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is { Revision: > 0, At: > 0 } mark &&
+            await store.CanRetryParkDeliveryAsync(scope.Tenant, actor.Id, mark, cancellationToken);
+    }
 
     public async ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,
         PageToken? from = null, CancellationToken cancellationToken = default)
@@ -79,6 +101,20 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         return read is { } found ? (found.TypeData, found.State, (ActorStatus)found.Status) : null;
     }
 
+    /// <summary>
+    /// The committed checkpoint for inspection (spec 1266): an isolated scope reads only an isolated Test Run root, as
+    /// <see cref="ReadCommittedStateAsync"/> does; an ordinary scope reads the ordinary root, which the kernel's user task reconciliation reads.
+    /// </summary>
+    public async ValueTask<CommittedActorCheckpoint?> ReadInspectedStateAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
+        var read = await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken,
+            requireIsolatedTestRunProfile: scope.IsHostIsolated);
+        return read is { } found ? new(found.State, (ActorStatus)found.Status, found.ParkAt is not null) : null;
+    }
+
     internal ValueTask<ActorRetentionPolicy> ReadRetentionPolicyAsync(BoundScope scope, string actorType, CancellationToken token) =>
         new(store.ReadRootRetentionPolicyAsync(scope, actorType, token));
 
@@ -102,6 +138,26 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
         return await store.ReadRootTerminalOutputAsync(scope.Tenant, actor.Id, endedAt, includeValues, cancellationToken);
     }
+
+    public ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(BoundScope scope, ActorRef actor,
+        long afterRevision, int afterOrdinal, int limit, CancellationToken token = default) =>
+        IsAssignmentRoot(scope, actor) ? new(store.ListRootAssignmentsAsync(scope.Tenant, actor.Id, afterRevision, afterOrdinal, limit, token))
+            : ValueTask.FromResult<IReadOnlyList<ActorAssignmentOccurrence>>([]);
+
+    public ValueTask<ActorAssignmentPayload?> ReadAssignmentAsync(BoundScope scope, ActorRef actor, long revision,
+        int ordinal, string subject, string correlation, CancellationToken token = default) =>
+        IsAssignmentRoot(scope, actor) ? new(store.ReadRootAssignmentAsync(scope.Tenant, actor.Id, revision, ordinal, subject, correlation, token))
+            : ValueTask.FromResult<ActorAssignmentPayload?>(null);
+
+    public ValueTask<bool> EraseAssignmentAsync(BoundScope scope, ActorRef actor, long revision, int ordinal, CancellationToken token = default) =>
+        IsAssignmentRoot(scope, actor) ? new(store.EraseRootAssignmentAsync(scope.Tenant, actor.Id, revision, ordinal, token))
+            : ValueTask.FromResult(false);
+
+    public ValueTask<int> ExpireAssignmentsAsync(BoundScope scope, CancellationToken token = default) =>
+        scope.IsHostIsolated ? ValueTask.FromResult(0) : new(store.ExpireRootAssignmentsAsync(scope.Tenant, token));
+
+    private static bool IsAssignmentRoot(BoundScope scope, ActorRef actor) =>
+        !scope.IsHostIsolated && PostgresRootAdmission.IsIssuedReferenceShape(actor.Id);
 
     public async ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
     {

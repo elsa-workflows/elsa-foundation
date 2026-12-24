@@ -60,4 +60,11 @@ public sealed class EfModuleAttribute(string name, Type contextType) : Attribute
 
     /// <summary>The SQLite connection string this module falls back to when nothing else resolves one.</summary>
     public string DefaultSqliteConnectionString { get; init; } = EfConnectionDefaults.SqliteConnectionString;
+
+    /// <summary>
+    /// A host finds this module's database through settings of its own, and uses the default schema there. The command runs the
+    /// module by name only and without a schema. The feature-activation guard cannot tell which database that is, so it leaves
+    /// the module to the host's own start, which applies the same migrate policy.
+    /// </summary>
+    public bool ConnectsItself { get; init; }
 }

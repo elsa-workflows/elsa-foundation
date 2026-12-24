@@ -23,40 +23,9 @@ The default recipe is `essentials` on Linux ARM64. Select the Core recipe with `
 
 For a demo, pass `--output-root` with an existing directory outside the checkout. The helper preserves its source snapshot, local feed, and locks there. You can load `demo.env` and replay the Docker builds using those inputs.
 
-### Try Core with Nuplane Image Builder
-
-Run the same helper with `--profile core --image-builder` to assemble Core with
-`nuplane-image`. Image Builder does not carry a profile's `settings/` directory or
-add-on feed, which Essentials needs, so it builds only Core. This path needs Docker with Buildx and Docker API 1.49 or newer
-for platform-specific image inspection. The helper packs the source snapshot,
-builds its Foundation base, and saves `recipe.json` and `recipe.lock.json`
-alongside the shell settings in the lab directory. The recipe uses the lab's
-local feed and base image.
-
-```sh
-python3 tools/docker-profiles/local-server-profile.py --profile core --image-builder
-```
-
-The helper prints a command to load `demo.env`. After running that command, use
-the offline acceptance test to discover and execute a CLR activity:
-
-```sh
-python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core
-```
-
-When replaying the saved recipe directly with `nuplane-image`, set
-`RestoreEnablePackagePruning=false` for `plan` and `build`. The helper sets this
-for you so the lock retains the dependencies Nuplane resolves offline.
-
-This candidate reads its shell configuration from `/app/profile/shells.json`.
-Mount a complete shell file at that path to override the baked defaults.
-The candidate discovers CLR activities from the first-party .NET 10 Elsa
-assemblies in Core. For recipes that add external CLR activity
-packages, use the standalone profile build described below.
-To test the candidate in GitHub Actions, manually dispatch **Docker Images**
-with **image_builder_core** and the exact SHA of the selected ref. Both
-native runners use the same local helper and upload the recipe, lock and smoke
-evidence.
+To check a standalone Core image offline, build with `--profile core`, load the printed `demo.env` and run
+`python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core`.
+For a matched Core Server and Studio build, use the `produce_core_pair` dispatch described below.
 
 ## Use a released profile
 
@@ -146,18 +115,26 @@ docker run --rm --name elsa -p 127.0.0.1:8443:8443 \
   "$image"
 ```
 
-This example expects a TLS certificate in `elsa.pfx` readable by the container user and its `ASPNETCORE_Kestrel__Certificates__Default__Password` in `elsa.env`. Clients use HTTPS on port 8443. Port 8080 remains internal for the Docker health check. This example uses the Core profile and its `/app/data/elsa.db` database. See the [Essentials profile settings](essentials/README.md) for deployments of the Essentials image. Persist the [Data Protection key ring](../../docs/docker.md#data-protection-keys) for deployments that retain sign-in sessions across container replacement. Supply deployment secrets independently of the image. For the shipped `default` shell, the following feature settings use the environment key prefix `CShells__Shells__default__Features__`.
+This example expects a TLS certificate in `elsa.pfx` readable by the container user and its `ASPNETCORE_Kestrel__Certificates__Default__Password` in `elsa.env`. Clients use HTTPS on port 8443. Port 8080 remains internal for the Docker health check. This example uses the Core profile and its `/app/data/elsa.db` database. Core also keeps its OpenIddict token store at `/app/data/identity.db`. See the [Essentials profile settings](essentials/README.md) for deployments of the Essentials image. Persist the [Data Protection key ring](../../docs/docker.md#data-protection-keys) for deployments that retain sign-in sessions across container replacement. Supply deployment secrets independently of the image. For the shipped `default` shell, the following feature settings use the environment key prefix `CShells__Shells__default__Features__`.
 
 | Feature setting (after prefix) | Value |
 | --- | --- |
 | `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword` | Password for the initial `admin` user. |
+| `FoundationIdentityOpenIddict__Issuer` | Stable logical issuer URI for first-party tokens. The Core default is `https://elsa-identity.local/`; keep one value across nodes and restarts. |
+| `FoundationIdentityOpenIddict__SigningKey` | Deployment-provided base64-encoded PKCS#8 RSA private key of at least 2048 bits. Keep the same key across restarts and supply it through the deployment's secret configuration. Core refuses startup without a usable key. |
+| `FoundationIdentityOpenIddict__EncryptionKey` | Separate persistent encryption secret. Keep it stable across nodes and restarts; do not reuse the RSA signing key. |
 | `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey` | Persistent signing key with at least 32 UTF-8 bytes for Core, Essentials and Elsa 3 import. |
 
+When Core Studio uses a separate origin, set `Studio__BackendBaseUrl` on Studio to the Server's browser-facing URL, such as `https://api.example.test:8443`. If users open Studio at `https://studio.example.test:9443`, add both settings to the Core Server's `elsa.env`:
+
+```dotenv
+Cors__AllowedOrigins__0=https://studio.example.test:9443
+CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__0=https://studio.example.test:9443
+```
+
+The CORS setting allows API calls from Studio's browser origin. The identity setting allows sign-in to return the browser to Studio. Use the exact scheme, hostname and port shown in the browser, with no path or trailing slash.
+
 Core persists Actor runs in `/app/data/elsa-kernel.db`, alongside the separate control-plane database.
-Earlier releases published a smaller recipe under `elsaworkflows/elsa-foundation-host:essentials-<version>`. That tag
-now carries Essentials. To move such a deployment, stop new workflow ingress and settle pending work with the earlier
-image. Keep that image and its volumes for existing run history and rollback. Start with a fresh dedicated Actor
-database and follow the drain, history and storage sequence in the [Essentials guidance](essentials/README.md#workflow-execution).
 
 Core installs no HTTP or scheduling trigger packages. It serves no authored HTTP endpoint, Cron or Timer and no
 standalone trigger catalog. Essentials serves all of them.
@@ -184,9 +161,13 @@ An ordinary `Docker Images` run builds and qualifies the Essentials server profi
 architectures. The writer publishes those tested manifests under the existing preview and short SHA tags.
 It then confirms that main still matches the build commit before moving `elsaworkflows/elsa-essentials-host:latest`.
 
-To build the matched Core Server and Studio pair as artifacts only, a maintainer selects **produce_core_pair** by itself on a manual **Docker Images** dispatch from `main`. Set **commit** to a `main` commit with a successful Packages run whose producer files match `main`. The [Core pair producer](../../.github/workflows/core-pair-producer.yml) builds both Foundations natively on AMD64 and ARM64 from the same .NET SDK and ASP.NET runtime digests, and joins each pair into one OCI index. It resolves the complete offline Server feed with the profile assembler in the digest-pinned builder and packs the Studio Core packages as `4.0.0-core.<run number>.<attempt>`. Each architecture then builds Core Server and Core Studio with `plan_core_pair.py`, reading both Foundations from local OCI layouts. Package restores and the Core image stages run with networking off; only the profile builder stage installs python3 from the network. The producer pushes no image and uses only the read-only `GITHUB_TOKEN`. It keeps two artifacts for 90 days, named by the run ID and the attempt that selected the source commit. Re-running failed jobs keeps those names, and no upload replaces an artifact of the same name. To rebuild a finished run, re-run all jobs, which starts a new attempt with new names:
+To build the matched Core Server and Studio pair as artifacts only, a maintainer selects **produce_core_pair** by itself on a manual **Docker Images** dispatch from `main`. Set **commit** to a `main` commit with a successful Packages run whose producer files match `main`. The [Core pair producer](../../.github/workflows/core-pair-producer.yml) builds both Foundations natively on AMD64 and ARM64 from the same .NET SDK and ASP.NET runtime digests, and joins each pair into one OCI index. It resolves the complete offline Server feed with the profile assembler in the digest-pinned builder and packs the Studio Core packages as `4.0.0-core.<run number>.<attempt>`. Each native job restores the released Rivetline CLI 1.0.0 from NuGet.org using the tool manifest and configuration scoped to `tools/docker-profiles/rivetline`. The profile builder installs python3 from the network. The stock package resolution and final image stages run with networking off. Both Foundations come from the retained OCI layouts.
+
+Elsa owns composition. `plan_core_pair.py` reads the selected source and `rivetline_core.py prepare` keeps the assembler's locked payload and lock verification stages. `rivetline_core.py build` adapts each stock Dockerfile's final stage, preserving the host settings and consuming Rivetline's checked package context. One two-target recipe captures the lock. A second invocation with `--locked` in a fresh directory supplies the only images eligible for intake. Both jobs test a committed Event wait across SQLite restart and resume it with a saved Publish Event workflow. The join verifies each receipt against the package hashes, Foundation children, native archives and joined manifests. The Bake metadata covers payload preparation. For each final image the producer captures a new BuildKit history record by the replay manifest digest, verifies the SLSA provenance attachment and checks its Foundation material. Each platform's provenance, recipe, lock and receipt travel under `provenance/<arch>/rivetline/`. Paths in these receipts refer to the matching plan and package run. Retain the tested pair for promotion because a later rebuild can have different layer or metadata digests.
+
+The incumbent standalone Dockerfiles remain available for local builds. To roll back the producer change, revert the reviewed change through the usual PR process and qualify a new pair. The producer pushes no image and uses only the read-only `GITHUB_TOKEN`. It keeps two artifacts for 90 days, named by the run ID and the attempt that selected the source commit. Re-running failed jobs keeps those names, and no upload replaces an artifact of the same name. To rebuild a finished run, re-run all jobs, which starts a new attempt with new names:
 
 - `core-pair-<run>.<attempt>` holds `core-server.oci.tar` and `core-studio.oci.tar`, each an OCI layout whose index pins both native children. `core-pair.json` records every index and child digest, the Foundations, the .NET SDK and ASP.NET runtime digests, and both package inventories. The artifact also holds the package-run manifest, the lock files, each architecture's Buildx provenance and `SHA256SUMS`.
 - `core-package-run-<run>.<attempt>` holds the package run the images were built from: the computed versions, the offline Server feed, the Studio packages and both Foundation layouts under `foundations/`. The images' `org.opencontainers.image.base.name` labels and `core-pair.json` name each Foundation as its repository at that index digest. Until a promotion publishes them, those indexes exist only in these layouts.
 
-Before upload, each architecture's job loads both images into the runner's Docker and smokes them with networking off. The Server smoke, `tools/docker-profiles/smoke.py --variant core`, checks the baked lock and the Strict offline package settings, signs in as the seeded admin and starts a published workflow explicitly. That workflow's WriteLine text is a JavaScript expression, and the smoke requires the computed line in the container log and the WriteLine completion in Actor History. Positive checks require the JavaScript expression type, the expression descriptors capability and the addable `RunJavaScript` activity. Negative checks refuse the standalone trigger and HTTP endpoint capabilities, a served standalone trigger catalog, the HTTP endpoint, cron and timer activities in any catalog, the User Tasks capability, any capability or link named for User Tasks or Forms, and any such activity that is addable or available. Create User Task is a primitive activity, so the full catalog may list it only as unavailable. The Studio smoke, `studio/docker/profiles/essentials/smoke.py --profile core`, checks the read-only profile and empty Nuplane cache, the management challenges and module assets under default auth, a module manifest equal to the lock plus the built-in modules, and enabled features equal to `shells.json` plus Events. It requires the JavaScript expression editor and refuses any User Tasks, Secrets, Attention or ETL module or feature. `core_pair.py pair` requires both results to name the inventoried image for that platform and copies them to `provenance/<arch>/`, which `SHA256SUMS` covers.
+Before upload, each architecture's job loads both images into the runner's Docker and smokes them with networking off. The Server smoke, `tools/docker-profiles/smoke.py --variant core`, checks the baked lock and the Strict offline package settings, signs in as the seeded admin and starts a published workflow explicitly. That workflow's WriteLine text is a JavaScript expression, and the smoke requires the computed line in the container log and the WriteLine completion in Actor History. Positive checks require the JavaScript expression type, the expression descriptors capability and the addable `RunJavaScript` activity. Negative checks refuse the standalone trigger and HTTP endpoint capabilities, a served standalone trigger catalog, the HTTP endpoint, cron and timer activities in any catalog, the User Tasks capability, any capability or link named for User Tasks or Forms, and any such activity that is addable or available. Create User Task is a primitive activity, so the full catalog may list it only as unavailable. The Studio smoke, `studio/docker/profiles/essentials/smoke.py --profile core`, checks the read-only profile and empty Nuplane cache, the management challenges and module assets under default auth, a module manifest equal to the lock plus the built-in modules, and enabled features equal to `shells.json` plus Events. It requires the JavaScript expression editor and refuses any User Tasks, Secrets, Attention or ETL module or feature. The paired browser check starts the inventoried pair on an isolated Docker network with a temporary token-store volume and separate disposable signing and encryption secrets. It requires normal sign-in, a successful token exchange, the authenticated workflow definitions response and rendered list, then restarts Server and repeats with the same keys and store. `core_pair.py pair` requires all three results to name the inventoried images for that platform and copies them to `provenance/<arch>/`, which `SHA256SUMS` covers.

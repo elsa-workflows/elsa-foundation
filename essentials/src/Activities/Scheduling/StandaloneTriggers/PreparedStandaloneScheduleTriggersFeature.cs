@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,6 +7,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Activities.Scheduling.StandaloneTriggers;
 
+[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestFeatureCategory("Activities")]
+[ManifestFeatureCategory("Runtime")]
+[ManifestFeatureCategory("Triggers")]
 [ShellFeature(
     name: "PreparedStandaloneScheduleTriggers",
     DisplayName = "Prepared standalone schedule triggers",

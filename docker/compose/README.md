@@ -162,6 +162,11 @@ where `ELSA_EF_CONNECTION` reaches the same database file. Under `Validate`, a c
 exits as it starts with `EfPendingMigrationsException: EF module 'DataProtection.Keys' has pending migrations`, naming
 that command (see [`docs/docker.md`](../../docs/docker.md#data-protection-keys)).
 
+The workflow engine keeps its tables in its own database, `/app/data/elsa-workbench-actors.db` here, and needs a run of its own:
+`dotnet elsa persistence apply --host "<host directory>" --modules ActorFoundation --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION`,
+where `ELSA_ENGINE_CONNECTION` reaches that file. Leave `--schema` out: the engine uses the default schema of its connection.
+`--all` and `--from-host` leave the engine out and say so. Without this step the host refuses to start.
+
 ### Pointing Studio at the server backend
 
 Four environment variables wire the two containers together (double-underscore = config nesting):
@@ -218,8 +223,8 @@ This builds the `elsa-workbench:local` image from the repo root. Compose waits f
 creates the dedicated `elsa_actors` database through `actor-database`, and then starts `elsa-workbench`.
 
 The stock local and Compose shells enable Actor HTTP Connections. Published workflow jobs can
-use a tenant-owned HTTP connection with Basic, Bearer, or API key authentication. Isolated Test Runs
-and connections that refresh credentials are unsupported on this path. See the
+use a tenant-owned HTTP connection with Basic, Bearer, or API key authentication, as can a direct Test
+Run of the shell (spec 1261). Connections that refresh credentials are unsupported on this path. See the
 [Workbench compatibility notes](../../docs/docker.md#workbench-mixed-preview-compatibility)
 if you are replacing an earlier mixed-preview container.
 

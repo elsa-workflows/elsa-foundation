@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Xml;
 using Cronos;
 using CShells.Features;
+using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -10,6 +11,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Activities.Scheduling.StandaloneTriggers;
 
 /// <summary>Timer/Cron authoring metadata and pure validation. Installs no scheduler, pump or runtime listener.</summary>
+[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestFeatureCategory("Activities")]
+[ManifestFeatureCategory("Design")]
+[ManifestFeatureCategory("Triggers")]
 [ShellFeature(name: "StandaloneScheduleTriggerAuthoring", DisplayName = "Schedule trigger authoring", Description = "Describe independent Timer and Cron entry points.")]
 public class StandaloneScheduleTriggerAuthoringFeature : IShellFeature
 {

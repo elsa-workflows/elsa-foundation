@@ -119,7 +119,7 @@ public sealed class SwitchMatchAnyKernelTests
                 variables = Array.Empty<object>()
             }),
             slots: [Slot("Flowchart.Activities", [sw, WriteLine("joined", Literal("text", "j")), WriteLine("dead", Literal("text", "d"))])]);
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(flow)));
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(flow)));
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Single(Completions(turn, "joined"));
         Assert.False(Ran(turn, "dead"));
@@ -142,7 +142,7 @@ public sealed class SwitchMatchAnyKernelTests
 
     private static Task<NativeTurn> RunAsync(string? mode, bool approved, bool audit, bool notify,
         IReadOnlyDictionary<string, string>? bodies = null, bool includeDefault = true, bool zeroCases = false) =>
-        NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(Routed(SwitchNode(mode, approved, audit, notify, bodies, includeDefault, zeroCases)))));
+        NativeTurn.StartAsync(MapPrototype(Executable(Routed(SwitchNode(mode, approved, audit, notify, bodies, includeDefault, zeroCases)))));
 
     // Three cases with Boolean conditions and a Default branch, as the publish compiler pins a Switch; a body is a WriteLine.
     private static ExecutableNode SwitchNode(string? mode, bool approved, bool audit, bool notify,

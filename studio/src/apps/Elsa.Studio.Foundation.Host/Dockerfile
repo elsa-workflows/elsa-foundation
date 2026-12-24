@@ -37,6 +37,8 @@ COPY essentials/src/Events/ ./essentials/src/Events/
 COPY essentials/src/Pipelines/Core/ ./essentials/src/Pipelines/Core/
 COPY essentials/src/Primitives/Primitives/ ./essentials/src/Primitives/Primitives/
 COPY essentials/src/Tasks/Core/ ./essentials/src/Tasks/Core/
+COPY essentials/src/Serialization/Core/ ./essentials/src/Serialization/Core/
+COPY essentials/src/Api/AspNetCore/ ./essentials/src/Api/AspNetCore/
 
 # Copy the Studio host and the shared Studio projects in its project closure.
 COPY studio/src/apps/Elsa.Studio.Foundation.Host/ ./studio/src/apps/Elsa.Studio.Foundation.Host/

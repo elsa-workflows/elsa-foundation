@@ -85,8 +85,20 @@ internal static class NativeRecoveryMaterial
         if (n.Cases.Count != 0) material["Cases"] = DescribeCases(n);
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);
         if (n.OutputAssignment is { } assignment) material["OutputAssignment"] = Values.From(assignment);
+        // The workflow state a script may use is part of what it reads and writes (spec 1264); any other node describes as before.
+        if (n.Script is { } script) material["Script"] = Values.From(script);
         // An installed activity is part of what a hosted node is; any other node describes as before.
         if (n.Hosted is { } hosted) material["Hosted"] = Values.From(hosted);
+        if (n.WorkflowReferencePins.Count != 0)
+            material["WorkflowReferencePins"] = Values.From(n.WorkflowReferencePins.OrderBy(pin => pin.Key, StringComparer.Ordinal).ToArray());
+        // An installed composite's compiled structure is part of what it is (spec 1265); any other node has none.
+        if (n.Structure is { } structure) material["Structure"] = structure.DeepClone();
+        if (n.CompositeStartChildren.Count != 0)
+            material["CompositeStartChildren"] = Values.From(n.CompositeStartChildren.Select(child => child.Id).ToArray());
+        if (n.CompositeDirectStarts.Count != 0)
+            material["CompositeDirectStarts"] = Values.From(n.CompositeDirectStarts.Select(child => child.Id).ToArray());
+        if (n.CompositeScheduledStartPaths.Count != 0)
+            material["CompositeScheduledStartPaths"] = Values.From(n.CompositeScheduledStartPaths.Select(child => child.Id).ToArray());
         return material;
     }
 }

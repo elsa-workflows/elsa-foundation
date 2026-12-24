@@ -3,6 +3,7 @@ import { waitCapturedPlaybackReady } from "./waitCapturedPlaybackReady";
 import { expect, request, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 interface Occurrence {
@@ -87,8 +88,8 @@ export async function historyOccurrenceQualificationJourney(page: Page, info: Te
     registerCleanup(async () => { await api(page.request, `/design/workflows/definitions/${definition.definition.id}`, "DELETE"); });
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(admin,
       `/publishing/workflows/${definition.version.id}/publish`, "POST", {});
-    const run = await api<{ workflowExecutionId: string }>(admin,
-      `/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { sourceReferenceId: publication.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => admin.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 15_000 }),
+      `/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
     ownedRunId = run.workflowExecutionId;
     const runPath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     const occurrencePath = `${runPath}/history/occurrences`;
@@ -158,8 +159,8 @@ export async function historyOccurrenceQualificationJourney(page: Page, info: Te
     registerCleanup(async () => { await api(page.request, `/design/workflows/definitions/${faultDefinition.definition.id}`, "DELETE"); });
     const faultPublication = await api<{ artifactId: string; sourceReferenceId: string }>(admin,
       `/publishing/workflows/${faultDefinition.version.id}/publish`, "POST", {});
-    const faultRun = await api<{ workflowExecutionId: string }>(admin,
-      `/runtime/workflows/executables/${faultPublication.artifactId}/execute`, "POST", { sourceReferenceId: faultPublication.sourceReferenceId });
+    const faultRun = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => admin.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 15_000 }),
+      `/runtime/workflows/executables/${faultPublication.artifactId}/execute`, { sourceReferenceId: faultPublication.sourceReferenceId });
     await expect.poll(async () => (await api<WorkflowInstanceDetails>(admin,
       `/runtime/workflows/instances/${faultRun.workflowExecutionId}`)).instance.status, { timeout: 30_000 }).toBe("Faulted");
     const faultOccurrences = await api<OccurrencePage>(admin,

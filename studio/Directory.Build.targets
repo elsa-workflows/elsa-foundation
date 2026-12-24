@@ -1,4 +1,6 @@
 <Project>
+  <Import Project="../Directory.Build.targets" />
+
   <Target Name="RefreshStudioStaticWebAssetProjectReferencePaths"
           BeforeTargets="ResolveReferencedProjectsStaticWebAssetsConfiguration"
           DependsOnTargets="PrepareProjectReferences">

@@ -12,7 +12,8 @@ namespace Kernel.Foundation.Postgres;
 /// </summary>
 public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IActorReads, Contract.IActorTerminalOutputReads,
     Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-    Contract.IActorRetentionReads, Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, ICommittedRootStateReads
+    Contract.IActorRetentionReads, Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
+    Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
 {
     private readonly PostgresRootAdmission admission;
     private readonly PostgresRootReads reads;
@@ -86,13 +87,33 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
         KeyValuePair<string, string>? definitionLabel, long? asOf, CancellationToken cancellationToken) =>
         reads.ReadRetentionQuoteAsync(scope, actorType, previous, proposed, definitionLabel, asOf, cancellationToken);
 
+    ValueTask<IReadOnlyList<Contract.ActorAssignmentOccurrence>> Contract.IActorAssignmentCapture.ListAssignmentsAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
+        reads.ListAssignmentsAsync(scope, actor, afterRevision, afterOrdinal, limit, token);
+
+    ValueTask<Contract.ActorAssignmentPayload?> Contract.IActorAssignmentCapture.ReadAssignmentAsync(Contract.BoundScope scope, Contract.ActorRef actor, long revision,
+        int ordinal, string subject, string correlation, CancellationToken token) =>
+        reads.ReadAssignmentAsync(scope, actor, revision, ordinal, subject, correlation, token);
+
+    ValueTask<bool> Contract.IActorAssignmentCapture.EraseAssignmentAsync(Contract.BoundScope scope, Contract.ActorRef actor, long revision,
+        int ordinal, CancellationToken token) =>
+        reads.EraseAssignmentAsync(scope, actor, revision, ordinal, token);
+
+    ValueTask<int> Contract.IActorAssignmentCapture.ExpireAssignmentsAsync(Contract.BoundScope scope, CancellationToken token) =>
+        reads.ExpireAssignmentsAsync(scope, token);
+
     ValueTask<Contract.ActorTerminalOutput?> Contract.IActorTerminalOutputReads.ReadTerminalOutputAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         long endedAt, bool includeValues, CancellationToken cancellationToken) =>
         reads.ReadTerminalOutputAsync(scope, actor, endedAt, includeValues, cancellationToken);
 
     bool Contract.IActorSequencedJournalReads.SupportsSequencedJournal => reads.SupportsSequencedJournal;
 
+    bool Contract.IActorAssignmentCapture.SupportsAssignmentCapture => reads.SupportsAssignmentCapture;
+
     bool Contract.IActorParkInboxReads.SupportsParkInbox => reads.SupportsParkInbox;
+
+    ValueTask<bool> Contract.IActorParkInboxReads.CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        string selection, CancellationToken cancellationToken) => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken);
 
     ValueTask<Contract.Page<Contract.ParkInboxEntry>?> Contract.IActorParkInboxReads.ReadParkInboxAsync(
         Contract.BoundScope scope, Contract.ActorRef actor, string selection, Contract.PageToken? from,
@@ -110,6 +131,12 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
 
     public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         CancellationToken cancellationToken = default) => reads.GetAsync(scope, actor, cancellationToken);
+
+    ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, CancellationToken cancellationToken) => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken);
+
+    ValueTask<Contract.CommittedActorCheckpoint?> Contract.IActorCommittedStateReads.ReadCommittedStateAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, CancellationToken cancellationToken) => reads.ReadInspectedStateAsync(scope, actor, cancellationToken);
 
     ValueTask<(string TypeData, string? State, Contract.ActorStatus Status)?> ICommittedRootStateReads.ReadCommittedStateAsync(
         Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken) =>

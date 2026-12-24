@@ -80,7 +80,7 @@ uses. The **iteration path** (`ActivityContext.IterationPath`, `Burst.IterationP
 node this is: for every frame between the root and the activation, what its parent composite says the child's
 iteration is (`CompositeActivity.IterationOf`, from the parent's committed state), root first, as `parent=iteration`
 segments joined by dots, plus `node=retryN` for a retried activity's successor (its generation, from the committed
-retry lineage); `-` when nothing repeats the node. ForEach gives the body's `currentIndex`; While counts its passes in
+retry lineage); `-` when nothing repeats the node. ForEach gives the body's pass index (its `currentIndex`, or its tag when the loop hides the index); While counts its passes in
 its own state (`WhileState.Iteration`, new in round 5 C); a Flowchart gives the engine's round (`head-2`) and the token
 (`^m-ea`: the merge and the source node of the arrival, chained through every merge passed in the round; `^j#2`: a
 join's firing ordinal in the round, from the Flowchart's committed `firings`), both carried on the child's tag; a
@@ -638,6 +638,11 @@ The bound child is cancelled and protected ThenDelete keeps the checkpoint. This
 existing unavailable-model path. Shipped deployment controls and physical-provider
 envelopes have separate qualification.
 
+The format and protocol numbers below record how the PostgreSQL store grew. Hosts now use one store that carries all
+of it, created by EF Core migrations and without database triggers
+([ADR 0102](../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)). The checks run
+on that store, so the refusals between older formats that these sections mention no longer apply.
+
 The PostgreSQL format-11 fixture checks both a readable upgrade and the explicit
 unavailable-model fallback. It stages the deliberately expanded terminal state against
 the real writer and verifies atomic refusal. A later owner scoped to that one creation
@@ -651,12 +656,9 @@ dotnet run -c Release --project essentials/tests/ActorFoundation/Native/Run -- p
 
 New live format-11 checkpoints reserve space for the fully encoded terminal header.
 An older checkpoint above the projected cap may settle without increasing its projection.
-It can use as much of the header as the physical cap allows. The provider fixture proves the boundary with an escaped state, 16 KiB of `TypeData`
-and four labels whose keys and values each use their full limit. Run the EF store
-conformance command `postgres <connection> root-checkpoint-limit --terminal-header`
-on a disposable PostgreSQL server.
+It can use as much of the header as the physical cap allows.
 
-The opt-in PostgreSQL format 12 stores opaque root state in the existing lossless
+PostgreSQL format 12 stores opaque root state in the existing lossless
 binary encoding. It preserves null, empty, NUL, supplementary Unicode and unpaired
 UTF-16 units. The encoded body has the same byte count as the Foundation's UTF-8
 budget. Live writes reserve the declared terminal body growth and maximum encoded
@@ -665,10 +667,9 @@ and state transition share the fenced commit. Format-11 owners and readers refus
 format 12. A format-12 reader verifies the store marker before selecting the body
 column. The Core Preview continues to use its current format.
 
-Use `--stable-body` with the store conformance command above. For the live Native
-termination replay, use `pg-root-terminate owned checked stable-body`. Use
-`stable-body-fallback` to verify that an unavailable-model termination keeps the
-saved binary body and header byte for byte.
+For the live Native termination replay, use `pg-root-terminate owned checked`. Add
+`fallback` to verify that an unavailable-model termination keeps the saved binary
+body and header byte for byte.
 
 Format 13 retains the binary body. Its point and list reads issue a terminal selection bound to the tenant,
 exact generated reference, terminal revision and terminal time. The terminal mark
@@ -676,7 +677,7 @@ and the public header are projected together in the same transaction as the
 checkpoint. Disabling the projector refuses reads and rolls back checkpoint
 writes. An exclusive setup pass can rebuild the complete projection
 from committed checkpoints. Its first-checkpoint and takeover fixture runs with
-`pg-root-terminate owned checked terminal-selection`. Retention and delete command admission
+`pg-root-terminate owned checked`. Retention and delete command admission
 still need their own qualification. The ordinary Core Preview keeps its existing
 read layout.
 
@@ -778,10 +779,9 @@ The page reports the original public id, kind, due time, attempts and the
 stored byte count of the identifier, kind, framing and payload. The message
 body and reply address stay in the database. Consumed deduplication rows and
 retired roots are absent. The fixture includes a future input, tied positions,
-cursor scope, a held operator and retirement. Run `pg-root-inbox owned checked ordinary`
-or `pg-root-inbox owned checked operators` from the locked Release build of
-Native.Run against an empty PostgreSQL database, and `pg-held-operator owned checked`
-for the held operator. Use another database for each writer and fence combination.
+cursor scope, a held operator and retirement. Run `pg-root-inbox owned checked`
+from the locked Release build of Native.Run against an empty PostgreSQL database, and `pg-held-operator owned checked`
+for the held operator. Use another database for each fence (`checked` or `in-batch`).
 Park, recovery handles, job inboxes and self-send inboxes retain their own cases.
 
 These profiles qualify generated roots with no attached work. Descendant and
@@ -799,9 +799,9 @@ receipt retry still returns its original admission. The sweep preserves the
 kept occurrence after its receipt expires, and a later owner leaves queued
 input pending.
 
-Run `pg-root-park-opening owned checked` from a locked Release build of
-Native.Run against an empty PostgreSQL database. Repeat with each writer
-and fence mode in its own database. The fixture uses a generated root and
+Run `pg-root-park owned checked arrivals` from a locked Release build of
+Native.Run against an empty PostgreSQL database. Repeat with each fence mode
+in its own database. The fixture uses a generated root and
 direct input. Public inspection and fresh arrivals while parked are covered
 by the [Park inspection](#postgresql-park-inspection) and
 [Park arrivals](#postgresql-park-arrivals) sections below, and one-page
@@ -818,11 +818,9 @@ occurrence from pending input and retain the ordinary tenant-bound cursor.
 They expose the delivery metadata and size while the full payload stays in
 the provider.
 
-Run `pg-root-park-inspection owned checked` from Native.Run against a fresh
-PostgreSQL database. The fixture drives a real opening first, refuses an
-opening with its projection trigger disabled, and reads the result after
-a new owner takes over. Recovery controls and authentication of Park
-selections have their own increments.
+Run `pg-root-park owned checked arrivals` from Native.Run against a fresh
+PostgreSQL database. The fixture drives a real opening first and
+reads the result after a new owner takes over.
 
 ### PostgreSQL Park arrivals
 
@@ -839,13 +837,11 @@ and one Park journal entry is added. When a taken batch mixes an exhausted
 occurrence with a fresh arrival, the whole batch re-parks and both are kept
 as Consumed, matching the in-memory poison path.
 
-Run `pg-root-park-arrivals owned checked` from the locked Release build of
+Run `pg-root-park owned checked arrivals` from the locked Release build of
 Native.Run against an empty dedicated PostgreSQL database. Repeat with each
-writer and fence mode in its own database. The fixture refuses stale,
-changed and rewritten keep and re-park batches, shows that an admission
-waits while the root row is locked for update, and checks that protocol 20
-and protocol 21 refuse each other's stores. Recovery, discard, operator
-selection, and timers, jobs and children while parked remain open.
+fence mode in its own database. The fixture refuses stale and
+changed keep and re-park batches, and shows that an admission waits while
+the root row is locked for update.
 
 ### PostgreSQL Park recovery
 
@@ -894,23 +890,18 @@ offered once the cohort has drained. When a recover commits, the owner drops
 the inputs it had already read for that root, so the next poll reads them
 again behind the cohort.
 
-Run `pg-root-park-recovery owned checked` from the locked Release build of
+Run `pg-root-park owned checked recovery` from the locked Release build of
 Native.Run against an empty dedicated PostgreSQL database. Repeat with each
-writer and fence mode in its own database. The fixture recovers through the
+fence mode in its own database. The fixture recovers through the
 public ingress with the selection from the public view, moves a fresh
 post-recover input ahead of the released rows by raw SQL, and shows a second
 recover refused once the root runs. It rolls back recover commits for a
-stale epoch, a kept payload changed after the poll, a vetoed restore, a
-rewritten state, a disabled projection trigger and a Park mark moved before
-the bind, probes the trigger branches with raw writes, and refuses an
+stale epoch, a kept payload changed after the poll and a vetoed restore, and
+refuses an
 oversized kept set built from filler rows. It refuses a delayed recover and
 an old selection after the root parks again, recovers that second Park at
 generation 2 with the second recover moved ahead of the released row by raw
-SQL, and shows that second recover settle on the Finished root. The trigger
-probes include a refused entry beside a recovered entry on the recover
-write, which only the refused-row rule refuses, and a lone recovered or
-refused entry committed with no checkpoint write, which the deferred trigger
-refuses while the root stays writable. A neighbor root then shows the byte
+SQL, and shows that second recover settle on the Finished root. A neighbor root then shows the byte
 bound: parked on a fault input over 4 MiB, with one small arrival and a raw
 arrival over 4 MiB, it is refused as "page"; without the raw arrival the
 fault input is not charged and it recovers with the small arrival. The

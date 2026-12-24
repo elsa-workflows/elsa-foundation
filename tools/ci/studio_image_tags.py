@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
+import subprocess
 
-from studio_docker_publish import STUDIO_FLAVORS, require_studio_image
+from studio_docker_publish import STUDIO_FLAVORS, read_repository_preview_floor, require_preview_above_floor, require_studio_image
 
 STABLE_OR_PREVIEW_VERSION = re.compile(r"4\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?\Z")
 MAIN_PREVIEW_VERSION = re.compile(r"4\.0\.0-preview\.[0-9]+\Z")
@@ -41,6 +44,33 @@ def derive_tags(image: str, ref: str, version: str, sha: str, publish: bool, pre
 
     if not tags or any(not tag.startswith(f"{image}:") or not DOCKER_TAG.fullmatch(tag.split(":", 1)[1]) for tag in tags):
         raise ValueError(f"Every Studio image tag must be fully qualified for {image}.")
+    return tags
+
+
+def stage_tags(tags: list[str]) -> list[str]:
+    """Only exact product versions and commit tags may precede digest verification."""
+    return [tag for tag in tags if tag.rsplit(":", 1)[1] != "latest"
+            and not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", tag.rsplit(":", 1)[1])]
+
+
+def qualified_essentials_tags(branch: str, version: str, source: str, preview: str, digest: str) -> list[str]:
+    """Select ordinary tags in the Essentials writer queue after the qualified index is signed."""
+    image = STUDIO_FLAVORS["essentials"]["image"]
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError("Invalid qualified image digest.")
+    ref = "refs/heads/main" if branch == "main" else f"refs/tags/{branch}"
+    tags = stage_tags(derive_tags(image, ref, version, source, True, preview))
+    if branch == "main":
+        floor = read_repository_preview_floor(image)
+        if floor is not None and preview == f"4.0.0-preview.{floor}":
+            # A retry may finish promoting its own preview, including after a partial tag write.
+            manifest = subprocess.check_output(
+                ["docker", "buildx", "imagetools", "inspect", "--format", "{{json .Manifest}}", f"{image}:{preview}"]
+            )
+            if json.loads(manifest)["digest"] != digest:
+                raise ValueError("The chosen preview tag belongs to another index.")
+        else:
+            require_preview_above_floor(preview, floor)
     return tags
 
 
@@ -87,12 +117,17 @@ def self_test() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true", help="check the tag rules without repository files")
+    parser.add_argument("--qualified-essentials-tags", action="store_true", help="emit tags for the signed Essentials index")
     args = parser.parse_args()
     if args.self_test:
         self_test()
         print("Studio image tag self-test passed.")
+    elif args.qualified_essentials_tags:
+        tags = qualified_essentials_tags(os.environ["SOURCE_BRANCH"], os.environ["VERSION"], os.environ["SOURCE_SHA"],
+                                         os.environ["PREVIEW_IMAGE_TAG"], os.environ["DIGEST"])
+        print("\n".join(tags))
     else:
-        parser.error("use --self-test or import derive_tags from the workflow")
+        parser.error("choose --self-test or --qualified-essentials-tags")
 
 
 if __name__ == "__main__":

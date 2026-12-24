@@ -48,6 +48,7 @@ using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa3.Activities.Design.Import.Contracts;
@@ -175,12 +176,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// When the new host fails to start, nobody owns the stores any more: a test that expects that failure reads them
     /// through this host and then calls <see cref="DeleteStores"/>.
     /// </remarks>
-    public async Task<Elsa3ImportHost> RestartAsync(string? reconcileFolder = null, bool strict = false, bool refuseAllPublications = false)
+    public async Task<Elsa3ImportHost> RestartAsync(string? reconcileFolder = null, bool strict = false, bool refuseAllPublications = false,
+        Action<IServiceCollection>? configureServices = null)
     {
         _ownsRoot = false;
         await DisposeAsync();
         return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root,
-            withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
+            configureServices: configureServices, withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
     }
 
     public IShell Shell { get; }
@@ -197,6 +199,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
 
     /// <summary>The SQLite file activity design, workflow design and the import share.</summary>
     public string DesignDatabase => Path.Join(_root.FullName, "design.db");
+
+    internal string ActorDatabase => Path.Join(_root.FullName, "kernel.db");
 
     /// <summary>
     /// Starts a host, activates its shell, waits for its startup tasks (catalog reconciliation among them) and checks the
@@ -375,8 +379,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         var features = $"CShells:Shells:{ShellName}:Features:";
         var design = Sqlite(Path.Join(root, "design.db"));
-        var hosting = withHttp ? WorkflowsRuntimeKernelHostingFeature.FeatureName
-            : WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName;
+        const string hosting = WorkflowsRuntimeKernelHostingFeature.FeatureName;
         const string artifacts = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
         var settings = new Dictionary<string, string?>
         {
@@ -393,7 +396,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         foreach (var feature in Features
                      .Concat(withPublishing ? ["Elsa3ImportActivitiesPublishing"] : [])
                      .Concat(withPublishSeam ? [Elsa3ImportPublishSeamFeature.Name] : [])
-                     .Concat(withHttp ? [] : ["KernelActivitiesScheduling"]))
+                     .Concat(withHttp ? ["KernelActivitiesHttp"] : []))
             settings.TryAdd($"{features}{feature}", null);
         return settings;
     }
@@ -420,6 +423,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "ActivitiesDispatchWorkflowDesign",
         "ActivitiesGraphDesign",
         "ActivitiesGraphRuntimeHosting",
+        "KernelActivitiesScheduling",
         "ActivitiesDesignApi",
         "ActivitiesDesignEntityFrameworkCore",
         "ActivitiesDesignReconciliation",
@@ -712,11 +716,40 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         if (run is null)
             return new([], null);
         var result = await run.BrowseAsync(new(workflowExecutionId, RuntimeStorePageRequest.MaximumLimit), null, CancellationToken.None);
+        var state = await WithRootVariablesAsync(run.State);
         if (result is null)
-            return new([], run.State);
+            return new([], state);
 
         Assert.Equal(result.Page.TotalCount, result.Page.Items.Count);
-        return new(result.Page.Items.Select(item => item.Execution).ToArray(), run.State);
+        return new(result.Page.Items.Select(item => item.Execution).ToArray(), state);
+    }
+
+    /// <summary>
+    /// The run with its root variable frame, as the instance details route reads it (spec 1266), once the run no longer
+    /// runs: the kernel keeps the current values in the run's committed state, not in the state the browse read returns.
+    /// A redacted variable is left out of the frame.
+    /// </summary>
+    private async Task<WorkflowExecutionState> WithRootVariablesAsync(WorkflowExecutionState state)
+    {
+        if (state.Status == WorkflowExecutionStatus.Running || state.RootVariableFrame is not null)
+            return state;
+        var details = await GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}");
+        if (details["variables"] is not JsonArray variables)
+            return state;
+        var type = new ValueTypeDescriptor("Object");
+        var values = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
+        foreach (var variable in variables.OfType<JsonObject>().Where(variable => variable["isRedacted"]?.GetValue<bool>() != true))
+            values[variable["key"]!.GetValue<string>()] = variable["presence"]?.GetValue<string>() switch
+            {
+                "present" => ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(variable["value"]), ValueProtectionPolicy.InstanceInline),
+                "null" => ValueEnvelope.Null(type, ValueProtectionPolicy.InstanceInline),
+                _ => ValueEnvelope.Absent(type, ValueProtectionPolicy.InstanceInline)
+            };
+        return state with
+        {
+            RootVariableFrame = new VariableFrameState($"{state.WorkflowExecutionId}:workflow", "workflow", state.WorkflowExecutionId,
+                parentFrameId: null, VariableFrameKind.Root, values)
+        };
     }
 
     /// <summary>
@@ -824,6 +857,20 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             return null;
         var output = await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true);
         return output?.Values is { } values ? JsonNode.Parse(values)?.AsObject() : null;
+    }
+
+    /// <summary>
+    /// The value a step's input or output held, by input key or output name, read as an operator reads it: inspection lists
+    /// the recorded value and the payload route returns it.
+    /// </summary>
+    public async Task<JsonNode?> ReadStepValueAsync(ActivityExecutionInspectionSummaryProjection step, ActivityExecutionInspectionValueSubject subject, string name)
+    {
+        var path = $"runtime/workflows/instances/{Uri.EscapeDataString(step.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(step.ActivityExecutionId)}";
+        var inspection = await GetJsonAsync(path);
+        var recorded = inspection["valueSnapshots"]!.AsArray().LastOrDefault(value =>
+                (string?)value!["subject"] == subject.ToString() && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
+            ?? throw new Xunit.Sdk.XunitException($"Step '{step.ExecutableNodeId}' has no recorded {subject} '{name}': {inspection.ToJsonString()}");
+        return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload?format=plain"))["payload"];
     }
 
     // ---- HTTP ----------------------------------------------------------------------------------------------------
@@ -972,7 +1019,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         }
     }
 
-    private static string Sqlite(string path) => $"Data Source={path};Pooling=False";
+    /// <summary>
+    /// A pooled connection string. Without a pool every command opens the file afresh and SQLite parses the whole schema
+    /// again, a few milliseconds of CPU per statement, which made a host's start and idle loops several times dearer
+    /// (#6831). <see cref="DeleteQuietly"/> clears these pools, so the files are released before the folder is deleted.
+    /// </summary>
+    private static string Sqlite(string path) => $"Data Source={path}";
 
     private sealed class FixedConverterRevision(int revision) : IElsa3ConverterRevision
     {
@@ -986,6 +1038,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         try
         {
+            // The pools hold their files open; only this host's databases are cleared, not the other tests' hosts.
+            foreach (var database in directory.Exists ? directory.GetFiles("*.db") : [])
+            {
+                using var pooled = new SqliteConnection(Sqlite(database.FullName));
+                SqliteConnection.ClearPool(pooled);
+            }
+
             directory.Delete(recursive: true);
         }
         catch (IOException)

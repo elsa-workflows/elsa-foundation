@@ -16,7 +16,7 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresRootTerminateChecks
 {
-    internal static async Task<int> RunAsync(bool owned, bool inBatch, bool fallback = false, bool stableBody = false, bool terminalSelection = false)
+    internal static async Task<int> RunAsync(bool inBatch, bool fallback = false)
     {
         const string operation = "terminate-copy";
         const string definition = "before-upgraded-turn";
@@ -26,21 +26,16 @@ internal static class PostgresRootTerminateChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => terminalSelection ? KernelDb.ForPostgresRootTerminalSelection(options)
-            : stableBody ? KernelDb.ForPostgresRootStableBody(options) : KernelDb.ForPostgresRootTerminations(options);
-        KernelDb OpenPrior() => terminalSelection ? KernelDb.ForPostgresRootStableBody(options)
-            : stableBody ? KernelDb.ForPostgresRootTerminations(options) : KernelDb.ForPostgresRootOperators(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using var contenders = new AdmissionSchedule(stop);
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the qualification uses an empty PostgreSQL database");
         var cold = Store();
-        await cold.CreateAsync(1);
+        await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new PostgresRootReads(cold, cursor, 12);
         var tenant = EmbeddedTenant.Bind("operators");
@@ -48,9 +43,9 @@ internal static class PostgresRootTerminateChecks
         var api = new PostgresPreviewFoundation(admission, reads, PublicActor.ActorType,
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Suspend);
         var runtime = new WorkflowRuntime(basic, basic);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, Wf.Parallel("root", null,
+        var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, TestWf.Parallel("root", null,
             Wf.Node<DirectApprovalWorkflow>("approval"), Wf.Node<InvocationWait>("receive"))))
-            .Add(Wf.Workflow(instantDefinition, Wf.Sequence("instant")));
+            .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
         var native = new NativeExecutionModel(registry);
         var writer = new ObservedNative(native, 13);
         var reader = new ObservedNative(native, native.StateVersion, fallback ? 400_000 : 0);
@@ -58,18 +53,14 @@ internal static class PostgresRootTerminateChecks
         var actor = (await runtime.StartAsync(tenant, "start", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
         var authorized = actor;
         var allowSelected = true;
-        var selectedIngress = terminalSelection
-            ? await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-                (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized, stop)
-            : null;
-        var selectedRuntime = selectedIngress is null ? null : new WorkflowRuntime(selectedIngress, reads);
+        var selectedIngress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
+            (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized, stop);
+        var selectedRuntime = new WorkflowRuntime(selectedIngress, reads);
         Contract.ActorView? chosen = null;
         Contract.ActorView? competing = null;
         CommandPause? latePause = null;
         Task<Contract.Admission>? lateReceipt = null;
-        var secondActor = terminalSelection
-            ? (await runtime.StartAsync(tenant, "other-selection", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor
-            : null;
+        var secondActor = (await runtime.StartAsync(tenant, "other-selection", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
         Contract.ActorRef? neighbor = fallback
             ? (await runtime.StartAsync(tenant, "neighbor", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value
             : null;
@@ -94,16 +85,11 @@ internal static class PostgresRootTerminateChecks
                 "the v13 writer accepts Suspend");
             prior = await Drive(owner, image => image is { Revision: 3, Suspended: true });
             priorEpoch = ((Worker)owner).Epoch;
-            if (stableBody)
-                Check(Enumerable.Range(1, 3).All(revision => declaredGrowth.GetValueOrDefault(revision) > 0),
-                    "the actual Native adapter carries its nonzero growth declaration on birth, update and Suspend");
-            if (stableBody)
-            {
-                chosen = await reads.GetAsync(tenant, actor, stop);
-                Check(chosen is { Header.EndedAt: null } && (terminalSelection
-                    ? PostgresRootSelection.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id)
-                    : chosen.Selection is null), "the running projection uses its profile's selection contract");
-            }
+            Check(Enumerable.Range(1, 3).All(revision => declaredGrowth.GetValueOrDefault(revision) > 0),
+                "the actual Native adapter carries its nonzero growth declaration on birth, update and Suspend");
+            chosen = await reads.GetAsync(tenant, actor, stop);
+            Check(chosen is { Header.EndedAt: null } && PostgresRootSelection.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id),
+                "the running projection carries a running selection");
             before = await ReadEncodedContent(prior.Actor.Id);
             var previousInbox = Json.Read<NativeState>(prior.State!).Inboxes!.Single();
             inbox = previousInbox.Key;
@@ -123,25 +109,8 @@ internal static class PostgresRootTerminateChecks
                     Json.Write(new CompositeSignal(otherFrame, "approve", neighborApproval)), cancellationToken: stop)).Outcome ==
                     Contract.AdmissionOutcome.Accepted, "the neighboring actor has its own pending input");
             }
-            if (secondActor is { } second)
-            {
-                await Drive(owner, image => image is { Revision: 1 }, second);
-                competing = await reads.GetAsync(tenant, second, stop);
-            }
-        }
-
-        if (!stableBody)
-        {
-            var newer = new EfStore(() => KernelDb.ForPostgresRootStableBody(options), postgres: true);
-            try
-            {
-                await newer.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop);
-                throw new InvalidOperationException("The stable-body cold reader accepted the prior protocol.");
-            }
-            catch (StoreFormatException)
-            {
-                Console.WriteLine("ok the stable-body cold reader refuses the prior protocol before reading its columns");
-            }
+            await Drive(owner, image => image is { Revision: 1 }, secondActor);
+            competing = await reads.GetAsync(tenant, secondActor, stop);
         }
 
         var adjacentInput = neighbor is { } adjacent
@@ -149,24 +118,13 @@ internal static class PostgresRootTerminateChecks
             : null;
         var adjacentWire = adjacentInput is null ? null : Json.Write(await HeldRow(adjacentInput.InboxKey));
 
-        await using (var older = OpenPrior())
-        {
-            try
-            {
-                await EfStore.RequireStoreVersionsAsync(older, stop);
-                throw new InvalidOperationException("An older operator protocol accepted the database.");
-            }
-            catch (StoreFormatException) { Console.WriteLine("ok the prior operator protocol cannot attach"); }
-        }
-
         Check(await admission.AdmitRootOperatorAsync("other", actor.Id, operation, Contract.Kinds.Terminate, null, null, stop) is null &&
             (await basic.SendAsync(tenant, new Contract.Target.Ref(actor), operation, Contract.Kinds.Terminate,
                 cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Refused,
             "the termination requires matching scope and operator permission");
-        if (selectedIngress is not null)
         {
             var selected = chosen!;
-            var other = secondActor!.Value;
+            var other = secondActor;
             var destination = new Contract.Target.Ref(actor);
             string Wire(Contract.OperatorCommand command) => JsonSerializer.Serialize(command);
             ValueTask<Contract.Admission> Propose(string? payload, Contract.ActorRef? target = null) =>
@@ -237,9 +195,6 @@ internal static class PostgresRootTerminateChecks
                   await db.Database.SqlQueryRaw<long>("""SELECT count(*) AS "Value" FROM operator_parallel."Messages" """).SingleAsync(stop) == 0,
                 "selected admission keeps the command in its source schema while another schema is created");
         }
-        else
-            Check((await Control(tenant, operation, Contract.Kinds.Terminate)).Outcome == Contract.AdmissionOutcome.Accepted,
-                "the authorized exact creation admits one Terminate");
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop))!;
         if (fallback) priorEpoch = await ProveExpandedWriteRefused();
         var successor = fallback ? new PublicActor([]) : upgradedActor;
@@ -280,19 +235,16 @@ internal static class PostgresRootTerminateChecks
             var replay = await Control(tenant, operation, Contract.Kinds.Terminate);
             Check(replay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var original } && original == actor,
                 "replaying the operator id returns the original creation after completion");
-            if (selectedRuntime is not null)
-            {
-                allowSelected = false;
-                Check((await Control(tenant, operation, Contract.Kinds.Terminate)).Outcome == Contract.AdmissionOutcome.Refused,
-                    "operator replay still requires authorization after completion");
-                allowSelected = true;
-                var terminal = (await reads.GetAsync(tenant, actor, stop))!;
-                Check((await selectedRuntime.TerminateAsync(tenant, "terminal-mark", terminal, cancellationToken: stop)) is
-                        { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection } &&
-                      (await Control(tenant, "another-run", Contract.Kinds.Terminate)) is
-                        { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
-                    "a terminal selection and a new operation on an ended actor cannot admit Terminate");
-            }
+            allowSelected = false;
+            Check((await Control(tenant, operation, Contract.Kinds.Terminate)).Outcome == Contract.AdmissionOutcome.Refused,
+                "operator replay still requires authorization after completion");
+            allowSelected = true;
+            var terminal = (await reads.GetAsync(tenant, actor, stop))!;
+            Check((await selectedRuntime.TerminateAsync(tenant, "terminal-mark", terminal, cancellationToken: stop)) is
+                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection } &&
+                  (await Control(tenant, "another-run", Contract.Kinds.Terminate)) is
+                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                "a terminal selection and a new operation on an ended actor cannot admit Terminate");
             Check(!(await HeldRow(held.InboxKey)).Done, "the withheld input is still pending at the terminal checkpoint");
             await CheckDirectReplay("before the withheld approval is disposed");
             await owner.WokenAsync(null, stop);
@@ -315,20 +267,6 @@ internal static class PostgresRootTerminateChecks
                     recoveryTargets.SetEquals([prior.Actor.Id]),
                     "the selected fallback owner leaves the adjacent actor and its input untouched");
             }
-            var legacyReader = new EfStore(OpenPrior, postgres: true);
-            try
-            {
-                await legacyReader.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop);
-                throw new InvalidOperationException("The prior reader decoded the new checkpoint format.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite && error.Message == "Unsupported qualified actor checkpoint.")
-            {
-                Console.WriteLine("ok the prior reader refuses the persisted terminal checkpoint");
-            }
-            catch (StoreFormatException) when (terminalSelection)
-            {
-                Console.WriteLine("ok the prior binary-body reader refuses the new marker");
-            }
         }
         if (neighbor is { } remaining)
         {
@@ -342,13 +280,13 @@ internal static class PostgresRootTerminateChecks
                     .Count(entry => entry == "approved:neighbor-input") == 1,
                 "releasing the selected owner lets the neighboring actor resume exactly once");
         }
-        if (terminalSelection) await CheckTerminalSelections();
+        await CheckTerminalSelections();
         return 0;
 
         async Task<WorkflowRuntime> SelectedRuntime(string route, IInterceptor interceptor)
         {
             var testOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(route).AddInterceptors(interceptor).Options;
-            var provider = new EfStore(() => KernelDb.ForPostgresRootTerminalSelection(testOptions), postgres: true);
+            var provider = new EfStore(() => ProductStore.OpenPostgres(testOptions), postgres: true);
             var ingress = await provider.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
                 (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized, stop);
             return new(ingress, reads);
@@ -379,34 +317,6 @@ internal static class PostgresRootTerminateChecks
                 "the selection is qualified to the actor, scope and complete terminal mark");
 
             var instant = (await runtime.StartAsync(tenant, "instant", NativeExecutionModel.Start(instantDefinition), cancellationToken: stop)).Actor!.Value;
-            await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_actor_list_v13""", stop);
-            await RequireWriterRefusal(instant);
-            await RequireUnavailable(async () => { _ = await reads.GetAsync(tenant, actor, stop); });
-            await RequireUnavailable(async () => { _ = await reads.ListAsync(tenant, new(), cancellationToken: stop); });
-
-            await using (var db = Open())
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_actor_list_v13;
-                    INSERT INTO "FoundationActorList" ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels")
-                    SELECT "Tenant", repeat('0', 64), "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels"
-                    FROM "FoundationActorList" WHERE "Status" = 3;
-                    UPDATE "FoundationActorList" SET "Status" = 0 WHERE "Status" = 3 AND "Reference" <> repeat('0', 64);
-                    """, stop);
-            }
-            await RequireUnavailable(async () => { _ = await reads.GetAsync(tenant, actor, stop); });
-            await RequireUnavailable(async () => { _ = await reads.ListAsync(tenant, new(), cancellationToken: stop); });
-
-            await admission.InstallAsync(stop);
-            var reopened = new PostgresRootReads(Store(), await admission.OpenJournalCursorAsync(stop), 12);
-            var restored = (await reopened.GetAsync(tenant, actor, stop))!;
-            var rebuilt = (await reopened.ListAsync(tenant, new(Status: Contract.ActorStatus.Cancelled), cancellationToken: stop)).Items.Single();
-            Check(restored.Header.Status == Contract.ActorStatus.Cancelled && rebuilt.Header.Ref == actor &&
-                  PostgresRootSelection.MatchesTerminal(cursor, restored.Selection, tenant.Tenant, actor.Id, revision, endedAt) &&
-                  await reopened.GetAsync(tenant, new(new string('0', 64)), stop) is null,
-                "exclusive reinstall restores the full projection and removes rows without a source");
-
             string installationSchema;
             await using (var db = Open())
             {
@@ -423,14 +333,13 @@ internal static class PostgresRootTerminateChecks
                 SearchPath = "selection_shadow," + identifiers.QuoteIdentifier(installationSchema)
             };
             var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(shadowConnection.ConnectionString).Options;
-            KernelDb ShadowDb() => KernelDb.ForPostgresRootTerminalSelection(shadowOptions);
-            var shadow = new EfStore(ShadowDb, postgres: true, fenceInBatch: inBatch)
-                { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+            KernelDb ShadowDb() => ProductStore.OpenPostgres(shadowOptions);
+            var shadow = new EfStore(ShadowDb, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
             var shadowReads = new PostgresRootReads(shadow, cursor, 12);
             await RequireUnavailable(async () => { _ = await shadowReads.GetAsync(tenant, actor, stop); });
             await RequireUnavailable(async () => { _ = await shadowReads.ListAsync(tenant, new(), cancellationToken: stop); });
 
-            await using (var worker = await Own("instant-worker", upgradedActor, shadow))
+            await using (var worker = await Own("instant-worker", upgradedActor))
             {
                 var ended = await Drive(worker, image => image is { Status: InstanceStatus.Finished }, instant);
                 var first = (await reads.GetAsync(tenant, instant, stop))!;
@@ -438,7 +347,7 @@ internal static class PostgresRootTerminateChecks
                 Check(ended is { Revision: 1, TerminalRevision: 1, TerminalAt: { } at } &&
                       PostgresRootSelection.MatchesTerminal(cursor, first.Selection, tenant.Tenant, instant.Id, 1, at) &&
                       PostgresRootSelection.MatchesTerminal(cursor, firstListed.Selection, tenant.Tenant, instant.Id, 1, at),
-                    "first-checkpoint completion selects revision one in the source schema");
+                    "a run that ends in its first checkpoint selects revision one");
             }
             await using (var db = Open())
                 await db.Database.ExecuteSqlRawAsync("""
@@ -506,39 +415,6 @@ internal static class PostgresRootTerminateChecks
                 if (await formatDb.Database.SqlQueryRaw<bool>(changed).SingleAsync(cleanup.Token))
                     await formatDb.Database.ExecuteSqlRawAsync(restore, cleanup.Token);
             }
-        }
-
-        async Task RequireWriterRefusal(Contract.ActorRef reference)
-        {
-            var store = Store();
-            await store.BindWorkerPartitionAsync(0, stop);
-            var lease = (await store.TakeAsync(0, "projection-block", Defaults.Lease, stop))!;
-            var creator = (await admission.ReadPendingCreatorAsync(tenant.Tenant, reference.Id, stop))!;
-            var start = creator.Start!;
-            var header = new FoundationHeaderChange("", new Dictionary<string, string>());
-            var row = new InstanceRow(creator.Target.Id, start.Model, start.Definition, InstanceStatus.Finished, "null", 1, null,
-                History: start.History, Creation: 1,
-                StartIntent: CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)).WithFoundationState(null) with
-            {
-                FoundationDispatchHeader = new(tenant.Tenant, reference.Id, header)
-            };
-            var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], """["end"]""", Unsubscribe: true)
-                { FoundationHeader = header };
-            try
-            {
-                await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop);
-                throw new InvalidOperationException("An ending checkpoint wrote while its projection was disabled.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite &&
-                error.InnerException?.GetBaseException() is PostgresException
-                { SqlState: PostgresErrorCodes.CheckViolation, MessageText: "Required actor projection is absent or disabled" }) { }
-            await using var db = Open();
-            Check(await cold.ReadFirstRootAsync(tenant.Tenant, reference.Id, stop) is null &&
-                  await admission.ReadPendingCreatorAsync(tenant.Tenant, reference.Id, stop) == creator &&
-                  (await cold.ReadJournalOfAsync(0, row.Id, 0, stop)).Count == 0 &&
-                  await db.Partitions.Where(partition => partition.Id == 0).Select(partition => partition.Position).SingleAsync(stop) == lease.Position,
-                "a disabled projector rolls back the first checkpoint, creator consumption, journal and fence");
-            await store.ReleaseAsync(0, lease.Epoch, stop);
         }
 
         static async Task RequireUnavailable(Func<Task> read)
@@ -612,17 +488,18 @@ internal static class PostgresRootTerminateChecks
         }
 
         ValueTask<Contract.Admission> Control(Contract.BoundScope scope, string id, string kind) =>
-            kind == Contract.Kinds.Terminate && selectedRuntime is not null
+            kind == Contract.Kinds.Terminate
                 ? selectedRuntime.TerminateAsync(scope, id, chosen!, cancellationToken: stop)
                 : api.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, cancellationToken: stop);
 
         async Task<IScopeActivation> Own(string node, PublicActor model, EfStore? existingStore = null, bool selected = false)
         {
             var store = existingStore ?? Store();
+            await ProductStore.EnableOwnerAsync(store, stop);
             var roots = selected ? await store.BindWorkerRootsAsync([(tenant.Tenant, actor.Id)], stop)
                 : (await store.BindWorkerPartitionAsync(0, stop)).Scope;
-            IActorType adapter = new ActorAdapter(new EfStore.RootHeaders(roots), model);
-            if (stableBody && node == "writer")
+            IActorType adapter = ProductStore.Adapter(store, roots, model);
+            if (node == "writer")
                 adapter = new ObserveGrowth(adapter, actor.Id, declaredGrowth);
             var workerOptions = new WorkerOptions
             {
@@ -650,15 +527,9 @@ internal static class PostgresRootTerminateChecks
         async Task<EncodedContent> ReadEncodedContent(string id)
         {
             await using var db = Open();
-            if (stableBody)
-                return await db.Database.SqlQuery<EncodedContent>($"""
-                    SELECT md5("State") || ':' || md5("FoundationStateWire") AS "StateHash", md5("FoundationHeader") AS "HeaderHash",
-                        octet_length("State") + octet_length("FoundationHeader") + octet_length("FoundationStateWire") AS "Bytes"
-                    FROM "Instances" WHERE "Id" = {id}
-                    """).SingleAsync(stop);
             return await db.Database.SqlQuery<EncodedContent>($"""
-                SELECT md5("State") AS "StateHash", md5("FoundationHeader") AS "HeaderHash",
-                    octet_length("State") + octet_length("FoundationHeader") AS "Bytes"
+                SELECT md5("State") || ':' || md5("FoundationStateWire") AS "StateHash", md5("FoundationHeader") AS "HeaderHash",
+                    octet_length("State") + octet_length("FoundationHeader") + octet_length("FoundationStateWire") AS "Bytes"
                 FROM "Instances" WHERE "Id" = {id}
                 """).SingleAsync(stop);
         }

@@ -8,23 +8,61 @@ namespace Kernel.EntityFramework;
 
 internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision, ScheduleControlKind Kind, string? SetHeader)
 {
+    private const string RecurringEventDefinition = "@recurring-event";
+    private const string RecurringEventPrefix = "recurring-event/";
+
+    internal static ScheduleControlIntent Managed(string definition, string scheduleKey, long revision,
+        ScheduleControlKind kind, string? setHeader)
+    {
+        if (scheduleKey?.StartsWith(RecurringEventPrefix, StringComparison.Ordinal) == true)
+            throw new ArgumentException("The control identity belongs to standalone recurring events.", nameof(scheduleKey));
+        return new(new(definition, scheduleKey), revision, kind, setHeader);
+    }
+
+    internal static ScheduleControlIntent RecurringEvent(string eventKey, long revision, ScheduleControlKind kind, string? setHeader) =>
+        new(new(RecurringEventDefinition, RecurringEventKey(eventKey)), revision, kind, setHeader);
+
+    private static string RecurringEventKey(string eventKey)
+    {
+        ArgumentNullException.ThrowIfNull(eventKey);
+        var separator = eventKey.IndexOf(':');
+        if (separator <= 0 || separator == eventKey.Length - 1 || !FoundationMetadataLimits.FitsLiveWaitName(eventKey) ||
+            eventKey[..separator].Any(char.IsWhiteSpace))
+            throw new ArgumentException("A recurring event requires an ordinary qualified event key.", nameof(eventKey));
+        return RecurringEventPrefix + FoundationRootCreator.OperationDigest(eventKey);
+    }
+
     internal void Validate()
     {
         Key.Validate();
+        var recurringEvent = Key.Key.StartsWith(RecurringEventPrefix, StringComparison.Ordinal);
+        if (recurringEvent && (Key.Definition != RecurringEventDefinition ||
+            !FoundationRootCreator.IsGeneratedReference(Key.Key[RecurringEventPrefix.Length..])))
+            throw new ArgumentException("Invalid recurring event control identity.");
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Revision);
         if (Kind == ScheduleControlKind.Stop && SetHeader is null) return;
         if (Kind != ScheduleControlKind.Set || SetHeader is null ||
             !FoundationMetadataLimits.FitsContent(SetHeader, FoundationMetadataLimits.TypeDataBytes))
-            throw new ArgumentException("Invalid managed schedule control header.", nameof(SetHeader));
+            throw new ArgumentException("Invalid schedule control header.", nameof(SetHeader));
 
         using var document = JsonDocument.Parse(SetHeader, new JsonDocumentOptions { AllowDuplicateProperties = false });
         if (document.RootElement is not { ValueKind: JsonValueKind.Object } header ||
             !header.TryGetProperty("Revision", out var revision) || revision.ValueKind != JsonValueKind.Number ||
             !revision.TryGetInt64(out var value) || value != Revision ||
-            !header.TryGetProperty("Authority", out var authority) || authority.ValueKind != JsonValueKind.String ||
-            string.IsNullOrWhiteSpace(authority.GetString()) ||
             !header.TryGetProperty("Schedule", out var schedule) || schedule.ValueKind != JsonValueKind.Object)
-            throw new ArgumentException("The managed schedule header does not match its control revision and authority.", nameof(SetHeader));
+            throw new ArgumentException("The schedule header does not match its control revision.", nameof(SetHeader));
+
+        if (recurringEvent)
+        {
+            if (header.TryGetProperty("Authority", out _) || header.TryGetProperty("Continuity", out _) ||
+                header.TryGetProperty("Cutover", out _) ||
+                !header.TryGetProperty("StartKey", out var key) || key.ValueKind != JsonValueKind.String ||
+                RecurringEventKey(key.GetString()!) != Key.Key)
+                throw new ArgumentException("The recurring event header does not match its event key.", nameof(SetHeader));
+        }
+        else if (!header.TryGetProperty("Authority", out var authority) || authority.ValueKind != JsonValueKind.String ||
+                 string.IsNullOrWhiteSpace(authority.GetString()))
+            throw new ArgumentException("A managed schedule header requires publication authority.", nameof(SetHeader));
     }
 
     internal string KindName => Kind == ScheduleControlKind.Set ? "set" : "stop";
@@ -61,7 +99,7 @@ internal static class RootScheduleControls
             "Revision" {revision} NOT NULL,
             "Kind" {text} NOT NULL,
             "Fingerprint" {text} NOT NULL,
-            "Reference" {text} REFERENCES "FoundationScheduleRoots" ("Reference") DEFERRABLE INITIALLY DEFERRED,
+            "Reference" {text} REFERENCES "FoundationScheduleRoots" ("Reference"),
             PRIMARY KEY ("Tenant", "Key")
             """;
     }
@@ -74,6 +112,7 @@ internal static class RootScheduleControls
 
     internal static async Task RequirePostgresDefinitionsAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var valid = await db.Database.SqlQueryRaw<bool>("""
             WITH relation AS (
                 SELECT r.oid, inventory.oid AS "Inventory"
@@ -94,7 +133,7 @@ internal static class RootScheduleControls
                     AND (SELECT count(*) FROM pg_catalog.pg_constraint c WHERE c.conrelid = relation.oid AND c.convalidated AND (
                         (c.contype = 'p' AND c.conkey = ARRAY[1,2]::smallint[] AND NOT c.condeferrable)
                         OR (c.contype = 'f' AND c.conkey = ARRAY[8]::smallint[] AND c.confrelid = relation."Inventory"
-                            AND c.confkey = ARRAY[4]::smallint[] AND c.condeferrable AND c.condeferred))) = 2
+                            AND c.confkey = ARRAY[4]::smallint[] AND NOT c.condeferrable))) = 2
             ) AS "Value"
             """).SingleAsync(token);
         if (!valid) throw new StoreFormatException("The PostgreSQL schedule control definitions are incomplete.");
