@@ -2582,7 +2582,9 @@ jobs:
           failed=0
           for writer in ef owned; do
             for fence in checked-fence fence-in-batch; do
-              dotnet "../../essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll" mysql "$server" "--$writer-commit" "--$fence" semantic || failed=1
+              for run in semantic stalled-commit pooled-session; do
+                dotnet "../../essentials/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll" mysql "$server" "$run" "--$writer-commit" "--$fence" || failed=1
+              done
             done
           done
           exit "$failed"
