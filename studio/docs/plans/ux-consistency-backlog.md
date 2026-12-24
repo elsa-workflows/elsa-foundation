@@ -126,7 +126,7 @@ The narrow viewport table above also records the A2 menu, dock, activity authori
 
 | Short | Path from the repository root |
 |---|---|
-| `WF` | `studio/src/essentials/Elsa.Studio.Workflows/Client/src` |
+| `WF` | `extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src` |
 | `H` | `studio/src/essentials/Elsa.Studio.Hosting/Client/src/app` |
 | `KIT` | `studio/src/essentials/Elsa.Studio.Hosting/Client/src/app/ui` |
 | `DASH` | `extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src` |

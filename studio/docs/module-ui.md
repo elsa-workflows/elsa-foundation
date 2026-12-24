@@ -375,4 +375,4 @@ It supplies configuration authoring only. The normal backend preview/apply flow 
 
 Without one matching editor, or if an editor throws, Studio uses the backend's generic configuration fields and
 preserves saved values. The registry is optional so modules also work with older hosts. Use the public SDK and
-shared UI components; see the existing [configuration form](../src/essentials/Elsa.Studio.Workflows/Client/src/standalone-triggers/ConfigurationForm.tsx).
+shared UI components; see the existing [configuration form](../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/ConfigurationForm.tsx).

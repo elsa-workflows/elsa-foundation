@@ -1,8 +1,8 @@
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
+import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
 import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { writeAppearancePreferences, type ThemeModePreference } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import React, { lazy, Suspense, useMemo, useRef, useState } from "react";
@@ -14,12 +14,12 @@ import type {
   StudioExpressionEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { createNotificationController } from "@elsa-workflows/studio-sdk";
-import { setNotifications } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/notifications";
+import { setNotifications } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
-import { activityGraphDiagnosticFocusEvent } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphDiagnosticFocus";
-import { ActivityGraphImplementationEditor } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityGraphImplementationEditor";
-import { WorkflowInstanceDetailsWorkbench } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import { WorkflowExecutableInspectorWorkbench } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowExecutableInspector";
+import { activityGraphDiagnosticFocusEvent } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDiagnosticFocus";
+import { ActivityGraphImplementationEditor } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor";
+import { WorkflowInstanceDetailsWorkbench } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowExecutableInspectorWorkbench } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
 import {
   bpmnActivity,
   collectionActivity,
@@ -35,15 +35,15 @@ import {
   forEachNode,
   leafNode,
   writeLine
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
 import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
-import type { ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import { collectActivityNodeIds, createActivityNode, getChildSlots } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
+import type { ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { collectActivityNodeIds, createActivityNode, getChildSlots } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { activityGraphLayoutFromDesign } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphDocumentAdapter";
+import { activityGraphLayoutFromDesign } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDocumentAdapter";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-const WorkflowEditor = lazy(() => import("../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
+const WorkflowEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const bpmnDecisionFixture = new URLSearchParams(window.location.search).get("bpmn-decision");
 const adaptivePorts = new URLSearchParams(window.location.search).get("adaptive-ports");
 const collectionSlotsFixture = new URLSearchParams(window.location.search).get("collection-slots");

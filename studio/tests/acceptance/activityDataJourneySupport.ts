@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
-import type { ExpressionDescriptorsResponse } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { ExpressionDescriptorsResponse } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { createActivityDataResponseCollector } from "./activityDataResponseCollector.mjs";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";

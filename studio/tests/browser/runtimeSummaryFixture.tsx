@@ -3,10 +3,10 @@ import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { applyThemeStyleVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import { WorkflowRuntimePanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorPanels";
-import type { TestRunObservation } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useTestRunObservation";
+import { WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
+import type { TestRunObservation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get("theme") === "dim" ? "dim" : params.get("theme") === "dark" ? "dark" : "light";

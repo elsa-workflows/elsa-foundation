@@ -11,7 +11,7 @@ import { read } from "./themeTestUtils";
 describe("masked property editor id", () => {
   it("is the id of the editor the registry resolves for a password-hinted text input", () => {
     const descriptor: StudioActivityInputDescriptor = { name: "ApiToken", typeName: "System.String", uiHint: "password" };
-    const panel = read("../../../../Elsa.Studio.Workflows/Client/src/ActivityPropertiesPanel.tsx");
+    const panel = read("../../../../../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel.tsx");
     const panelEditorId = /const maskedPropertyEditorId = "([^"]+)";/.exec(panel)?.[1];
     const api = createStudioRegistry({ hostVersion: "1.0.0", sdkVersion: "1.0.0", ...createEndpointContext("https://studio.example/") });
     registerBuiltInPropertyEditors(api);

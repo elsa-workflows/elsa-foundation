@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { sequenceStructureKind } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
+import { sequenceStructureKind } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 
 /** Backend routes the Activity Definition graph-authoring fixture needs (capabilities, catalog, create). */
 export async function mockGraphAuthoring(page: Page) {

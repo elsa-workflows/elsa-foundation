@@ -5,7 +5,7 @@ import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hos
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { StudioCodeEditor } from "../../src/essentials/Elsa.Studio.CodeEditor/Client/src";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitions.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitions.css";
 
 const parameters = new URLSearchParams(window.location.search);
 const isShortPage = parameters.get("length") === "short";

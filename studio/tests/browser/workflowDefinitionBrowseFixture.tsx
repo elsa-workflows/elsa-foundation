@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudioAiContributionApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowManagementPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/pages";
+import { WorkflowManagementPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { minimalWorkflowNames, minimalWorkflowDescriptions } from "./minimalStudioData";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

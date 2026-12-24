@@ -3,8 +3,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext, StudioExpressionEditorContribution } from "@elsa-workflows/studio-sdk";
-import { ActivityPropertiesPanel } from "../../../../../../../studio/src/essentials/Elsa.Studio.Workflows/Client/src/ActivityPropertiesPanel";
-import type { ActivityNode } from "../../../../../../../studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { ActivityPropertiesPanel } from "../../../../../../Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
+import type { ActivityNode } from "../../../../../../Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { SecretPickerEditor } from "../SecretPickerEditor";
 
 let dispose: (() => void) | null = null;
