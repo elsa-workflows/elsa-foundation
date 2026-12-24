@@ -33,8 +33,8 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     internal sealed class TenantMaintenance
     {
         private readonly SemaphoreSlim _expiry = new(1, 1);
+        private readonly SemaphoreSlim _receipts = new(1, 1);
         private ActiveWorkerCursor?[]? _after;
-        private int _cleaning;
 
         internal async Task RunExpiryAsync(int partitions, Func<ActiveWorkerCursor?[], Task> run, CancellationToken stop)
         {
@@ -50,16 +50,17 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             finally { _expiry.Release(); }
         }
 
-        // Cleanup may still be unwinding after the expiration owner stops. It
-        // does not hold up the successor's expiry lease or permit a second cleanup.
-        internal Task QueueCleanup(Func<Task> cleanup)
+        // Hold the receipt permit until polling and any in-flight cleanup finish.
+        // Expiry can continue even if that cleanup ignores cancellation.
+        internal async Task RunReceiptCleanupAsync(Func<Task> poll, CancellationToken stop)
         {
-            if (Interlocked.CompareExchange(ref _cleaning, 1, 0) != 0) return Task.CompletedTask;
-            return Task.Run(async () =>
+            await _receipts.WaitAsync(stop);
+            try
             {
-                try { await cleanup(); }
-                finally { Volatile.Write(ref _cleaning, 0); }
-            });
+                stop.ThrowIfCancellationRequested();
+                await poll();
+            }
+            finally { _receipts.Release(); }
         }
     }
     internal Func<string, string, bool>? SharesJobOrigin { get; init; }
@@ -275,7 +276,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         {
             await Task.WhenAll(RunPickupAsync(store, adapter, partitions, owns, stopping, reportError, pickup, stagedScopes, queuedScopes, stop),
                 RunAcceptanceAsync(store, acceptStaged, partitions, owns, stopping, reportError, staged, stagedScopes, queuedScopes, stop),
-                RunExpiryAsync(store, partitions, stopping, reportError, poll, stop));
+                RunMaintenanceAsync(store, partitions, stopping, reportError, poll, stop));
         }
         finally { Interlocked.CompareExchange(ref adapter.WakeQueued, null, notify); }
     }
@@ -560,17 +561,20 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
 
-    private async Task RunExpiryAsync(IWorkerJobStore store, int partitions, Func<bool> stopping,
+    private async Task RunMaintenanceAsync(IWorkerJobStore store, int partitions, Func<bool> stopping,
         Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
     {
         Task cleanup = Task.CompletedTask;
         try
         {
-            if (SharedMaintenance is { } shared) await shared.RunExpiryAsync(partitions, SweepAsync, stop);
-            else await SweepAsync(new ActiveWorkerCursor?[partitions]);
+            if (SharedMaintenance is { } shared)
+                await Task.WhenAll(shared.RunReceiptCleanupAsync(PollReceiptsAsync, stop),
+                    shared.RunExpiryAsync(partitions, SweepAsync, stop));
+            else
+                await SweepAsync(new ActiveWorkerCursor?[partitions]);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        finally { await cleanup; }
+        finally { if (SharedMaintenance is null) await cleanup; }
 
         async Task SweepAsync(ActiveWorkerCursor?[] after)
         {
@@ -606,15 +610,31 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
                     catch (Exception error) { reportError(error); }
                 }
-                // A slow maintenance call must not postpone the next worker expiry scan.
-                if (cleanup.IsCompleted && !stopping())
-                {
-                    await cleanup;
-                    cleanup = SharedMaintenance is { } maintenance
-                        ? maintenance.QueueCleanup(CleanupAsync) : Task.Run(CleanupAsync);
-                }
+                if (SharedMaintenance is null) await StartCleanupAsync();
             }
             while (!stopping() && await timer.WaitForNextTickAsync(stop));
+        }
+
+        async Task PollReceiptsAsync()
+        {
+            using var timer = new PeriodicTimer(poll);
+            try
+            {
+                while (!stopping())
+                {
+                    await StartCleanupAsync();
+                    if (stopping() || !await timer.WaitForNextTickAsync(stop)) return;
+                }
+            }
+            finally { await cleanup; }
+        }
+
+        // A slow cleanup call skips subsequent ticks while it still owns the permit.
+        async Task StartCleanupAsync()
+        {
+            if (!cleanup.IsCompleted || stopping()) return;
+            await cleanup;
+            cleanup = Task.Run(CleanupAsync);
         }
 
         async Task CleanupAsync()

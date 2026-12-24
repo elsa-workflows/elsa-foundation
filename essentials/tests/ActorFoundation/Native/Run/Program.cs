@@ -170,6 +170,8 @@ if (args is ["worker-queued-wake"])
     return await WorkerStagedWakeChecks.RunQueuedWakeAsync();
 if (args is ["worker-maintenance"])
     return await WorkerMaintenanceChecks.RunAsync();
+if (args is ["worker-maintenance-held-expiry"])
+    return await WorkerStagedWakeChecks.RunHeldExpiryAsync();
 if (args is ["worker-discovery-boundaries", "postgres", var boundaryFence and ("checked" or "in-batch")])
     return await WorkerDiscoveryBoundaries.RunAsync(boundaryFence == "in-batch");
 if (args is ["worker-discovery-boundaries", "postgres", var sparseFence and ("checked" or "in-batch"), "sparse"])

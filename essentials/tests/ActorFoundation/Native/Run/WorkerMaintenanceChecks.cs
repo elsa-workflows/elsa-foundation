@@ -26,12 +26,12 @@ internal static class WorkerMaintenanceChecks
         }, initialOwner.Token);
         await entered.Task.WaitAsync(stop);
 
-        var cleanup = maintenance.QueueCleanup(async () =>
+        var cleanup = maintenance.RunReceiptCleanupAsync(async () =>
         {
             cleanupEntered.SetResult();
             await finishCleanup.Task.WaitAsync(stop);
             throw cleanupError;
-        });
+        }, stop);
         try
         {
             await cleanupEntered.Task.WaitAsync(stop);
@@ -57,7 +57,16 @@ internal static class WorkerMaintenanceChecks
             await ExpectStopAsync(expiry, initialOwner.Token);
             await successor.WaitAsync(stop);
             Check(successorEntered.Task.IsCompleted && !cleanup.IsCompleted, "expiry hands off while the old receipt response is held");
-            await maintenance.QueueCleanup(() => throw new InvalidOperationException("a second cleanup ran before the first exited"));
+            var receiptSuccessorEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var receiptSuccessor = maintenance.RunReceiptCleanupAsync(() =>
+            {
+                receiptSuccessorEntered.SetResult();
+                return Task.CompletedTask;
+            }, stop);
+            Check(!receiptSuccessorEntered.Task.IsCompleted, "a held receipt operation excludes another receipt owner");
+            finishCleanup.SetResult();
+            await receiptSuccessor.WaitAsync(stop);
+            Check(receiptSuccessorEntered.Task.IsCompleted, "a throwing receipt cleanup releases its permit");
         }
         finally
         {
@@ -67,13 +76,6 @@ internal static class WorkerMaintenanceChecks
             catch (InvalidOperationException failure) when (ReferenceEquals(failure, cleanupError)) { }
         }
 
-        var recovered = false;
-        await maintenance.QueueCleanup(() =>
-        {
-            recovered = true;
-            return Task.CompletedTask;
-        }).WaitAsync(stop);
-        Check(recovered, "a throwing receipt cleanup releases its permit");
         return 0;
 
         async Task AssertIndependentAsync(QualifiedWorkerPickup.TenantMaintenance separate, string name)
@@ -85,11 +87,11 @@ internal static class WorkerMaintenanceChecks
                 expiryRan = after is [null];
                 return Task.CompletedTask;
             }, stop).WaitAsync(stop);
-            await separate.QueueCleanup(() =>
+            await separate.RunReceiptCleanupAsync(() =>
             {
                 cleanupRan = true;
                 return Task.CompletedTask;
-            }).WaitAsync(stop);
+            }, stop).WaitAsync(stop);
             Check(expiryRan && cleanupRan, $"{name} has independent expiry and cleanup");
         }
     }
