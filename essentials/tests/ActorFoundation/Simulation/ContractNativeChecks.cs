@@ -44,7 +44,7 @@ internal static class ContractNativeChecks
             .Add(Wf.Workflow("nested", Wf.Set("nested-output", "output", "child value")))
             .Add(Wf.Workflow("main", TestWf.Sequence("sequence",
                 TestWf.Delay("delay", 100),
-                Wf.Call("lookup", "pricing"),
+                TestWf.Call("lookup", "pricing"),
                 TestWf.Dispatch("child", "nested", wait: true),
                 TestWf.Event("signal", "approval"),
                 TestWf.Post("send", "https://partner.invalid/notify"))));
@@ -827,7 +827,7 @@ internal static class ContractNativeChecks
         Contract.IActorReads reads = new ActorList(store, 16);
         var runtime = new PublicRuntime(ingress, reads);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("job",
-            TestWf.Parallel("parallel", null, Wf.Call("lookup", "pricing"), Wf.Set("first", "a", 1),
+            TestWf.Parallel("parallel", null, TestWf.Call("lookup", "pricing"), Wf.Set("first", "a", 1),
                 Wf.Set("second", "b", 2), TestWf.Event("wait", "signal")))));
         var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("job", Modes.Durable))).Actor!.Value;
         var instance = new Models.InstanceInfo(reference, scope.Tenant, model.Key, "job", null);

@@ -31,8 +31,6 @@ public static class Wf
     }
 
     public static Node Set(string id, string variable, Binding value) => Node<SetVariable>(id, ("Name", variable), ("Value", value));
-    public static Node Notify(string id, Binding message) => Node<SendNotification>(id, ("Message", message));
-    public static Node Call(string id, Binding service, long milliseconds = 0) => Node<CallService>(id, ("Service", service), ("Milliseconds", milliseconds));
     public static Node GraphActivity(string id, GraphBoundary graph, Node body, params (string Input, Binding Value)[] inputs)
     {
         var node = Node<GraphActivity>(id, inputs).With(body);

@@ -10,6 +10,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using ActivityApi = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Flowchart.Activities;
@@ -27,32 +28,40 @@ namespace Elsa.Activities.Flowchart.Activities;
 /// (surfacing a composite incident), mirroring the <c>Parallel</c> composite's default-threshold behavior where
 /// a single faulted branch faults the join. The faulted leaf keeps its own blocking incident regardless.
 /// </remarks>
-[Activity("Elsa.Flowchart", Icon = "Workflow")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.flowchart.structure", "1.0.0", Mode = "flowchart", SupportsScopedVariables = true)]
 [ActivityChildSlot("Flowchart.Activities", "activities", "Activities", ActivityChildSlotCardinalities.Many)]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[ActivityApi.LegacyCompositeCheckpoint("Kernel.Native.Flowchart")]
 public sealed partial class Flowchart(FlowchartExecutionEngine executionEngine) : ActivityApi.CompositeActivity, IActivity,
-    IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler
+    IActivityResult<ActivityUnit>, IRuntimeActivityChildFaultHandler
 {
+    private const string TypeKey = "Elsa.Flowchart";
+    private const string Icon = "Workflow";
+
     public const string ActivitiesSlotName = "Flowchart.Activities";
     public const string StructureKind = "elsa.flowchart.structure";
     public const string StructureSchemaVersion = "1.0.0";
 
+    internal static ActivityApi.ActivityRegistration Register()
+    {
+        var type = typeof(Flowchart);
+        var unit = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
+        var slot = new ActivityApi.ActivitySlotDescriptor(ActivitiesSlotName, ActivityChildSlotCardinalities.Many, "activities", "Activities");
+        var descriptor = new ActivityApi.ActivityDescriptor(TypeKey, ActivityTypeMetadata.GetRegisteredVersion(type),
+            ActivityApi.ActivityKind.Composite, [], [], [ActivityOutcomes.Done, ActivityOutcomes.Break], [slot],
+            new(StructureKind, StructureSchemaVersion, Mode: "flowchart", SupportsScopedVariables: true),
+            IsTrigger: false, ActivityApi.SideEffectProfile.ReplaySafe, EffectFree: false, WaitsOnTimerOnly: false, Background: null,
+            new ActivityApi.ActivityPresentation(nameof(Flowchart), Icon: Icon))
+        {
+            Result = new ActivityApi.ActivityResultDescriptor(unit.Alias, unit.CollectionKind.ToString())
+        };
+        return new(type, descriptor, static scope => new Flowchart(scope.GetRequiredService<FlowchartExecutionEngine>()));
+    }
+
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("Flowchart must be invoked through its structural callbacks.");
-
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext context) => executionEngine.StartAsync(context);
-
-    public ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var runtimeContext = RequireRuntimeContext(context.ParentContext);
-        return executionEngine.OnChildCompletedAsync(runtimeContext, context);
-    }
 
     public ValueTask<RuntimeStructuralContinuation> OnChildFaultedAsync(ActivityChildFaultedContext context)
     {

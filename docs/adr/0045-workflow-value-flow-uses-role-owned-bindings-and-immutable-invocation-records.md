@@ -608,9 +608,9 @@ Elsa 3 memory shapes are translated one-way at the importer boundary into canoni
 variables, result projections, and migration state. `IMemoryBlock`, `IMemoryBlockReference`, and
 related memory-register APIs are removed from canonical packages once their consumers migrate.
 
-The importer builds an importer-local reference table before lowering. Output-only memory references
-and combined expression/reference values must resolve into producer-result and consumer-binding
-relationships. Dangling, cross-subtree, ambiguous, and custom references produce path-specific
+The importer builds an importer-local reference table before lowering. An output's memory reference is a
+capture into a variable. An input is its expression: Elsa 3 never read an input's memory reference, so
+an input with nothing else is null (#6434). Dangling, cross-subtree, ambiguous, and custom references produce path-specific
 diagnostics. Import never materializes a canonical memory block.
 
 No obsolete forwarding shim remains in canonical packages. If an Elsa 3 construct cannot be mapped,

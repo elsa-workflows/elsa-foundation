@@ -99,7 +99,8 @@ public sealed partial class EfStore
             shares[i] = new Committed(true, staged.Now, new ArraySegment<long>(all, at, sent).ToArray())
             {
                 // A start writes no retirement; whatever the writer reports stays with the step that led.
-                RetiredReplies = i == 0 ? staged.RetiredReplies : []
+                RetiredReplies = i == 0 ? staged.RetiredReplies : [],
+                InboxWrites = i == 0 ? staged.InboxWrites : []
             };
             at += sent;
         }

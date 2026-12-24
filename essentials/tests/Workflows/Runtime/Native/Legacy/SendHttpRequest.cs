@@ -1,3 +1,4 @@
+using Elsa.Primitives.Models;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -40,7 +41,6 @@ public sealed record HttpResponseResult(int StatusCode, JsonObject Headers, Json
 /// like any other, so a Connection's credentials never go to a host the partner names.</item>
 /// </list>
 /// </summary>
-[Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = DefaultTimeoutMilliseconds, TimeoutOutcome = TimeoutOutcome)]
 public sealed class SendHttpRequest : Activity<HttpResponseResult?>
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
@@ -54,7 +54,7 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
     public const long DefaultTimeoutMilliseconds = 60_000;
 
     /// <summary>The longest <see cref="Timeout"/>: one day.</summary>
-    public static readonly TimeSpan MaxTimeout = ActivityTimeouts.MaxTimeout;
+    public static readonly TimeSpan MaxTimeout = BoundedTimeout.OneDay;
 
     private static readonly HashSet<string> Credentials =
         new(["authorization", "proxy-authorization", "cookie", "x-api-key"], StringComparer.OrdinalIgnoreCase);
@@ -92,7 +92,7 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
     protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
         if (context.PrototypeBackgroundServices is not NativeHttpOptions { Client: { } client } fixtureHttpOptions) return Fault("http.sender.unavailable", "The host composes no HTTP client for SendHttpRequest.");
-        if (!ActivityTimeouts.TryParse(Timeout, MaxTimeout, out var timeout))
+        if (!BoundedTimeout.TryParse(Timeout, MaxTimeout, out var timeout))
             return Fault("http.request.invalid", $"The timeout '{Timeout?.ToJsonString()}' is not milliseconds or a time span of at most a day.");
         if (!TryStatusCodes(ExpectedStatusCodes, out var expected))
             return Fault("http.request.invalid", $"The expected status codes '{ExpectedStatusCodes?.ToJsonString()}' are not status codes.");

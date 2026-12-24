@@ -47,6 +47,25 @@ public sealed class MappingBindingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_legacy_request_path_is_refused_at_the_reading_input(bool expressionParameter)
+    {
+        var binding = expressionParameter
+            ? Expression("text", "JavaScript", "customer", "String", new Dictionary<string, ExpressionParameterBinding>
+            {
+                ["customer"] = new WorkflowRequestExpressionParameterBinding("customer-id", "CustomerId")
+            })
+            : new RuntimeInputBinding("text", new("String"), Durable, RuntimeInputBindingSource.WorkflowRequest,
+                workflowRequest: new RuntimeWorkflowRequestReference("customer-id", "CustomerId"));
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapReads(binding));
+        Assert.Equal("w0", refusal.Node);
+        Assert.Equal("text", refusal.Input);
+        Assert.Equal("A request read by a legacy path does not run on this host. Select the member instead.", refusal.Reason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void The_executables_UndefinedAsNull_policy_maps_onto_the_workflow(bool undefinedAsNull)
     {
         // Spec 1232: the kernel's expression and script requests read the policy from the workflow.

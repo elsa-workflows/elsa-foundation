@@ -10,6 +10,7 @@ using Elsa3.Mapping.Conversion;
 using Elsa3.Mapping.Internal;
 using Elsa3.Models;
 using Fluid;
+using static Elsa3.Mapping.Services.Elsa3JavaScriptSyntax;
 
 namespace Elsa3.Mapping.Services;
 
@@ -147,7 +148,7 @@ public sealed class Elsa3ExpressionRewriter(
         {
             var script = new Parser(new ParserOptions { AllowReturnOutsideFunction = true }).ParseScript(source);
             // Count a loop value too: replacing a later read with its loop slot must not discard a legacy write.
-            var analyzer = new JavaScriptAnalyzer(resolve) { Mode = Elsa3JavaScriptMode.Expression, Source = source, ReplacedGlobals = _replacedGlobals };
+            var analyzer = new JavaScriptAnalyzer(resolve) { Mode = Elsa3JavaScriptMode.Expression, Source = source, ReplacedGlobals = _replacedGlobals, Guids = new Elsa3GuidFlow(script) };
             analyzer.CollectReassignedNames(script);
             return analyzer.ReusableScriptMayWrite(script);
         }
@@ -431,8 +432,7 @@ public sealed class Elsa3ExpressionRewriter(
         if (dotNetIssue.Length > 0 || missing.Length > 0)
             return Elsa3ExpressionRewriteResult.Failure(dotNetIssue.Concat(missing));
 
-        return result.WithConversionNotes(analyzer.Warnings, analyzer.AppliedDateInterpretation, analyzer.MayAccessNativeCompletion,
-            analyzer.IndirectVariableAccess, analyzer.ValueIdentifiers);
+        return result.WithConversionNotes(analyzer.Warnings, analyzer.AppliedDateInterpretation, analyzer.MayAccessNativeCompletion);
     }
 
     /// <summary>
@@ -567,6 +567,7 @@ public sealed class Elsa3ExpressionRewriter(
             Source = source,
             DateInterpretation = _options.DateInterpretation,
             SourceTimeZone = _options.SourceTimeZone,
+            Guids = new Elsa3GuidFlow(script),
         };
         analyzerUsed = analyzer;
         analyzer.CollectReassignedNames(script);
@@ -744,6 +745,11 @@ public sealed class Elsa3ExpressionRewriter(
         "a number written with a leading zero such as 010 (write 8 or 0o10); a function with two parameters of the same name; " +
         "'delete' applied to a variable; a reserved word such as let, static or yield used as a name.";
 
+    private static readonly Elsa3ExpressionRewriteIssue LiquidFileMember = new(
+        Elsa3ImportDiagnosticCodes.LiquidFileMember,
+        "The Liquid template reads a member of an uploaded file, such as its file name. Elsa 3's Liquid knew no members of a file, so the read gave nothing: an empty text, or false in a condition. Elsa 4 gives the member's value.",
+        "No action is needed when the template was meant to use the file's value: it now does. To keep what Elsa 3 rendered, remove the read from the template in Elsa 3 and run the migration again.");
+
     private static bool IsLiquidIdentifier(string value) =>
         value.Length > 0 && (char.IsLetter(value[0]) || value[0] == '_') &&
         value.Skip(1).All(character => char.IsLetterOrDigit(character) || character is '_' or '-');
@@ -768,6 +774,7 @@ public sealed class Elsa3ExpressionRewriter(
         var parameters = new Dictionary<string, ExpressionParameterBinding>(StringComparer.Ordinal);
         var issues = new List<Elsa3ExpressionRewriteIssue>();
         var requestedEdits = new List<LiquidRootEdit>();
+        var readsFileMember = false;
 
         var syntax = EnumerateFluidSyntax(template).ToArray();
         if (syntax.Any(node => node.GetType().Name.Contains("Assign", StringComparison.OrdinalIgnoreCase) ||
@@ -832,6 +839,9 @@ public sealed class Elsa3ExpressionRewriter(
                     issues.Add(Elsa3WrappedResultReads.LiquidRead(variableName));
                     continue;
                 }
+
+                if (resolution.ScriptValueKind == Elsa3ScriptValueKind.File && segments.Count > 2)
+                    readsFileMember = true;
 
                 var pinned = new VariableExpressionParameterBinding(variable.DeclaringScopeNodeId, variable.VariableKey, ExpressionParameterSurfaces.Variables);
                 if (!TryAddParameter(parameters, ExpressionParameterSurfaces.VariablesKey(variableName), pinned, out var variableCollision))
@@ -914,8 +924,8 @@ public sealed class Elsa3ExpressionRewriter(
         if (issues.Count > 0)
             return Elsa3ExpressionRewriteResult.Failure(issues);
 
-        return Elsa3ExpressionRewriteResult.Success(
-            CreateDefinition("Liquid", ApplyEdits(source, edits), resultType, parameters));
+        return Elsa3ExpressionRewriteResult.Success(CreateDefinition("Liquid", ApplyEdits(source, edits), resultType, parameters))
+            .WithConversionNotes(readsFileMember ? [LiquidFileMember] : [], appliedDateInterpretation: false, mayAccessNativeCompletion: false);
     }
 
     private const string PendingOutcomes = "__elsa3Outcomes";
@@ -989,7 +999,6 @@ public sealed class Elsa3ExpressionRewriter(
     private static string FinalCompletion(string? selection) =>
         selection is null ? string.Empty : $"\nreturn complete(undefined, {selection});";
 
-    /// <summary>The <c>return</c> statements outside every function, which Elsa 3 allowed and evaluated as the result.</summary>
     /// <summary>
     /// Whether a statement never completes normally: every path through it returns or throws. Loops, switches and
     /// labelled statements are not followed; they count as able to complete.
@@ -1004,6 +1013,7 @@ public sealed class Elsa3ExpressionRewriter(
         _ => false,
     };
 
+    /// <summary>The <c>return</c> statements outside every function, which Elsa 3 allowed and evaluated as the result.</summary>
     private static void CollectTopLevelReturns(Node node, List<ReturnStatement> returns)
     {
         foreach (var child in node.ChildNodes)
@@ -1194,6 +1204,9 @@ public sealed class Elsa3ExpressionRewriter(
         /// each check.
         /// </summary>
         private Elsa3ExpressionRewriteIssue? _ambiguousMemberTarget;
+
+        /// <summary>The script's GUIDs, which were live .NET objects in Elsa 3 (#6411).</summary>
+        public required Elsa3GuidFlow Guids { get; init; }
 
         /// <summary>The source being converted, for quoting the offending expression in a diagnostic.</summary>
         public string Source { get; init; } = string.Empty;
@@ -1576,21 +1589,6 @@ public sealed class Elsa3ExpressionRewriter(
         public bool DeclaresComplete { get; private set; }
         public bool MayAccessNativeCompletion { get; private set; }
 
-        /// <summary>
-        /// The first construct in the script that can reach a variable without naming it where this analysis sees the
-        /// read (#6418): the global object (<c>globalThis</c>, <c>Reflect</c>, a function's <c>this</c>), code built at
-        /// run time (<c>eval</c>, <c>Function</c>, a <c>constructor</c> or prototype member), <c>getVariable</c> used
-        /// other than as a direct call or declared by the script, or <c>variables</c> used other than for a member or
-        /// declared by the script. Null when the script has none.
-        /// </summary>
-        public string? IndirectVariableAccess { get; private set; }
-
-        /// <summary>
-        /// Every identifier the script uses as a value, a callee or a declared name, with escapes resolved (#6418). A name
-        /// the script declares itself is included: see <see cref="NoteIndirectVariableAccess"/>.
-        /// </summary>
-        public HashSet<string> ValueIdentifiers { get; } = new(StringComparer.Ordinal);
-
         private void RecordOutcomeSetter(CallExpression call, string name)
         {
             CallsOutcomeSetter = true;
@@ -1866,67 +1864,49 @@ public sealed class Elsa3ExpressionRewriter(
 
         /// <summary>
         /// Elsa 3 registered <c>System.Guid</c> as a type, and Jint resolved its members in PascalCase and camelCase (#6311).
-        /// <c>Guid.NewGuid()</c> and <c>Guid.Parse(text)</c> gave a live .NET Guid. Its text, the 36-character "D" form,
-        /// is what Elsa 4's <c>newGuidString()</c> and <c>parseGuid(text)</c> give. <c>ToString()</c> with no format, "D"
-        /// or "" was that text, and "N" was that text without its hyphens; .NET reads the format letter in either case. The
-        /// Guid itself converts only where Elsa 3 turned it into text at once (<see cref="IsGuidTextPosition"/>). Elsewhere
-        /// a later use such as <c>g.toString('N')</c> on a <c>var</c> or a parameter, which Jint also ran on the .NET
-        /// Guid, would give different text, so it is refused. Any other format, and any other <c>Guid</c> member, is refused.
+        /// <c>Guid.NewGuid()</c>, <c>Guid.Parse(text)</c> and Elsa 3's own <c>newGuid()</c> and <c>parseGuid(text)</c> gave a
+        /// live .NET Guid. Its text, the 36-character "D" form, is what Elsa 4's <c>newGuidString()</c> and
+        /// <c>parseGuid(text)</c> give. <c>ToString()</c> with no format, "D" or "" was that text, and "N" was that text
+        /// without its hyphens; .NET reads the format letter in either case. A GUID kept as a value converts where
+        /// <see cref="Elsa3GuidFlow"/> can follow it. Any other format, and any other <c>Guid</c> member, is refused.
         /// </summary>
         private bool TryConvertGuidCall(CallExpression call)
         {
-            if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "ToString" or "toString" }, Object: CallExpression created } &&
-                (IsGuidMemberCall(created, "NewGuid", 0) || IsGuidParse(created)))
+            if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "ToString" or "toString" } format } formatted)
             {
-                bool? hyphens = call.Arguments.Count switch
+                var created = formatted.Object as CallExpression;
+                var createdByType = created is not null && (IsGuidMemberCall(created, Elsa3GuidFlow.IsNewGuid) || IsGuidParse(created));
+                if (createdByType || Guids.OriginOf(formatted.Object) is not null)
                 {
-                    0 => true,
-                    1 when call.Arguments[0] is Literal { Value: "" or "D" or "d" } => true,
-                    1 when call.Arguments[0] is Literal { Value: "N" or "n" } => false,
-                    _ => null,
-                };
-                if (hyphens is null)
-                {
-                    RefusedGlobalNames.Add("Guid");
-                    Issues.Add(new Elsa3ExpressionRewriteIssue(
-                        Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                        "JavaScript formats a .NET Guid from 'Guid' in a way the Elsa 4 JavaScript engine does not provide: only ToString() " +
-                        "with no argument, or with the literal format \"D\", \"N\" (in either case) or \"\", converts.",
-                        GuidGuidance));
-                    VisitArguments(created);
-                    VisitArguments(call);
+                    if (GuidFormatHasHyphens(call) is not { } hyphens)
+                    {
+                        RefuseGuid(createdByType ? Elsa3GuidOrigin.Type : Guids.OriginOf(formatted.Object)!.Value,
+                            "JavaScript formats a .NET Guid from 'Guid', newGuid() or parseGuid(text) in the script in a way the Elsa 4 JavaScript engine does not provide: only ToString() " +
+                            "with no argument, or with the literal format \"D\", \"N\" (in either case) or \"\", converts.");
+                        if (createdByType)
+                            VisitArguments(created!);
+                        VisitArguments(call);
+                        return true;
+                    }
+
+                    var suffix = hyphens ? string.Empty : ".replaceAll('-', '')";
+                    if (createdByType)
+                        ConvertCreatedGuidText(call, created!, suffix);
+                    else
+                    {
+                        AddGuidEdits(null, [new SourceEdit(format.Start, call.End, "toString()" + suffix)]);
+                        Visit(formatted.Object);
+                    }
                     return true;
                 }
-
-                var suffix = hyphens.Value ? string.Empty : ".replaceAll('-', '')";
-                if (created.Arguments.Count == 0)
-                {
-                    ConvertGuidCall(call, JavaScriptBuiltInFunctions.NewGuidString, $"{JavaScriptBuiltInFunctions.NewGuidString}(){suffix}");
-                    return true;
-                }
-
-                // A template literal is text the .NET-usage analysis does not take for the GUID parseGuid returns.
-                var text = created.Arguments[0];
-                AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid,
-                [
-                    new SourceEdit(call.Start, text.Start, $"`${{{JavaScriptBuiltInFunctions.ParseGuid}("),
-                    new SourceEdit(text.End, call.End, $")}}`{suffix}"),
-                ]);
-                WrapGuidTextArgument(text);
-                return true;
             }
 
-            if (!IsGuidMemberCall(call, "NewGuid", 0) && !IsGuidParse(call))
+            if (!IsGuidMemberCall(call, Elsa3GuidFlow.IsNewGuid) && !IsGuidParse(call))
                 return false;
 
-            if (!IsGuidTextPosition(call))
+            if (!Guids.IsFollowed(call))
             {
-                RefusedGlobalNames.Add("Guid");
-                Issues.Add(new Elsa3ExpressionRewriteIssue(
-                    Elsa3ImportDiagnosticCodes.ForbiddenCapability,
-                    "JavaScript keeps a .NET Guid from 'Guid' as a value instead of turning it into text at once. Elsa 4 has only the " +
-                    "GUID's text, and a later use of the value, such as toString('N'), would not give the text Elsa 3 gave.",
-                    GuidGuidance));
+                RefuseKeptGuid(Elsa3GuidOrigin.Type);
                 VisitArguments(call);
                 return true;
             }
@@ -1942,24 +1922,61 @@ public sealed class Elsa3ExpressionRewriter(
             return true;
         }
 
-        /// <summary>
-        /// Where Elsa 3 turned the Guid into its text at once: an operand of <c>+</c>, the value of <c>+=</c>, a template
-        /// literal's expression (not of a tagged template), or the result (a top-level expression statement or
-        /// return), which leaves the script as JSON text.
-        /// </summary>
-        private bool IsGuidTextPosition(CallExpression call)
+        /// <summary>Whether a Guid's text in the format this <c>toString</c> call asks for has hyphens; null for a format that does not convert.</summary>
+        private static bool? GuidFormatHasHyphens(CallExpression call) => call.Arguments.Count switch
         {
-            var parent = _syntaxParents.Count >= 2 ? _syntaxParents[^2] : null;
-            return parent switch
+            0 => true,
+            1 when call.Arguments[0] is Literal { Value: "" or "D" or "d" } => true,
+            1 when call.Arguments[0] is Literal { Value: "N" or "n" } => false,
+            _ => null,
+        };
+
+        /// <summary><c>Guid.NewGuid().ToString(…)</c> and <c>Guid.Parse(text).ToString(…)</c>.</summary>
+        private void ConvertCreatedGuidText(CallExpression call, CallExpression created, string suffix)
+        {
+            if (created.Arguments.Count == 0)
             {
-                BinaryExpression { Operator: Operator.Addition } => true,
-                AssignmentExpression { Operator: Operator.AdditionAssignment } assignment => ReferenceEquals(assignment.Right, call),
-                // A tagged template hands its values to the tag function as they are.
-                TemplateLiteral => _syntaxParents.Count < 3 || _syntaxParents[^3] is not TaggedTemplateExpression,
-                // Arrow functions are not in _functions, so the enclosing nodes themselves are checked.
-                ExpressionStatement or ReturnStatement => !_syntaxParents.Any(enclosing => enclosing is IFunction or ClassBody or StaticBlock),
-                _ => false,
-            };
+                ConvertGuidCall(call, JavaScriptBuiltInFunctions.NewGuidString, $"{JavaScriptBuiltInFunctions.NewGuidString}(){suffix}");
+                return;
+            }
+
+            // A template literal is text the .NET-usage analysis does not take for the GUID parseGuid returns.
+            var text = created.Arguments[0];
+            AddGuidEdits(JavaScriptBuiltInFunctions.ParseGuid,
+            [
+                new SourceEdit(call.Start, text.Start, $"`${{{JavaScriptBuiltInFunctions.ParseGuid}("),
+                new SourceEdit(text.End, call.End, $")}}`{suffix}"),
+            ]);
+            WrapGuidTextArgument(text);
+        }
+
+        /// <summary>
+        /// #6411: refuses a GUID that leaves what the conversion can follow. One from Elsa 3's own functions is refused only
+        /// where the script would give another result: its text is what Elsa 3 gave wherever the value leaves the script as data.
+        /// </summary>
+        private void RefuseUnfollowedGuid(Node node)
+        {
+            if (Guids.OriginOf(node) is not { } origin || Guids.IsFollowed(node))
+                return;
+            if (origin == Elsa3GuidOrigin.Type || Guids.IsUsedAsObject(node) || Guids.FormatsUnknownValue)
+                RefuseKeptGuid(origin);
+        }
+
+        private void RefuseKeptGuid(Elsa3GuidOrigin origin) => RefuseGuid(origin,
+            "JavaScript keeps a .NET Guid from 'Guid', newGuid() or parseGuid(text) as a value in the script instead of turning it into text at once. Elsa 4 values are JSON, " +
+            "where a GUID is only its text, and a later use of the value, such as toString('N'), would not give the text Elsa 3 gave.");
+
+        private bool _refusedGuid;
+
+        private void RefuseGuid(Elsa3GuidOrigin origin, string message)
+        {
+            RefusedGlobalNames.UnionWith(["Guid", JavaScriptBuiltInFunctions.NewGuid, JavaScriptBuiltInFunctions.ParseGuid]);
+            if (_refusedGuid)
+                return;
+            _refusedGuid = true;
+            Issues.Add(new Elsa3ExpressionRewriteIssue(
+                origin == Elsa3GuidOrigin.Type ? Elsa3ImportDiagnosticCodes.ForbiddenCapability : Elsa3ImportDiagnosticCodes.DotNetMemberUsage,
+                message, GuidGuidance));
         }
 
         /// <summary>
@@ -1985,26 +2002,21 @@ public sealed class Elsa3ExpressionRewriter(
                 Edits.Add(edit);
         }
 
-        private bool IsGuidParse(CallExpression call) =>
-            IsGuidMemberCall(call, "Parse", 1) && call.Arguments[0] is not (SpreadElement or SequenceExpression);
+        private bool IsGuidParse(CallExpression call) => IsGuidMemberCall(call, Elsa3GuidFlow.IsParse);
 
-        private bool IsGuidMemberCall(CallExpression call, string member, int arguments) =>
-            call.Arguments.Count == arguments &&
-            call.Callee is MemberExpression { Computed: false, Object: Identifier { Name: "Guid" }, Property: Identifier property } &&
-            (property.Name == member || property.Name == char.ToLowerInvariant(member[0]) + member[1..]) &&
-            !IsDeclared("Guid");
+        private bool IsGuidMemberCall(CallExpression call, Func<CallExpression, bool> isMember) => isMember(call) && !IsDeclared("Guid");
 
         private void ConvertGuidCall(CallExpression call, string builtIn, string replacement) =>
             AddGuidEdits(builtIn, [new SourceEdit(call.Start, call.End, replacement)]);
 
         /// <summary>
-        /// A converted Guid use. A script that declares the built-in's name itself is ambiguous; either way the edits also
-        /// go to <see cref="GuidAnalysisEdits"/>.
+        /// A converted Guid use. A script that declares the name of the built-in the edits add is ambiguous; either way the
+        /// edits also go to <see cref="GuidAnalysisEdits"/>.
         /// </summary>
-        private void AddGuidEdits(string builtIn, SourceEdit[] edits)
+        private void AddGuidEdits(string? builtIn, SourceEdit[] edits)
         {
             GuidAnalysisEdits.AddRange(edits);
-            if (IsDeclared(builtIn))
+            if (builtIn is not null && IsDeclared(builtIn))
                 Issues.Add(AmbiguousGuidBuiltIn(builtIn));
             else
                 Edits.AddRange(edits);
@@ -2175,18 +2187,19 @@ public sealed class Elsa3ExpressionRewriter(
             try
             {
                 // A bare native helper reference can be aliased without being a direct host-function call.
-                // The global object also allows computed access to that helper. Record this separately so
+                // Reflection also allows computed access to that helper. Record this separately so
                 // newly enabled Switch bodies cannot claim proven outcome safety from setter names alone.
-                if (node is Identifier { Name: "complete" or "globalThis" or "Function" or "eval" or "Reflect" } identifier
+                if (node is Identifier { Name: "complete" or "Reflect" } identifier
                     && IsValueReference(identifier, parent) && !IsDeclared(identifier.Name))
                     MayAccessNativeCompletion = true;
                 if (node is ObjectPattern pattern && pattern.Properties.OfType<Property>().Any(property =>
                     MightSelectCompletionCapability(property.Key, property.Computed)))
                     MayAccessNativeCompletion = true;
-                NoteIndirectVariableAccess(node, parent);
+                RefuseHiddenAccess(node, parent);
+                RefuseUnfollowedGuid(node);
                 if (node is MemberExpression member)
                 {
-                    var name = member.Computed ? (member.Property as Literal)?.Value as string : (member.Property as Identifier)?.Name;
+                    var name = FixedKey(member);
                     var dataVariableRead = member.Object is Identifier { Name: "variables" } && !IsDeclared("variables");
                     // An unresolved property can select a prototype constructor and be passed/aliased before
                     // invocation. Numeric literal indexes and named data properties cannot select that capability.
@@ -2216,66 +2229,108 @@ public sealed class Elsa3ExpressionRewriter(
             }
         }
 
-        /// <summary>Records <see cref="IndirectVariableAccess"/> and <see cref="ValueIdentifiers"/> for one node.</summary>
-        private void NoteIndirectVariableAccess(Node node, Node? parent)
+        /// <summary>
+        /// #6433: refuses a way to a variable, input or activity output that the conversion does not see: the global object, a
+        /// member of a function's <c>this</c>, a <c>var</c> that kept the global of its name in Elsa 3, and code built when the
+        /// script runs. A reader used as a value is refused where its identifier is visited.
+        /// </summary>
+        private void RefuseHiddenAccess(Node node, Node? parent)
         {
             switch (node)
             {
-                case ThisExpression:
-                    IndirectVariableAccess ??= "this";
+                case Identifier { Name: "globalThis" } root when IsValueReference(root, parent) && !IsDeclared(root.Name) && !IsTypeOfOperand(root):
+                    RefuseHidden(root.Name, DynamicIssue("JavaScript uses 'globalThis', the object that holds every global function and value, so the converter cannot tell which value is read through it."));
                     break;
-                // The callee of a call the analysis converts itself (a built-in, say) is not visited as a node of its own.
-                case CallExpression { Callee: Identifier callee }:
-                    ValueIdentifiers.Add(callee.Name);
+                case Identifier { Name: "eval" or "Function" } builder when IsValueReference(builder, parent) && !IsDeclared(builder.Name) && !IsInspected(builder):
+                    RefuseHidden(builder.Name, CodeBuiltAtRunTime(builder.Name));
                     break;
-                case Identifier identifier when IsValueReference(identifier, parent):
-                    // Declared by the script or not: Elsa 3 ran a script as a global script, where a top-level var kept
-                    // the global of that name, and the conversion may have wrapped the script in a function, so where a
-                    // declaration stood in Elsa 3 is not known here.
-                    ValueIdentifiers.Add(identifier.Name);
-                    var indirect = identifier.Name switch
-                    {
-                        "globalThis" or "Function" or "eval" or "Reflect" => true,
-                        // A direct call is resolved; an alias, an argument or a script's own declaration is not.
-                        "getVariable" => IsDeclared("getVariable") || !(parent is CallExpression call && ReferenceEquals(call.Callee, identifier)),
-                        "variables" => IsDeclared("variables") || !(parent is MemberExpression owner && ReferenceEquals(owner.Object, identifier)),
-                        _ => false
-                    };
-                    if (indirect)
-                        IndirectVariableAccess ??= identifier.Name;
+                case MemberExpression member when FixedKey(member) == "constructor" && !IsInspected(member) && !IsAssigned(member):
+                case ObjectPattern pattern when pattern.Properties.OfType<Property>().Any(property => FixedKey(property) == "constructor"):
+                    RefuseHidden("constructor", CodeBuiltAtRunTime("constructor"));
                     break;
-                case MemberExpression member:
-                    var key = member.Computed ? (member.Property as Literal)?.Value as string : (member.Property as Identifier)?.Name;
-                    if (IsCompletionCapabilityKey(key))
-                        IndirectVariableAccess ??= key;
+                case MemberExpression { Object: ThisExpression } member when _functions.Count > 0 && FixedKey(member) is { } key && IsWorkflowAccess(key) && !ThisDefines(key):
+                    RefuseHidden($"this.{key}", DynamicIssue($"JavaScript reads '{key}' through 'this', which was the object that holds every global function and value in Elsa 3. In Elsa 4 'this' is not that object there."));
                     break;
-                case ObjectPattern pattern:
-                    foreach (var property in pattern.Properties.OfType<Property>())
-                    {
-                        var name = property.Key switch
-                        {
-                            Identifier named when !property.Computed => named.Name,
-                            Literal { Value: string text } => text,
-                            _ => null
-                        };
-                        if (IsCompletionCapabilityKey(name))
-                            IndirectVariableAccess ??= name;
-                    }
+                case VariableDeclaration { Kind: VariableDeclarationKind.Var } declaration when IsAtScriptLevel():
+                    var names = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var declarator in declaration.Declarations)
+                        CollectBindings(declarator.Id, names);
+                    foreach (var name in names.Where(IsWorkflowAccess))
+                        RefuseHidden(name, GeneratedAccessorIssue(name) ?? DynamicIssue(
+                            $"JavaScript declares 'var {name}'. In Elsa 3 '{name}' was already a global function or value, and a 'var' of that name kept it until the script assigned another; in Elsa 4 the 'var' is a new, empty value. Give the script's own value another name."));
                     break;
             }
         }
 
-        private static bool IsValueReference(Identifier identifier, Node? parent) => parent switch
+        /// <summary>
+        /// Whether <c>this</c> at the node being visited is an object or class instance of the script that defines
+        /// <paramref name="key"/>: the nearest function with a <c>this</c> of its own is a member of an object or class that does.
+        /// </summary>
+        private bool ThisDefines(string key)
         {
-            MemberExpression { Computed: false } member when ReferenceEquals(member.Property, identifier) => false,
-            Property { Computed: false } property when ReferenceEquals(property.Key, identifier) && !ReferenceEquals(property.Value, identifier) => false,
-            MethodDefinition { Computed: false } method when ReferenceEquals(method.Key, identifier) => false,
-            PropertyDefinition { Computed: false } field when ReferenceEquals(field.Key, identifier) => false,
-            AccessorProperty { Computed: false } accessor when ReferenceEquals(accessor.Key, identifier) => false,
-            LabeledStatement labeled when ReferenceEquals(labeled.Label, identifier) => false,
-            BreakStatement or ContinueStatement => false,
-            _ => true
-        };
+            var function = _syntaxParents.FindLastIndex(node => node is ClassBody or IFunction and not ArrowFunctionExpression);
+            var owner = function < 0 ? null
+                : _syntaxParents[function] is ClassBody body ? body
+                : function > 1 && _syntaxParents[function - 1] is Property or MethodDefinition or PropertyDefinition ? _syntaxParents[function - 2]
+                : null;
+            return owner is not null && DefinedMembers(owner).Contains(key);
+        }
+
+        private readonly HashSet<string> _reportedHiddenAccess = new(StringComparer.Ordinal);
+
+        private void RefuseHidden(string construct, Elsa3ExpressionRewriteIssue issue)
+        {
+            if (_reportedHiddenAccess.Add(construct))
+                Issues.Add(issue);
+        }
+
+        private static Elsa3ExpressionRewriteIssue CodeBuiltAtRunTime(string construct) => new(
+            Elsa3ImportDiagnosticCodes.ForbiddenCapability,
+            $"JavaScript uses '{construct}', which can build code from text when the script runs. The converter cannot see which values that code reads or writes.",
+            "In Elsa 3, write the code itself in the script instead of building it from text, and run the migration again. " +
+            "To look at a value's type, use 'instanceof' or 'typeof', or compare '.constructor' directly.");
+
+        /// <summary>Whether Elsa 3 had a global function or value under <paramref name="name"/> that reads or writes the workflow's values.</summary>
+        private bool IsWorkflowAccess(string name) => WorkflowGlobals.Contains(name) || ClashesWithGeneratedAccessor(name);
+
+        private static readonly HashSet<string> WorkflowGlobals = new(
+            new[] { "variables", "getVariable", "getInput", "getOutputFrom" }.Concat(SetterCalls).Concat(StateSetters).Concat(StateGetters).Concat(InstanceMembers.Keys),
+            StringComparer.Ordinal);
+
+        /// <summary>Whether the script only looks at the function being visited (its type, name or identity), so it neither calls it nor hands it on.</summary>
+        private bool IsInspected(Node node)
+        {
+            var index = _syntaxParents.Count - 2;
+            while (index >= 0 && _syntaxParents[index] is ChainExpression)
+                index--;
+            return index >= 0 && _syntaxParents[index] switch
+            {
+                UnaryExpression { Operator: Operator.TypeOf } => true,
+                BinaryExpression { Operator: Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality or Operator.InstanceOf } => true,
+                MemberExpression owner => ReferenceEquals(owner.Object, node) && FixedKey(owner) is not (null or "call" or "apply" or "bind"),
+                _ => false
+            };
+        }
+
+        /// <summary>
+        /// Whether a <c>var</c> being visited was a global one in Elsa 3. The conversion may have wrapped the script in
+        /// functions of its own, each <c>(() => { … })()</c>, so those count as the script's own level.
+        /// </summary>
+        private bool IsAtScriptLevel()
+        {
+            for (var index = _syntaxParents.Count - 1; index >= 0; index--)
+            {
+                if (_syntaxParents[index] is StaticBlock ||
+                    _syntaxParents[index] is IFunction function &&
+                    !(function is ArrowFunctionExpression { Params.Count: 0 } wrapper && index > 0 &&
+                      _syntaxParents[index - 1] is CallExpression call && ReferenceEquals(call.Callee, wrapper)))
+                    return false;
+            }
+            return true;
+        }
+
+        private bool IsAssigned(MemberExpression member) =>
+            _syntaxParents.Count >= 2 && _syntaxParents[^2] is AssignmentExpression assignment && ReferenceEquals(assignment.Left, member);
 
         private static bool MightSelectCompletionCapability(Node key, bool computed) => key switch
         {
@@ -2442,30 +2497,6 @@ public sealed class Elsa3ExpressionRewriter(
                 return;
             foreach (var declarator in declaration.Declarations)
                 CollectBindings(declarator.Id, names);
-        }
-
-        private static void CollectBindings(Node? pattern, HashSet<string> names)
-        {
-            switch (pattern)
-            {
-                case Identifier identifier:
-                    names.Add(identifier.Name);
-                    break;
-                case ArrayPattern array:
-                    foreach (var element in array.Elements)
-                        CollectBindings(element, names);
-                    break;
-                case ObjectPattern objectPattern:
-                    foreach (var property in objectPattern.Properties)
-                        CollectBindings(property is Property { } bound ? bound.Value : property, names);
-                    break;
-                case AssignmentPattern assigned:
-                    CollectBindings(assigned.Left, names);
-                    break;
-                case RestElement rest:
-                    CollectBindings(rest.Argument, names);
-                    break;
-            }
         }
 
         public Dictionary<string, ExpressionParameterBinding> Parameters { get; } = new(StringComparer.Ordinal);
@@ -2756,12 +2787,8 @@ public sealed class Elsa3ExpressionRewriter(
 
                     // Elsa 3 registered built-ins and generated accessors in an order its source does not fix, so a
                     // variable or input whose accessor has the built-in's name leaves the call ambiguous (R-3).
-                    if (resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, callee.Name["get".Length..])).Succeeded)
+                    if (RefuseAmbiguousBuiltIn(callee.Name))
                     {
-                        Issues.Add(new Elsa3ExpressionRewriteIssue(
-                            Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                            $"JavaScript calls '{callee.Name}', which has two meanings in this workflow: an Elsa 3 built-in function, and the function Elsa 3 generated to read the variable or input named '{callee.Name[3..]}'. The export does not show which of the two the script got.",
-                            $"In Elsa 3, give the variable or input '{callee.Name[3..]}' another name, use the new name in the scripts that read it, and run the migration again. '{callee.Name}()' then means the built-in function only."));
                         return;
                     }
 
@@ -2888,13 +2915,8 @@ public sealed class Elsa3ExpressionRewriter(
                 if (Elsa3JavaScriptNames.Elsa4BuiltIns.Contains(callee.Name))
                 {
                     // Elsa 3 registered built-ins and generated accessors in an order its source does not fix (R-3).
-                    if (callee.Name.StartsWith("get", StringComparison.Ordinal) &&
-                        resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, callee.Name["get".Length..])).Succeeded)
+                    if (RefuseAmbiguousBuiltIn(callee.Name))
                     {
-                        Issues.Add(new Elsa3ExpressionRewriteIssue(
-                            Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                            $"JavaScript calls '{callee.Name}', which has two meanings in this workflow: an Elsa 3 built-in function, and the function Elsa 3 generated to read the variable or input named '{callee.Name[3..]}'. The export does not show which of the two the script got.",
-                            $"In Elsa 3, give the variable or input '{callee.Name[3..]}' another name, use the new name in the scripts that read it, and run the migration again. '{callee.Name}()' then means the built-in function only."));
                         VisitArguments(call);
                         return;
                     }
@@ -2941,7 +2963,7 @@ public sealed class Elsa3ExpressionRewriter(
                         RefusedGlobalNames.Add(callee.Name);
                     var message = $"JavaScript calls '{callee.Name}', which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.";
                     Report(CanBeMatched(callee.Name)
-                        ? Elsa3ExpressionRewriteIssue.HostFunctionMissing(callee.Name, message, UndeclaredFunctionGuidance(callee.Name))
+                        ? setterResolution?.Issue ?? Elsa3ExpressionRewriteIssue.HostFunctionMissing(callee.Name, message, UndeclaredFunctionGuidance(callee.Name))
                         : new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.ForbiddenCapability, message, UnmatchableFunctionGuidance), call);
                     VisitArguments(call);
                     return;
@@ -3092,19 +3114,12 @@ public sealed class Elsa3ExpressionRewriter(
                 return;
             }
 
-            // A generated accessor passed around as a value has no static read to lower.
-            if (node is Identifier accessorValue && !IsDeclared(accessorValue.Name) &&
-                TryGetAccessorName(accessorValue.Name, "get", out var accessorValueName) &&
-                resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, accessorValueName)).Succeeded)
+            // A reader passed around as a value has no static read to lower.
+            if (node is Identifier reader && !IsDeclared(reader.Name) && !IsWriteTarget(reader) &&
+                reader.Name != "variables" && IsWorkflowAccess(reader.Name))
             {
-                Issues.Add(DynamicIssue($"JavaScript uses '{accessorValue.Name}' as a value (it stores it or passes it on) instead of calling it. '{accessorValue.Name}' is the function Elsa 3 generated to read a variable or input, and the converter converts only a direct call '{accessorValue.Name}()'."));
-                return;
-            }
-
-            if (node is Identifier stateHelper && !IsDeclared(stateHelper.Name) &&
-                (StateSetters.Contains(stateHelper.Name) || StateGetters.Contains(stateHelper.Name)))
-            {
-                Issues.Add(DynamicIssue($"JavaScript uses the Elsa 3 function '{stateHelper.Name}' as a value (it stores it or passes it on) instead of calling it. The converter converts only a direct call of it."));
+                RefuseHidden(reader.Name, GeneratedAccessorIssue(reader.Name) ?? DynamicIssue(
+                    $"JavaScript uses '{reader.Name}' as a value (it stores it or passes it on) instead of calling it. The converter converts only a direct call of '{reader.Name}'."));
                 return;
             }
 
@@ -3270,11 +3285,8 @@ public sealed class Elsa3ExpressionRewriter(
                 VisitArguments(call);
                 return;
             }
-            if (getter && resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, callee.Name[3..])).Succeeded)
+            if (RefuseAmbiguousBuiltIn(callee.Name))
             {
-                Issues.Add(new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                    $"JavaScript calls '{callee.Name}', which has two meanings in this workflow: an Elsa 3 built-in function, and the function Elsa 3 generated to read the variable or input named '{callee.Name[3..]}'. The export does not show which of the two the script got.",
-                    $"In Elsa 3, give the variable or input '{callee.Name[3..]}' another name, use the new name in the scripts that read it, and run the migration again. '{callee.Name}()' then means the built-in function only."));
                 return;
             }
             var target = callee.Name switch
@@ -3406,12 +3418,17 @@ public sealed class Elsa3ExpressionRewriter(
 
             if (!resolution.Succeeded)
             {
-                Issues.Add(resolution.Issue!.Code == Elsa3ImportDiagnosticCodes.DanglingReference
-                    ? new Elsa3ExpressionRewriteIssue(
+                Issues.Add(resolution.Issue switch
+                {
+                    // In a reusable workflow the write may have reached a variable of the workflow that uses it (#6321).
+                    { Code: Elsa3ImportDiagnosticCodes.DanglingReference } missing when IsReusable =>
+                        missing with { Code = Elsa3ImportDiagnosticCodes.SetterOfUndeclaredVariable },
+                    { Code: Elsa3ImportDiagnosticCodes.DanglingReference } => new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.SetterOfUndeclaredVariable,
                         $"JavaScript calls '{calleeName}' for variable '{name}', which the workflow does not declare. Elsa 3 created the variable on its first write; Elsa 4 never creates a variable from a script.",
-                        $"Declare variable '{name}' in the Elsa 3 workflow before import.")
-                    : resolution.Issue);
+                        $"Declare variable '{name}' in the Elsa 3 workflow before import."),
+                    var issue => issue!
+                });
                 return false;
             }
 
@@ -3877,12 +3894,54 @@ public sealed class Elsa3ExpressionRewriter(
                 case Elsa3ScriptValueKind.Collection:
                     KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.Collection;
                     break;
+                case Elsa3ScriptValueKind.Dynamic:
+                    WarnObjectAsText(node);
+                    break;
                 case Elsa3ScriptValueKind.File:
                     KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.File;
                     break;
             }
 
             return access;
+        }
+
+        /// <summary>
+        /// #6676: warns, once per script, when the read being visited is turned into text and can be an object. The text of a
+        /// JSON object or list was JSON in Elsa 3. An object kept in a local first is not followed.
+        /// </summary>
+        private void WarnObjectAsText(Node read)
+        {
+            if (!IsTurnedIntoText(read) || Warnings.Any(warning => warning.Code == Elsa3ImportDiagnosticCodes.ObjectAsText))
+                return;
+            Warnings.Add(new Elsa3ExpressionRewriteIssue(
+                Elsa3ImportDiagnosticCodes.ObjectAsText,
+                $"JavaScript turns a value into text at {Position(read)}, and the value's type does not rule out an object or a list. The text of an object that was read as JSON was indented JSON in Elsa 3; in Elsa 4 it is '[object Object]', and the text of a list is its items with commas between them.",
+                "No action is needed when the value is always text, a number or true/false. When it can be an object or a list, write the text you need in Elsa 3 and run the migration again: " +
+                "read a member of it, for example 'getAcmeOrder().total', or use 'JSON.stringify(getAcmeOrder())'."));
+        }
+
+        private bool IsTurnedIntoText(Node read)
+        {
+            var parent = _syntaxParents.Count >= 2 ? _syntaxParents[^2] : null;
+            return parent switch
+            {
+                // A tagged template hands its values to the tag function as they are.
+                TemplateLiteral => _syntaxParents.Count < 3 || _syntaxParents[^3] is not TaggedTemplateExpression,
+                BinaryExpression { Operator: Operator.Addition } => IsTextSum(_syntaxParents.Take(_syntaxParents.Count - 1).Reverse()
+                    .TakeWhile(node => node is BinaryExpression { Operator: Operator.Addition }).Last()),
+                AssignmentExpression { Operator: Operator.AdditionAssignment } assignment => ReferenceEquals(assignment.Right, read),
+                CallExpression { Callee: Identifier { Name: "String" } } call => !ReferenceEquals(call.Callee, read) && !IsDeclared("String"),
+                // The receiver of toString() is visited straight from its call.
+                CallExpression { Callee: MemberExpression callee } => ReferenceEquals(callee.Object, read) && FixedKey(callee) == "toString",
+                _ => false
+            };
+
+            static bool IsTextSum(Node node) => node switch
+            {
+                BinaryExpression { Operator: Operator.Addition } sum => IsTextSum(sum.Left) || IsTextSum(sum.Right),
+                Literal { Value: string } or TemplateLiteral => true,
+                _ => false
+            };
         }
 
         /// <summary>
@@ -4107,6 +4166,27 @@ public sealed class Elsa3ExpressionRewriter(
                 ? !resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, getter)).NoSource
                 : HasAccessorShape(name, "set", out var setter) &&
                   !resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedSetter, setter)).NoSource;
+
+        /// <summary>
+        /// Refuses a call of an Elsa 3 built-in when the workflow also gave Elsa 3 an accessor of that name: Elsa 3 registered
+        /// the two in an order its source does not fix (spec 247 R-3).
+        /// </summary>
+        private bool RefuseAmbiguousBuiltIn(string name)
+        {
+            if (!ClashesWithGeneratedAccessor(name))
+                return false;
+            Issues.Add(GeneratedAccessorIssue(name) ?? new Elsa3ExpressionRewriteIssue(
+                Elsa3ImportDiagnosticCodes.AmbiguousReference,
+                $"JavaScript calls '{name}', which has two meanings in this workflow: an Elsa 3 built-in function, and the function Elsa 3 generated to read the variable or input named '{name[3..]}'. The export does not show which of the two the script got.",
+                $"In Elsa 3, give the variable or input '{name[3..]}' another name, use the new name in the scripts that read it, and run the migration again. '{name}()' then means the built-in function only."));
+            return true;
+        }
+
+        /// <summary>Why the accessor Elsa 3 generated under <paramref name="name"/> does not convert at all; null when a direct call of it does.</summary>
+        private Elsa3ExpressionRewriteIssue? GeneratedAccessorIssue(string name) =>
+            HasAccessorShape(name, "get", out var getter) && resolve(new Elsa3AmbientReference(Elsa3AmbientReferenceKind.GeneratedAccessor, getter)) is { NoSource: false } resolution
+                ? resolution.Issue
+                : null;
 
         /// <summary>
         /// Whether registering a host function with <paramref name="name"/> as its member name would convert a call to it, so
@@ -4962,25 +5042,10 @@ public sealed class Elsa3ExpressionRewriteResult
 
     internal bool MayAccessNativeCompletion { get; private init; }
 
-    /// <summary>
-    /// The first construct in the Elsa 3 script that can reach a variable without the conversion seeing the read, such as
-    /// <c>globalThis</c> or <c>eval</c> (#6418); null when the script has none.
-    /// </summary>
-    internal string? IndirectVariableAccess { get; private init; }
-
-    /// <summary>
-    /// Every identifier the Elsa 3 script uses as a value, a callee or a declared name (#6418). A name the script declares
-    /// itself is included, since where a declaration stood in Elsa 3's global script is not known after wrapping.
-    /// </summary>
-    internal IReadOnlySet<string> ValueIdentifiers { get; private init; } = new HashSet<string>(StringComparer.Ordinal);
-
     internal Elsa3ExpressionRewriteResult WithConversionNotes(
-        IReadOnlyList<Elsa3ExpressionRewriteIssue> warnings, bool appliedDateInterpretation, bool mayAccessNativeCompletion,
-        string? indirectVariableAccess, IReadOnlySet<string> valueIdentifiers) =>
+        IReadOnlyList<Elsa3ExpressionRewriteIssue> warnings, bool appliedDateInterpretation, bool mayAccessNativeCompletion) =>
         new(Definition, Issues)
         {
-            IndirectVariableAccess = indirectVariableAccess,
-            ValueIdentifiers = valueIdentifiers,
             CompletionValueLost = CompletionValueLost,
             ScriptOutcomes = ScriptOutcomes,
             HasComputedVariableRead = HasComputedVariableRead,
@@ -5080,22 +5145,30 @@ public static class Elsa3ImportDiagnosticCodes
     public const string VariableTypeUnregistered = "ELS3-VARIABLE-TYPE-UNREGISTERED";
 
     /// <summary>
-    /// Warning: a variable, input or output used Elsa 3's Memory storage driver, which never persisted its value. It
-    /// converts to Elsa 4's default storage (elsa.json), so the value is now persisted with the workflow instance; the
-    /// migrator decides whether that is acceptable (docs/migration/elsa3-storage-drivers.md). Metadata: VariableName,
+    /// Error: a variable, input or output used Elsa 3's Memory storage driver, which never persisted its value, and Elsa 4
+    /// persists every one (docs/migration/elsa3-storage-drivers.md). Metadata: VariableName,
     /// InputName or OutputName, StorageDriverType (the Elsa 3 driver type), ComponentKind (storage-driver) and
     /// ComponentName (the same driver type, for the migration report's component inventory).
     /// </summary>
-    public const string MemoryStoragePersisted = "ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED";
+    public const string MemoryStorageUnsupported = "ELS3-MEMORY-STORAGE-UNSUPPORTED";
 
     /// <summary>
-    /// Warning: a variable, input or output used a custom Elsa 3 storage driver, which kept its value outside the workflow
-    /// instance. It converts to Elsa 4's default storage (elsa.json), so the value is now stored with the workflow
-    /// instance; the migrator plans an Elsa 4 solution if it must stay elsewhere (docs/migration/elsa3-storage-drivers.md).
+    /// Warning: a script turns a value that can be a JSON object into text. Elsa 3 gave JSON, Elsa 4 gives "[object Object]"
+    /// (#6676).
+    /// </summary>
+    public const string ObjectAsText = "ELS3-BEHAVIOUR-OBJECT-AS-TEXT";
+
+    /// <summary>Warning: a Liquid template reads a member of an uploaded file, which was nothing in Elsa 3's Liquid.</summary>
+    public const string LiquidFileMember = "ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER";
+
+    /// <summary>
+    /// Error: a variable, input or output uses a custom Elsa 3 storage driver, which kept its value outside the workflow
+    /// instance. Elsa 4 persists every such member with the instance, so the definition is refused; the migrator decides in
+    /// Elsa 3 whether it may be stored there (docs/migration/elsa3-storage-drivers.md).
     /// Metadata: VariableName, InputName or OutputName, StorageDriverType (the Elsa 3 driver type), ComponentKind
     /// (storage-driver) and ComponentName (the same driver type, for the migration report's component inventory).
     /// </summary>
-    public const string CustomStorageDriverReplaced = "ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED";
+    public const string CustomStorageDriverUnsupported = "ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED";
 
     /// <summary>
     /// A script uses an Elsa 3 global that a host function replaces (#5664) other than in a direct call: aliased, passed as

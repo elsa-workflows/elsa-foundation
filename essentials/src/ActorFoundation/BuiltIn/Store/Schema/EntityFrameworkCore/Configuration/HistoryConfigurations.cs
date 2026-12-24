@@ -12,6 +12,13 @@ internal sealed class ActorListItemConfiguration : IEntityTypeConfiguration<Acto
         b.HasKey(x => new { x.Tenant, x.Reference });
         b.HasIndex(x => new { x.Tenant, x.Reference }, "IX_FoundationActorList_Parked")
             .HasFilter("\"ParkAt\" IS NOT NULL");
+        b.Property(x => x.DefinitionKey).HasMaxLength(32);
+        b.Property(x => x.CorrelationKey).HasMaxLength(32);
+        b.HasIndex(x => new { x.Tenant, x.SortAt, x.Reference }, "IX_FoundationActorList_Time");
+        b.HasIndex(x => new { x.Tenant, x.Status, x.SortAt, x.Reference }, "IX_FoundationActorList_Status");
+        b.HasIndex(x => new { x.Tenant, x.DefinitionKey, x.SortAt, x.Reference }, "IX_FoundationActorList_Definition");
+        b.HasIndex(x => new { x.Tenant, x.CorrelationKey, x.SortAt, x.Reference }, "IX_FoundationActorList_Correlation")
+            .HasFilter("\"CorrelationKey\" IS NOT NULL");
     }
 }
 

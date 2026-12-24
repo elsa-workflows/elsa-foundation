@@ -87,11 +87,11 @@ public sealed class Elsa3ScanAfterRefusalTests
     }
 
     [Theory]
-    [InlineData("memory-reference")]
+    [InlineData("variable")]
     [InlineData("liquid")]
     public async Task A_reference_no_unresolved_node_could_produce_is_still_dangling(string form)
     {
-        var text = form == "liquid" ? Expression("Liquid", "{{ Output.Nowhere }}") : Captured("nowhere", "String");
+        var text = form == "liquid" ? Expression("Liquid", "{{ Output.Nowhere }}") : VariableRead("nowhere", "String");
         var root = Sequence("root",
             Activity("unmapped", "Acme.Unknown", ("result", Captured("result-memory"))),
             Activity("node", "Elsa.WriteLine", ("text", text)));

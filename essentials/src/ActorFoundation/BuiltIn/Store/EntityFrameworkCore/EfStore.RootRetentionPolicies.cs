@@ -87,9 +87,8 @@ public sealed partial class EfStore
             : await quote(RetentionMillis.From(current.Windows));
         if (current.Revision != expected) return new(ActorRetentionPolicyChangeOutcome.Stale, current, impact);
         if (current.Windows == proposed) return new(ActorRetentionPolicyChangeOutcome.Unchanged, current, impact);
-        var maximum = Math.Max(automaticLimit, approval.ReviewedCount(confirmation, current.Revision, proposed));
-        if (impact.NewlyEligible > maximum)
-            return new(ActorRetentionPolicyChangeOutcome.OverLimit, current, impact, approval.Seal(current.Revision, proposed, impact));
+        if (impact.NewlyEligible > automaticLimit && !approval.Confirms(confirmation, current.Revision, proposed))
+            return new(ActorRetentionPolicyChangeOutcome.OverLimit, current, impact, approval.Seal(current.Revision, proposed));
         return new(ActorRetentionPolicyChangeOutcome.Applied, new(checked(expected + 1), proposed), impact);
     }
 

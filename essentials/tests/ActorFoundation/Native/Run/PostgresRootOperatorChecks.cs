@@ -98,7 +98,7 @@ internal static class PostgresRootOperatorChecks
                 SELECT EXISTS (SELECT 1 FROM "FoundationOperatorReceipts"
                     WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
                 """).SingleAsync(ct)) await Task.Delay(5, ct);
-            while (await admission.SweepOperatorReceiptsAsync(ct) == 0) await Task.Delay(5, ct);
+            while (await store.SweepAsync(ct) == 0) await Task.Delay(5, ct);
             Check((await Send(blue, b, "future", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
                 "an expired operation can be reused on another root");
             var race = await Task.WhenAll(Send(blue, a, "race", Contract.Kinds.Suspend).AsTask(), Send(blue, b, "race", Contract.Kinds.Resume).AsTask());

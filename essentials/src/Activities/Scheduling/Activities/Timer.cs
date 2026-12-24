@@ -34,12 +34,13 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Interval), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity("Elsa.Timer", Icon = "Timer")]
+[Activity(ActivityType, Icon = Icon)]
 [TriggerActivity]
 public sealed class Timer : Activity<TimerResult>, Contracts.IActivity
 {
     /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>
     public const string ActivityType = "Elsa.Timer";
+    private const string Icon = "Timer";
 
     /// <summary>
     /// The recurrence interval, as an authored literal: an ISO-8601 duration (<c>PT5M</c>) or a
@@ -49,6 +50,10 @@ public sealed class Timer : Activity<TimerResult>, Contracts.IActivity
     [ActivityInput(Key = nameof(Interval))]
     [Required]
     public string Interval { get; set; } = null!;
+
+    internal static Contracts.ActivityRegistration Register(IServiceProvider services) =>
+        SchedulingRegistration.RegisterRecurrence<Timer, TimerResult>(services, ActivityType, Icon, nameof(Interval),
+            resultPath: "interval", static _ => new Timer());
 
     protected override ValueTask<ActivityTransition<TimerResult>> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(ActivityTransition.Complete(new TimerResult(Interval)));

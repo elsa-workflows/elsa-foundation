@@ -32,7 +32,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Json;
     name: "JsonWorkflowReconciliation",
     DisplayName = "Workflow Design JSON Reconciliation",
     Description = "Reconciliation source that reads workflow definitions from JSON files.",
-    // The reconciler admits each item through the credential-literal rule.
+    // The reconciler runs each item through the draft validation gate.
     DependsOn = new object[] { "WorkflowDesignValidations" }
 )]
 public class JsonWorkflowReconciliationFeature : WorkflowsDesignReconciliationFeature

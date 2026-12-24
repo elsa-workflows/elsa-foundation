@@ -14,7 +14,7 @@ namespace Elsa3.Mapping.Tests;
 /// <summary>
 /// #5666: a variable whose Elsa 3 type is a custom component Elsa 4 does not register gets a diagnostic code, so a
 /// migrator can see it: it converts as Any with an info. Registered types convert as before, without a diagnostic.
-/// Storage drivers are covered by <see cref="Elsa3StorageDriverCorrectionTests"/>.
+/// Storage drivers are covered by <see cref="Elsa3StorageDriverRefusalTests"/>.
 /// </summary>
 public sealed class Elsa3VariableCustomComponentTests
 {

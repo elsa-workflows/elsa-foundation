@@ -432,7 +432,7 @@ internal static class PostgresShippedFormatChecks
             await RequireMarkerRefusedAsync(db, "PostgreSQL refuses a store of another format", token);
             await RefusesFormatAsync(() => store.PartitionCountAsync(token).AsTask());
             await RefusesFormatAsync(() => store.ReadRootActorAsync("tenant", "missing", token));
-            await RefusesFormatAsync(() => store.ReadRootActorListAsync("tenant", "", null, null, [], null, null, 1, token));
+            await RefusesFormatAsync(() => store.ReadRootActorListAsync("tenant", new(), default, 1, token));
             await RefusesFormatAsync(() => store.ReadRootRetentionQuoteAsync("tenant", "workflow", new(), new(), null, null, token));
             await RefusesFormatAsync(() => store.ReadRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", token));
             await RefusesFormatAsync(() => store.TryApplyRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", 0, new(), 0, confirmation: null, token));

@@ -16,7 +16,6 @@
     <ProjectReference Include="../../../ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj" />
     <ProjectReference Include="../../../ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj" />
-    <ProjectReference Include="../../../Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj" />
     <ProjectReference Include="../../../Modularity/Core/Elsa.Modularity.Core.csproj" />
     <ProjectReference Include="../../../Persistence/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
     <ProjectReference Include="../KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />

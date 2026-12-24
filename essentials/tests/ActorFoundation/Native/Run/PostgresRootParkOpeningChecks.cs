@@ -273,8 +273,7 @@ internal static class PostgresRootParkOpeningChecks
             await db.Messages.Where(row => row.Target == before.Actor.Id && row.Done)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.KeepUntil, 1), stop);
             await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "FoundationDirectReceipts" SET "Until" = 1 WHERE "Reference" = {actor.Id}""", stop);
-            Check(await admission.SweepDirectReceiptsAsync(stop) > 0, "the sweeper removes the expired receipts");
-            await store.SweepAsync(stop);
+            Check(await store.SweepAsync(stop) > 0, "the sweep removes the expired receipts");
             Check((await ReadInputs(before.Actor.Id)).Select(row => row with { KeepUntil = 0 }).SequenceEqual(expected.Select(row => row with { KeepUntil = 0 })),
                 "the sweep keeps every input of the Park, with its payload, after its receipt expired");
 

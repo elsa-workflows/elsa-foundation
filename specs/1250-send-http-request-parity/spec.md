@@ -159,10 +159,10 @@ actually differs.
 
 **Acceptance Scenarios**:
 
-1. **Given** a `FlowSendHttpRequest`, or a `SendHttpRequest` in a Sequence, **When** converted, **Then**
-   `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is not raised.
-2. **Given** a `SendHttpRequest` in a Flowchart with an outgoing `Done` connection, **When** converted, **Then** it is
-   raised.
+1. **Given** a `SendHttpRequest` in a Flowchart with an outgoing `Done` connection, **When** converted, **Then** `Done`,
+   `Failed` and `Timeout` all lead to its target, as in Elsa 3 (#6341).
+2. **Given** the Elsa 3 server's HTTP time-out is not configured, **When** a request is converted, **Then** it is refused
+   with guidance that says how to supply it (#6341).
 3. **Given** a node without a folded `Authorization`, **When** converted, **Then**
    `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` is not raised; **Given** a folded script `Authorization` with validation on,
    **Then** it is raised.
@@ -300,12 +300,14 @@ actually differs.
     `globalThis` or `eval`) is refused where it is read, with guidance to capture `StatusCode`, `ParsedContent` or `ResponseHeaders` into
     variables of their own. A capture into a container variable, into an id declared more than once, or into an
     undeclared slot with the id of a loop's per-pass variable keeps the refusal above, at the capture. A variable
-    declared as `HttpResponseMessage` whose capture is dropped raises no unregistered-type notice. The script
-    constructs are read from the parsed script and are wider than a real read on purpose. That does not find a script
-    that builds a member name at run time to reach run-time code (`x["con" + "structor"](…)`), nor an activity output
-    accessor used as a value; the script conversion misses those for every variable (#6433).
-- **FR-018** (converter): `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a `SendHttpRequest` (non-flow) node in
-  a Flowchart that has an outgoing connection from its `Done` port.
+    declared as `HttpResponseMessage` whose capture is dropped raises no unregistered-type notice. Since #6433 the
+    script conversion refuses those script constructs for every variable, with its own codes.
+- **FR-018** (converter; replaced 2026-12-24, #6341): Elsa 3's non-flow `SendHttpRequest` completed with `Done` after
+  every result, so its `Done` connection MUST become one from `Done`, `Failed` and `Timeout` to the same target. The
+  warning `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is removed.
+- **FR-018a** (converter; added 2026-12-24, #6341): both request activities MUST get the Elsa 3 server's HTTP time-out as
+  their `Timeout`, from the converter setting `SourceHttpTimeout` (`--source-http-timeout` in the CLI). Without the
+  setting each request is refused with `ELS3-ACTIVITY-HTTP-TIMEOUT-UNKNOWN`: the export does not hold the value.
 
 **Cross-cutting**
 

@@ -378,6 +378,34 @@ public sealed partial class ArchitectureGuardTests
     }
 
     [Fact]
+    public void Actor_kernel_does_not_depend_on_activity_implementation_packages()
+    {
+        var projects = ProjectFiles().ToDictionary(project => project.Name, StringComparer.Ordinal);
+        string[] kernelProjects =
+        [
+            "Elsa.Workflows.Runtime.Core",
+            "Elsa.Workflows.Runtime.Native.Activities",
+            "Elsa.Workflows.Runtime.Native.Model",
+            "Elsa.Workflows.Runtime.KernelHost",
+            "Elsa.Workflows.Runtime.KernelApi",
+            "Elsa.Workflows.Runtime.KernelHosting",
+            "Elsa.Workflows.Runtime.KernelInProcessHosting"
+        ];
+        var violations = kernelProjects.Select(name => projects[name])
+            .SelectMany(root => ReachableProjects(root).Prepend(root)
+                .SelectMany(project => PackageReferences(project).Prepend(project.Name))
+                .Where(dependency => dependency.StartsWith("Elsa.Activities.", StringComparison.OrdinalIgnoreCase) &&
+                    !dependency.Equals("Elsa.Activities.Contracts", StringComparison.OrdinalIgnoreCase) &&
+                    // The transitional CLR declaration and compiled contract still use Runtime.Core.
+                    !dependency.Equals("Elsa.Activities.Runtime.Core", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(dependency => $"{root.Name} reaches {dependency}"))
+            .ToArray();
+
+        Assert.True(violations.Length == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
     public void Dispatch_workflow_modules_preserve_runtime_design_and_transport_boundaries()
     {
         var projects = ProjectFiles().ToDictionary(project => project.Name, StringComparer.Ordinal);
@@ -497,6 +525,7 @@ public sealed partial class ArchitectureGuardTests
     private static bool IsCoreSafeReference(string referenceName) =>
         referenceName.EndsWith(".Core", StringComparison.Ordinal) ||
         referenceName == "Elsa.Primitives" ||
+        referenceName == "Elsa.Activities.Contracts" || // The implementation-free activity contract of ADR 0101.
         referenceName.EndsWith(".Primitives", StringComparison.Ordinal);
 
     private static bool IsCoreSafePackage(string packageName) =>

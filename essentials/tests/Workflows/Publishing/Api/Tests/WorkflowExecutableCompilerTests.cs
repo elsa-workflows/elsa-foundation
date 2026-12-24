@@ -6,6 +6,7 @@ using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Primitives;
 using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Runtime.Contracts;
 using Elsa.Activities.Runtime.Core.Abstractions;
@@ -16,6 +17,7 @@ using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Flowchart;
 using Elsa.Activities.Flowchart.Models;
+using Elsa.Activities.Scheduling;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
@@ -42,6 +44,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Runtime.Services.Checkpoints;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -3564,6 +3567,71 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal("delay-1", resumeTarget.ExecutableNodeId);
         Assert.Equal("resume-target:probe", resumeTarget.LocalResumeTargetId);
         Assert.Equal(nameof(ResumeProbeActivity.OnResumeAsync), resumeTarget.HandlerKey);
+    }
+
+    [Theory]
+    [InlineData(typeof(Delay), "Elsa.Delay", nameof(Delay.Duration), "00:00:02", "resume-target:durable-timer")]
+    [InlineData(typeof(EventActivity), EventActivity.ActivityType, nameof(EventActivity.EventName), "ready", EventActivity.ResumeTargetId)]
+    public async Task Installed_waits_preserve_the_compiled_resume_target_without_a_runtime_alias(
+        Type activity, string key, string inputKey, string value, string localTarget)
+    {
+        var services = new ServiceCollection().AddLogging();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var provider = scope.ServiceProvider;
+        var registry = provider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, item => item.Descriptor.Type == key);
+        Assert.Same(activity, registration.ImplementationType);
+        Assert.DoesNotContain(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == activity);
+
+        var fixture = SecretBindingCompilerFixture.ClrActivityVersion(activity);
+        var version = registration.Descriptor.Version;
+        var inputs = new[] { new WorkflowArgumentState(inputKey, ArgumentValue.FromClr(value, "Literal"), null, null, null, null) };
+        var authored = new ActivityNode("wait", fixture.Id, inputs, []);
+        var legacyAlias = TestWellKnownTypeRegistry.Create();
+        legacyAlias.RegisterType(activity, key);
+        var noAlias = TestWellKnownTypeRegistry.Create();
+        Assert.False(noAlias.TryGetType(key, out _));
+
+        var withAlias = await Compile(legacyAlias, version, key);
+        var installed = await Compile(noAlias, version, key);
+
+        var expected = Assert.Single(withAlias.ResumeTargets).Value;
+        Assert.Equal(("wait", localTarget, "ResumeAsync"), (expected.ExecutableNodeId, expected.LocalResumeTargetId, expected.HandlerKey));
+        var target = Assert.Single(installed.ResumeTargets).Value;
+        Assert.Equal(("wait", localTarget, "ResumeAsync"), (target.ExecutableNodeId, target.LocalResumeTargetId, target.HandlerKey));
+        Assert.Equal((key, version), (installed.RootActivity.ActivityType, installed.RootActivity.ActivityTypeVersion));
+        Assert.Equal(withAlias.Identity.ArtifactHash, installed.Identity.ArtifactHash);
+
+        var historical = Assert.Single((await Compile(noAlias, version, activity.FullName!)).ResumeTargets).Value;
+        Assert.Equal((target.ExecutableNodeId, target.LocalResumeTargetId, target.HandlerKey),
+            (historical.ExecutableNodeId, historical.LocalResumeTargetId, historical.HandlerKey));
+
+        Assert.Empty((await Compile(legacyAlias, "999.0.0", key)).ResumeTargets);
+        const string foreignAlias = "Tests.OtherResumeTarget";
+        legacyAlias.RegisterType(typeof(ResumeProbeActivity), foreignAlias);
+        Assert.Empty((await Compile(legacyAlias, version, foreignAlias)).ResumeTargets);
+
+        Task<WorkflowExecutable> Compile(IWellKnownTypeRegistry aliases, string pin, string descriptorAlias)
+        {
+            var catalogRow = new ActivityDefinitionVersion(pin, fixture.DefinitionId)
+            {
+                Id = fixture.Id,
+                Definition = new ActivityDefinition { Id = fixture.DefinitionId, ActivityTypeKey = key, Category = "Test" },
+                ProviderKey = fixture.ProviderKey,
+                ProviderSchemaVersion = fixture.ProviderSchemaVersion,
+                ConsumerKey = fixture.ConsumerKey,
+                ConsumerSchemaVersion = fixture.ConsumerSchemaVersion,
+                DescriptorPayload = JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(descriptorAlias)),
+                Inputs = fixture.Inputs
+            };
+            return TestCompiler.Create(new FakeVersionStore(WorkflowVersion(authored)), new FakeActivityVersionStore([catalogRow]),
+                    _activityStructureService, aliases, installedRegistry: registry)
+                .CompileAsync(NewRequest(DateTimeOffset.UnixEpoch)).AsTask();
+        }
     }
 
     [Fact]
