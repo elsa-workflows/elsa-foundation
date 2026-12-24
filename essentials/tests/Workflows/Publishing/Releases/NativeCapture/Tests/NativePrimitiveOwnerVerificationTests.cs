@@ -12,11 +12,9 @@ namespace Elsa.Workflows.Publishing.Releases.NativeCapture.Tests;
 public sealed class NativePrimitiveOwnerVerificationTests
 {
     [Theory]
-    [InlineData("1", false)]
-    [InlineData("2", false)]
-    [InlineData("1", true)]
-    [InlineData("2", true)]
-    public async Task Actual_Graph_and_WriteLine_publications_build_and_reverify_a_complete_frozen_bundle(string schema, bool currentScannerInputs)
+    [InlineData("1")]
+    [InlineData("2")]
+    public async Task Actual_Graph_and_WriteLine_publications_build_and_reverify_a_complete_frozen_bundle(string schema)
     {
         await WithCaptured(schema, true, async (f, content, roots) =>
         {
@@ -33,7 +31,7 @@ public sealed class NativePrimitiveOwnerVerificationTests
             var verdict = await f.Service<IReleaseSemanticVerifier>().VerifyAsync(reopened, new() { ExpectedDigest = bundle.Digest });
             Assert.Equal(ReleaseSemanticStatus.Verified, verdict.Status); Assert.Empty(verdict.Diagnostics);
             // Complete captured closure and transport round trip only; owner import/start admission is separate.
-        }, currentScannerInputs: currentScannerInputs);
+        });
     }
 
     [Fact]
@@ -43,13 +41,13 @@ public sealed class NativePrimitiveOwnerVerificationTests
         {
             var result = await f.Service<IReleaseBundleBuilder>().BuildAsync(content, roots);
             Assert.Null(result.Bundle); Assert.Equal(ReleaseSemanticStatus.Unsupported, result.Verification.Status);
-            Assert.Equal(2, result.Verification.Diagnostics.Count); // Captured CLR template and placed CLR child.
+            Assert.Equal(2, result.Verification.Diagnostics.Count); // Captured WriteLine template and placed WriteLine child.
             Assert.All(result.Verification.Diagnostics, value => Assert.Equal("unsupported_occurrence_site", value.Code));
         });
     }
 
     [Fact]
-    public async Task Missing_placement_owner_refuses_the_actual_six_field_CLR_body()
+    public async Task Missing_placement_owner_refuses_the_actual_placed_body()
     {
         await WithCaptured("1", true, async (f, content, roots) =>
         {
@@ -62,6 +60,8 @@ public sealed class NativePrimitiveOwnerVerificationTests
 
     [Theory]
     [InlineData("side-effect", "primitive_contract_mismatch")]
+    [InlineData("accessesWorkflowState", "primitive_contract_mismatch")]
+    [InlineData("background", "primitive_contract_mismatch")]
     [InlineData("absent-literal", "primitive_literal_missing")]
     public async Task Actual_WriteLine_owner_refuses_a_different_frozen_contract_or_absent_required_literal(string change, string code)
     {
@@ -70,13 +70,23 @@ public sealed class NativePrimitiveOwnerVerificationTests
             var member = original.Members.Single(value => value.Key.Kind == ReleaseRuntimeCodecs.WorkflowKind);
             var decoded = f.Codec.DecodeWorkflow(original.GetPayload(member.Key));
             var child = decoded.Executable.RootActivity.ChildSlots.Single().Activities.Single(); var contract = child.ActivityContract!;
-            var alteredContract = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind, contract.DescriptorPayload,
-                contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation, SideEffectProfile.External, contract.SupportsBackgroundExecution);
+            var payload = JsonNode.Parse(contract.DescriptorPayload.GetRawText())!;
+            var changesPayload = change is "accessesWorkflowState" or "background";
+            if (changesPayload) payload[change] = change == "background" ? new JsonObject() : true;
+            var alteredContract = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
+                JsonSerializer.SerializeToElement(payload), contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation,
+                changesPayload ? contract.SideEffectProfile : SideEffectProfile.External, contract.SupportsBackgroundExecution);
             var document = JsonNode.Parse(original.GetPayload(member.Key).Span)!;
             var node = document["content"]!["executable"]!["rootActivity"]!["childSlots"]![0]!["activities"]![0]!;
             if (change == "side-effect")
             {
                 node["activityContract"]!.AsObject().Remove("sideEffectProfile"); // Default External is omitted by the actual wire contract.
+                node["activityContract"]!["schemaFingerprint"] = alteredContract.SchemaFingerprint;
+            }
+            else if (changesPayload)
+            {
+                node["descriptorPayload"] = payload.DeepClone();
+                node["activityContract"]!["descriptorPayload"] = payload.DeepClone();
                 node["activityContract"]!["schemaFingerprint"] = alteredContract.SchemaFingerprint;
             }
             else
@@ -89,10 +99,11 @@ public sealed class NativePrimitiveOwnerVerificationTests
             // First establish the controlled body is decodable; full artifact hash verification is independently mandatory.
             var changedNode = f.Codec.DecodeWorkflow(changed.GetPayload(member.Key)).Executable.RootActivity.ChildSlots.Single().Activities.Single();
             if (change == "side-effect") Assert.Equal(SideEffectProfile.External, changedNode.ActivityContract!.SideEffectProfile);
+            else if (changesPayload) Assert.True(changedNode.DescriptorPayload.TryGetProperty(change, out _));
             else Assert.Equal(Elsa.Workflows.Runtime.Core.Models.ValuePresence.Absent, changedNode.InputBindings["text"].Literal!.Presence);
             var inspector = f.ServicesOf<IReleaseOccurrenceInspector>().Single(value => value.Identity.Name == "elsa.primitive-release-profile");
             var result = await inspector.InspectAsync(new(member.Key, [], child.ExecutableNodeId, null,
-                new(ReleaseRuntimeSiteKinds.ClrActivity, PublishedNativeFixture.WriteLineKey, 1),
+                new(ReleaseRuntimeSiteKinds.RegisteredActivity, PublishedNativeFixture.WriteLineKey, 1),
                 JsonSerializer.SerializeToElement(new { nodeId = child.ExecutableNodeId })), changed);
             Assert.Equal(ReleaseSemanticStatus.Invalid, result.Status);
             Assert.Contains(result.Diagnostics, value => value.Code == code);
@@ -100,12 +111,12 @@ public sealed class NativePrimitiveOwnerVerificationTests
     }
 
     private static async Task WithCaptured(string schema, bool primitiveOwner,
-        Func<PublishedNativeFixture, IReleaseContentReader, IReadOnlyList<ReleaseBundleRoot>, Task> check, bool placementOwner = true, bool currentScannerInputs = false)
+        Func<PublishedNativeFixture, IReleaseContentReader, IReadOnlyList<ReleaseBundleRoot>, Task> check, bool placementOwner = true)
     {
         await using var f = await PublishedNativeFixture.Create(graphOwner: true, primitiveOwner: primitiveOwner, releaseVerification: true, placementOwner: placementOwner);
-        var child = await f.PublishClrCatalog(currentScannerInputs); var graph = await f.PublishReusableGraph(child, schema);
-        await f.SeedClrWorkflow(graph); await f.Publish("actual-clr-workflow-version");
-        await f.Source().ExecuteAsync([new(NativeReleaseCaptureSelections.WorkflowDefinitionVersion, "actual-clr-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
+        var child = await f.PublishWriteLineCatalog(); var graph = await f.PublishReusableGraph(child, schema);
+        await f.SeedWorkflow(graph); await f.Publish("actual-workflow-version");
+        await f.Source().ExecuteAsync([new(NativeReleaseCaptureSelections.WorkflowDefinitionVersion, "actual-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
         {
             var workflow = Assert.Single(root.Content.Members.Where(value => value.Key.Kind == ReleaseRuntimeCodecs.WorkflowKind));
             await f.CatalogSource().ExecuteAsync([workflow], root.Content, new(), async (catalog, inner) =>

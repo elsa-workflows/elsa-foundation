@@ -31,8 +31,8 @@ public abstract class Activity<TResult> : IActivity
     protected static ActivityTransition Complete(TResult result, string outcome = "Done") =>
         new(ActivityTransitionKind.Complete, ActivityValues.ToJson(result), outcome);
 
-    protected static ActivityTransition Fault(string code, string message) =>
-        new(ActivityTransitionKind.Fault, Fault: new ActivityFault(code, message));
+    protected static ActivityTransition Fault(string code, string message, string? category = null, string? faultType = null) =>
+        new(ActivityTransitionKind.Fault, Fault: new ActivityFault(code, message, category: category, faultType: faultType));
 
     /// <summary>Ends the run Cancelled in this step's commit: the step's workflow state changes are discarded, no later
     /// step runs, and every wait of the run is withdrawn. To let the workflow route on, complete with a declared outcome.</summary>

@@ -64,6 +64,7 @@ public sealed class JsonSourceRuleTests
     [InlineData("object X(byte[] key, object v) => HMACSHA256.HashData(key, JsonSerializer.SerializeToUtf8Bytes(v));")]
     [InlineData("object X(object v) => SHA256.Create().ComputeHash(JsonSerializer.SerializeToUtf8Bytes(v));")]
     [InlineData("void X(IncrementalHash hash, object v) => hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(v));")]
+    [InlineData("bool X(object v, byte[] to) => SHA256.TryHashData(JsonSerializer.SerializeToUtf8Bytes(v), to, out _);")]
     public void Refuses(string member) => Assert.Single(Scan(member));
 
     [Theory]
@@ -74,6 +75,7 @@ public sealed class JsonSourceRuleTests
     [InlineData("object X(string v) => SHA256.HashData(Encoding.UTF8.GetBytes(v));")]
     [InlineData("object X(string v, object o) { Use(JsonSerializer.Serialize(o, Json)); return SHA256.HashData(Encoding.UTF8.GetBytes(v)); }")]
     [InlineData("[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)] class Context;")]
+    [InlineData("void X(object v, string s) { { var b = JsonSerializer.SerializeToUtf8Bytes(v); Use(b); } { var b = Encoding.UTF8.GetBytes(s); SHA256.HashData(b); } }")]
     public void Accepts(string member) => Assert.Empty(Scan(member));
 
     private static JsonSourceRules.Finding[] Scan(string member) =>

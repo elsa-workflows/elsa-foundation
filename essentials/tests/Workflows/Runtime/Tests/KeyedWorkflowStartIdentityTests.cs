@@ -10,7 +10,6 @@ namespace Elsa.Workflows.Runtime.Tests;
 /// </summary>
 public sealed class KeyedWorkflowStartIdentityTests
 {
-    // The idempotency key PublishStimulusStagingBuffer gives the first publish of activity execution "actexec-publish".
     private const string IdempotencyKey = "publish-stimulus:actexec-publish:0";
     private const string ArtifactId = "artifact-1";
     private const string Digest = "2755f6772df5c4c8cd01f7cddcc9df13db6423c88924244549340a7337ca65cb";

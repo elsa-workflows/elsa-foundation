@@ -16,23 +16,19 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class EventModuleRegistrationTests
 {
     [Fact]
-    public void The_direct_waiting_registration_keeps_the_legacy_descriptor_and_event_prefix()
+    public void The_waiting_registration_owns_the_event_prefix_and_binds_its_deadline()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
         var registration = Registered(scope.ServiceProvider);
-        var previous = Legacy(scope.ServiceProvider);
 
         Assert.Equal(typeof(EventActivity), registration.ImplementationType);
         Assert.Equal(typeof(EventActivity), registration.BindingImplementationType);
         Assert.True(registration.FactoryBindsDeclaredImplementation);
         Assert.Equal("event", registration.KeyPrefix);
-        Assert.Equal(previous.KeyPrefix, registration.KeyPrefix);
-        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
-        Assert.Equal(nameof(EventActivity.RegisteredMatchDeadline), registration.FindInputMember(nameof(EventActivity.ExpiresAt))!.Name);
+        Assert.Equal(Activities.ActivityKind.Waiting, registration.Descriptor.Kind);
+        Assert.Equal(nameof(EventActivity.ExpiresAt), registration.FindInputMember(nameof(EventActivity.ExpiresAt))!.Name);
         Assert.True(Assert.IsType<EventActivity>(registration.Create(scope.ServiceProvider)).CanStartWorkflow);
-        var duplicate = Assert.Throws<ArgumentException>(() => new Activities.ActivityRegistry([registration, previous]));
-        Assert.Contains("registered more than once", duplicate.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -69,7 +65,7 @@ public sealed class EventModuleRegistrationTests
     }
 
     [Fact]
-    public async Task A_null_Event_name_is_refused_before_dispatch_on_both_paths()
+    public async Task A_null_Event_name_is_refused_before_dispatch()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
@@ -87,22 +83,13 @@ public sealed class EventModuleRegistrationTests
                 return invocation.RunInScopeAsync(provider.CreateAsyncScope(), call, token, appliesConnections: false);
             }
         };
-        Native.Workflow Map(Activities.ActivityRegistration registration) => NativeExecutableMapper.Map(executable,
-            KernelHostCapabilities.All, null, activityRegistry: new KernelActivityRegistry([registration], [], services));
-
-        var legacy = Map(Legacy(services));
-        Assert.Contains("EventName", legacy.Root.Hosted!.RequiredNullRefusals.Keys);
-        var before = await NativeTurn.StartAsync(legacy, options);
-        Assert.Equal("VF-ACT-004", before.SubStatus);
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+            activityRegistry: new KernelActivityRegistry([Registered(services)], [], services));
+        Assert.Contains("EventName", workflow.Root.Hosted!.RequiredNullRefusals.Keys);
+        var refused = await NativeTurn.StartAsync(workflow, options);
+        Assert.Equal("VF-ACT-004", refused.SubStatus);
         Assert.Equal(0, calls);
-        Assert.Empty(before.Native.Waits);
-
-        var direct = Map(Registered(services));
-        Assert.Contains("EventName", direct.Root.Hosted!.RequiredNullRefusals.Keys);
-        var after = await NativeTurn.StartAsync(direct, options);
-        Assert.Equal("VF-ACT-004", after.SubStatus);
-        Assert.Equal(0, calls);
-        Assert.Empty(after.Native.Waits);
+        Assert.Empty(refused.Native.Waits);
     }
 
     private static Native.Workflow Map(WorkflowExecutable executable, Activities.ActivityRegistration registration, IServiceProvider provider) =>
@@ -114,9 +101,9 @@ public sealed class EventModuleRegistrationTests
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
-        var legacy = Legacy(scope.ServiceProvider);
-        var descriptor = legacy.Descriptor;
-        var prefix = legacy.KeyPrefix;
+        var registered = Registered(scope.ServiceProvider);
+        var descriptor = registered.Descriptor;
+        var prefix = registered.KeyPrefix;
         var type = typeof(EventActivity);
         static Activities.IActivityImplementation Never(IServiceProvider _) =>
             throw new InvalidOperationException("Mapping must never activate the factory.");
@@ -145,9 +132,4 @@ public sealed class EventModuleRegistrationTests
 
     private static Activities.ActivityRegistration Registered(IServiceProvider services) =>
         Assert.Single(services.GetServices<Activities.ActivityRegistration>(), registration => registration.Descriptor.Type == Types.Event);
-
-    private static Activities.ActivityRegistration Legacy(IServiceProvider services) =>
-        Assert.Single(new LegacyActivitySource(
-            [new(typeof(EventActivity)) { KeyPrefix = "event" }],
-            services).Activities());
 }

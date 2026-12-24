@@ -37,7 +37,8 @@ public static class UnmatchedMemberScanner
         var declaredType = type;
         var temporalType = Nullable.GetUnderlyingType(type) ?? type;
         type = temporalType;
-        if (value.ValueKind != JsonValueKind.Null && (temporalType == typeof(DateTime) || temporalType == typeof(DateTimeOffset)))
+        // A member's own converter decides which text it accepts.
+        if (!contract.HasMemberConverter && value.ValueKind != JsonValueKind.Null && (temporalType == typeof(DateTime) || temporalType == typeof(DateTimeOffset)))
         {
             if (value.ValueKind != JsonValueKind.String) throw new JsonException($"{temporalType.Name} requires a JSON string.", path, null, null);
             if (!StrictDateTimeConverters.HasOffset(value.GetString()!)) throw new JsonConversionException("json-datetime-offset-missing", $"{temporalType.Name} requires Z or an explicit offset.", path);

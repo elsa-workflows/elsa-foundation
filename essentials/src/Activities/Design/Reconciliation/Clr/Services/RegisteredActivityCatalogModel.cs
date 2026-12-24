@@ -10,14 +10,13 @@ namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 internal static class RegisteredActivityCatalogModel
 {
     private const string Provider = ActivityRegistry.CatalogConsumer;
-    private const string SchemaVersion = "1";
+    public const string SchemaVersion = "1";
 
-    public static ActivityVersionReconciliationModel From(
-        ActivityDescriptor descriptor, string? category, ActivityVersionReconciliationModel? legacy)
+    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor, ActivityVersionReconciliationModel? legacy)
     {
         var facets = Facets(descriptor).ToArray();
         if (legacy is null)
-            return new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, category,
+            return new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
                 descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, descriptor,
                 descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), facets,
                 descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);
@@ -57,7 +56,7 @@ internal static class RegisteredActivityCatalogModel
         JsonElement? ui = input.OptionsProvider is { } provider
             ? JsonSerializer.SerializeToElement(new { optionsProvider = new { key = provider, dependsOn = input.OptionsProviderDependencies } }, JsonBaseline.Options)
             : input.Options.Count == 0 ? null : JsonSerializer.SerializeToElement(new { options = input.Options }, JsonBaseline.Options);
-        return new(input.Key, input.Key, Type(input.Type, input.CollectionKind), null, input.DisplayName ?? input.Key,
+        return new(input.Key, input.Key, Type(input.Type, input.CollectionKind, input.Element), null, input.DisplayName ?? input.Key,
             input.Category, input.IsNullable, Description: input.Description, Order: input.Order, UiHint: input.UIHint,
             UISpecifications: ui, IsRequired: input.Required, DefaultValue: input.DefaultValue, DefaultSyntax: input.DefaultSyntax,
             IsSensitive: input.IsSensitive || input.IsCredential ? true : null, IsCredential: input.IsCredential ? true : null,
@@ -65,11 +64,11 @@ internal static class RegisteredActivityCatalogModel
     }
 
     private static OutputDefinition Output(ActivityOutputDescriptor output) => new(
-        output.Key, output.Key, Type(output.Type, output.CollectionKind), null, output.DisplayName ?? output.Key,
+        output.Key, output.Key, Type(output.Type, output.CollectionKind, output.Element), null, output.DisplayName ?? output.Key,
         null, output.IsNullable, Description: output.Description, IsRequired: output.IsRequired, SourceRepresentation: output.SourceRepresentation);
 
-    private static TypeReference Type(string alias, string? shape) =>
-        new(alias, shape is null ? CollectionKind.Single : Enum.Parse<CollectionKind>(shape, ignoreCase: true));
+    private static TypeReference Type(string alias, string? shape, TypeReference? element) =>
+        new(alias, shape is null ? CollectionKind.Single : Enum.Parse<CollectionKind>(shape, ignoreCase: true), element);
 
     private static IEnumerable<ActivityDesignFacet> Facets(ActivityDescriptor descriptor)
     {
@@ -88,24 +87,51 @@ internal static class RegisteredActivityCatalogModel
             yield return Facet("elsa.activity-palette", SchemaVersion, palette);
         if (ActivityIconName.ToFacet(descriptor.Presentation.Icon) is { } icon)
             yield return icon;
-        if (descriptor.AccessesWorkflowState)
-            yield return Facet(WorkflowStateDesignFacet.Kind, WorkflowStateDesignFacet.SchemaVersion, new { declared = true });
+        if (descriptor.ScriptInput is not null)
+            yield return Facet(VariableAccessDesignFacet.Kind, VariableAccessDesignFacet.SchemaVersion,
+                new Dictionary<string, bool> { [VariableAccessDesignFacet.AccessesUndeclaredVariablesMember] = true });
+        if (descriptor.AccessesWorkflowState || descriptor.ScriptInput is not null)
+            yield return Facet(WorkflowStateDesignFacet.Kind, WorkflowStateDesignFacet.SchemaVersion, new { declared = descriptor.AccessesWorkflowState });
+        if (Outcomes(descriptor) is { } outcomes)
+            yield return Facet("elsa.outcomes", SchemaVersion, outcomes);
+    }
 
-        var ports = descriptor.Outcomes.Select(name => new { name, type = "outcome" }).ToArray();
+    private static Dictionary<string, object>? Outcomes(ActivityDescriptor descriptor)
+    {
+        var dynamicOutcomes = DynamicOutcomes(descriptor);
+        if (descriptor.Outcomes.Count == 0 && dynamicOutcomes is null && descriptor.ScriptInput is null)
+            return null;
+
+        var outcomes = new Dictionary<string, object> { ["ports"] = descriptor.Outcomes.Select(name => new { name, type = "outcome" }).ToArray() };
+        if (dynamicOutcomes is not null)
+            outcomes["dynamicOutcomes"] = dynamicOutcomes;
+        if (descriptor.ScriptInput is { } script)
+            outcomes["scriptInput"] = script;
+        return outcomes;
+    }
+
+    private static Dictionary<string, object>? DynamicOutcomes(ActivityDescriptor descriptor)
+    {
         if (descriptor.ValueOutcomes is { } values)
         {
-            var dynamicOutcomes = new Dictionary<string, object>
+            var perItem = new Dictionary<string, object>
             {
-                ["kind"] = "valuePerItem",
-                ["source"] = values.InputKey,
-                ["unmatched"] = values.UnmatchedOutcome ?? "Unmatched"
+                ["kind"] = "valuePerItem", ["source"] = values.InputKey, ["selectsOnEveryCompletion"] = values.SelectsOnEveryCompletion
             };
-            if (values.SelectsOnEveryCompletion)
-                dynamicOutcomes["selectsOnEveryCompletion"] = true;
-            yield return Facet("elsa.outcomes", SchemaVersion, new { ports, dynamicOutcomes });
+            if (values.UnmatchedOutcome is { } unmatched)
+                perItem["unmatched"] = unmatched;
+            return perItem;
         }
-        else if (ports.Length > 0)
-            yield return Facet("elsa.outcomes", SchemaVersion, new { ports });
+
+        if (descriptor.CaseOutcomes is not { } cases)
+            return null;
+        var perCase = new Dictionary<string, object> { ["kind"] = "labelPerCase", ["slot"] = cases.Slot };
+        if (cases is { ModeProperty: { } mode, EveryMatchMode: { } everyMatch })
+        {
+            perCase["modeProperty"] = mode;
+            perCase["everyMatchMode"] = everyMatch;
+        }
+        return perCase;
     }
 
     private static ActivityDesignFacet Facet<T>(string kind, string version, T payload) =>

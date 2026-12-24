@@ -127,9 +127,6 @@ public class WorkflowsPublishingFeature : IShellFeature
         {
             var compiler = ActivatorUtilities.CreateInstance<RuntimeInputBindingCompiler>(provider);
             compiler.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
-            if (compiler.InstalledRegistry is not null)
-                compiler.DirectRegistrations = provider.GetServices<ActivityContracts::Elsa.Activities.ActivityRegistration>()
-                    .ToHashSet<ActivityContracts::Elsa.Activities.ActivityRegistration>(ReferenceEqualityComparer.Instance);
             return compiler;
         });
         services.TryAddScoped<IActivityTemplateInputBindingCompiler>(sp => sp.GetRequiredService<RuntimeInputBindingCompiler>());

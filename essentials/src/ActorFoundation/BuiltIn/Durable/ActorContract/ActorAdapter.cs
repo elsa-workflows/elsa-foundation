@@ -513,8 +513,10 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             : Bytes(header.TypeData) + header.Labels.Sum(label => Bytes(label.Key) + Bytes(label.Value));
         var bytes = TerminalHeaderReserve + registryBytes + headerBytes
             + Bytes(row.State) + Bytes(row.CustomHandles) + Bytes(row.CommitTimes) + Bytes(row.Model) + Bytes(row.Definition);
-        if (growth < 0 || growth > TerminalEnvelopeLimit - bytes)
-            throw new InvalidOperationException("The actor checkpoint and its terminal growth exceed the record envelope.");
+        if (growth < 0) throw new InvalidOperationException("An actor's terminal growth cannot be negative.");
+        if (growth > TerminalEnvelopeLimit - bytes)
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"The state is too large to store: {bytes:N0} bytes and {growth:N0} more to end, over the limit of {TerminalEnvelopeLimit:N0} bytes."));
 
         return growth;
 

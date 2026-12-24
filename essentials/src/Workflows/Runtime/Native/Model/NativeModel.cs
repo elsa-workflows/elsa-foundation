@@ -123,6 +123,13 @@ public class NativeExecutionOptions
     /// and how much work fits in it depends on the host's load.
     /// </summary>
     public TimeSpan MaxBurstDuration { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Measures how far into a turn each structural record was made. A turn's own clock stands still, so without this every
+    /// step of a turn has the turn's time.
+    /// </summary>
+    internal TimeProvider? StepClock { get; init; }
+
     public AdmissionFlaw AdmissionFlaws { get; init; }
     public TimeSpan EventWindow { get; init; } = TimeSpan.FromHours(1);
     internal object? PrototypeBackgroundServices { get; set; }

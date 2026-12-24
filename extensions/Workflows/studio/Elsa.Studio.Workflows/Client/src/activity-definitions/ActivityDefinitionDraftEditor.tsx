@@ -66,6 +66,8 @@ import {
 type SaveStatus = "saved" | "pending" | "saving" | "offline" | "conflict" | "failed";
 type ActivityDefinitionAuthoringView = "designer" | "inputs" | "outputs" | "outcomes" | "variables" | "code";
 
+// Activities a module implements in code: registered ones, and classes read by the assembly scan.
+const codeProviderKeys = new Set(["elsa.activity-registry", "elsa.clr-activity"]);
 const ActivityDefinitionTestRunDialog = lazy(() => import("./ActivityDefinitionTestRunDialog").then(module => ({ default: module.ActivityDefinitionTestRunDialog })));
 const ActivityGraphOutputValueEditor = lazy(() => import("./graph/ActivityGraphOutputValueEditor").then(module => ({ default: module.ActivityGraphOutputValueEditor })));
 const ActivityGraphVariablesEditor = lazy(() => import("./graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphVariablesEditor })));
@@ -858,7 +860,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     publicationFocusPendingRef.current = false;
     moreActionsTriggerRef.current?.focus();
   }, [draft.status, draftIsActive]);
-  const showClrOverview = Boolean(initialVersion) && !draftIsActive && draft.provider.providerKey === "elsa.clr-activity";
+  const showClrOverview = Boolean(initialVersion) && !draftIsActive && codeProviderKeys.has(draft.provider.providerKey);
   const implementationTabLabel = showClrOverview ? "Overview" : "Designer";
   const graphDesignerViewActive = activeView === "designer" && draft.provider.providerKey === "elsa.activity-graph";
   const hasGraphVariables = hasPayload && Boolean(contribution) && draft.provider.providerKey === "elsa.activity-graph" && ["1", "2"].includes(draft.provider.schemaVersion);

@@ -23,7 +23,7 @@ Current input member selections preserve literal serialized path segments and kn
 type, exact activity-value profile revision when present, and engine schema become independently discovered
 prerequisites. Target readiness must check those requirements; semantic verification grants no compatibility waiver.
 
-Unknown activity consumers, CLR activity semantics, structures, metadata, provider/public contracts, expression
+Unknown activity consumers, registered activity semantics, structures, metadata, provider/public contracts, expression
 languages, conversions and model protocols require their exact owner inspector. Opaque or dynamic references are
 unsupported when their complete dependency/resource meaning is unavailable. A model body has no root capability.
 The current native selection codec does not describe a direct-BPMN publication receipt.
