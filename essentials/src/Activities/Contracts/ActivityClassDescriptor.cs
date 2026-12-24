@@ -79,7 +79,7 @@ internal static class ActivityClassDescriptor
         throw new InvalidOperationException($"Activity class '{type.FullName}' has no activity callback contract.");
     }
 
-    private static string ReadVersion(Type type)
+    internal static string ReadVersion(Type type)
     {
         if (type.GetCustomAttribute<VersionAttribute>() is { } declared)
         {
