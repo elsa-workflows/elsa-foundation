@@ -46,6 +46,42 @@ for (const width of [390, 1440]) {
   });
 }
 
+for (const width of [360, 390, 1440]) {
+  test(`keeps the Agent toolbar actions apart at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1100 });
+    await page.goto("/?mode=activity-authoring&provider=agent&agent-workspace");
+    const toolbar = page.locator(".ad-authoring-toolbar-actions");
+    await expect(toolbar.getByRole("button", { name: "Test Run", exact: true })).toBeVisible();
+    const actions = await toolbar.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return [".studio-split-button > button", ":scope > button", ".ad-authoring-more-actions > summary"]
+        .flatMap(selector => Array.from(element.querySelectorAll<HTMLElement>(selector)))
+        .map(action => {
+          const box = action.getBoundingClientRect();
+          return {
+            group: action.closest(".studio-split-button") ? "publish" : action.className || action.tagName,
+            name: action.getAttribute("aria-label") || action.textContent?.trim() || action.className,
+            left: box.left, right: box.right, top: box.top, bottom: box.bottom,
+            inside: box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+          };
+        });
+    });
+    expect(actions).toHaveLength(5);
+    // An action squeezed below its icon is unreadable and hard to tap.
+    expect(actions.filter(action => action.right - action.left < 26)).toEqual([]);
+    // Save is an icon, so it must not take a whole row.
+    const save = actions.find(action => action.name === "Save")!;
+    expect(save.right - save.left).toBe(32);
+    expect(actions.filter(action => !action.inside)).toEqual([]);
+    const tooClose = actions.flatMap((first, index) => actions.slice(index + 1)
+      .filter(second => first.group !== second.group
+        && Math.max(first.left, second.left) - Math.min(first.right, second.right) < 4
+        && Math.max(first.top, second.top) - Math.min(first.bottom, second.bottom) < 4)
+      .map(second => `${first.name} / ${second.name}`));
+    expect(tooClose).toEqual([]);
+  });
+}
+
 test("keeps authoring available when the host does not expose Test Run operations", async ({ page }) => {
   await page.goto("/?mode=activity-authoring&provider=agent&agent-workspace&no-test-run");
   await expect(page.getByTestId("agent-editor")).toBeVisible();
