@@ -5,11 +5,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string WorkerPickupIndex = "IX_FoundationWorkerAssignments_Queued";
-    private const string WorkerPickupIndexColumns = """
-        ("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL AND "ReceiptUntil" IS NULL
-        """;
-
     private sealed record QueuedWorkerRow(string Actor, long Creation, long Generation, string JobKey, int AttemptNumber, long Deadline, long OccupiedSlots);
     private sealed record DispatchBirth(string Header, string Executable, string Reference, string? Fault);
     private sealed record ActiveWorkerRow(string OriginActor, long OriginCreation, int Slot, int Partition, string Actor, long Creation,
@@ -23,7 +18,7 @@ public sealed partial class EfStore
         if (!db.UsesRootWorkerPickup || !db.Database.IsNpgsql())
             throw new StoreFormatException("Worker scope hints require PostgreSQL's pickup qualification profile.");
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        if (scan == WorkerScan.Queued) await RequirePostgresWorkerPickupIndexAsync(db, token);
+        if (scan == WorkerScan.Queued) await RequirePostgresWorkerIndexAsync(db, QueuedIndex, token);
 
         // Bound raw index entries, including duplicates. Never deduplicate a tenant-sized result in SQL.
         // On overflow the caller falls back to the existing partition batches.
@@ -49,7 +44,7 @@ public sealed partial class EfStore
         if (!db.UsesRootWorkerPickup || !db.Database.IsNpgsql())
             throw new StoreFormatException("Worker scope hints require PostgreSQL's pickup qualification profile.");
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        if (scan == WorkerScan.Queued) await RequirePostgresWorkerPickupIndexAsync(db, token);
+        if (scan == WorkerScan.Queued) await RequirePostgresWorkerIndexAsync(db, QueuedIndex, token);
 
         var predicate = scan switch
         {
@@ -80,7 +75,7 @@ public sealed partial class EfStore
         if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Worker pickup requires the pickup qualification profile.");
         if (db.Database.IsSqlite()) return await ReadSqliteRootSnapshotAsync(db, ReadPageAsync, token);
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        await RequirePostgresWorkerPickupIndexAsync(db, token);
+        await RequirePostgresWorkerIndexAsync(db, QueuedIndex, token);
         return await ReadPageAsync(await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token));
 
         async Task<QueuedWorkerJobPage> ReadPageAsync(long now)
@@ -182,24 +177,5 @@ public sealed partial class EfStore
                     row.Worker, row.Attempt, row.Slot, row.AttemptNumber, row.LeaseUntil, row.Deadline)).ToArray();
             return new(grants, rows.Length == limit ? new(rows[^1].OriginActor, rows[^1].OriginCreation, rows[^1].Slot) : null);
         }
-    }
-
-    private static async Task RequirePostgresWorkerPickupIndexAsync(KernelDb db, CancellationToken token)
-    {
-        if (!await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (
-                SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
-                JOIN pg_catalog.pg_am am ON am.oid = c.relam
-                WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass AND c.relname = {WorkerPickupIndex}
-                    AND am.amname = 'btree' AND i.indisvalid AND NOT i.indisunique AND i.indnkeyatts = 5 AND i.indnatts = 5
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 1, true) = '"Tenant"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 2, true) = '"Partition"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 3, true) = '"Actor"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 4, true) = '"Creation"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 5, true) = '"Generation"'
-                    AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"Slot" IS NULL AND "ReceiptUntil" IS NULL'
-            ) AS "Value"
-            """).SingleAsync(token))
-            throw WorkerIndexRefusal(WorkerPickupIndex);
     }
 }

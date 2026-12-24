@@ -219,15 +219,12 @@ internal sealed class EfRuntimeKernelEventPublicationStore(RuntimeDbContext cont
                 binding.SlotId != slot.SlotId || binding.DefinitionId != source.DefinitionId ||
                 binding.ArtifactId != source.ArtifactId || binding.ArtifactVersion != source.ArtifactVersion || binding.ArtifactHash != hash ||
                 binding.StimulusHash != RuntimeKernelEventPublication.ReservationKey(slot.SlotId, binding.ExecutableNodeId) ||
-                binding.Metadata is null || !binding.Metadata.TryGetValue(RuntimeKernelEventPublication.EventNameMetadata, out var name) ||
-                string.IsNullOrWhiteSpace(name) || !nodes.Add(binding.ExecutableNodeId) ||
+                binding.Metadata is null || !binding.Metadata.TryGetValue(RuntimeKernelEventPublication.PublishKeyMetadata, out var key) ||
+                string.IsNullOrWhiteSpace(key) || !nodes.Add(binding.ExecutableNodeId) ||
                 mode is not (null or nameof(PersistenceMode.Durable)) ||
                 binding.Metadata.GetValueOrDefault(RuntimeKernelEventPublication.ModeMetadata) != mode)
                 throw new InvalidDataException("The staged Event binding does not match its authored publication node.");
-            entries.Add(new(binding.ExecutableNodeId, name)
-            {
-                Key = binding.Metadata.GetValueOrDefault(RuntimeKernelEventPublication.PublishKeyMetadata)
-            });
+            entries.Add(new(binding.ExecutableNodeId, key));
         }
         return [.. entries];
     }

@@ -228,6 +228,15 @@ internal abstract class CommitDialect
     public abstract string DeleteJoin(string table, string source, string on);
 
     /// <summary>
+    /// A DELETE of up to <paramref name="count"/> rows of <paramref name="table"/> whose <paramref name="until"/> has passed,
+    /// oldest first. Several nodes may run it at once.
+    /// </summary>
+    public abstract string DeleteExpired(string table, string until, int count, string and = "");
+
+    // The clock is read once, in a subquery: PostgreSQL seeks an index only by a value that is fixed for the statement.
+    protected string Expired(string until, string and) => $"""WHERE "{until}" < (SELECT {Now}){and}""";
+
+    /// <summary>
     /// An insert of messages: <paramref name="rows"/> is a VALUES list or a SELECT from a row set, in send order either way;
     /// the result yields their seqs, ascending in send order. <paramref name="key"/> matches a message row <c>t</c> with a
     /// row of <paramref name="keys"/>, a set of the messages' keys only (MySQL reads the seqs back by key).
@@ -416,6 +425,12 @@ internal sealed class PgCommitDialect() : ReturningDialect("(extract(epoch from 
         + $" FROM jsonb_array_elements(CAST({json} AS jsonb)) AS j";
 
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE FROM "{table}" AS t USING {source} WHERE {on}""";
+
+    /// <summary>Rows that another transaction holds are left for the next call, so no node waits for another.</summary>
+    public override string DeleteExpired(string table, string until, int count, string and = "") => $"""
+        DELETE FROM "{table}" WHERE ctid = ANY(ARRAY(
+            SELECT ctid FROM "{table}" {Expired(until, and)} ORDER BY "{until}" LIMIT {count} FOR UPDATE SKIP LOCKED))
+        """;
 }
 
 /// <summary>
@@ -545,6 +560,9 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         $"""UPDATE t SET {Assignments(set)} FROM {source} INNER JOIN "{table}" AS t ON {on}""";
 
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} INNER JOIN "{table}" AS t ON {on}""";
+
+    public override string DeleteExpired(string table, string until, int count, string and = "") =>
+        $"""DELETE TOP ({count}) FROM "{table}" WITH (READPAST) {Expired(until, and)}""";
 
     /// <summary>
     /// INSERT ... SELECT ... ORDER BY (or a VALUES list) assigns identity values in send order; OUTPUT yields them, sorted

@@ -447,7 +447,7 @@ public sealed class Elsa3ExpressionRewriterTests
     /// </summary>
     private static Elsa3ExpressionParameterResolution ResolveVariables(Elsa3AmbientReference reference) => reference.Kind switch
     {
-        Elsa3AmbientReferenceKind.GeneratedAccessor when reference.Name is "CorrelationId" or "WorkflowInstanceId" or "WorkflowInstanceName" => Elsa3ExpressionParameterResolution.Failure(
+        Elsa3AmbientReferenceKind.GeneratedAccessor when reference.Name is "CorrelationId" or "WorkflowInstanceId" or "WorkflowInstanceName" => Elsa3ExpressionParameterResolution.NotFound(
             new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.DanglingReference, "No variable.", "None.")),
         Elsa3AmbientReferenceKind.Variable or Elsa3AmbientReferenceKind.GeneratedAccessor => Elsa3ExpressionParameterResolution.SuccessVariable(
             new VariableExpressionParameterBinding(VariableReference.WorkflowScopeId, $"variable-{reference.Name}"), reference.Name),

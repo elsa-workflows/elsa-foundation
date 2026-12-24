@@ -19,7 +19,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class IdentityAdministrationHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Fact]
     public async Task Session_and_link_inspection_project_safe_bounded_current_metadata_and_selected_revocation_preserves_siblings()
@@ -216,27 +216,6 @@ public sealed partial class ExternalAuthenticationHttpTests
         Assert.Equal("authenticated", (await Session(administrator)).Status);
     }
 
-    private static async Task<JsonElement> AccessDocument(HttpClient client, string suffix)
-    {
-        using var response = await client.GetAsync(Management + suffix); var body = await response.Content.ReadAsStringAsync();
-        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {body}");
-        using var document = JsonDocument.Parse(body); return document.RootElement.Clone();
-    }
-    private static async Task GrantAdministrator(HttpHost host, params string[] permissions)
-    {
-        await using var scope = host.Scope();
-        var admin = (await scope.ServiceProvider.GetRequiredService<IUserStore>().FindByEmailAsync("default", TestAdmin.Email))!;
-        var roles = scope.ServiceProvider.GetRequiredService<IRoleStore>();
-        foreach (var role in admin.RoleIds)
-            await roles.SaveAsync((await roles.FindAsync("default", role))! with { Permissions = permissions.ToHashSet(StringComparer.Ordinal) });
-    }
-    private sealed class CapturedSecurityEvents : IAuthEventSink
-    {
-        public ConcurrentQueue<AuthEvent> Items { get; } = new();
-        public bool Throw;
-        public ValueTask EmitAsync(AuthEvent authEvent, CancellationToken cancellationToken = default)
-        { if (Throw) throw new InvalidOperationException("notification-secret-canary"); Items.Enqueue(authEvent); return ValueTask.CompletedTask; }
-    }
     private sealed class SessionFault { public bool Revoke; public string? PageBoundary; }
     private sealed class FaultedSessions(IAuthenticationSessionStore inner, SessionFault fault) : IAuthenticationSessionStore
     {

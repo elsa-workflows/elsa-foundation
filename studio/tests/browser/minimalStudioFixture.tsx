@@ -51,7 +51,7 @@ function Runs() {
       createdAt: "2026-10-31T10:42:18Z", startedAt: "2026-10-31T10:42:18Z", completedAt: status === "Running" || status === "Suspended" ? null : "2026-10-31T10:42:20Z",
       elapsedMilliseconds: 1800, activityCount: 8, incidentCount: index === 2 || index === 4 ? 1 : 0,
       activeIncidentCount: index === 2 || index === 4 ? 1 : 0, blockingIncidentCount: index === 2 ? 1 : 0
-    })), hasNext: false, nextCursor: null, count: 8, totalCount: 8 };
+    })), hasNext: false, nextCursor: null, count: 8 };
     throw new Error(`Unexpected minimal run read: ${path}`);
   } } } as unknown as StudioEndpointContext), []);
   return <WorkflowInstancesPage context={context} navigate={path => { document.documentElement.dataset.rowDestination = path; }} />;

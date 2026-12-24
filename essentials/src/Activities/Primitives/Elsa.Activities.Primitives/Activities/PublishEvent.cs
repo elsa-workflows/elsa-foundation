@@ -3,9 +3,11 @@ extern alias ActivityContracts;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
@@ -35,12 +37,13 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(EventName), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Payload), SecretBindingRefusalReason.PersistedByActivity)]
-[Activity("Elsa.PublishEvent", Icon = "Radio")]
+[Activity(ActivityType, Icon = Icon)]
 [ActivityOutcome(ActivityOutcomes.Done)]
 public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<ActivityUnit>, Contracts.IActivity
 {
     /// <summary>The stable activity type key (mirrors <see cref="Event.ActivityType"/>'s convention).</summary>
     public const string ActivityType = "Elsa.PublishEvent";
+    private const string Icon = "Radio";
 
     /// <summary>The name of the event to publish. Drives the stimulus hash; required and non-blank.</summary>
     [Contracts.ActivityInput(Key = nameof(EventName))]
@@ -69,6 +72,38 @@ public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<Activ
     [Contracts.ActivityInput(Key = nameof(IsLocalEvent))]
     [ActivityInput(Key = nameof(IsLocalEvent))]
     public bool IsLocalEvent { get; set; }
+
+    internal static Contracts.ActivityRegistration Register()
+    {
+        var type = typeof(PublishEvent);
+        var unit = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
+        var descriptor = new Contracts.ActivityDescriptor(ActivityType, ActivityTypeMetadata.GetRegisteredVersion(type),
+            Contracts.ActivityKind.Leaf,
+            [
+                Input<string>(nameof(EventName), required: true),
+                Input<string>(nameof(CorrelationId), nullable: true),
+                Input<JsonElement?>(nameof(Payload), nullable: true),
+                Input<bool>(nameof(IsLocalEvent), persists: false)
+            ], [], [ActivityOutcomes.Done], [], Structure: null, IsTrigger: false, Contracts.SideEffectProfile.External,
+            EffectFree: false, WaitsOnTimerOnly: false, Background: null, new Contracts.ActivityPresentation(nameof(PublishEvent), Icon: Icon))
+        {
+            Result = new Contracts.ActivityResultDescriptor(unit.Alias, unit.CollectionKind.ToString())
+        };
+        return new(type, descriptor, static scope => new PublishEvent(scope.GetRequiredService<IPublishStimulusStager>()),
+            keyPrefix: EventTriggerIndex.Namespace);
+
+        static Contracts.ActivityInputDescriptor Input<T>(string key, bool required = false, bool nullable = false, bool persists = true)
+        {
+            var reference = TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias);
+            return new(key, reference.Alias, required)
+            {
+                DisplayName = key,
+                CollectionKind = reference.CollectionKind.ToString(),
+                IsNullable = nullable,
+                SecretBindingRefusal = persists ? Contracts.SecretBindingRefusalReason.PersistedByActivity : null
+            };
+        }
+    }
 
     protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
     {

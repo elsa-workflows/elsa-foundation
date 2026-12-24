@@ -55,11 +55,10 @@ null, type the input Object in Elsa 3 before converting: it converts as Any, whi
 the input then gets the value as its caller passed it, not converted to the date type, so review those scripts.
 
 A variable of a custom type Elsa 4 does not register converts as Any and reports the info
-`ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Every Elsa 3
-storage driver on a variable, input or output converts to Elsa 4's default storage (`elsa.json`, with the workflow
-instance). The Memory driver reports the warning `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` (the value is now
-persisted) and a custom driver `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` (the value is now in the instance).
-Neither blocks the import, but decide what each driver was for before the workflow runs in production:
+`ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Elsa 4
+keeps every variable, input and output with the workflow instance. The Elsa 3 drivers that kept the value elsewhere are
+refused: a custom driver with `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED`, and Memory, which never persisted the value, with
+`ELS3-MEMORY-STORAGE-UNSUPPORTED`. Decide what each driver was for:
 [Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
 
 Built-in null audit: WriteLine Text and SendHttpRequest Method now declare the null their implementations already

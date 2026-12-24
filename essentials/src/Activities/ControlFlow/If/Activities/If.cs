@@ -1,16 +1,13 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
-using Elsa.Activities.ControlFlow.Exceptions;
-using Elsa.Activities.If.Internal;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.If.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.If.Activities;
@@ -27,7 +24,8 @@ namespace Elsa.Activities.If.Activities;
 /// An unbound <see cref="Condition"/> resolves to <c>false</c> (the default of <c>bool</c>), so an
 /// <c>If</c> with no condition wired up runs the <c>Else</c> branch and emits <see cref="ActivityOutcomes.False"/>.
 /// </remarks>
-[Activity("Elsa.If", Icon = "GitBranch")]
+[Contracts.RepeatableCompositeInputs]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.if.structure", "1.0.0")]
 [ActivityOutcome(ActivityOutcomes.True)]
 [ActivityOutcome(ActivityOutcomes.False)]
@@ -36,8 +34,11 @@ namespace Elsa.Activities.If.Activities;
 [ActivityChildSlot("If.Then", "then", "Then", ActivityChildSlotCardinalities.Single)]
 [ActivityChildSlot("If.Else", "else", "Else", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
 {
+    private const string TypeKey = "Elsa.If";
+    private const string Icon = "GitBranch";
+
     public const string ThenSlotName = "If.Then";
     public const string ElseSlotName = "If.Else";
     public const string StructureKind = "elsa.if.structure";
@@ -46,6 +47,13 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
     /// <summary>The boolean condition that selects the branch to run.</summary>
     [ActivityInput(Key = nameof(Condition))]
     public bool Condition { get; set; }
+
+    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<If>(
+        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
+        [ControlFlowRegistration.Input<bool>(nameof(Condition))],
+        [new(ThenSlotName, ActivityChildSlotCardinalities.Single, "then", "Then"),
+         new(ElseSlotName, ActivityChildSlotCardinalities.Single, "else", "Else")],
+        [ActivityOutcomes.True, ActivityOutcomes.False, ActivityOutcomes.Break]);
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("If must be invoked through its structural callbacks.");
@@ -80,6 +88,15 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
             : Outcome(branch.Condition));
     }
 
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    {
+        var branch = state?.Deserialize<Branch>(StateJson);
+        // The successor replaces the child frame while the selected branch stays committed.
+        return branch is { Child.Length: > 0 } && branch.Child == child.Child && child.Tag == Outcome(branch.Condition)
+            ? state
+            : null;
+    }
+
     public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move)
     {
         var branch = move.State?.Deserialize<Branch>(StateJson);
@@ -95,67 +112,5 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
 
     private sealed record Branch(string Child, bool Condition);
 
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
-    {
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(IfNavigator.From);
-        var branch = navigator.Select(Condition);
-
-        if (branch is null)
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete(Outcome(Condition)));
-        }
-
-        runtimeContext.ScheduleChildActivity(
-            branch.ExecutableNodeId,
-            runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId,
-            new Dictionary<string, string>
-            {
-                ["if.parentActivityExecutionId"] = runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId,
-                ["if.targetNodeId"] = branch.ExecutableNodeId
-            });
-
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    public ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var runtimeContext = RequireRuntimeContext(context.ParentContext);
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(IfNavigator.From);
-
-        // Validate the completed child is one of this If's branches before deciding the outcome.
-        var condition = ResolveCompletedBranchCondition(navigator, context.CompletedChildExecutableNodeId);
-
-        // Break propagation (#299): when the taken branch completes with a Break outcome, If completes with
-        // Break (instead of True/False) so the outcome bubbles up to the nearest enclosing loop (which ends
-        // early). Matched by name so If takes no dependency on the (separate) Break activity module.
-        if (context.OutcomeNames.Contains(ActivityOutcomes.Break, StringComparer.Ordinal))
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete(ActivityOutcomes.Break));
-        }
-
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Complete(Outcome(condition)));
-    }
-
-    private static bool ResolveCompletedBranchCondition(IfNavigator navigator, string completedChildExecutableNodeId)
-    {
-        if (navigator.Then is { } then && StringComparer.Ordinal.Equals(then.ExecutableNodeId, completedChildExecutableNodeId))
-            return true;
-
-        if (navigator.Else is { } @else && StringComparer.Ordinal.Equals(@else.ExecutableNodeId, completedChildExecutableNodeId))
-            return false;
-
-        throw new ControlFlowExecutionException($"Completed child executable node '{completedChildExecutableNodeId}' is not an If branch.");
-    }
-
     private static string Outcome(bool condition) => condition ? ActivityOutcomes.True : ActivityOutcomes.False;
-
-    private static IRuntimeActivityExecutionContext RequireRuntimeContext(IActivityExecutionContext context)
-    {
-        if (context is IRuntimeActivityExecutionContext runtimeContext)
-            return runtimeContext;
-
-        throw new ControlFlowExecutionException("If requires an Elsa runtime activity execution context.");
-    }
 }

@@ -38,19 +38,21 @@ internal sealed class PostgresNativeRootOwner
             rootHeldReplies: store.RootSelfIssuer is not null, rootTerminalOutputLimit: store.RootSelfIssuer is null ? 0 : EfStore.RootContentBytes);
 
     internal static async Task<PostgresNativeRootOwner> PreparePartitionAsync(EfStore store, string node, int partition,
-        WorkflowRegistry registry, int pollLimit, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null, bool plain = false)
+        WorkflowRegistry registry, int pollLimit, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null, bool plain = false,
+        TimeSpan? lease = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pollLimit);
         if (!plain) await ProductStore.EnableOwnerAsync(store, cancellationToken);
         var (scope, count) = await store.BindWorkerPartitionAsync(partition, cancellationToken);
-        return await PrepareAsync(store, node, scope, registry, pollLimit, cancellationToken, onTurn, count);
+        return await PrepareAsync(store, node, scope, registry, pollLimit, cancellationToken, onTurn, count, lease);
     }
 
     private static async Task<PostgresNativeRootOwner> PrepareAsync(EfStore store, string node, EfStore.WorkerRoots root,
-        WorkflowRegistry registry, int pollLimit, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn, int partitions)
+        WorkflowRegistry registry, int pollLimit, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn, int partitions,
+        TimeSpan? lease = null)
     {
         var adapter = Adapter(store, root, registry);
-        var worker = new Worker(node, root.Partition, store, adapter, new WorkerOptions { PollLimit = pollLimit, OnTurn = onTurn, Partitions = partitions });
+        var worker = new Worker(node, root.Partition, store, adapter, new WorkerOptions { PollLimit = pollLimit, OnTurn = onTurn, Partitions = partitions, Lease = lease ?? Defaults.Lease });
         var host = new DurableHost([worker]);
         var prepared = new PostgresNativeRootOwner(host, root.Partition);
         await prepared.HeartbeatAsync(cancellationToken);

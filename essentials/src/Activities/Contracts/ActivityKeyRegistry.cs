@@ -6,7 +6,6 @@ namespace Elsa.Activities;
 public sealed record ActivityKeyNamespace(string Prefix, bool AllowsTestDelivery, bool TracksResumption)
 {
     internal string? OwnerPrefix { get; init; }
-    internal bool AllowsLegacyTestDelivery { get; init; }
 }
 
 /// <summary>The event-key namespaces declared in the current host composition.</summary>
@@ -37,10 +36,6 @@ public sealed class ActivityKeyRegistry
     public ActivityKeyNamespace? FindOwned(string key, string? ownerPrefix) =>
         FindRegistered(key) is { } registration &&
         StringComparer.Ordinal.Equals(registration.OwnerPrefix ?? registration.Prefix, ownerPrefix) ? registration : null;
-
-    /// <summary>Whether the registered namespace accepts historical Test Run waits without an explicit delivery flag.</summary>
-    public bool CanDeliverHistoricalTestWait(string key) =>
-        Find(key) is { AllowsTestDelivery: true, AllowsLegacyTestDelivery: true };
 
     private ActivityKeyNamespace? FindRegistered(string key)
     {

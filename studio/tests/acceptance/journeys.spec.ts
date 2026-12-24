@@ -58,6 +58,7 @@ import { phoneContentJourney } from "./phoneContentJourney";
 import { scriptVariableWritesJourney } from "./scriptVariableWritesJourney";
 import { timeZoneJourney } from "./timeZoneJourney";
 import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
+import { logStepJourney } from "./logStepJourney";
 import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
 
@@ -1377,6 +1378,10 @@ test("Home counts workflow runs", async ({ page }, info) => {
 
 test("run error names the step as authored", async ({ page }, info) => {
   await runErrorStepNamesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("Log step authored in Studio writes to the host log", async ({ page }, info) => {
+  await logStepJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("Switch MatchAny case activities survive authoring publication and execution", async ({ page }, info) => {

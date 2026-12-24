@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa.Activities;
+using Elsa.Activities.Testing;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.UserTasks;
@@ -14,12 +15,13 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class ModuleUserTaskWaitTests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly ActivityExecutionContext Context = new("run", "review", "0", 1, "review-0");
 
     [Fact]
-    public async Task Rehydrated_activity_keeps_the_opening_handle_and_only_completes_the_accepted_response()
+    public Task Rehydrated_activity_replays_opening_and_settlement_for_the_exact_response() => CheckTask(async run =>
     {
-        var context = new ActivityExecutionContext("run", "review", "0", 1, "review-0");
-        var opening = await ((IStatefulActivity)new CreateUserTask { AssigneeId = "reviewer" }).ExecuteAsync(context, null);
+        var opening = await run.ExecuteAsync(Context);
+        Assert.Equal(ActivityTransitionKind.Suspend, opening.Kind);
         var work = Assert.IsType<Wait.Work>(Assert.Single(opening.Waits!));
         Assert.Equal("user-task.open", work.Name);
         Assert.True(work.OpensTrackedWait);
@@ -27,42 +29,100 @@ public sealed class ModuleUserTaskWaitTests
         var taskId = opening.State!.Value.GetProperty("taskId").GetString()!;
         Assert.Equal(taskId, work.Arguments!.Value.GetProperty("operationKey").GetString());
 
-        // Recreate the activity at every boundary, including the two different retry paths.
-        async Task<ActivityTransition> Resume(ActivityTransition step, object? value) =>
-            await ((IStatefulActivity)new CreateUserTask()).ResumeAsync(context, step.State!.Value,
-                JsonSerializer.SerializeToElement(value, Json));
-
-        var retry = await Resume(opening, new { retry = true });
+        var retry = await run.ResumeAsync(Context, Payload(new { retry = true }));
         var repeated = Assert.IsType<Wait.Work>(Assert.Single(retry.Waits!));
+        Assert.Equal(work.Name, repeated.Name);
+        Assert.Equal(work.Timeout, repeated.Timeout);
         Assert.True(repeated.OpensTrackedWait);
         Assert.Equal(work.Arguments.Value.GetRawText(), repeated.Arguments!.Value.GetRawText());
-        Assert.Equal("user-task.open-refused", (await Resume(retry, new { value = false })).Fault?.Code);
-        var live = await Resume(retry, new { value = true });
+        var live = await run.ResumeAsync(Context, Payload(new { value = true }));
         Assert.Equal($"user-task:{taskId}", Assert.IsType<Wait.Event>(Assert.Single(live.Waits!)).Key);
-        Assert.Equal("user-task.response-invalid", (await Resume(live, new { taskId = "other", completionId = "ok" })).Fault?.Code);
 
-        var settling = await Resume(live, new { taskId, completionId = "ok" });
+        var settling = await run.ResumeAsync(Context, Payload(new { taskId, completionId = "ok" }));
         var settlement = Assert.IsType<Wait.Work>(Assert.Single(settling.Waits!));
         Assert.Equal("user-task.settle", settlement.Name);
         Assert.False(settlement.OpensTrackedWait);
-        var delayed = await Resume(settling, new { retry = true });
+        Assert.Equal(taskId, settlement.Arguments!.Value.GetProperty("taskId").GetString());
+        Assert.Equal("ok", settlement.Arguments.Value.GetProperty("completionId").GetString());
+        var delayed = await run.ResumeAsync(Context, Payload(new { retry = true }));
         Assert.Equal(TimeSpan.FromSeconds(5), Assert.IsType<Wait.Delay>(Assert.Single(delayed.Waits!)).Duration);
-        var resumed = await Resume(delayed, null);
+        var resumed = await run.ResumeAsync(Context);
         var attempted = Assert.IsType<Wait.Work>(Assert.Single(resumed.Waits!));
         Assert.Equal(settlement.Name, attempted.Name);
+        Assert.Equal(settlement.Timeout, attempted.Timeout);
+        Assert.False(attempted.OpensTrackedWait);
         Assert.Equal(settlement.Arguments!.Value.GetRawText(), attempted.Arguments!.Value.GetRawText());
-        var response = new UserTaskResponse(taskId, "ok", "Approve", JsonSerializer.SerializeToElement(new { }, Json));
-        Assert.Equal("user-task.response-invalid", (await Resume(resumed, new { value = response with { CompletionId = "other" } })).Fault?.Code);
-        var done = await Resume(resumed, new { value = response });
+        var data = Payload(new { approved = true });
+        var response = new UserTaskResponse(taskId, "ok", "Approve", data);
+        var done = await run.ResumeAsync(Context, Payload(new { value = response }));
         Assert.Equal(ActivityTransitionKind.Complete, done.Kind);
         Assert.Equal("Approve", done.Outcome);
-        Assert.Equal("ok", done.Result!.Value.GetProperty("completionId").GetString());
+        var result = Assert.IsType<JsonElement>(done.Result);
+        Assert.Equal(taskId, result.GetProperty("taskId").GetString());
+        Assert.Equal("ok", result.GetProperty("completionId").GetString());
+        Assert.True(JsonElement.DeepEquals(data, result.GetProperty("data")));
+        Assert.Null(done.Waits);
+    });
 
-        var cancelled = await ((IStatefulActivity)new CreateUserTask()).OnCancelled(context, live.State!.Value);
+    [Theory]
+    [InlineData("opening", "user-task.open-refused")]
+    [InlineData("event", "user-task.response-invalid")]
+    [InlineData("settlement", "user-task.response-invalid")]
+    public Task Rehydrated_activity_refuses_unaccepted_task_responses(string stage, string code) => CheckTask(async run =>
+    {
+        var taskId = (await run.ExecuteAsync(Context)).State!.Value.GetProperty("taskId").GetString()!;
+        if (stage == "opening")
+            Assert.Equal(ActivityTransitionKind.Suspend, (await run.ResumeAsync(Context, Payload(new { retry = true }))).Kind);
+        else
+            Assert.Equal(ActivityTransitionKind.Suspend, (await run.ResumeAsync(Context, Payload(new { value = true }))).Kind);
+        if (stage == "settlement")
+        {
+            Assert.Equal(ActivityTransitionKind.Suspend, (await run.ResumeAsync(Context, Payload(new { taskId, completionId = "ok" }))).Kind);
+            Assert.IsType<Wait.Delay>(Assert.Single((await run.ResumeAsync(Context, Payload(new { retry = true }))).Waits!));
+            Assert.IsType<Wait.Work>(Assert.Single((await run.ResumeAsync(Context)).Waits!));
+        }
+
+        var payload = stage switch
+        {
+            "opening" => Payload(new { value = false }),
+            "event" => Payload(new { taskId = "other", completionId = "ok" }),
+            "settlement" => Payload(new { value = new UserTaskResponse(taskId, "other", "Approve", Payload(new { })) }),
+            _ => throw new ArgumentOutOfRangeException(nameof(stage))
+        };
+        var faulted = await run.ResumeAsync(Context, payload);
+        Assert.Equal(ActivityTransitionKind.Fault, faulted.Kind);
+        Assert.Equal(code, faulted.Fault?.Code);
+        Assert.Null(faulted.Waits);
+        Assert.Null(faulted.Effects);
+    });
+
+    [Fact]
+    public Task Rehydrated_activity_cancels_the_exact_live_task() => CheckTask(async run =>
+    {
+        var taskId = (await run.ExecuteAsync(Context)).State!.Value.GetProperty("taskId").GetString();
+        var live = await run.ResumeAsync(Context, Payload(new { value = true }));
+        Assert.Equal($"user-task:{taskId}", Assert.IsType<Wait.Event>(Assert.Single(live.Waits!)).Key);
+        var cancelled = await run.CancelAsync(Context);
         var close = Assert.IsType<Effect.BackgroundWork>(Assert.Single(cancelled!.Effects!));
         Assert.Equal("user-task.close", close.Name);
         Assert.Equal(taskId, close.Arguments!.Value.GetProperty("taskId").GetString());
+        Assert.Null(run.State);
+    });
+
+    private static async Task CheckTask(Func<ActivityScenarioRun<CreateUserTask>, Task> scenario)
+    {
+        var services = new ServiceCollection();
+        new UserTasksRuntimeFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<IActivityRegistry>().All);
+        Assert.Equal(CreateUserTask.ActivityType, registration.Descriptor.Type);
+        await ActivityConformance.Check(new ActivityScenario<CreateUserTask>(
+            () => Assert.IsType<CreateUserTask>(registration.Create(scope.ServiceProvider)), scenario,
+            (activity, _) => activity.AssigneeId = "reviewer"));
     }
+
+    private static JsonElement Payload<T>(T value) => JsonSerializer.SerializeToElement(value, Json);
 
     [Fact]
     public async Task Earlier_completion_waits_for_the_opening_handle_and_acknowledges_only_the_exact_response()

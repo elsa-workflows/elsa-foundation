@@ -57,10 +57,6 @@ internal sealed partial class PostgresRootAdmissionStatements
             SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
             """).SingleOrDefaultAsync(token);
 
-    internal override Task<int> SweepReceiptsAsync(KernelDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
-            DELETE FROM "FoundationRootReceipts" WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-            """, token);
-
     internal override Task<MessageEntity?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
         CancellationToken token) => db.Messages.FromSqlInterpolated($"""
             SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b

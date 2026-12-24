@@ -1,0 +1,161 @@
+name: Release
+
+# Publishes a qualified release candidate: exactly the files its producers built, never a rebuild (spec 150 GA-003 to
+# GA-005; docs/contributing/releasing.md). A run from the release branch writes the release manifest and stops. The owner
+# approves that manifest by dispatching again with its SHA-256, which publishes. A run that stopped part way is resumed
+# by running its failed jobs again, or by dispatching once more with the same inputs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'The product version, such as 4.0.0.'
+        type: string
+        required: true
+      packages_run_id:
+        description: 'The qualified Packages candidate run.'
+        type: string
+        required: true
+      studio_run_id:
+        description: 'The qualified Studio Packages run from the same commit.'
+        type: string
+        required: true
+      images_run_id:
+        description: 'The run whose release-images artifact was qualified.'
+        type: string
+        required: true
+      approved_manifest:
+        description: 'Leave empty to only write the manifest. The SHA-256 of the approved manifest publishes the release.'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  # Shared with the Packages publisher: nothing else may allocate versions during a promotion.
+  group: ${{ inputs.approved_manifest != '' && 'publish-state' || format('release-manifest-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  manifest:
+    name: Verify the candidate and write its manifest
+    if: ${{ github.repository == 'elsa-workflows/elsa-foundation' && startsWith(github.ref, 'refs/heads/release/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the qualified files
+        env:
+          PACKAGES_RUN: ${{ inputs.packages_run_id }}
+          STUDIO_RUN: ${{ inputs.studio_run_id }}
+          IMAGES_RUN: ${{ inputs.images_run_id }}
+        run: |
+          gh run download "$PACKAGES_RUN" --repo "$GITHUB_REPOSITORY" --name elsa-foundation-nuget-packages --dir release/foundation
+          gh run download "$STUDIO_RUN" --repo "$GITHUB_REPOSITORY" --name studio-signed-release --dir release/studio
+          gh run download "$IMAGES_RUN" --repo "$GITHUB_REPOSITORY" --name release-images --dir release/images
+
+      - name: Write the manifest
+        env:
+          RELEASE: ${{ inputs.release }}
+          PACKAGES_RUN: ${{ inputs.packages_run_id }}
+          STUDIO_RUN: ${{ inputs.studio_run_id }}
+          IMAGES_RUN: ${{ inputs.images_run_id }}
+        run: |
+          digest=$(python3 tools/releasing/manifest.py release release/release-manifest.json --release "$RELEASE" \
+            --packages-run "$PACKAGES_RUN" --studio-run "$STUDIO_RUN" --images-run "$IMAGES_RUN")
+          echo "Release manifest: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Main's next publish refuses a record whose commit it does not descend from.
+      - name: Require a candidate built from a commit on main
+        run: git merge-base --is-ancestor "$(jq -r .commit release/release-manifest.json)" origin/main
+
+      - name: Verify who built the packages
+        run: |
+          printf '%s\0' release/foundation/nuget/*.nupkg |
+            xargs -0 -n 1 -P 8 python3 tools/versioning/package-evidence/verify.py --source-ref "$GITHUB_REF"
+          for receipt in release/studio/npm/npm-subjects.json release/studio/nuget/nuget-subjects.json; do
+            gh attestation verify "$receipt" --repo "$GITHUB_REPOSITORY" --bundle release/studio/producer.sigstore.json \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/studio-packages.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$(jq -r .commit release/release-manifest.json)"
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  promote:
+    name: Publish the approved release
+    needs: manifest
+    if: ${{ inputs.approved_manifest != '' }}
+    # The owner is this environment's required reviewer.
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.x
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: release
+
+      - name: Require the approved manifest
+        env:
+          APPROVED: ${{ inputs.approved_manifest }}
+        run: echo "$APPROVED  release/release-manifest.json" | sha256sum --check --strict
+
+      - name: Build the publisher
+        run: dotnet build tools/versioning/Elsa.Versioning.Publisher -c Release -p:RestoreLockedMode=true
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Check every destination and the version record before the first write
+        run: |
+          dotnet run --project tools/versioning/Elsa.Versioning.Publisher -c Release --no-build -- \
+            record-release --plan-dir release/foundation --check true
+          python3 tools/releasing/promote.py preflight release/release-manifest.json release
+
+      - name: Publish the NuGet packages
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          FEEDZ_API_KEY: ${{ secrets.FEEDZ_API_KEY }}
+        run: python3 tools/releasing/promote.py nuget release/release-manifest.json release
+
+      - name: Record the released versions
+        run: >-
+          dotnet run --project tools/versioning/Elsa.Versioning.Publisher -c Release --no-build --
+          record-release --plan-dir release/foundation
+
+      - name: Publish the npm packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_API_KEY }}
+        run: python3 tools/versioning/package-evidence/studio_publish_npm.py release/studio/npm https://registry.npmjs.org/ --tag latest
+
+      - name: Publish the images
+        run: python3 tools/releasing/promote.py images release/release-manifest.json release

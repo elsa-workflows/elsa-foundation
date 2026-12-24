@@ -5,7 +5,7 @@ public static partial class TestWf
     public static Trigger EventWait(string name) => EventWait(name, null, null);
 
     internal static Trigger EventWait(string name, string? correlation, DateTimeOffset? deadline) =>
-        new KeyTrigger(EventCorrelation.Key(name), MatchStamp: null, AllowsTestDelivery: null, TracksResumption: false, MatchDeadline: deadline)
+        new KeyTrigger(EventCorrelation.Key(name), MatchStamp: null, AllowsTestDelivery: true, TracksResumption: false, MatchDeadline: deadline)
         {
             CompatibilityKey = correlation is null ? null : EventCorrelation.Key(name, correlation)
         };

@@ -75,9 +75,6 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
                 : null)
         {
             KeyPrefix = HttpWorkflowKeys.Namespace,
-            IsIndependentGraphEntry = true,
-            PersistedFrameType = "Kernel.Native.HttpEndpoint",
-            ReadsVersionZeroWaitState = true,
             LowercaseResultMapKeys = ["request.headers", "request.routeData", "routeData"]
         });
         services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse)));
@@ -96,7 +93,9 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.TryAddSingleton<HttpWorkflowRequestHandler>();
         services.AddShellInitializer<PrepareHttpWorkflowRoutes>(LifecyclePhase.Prepare, order: -99);
         services.AddSingleton(SendHttpRequest.GuardedRegistration);
-        services.AddKeyedTransient<IActivity>(typeof(SendHttpRequest), static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
+        services.AddKeyedSingleton<ObjectFactory<Contracts.IActivity>>(typeof(SendHttpRequest),
+            static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
+        services.AddKeyedSingleton<Contracts.ActivityRegistrationOptions>(typeof(SendHttpRequest), SendHttpRequest.GuardedOptions());
 
         services.AddElsaEndpoints();
 

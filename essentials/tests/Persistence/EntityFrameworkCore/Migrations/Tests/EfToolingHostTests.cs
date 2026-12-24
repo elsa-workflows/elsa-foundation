@@ -483,8 +483,8 @@ public sealed class EfToolingHostTests : IDisposable
     /// </summary>
     [Theory]
     [InlineData("SqlServer", "\nBEGIN TRANSACTION;\n")]
-    [InlineData("PostgreSql", "\nSTART TRANSACTION;\n")]
-    public async Task Script_leaves_a_provider_other_than_mysql_exactly_as_ef_generated_it(string provider, string transaction)
+    [InlineData("PostgreSql", "START TRANSACTION;\n")]
+    public async Task Script_keeps_the_mysql_rewrite_out_of_every_other_provider(string provider, string transaction)
     {
         var sql = Encoding.UTF8.GetString(Artifact(await ScriptAsync(provider, ["Secrets"], "not-mysql"))["01-secrets.sql"]);
 
@@ -492,6 +492,21 @@ public sealed class EfToolingHostTests : IDisposable
         Assert.DoesNotContain("DELIMITER", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE PROCEDURE", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("elsa_migrate_", sql, StringComparison.Ordinal);
+    }
+
+    /// <summary>EF creates the history table before its transaction, where a failed script would leave it behind (#6906).</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("elsa")]
+    public async Task Script_creates_nothing_on_PostgreSql_before_its_transaction(string? schema)
+    {
+        var output = Path.Combine(root, "transaction");
+        var run = await RunAsync(ScriptRequest("PostgreSql", ["Secrets"], output) with { Schema = schema });
+
+        Assert.Equal(EfToolingExitCode.Success, run.ExitCode);
+        var sql = Encoding.UTF8.GetString(Artifact(output)["01-secrets.sql"]);
+        Assert.StartsWith("START TRANSACTION;\n", sql, StringComparison.Ordinal);
+        Assert.Contains("CREATE TABLE IF NOT EXISTS", sql, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1476,6 +1491,7 @@ public sealed class EfToolingHostTests : IDisposable
         public int Version { get; init; } = 1;
         public string Command { get; init; } = "script";
         public string? Provider { get; init; }
+        public string? Schema { get; init; }
         public SelectionBody? Selection { get; init; }
         public string? Output { get; init; }
         public HostBody? Host { get; init; }

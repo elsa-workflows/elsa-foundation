@@ -148,7 +148,8 @@ internal static class TestCompiler
         IIncidentStrategyCatalog? incidentStrategyCatalog = null,
         IActivityDataSelectionAnalyzer? dataSelectionAnalyzer = null,
         Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver = null,
-        Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null)
+        Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null,
+        Elsa.Activities.IActivityRegistry? installedRegistry = null)
     {
         var publications = activityPublications ?? new EmptyActivityPublicationStore();
         var templates = activityTemplates ?? new EmptyActivityTemplateReader();
@@ -181,7 +182,10 @@ internal static class TestCompiler
                 inputCompiler,
                 outputCompiler,
                 operatorSchedulingCapabilityProviders: null, conversionPlanResolver: null,
-                scriptVariableReadResolver: scriptVariableReadResolver, scriptOutcomeAnalyzer: scriptOutcomeAnalyzer),
+                scriptVariableReadResolver: scriptVariableReadResolver, scriptOutcomeAnalyzer: scriptOutcomeAnalyzer)
+            {
+                InstalledRegistry = installedRegistry
+            },
             placementSidecars,
             metadataEnricher,
             incidentStrategyCatalog: incidentStrategyCatalog);

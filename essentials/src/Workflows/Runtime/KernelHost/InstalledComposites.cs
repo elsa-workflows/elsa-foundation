@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
 using Native = Kernel.Native;
@@ -53,11 +54,13 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             {
                 Outcomes = child.Outcomes,
                 Faulted = child.Faulted
-            }));
+            }), completedChild: child);
 
     public void OnChildFaulted(Native.NativeHostedComposite composite, Native.CompositeContext context, Native.ChildFaulted child)
     {
-        var delivered = new Contracts.ChildFaulted(child.Frame, child.Node, new Contracts.ActivityFault(child.Fault.Code, child.Fault.Message), child.Tag);
+        var fault = new Contracts.ActivityFault(child.Fault.Code, child.Fault.Message,
+            category: child.Fault.Category, faultType: child.Fault.FaultType);
+        var delivered = new Contracts.ChildFaulted(child.Frame, child.Node, fault, child.Tag);
         Run(composite, context, (activity, adapted) => activity.OnChildFaulted(adapted, delivered), delivered);
     }
 
@@ -122,12 +125,14 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     private static readonly JsonElement NullStructure = JsonSerializer.SerializeToElement<object?>(null);
 
     private void Run(Native.NativeHostedComposite composite, Native.CompositeContext context,
-        Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback, Contracts.ChildFaulted? deliveredFault = null)
+        Action<Contracts.CompositeActivity, Contracts.CompositeContext> callback, Contracts.ChildFaulted? deliveredFault = null,
+        Native.ChildCompleted? completedChild = null)
     {
         try
         {
             using var scope = scopes.CreateScope();
-            if (Create(scope.ServiceProvider, composite) is not { } activity)
+            var registration = Resolve(scope.ServiceProvider, composite);
+            if (registration?.Create(scope.ServiceProvider) is not Contracts.CompositeActivity activity)
             {
                 FaultWithChildren(context, new Native.ActivityFault(UnregisteredCode,
                     $"'{composite.Activity}' {composite.PinnedVersion} is not registered as a composite on this host. Install it, or republish the workflow from source."));
@@ -139,6 +144,16 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
                 FaultWithChildren(context, refused);
                 return;
             }
+            var retry = registration.CompositeInputRetry;
+            if (deliveredFault is null && context.CanStageCompositeInputs &&
+                (completedChild is null ? retry.OnStart : retry.OnBodyCompleted && !completedChild.Faulted))
+                context.BeginCompositeInputs(completedChild);
+            else if (context.HasPendingCompositeInputs)
+            {
+                FaultWithChildren(context, new Native.ActivityFault("hosted.composite-retry-unavailable",
+                    "The registered composite cannot continue the saved input evaluation."));
+                return;
+            }
             Bind(activity, context);
             var adapted = new Context(context, composite, activity.StateVersion, deliveredFault);
             callback(activity, testContext?.Invoke(context, adapted) ?? adapted);
@@ -146,9 +161,10 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         // A binding that does not evaluate is the engine's to fault, naming the node and the input; the children go first.
         // A host that cannot evaluate for now (its shell reloads) abandons the turn, which is run again: nothing is committed.
         catch (Native.NativeExpressionsUnavailableException) { throw; }
-        catch (Native.NativeExpressionException)
+        catch (Native.NativeExpressionException failed)
         {
             if (!context.Live) return;
+            if (context.RetainCompositeInputs(failed)) throw;
             foreach (var activation in context.Activations) context.Cancel(activation.Frame);
             throw;
         }
@@ -163,6 +179,9 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
                 $"'{composite.Activity}' neither completed nor left a child running or scheduled, so it would wait for nothing. Complete it, fault it, or schedule a child in each callback."));
     }
 
+    private static Native.ActivityFault ToNativeFault(Contracts.ActivityFault fault) =>
+        new(fault.Code, fault.Message) { Category = fault.Category, FaultType = fault.FaultType };
+
     // A direct composite fault cancels its children. Propagating a delivered child fault leaves the drain to the incident strategy.
     private static void FaultWithChildren(Native.CompositeContext context, Native.ActivityFault fault)
     {
@@ -170,14 +189,54 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         context.Fault(fault);
     }
 
+    // Recovery display does not activate the registration or migrate its state. It only uses the pure
+    // projection owned by the class behind this exact registered node.
+    internal static long? ProjectRecoveryPosition(IServiceProvider services, Contracts.ActivityRegistration registration,
+        Native.Frame owner, Native.Frame child)
+    {
+        if (registration is not
+            {
+                Unavailable: null, FactoryBindsDeclaredImplementation: true, ImplementationType: { } implementation,
+                Descriptor: { Kind: Contracts.ActivityKind.Composite } descriptor
+            } ||
+            registration.BindingImplementationType != implementation ||
+            !typeof(Contracts.CompositeActivity).IsAssignableFrom(implementation) ||
+            owner.State is not JsonObject envelope || envelope[VersionMember] is not JsonValue version ||
+            !version.TryGetValue<int>(out var stateVersion) || stateVersion <= 0 ||
+            envelope[StateMember] is not JsonObject state ||
+            services.GetKeyedService<Func<int, JsonElement, Contracts.ChildActivation, long?>>(implementation) is not { } project)
+            return null;
+
+        var type = Native.Burst.TypeKey(new Native.Node(owner.Node, typeof(Native.HostedComposite))
+        {
+            Hosted = new Native.HostedActivityRef(descriptor.Type, External: false)
+        });
+        if (owner.ActivityType is { } recorded && recorded != type) return null;
+
+        try
+        {
+            var activation = new Contracts.ChildActivation(child.Id, child.Node, child.Tag, Variables(child.Scope));
+            return project(stateVersion, JsonSerializer.SerializeToElement(state), activation) is >= 0 and var position
+                ? position
+                : null;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private Contracts.CompositeActivity? Create(IServiceProvider services, Native.NativeHostedComposite composite)
+        => Resolve(services, composite)?.Create(services) as Contracts.CompositeActivity;
+
+    private Contracts.ActivityRegistration? Resolve(IServiceProvider services, Native.NativeHostedComposite composite)
     {
         // A registration is resolved once per pin; its factory takes the callback's own scope.
         var key = (composite.Activity, composite.PinnedVersion);
         if (!_registrations.TryGetValue(key, out var registration) && composite.PinnedVersion is { } version &&
             services.GetService<Contracts.IActivityRegistry>()?.Find(composite.Activity, version) is { } found)
             registration = _registrations.GetOrAdd(key, found);
-        return registration?.Create(services) as Contracts.CompositeActivity;
+        return registration;
     }
 
     // Each input property is set from its binding as it evaluates now (ADR 0101 rule 2); an unbound or null one keeps its default.
@@ -187,7 +246,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         {
             if (context.Input(key) is not { } value) continue;
             object? converted;
-            try { converted = value.Deserialize(property.PropertyType, Json); }
+            try { converted = JsonConversionContract.For(property.PropertyType, property).Read(JsonSerializer.SerializeToElement(value), property.PropertyType, report: null); }
             catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
             {
                 throw new Refusal(new(InputInvalidCode, $"Input '{key}' does not hold a value of type {property.PropertyType.Name}."));
@@ -217,12 +276,6 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     {
         migrated = false;
         if (stored is not JsonObject envelope) return null;
-        if (!envelope.ContainsKey(VersionMember) && !envelope.ContainsKey(StateMember) &&
-            Contracts.CompositeStructureCompatibility.LegacyFrameType(activity.GetType()) is not null)
-        {
-            migrated = true;
-            return activity.MigrateState(0, ToElement(envelope)!.Value);
-        }
         var version = envelope[VersionMember]?.GetValue<int>() ?? activity.StateVersion;
         var state = ToElement(envelope[StateMember]);
         if (version == activity.StateVersion || state is not { } current) return state;
@@ -344,7 +397,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         public override void Fault(Contracts.ActivityFault fault)
         {
             RequireLive();
-            FaultWithChildren(native, new Native.ActivityFault(fault.Code, fault.Message));
+            FaultWithChildren(native, ToNativeFault(fault));
         }
 
         public override void PropagateChildFault(Contracts.ChildFaulted child)
@@ -352,7 +405,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             RequireLive();
             if (!ReferenceEquals(child, deliveredFault))
                 throw new InvalidOperationException("The composite can propagate only the fault delivered to its current callback.");
-            native.Fault(new Native.ActivityFault(child.Fault.Code, child.Fault.Message));
+            native.Fault(ToNativeFault(child.Fault));
         }
 
         public override void Record(JsonElement entry)
@@ -361,10 +414,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             if (entry.ValueKind != JsonValueKind.String)
                 throw new Refusal(new(RecordUnsupportedCode, $"'{composite.Activity}' recorded a history entry that is not text."));
             var message = entry.GetString()!;
-            // Legacy checkpoint ports keep the attributed format read by existing history consumers.
-            native.Record(native.Node.Hosted?.PersistedFrameType is not null
-                ? message
-                : $"activity:{ActivationId}:{ActivityId}:{message}");
+            native.Record($"activity:{ActivationId}:{ActivityId}:{message}");
         }
 
         private void RequireLive()

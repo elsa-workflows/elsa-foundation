@@ -180,12 +180,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
         var result = await ConvertAsync(Sequence("root", Execute(), Write("JSON.stringify(getCredit())")), Credit);
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
 
-        var value = await PortableJavaScript.EvaluateAsync(ReadExpression(result), new Dictionary<string, JsonElement>
-        {
-            ["Credit"] = JsonDocument.Parse(output).RootElement,
-            ["Credit_ChildWorkflowExecutionId"] = JsonSerializer.SerializeToElement("child-1"),
-            ["Credit_Status"] = JsonSerializer.SerializeToElement(status)
-        });
+        var value = await EvaluateCreditAsync(ReadExpression(result), status, output);
 
         using var document = JsonDocument.Parse(value.GetString()!);
         var root = document.RootElement;
@@ -199,13 +194,47 @@ public sealed class Elsa3ExecuteWorkflowResultTests
         Assert.Equal(output, root.GetProperty("Output").GetRawText());
     }
 
+    [Theory]
+    // #6469: Elsa 3 found a member of the result whatever the case of its first letter, also through a copy of the result.
+    [InlineData("const credit = getCredit(); return credit.output.Decision;", "approved")]
+    [InlineData("const { output } = getCredit(); return output.Decision;", "approved")]
+    [InlineData("const { output: { Decision } } = getCredit(); return Decision;", "approved")]
+    [InlineData("const credit = getCredit(); return credit.status + credit.subStatus + credit.workflowInstanceId;", "FinishedFinishedchild-1")]
+    [InlineData("const credit = getCredit(); return String(credit.correlationId) + credit.workflowDefinitionVersionId;", "nullnull")]
+    [InlineData("const credit = getCredit(); return typeof credit.OUTPUT + typeof credit.output.decision;", "undefinedundefined")]
+    // The listings show Elsa 3's six names only.
+    [InlineData("return Object.keys(getCredit()).join();", AllMembers)]
+    [InlineData("return Object.getOwnPropertyNames(getCredit()).join();", AllMembers)]
+    [InlineData("const names = []; for (const name in getCredit()) names.push(name); return names.join();", AllMembers)]
+    [InlineData("return Object.keys({ ...getCredit() }).join();", AllMembers)]
+    [InlineData("return Object.keys(Object.assign({}, getCredit())).join();", AllMembers)]
+    [InlineData("return Object.keys(JSON.parse(JSON.stringify(getCredit()))).join();", AllMembers)]
+    [InlineData("return Object.keys(JSON.parse(toJson(getCredit()))).join();", AllMembers)]
+    public async Task A_copy_of_the_whole_value_reads_its_members_as_elsa3_did(string script, string expected)
+    {
+        var result = await ConvertAsync(Sequence("root", Execute(), Write(script)), Credit);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+
+        Assert.Equal(expected, (await EvaluateCreditAsync(ReadExpression(result), "Completed", "{\"Decision\":\"approved\"}")).GetString());
+    }
+
+    private const string AllMembers = "WorkflowDefinitionVersionId,WorkflowInstanceId,CorrelationId,Status,SubStatus,Output";
+
+    private static Task<JsonElement> EvaluateCreditAsync(ExpressionDefinition expression, string status, string output) =>
+        PortableJavaScript.EvaluateAsync(expression, new Dictionary<string, JsonElement>
+        {
+            ["Credit"] = JsonDocument.Parse(output).RootElement,
+            ["Credit_ChildWorkflowExecutionId"] = JsonSerializer.SerializeToElement("child-1"),
+            ["Credit_Status"] = JsonSerializer.SerializeToElement(status)
+        });
+
     [Fact]
     public async Task The_whole_value_through_a_literal_getVariable_is_rebuilt()
     {
         var result = await ConvertAsync(Sequence("root", Execute(), Write("getVariable('Credit')")), Credit);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.StartsWith("({ WorkflowDefinitionVersionId: null, WorkflowInstanceId: args.Credit_ChildWorkflowExecutionId", ReadExpression(result).Source, StringComparison.Ordinal);
+        Assert.StartsWith("(new (class { WorkflowDefinitionVersionId = null; WorkflowInstanceId = args.Credit_ChildWorkflowExecutionId", ReadExpression(result).Source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -224,14 +253,14 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     [Fact]
     public async Task A_direct_binding_of_the_variable_becomes_an_expression_that_rebuilds_the_value()
     {
-        var publish = Activity("publish", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("credit")));
+        var publish = Activity("publish", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("credit")));
 
         var result = await ConvertAsync(Sequence("root", Execute(), publish), Credit);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var payload = Input(Node(result.Value!.State, "publish"), "Payload");
         Assert.Equal("JavaScript", payload.Value.ExpressionType);
-        Assert.Contains("SubStatus:", ExpressionOf(payload).Source, StringComparison.Ordinal);
+        Assert.Contains("SubStatus =", ExpressionOf(payload).Source, StringComparison.Ordinal);
     }
 
     [Theory]
