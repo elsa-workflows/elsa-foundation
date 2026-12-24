@@ -37,12 +37,14 @@ internal static partial class PlaybackChecks
         catch (StoreFormatException error) { refusal = error.Message; }
         finally
         {
+            // A cancelled read must not leave the schemas swapped.
+            using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             if (swap.Completed)
                 await observer.Database.ExecuteSqlRawAsync("""
                     ALTER SCHEMA public RENAME TO playback_replacement;
                     ALTER SCHEMA playback_departed RENAME TO public;
-                    """, token);
-            await observer.Database.ExecuteSqlRawAsync("DROP SCHEMA playback_replacement CASCADE", token);
+                    """, restore.Token);
+            await observer.Database.ExecuteSqlRawAsync("DROP SCHEMA playback_replacement CASCADE", restore.Token);
         }
         Require(swap.Completed && refusal == "The playback read changed its physical source.",
             "a playback read refuses tables that were replaced after it pinned them");

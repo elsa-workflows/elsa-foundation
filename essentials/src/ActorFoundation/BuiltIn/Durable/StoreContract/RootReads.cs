@@ -101,8 +101,9 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
     }
 
     /// <summary>
-    /// The committed checkpoint for inspection (spec 1266): an isolated scope reads only an isolated Test Run root, as
-    /// <see cref="ReadCommittedStateAsync"/> does; an ordinary scope reads the ordinary root, which the kernel's user task reconciliation reads.
+    /// The committed checkpoint for inspection (spec 1266), of a root in the scope's own tenant. Unlike
+    /// <see cref="ReadCommittedStateAsync"/>, which answers only an isolated scope, it also answers an ordinary scope: the kernel's user
+    /// task reconciliation reads ordinary roots.
     /// </summary>
     public async ValueTask<CommittedActorCheckpoint?> ReadInspectedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken = default)

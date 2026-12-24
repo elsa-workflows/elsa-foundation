@@ -46,7 +46,7 @@ public sealed partial class EfStore : IRootReadStore
         ExpireRootAssignmentsAsync(tenant, token);
 
     /// <summary>Opens the public reads of an installed PostgreSQL store. The trusted host supplies each bound scope.
-    /// A store that no workflow host can open answers only the point, list and journal reads.</summary>
+    /// Checks use it to read a store without a Foundation.</summary>
     public async ValueTask<IActorReads> OpenPreviewRootReadsAsync(int pageSize = 100, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
