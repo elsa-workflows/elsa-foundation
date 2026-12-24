@@ -5,9 +5,12 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
-public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFoundationPostgreSqlDbContext> options) : ActorFoundationDbContext(options)
+public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFoundationPostgreSqlDbContext> options) : ActorFoundationDbContext(options), IEfMigrationPrecondition
 {
     public const string ExpectedProviderName = EfProviderNames.PostgreSql;
+
+    Task<string?> IEfMigrationPrecondition.GetMigrationRefusalAsync(CancellationToken cancellationToken) => ActorFoundationMigrations.GetPreviewRefusalAsync(
+        this, "SELECT to_regclass('\"KernelStoreVersions\"') IS NOT NULL AS \"Value\"", cancellationToken);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
@@ -55,9 +58,12 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
     private const string Tenant = "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'";
 }
 
-public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundationSqliteDbContext> options) : ActorFoundationDbContext(options)
+public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundationSqliteDbContext> options) : ActorFoundationDbContext(options), IEfMigrationPrecondition
 {
     public const string ExpectedProviderName = EfProviderNames.Sqlite;
+
+    Task<string?> IEfMigrationPrecondition.GetMigrationRefusalAsync(CancellationToken cancellationToken) => ActorFoundationMigrations.GetPreviewRefusalAsync(
+        this, "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'KernelStoreVersions') AS \"Value\"", cancellationToken);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

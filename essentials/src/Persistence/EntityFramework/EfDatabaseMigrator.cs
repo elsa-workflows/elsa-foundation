@@ -27,6 +27,10 @@ namespace Elsa.Persistence.EntityFramework;
 /// read shows every such record there. <see cref="EfContractingMigrationCheck"/> states why that holds.
 /// <see cref="EfMigratePolicy.Validate"/> applies nothing, so it creates nothing either.
 /// </para>
+/// <para>
+/// A context implementing <see cref="IEfMigrationPrecondition"/> may refuse migration before any write or lock.
+/// Validation checks that same precondition before recommending a command for a pending batch.
+/// </para>
 /// </remarks>
 public static class EfDatabaseMigrator
 {
@@ -69,6 +73,8 @@ public static class EfDatabaseMigrator
         switch (options.Policy)
         {
             case EfMigratePolicy.AutoMigrate:
+                if (context is IEfMigrationPrecondition guard && await guard.GetMigrationRefusalAsync(cancellationToken) is { } reason)
+                    throw new InvalidOperationException(reason);
                 await EfContractingMigrationCheck.MigrateAsync(context, host, options, cancellationToken);
                 return;
             case EfMigratePolicy.Validate:
@@ -79,6 +85,12 @@ public static class EfDatabaseMigrator
                 // waits for, rather than pointing the operator at an `apply` that would refuse it too.
                 if (await EfContractingMigrationCheck.FindRefusalAsync(context, pending, cancellationToken) is { } withheld)
                     throw withheld;
+                if (context is IEfMigrationPrecondition check && await check.GetMigrationRefusalAsync(cancellationToken) is { } refusal)
+                {
+                    var module = DeclaringModule(context.GetType()) ?? context.GetType().Name;
+                    throw new EfPendingMigrationsException(module, pending,
+                        $"EF module '{module}' has pending migrations: {string.Join(", ", pending)}. {refusal}");
+                }
                 throw PendingMigrations(context, expectedProviderName, pending);
             default:
                 // Named for the policy argument callers of either overload passed, not for the options that carry it.

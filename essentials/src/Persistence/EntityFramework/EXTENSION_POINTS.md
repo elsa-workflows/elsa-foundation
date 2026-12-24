@@ -224,6 +224,17 @@ reads `EfMigrateOptions`, bound from `Elsa:Persistence:EntityFramework:Migrate:P
 (`EfMigrateOptions.SectionName`). A host that needs the policy decided in code can still
 `services.Configure<EfMigrateOptions>(…)` after composing the module.
 
+## Migration precondition
+
+A context can implement `IEfMigrationPrecondition` to recognize a store with an incompatible history.
+Return an actionable reason from `GetMigrationRefusalAsync`, or null when the migration can run.
+Read only and let database errors and cancellation propagate.
+
+`AutoMigrate` checks before creating or locking anything. A refusal stops `persistence apply` with
+`module-apply-failed` and exit code 4. For a pending migration, `persistence validate` keeps
+`pending-migrations` and exit code 1. It reports the reason in place of a command that would fail.
+The Actor Foundation module uses this check for databases created by an incompatible preview.
+
 ## Post-migration actions
 
 `IEfPostMigrationAction` is the seam for work a module needs *after* its migrations apply (ADR 0076
