@@ -9,7 +9,7 @@ The Docker Images workflow qualifies the architecture-specific build before publ
 `elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION`. In Production, prepare module schemas before
 starting the process with its default Validate policy. Use the same preset and connection settings
 for the migration CLI and the running containers. The workflow engine has its own database and needs its own run of
-the CLI. See [Apply the engine's migrations](#apply-the-engines-migrations).
+the CLI. See [Apply the migrations](#apply-the-migrations).
 
 ## Database presets
 
@@ -44,20 +44,31 @@ For Production, supply a recovery continuation signing key under
 Use at least 32 UTF-8 bytes and the same value on every node. The other Docker profiles
 have their own [feature settings](../README.md#configure-a-deployment).
 
-## Apply the engine's migrations
+## Apply the migrations
 
-`dotnet elsa persistence apply --all` and `--from-host` migrate the module database and leave the workflow engine out.
-Under the Production `Validate` policy the host refuses to start until the engine's migrations are applied too. Run the
-command a second time with the engine's own connection:
+Under the Production `Validate` policy the host refuses to start until its migrations are applied. The workflow engine
+has its own database, so this takes two runs of the `dotnet-elsa` tool. Install the tool that matches the image, then run
+it inside the image, because the image's package paths only resolve there:
 
 ```sh
-export ELSA_ENGINE_CONNECTION="Data Source=/path/to/elsa-kernel.db"
-dotnet elsa persistence apply --host "<host directory>" --modules ActorFoundation \
-  --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION
+docker run --rm -v "$PWD/elsa-cli:/cli" mcr.microsoft.com/dotnet/sdk:10.0 \
+  dotnet tool install dotnet-elsa --tool-path /cli --version <package version> \
+  --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
+
+export ELSA_EF_CONNECTION="<module database>" ELSA_ENGINE_CONNECTION="<Actor Foundation database>"
+docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
+  --entrypoint sh "elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION" -ec '
+    apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
+    $apply --restore --all
+    $apply --modules ActorFoundation --connection-env ELSA_ENGINE_CONNECTION'
 ```
 
-For PostgreSQL, use `--provider PostgreSql` and the connection string of the dedicated Actor Foundation database.
-Leave `--schema` out. The engine uses the default schema of its connection.
+- `--restore` unpacks the image's own packages. Without it the tool does not find the modules.
+- `--environment PostgreSql` reads [`shells.PostgreSql.json`](shells.PostgreSql.json) from the image. The tool does not
+  see the provider settings in the environment preset.
+- For SQLite, use `--provider Sqlite` without `--environment`, mount the data volume at `/app/data`, and point the
+  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-kernel.db`.
+- Leave `--schema` out. The engine uses the default schema of its connection.
 
 ## Workflow execution
 

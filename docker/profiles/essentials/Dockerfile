@@ -27,5 +27,5 @@ RUN --mount=type=bind,from=prepare,source=/out/foundation-base.sha256,target=/tm
 COPY --from=prepare /out/app/ /app/
 COPY --chown=$APP_UID:$APP_UID --from=prepare /out/app/appsettings.json /app/appsettings.json
 COPY --chown=$APP_UID:$APP_UID shells.json /app/shells.json
-COPY shells.Production.json /app/
+COPY shells.Production.json shells.PostgreSql.json /app/
 COPY settings/appsettings.Development.json /app/
