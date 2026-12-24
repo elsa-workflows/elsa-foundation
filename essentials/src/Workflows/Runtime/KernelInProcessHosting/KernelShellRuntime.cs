@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using CShells.Lifecycle;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
@@ -112,10 +113,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             SelfSends = serving.Capabilities.SelfSends,
             MaxOutstandingJobs = 1,
             AssignmentBackedJobAdmission = Foundation.AssignmentBackedJobAdmission,
-            UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
+            UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads,
             ServedWorkflow = serving.ServedWorkflow,
-            PrepareTestRunChildStart = PrepareTestRunChildStartAsync,
-            PreparePublishedChildStart = PreparePublishedChildStartAsync,
+            PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
         bool recordCompletion;
@@ -504,24 +504,15 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
-    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareTestRunChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        PrepareChildStartAsync(selection, supplied, testRun: true, token);
-
-    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PreparePublishedChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        PrepareChildStartAsync(selection, supplied, testRun: false, token);
-
     private async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
+        ChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
-        var unavailable = testRun ? "dispatch.test.material-unavailable" : "dispatch.material-unavailable";
         var executable = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(selection.ArtifactId, token);
         if (executable is null || executable.Identity != NativeExecutableMapper.ReadMaterialSelection(selection.ExecutableSelection, selection.ArtifactId) ||
             executable.InputContract is not { Version: WorkflowExecutableInputContract.CurrentVersion } contract)
-            return (null, null, new(unavailable, "The selected child executable does not carry an available input contract."));
+            return (null, null, new(WorkflowTargetFault.Code, WorkflowTargetFault.RepublishNeeded(selection.Definition)));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
         var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs);
@@ -531,7 +522,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
         var mode = KernelPersistenceMode.Resolve(services, executable);
         if (!testRun && mode is not (PersistenceMode.Balanced or PersistenceMode.Durable))
-            return (null, null, new(unavailable, $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
+            return (null, null, new("dispatch.persistence-mode-unsupported", $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
         var normalized = new JsonObject();
         foreach (var input in result.NormalizedInputs)
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));

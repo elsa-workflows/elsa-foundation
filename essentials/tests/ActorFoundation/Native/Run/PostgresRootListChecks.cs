@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text.Json;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
@@ -32,7 +33,9 @@ internal static class PostgresRootListChecks
         var ct = timeout.Token;
         var blue = EmbeddedTenant.Bind("list-blue");
         var query = ApprovalQuery();
-        var stateVersion = new NativeExecutionModel(new WorkflowRegistry()).StateVersion;
+        // A checkpoint names the oldest state version that can read it, which for an ordinary state is below the current one.
+        Kernel.Model.Contracts.IExecutionModel native = new NativeExecutionModel(new WorkflowRegistry());
+        var stateVersion = native.CheckpointVersion(native.CreateState(NativeExecutionModel.Start(DirectApprovalWorkflow.Definition)));
         await using var db = Open();
         if (saved is null)
         {
@@ -40,7 +43,7 @@ internal static class PostgresRootListChecks
             Check(empty, "Use an empty PostgreSQL database dedicated to the actor-list fixture.");
             await ProductStore.PrepareAsync(Open, ct);
         }
-        var reads = new PostgresRootReads(store, await admission.OpenJournalCursorAsync(ct), 2);
+        var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 2);
         var foundation = new PostgresPreviewFoundation(admission, reads, Actor.ActorType, (scope, _) => scope == blue);
         var api = await store.OpenPreviewRootReadsAsync(pageSize: 2, cancellationToken: ct);
 

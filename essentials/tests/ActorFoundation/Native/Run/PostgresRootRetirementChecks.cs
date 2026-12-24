@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text.Json;
 using Kernel.EntityFramework;
 using Kernel.Native.Preview;
@@ -28,7 +29,7 @@ internal static class PostgresRootRetirementChecks
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = EmbeddedTenant.Bind("retirement");
         var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = new PostgresRootReads(cold, cursor, 12);
+        var reads = new RootReads(cold, cursor, 12);
         var allowDelete = false;
         var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
             (scope, _) => ReferenceEquals(scope, tenant), stop,
@@ -72,7 +73,7 @@ internal static class PostgresRootRetirementChecks
         var chosenProtected = (await reads.GetAsync(tenant, protectedActor, stop))!;
         var stale = chosenTarget with
         {
-            Selection = PostgresRootSelection.SealTerminal(cursor, tenant.Tenant, target.Id, before.TerminalRevision!.Value,
+            Selection = RootSelection.SealTerminal(cursor, tenant.Tenant, target.Id, before.TerminalRevision!.Value,
                 before.TerminalAt!.Value + 1)
         };
         Check((await Delete(target, "delete-target", chosenTarget.Selection)).Outcome == Contract.AdmissionOutcome.Refused,

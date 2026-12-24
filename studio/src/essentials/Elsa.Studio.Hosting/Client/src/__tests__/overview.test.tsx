@@ -27,13 +27,12 @@ describe("diagnostics", () => {
       { id: "custom-audit", label: "Database audit", path: "/diagnostics/audit", parentId: "diagnostics", order: 40 },
       { id: "custom-parent", label: "Restricted diagnostic group", path: "/diagnostics/restricted", parentId: "diagnostics", order: 50, requiresRole: "diagnostics-admin" },
       { id: "custom-child", label: "Private traces", path: "/diagnostics/restricted/traces", parentId: "custom-parent", order: 60 },
-      { id: "workflows-runtime-diagnostics", label: "Runtime evidence settings", path: "/workflows/runtime-diagnostics", order: 70 },
       { id: "not-a-diagnostic", label: "Unrelated activity", path: "/workflows/activity-availability", order: 80 }
     ];
     const access: NavigationAccess = {
       enabledFeatures: new Set(["otel-studio"]),
       roles: ["operator"],
-      permissions: ["diagnostics.logs.read", "runtime-diagnostics.read"],
+      permissions: ["diagnostics.logs.read"],
       authenticated: true
     };
     const filtered = filterAccessibleNavigation(navigation, access);
@@ -46,16 +45,14 @@ describe("diagnostics", () => {
       ["OpenTelemetry", "/diagnostics/open-telemetry"],
       ["Structured logs", "/diagnostics/structured-logs"],
       ["Console", "/diagnostics/console"],
-      ["Database audit", "/diagnostics/audit"],
-      ["Runtime evidence settings", "/workflows/runtime-diagnostics"]
+      ["Database audit", "/diagnostics/audit"]
     ];
     expect(links.map(link => link.getAttribute("href"))).toEqual(expectedEntries.map(([, path]) => path));
     expect(links.map(link => link.querySelector(".diagnostics-task-preview")?.getAttribute("data-preview"))).toEqual([
       "telemetry",
       "logs",
       "console",
-      "generic",
-      "runtime-evidence"
+      "generic"
     ]);
     expect(links.every(link => link.querySelector(".diagnostics-task-preview")?.getAttribute("aria-hidden") === "true")).toBe(true);
     for (const [label, path] of expectedEntries) {
@@ -138,26 +135,6 @@ describe("diagnostics", () => {
     expect(container.textContent).toContain("Widget remains available");
     expect(container.textContent).not.toContain("Restricted recorder");
     expect(container.textContent).not.toMatch(/backend.*(unavailable|outage|down)|no (logs|traces|data) available/i);
-
-    await unmount();
-  });
-
-  it("keeps Runtime evidence settings in the baseline candidate set when telemetry modules are absent", async () => {
-    const baselineNavigation: StudioNavigationContribution[] = [
-      { id: "diagnostics", label: "Diagnostics", path: "/diagnostics" },
-      { id: "console", label: "Console", path: "/diagnostics/console", parentId: "diagnostics", order: 10 },
-      { id: "workflows-runtime-diagnostics", label: "Runtime evidence settings", path: "/workflows/runtime-diagnostics", order: 20 }
-    ];
-    const filtered = filterAccessibleNavigation(baselineNavigation, { authenticated: false });
-    const { container, unmount } = await renderDiagnosticsWithNavigation(stubApi(), filtered);
-
-    const links = Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"));
-    expect(links.map(link => link.getAttribute("href"))).toEqual(["/diagnostics/console", "/workflows/runtime-diagnostics"]);
-    expect(links[0].textContent).toContain("Console");
-    expect(links[1].textContent).toContain("Runtime evidence settings");
-    expect(container.textContent).not.toContain("No diagnostic tool links are available");
-    expect(container.textContent).not.toContain("OpenTelemetry");
-    expect(container.textContent).not.toContain("Structured logs");
 
     await unmount();
   });

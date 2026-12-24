@@ -1,7 +1,6 @@
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
 import { captureCanvasFocusIntent, type CanvasFocusIntent } from "../graph-authoring/useGraphCanvasInteractions";
 
-import { readWorkflowInputs } from "../workflowReferenceAuthoring";
 import { useWorkflowNativeBlockCommit } from "./useWorkflowNativeBlockCommit";
 import type { GraphAuthoringView } from "../graph-authoring/GraphAuthoringView";
 import { presentationScopeFrames } from "../graph-authoring/presentationScopeFrames";
@@ -14,7 +13,7 @@ import type { BlockPromotionHost } from "../graph-authoring/BlockPromotionDialog
 import { workflowPromotionState } from "../graph-authoring/blockPromotionHostDocuments";
 import { validateWorkflowCandidate } from "../api/nativeBlockValidation";
 import { getWorkflowDefinitionVersion } from "../api/workflowDesign";
-import { evaluateBackendRequirements, studioBackendCapabilitiesChangedEvent, type StudioBackendSession, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
+import { type StudioBackendSession, qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { StudioDialog, StudioDialogFooter, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../graph-authoring/activityPaletteContext";
@@ -120,7 +119,6 @@ import { useWorkflowActivityDataSelection } from "./useWorkflowActivityDataSelec
 import { resolveWorkflowActivityCanvasTarget } from "./workflowActivityCanvasTarget";
 import { useWorkflowEditorData } from "./useWorkflowEditorData";
 import { useDefinitionMetadata } from "./useDefinitionMetadata";
-import { DirectBpmnPublishAction } from "./DirectBpmnPublishAction";
 import { useWorkflowOperations } from "./useWorkflowOperations";
 import { useDraftEquivalence } from "./useDraftEquivalence";
 import { useWorkflowScope } from "./useWorkflowScope";
@@ -148,7 +146,8 @@ import {
   type ActivityInspectorTabId
 } from "./InspectorPanel";
 import { BpmnElementInspector, BpmnElementConfiguration, BpmnElementNameField } from "../bpmn/BpmnElementInspector";
-import { bpmnPaletteElements, directHumanBpmnElement } from "../bpmn/bpmnPaletteElements";
+import { bpmnPaletteElements } from "../bpmn/bpmnPaletteElements";
+import { BpmnNotRunnableNotice } from "../bpmn/BpmnNotRunnableNotice";
 import { emptyGraphElements } from "../graph-authoring/graphPaletteElements";
 import { bpmnGatewayConversionBlocker, bindBpmnDecision, collectOwnedNodeIds, findBpmnElement, readBpmnElements, readBpmnSequenceFlows, updateBpmnDefaultFlow, updateBpmnElement, updateBpmnFlow } from "../bpmn/bpmnAdapter";
 import { bpmnElementTypeLabel, isBpmnDecisionType, bpmnStructureKind, type BpmnElement, type BpmnSequenceFlow } from "../bpmn/bpmnTypes";
@@ -178,7 +177,6 @@ import type { WorkflowWeaverController } from "../workflowWeaver";
 export function WorkflowEditor({
   context,
   backendSession,
-  onOpenBpmnProcesses,
   definitionId,
   requestedPanel,
   documentAdapter,
@@ -199,7 +197,6 @@ export function WorkflowEditor({
 }: {
   context: StudioEndpointContext;
   backendSession?: StudioBackendSession;
-  onOpenBpmnProcesses?(): void;
   definitionId: string;
   requestedPanel?: "artifacts" | null;
   documentAdapter?: WorkflowEditorDocumentAdapter;
@@ -219,18 +216,6 @@ export function WorkflowEditor({
   operations?: {publishing:import("@elsa-workflows/studio-sdk").StudioContributionAvailability;testRuns:import("@elsa-workflows/studio-sdk").StudioContributionAvailability};
   onBack(): void;
 }) {
-  const [, refreshBpmnCapabilities] = useState(0);
-  useEffect(() => {
-    const refresh = () => refreshBpmnCapabilities(value => value + 1);
-    window.addEventListener(studioBackendCapabilitiesChangedEvent, refresh);
-    return () => window.removeEventListener(studioBackendCapabilitiesChangedEvent, refresh);
-  }, []);
-  const directPublisherAvailable = !!backendSession && !backendSession.disposed && evaluateBackendRequirements(backendSession,
-    [{ id: "elsa.api.bpmn-publishing", contractVersion: "1", relations: ["bpmn-authored-publish"] }]).state === "available";
-  const directServicePublisherAvailable = !!backendSession && !backendSession.disposed && evaluateBackendRequirements(backendSession,
-    [{ id: "elsa.api.bpmn-publishing", contractVersion: "1", relations: ["bpmn-authored-service-publish"] }]).state === "available";
-  const directClaimPublisherAvailable = !!backendSession && !backendSession.disposed && evaluateBackendRequirements(backendSession,
-    [{ id: "elsa.api.bpmn-publishing", contractVersion: "1", relations: ["bpmn-authored-claim-publish"] }]).state === "available";
   const publicationUnavailableReason = operations?.publishing.state === "unavailable" ? operations.publishing.reason ?? "Publication is unavailable on this backend." : undefined;
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateNavigationPending, setTemplateNavigationPending] = useState(false);
@@ -383,11 +368,7 @@ export function WorkflowEditor({
   const canAddActivitiesToCanvas = scopeAllowsAuthoring && !editorDoc.pinned;
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
-  const directBpmnRoot = directPublisherAvailable && !documentAdapter && frames.length === 0
-    && draft?.state.rootActivity?.structure?.kind === bpmnStructureKind;
-  const elements = useMemo(() => isBpmnDesigner
-    ? directBpmnRoot && !editorDoc.pinned ? [...bpmnPaletteElements, directHumanBpmnElement] : bpmnPaletteElements
-    : emptyGraphElements, [directBpmnRoot, editorDoc.pinned, isBpmnDesigner]);
+  const elements = isBpmnDesigner ? bpmnPaletteElements : emptyGraphElements;
   const inlineSteps = authorsInline(themeLayout, isBpmnDesigner);
   const availableDesignerPanels = filterGraphAuthoringContributions(workflowDesignerPanels, "workflow-definition");
   const sidePanelLayout = useSidePanelLayout(undefined, {
@@ -1167,11 +1148,6 @@ export function WorkflowEditor({
     onSetDefaultFlow: setSelectedBpmnDefaultFlow,
     targetLabelFor: bpmnFlowTargetLabel,
     readOnly: editorDoc.pinned,
-    directHumanAvailable: directBpmnRoot,
-    directHumanClaimsAvailable: directBpmnRoot && directClaimPublisherAvailable,
-    directServiceSession: directBpmnRoot && directServicePublisherAvailable ? backendSession : undefined,
-    directServiceDocumentId: draft ? `${definitionId}:${draft.id}` : undefined,
-    directServiceModelInputs: readWorkflowInputs(draft?.state.inputs),
     isDecision: isBpmnDecisionType(selectedNode ? catalogByVersion.get(selectedNode.activityVersionId)?.activityTypeKey : undefined),
     conversionBlockedReason: bpmnGatewayConversionBlocker(scopeOwner, selectedBpmnElement),
     onAddDecision: decisionCatalogItem ? addBpmnDecision : undefined
@@ -1644,11 +1620,6 @@ export function WorkflowEditor({
           saveAndGoBack(editableDraft);
         }}
         onSave={saveFromToolbar}
-        directBpmnPublication={directBpmnRoot && backendSession ? <DirectBpmnPublishAction
-          key={`${backendSession.key}:${definitionId}`} onOpenProcesses={onOpenBpmnProcesses} session={backendSession} definitionId={definitionId} draft={draft}
-          busy={busy} readOnly={editorDoc.pinned} saveDraft={saveDraft} lineage={lineageHold.lineage} flushMetadata={flushDefinitionMeta}
-          setPaused={setAutosavePaused} setBusy={value => setOperation(value ? "publishing" : "idle")}
-          setStatus={setStatus} setError={setError} reload={reload} /> : undefined}
         publicationUnavailableReason={publicationUnavailableReason}
         onPublish={mode => { if (operations?.publishing.state !== "unavailable") void preparePublication(mode); }}
         onRunPublished={() => { void runPublishedWorkflow(); }}
@@ -1747,6 +1718,7 @@ export function WorkflowEditor({
           onCopyFailed={label => setStatus(`Could not copy ${label}.`)}
         />
       ) : null}
+      {isBpmnDesigner ? <BpmnNotRunnableNotice resource="workflow" /> : null}
 
       {versionChange ? (
         <React.Suspense fallback={<p role="status">Loading exact version review…</p>}>

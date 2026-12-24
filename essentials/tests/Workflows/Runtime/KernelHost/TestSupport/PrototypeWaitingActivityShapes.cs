@@ -18,7 +18,6 @@ internal static class PrototypeWaitingActivityShapes
         ["Elsa.Cron"] = typeof(Native.Cron)
     };
 
-    private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
     private static readonly IReadOnlyDictionary<Type, PrototypeActivityShape> Shapes = Build();
 
     internal static PrototypeActivityShape? Find(Type type) => Shapes.GetValueOrDefault(type);
@@ -55,7 +54,6 @@ internal static class PrototypeWaitingActivityShapes
             "Use a literal duration.");
 
         var dispatch = Add(typeof(Native.DispatchWorkflow));
-        dispatch.BindTestChild = BindDispatchTestChild;
         // The definition id as given: the host resolves it to the artifact it serves when the child starts
         // (NativeExecutionOptions.ServedWorkflow).
         dispatch.Rules["WorkflowDefinitionId"] = new InputRule.Pass("Workflow");
@@ -78,17 +76,6 @@ internal static class PrototypeWaitingActivityShapes
         return shapes;
     }
 
-    private static Native.TestRunChildSelection? BindDispatchTestChild(ExecutableNode source,
-        IEnumerable<WorkflowExecutableDependency> dependencies, bool requireTestRunChildren)
-    {
-        var child = ReadTestRunChild(source, dependencies);
-        if (requireTestRunChildren && (child is null || source.InputBindings.GetValueOrDefault("WaitForCompletion") is not
-                { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.True }))
-            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
-                "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
-        return child;
-    }
-
     // Spec 1245 FR-028: an old explicit false cancel policy is inert for a detached dispatch.
     // A redacted literal is not evidence that the workflow does not wait.
     private static bool AcceptsDetachedCancellation(ExecutableNode source, RuntimeInputBinding binding) =>
@@ -96,31 +83,6 @@ internal static class PrototypeWaitingActivityShapes
         source.InputBindings.GetValueOrDefault("WaitForCompletion") is null or
             { Source: RuntimeInputBindingSource.Literal, Literal.Presence: ValuePresence.Absent or ValuePresence.ExplicitNull } or
             { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False or JsonValueKind.Null };
-
-    private static Native.TestRunChildSelection? ReadTestRunChild(ExecutableNode source,
-        IEnumerable<WorkflowExecutableDependency> dependencies)
-    {
-        if (dependencies.Take(2).ToArray() is not [var dependency] ||
-            !source.Metadata.TryGetValue("Elsa.DispatchWorkflow.PinnedTarget", out var metadata) ||
-            source.InputBindings.GetValueOrDefault("WorkflowDefinitionId") is not
-                { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.String } definition })
-            return null;
-        try
-        {
-            using var document = JsonDocument.Parse(metadata);
-            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("executable", out var pin) ||
-                pin.Deserialize<WorkflowExecutableIdentity>(PayloadOptions) is not { } identity ||
-                !document.RootElement.TryGetProperty("source", out var sourcePin) ||
-                sourcePin.Deserialize<WorkflowExecutableSourceProvenance>(PayloadOptions) is not { } provenance ||
-                provenance.DefinitionId != definition.GetString()?.Trim() ||
-                identity.ArtifactId != dependency.ArtifactId || identity.ArtifactHash != dependency.ArtifactHash)
-                return null;
-            var selection = JsonSerializer.Serialize(identity);
-            return NativeExecutableMapper.ReadMaterialSelection(selection, dependency.ArtifactId) is null ? null :
-                new(dependency.ArtifactId, provenance.DefinitionId, selection);
-        }
-        catch (JsonException) { return null; }
-    }
 
     // A literal boolean; a literal null is the old default.
     private static InputRule StartsWorkflows(bool fallback) => new InputRule.Literal(Native.NativeStartTriggers.Input,

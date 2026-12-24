@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Runtime.CompilerServices;
 using Kernel.Durable;
 using Kernel.Foundation.Contracts;
