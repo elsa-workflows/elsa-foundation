@@ -1410,7 +1410,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 if (Elsa3StorageDriverCorrections.Describe("Variable", variable.Name, variable.StorageDriverTypeName) is { } correction)
                     context.Report(correction.Severity, correction.Code, correction.Message, correction.Guidance, property, correction.Metadata);
                 if (TryMapVariable(context.Plan, variable, $"{context.Node.JsonPath}{Elsa3ConversionDiagnostics.FormatProperty(property)}.value", out var mapped, out var refusal))
-                    context.Node.Variables.Add(mapped);
+                    context.Node.Variables.Add(new Elsa3ContainerVariable(variable, mapped));
                 else
                     context.Error(refusal!.Code, refusal.Message, refusal.Guidance, property);
             }

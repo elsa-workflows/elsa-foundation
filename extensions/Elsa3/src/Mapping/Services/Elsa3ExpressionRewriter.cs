@@ -2953,7 +2953,7 @@ public sealed class Elsa3ExpressionRewriter(
                         RefusedGlobalNames.Add(callee.Name);
                     var message = $"JavaScript calls '{callee.Name}', which an Elsa 4 script cannot call: it is not a function of the script itself, not an Elsa 4 built-in function and not a function registered on the Elsa 4 host.";
                     Report(CanBeMatched(callee.Name)
-                        ? Elsa3ExpressionRewriteIssue.HostFunctionMissing(callee.Name, message, UndeclaredFunctionGuidance(callee.Name))
+                        ? setterResolution?.Issue ?? Elsa3ExpressionRewriteIssue.HostFunctionMissing(callee.Name, message, UndeclaredFunctionGuidance(callee.Name))
                         : new Elsa3ExpressionRewriteIssue(Elsa3ImportDiagnosticCodes.ForbiddenCapability, message, UnmatchableFunctionGuidance), call);
                     VisitArguments(call);
                     return;
@@ -3408,12 +3408,17 @@ public sealed class Elsa3ExpressionRewriter(
 
             if (!resolution.Succeeded)
             {
-                Issues.Add(resolution.Issue!.Code == Elsa3ImportDiagnosticCodes.DanglingReference
-                    ? new Elsa3ExpressionRewriteIssue(
+                Issues.Add(resolution.Issue switch
+                {
+                    // In a reusable workflow the write may have reached a variable of the workflow that uses it (#6321).
+                    { Code: Elsa3ImportDiagnosticCodes.DanglingReference } missing when IsReusable =>
+                        missing with { Code = Elsa3ImportDiagnosticCodes.SetterOfUndeclaredVariable },
+                    { Code: Elsa3ImportDiagnosticCodes.DanglingReference } => new Elsa3ExpressionRewriteIssue(
                         Elsa3ImportDiagnosticCodes.SetterOfUndeclaredVariable,
                         $"JavaScript calls '{calleeName}' for variable '{name}', which the workflow does not declare. Elsa 3 created the variable on its first write; Elsa 4 never creates a variable from a script.",
-                        $"Declare variable '{name}' in the Elsa 3 workflow before import.")
-                    : resolution.Issue);
+                        $"Declare variable '{name}' in the Elsa 3 workflow before import."),
+                    var issue => issue!
+                });
                 return false;
             }
 

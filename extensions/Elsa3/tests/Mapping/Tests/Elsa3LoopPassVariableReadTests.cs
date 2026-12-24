@@ -83,18 +83,15 @@ public sealed class Elsa3LoopPassVariableReadTests
     }
 
     [Fact]
-    public async Task A_variable_of_a_container_inside_the_body_comes_first_and_keeps_todays_handling()
+    public async Task A_variable_of_a_container_inside_the_body_comes_first()
     {
         var inner = Sequence("inner", Read("getVariable('CurrentValue')"));
         inner.AdditionalProperties["variables"] = JsonSerializer.SerializeToElement(new[] { new { id = "acme-inner-value", name = "CurrentValue", typeName = "String" } });
 
         var result = await ConvertAsync(Sequence("root", ForEach("loop", Sequence("body", inner))));
 
-        // Today's handling of a body variable applies, not the loop's: the by-name read of a container variable has no
-        // workflow declaration, so it is refused as before.
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic =>
-            diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference && diagnostic.Message.Contains("'CurrentValue'", StringComparison.Ordinal));
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        AssertReads(result, "inner", "acme-inner-value");
     }
 
     [Theory]

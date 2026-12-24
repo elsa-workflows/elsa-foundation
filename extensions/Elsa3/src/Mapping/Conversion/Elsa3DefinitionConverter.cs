@@ -395,7 +395,7 @@ internal sealed class Elsa3DefinitionConverter(
                 names.Add(("currentIndex", scopeNodeId));
             }
 
-            names.AddRange(parentPlan.Variables.Select(variable => (variable.Name, scopeNodeId)));
+            names.AddRange(parentPlan.Variables.Select(variable => (variable.Definition.Name, scopeNodeId)));
             parent = parentPlan.Parent;
         }
 
