@@ -1149,6 +1149,39 @@ describe("Choose data with member capability", () => {
     expect(changes).not.toHaveBeenCalled();
   });
 
+  it("drops a chosen member when the author goes Back while a save lands", async () => {
+    const leaf = memberShape({ kind: "scalar", type: { alias: "String", collectionKind: "Single" } });
+    const root = { ...sources[0]!, shape: memberShape({ members: [{ serializedName: "customerId", displayName: "Customer ID", shape: leaf }] }) };
+    const memberBinding = { expressionType: "ActivityResultMember", value: { ...customerBinding.value, memberPath: ["customerId"] } };
+    const reply = (documentRevision: string, query?: ActivityDataSourceQuery) => answer("supported", { documentRevision, memberReadsEnabled: true,
+      target: { displayName: "Customer ID", constraint: null, type: { alias: "String", collectionKind: "Single" } },
+      sources: query?.memberPath?.length ? [{ ...root, binding: memberBinding, shape: leaf }] : [root] });
+    const pending: Array<() => void> = [];
+    let hold = false;
+    const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, query?: ActivityDataSourceQuery) =>
+      hold ? new Promise<ActivityDataContextResult>(resolve => pending.push(() => resolve(reply("rev-2", query)))) : reply("rev-1", query));
+    const changes = vi.fn();
+    const first = host({ requestSources });
+    const container = render({ dataHost: first, onChange: changes });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Get customer")).toBeDefined());
+    flushSync(() => dataOption("Get customer")!.click());
+    await vi.waitFor(() => expect(dataOption("customerId")).toBeDefined());
+
+    hold = true;
+    flushSync(() => dataOption("customerId")!.click());
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    flushSync(() => setHost({ ...first, documentRevision: "rev-2" }));
+    await vi.waitFor(() => expect(pending.length).toBeGreaterThan(1));
+    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>(".wf-data-member-heading button")].find(button => button.textContent === "Back")!.click());
+    for (let round = 0; round < 3; round++) {
+      for (const resolve of pending.splice(0)) resolve();
+      await settle();
+    }
+    expect(changes).not.toHaveBeenCalled();
+    expect(document.querySelector(".wf-data-members")).not.toBeNull();
+  });
+
   it("browses Customer and stores the server's customerId member binding as one edit, then clears it", async () => {
     const changes = vi.fn();
     const { dataHost, memberBinding } = nestedHost();

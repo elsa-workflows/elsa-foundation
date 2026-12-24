@@ -373,15 +373,17 @@ public sealed class MappedRunTests
         Assert.Contains("no portable expression handler", refusal.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_reusable_variables_initial_value_refuses_a_language_and_names_the_forms_it_takes()
+    [Theory]
+    [InlineData("boundary-test", "variable 'local' cannot use boundary-test on this host. Use a literal or an input.")]
+    [InlineData("Variable", "The reusable activity's Variable binding is unsupported or invalid here.")]
+    public void A_reusable_variables_initial_value_refuses_other_forms_and_says_why(string syntax, string reason)
     {
-        var executable = ReusableExpressions("boundary-test", "default", "output", initialLanguage: "boundary-test");
+        var executable = ReusableExpressions("boundary-test", "default", "output", initialLanguage: syntax);
         var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = _ => true };
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable, capabilities));
 
         Assert.Equal(("calculator", "local"), (refusal.Node, refusal.Input));
-        Assert.Contains("variable 'local' cannot use boundary-test on this host. Use a literal or an input.", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]

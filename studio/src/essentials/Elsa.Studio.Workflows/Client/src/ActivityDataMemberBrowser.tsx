@@ -150,6 +150,8 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   const canonicalParameter = packet?.source.parameterSource ?? selection?.parameterSource;
   const selectedId = packet?.source.id ?? selection?.sourceId;
   const changePath = (path: string[], choose = false) => {
+    // Moving away cancels a choice even while a newer draft revision keeps this view from moving yet.
+    if (!choose) pendingChoice.current = null;
     if (path.length > 0 && !memberNavigation) return;
     if ((canonicalRoot || expressionType && canonicalParameter) && shown && current)
       open(canonicalRoot, selectedId, shown.label, path, choose, canonicalParameter ?? undefined, packet?.result.snapshotHash ?? selection?.snapshotHash);
