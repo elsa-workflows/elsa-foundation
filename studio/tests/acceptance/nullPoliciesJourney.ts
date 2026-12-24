@@ -117,7 +117,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   const required = () => page.locator('input[data-contract-field="isRequired"][aria-label="note required"]');
   const views = () => page.getByRole("tablist", { name: "Activity Definition authoring views" });
   async function activate(control: Locator, name: string) {
-    await expect(control).toBeEnabled(); await control.focus(); await expect(control).toBeFocused(); await page.keyboard.press("Enter");
+    await expect(control).toBeEnabled();
+    // The editor can still replace a control while its draft loads, which drops the focus.
+    await expect(async () => { await control.focus(); await expect(control).toBeFocused({ timeout: 1_000 }); }).toPass({ timeout: 15_000 });
+    await page.keyboard.press("Enter");
     keyboardActions.push(`Enter: ${name}`);
   }
   async function selectWithKeyboard(control: Locator, value: string) {
@@ -287,7 +290,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
         inputs: { note: { state: "Present", value: null }, count: { state: "Present", value: null } }
       });
     expect(invalidActivity).toMatchObject({ status: "ValidationRejected",
-      expiration: { evidenceRetained: false }, failure: { code: "activity.test-run.preparation-failed" } });
+      expiration: { evidenceRetained: false }, failure: { code: "activity.test-run.input-invalid" } });
     expect(invalidActivity.artifactId ?? null).toBeNull(); expect(invalidActivity.sourceReferenceId ?? null).toBeNull();
     expect(invalidActivity.commandDispatchStatus ?? null).toBeNull();
     const invalidReplay = await api<typeof invalidActivity>(`/publishing/activity-drafts/${created.draft.draftId}/test-runs/idempotency/${invalidActivityKey}`);

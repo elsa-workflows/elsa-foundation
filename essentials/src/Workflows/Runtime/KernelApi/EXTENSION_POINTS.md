@@ -36,7 +36,7 @@ with the locked `Elsa.Workflows.Runtime.KernelHost.Tests.csproj`.
 
 - **Kind:** Replacement (one committed-result reader serves the shell).
 - **Signature:** [`ReadAsync`](../Core/Contracts/IPublishedActivityTestRunReader.cs) takes the bound Test Run scope and the
-  exact artifact, definition and version identities.
+  exact activity source: a published version, or a draft with the candidate version compiled from its saved revision.
 - **Implementation:** `KernelPublishedActivityTestRunReader`, scoped. It reads the exact bound activity Test Run and its
   terminal result through the existing kernel evidence reader, applying the Runtime inspection policy.
 - **Consumer:** Publishing's activity Test Run receipt projection. Replace the reader when the shell uses a different
