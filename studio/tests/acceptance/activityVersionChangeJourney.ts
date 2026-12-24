@@ -86,7 +86,8 @@ export async function activityVersionChangeJourney(page: Page, info: TestInfo, c
   await change.press("Enter");
   await expect(dialog).toContainText(`Current version v${first.version}`);
   await expect(dialog).toContainText(`Target version v${second.version}`);
-  await expect(summary).toContainText("Unresolved input bindings");
+  // The label also shows for a count of 0, so check the count itself.
+  await expect(summary.locator("dl > div").filter({ hasText: "Unresolved input bindings" }).locator("dd")).toHaveText("1");
   const apply = dialog.getByRole("button", { name: "Apply to this occurrence", exact: true });
   await capture(page, info, "version-change-review");
   await dialog.getByText("Detailed technical evidence", { exact: true }).press("Enter");
