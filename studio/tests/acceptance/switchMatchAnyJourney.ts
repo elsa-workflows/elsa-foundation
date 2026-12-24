@@ -104,7 +104,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     const editor = row.getByRole("textbox").first();
     await editor.fill(text); await editor.press("Tab");
   }
-  async function publishAndRun(expected: string[], selected: string[]) {
+  async function publishAndRun(expected: string[], selected: string[], outcomesCapture?: string) {
     const response = page.waitForResponse(item => item.request().method() === "POST" && item.url().endsWith("/publish"));
     await page.getByRole("button", { name: "Review & publish", exact: true }).click();
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
@@ -115,7 +115,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`, { timeout: 30_000 }), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
-    const executions = await api<{ items: { execution: { authoredActivityId: string; status: string; startedAt: string; completedAt: string; outcomeNames: string[] } }[] }>(`${instance}/activity-executions`);
+    const executions = await api<{ items: { execution: { activityExecutionId: string; authoredActivityId: string; status: string; startedAt: string; completedAt: string; outcomeNames: string[] } }[] }>(`${instance}/activity-executions`);
     await info.attach(`run-${expected.length}.json`, { body: JSON.stringify({ published, run, executions }, null, 2), contentType: "application/json" });
     expect(executions.items.map(item => item.execution.authoredActivityId).sort()).toEqual(["root", "switch", "after", ...expected].sort());
     expect(executions.items.every(item => item.execution.status === "Completed")).toBe(true);
@@ -124,6 +124,16 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     expect(owner.outcomeNames).toEqual(selected);
     expect(Date.parse(successor.startedAt)).toBeGreaterThanOrEqual(Date.parse(owner.completedAt));
     for (const id of expected) expect(Date.parse(owner.completedAt)).toBeGreaterThanOrEqual(Date.parse(executions.items.find(item => item.execution.authoredActivityId === id)!.execution.completedAt));
+    if (outcomesCapture) {
+      await page.goto(`/workflows/instances/${run.workflowExecutionId}?selected=${encodeURIComponent(owner.activityExecutionId)}`);
+      const details = page.getByRole("complementary", { name: "Run details panel", exact: true });
+      await details.getByRole("tab", { name: "Activity", exact: true }).click();
+      const outcomes = details.locator(".wf-activity-outcomes");
+      await expect(outcomes).toHaveAttribute("data-state", "recorded", { timeout: 30_000 });
+      await expect(outcomes.getByRole("listitem")).toHaveText(selected);
+      await outcomes.scrollIntoViewIfNeeded();
+      await capture(page, info, outcomesCapture);
+    }
     // Publication reloads the source editor and clears its inspector selection. Reopen the actual persisted
     // draft before the next edit, instead of addressing controls on the previous selection.
     await open();
@@ -183,7 +193,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   expect(withEmpty.structure!.payload.cases[2]).toMatchObject({ match: "Empty" });
   expect(withEmpty.structure!.payload.cases[2].activity ?? null).toBeNull();
   await capture(page, info, "match-any-empty-authored");
-  await publishAndRun(bodies, ["Approved", "Notify", "Empty"]);
+  await publishAndRun(bodies, ["Approved", "Notify", "Empty"], "recorded-outcomes");
   await condition(0, false); await condition(1, false); await condition(2, false);
   await save();
   await capture(page, info, "no-match");
