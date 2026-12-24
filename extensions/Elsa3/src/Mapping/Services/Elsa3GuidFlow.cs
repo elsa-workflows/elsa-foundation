@@ -61,12 +61,23 @@ internal sealed class Elsa3GuidFlow
         _compared = _parents.Keys.SelectMany(ComparedOperands).Where(operand => OriginOf(operand) is null && MayHoldGuid(operand, [])).ToArray();
     }
 
-    private static IEnumerable<Node> ComparedOperands(Node node) => node switch
+    /// <summary>The values that <paramref name="node"/> compares with something a GUID or its text may equal.</summary>
+    private IEnumerable<Node> ComparedOperands(Node node) => node switch
     {
-        BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality } comparison => [comparison.Left, comparison.Right],
+        BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality } comparison =>
+            IsNeverGuidText(comparison.Left) || IsNeverGuidText(comparison.Right) ? [] : [comparison.Left, comparison.Right],
         NonUpdateUnaryExpression { Operator: Operator.TypeOf } type => [type.Argument],
-        SwitchStatement choice => [choice.Discriminant],
+        SwitchStatement choice => choice.Cases.All(option => option.Test is null || IsNeverGuidText(option.Test)) ? [] : [choice.Discriminant],
         _ => []
+    };
+
+    /// <summary>Whether <paramref name="value"/> is a constant that equals neither a GUID nor its text.</summary>
+    private bool IsNeverGuidText(Node value) => value switch
+    {
+        StringLiteral text => !Guid.TryParse(text.Value, out _),
+        Literal => true,
+        Identifier { Name: "undefined" } => !IsDeclared("undefined"),
+        _ => false
     };
 
     /// <summary>Whether <paramref name="value"/> may give a GUID that the script passed on, returned or stored itself.</summary>
