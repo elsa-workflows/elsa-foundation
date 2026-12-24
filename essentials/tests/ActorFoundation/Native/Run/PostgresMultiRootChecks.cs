@@ -21,8 +21,7 @@ internal static class PostgresMultiRootChecks
         var stop = timeout.Token;
         if (birth)
         {
-            await store.CreateAsync(1);
-            await ingress.InstallAsync(stop);
+            await ProductStore.PrepareAsync(open, stop);
         }
         var foundation = new PostgresPreviewFoundation(ingress,
             new(store, await ingress.OpenJournalCursorAsync(stop), 64), WorkflowActor.WorkflowActor.ActorType);
@@ -125,22 +124,18 @@ internal static class PostgresMultiRootChecks
                 batch.Add(new(row.Id, row, image.Revision, [], [input.InboxKey], [], [], [], """["probe"]""", Unsubscribe: i == 1));
             }
             await using var db = open();
-            var blocked = new SubscriptionEntity { Key = "test", Instance = roots[1].Actor.Id, Wait = "open", Partition = fence.Partition };
-            db.Subscriptions.Add(blocked);
-            await db.SaveChangesAsync(stop);
-            var result = await store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position, Defaults.Lease, false, batch, [], []), stop);
+            var stale = batch[1] with { Row = batch[1].Row! with { Revision = 2 }, Expected = 1 };
+            var result = await store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position, Defaults.Lease, false, [batch[0], stale], [], []), stop);
             Check(!result.Landed && (await Read(0)).Revision == 1 && (await Read(1)).Revision == 2
                 && (await ingress.ReadPendingDirectAsync(Primary, actors[0].Id, stop)).Count == 1
                 && (await ingress.ReadPendingDirectAsync(Secondary, actors[1].Id, stop)).Count == 1
                 && await db.Partitions.Where(p => p.Id == fence.Partition).Select(p => p.Position).SingleAsync(stop) == fence.Position,
-                "second root's terminal refusal rolls back both checkpoints, settled inputs and the journal position");
+                "second root's stale revision rolls back both checkpoints, settled inputs and the journal position");
             var unsupported = batch[1] with { Sent = [new Message("forbidden", new(roots[0].Actor.Id), "work")] };
             var shapeRefused = false;
             try { await store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position, Defaults.Lease, false, [batch[0], unsupported], [], []), stop); }
             catch (NotSupportedException) { shapeRefused = true; }
             Check(shapeRefused && (await Read(0)).Revision == 1, "unsupported sibling effects refuse the whole batch");
-            db.Subscriptions.Remove(blocked);
-            await db.SaveChangesAsync(stop);
         }
     }
 

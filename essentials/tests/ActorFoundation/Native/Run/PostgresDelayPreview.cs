@@ -21,17 +21,15 @@ internal static class PostgresDelayPreview
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootTimers(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         if (restart is null)
         {
-            await store.CreateAsync(1);
-            await admission.InstallAsync(stop);
+            await ProductStore.PrepareAsync(Open, stop);
         }
-        await store.EnableRootSelfSendsAsync(stop);
         var scope = EmbeddedTenant.Bind("preview-delay");
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 32),
             WorkflowActor.WorkflowActor.ActorType);

@@ -20,22 +20,20 @@ internal static class PostgresRootRetentionChecks
     private const string Keep = "keep";
     private const string Wait = "wait";
 
-    internal static async Task<int> RunAsync(bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootRetention(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the retention fixture uses an empty store");
         var cold = Store();
-        await cold.CreateAsync(1);
+        await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = await cold.OpenPreviewRootReadsAsync(pageSize: 2, cancellationToken: stop);
         var blue = ContractScopes.Bind("retention-blue");
@@ -58,16 +56,19 @@ internal static class PostgresRootRetentionChecks
 
         var native = new NativeExecutionModel(registry);
         var actorType = new PublicActor([new PostgresRootThenDeleteChecks.SeededReceipt(native, reference => reference == protectedActor)]);
-        var extended = false;
         const int expiryMilliseconds = 25;
         TimeSpan? Window(Contract.ActorHeader header) => header.Tenant != blue.Tenant ? null
             : header.Labels.GetValueOrDefault("definition") switch
             {
                 Expiring => TimeSpan.FromMilliseconds(expiryMilliseconds),
-                PolicyChange when extended => TimeSpan.FromHours(2),
                 PolicyChange or Wait => TimeSpan.Zero,
                 _ => null
             };
+        // The scan picks its candidates by definition. The store's own policy decides whether a candidate may go.
+        foreach (var scope in new Contract.BoundScope[] { blue, red })
+            Check((await cold.TryApplyRootRetentionPolicyAsync(scope, PublicActor.ActorType, 0,
+                    new(Finished: TimeSpan.FromMilliseconds(expiryMilliseconds), Cancelled: TimeSpan.Zero), 0, confirmation: null, stop)).Outcome ==
+                Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy before any run ends");
         var retention = new RetentionFixture(reads, Window, admission.AdmitRetentionDeleteAsync);
         EfStore.RootImage expiredBefore;
         EfStore.RootImage laterBefore;
@@ -145,10 +146,9 @@ internal static class PostgresRootRetentionChecks
             "scanning freshly sealed pages reuses the same operations and occurrences");
         Check(await Sweep(red) is (1, 0, 0, 1), "the other tenant uses its own retention policy");
 
-        extended = true;
         await using (var owner = await Own("retention-successor"))
         {
-            Check(((Worker)owner).Epoch > originalEpoch, "a new fenced owner evaluates the current policy");
+            Check(((Worker)owner).Epoch > originalEpoch, "a new fenced owner settles the pending deletions");
             while (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop) is not null ||
                    await admission.ReadDueRootOperatorAsync(blue.Tenant, later.Id, stop) is not null ||
                    await admission.ReadDueRootOperatorAsync(blue.Tenant, protectedActor.Id, stop) is not null)
@@ -158,12 +158,13 @@ internal static class PostgresRootRetentionChecks
         Check(await reads.GetAsync(blue, expired, stop) is null &&
               (await cold.ReadJournalOfAsync(0, expiredBefore.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }],
             "the eligible expired root uses the fenced physical retirement path");
-        var policyKept = (await cold.ReadFirstRootAsync(blue.Tenant, later.Id, stop))!;
+        Check(await reads.GetAsync(blue, later, stop) is null &&
+              (await cold.ReadJournalOfAsync(0, laterBefore.Actor.Id, 0, stop)) is [{ Revision: -1 }],
+            "the second expired root is retired too");
         var modelKept = (await cold.ReadFirstRootAsync(blue.Tenant, protectedActor.Id, stop))!;
-        Check(SameCheckpoint(laterBefore, policyKept) && SameCheckpoint(protectedBefore, modelKept) &&
-              (await cold.ReadJournalOfAsync(0, laterBefore.Actor.Id, 0, stop)).SequenceEqual(policyHistory) &&
+        Check(SameCheckpoint(protectedBefore, modelKept) &&
               (await cold.ReadJournalOfAsync(0, protectedBefore.Actor.Id, 0, stop)).SequenceEqual(modelHistory),
-            "the extended policy and protected Native receipt independently preserve state and history");
+            "the protected Native receipt preserves its state and history");
         Check(await reads.GetAsync(blue, indefinite, stop) is not null && await reads.GetAsync(blue, running, stop) is not null &&
               await reads.GetAsync(red, otherTenant, stop) is not null,
             "indefinitely retained, running and foreign-tenant roots remain available");
@@ -239,8 +240,9 @@ internal static class PostgresRootRetentionChecks
         async Task SetOwnerReadPaths(bool hideCheckpoint, bool hideJournal, CancellationToken token)
         {
             // Keep Instances and its triggers visible to the projection's catalog readiness query.
-            string[] columns = ["State", "FoundationStateWire", "StateVersion", "FoundationHeader", "FoundationTenant",
-                "FoundationReference", "FoundationTerminalAt", "FoundationTerminalRevision", "Status", "Revision", "Retired"];
+            // The list joins a parent to its children by tenant and reference, so those two names stay.
+            string[] columns = ["State", "FoundationStateWire", "StateVersion", "FoundationHeader",
+                "FoundationTerminalAt", "FoundationTerminalRevision", "Status", "Revision", "Retired"];
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(token);
             var journalHidden = await db.Database.SqlQueryRaw<bool>("""
@@ -345,8 +347,7 @@ internal static class PostgresRootRetentionChecks
         async Task<IScopeActivation> Own(string node)
         {
             var store = Store();
-            var roots = (await store.BindWorkerPartitionAsync(0, stop)).Scope;
-            var type = new ActorAdapter(new EfStore.RootHeaders(roots), actorType, retentionWindow: Window);
+            var type = await ProductStore.BindOwnerAsync(store, actorType, stop, Window);
             var host = new DurableHost([new Worker(node, 0, store, type, new WorkerOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");

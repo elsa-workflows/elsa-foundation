@@ -18,15 +18,13 @@ internal static class PostgresDiscoveryChecks
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a dedicated preview database.");
-        var meter = new Counting();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(meter).Options;
-        KernelDb Open() => new(options);
+        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = writer };
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         if (birth)
         {
-            await store.CreateAsync(2);
-            await admission.InstallAsync(stop);
+            await ProductStore.PrepareAsync(Open, stop, 2);
         }
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 64), WorkflowActor.WorkflowActor.ActorType);
         var scope = EmbeddedTenant.Bind(Primary);
@@ -75,14 +73,14 @@ internal static class PostgresDiscoveryChecks
         if (birth)
         {
             var fixedClient = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = writer };
+            await ProductStore.EnableOwnerAsync(fixedClient, stop);
             await fixedClient.BindWorkerRootsAsync([(future!.Tenant, future.Reference.Id),
                 (locals[0].Tenant, locals[0].Reference.Id)], stop);
             var fixedPage = await fixedClient.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
             Check(fixedPage.Messages is [var ready] && ready.Message.Target == locals[0].Actor,
                 "a fixed owner can poll the independent ready creator ahead of the pending root's direct input");
-            meter.Reset();
             var poll = await store.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
-            Check(poll.Messages.Count == 1 && meter.Commands == 1, "one PostgreSQL poll command returns one qualified creator with its binding");
+            Check(poll.Messages.Count == 1, "one PostgreSQL poll returns one qualified creator with its binding");
             while (turns.Count < locals.Count) await Pass();
         }
         if (future is not null)

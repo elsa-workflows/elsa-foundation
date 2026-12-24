@@ -79,7 +79,7 @@ internal static class PostgresWorkflowHistoryChecks
         var neighbor = new Contract.ActorRef(await PostgresMultiRootClient.CallSecondaryAsync(ct, "start"));
         var immediate = Reference.WriteLines(1);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()).Add(immediate);
-        var host = await PostgresNativeRootOwner.PreparePartitionAsync(store, "history", 0, registry, 16, ct);
+        var host = await PostgresNativeRootOwner.PreparePartitionAsync(store, "history", 0, registry, 16, ct, plain: true);
         await using var active = await host.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected the PostgreSQL owner.");
         await Drive(legacy, 1);
         await Drive(baseline, 1);

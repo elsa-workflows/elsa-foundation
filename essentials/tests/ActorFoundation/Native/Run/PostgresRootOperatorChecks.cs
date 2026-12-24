@@ -14,21 +14,20 @@ internal static class PostgresRootOperatorChecks
     internal const string SuspendId = "pause/\0once";
     private const string ResumeId = "resume-after-restart";
 
-    internal static async Task<int> RunAsync(string[]? previous, bool owned = true, bool inBatch = false, bool resume = false)
+    internal static async Task<int> RunAsync(string[]? previous, bool inBatch = false, bool resume = false)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootOperators(options);
-        EfStore NewStore() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore NewStore() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var store = NewStore();
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
         if (previous is null)
         {
-            await store.CreateAsync(1);
-            await admission.InstallAsync(ct);
+            await ProductStore.PrepareAsync(Open, ct);
         }
         var journal = new PostgresRootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
         var blue = EmbeddedTenant.Bind("blue");
@@ -230,6 +229,7 @@ internal static class PostgresRootOperatorChecks
                 await exact.ExecuteUpdateAsync(change => change.SetProperty(m => m.Start, header), ct);
             }
         }
+        await ProductStore.EnableOwnerAsync(store, ct);
         await store.BindWorkerPartitionAsync(0, ct);
         var duration = TimeSpan.FromSeconds(30);
         var lease = (await store.TakeAsync(0, "operator-cold", duration, ct))!;
@@ -245,6 +245,7 @@ internal static class PostgresRootOperatorChecks
                 "the other root's earlier command is inside the poll horizon and still in the future");
         }
         var fixedStore = NewStore();
+        await ProductStore.EnableOwnerAsync(fixedStore, ct);
         await fixedStore.BindWorkerRootsAsync([("blue", refs[0].Id), ("blue", refs[1].Id)], ct);
         Check((await fixedStore.PollAsync(0, lease.Epoch, horizon, 8, ct)).Messages.Select(m => m.Message).SequenceEqual([ordered[0], independent]),
             "fixed root bindings return the same eligible prefixes");

@@ -13,22 +13,20 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresHeldOperatorChecks
 {
-    internal static async Task<int> RunAsync(bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootOperatorReplies(options);
-        EfStore Store(Func<KernelDb>? open = null) => new(open ?? Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store(Func<KernelDb>? open = null) => new(open ?? Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
-        await cold.CreateAsync(1);
+        await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
         var reads = new PostgresRootReads(cold, await admission.OpenJournalCursorAsync(stop), 8);
         var tenant = EmbeddedTenant.Bind("held-operator");
         var requests = new Requests();
@@ -146,7 +144,7 @@ internal static class PostgresHeldOperatorChecks
         }
         var retirement = new RetirementRead();
         var retirementOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(retirement).Options;
-        await using (var owner = await Own("after-rollback", open: () => KernelDb.ForPostgresRootOperatorReplies(retirementOptions)))
+        await using (var owner = await Own("after-rollback", open: () => ProductStore.OpenPostgres(retirementOptions)))
         {
             while (transport.Attempts < 4) await Next(owner);
             Check(transport.Committed == 4 && transport.Deliver(requests, await admission.ReadReplyTimeAsync(stop)) == 1 &&
@@ -206,7 +204,7 @@ internal static class PostgresHeldOperatorChecks
             var delayedSelection = (await reads.GetAsync(tenant, delayed, stop))!;
             var queue = new AdmissionPause();
             var pausedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(queue.Opening, queue.Commit).Options;
-            var pausedStore = new EfStore(() => KernelDb.ForPostgresRootOperatorReplies(pausedOptions), postgres: true, fenceInBatch: inBatch);
+            var pausedStore = new EfStore(() => ProductStore.OpenPostgres(pausedOptions), postgres: true, fenceInBatch: inBatch);
             var pausedIngress = await pausedStore.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
                 (scope, _) => ReferenceEquals(scope, tenant), stop, (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
 
@@ -291,7 +289,7 @@ internal static class PostgresHeldOperatorChecks
         var alternate = requests.OpenBound("alternate", Clock() + 15_000, tenant.Tenant, null);
         var refusal = new RefusalRead();
         var refusalOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(refusal).Options;
-        await using (var owner = await Own("refusal-mismatch", open: () => KernelDb.ForPostgresRootOperatorReplies(refusalOptions)))
+        await using (var owner = await Own("refusal-mismatch", open: () => ProductStore.OpenPostgres(refusalOptions)))
         {
             var epoch = owner.Epoch;
             refusal.BeforeRead = () => UpdateAddress(alternate.ReplyAddress(receiver));
@@ -323,7 +321,7 @@ internal static class PostgresHeldOperatorChecks
             }
             var reservation = new CapacityRead();
             var limitOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(reservation).Options;
-            var limitStore = Store(() => KernelDb.ForPostgresRootOperatorReplies(limitOptions));
+            var limitStore = Store(() => ProductStore.OpenPostgres(limitOptions));
             var limitEdge = await limitStore.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
                 (scope, _) => ReferenceEquals(scope, tenant), stop, (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
             var slotUnderLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -437,8 +435,7 @@ internal static class PostgresHeldOperatorChecks
         async Task<Worker> Own(string node, Action<TurnCommit, object?, Message?>? prepared = null, Func<KernelDb>? open = null)
         {
             var store = Store(open);
-            var roots = (await store.BindWorkerPartitionAsync(0, stop)).Scope;
-            var worker = new Worker(node, 0, store, new ActorAdapter(new EfStore.RootHeaders(roots), actorType),
+            var worker = new Worker(node, 0, store, await ProductStore.BindOwnerAsync(store, actorType, stop),
                 new WorkerOptions { Partitions = 1, Transport = transport, OnPreparedCheckpoint = prepared });
             var host = new DurableHost([worker]);
             await host.HeartbeatAsync(Defaults.Lease, stop);

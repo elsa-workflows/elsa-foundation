@@ -120,11 +120,11 @@ if (args is ["pg-root-operators", "admit"])
     return await PostgresRootOperatorChecks.RunAsync(null);
 if (args is ["pg-root-operators", var defaultOperatorPhase and ("read" or "resume"), var operatorA, var operatorB, var operatorC])
     return await PostgresRootOperatorChecks.RunAsync([operatorA, operatorB, operatorC], resume: defaultOperatorPhase == "resume");
-if (args is ["pg-root-operators", var operatorWriter and ("owned" or "ef"), var operatorFence and ("in-batch" or "checked"), .. var operatorArgs])
+if (args is ["pg-root-operators", "owned", var operatorFence and ("in-batch" or "checked"), .. var operatorArgs])
 {
-    if (operatorArgs is ["admit"]) return await PostgresRootOperatorChecks.RunAsync(null, operatorWriter == "owned", operatorFence == "in-batch");
+    if (operatorArgs is ["admit"]) return await PostgresRootOperatorChecks.RunAsync(null, operatorFence == "in-batch");
     if (operatorArgs is [var operatorPhase and ("read" or "resume"), var a, var b, var c])
-        return await PostgresRootOperatorChecks.RunAsync([a, b, c], operatorWriter == "owned", operatorFence == "in-batch", operatorPhase == "resume");
+        return await PostgresRootOperatorChecks.RunAsync([a, b, c], operatorFence == "in-batch", operatorPhase == "resume");
 }
 if (args is ["sqlite-plan-projection", ..]) return await SqlitePlanFixtureCommand.RunAsync(args);
 if (args is ["kernel-public-event-failed-delivery", var eventRetryProvider and ("postgres" or "sqlite"), var eventRecovery and ("resume" or "retry")])
@@ -308,13 +308,6 @@ if (args is ["pg-multi-root", var writer and ("owned" or "ef"), var fence and ("
     if (phaseArgs is ["birth"]) return await PostgresMultiRootChecks.RunAsync([], writer == "owned", fence == "in-batch");
     if (phaseArgs is ["restart", var a, var b, var outside]) return await PostgresMultiRootChecks.RunAsync([a, b, outside], writer == "owned", fence == "in-batch");
 }
-if (args is ["pg-root-job-preview", var rootJobFence and ("checked" or "in-batch"), "birth"])
-    return await PostgresRootJobPreview.RunAsync(rootJobFence == "in-batch", null);
-if (args is ["pg-root-job-preview", var rootJobRestartFence and ("checked" or "in-batch"), var rootJobPhase and ("advance" or "restart"),
-    var jobActor, var jobNeighbor, var jobFreeApproval, var jobEpoch, var jobPosition, var jobBookmark, var neighborJobBookmark] &&
-    long.TryParse(jobEpoch, out var priorJobEpoch) && priorJobEpoch > 0 && long.TryParse(jobPosition, out var priorJobPosition) && priorJobPosition > 0)
-    return await PostgresRootJobPreview.RunAsync(rootJobRestartFence == "in-batch",
-        new(jobActor, jobNeighbor, jobFreeApproval, priorJobEpoch, priorJobPosition, jobBookmark, neighborJobBookmark), finish: rootJobPhase == "restart");
 if (args is ["pg-write-budget", var budgetWriter and ("owned" or "ef"), var budgetFence and ("checked" or "in-batch"), .. var budgetOptions] &&
     budgetOptions is [] or ["--require-budget"])
     return await PostgresWriteBudget.RunAsync(budgetWriter == "owned" ? CommitSql.Owned : CommitSql.EntityFramework,
@@ -332,23 +325,11 @@ if (args is ["shipped-foreach-budget", var forEachProvider and ("postgres" or "s
     var forEachSize] && int.TryParse(forEachSize, out var forEachCount) && forEachCount is 100 or 1_000)
     return await ShippedWriteBudget.RunAsync(forEachProvider == "postgres", inBatch: true, requireBudget: false,
         forEach: new(forEachMode == "balanced" ? Modes.Balanced : Modes.Durable, forEachCount));
-if (args is ["pg-root-value-check", var valueFence and ("checked" or "in-batch"), "birth"])
-    return await PostgresRootValueChecks.RunAsync(valueFence == "in-batch", null);
-if (args is ["pg-root-value-check", var valueRestartFence and ("checked" or "in-batch"), "restart", var valueActor, var valueEpoch] &&
-    long.TryParse(valueEpoch, out var priorValueEpoch) && priorValueEpoch > 0)
-    return await PostgresRootValueChecks.RunAsync(valueRestartFence == "in-batch", new(valueActor, priorValueEpoch));
-if (args is ["pg-root-value-volume", var volumeStorage and ("inline" or "reference"), var volumePattern and ("reused" or "changing"),
-    var volumePad, var volumeTurns] && volumePad.StartsWith("pad=", StringComparison.Ordinal) &&
-    volumeTurns.StartsWith("turns=", StringComparison.Ordinal) && int.TryParse(volumePad.AsSpan(4), out var padBytes) && padBytes > 0 &&
-    int.TryParse(volumeTurns.AsSpan(6), out var measuredTurns) && measuredTurns is > 1 and < int.MaxValue - 2)
-    return await PostgresValueVolume.RunAsync(volumeStorage == "reference", volumePattern == "changing", padBytes, measuredTurns);
 if (args is ["pg-timed-job-worker", var jobFence and ("checked" or "in-batch")])
     return await PostgresTimedJobChecks.RunAsync(jobFence == "in-batch");
 if (args is ["pg-timed-job-worker", var jobWriter and ("owned" or "ef"), var physicalJobFence and ("checked" or "in-batch"), .. var physicalJobOptions] &&
     (physicalJobOptions is [] or ["without-trial-withdrawal"]))
     return await PostgresTimedJobChecks.RunAsync(physicalJobFence == "in-batch", jobWriter == "owned", physicalJobOptions.Length == 0);
-if (args is ["pg-root-timed-job-issuance", var timedFence and ("checked" or "in-batch"), .. var timedPhase])
-    return await PostgresRootTimedJobIssuance.RunAsync(timedFence, timedPhase);
 if (args is ["pg-root-timed-job-settlement", var settleFence and ("checked" or "in-batch"), var winner and ("complete" or "timeout" or "late-clock" or "unhandled-timeout")])
     return await PostgresRootTimedJobSettlement.RunAsync(settleFence == "in-batch", winner);
 if (args is ["pg-wake-sender"]) return await PostgresWakeSenderChecks.RunAsync();
@@ -367,10 +348,10 @@ if (args is [var runtimeCluster and ("pg-runtime-cluster" or "pg-runtime-cluster
         ? await PostgresRuntimeCluster.RunAsync(partitions, wake)
         : await PostgresRuntimeCluster.MemberAsync(partitions, wake);
 }
-if (args is ["pg-root-list", var listWriter and ("owned" or "ef"), var listFence and ("checked" or "in-batch"), .. var listArgs])
+if (args is ["pg-root-list", "owned", var listFence and ("checked" or "in-batch"), .. var listArgs])
 {
-    if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listWriter == "owned", listFence == "in-batch", null);
-    if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listWriter == "owned", listFence == "in-batch", new(token));
+    if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", null);
+    if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", new(token));
 }
 if (args is ["pg-root-workflow-history", var runWriter and ("owned" or "ef"), var runFence and ("checked" or "in-batch"), .. var runArgs])
 {
@@ -399,11 +380,10 @@ if (args is ["pg-core-preview", var replayPhase and ("restart" or "terminal" or 
 if (args is ["pg-flowchart-preview", "birth"]) return await PostgresPublicPreview.RunAsync("birth", flowchart: true);
 if (args is ["pg-flowchart-preview", "restart", var flowchartActor, var flowchartBookmark])
     return await PostgresPublicPreview.RunAsync("restart", flowchartActor, flowchartBookmark, flowchart: true);
-if (args is ["pg-root-inbox", var inboxWriter and ("owned" or "ef"), var inboxFence and ("in-batch" or "checked"),
-    var inboxProfile and ("ordinary" or "operators")])
-    return await PostgresRootInboxChecks.RunAsync(inboxWriter == "owned", inboxFence == "in-batch", inboxProfile == "operators");
-if (args is ["pg-held-operator", var heldOperatorWriter and ("owned" or "ef"), var heldOperatorFence and ("in-batch" or "checked")])
-    return await PostgresHeldOperatorChecks.RunAsync(heldOperatorWriter == "owned", heldOperatorFence == "in-batch");
+if (args is ["pg-root-inbox", "owned", var inboxFence and ("in-batch" or "checked")])
+    return await PostgresRootInboxChecks.RunAsync(inboxFence == "in-batch");
+if (args is ["pg-held-operator", "owned", var heldOperatorFence and ("in-batch" or "checked")])
+    return await PostgresHeldOperatorChecks.RunAsync(heldOperatorFence == "in-batch");
 if (args is ["pg-root-park-arrivals", var arrivalWriter and ("owned" or "ef"), var arrivalFence and ("checked" or "in-batch")])
     return await PostgresRootParkOpeningChecks.RunAsync(arrivalWriter == "owned", arrivalFence == "in-batch", inspection: true, arrivals: true);
 if (args is ["pg-root-park-recovery", var recoverWriter and ("owned" or "ef"), var recoverFence and ("checked" or "in-batch")])
@@ -428,14 +408,14 @@ if (args is ["pg-root-state-family", var familyWriter and ("owned" or "ef"), var
     return await PostgresRootStateFamilyChecks.RunAsync(familyWriter == "owned", familyFence == "in-batch");
 if (args is ["pg-root-state-family", var familyWriterShipped and ("owned" or "ef"), var familyFenceShipped and ("checked" or "in-batch"), "shipped"])
     return await PostgresRootStateFamilyChecks.RunAsync(familyWriterShipped == "owned", familyFenceShipped == "in-batch", shippedSet: true);
-if (args is ["pg-root-retention", var policyWriter and ("owned" or "ef"), var policyFence and ("in-batch" or "checked")])
-    return await PostgresRootRetentionChecks.RunAsync(policyWriter == "owned", policyFence == "in-batch");
-if (args is ["pg-root-plan-selection", var planWriter and ("owned" or "ef"), var planFence and ("in-batch" or "checked")])
-    return await PostgresRootPlanSelectionChecks.RunAsync(planWriter == "owned", planFence == "in-batch");
-if (args is ["pg-root-then-delete", var thenWriter and ("owned" or "ef"), var thenFence and ("in-batch" or "checked")])
-    return await PostgresRootThenDeleteChecks.RunAsync(thenWriter == "owned", thenFence == "in-batch");
-if (args is ["pg-root-retirement", var retirementWriter and ("owned" or "ef"), var retirementFence and ("in-batch" or "checked")])
-    return await PostgresRootRetirementChecks.RunAsync(retirementWriter == "owned", retirementFence == "in-batch");
+if (args is ["pg-root-retention", "owned", var policyFence and ("in-batch" or "checked")])
+    return await PostgresRootRetentionChecks.RunAsync(policyFence == "in-batch");
+if (args is ["pg-root-plan-selection", "owned", var planFence and ("in-batch" or "checked")])
+    return await PostgresRootPlanSelectionChecks.RunAsync(planFence == "in-batch");
+if (args is ["pg-root-then-delete", "owned", var thenFence and ("in-batch" or "checked")])
+    return await PostgresRootThenDeleteChecks.RunAsync(thenFence == "in-batch");
+if (args is ["pg-root-retirement", "owned", var retirementFence and ("in-batch" or "checked")])
+    return await PostgresRootRetirementChecks.RunAsync(retirementFence == "in-batch");
 if (args is ["pg-root-terminate", var terminateWriter and ("owned" or "ef"), var fenceMode and ("in-batch" or "checked")])
     return await PostgresRootTerminateChecks.RunAsync(terminateWriter == "owned", fenceMode == "in-batch");
 if (args is ["pg-root-terminate", var recoveryWriter and ("owned" or "ef"), var recoveryFence and ("in-batch" or "checked"),
@@ -483,10 +463,10 @@ if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-previ
     Console.Error.WriteLine("Use birth or restart <actor> <positive previous epoch> <due> <handle> <cursor>.");
     return 2;
 }
-if (args is [var selfMode and ("pg-root-self" or "pg-root-timer"), var selfWriter and ("ef" or "owned"), var selfFence and ("checked" or "in-batch")])
-    return await PostgresRootSelfChecks.RunAsync(selfWriter == "owned", selfFence == "in-batch", selfMode == "pg-root-timer");
-if (args is ["pg-root-self-set", var setWriter and ("ef" or "owned"), var setFence and ("checked" or "in-batch")])
-    return await PostgresSelfSetChecks.RunAsync(setWriter == "owned", setFence == "in-batch");
+if (args is ["pg-root-timer", "owned", var selfFence and ("checked" or "in-batch")])
+    return await PostgresRootSelfChecks.RunAsync(selfFence == "in-batch");
+if (args is ["pg-root-self-set", "owned", var setFence and ("checked" or "in-batch")])
+    return await PostgresSelfSetChecks.RunAsync(setFence == "in-batch");
 if (args is ["pg-flowchart-preview", "merge-early"])
 {
     try { return await PostgresFlowchartPreview.RunAsync("automatic", mergeEarly: true); }

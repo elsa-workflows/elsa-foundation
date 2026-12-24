@@ -12,22 +12,20 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresRootThenDeleteChecks
 {
-    internal static async Task<int> RunAsync(bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootTerminateThenDelete(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
-        await cold.CreateAsync(1);
+        await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
         var tenant = EmbeddedTenant.Bind("then-delete");
         var reads = new PostgresRootReads(cold, await admission.OpenJournalCursorAsync(stop), 12);
         Contract.ActorRef? protectedTarget = null;
@@ -175,6 +173,7 @@ internal static class PostgresRootThenDeleteChecks
         {
             var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop))!;
             var store = Store();
+            await ProductStore.EnableOwnerAsync(store, stop);
             await store.BindWorkerPartitionAsync(0, stop);
             var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, stop))!;
             var history = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);
@@ -253,8 +252,7 @@ internal static class PostgresRootThenDeleteChecks
         async Task<IScopeActivation> Own(string node)
         {
             var store = Store();
-            var roots = (await store.BindWorkerPartitionAsync(0, stop)).Scope;
-            var host = new DurableHost([new Worker(node, 0, store, new ActorAdapter(new EfStore.RootHeaders(roots), actorType),
+            var host = new DurableHost([new Worker(node, 0, store, await ProductStore.BindOwnerAsync(store, actorType, stop),
                 new WorkerOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");

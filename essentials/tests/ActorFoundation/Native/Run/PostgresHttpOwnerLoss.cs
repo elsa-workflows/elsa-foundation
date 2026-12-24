@@ -358,7 +358,7 @@ internal static class PostgresHttpOwnerLoss
     }
 
     private static Func<KernelDb> OpenDatabase(DbContextOptions<KernelDb> options) =>
-        () => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
+        () => ProductStore.OpenPostgres(options);
 
     private static async Task<KernelServing> CreateEventServingAsync(CancellationToken stop)
     {

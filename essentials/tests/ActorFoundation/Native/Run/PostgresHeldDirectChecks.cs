@@ -24,7 +24,7 @@ internal static class PostgresHeldDirectChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The fixture needs a fresh database.");
         var store = Store();
@@ -204,9 +204,7 @@ internal static class PostgresHeldDirectChecks
     internal static async Task<(DurableHost Host, Worker Worker)> PrepareAsync(EfStore source, string node,
         WorkflowRegistry registry, WorkerOptions options, CancellationToken stop)
     {
-        await source.EnableRootSelfSendsAsync(stop);
-        await source.EnableRootJobsAsync(stop);
-        await source.EnableRootChildrenAsync(stop);
+        await ProductStore.EnableOwnerAsync(source, stop);
         var (roots, count) = await source.BindWorkerPartitionAsync(0, stop);
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
         var type = new ActorAdapter(source.WorkerHeaders(roots), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,

@@ -122,7 +122,7 @@ internal static class PostgresRootWorkerChecks
             reference = admission.Reference;
         }
         if (reference is null || phase is not ("birth" or "restart" or "bounds" or "budget-birth" or "budget-restart")) throw new ArgumentException("Supply the birth or restart phase and its reference.");
-        await using var owner = await PostgresNativeRootOwner.ActivateAsync(store, $"preview-{Environment.ProcessId}", tenant, reference, registry);
+        await using var owner = await PostgresNativeRootOwner.ActivateAsync(store, $"preview-{Environment.ProcessId}", tenant, reference, registry, plain: true);
         Console.WriteLine($"owner {Environment.ProcessId}");
         if (birth)
         {
