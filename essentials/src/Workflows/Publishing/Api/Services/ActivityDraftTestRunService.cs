@@ -474,11 +474,10 @@ public sealed class ActivityDraftTestRunService(
         var direct = DirectActivityRuns is not null;
         if (direct && inputValidator is { } validator && request.Inputs is { Count: > 0 } inputs)
         {
-            // Placement checks required/absent inputs with their compiled defaults. Here only validate
-            // supplied values: nullability and required presence are independent in an activity contract.
+            // Placement checks required/absent inputs with their compiled defaults, and compiling the supplied inputs
+            // checked nullability. Here only validate the supplied values against their types.
             var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
-                version.Contract.Inputs.Select(x => new WorkflowDeclaredInput(x.ReferenceKey, x.Type, isRequired: false,
-                    isNullable: x.IsNullable)).ToArray());
+                version.Contract.Inputs.Select(x => new WorkflowDeclaredInput(x.ReferenceKey, x.Type, isRequired: false)).ToArray());
             var validated = validator.ValidateKnownInputs(inputContract, inputs
                 .Where(x => suppliedInputs.ContainsKey(x.Key))
                 .Select(x => new KeyValuePair<string, JsonElement>(x.Key, x.Value.Value!.Value)));
@@ -1246,6 +1245,8 @@ public sealed class ActivityDraftTestRunService(
             }
             if (!StringComparer.OrdinalIgnoreCase.Equals(value.State, "Present") || !value.Value.HasValue)
                 throw Reject("activity.test-run.input-state-invalid", $"Activity input '{input.ReferenceKey}' has an invalid state/value combination.");
+            if (value.Value.Value.ValueKind == JsonValueKind.Null && !input.IsNullable)
+                throw Reject("activity.test-run.input-invalid", $"Activity input '{input.ReferenceKey}' cannot be null.");
             var targetType = new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind);
             // The contract driver encodes the boundary snapshot; it is not an external payload profile.
             var policy = ValueProtectionPolicy.InstanceInline;

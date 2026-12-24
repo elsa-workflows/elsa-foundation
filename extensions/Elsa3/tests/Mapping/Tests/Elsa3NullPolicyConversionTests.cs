@@ -1,9 +1,3 @@
-using Elsa.Expressions.Core.Contracts;
-using Elsa.Expressions.Core.Models;
-using Elsa.Serialization.Core;
-using Elsa3.Mapping.Conversion;
-using Elsa3.Mapping.Services;
-using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
@@ -17,38 +11,6 @@ namespace Elsa3.Mapping.Tests;
 
 public sealed class Elsa3NullPolicyConversionTests
 {
-    [Fact]
-    public async Task Contributed_nullable_value_types_keep_the_same_authority_through_preflight_mapping_and_imported_contracts()
-    {
-        var types = ConversionServices.TypeRegistry();
-        types.RegisterType(typeof(NullableRecord), "Acme.NullableRecord");
-        var descriptors = new NullableRecordCatalog();
-        await using var provider = ConversionServices.Create(RealActivityCatalog.Create(), configure: services =>
-        {
-            services.AddSingleton<IWellKnownTypeRegistry>(types);
-            services.AddSingleton<IVariableTypeDescriptorCatalog>(descriptors);
-        });
-        var source = ConversionServices.Definition(Sequence("root", Write("write")),
-            variables: [new Elsa3Variable { Id = "record", Name = "record", TypeName = "Acme.NullableRecord" }]);
-        source.Inputs = [new() { Name = "input", Type = "Acme.NullableRecord" }];
-        source.Outputs = [new() { Name = "output", Type = "Acme.NullableRecord" }];
-        await using var scope = provider.CreateAsyncScope();
-        var converted = await scope.ServiceProvider.GetRequiredService<IElsa3DefinitionConverter>().ConvertAsync(new(source, false));
-        Assert.True(converted.Succeeded, string.Join("; ", converted.Diagnostics.Select(diagnostic => diagnostic.Message)));
-        Assert.Null(Assert.Single(converted.Value!.State.Variables).Default);
-        var contract = Elsa3ImportedActivityContract.Build(converted.Value, types, descriptors);
-        Assert.True(Assert.Single(contract.Inputs).IsNullable);
-        Assert.True(Assert.Single(contract.Outputs).IsNullable);
-    }
-
-    private readonly record struct NullableRecord(int Value);
-    private sealed class NullableRecordCatalog : IVariableTypeDescriptorCatalog
-    {
-        public IEnumerable<TypeDescriptor> GetDescriptors() => [new("Acme.NullableRecord", typeof(NullableRecord), "Record", "Test", "json",
-            new HashSet<CollectionKind>(Enum.GetValues<CollectionKind>()), true, true)];
-        public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -82,32 +44,24 @@ public sealed class Elsa3NullPolicyConversionTests
         Assert.Equal(CollectionKind.Array, Assert.Single(result.Value!.State.Variables).Type.CollectionKind);
     }
 
+    /// <summary>
+    /// #6466: Elsa 3 held null in an input that was not supplied, whatever its type. An authored input accepts null
+    /// whatever its type (ADR 0045 §2), so the input converts with its type and needs no default.
+    /// </summary>
     [Theory]
     [InlineData("DateTime")]
     [InlineData("Guid")]
-    public async Task Optional_inputs_without_a_supported_implicit_default_are_refused_before_publication(string alias)
+    [InlineData("Int32")]
+    [InlineData("Boolean")]
+    public async Task An_optional_input_converts_with_its_type_and_no_default(string alias)
     {
         var source = ConversionServices.Definition(Sequence("root", Write("write")));
         source.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "value", Type = alias }];
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-INPUT-DEFAULT-REQUIRED" &&
-            diagnostic.Guidance!.Contains("Elsa 3 held null") && diagnostic.Guidance.Contains("type the input Object") && !diagnostic.Guidance.Contains("String") &&
-            // What the change does to a script and to a request body, with the edit that keeps a date.
-            diagnostic.Guidance.Contains("A DateTime input shows the difference.") && diagnostic.Guidance.Contains("'getAcmeDue() == null ? null : new Date(getAcmeDue())'") &&
-            diagnostic.Guidance.Contains("an activity then writes as JSON (the Content of a Send HTTP Request)"));
-    }
-
-    /// <summary>#6466: what the refusal's guidance advises converts: an Object input becomes Any, which needs no default.</summary>
-    [Fact]
-    public async Task An_optional_input_typed_Object_converts_as_Any_without_a_default()
-    {
-        var source = ConversionServices.Definition(Sequence("root", Write("write")));
-        source.Inputs = [new Elsa3WorkflowArgumentDefinition { Name = "value", Type = "Object" }];
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), source);
         Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(item => item.Message)));
         var input = Assert.Single(result.Value!.State.Inputs);
-        Assert.Equal(new TypeReference(TypeAliasConvention.AnyAlias), input.Type);
+        Assert.Equal(new TypeReference(alias), input.Type);
+        Assert.False(input.IsRequired);
         Assert.Null(input.DefaultValue);
     }
 }

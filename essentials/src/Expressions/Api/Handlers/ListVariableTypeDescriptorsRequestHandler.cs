@@ -20,7 +20,6 @@ internal sealed class ListVariableTypeDescriptorsRequestHandler(IVariableTypeDes
                 descriptor.Category,
                 descriptor.DefaultEditor,
                 descriptor.SupportedCollectionKinds.Order().ToArray(),
-                descriptor.SupportsNull,
                 descriptor.SupportsDurability))
             .ToArray();
         return Task.FromResult(new VariableTypeDescriptorsResponse(descriptors));

@@ -1,4 +1,3 @@
-import { typeAllowsNull } from "./typeNullability";
 import { Fragment, forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, X } from "lucide-react";
 import { AdvancedSection, TechnicalDetails, StudioFactList, StudioTabs, StudioTabPanel, StudioField } from "@elsa-workflows/studio-ui";
@@ -682,9 +681,8 @@ function DefaultEditor({ member, type, expressions, readOnly, onStatusChange, on
   const expressionAvailable = expressions.length > 0 || Boolean(currentExpression);
   const dirty = JSON.stringify(candidate) !== JSON.stringify(member.default);
   const primitiveEditor = primitiveDefaultEditor(type, member.type.collectionKind);
-  const supportsNull = typeAllowsNull(member.type, type ? [type] : []);
   const nullMode = mode === "literal" && candidate?.value === null;
-  const simpleLiteral = mode === "literal" && candidate && primitiveEditor !== null && primitiveLiteralMatches(primitiveEditor, candidate.value, supportsNull);
+  const simpleLiteral = mode === "literal" && candidate && primitiveEditor !== null && primitiveLiteralMatches(primitiveEditor, candidate.value);
   const selectedMode = nullMode ? "null" : mode;
   const literalOptionLabel = primitiveEditor && (mode !== "literal" || simpleLiteral) ? "Set value" : "Set value (JSON)";
 
@@ -714,7 +712,7 @@ function DefaultEditor({ member, type, expressions, readOnly, onStatusChange, on
     }} disabled={readOnly}>
       <option value="none">No default (clear)</option>
       <option value="literal">{literalOptionLabel}</option>
-      {supportsNull || nullMode ? <option value="null" disabled={!supportsNull}>{supportsNull ? "Null" : "Null · unavailable"}</option> : null}
+      <option value="null">Null</option>
       <option value="expression" disabled={!expressionAvailable}>Expression</option>
     </select><small>No default differs from an explicit null value.</small></StudioField>
     {mode === "literal" && candidate ? nullMode
@@ -723,7 +721,7 @@ function DefaultEditor({ member, type, expressions, readOnly, onStatusChange, on
         ? <PrimitiveDefaultField key={resetKey} editor={primitiveEditor} value={candidate.value} readOnly={readOnly} onValidityChange={setCandidateValidity} onChange={value => updateCandidate({ ...candidate, syntax: "Literal", value })} />
       : <>
         {primitiveEditor ? <small className="ad-default-editor-note">The stored value does not match this type’s simple editor, so JSON editing keeps it visible.</small> : null}
-        <LiteralDefaultField key={resetKey} value={candidate.value} supportsNull={supportsNull} readOnly={readOnly} onValidityChange={setCandidateValidity} onChange={value => updateCandidate({ ...candidate, syntax: "Literal", value })} />
+        <LiteralDefaultField key={resetKey} value={candidate.value} readOnly={readOnly} onValidityChange={setCandidateValidity} onChange={value => updateCandidate({ ...candidate, syntax: "Literal", value })} />
       </>
       : null}
     {mode === "expression" && candidate ? <ExpressionDefaultFields value={candidate} expressions={expressions} readOnly={readOnly} onChange={updateCandidate} /> : null}
@@ -744,8 +742,8 @@ function primitiveDefaultEditor(type: ActivityContractTypeCapability | undefined
   return null;
 }
 
-function primitiveLiteralMatches(editor: PrimitiveDefaultEditor, value: unknown, supportsNull: boolean) {
-  if (value === null) return supportsNull;
+function primitiveLiteralMatches(editor: PrimitiveDefaultEditor, value: unknown) {
+  if (value === null) return true;
   if (editor === "text") return typeof value === "string";
   if (editor === "number") return typeof value === "number" && Number.isFinite(value);
   return typeof value === "boolean";
@@ -785,9 +783,8 @@ function NumberDefaultField({ value, readOnly, onValidityChange, onChange }: {
   }} disabled={readOnly} aria-invalid={Boolean(error)} aria-describedby={error ? `${errorId}-error` : undefined} />{error ? <small id={`${errorId}-error`} role="alert">{error} This text is not saved.</small> : null}</StudioField>;
 }
 
-function LiteralDefaultField({ value, supportsNull, readOnly, onValidityChange, onChange }: {
+function LiteralDefaultField({ value, readOnly, onValidityChange, onChange }: {
   value: unknown;
-  supportsNull: boolean;
   readOnly: boolean;
   onValidityChange(valid: boolean): void;
   onChange(value: unknown): void;
@@ -800,7 +797,7 @@ function LiteralDefaultField({ value, supportsNull, readOnly, onValidityChange, 
     const next = event.target.value;
     setSource(next);
     const parsed = parseLiteralDefault(next);
-    const nextError = !parsed.ok ? parsed.error ?? "Enter one valid JSON value." : parsed.value === null && !supportsNull ? "The selected capability type does not support null." : null;
+    const nextError = !parsed.ok ? parsed.error ?? "Enter one valid JSON value." : null;
     setError(nextError);
     onValidityChange(!nextError);
     if (parsed.ok && !nextError) onChange(parsed.value);

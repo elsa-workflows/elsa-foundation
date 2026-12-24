@@ -1,5 +1,3 @@
-import type { ActivityContractTypeCapability } from "./activityDefinitionTypes";
-import { typeAllowsNull } from "./typeNullability";
 import { workflowStateStorage } from "./activityContractAuthoring";
 import { ExpressionEditorWithDataInsertion } from "./ExpressionEditorWithDataInsertion";
 import { getActivityGraphOutputSetters } from "./activityGraphOutputSources";
@@ -165,7 +163,6 @@ export function ActivityGraphPublicInterfaceEditor({
   onChange
 }: StudioActivityDefinitionImplementationEditorProps) {
   const catalogQuery = useWorkflowActivities(context);
-  const publicTypeCapabilities = useActivityAuthoringCapabilities(context);
   const catalog = useMemo(() => catalogQuery.data?.activities ?? [], [catalogQuery.data?.activities]);
   const catalogByVersion = useMemo(() => new Map(catalog.map(item => [item.activityVersionId, item])), [catalog]);
   const payload = normalizePayload(value.payload);
@@ -183,8 +180,8 @@ export function ActivityGraphPublicInterfaceEditor({
   const [boundaryOutcomeReferenceKey, setBoundaryOutcomeReferenceKey] = useState("");
   const expressionState = useActivityGraphExpressionDescriptors(context);
   const publicInputs = useMemo(
-    () => (contract?.inputs ?? []).map(input => toWorkflowInput(input, publicTypeCapabilities.data?.types ?? [])),
-    [contract?.inputs, publicTypeCapabilities.data?.types]
+    () => (contract?.inputs ?? []).map(toWorkflowInput),
+    [contract?.inputs]
   );
   const visibleVariables = useMemo(
     () => payload.variables.flatMap(toVisibleGraphVariable),
@@ -544,8 +541,8 @@ export function ActivityGraphImplementationEditor({
     readOnly
   };
   const publicInputs = useMemo(
-    () => (contract?.inputs ?? []).map(input => toWorkflowInput(input, promotionCapabilities.data?.types ?? [])),
-    [contract?.inputs, promotionCapabilities.data?.types]
+    () => (contract?.inputs ?? []).map(toWorkflowInput),
+    [contract?.inputs]
   );
   // The root lets pickers offer the variables of containers inside the body, as the workflow editor does.
   const workflowState = useMemo<WorkflowDefinitionState>(
@@ -1452,7 +1449,7 @@ export function useActivityGraphExpressionDescriptors(context: StudioActivityDef
   };
 }
 
-export function toWorkflowInput(input: NonNullable<StudioActivityDefinitionContract["inputs"]>[number], capabilities: readonly ActivityContractTypeCapability[] = []): WorkflowInput {
+export function toWorkflowInput(input: NonNullable<StudioActivityDefinitionContract["inputs"]>[number]): WorkflowInput {
   const type = isRecord(input.type) ? input.type : {};
   return {
     ...input,
@@ -1465,8 +1462,7 @@ export function toWorkflowInput(input: NonNullable<StudioActivityDefinitionContr
     storageDriverType: typeof input.storageDriverKey === "string" ? input.storageDriverKey : null,
     type: {
       alias: typeof type.alias === "string" ? type.alias : "Any",
-      collectionKind: isCollectionKind(type.collectionKind) ? type.collectionKind : "Single",
-      supportsNull: typeAllowsNull({ alias: typeof type.alias === "string" ? type.alias : "Any", collectionKind: isCollectionKind(type.collectionKind) ? type.collectionKind : "Single" }, capabilities)
+      collectionKind: isCollectionKind(type.collectionKind) ? type.collectionKind : "Single"
     }
   };
 }

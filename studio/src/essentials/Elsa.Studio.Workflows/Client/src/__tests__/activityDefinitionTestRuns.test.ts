@@ -48,10 +48,16 @@ describe("Activity Definition Test Runs", () => {
     expect(JSON.stringify(parsed.inputs)).not.toContain("EUR");
   });
 
-  it("rejects Present null for a non-nullable contract input", () => {
-    const parsed = parseActivityTestRunInputs(
-      [input("count", { alias: "Int32" })],
-      { count: { presence: "Null", draft: "" } });
+  it.each(["Int32", "DateTime", "Contoso.Order"])("accepts Present null for an authored %s input", alias => {
+    const parsed = parseActivityTestRunInputs([input("value", { alias })], { value: { presence: "Null", draft: "" } });
+
+    expect(parsed).toMatchObject({ inputs: { value: { state: "Present", value: null } }, errors: {} });
+  });
+
+  it("rejects Present null for an input a .NET contract pins as non-nullable", () => {
+    const pinned = input("count", { alias: "Int32" });
+    pinned.type.supportsNull = false;
+    const parsed = parseActivityTestRunInputs([pinned], { count: { presence: "Null", draft: "" } });
 
     expect(parsed.inputs).toEqual({});
     expect(parsed.errors).toEqual({ count: "count does not allow null." });

@@ -17,7 +17,6 @@ public sealed class VariableTypeDescriptorCatalogTests
         Assert.Equal(typeof(System.Text.Json.JsonElement), descriptor.ClrType);
         Assert.Equal("JSON", descriptor.DisplayName);
         Assert.Equal("json", descriptor.DefaultEditor);
-        Assert.True(descriptor.SupportsNull);
         Assert.True(descriptor.SupportsDurability);
     }
 
@@ -71,7 +70,6 @@ public sealed class VariableTypeDescriptorCatalogTests
             category,
             "text",
             new HashSet<Elsa.Primitives.Models.CollectionKind> { Elsa.Primitives.Models.CollectionKind.Single },
-            true,
             true);
 
     [Fact]

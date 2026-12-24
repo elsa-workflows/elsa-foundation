@@ -525,7 +525,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             return (null, null, new(unavailable, "The selected child executable does not carry an available input contract."));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
-        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs, executable.ValuePolicies);
+        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs);
         if (!result.IsValid)
             return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
                 string.Join(" ", result.Findings.Select(finding => finding.Message))));

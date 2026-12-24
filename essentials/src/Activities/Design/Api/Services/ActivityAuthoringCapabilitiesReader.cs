@@ -56,7 +56,6 @@ public sealed class ActivityAuthoringCapabilitiesReader(
                 x.Category,
                 x.DefaultEditor,
                 x.SupportedCollectionKinds.Select(kind => kind.ToString()).Order(StringComparer.Ordinal).ToArray(),
-                x.SupportsNull,
                 x.SupportsDurability,
                 x.CompatibleStorageDriverKeys.Order(StringComparer.Ordinal).ToArray()))
             .ToArray();

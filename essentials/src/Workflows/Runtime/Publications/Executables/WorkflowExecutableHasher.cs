@@ -359,8 +359,6 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             writer.WriteString("collectionKind", input.Type.CollectionKind.ToString());
             writer.WriteBoolean("isRequired", input.IsRequired);
             writer.WriteBoolean("hasDefaultValue", input.DefaultValue.HasValue);
-            if (!input.IsNullable)
-                writer.WriteBoolean("isNullable", false);
             if (input.StorageDriverKey is { } driver)
                 writer.WriteString("storageDriver", driver);
             writer.WritePropertyName("defaultValue");

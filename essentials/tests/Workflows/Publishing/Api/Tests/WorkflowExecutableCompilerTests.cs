@@ -151,7 +151,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
         var input = Assert.Single(executable.InputContract!.Inputs);
-        Assert.True(input.IsNullable);
         Assert.False(input.IsRequired);
         Assert.Equal("hello", input.DefaultValue!.Value.GetString());
     }

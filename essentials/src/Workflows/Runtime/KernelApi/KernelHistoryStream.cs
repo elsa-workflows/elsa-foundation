@@ -32,7 +32,7 @@ internal static class KernelHistoryStream
         .WithName("WatchCommittedWorkflowHistory");
 
     private static async Task FollowAsync([AsParameters] GetRuntimeHistory request, HttpContext context,
-        IRuntimeHistoryPageReader history, NormalizedPrincipalValidator validator, TimeProvider time)
+        IRuntimeHistoryReader history, NormalizedPrincipalValidator validator, TimeProvider time)
     {
         using var lifetime = new CancellationTokenSource(Lifetime, time);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.Token);
@@ -53,7 +53,7 @@ internal static class KernelHistoryStream
             return;
         }
 
-        if (history is not KernelRuntimeHistoryPageReader kernelHistory)
+        if (history is not KernelRuntimeHistoryReader kernelHistory)
         {
             response.StatusCode = StatusCodes.Status501NotImplemented;
             return;
@@ -127,7 +127,7 @@ internal static class KernelHistoryStream
     private static int Refusal(CurrentSubjectPermissionStatus status) => status == CurrentSubjectPermissionStatus.Unsupported
         ? StatusCodes.Status501NotImplemented : StatusCodes.Status403Forbidden;
 
-    private static async Task<KernelHistoryStreamFrame> ReadAsync(KernelRuntimeHistoryPageReader history,
+    private static async Task<KernelHistoryStreamFrame> ReadAsync(KernelRuntimeHistoryReader history,
         GetRuntimeHistory request, Func<WorkflowExecutionState, Task<int?>> currentPermission, CancellationToken token)
     {
         try

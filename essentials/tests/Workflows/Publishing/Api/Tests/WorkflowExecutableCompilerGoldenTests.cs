@@ -261,7 +261,7 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
                         .OrderBy(input => input.Name, StringComparer.Ordinal)
                         .Select(input =>
                         {
-                            var declaration = new Dictionary<string, object?>
+                            return new Dictionary<string, object?>
                             {
                                 ["name"] = input.Name,
                                 ["type"] = new
@@ -272,9 +272,6 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
                                 ["isRequired"] = input.IsRequired,
                                 ["defaultValue"] = input.DefaultValue
                             };
-                            if (input.IsNullable)
-                                declaration["isNullable"] = true;
-                            return declaration;
                         })
                 },
             dependencies = executable.Dependencies

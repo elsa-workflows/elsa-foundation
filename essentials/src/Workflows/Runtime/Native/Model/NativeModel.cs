@@ -690,8 +690,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         switch (activity)
         {
             case IIntrinsic set:
-                if (!Admits(frame, set.Name, set.Value, out var written) || RefusesLostUpdate(frame, [set.Name])) return;
-                Assign(frame, set.Name, written);
+                if (RefusesLostUpdate(frame, [set.Name])) return;
+                Assign(frame, set.Name, set.Value);
                 Complete(frame, "Done", null);
                 break;
             case var other when Intrinsic(frame, other):
@@ -824,7 +824,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>
     /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
-    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
+    /// material lacks what this build describes (an incident strategy, capture conversions), or the
     /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
     /// </summary>
     private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
@@ -1384,20 +1384,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
         }
-        // A capture's null contract is checked with its conversion, before anything is written (spec 1232, #6794).
         var captured = new List<(string Variable, JsonNode? Value)>();
         foreach (var (variable, path) in node.Captures)
         {
             if (MissingCapture(path)) continue;
-            if (!Admits(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone(), out var written))
-                return;
-            captured.Add((variable, written));
+            captured.Add((variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone()));
         }
         // A script step's writes are checked with its captures, before anything is written (spec 1264, ADR 0090 decision 6).
-        List<(string Variable, JsonNode? Value)>? scripted = null;
-        if (script is not null && (scripted = CheckScriptWrites(frame, script)) is null) return;
+        if (script is not null && RefusesScriptState(frame, script)) return;
         // Under Fault, a lost update refuses the whole step before any of its writes applies (spec 1221 FR-012, #6796).
-        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable).Concat(scripted?.Select(write => write.Variable) ?? []))) return;
+        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable).Concat(script?.Writes.Select(write => write.Variable) ?? []))) return;
         if (script is not null && !ApplyScriptState(frame, script)) return;
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
@@ -1405,7 +1401,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         DisposeLexicalScopes(frame.Id);
         if (result is not null) _s.Results[frame.Node] = result;
         // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
-        foreach (var (variable, value) in scripted ?? []) Assign(frame, variable, value);
+        foreach (var (variable, value) in script?.Writes ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, outcomes ?? [outcome]);
         NotifyParent(frame, outcome, result, outcomes, explicitNull: explicitNull);
@@ -1706,7 +1702,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>The record of a DefaultOnNull substitution (spec 1232 FR-013, <c>VF-NULL-001</c>), as the designer's runtime words it.</summary>
     internal static NativeWarning NullDefaulted(string target) =>
-        new(NullContract.DefaultedCode, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
+        new(NullInputCodes.Defaulted, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
 
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;
 
@@ -1733,25 +1729,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (scope.ContainsKey(name)) { Commit(frame, name, at + name, scope, value); return; }
         if (BodyScopeEntry(frame) is var (body, values)) Commit(frame, name, body + name, values, value);
         else Commit(frame, name, WorkflowLocation + name, _s.Variables, value);
-    }
-
-    /// <summary>
-    /// A write's null contract (spec 1232, #6794): a null written to a variable whose contract the node carries faults the node
-    /// with <c>VF-ACT-004</c>, or, where DefaultOnNull gave the contract a default, writes that.
-    /// </summary>
-    private bool Admits(Frame frame, string variable, JsonNode? value, out JsonNode? written)
-    {
-        written = value;
-        if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null ||
-            !_wf.Nodes[frame.Node].NullContracts.TryGetValue(variable, out var contract)) return true;
-        if (contract.Default is { } fallback)
-        {
-            written = fallback.DeepClone();
-            Warn(frame, NullDefaulted(contract.Target));
-            return true;
-        }
-        Fail(frame, new ActivityFault(NullContract.RefusedCode, $"{NullContract.RefusedCode}: {contract.Target} does not accept null."));
-        return false;
     }
 }
 

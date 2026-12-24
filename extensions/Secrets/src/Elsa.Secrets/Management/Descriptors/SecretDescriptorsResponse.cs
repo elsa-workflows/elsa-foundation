@@ -1,7 +1,7 @@
 using Elsa.Secrets.Core.Scopes;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-namespace Elsa.Secrets.Core.Management;
+namespace Elsa.Secrets.Management.Descriptors;
 
 public sealed class SecretDescriptorsResponse
 {

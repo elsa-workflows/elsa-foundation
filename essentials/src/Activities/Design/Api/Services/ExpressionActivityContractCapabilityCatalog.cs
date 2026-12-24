@@ -19,7 +19,6 @@ public sealed class ExpressionActivityContractCapabilityCatalog : IActivityContr
                 x.Category,
                 x.DefaultEditor,
                 new HashSet<Elsa.Primitives.Models.CollectionKind>(x.SupportedCollectionKinds),
-                x.SupportsNull,
                 x.SupportsDurability,
                 storageDriverProviders.SelectMany(provider => provider.GetDriverKeys(x.Alias)).ToHashSet(StringComparer.Ordinal)))
             .ToArray();

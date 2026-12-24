@@ -243,7 +243,7 @@ public sealed partial class SendHttpRequest
         if (contentType is not null && !MediaTypeHeaderValue.TryParse(contentType, out mediaType))
             return (nameof(ContentType), "Use a valid media type.");
         var plain = content is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : null;
-        if (content is not null && plain != "")
+        if (content is not null)
         {
             mediaType ??= new MediaTypeHeaderValue(plain is null ? "application/json" : "text/plain");
             if (!TryResolveCharset(mediaType, out var encoding))

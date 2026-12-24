@@ -38,8 +38,8 @@ internal static class StructuredMigrationChecks
 
     private static async Task CheckScopedOutputContract(Action<bool, string> check)
     {
-        var original = new GraphOutputAssignment("Double", "Single", IsNullable: false);
-        var changed = original with { IsNullable = true };
+        var original = new GraphOutputAssignment("Double", "Single");
+        var changed = original with { TypeAlias = "Decimal" };
         var source = GraphWithOutput(original);
         var target = GraphWithOutput(changed);
         var legacy = GraphWithOutput(null);
