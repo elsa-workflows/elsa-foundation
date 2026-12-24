@@ -3,7 +3,7 @@
 **Branch**: `188-workflow-secret-safety` | **Date**: 2026-10-01 | **Spec**: [spec.md](spec.md)
 
 **Input**: Specification for issue [#2211](https://github.com/elsa-workflows/elsa-foundation/issues/2211), phase 0
-of [the Connections and Secrets model](../../docs/plans/connections-and-secrets-model.md) (decisions D1 and D10).
+of [the Connections and Secrets model](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/connections-and-secrets-model.md) (decisions D1 and D10).
 Source evidence read at `main` `057adc44f`. This plan is a contract for implementation, delivered as eleven slices
 ([tasks.md](tasks.md#delivery-slices)); it changes no production code.
 

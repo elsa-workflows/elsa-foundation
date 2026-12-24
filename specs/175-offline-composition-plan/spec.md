@@ -6,7 +6,7 @@
 
 **Status**: Implemented — #2001 offline command delivery
 
-**Input**: [Story #2001](https://github.com/elsa-workflows/elsa-foundation/issues/2001), the [reviewed command contract](../../docs/reports/runtime-composition/developer-plan-command-contract.md), and the [implemented selection-planner spec](../174-profile-selection-planner/spec.md).
+**Input**: [Story #2001](https://github.com/elsa-workflows/elsa-foundation/issues/2001), the [reviewed command contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/developer-plan-command-contract.md), and the [implemented selection-planner spec](../174-profile-selection-planner/spec.md).
 
 ## User Scenarios & Testing
 
@@ -81,6 +81,6 @@ A developer may supply a dated target-host inventory and safe resource reference
 
 ## Assumptions
 
-- The [command contract](../../docs/reports/runtime-composition/developer-plan-command-contract.md) fixes the first invocation and output boundary; it is the detailed source for field names, refusal codes, and examples.
+- The [command contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/developer-plan-command-contract.md) fixes the first invocation and output boundary; it is the detailed source for field names, refusal codes, and examples.
 - The [selection planner](../174-profile-selection-planner/spec.md) already owns expansion, digests, missing-edge findings, and accepted-lock semantics. This unit only adds dependency evidence to the shared result.
 - Export/import, live source precedence, trusted effective-persistence checking, and released starting profiles are separate work.

@@ -2,7 +2,7 @@
 
 Status: **PROPOSAL — needs independent review.**
 Proposed by the EF-Core-oracle scoping analysis
-([`docs/reports/ef-core-oracle-scoping-2026-08.md`](../../../docs/reports/ef-core-oracle-scoping-2026-08.md), PR #1279).
+([`docs/reports/ef-core-oracle-scoping-2026-08.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-oracle-scoping-2026-08.md), PR #1279).
 Reviewer: **unassigned.** No `GatePolicy.Replacement` is involved, so `ProposedBy != ReviewedBy` is not
 mechanically enforced here — but the workload contract is frozen supplier evidence for #646, so this
 change carries the same independent-review discipline as

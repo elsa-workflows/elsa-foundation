@@ -37,7 +37,7 @@ Use the narrowest source that answers the task.
 | Shared backlog, program-goal bucket registry, stewardship, active objectives, roadmap notes | `docs/program-goals/` |
 | Human-led planning: initiatives, their coordinator and approvers, ADR agreement, the initiative branch and its pre-merge gate, the initiative board | `docs/contributing/initiatives.md` |
 | Repo navigation, extension points, dependency/test maps | [docs/maps/README.md](docs/maps/README.md) (the generated maps are published on the [`generated-maps` branch](https://github.com/elsa-workflows/elsa-foundation/tree/generated-maps/docs/maps)) and `EXTENSION_POINTS.md` |
-| Current gaps, draft decisions, draft history, inventory findings | `docs/reports/` |
+| Current gaps, draft decisions and findings | GitHub issues |
 | Feature/work-unit specifications | `specs/` ([lifecycle and numbering](docs/reference/spec-lifecycle.md)) |
 | AI-provider-specific adapters | `.claude/`, `.specify/integrations/`, and provider shim files |
 
@@ -45,7 +45,7 @@ Do not duplicate concept explanations in new docs. Link to the canonical glossar
 
 ## Program goals and drift guard
 
-`docs/program-goals/` is the shared backlog and planner for durable work. Use a named program-goal bucket when work belongs to one, and `none/free-flow` when the user is exploring, developing, researching or planning without one. Reports such as `docs/reports/unfinished-work.md` are inventories of findings, not the active queue. Apply the drift guard quietly unless one of its triggers is present; the triggers and questions are in [Program goals and drift guard](docs/contributing/program-goals-and-drift-guard.md).
+`docs/program-goals/` is the shared backlog and planner for durable work. Use a named program-goal bucket when work belongs to one, and `none/free-flow` when the user is exploring, developing, researching or planning without one. Apply the drift guard quietly unless one of its triggers is present; the triggers and questions are in [Program goals and drift guard](docs/contributing/program-goals-and-drift-guard.md).
 
 ## Concurrent work claims
 
@@ -108,9 +108,9 @@ Maintainers publish organization-repository branches and contributors use fork P
 
 ## Constitution boundary
 
-Both constitutions are ratified at the document level (2026-08-08; now framework v7.0.0 and Elsa v7.0.0); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md). Draft history: [docs/reports/archive/constitution-draft-history.md](docs/reports/archive/constitution-draft-history.md); current gaps: [docs/reports/knowledge-inventory.md](docs/reports/knowledge-inventory.md) and [docs/reports/unfinished-work.md](docs/reports/unfinished-work.md).
+Both constitutions are ratified at the document level (2026-08-08; now framework v7.0.0 and Elsa v7.0.0); sections marked draft or provisional, framework §2.24 and Elsa §E2.8 activity versioning, Model X and §E2.9, are excluded from that ratification. Warn users when a section's draft or provisional status matters to their task, and route unratified material through [Constitution Readiness](docs/program-goals/constitution-readiness.md).
 
-New work moves toward this rule: constitution for gates and governance, glossary for meanings, skills for executable workflows, maps and catalogs for navigation and generated facts, reports for current findings and unfinished work.
+New work moves toward this rule: constitution for gates and governance, glossary for meanings, skills for executable workflows, maps and catalogs for navigation and generated facts, issues for current findings and unfinished work.
 
 [org-agents]: https://github.com/elsa-workflows/.github/blob/main/AGENTS.md
 [org-agents-ibl]: https://github.com/elsa-workflows/.github/blob/main/AGENTS.md#issue-bus-lite

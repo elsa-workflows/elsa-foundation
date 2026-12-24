@@ -13,7 +13,7 @@ Delivery is authorized by the Program owner's [standing authorization](https://g
 - **The authorization record** itself excludes releases, deployments, provider purchases, credential extraction and publisher activation.
 
 The scope comprises:
-- the M0 inventory in [docs/reports/weaver-baseline.md](../../docs/reports/weaver-baseline.md);
+- the M0 inventory in [docs/reports/weaver-baseline.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/weaver-baseline.md);
 - #3443's planning comments of 30 and 31 October;
 - the `/user-tasks` and `/agents` rows that the [claim](https://github.com/elsa-workflows/elsa-foundation/issues/3443#issuecomment-6605270638) adds;
 - the screens merged since: `/settings/backends` (PR #3600) and the BPMN pages (PR #3603).

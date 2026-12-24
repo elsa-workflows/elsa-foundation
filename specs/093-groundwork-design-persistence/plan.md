@@ -36,7 +36,7 @@ The implementation is an in-place productionization of existing adapters, manife
 
 *GATE: Passed before Phase 0 research. Re-checked after Phase 1 design.*
 
-The Elsa constitution is still draft and its current §E2.5 and adjacent inventory text describe the temporary EF implementation. That draft status matters: [ADR 0042](../../docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) is accepted, and the accepted [critical review](../../docs/reports/zero-ef-constitution-review.md) establishes that the target is compatible with framework §§2.9 and 2.20, but the actual constitution amendment must land only with full zero-EF compliance or a narrowly ratified transition exception. This design slice therefore follows the accepted ADR and does not silently edit constitutional meaning.
+The Elsa constitution is still draft and its current §E2.5 and adjacent inventory text describe the temporary EF implementation. That draft status matters: [ADR 0042](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) is accepted, and the accepted [critical review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/zero-ef-constitution-review.md) establishes that the target is compatible with framework §§2.9 and 2.20, but the actual constitution amendment must land only with full zero-EF compliance or a narrowly ratified transition exception. This design slice therefore follows the accepted ADR and does not silently edit constitutional meaning.
 
 | Gate | Result | Evidence / Plan Consequence |
 |---|---|---|

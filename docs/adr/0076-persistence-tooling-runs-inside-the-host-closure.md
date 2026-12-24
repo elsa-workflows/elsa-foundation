@@ -33,7 +33,7 @@ Tracking:
   design-time tooling catalog); and [#1669](https://github.com/elsa-workflows/elsa-foundation/issues/1669),
   the spike that proved the four-provider lifecycle and isolation.
 
-[ADR 0072](0072-ef-first-relational-persistence-with-provider-derived-contexts.md) D6 established
+[ADR 0072](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0072-ef-first-relational-persistence-with-provider-derived-contexts.md) D6 established
 that AutoMigrate, Validate, and out-of-process apply share one compiled migration artifact set; this
 decision keeps that invariant for the new tool instead of adding a second artifact format. [ADR
 0073](0073-ef-core-is-the-only-first-party-persistence-family.md) D6 named out-of-process apply and

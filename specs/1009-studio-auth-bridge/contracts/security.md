@@ -1,6 +1,6 @@
 # Public integration and wire contract
 
-The [hosting contract](../../../docs/reports/studio-hosting-contract.md) remains canonical.
+The [hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md) remains canonical.
 
 Common AddElsaStudio/MapElsaStudio own registration/mapping; no new public handler/cache/client abstraction.
 Studio:Auth and existing backend configuration keys retain their meanings. Configure before Add; use standard

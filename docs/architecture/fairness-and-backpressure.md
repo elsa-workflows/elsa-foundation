@@ -4,7 +4,7 @@
 > `addffea7c850063d1ebe710b07866ff1640a93cb` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103)). The implementation evidence is owed at K1 to K12,
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page answers design-now question 3 of the
-> [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md#open-questions).
+> [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#open-questions).
 
 Partitions share nodes, and the instances of a virtual partition share one owner, one poll and one committer. One
 tenant's burst can therefore delay every other tenant whose instances hash to the same virtual partitions or run on the
@@ -351,7 +351,7 @@ the rest of the kernel's. Rejected options are kept for the record.
 
 ## Contract and evidence
 
-The [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md) states the question and the release 1
+The [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) states the question and the release 1
 scope. The [storage model](storage-model.md) gives the poll and the inbox records, and [ownership and
 fencing](ownership-and-fencing.md) the fence row this page extends. The prototype's
 [DESIGN.md](../../prototypes/kernel-model/DESIGN.md), [FINDINGS.md](../../prototypes/kernel-model/FINDINGS.md) sections 9

@@ -4,7 +4,7 @@ Use configured build-slot wrapper and check load before trusting timing failures
 
 ## Pre-change witness
 
-[Pre-claim evidence](evidence/preclaim/README.md) includes the verified archive, exact source and portable collector. Save/reopen/promote and direct wait/restart/complete control passed. Candidate metadata **failed XML retention**. This does not prove the new publisher, claims or direct Studio.
+[Pre-claim evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1184-direct-bpmn-studio/evidence/preclaim/README.md) includes the verified archive, exact source and portable collector. Save/reopen/promote and direct wait/restart/complete control passed. Candidate metadata **failed XML retention**. This does not prove the new publisher, claims or direct Studio.
 
 ## Focused checks
 

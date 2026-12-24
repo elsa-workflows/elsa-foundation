@@ -4,7 +4,7 @@ description: "Dependency-ordered work for adopting the shared shell activation r
 
 # Tasks: Shared Startup Runner Adoption
 
-**Current stable status (2026-10-11)**: Nuplane `0.0.11` and CShells `0.0.30` are published. Foundation PR #2530 merged at `9f09cf8dc78efc611fd99cd90ab1fa70efe709ff`; current-head, actual-host/consumer/demo and backend evidence is accepted. Resulting-main CI, Maps, Packages and Docker publication have passed; the stable tasks below are complete. See the [release acceptance record](../../docs/reports/modular-hosting-release-plan.md#foundation-stable-adoption-checkpoint--2026-10-11). Earlier preparation scope and preview evidence below are historical.
+**Current stable status (2026-10-11)**: Nuplane `0.0.11` and CShells `0.0.30` are published. Foundation PR #2530 merged at `9f09cf8dc78efc611fd99cd90ab1fa70efe709ff`; current-head, actual-host/consumer/demo and backend evidence is accepted. Resulting-main CI, Maps, Packages and Docker publication have passed; the stable tasks below are complete. See the [release acceptance record](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/modular-hosting-release-plan.md#foundation-stable-adoption-checkpoint--2026-10-11). Earlier preparation scope and preview evidence below are historical.
 
 **Input**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/startup-profiles.md`, and `quickstart.md` in `specs/202-adopt-startup-runner/`.
 

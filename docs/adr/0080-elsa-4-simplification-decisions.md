@@ -100,7 +100,7 @@ supersedes its intake-only delivery state. Entity-aware integrations come first,
 retaining record authority. The owner selected service connections first and, after the bounded assessment,
 the optional business-record backend as an explicit [follow-on #3916](https://github.com/elsa-workflows/elsa-foundation/issues/3916).
 The current production scope is external entity-aware integration; no record store is claimed. Domain
-applications remain separate compositions. Follow the [staged critical path](../plans/entity-aware-integrations.md):
+applications remain separate compositions. Follow the [staged critical path](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/entity-aware-integrations.md):
 assessment/source proof and applicable design/spec agreement precede production implementation. Run beside
 active programs, preserve consolidation's priority one, coordinate shared ownership and keep one active
 implementation leaf. This authorization reactivates no unrelated paused/parked work and approves no unresolved
@@ -110,7 +110,7 @@ wholesale mirroring, arbitrary database access and an unbounded application plat
 **Owner amendment, 5 November 2026:** [Activity Data Selection #3882](../program-goals/activity-data-selection.md)
 is authorized for scoped program establishment, a bounded real-Studio customer proof, reviewed production
 contracts/specification and delivery through the normal implementation and acceptance gates. After reviewing
-the research, interaction direction and [delivery plan](../plans/activity-data-selection.md), the owner instructed:
+the research, interaction direction and [delivery plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md), the owner instructed:
 "Proceed as proposed". Authors select available whole outputs or nested fields at eligible consuming inputs,
 with readable references and optional explicit expression composition, without intermediate variable ceremony.
 Sequencing: M0 establishment #3883, M1 Flowchart/Sequence proof #3884, M2 reviewed contracts/specification #3885,
