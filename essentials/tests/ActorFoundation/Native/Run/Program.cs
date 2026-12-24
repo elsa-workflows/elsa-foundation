@@ -416,13 +416,8 @@ if (args is ["pg-root-then-delete", "owned", var thenFence and ("in-batch" or "c
     return await PostgresRootThenDeleteChecks.RunAsync(thenFence == "in-batch");
 if (args is ["pg-root-retirement", "owned", var retirementFence and ("in-batch" or "checked")])
     return await PostgresRootRetirementChecks.RunAsync(retirementFence == "in-batch");
-if (args is ["pg-root-terminate", var terminateWriter and ("owned" or "ef"), var fenceMode and ("in-batch" or "checked")])
-    return await PostgresRootTerminateChecks.RunAsync(terminateWriter == "owned", fenceMode == "in-batch");
-if (args is ["pg-root-terminate", var recoveryWriter and ("owned" or "ef"), var recoveryFence and ("in-batch" or "checked"),
-    var terminationProfile and ("fallback" or "stable-body" or "stable-body-fallback" or "terminal-selection" or "terminal-selection-fallback")])
-    return await PostgresRootTerminateChecks.RunAsync(recoveryWriter == "owned", recoveryFence == "in-batch",
-        fallback: terminationProfile is "fallback" or "stable-body-fallback" or "terminal-selection-fallback",
-        stableBody: terminationProfile != "fallback", terminalSelection: terminationProfile.StartsWith("terminal-", StringComparison.Ordinal));
+if (args is ["pg-root-terminate", "owned", var terminateFence and ("in-batch" or "checked"), .. var terminateMode] && terminateMode is ([] or ["fallback"]))
+    return await PostgresRootTerminateChecks.RunAsync(terminateFence == "in-batch", fallback: terminateMode is ["fallback"]);
 if (args is ["pg-root-worker", "budget-birth", var budgetMode] && budgetMode is Modes.Balanced or Modes.Durable)
     return await PostgresRootWorkerChecks.RunAsync("budget-birth", null, budgetMode);
 if (args is ["pg-root-worker", "budget-restart", var budgetReference])

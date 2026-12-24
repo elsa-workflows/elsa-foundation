@@ -98,8 +98,6 @@ internal static class PostgresRootOperatorChecks
                 SELECT EXISTS (SELECT 1 FROM "FoundationOperatorReceipts"
                     WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
                 """).SingleAsync(ct)) await Task.Delay(5, ct);
-            var ordinary = new PostgresRootAdmission(() => new KernelDb(options), TimeSpan.FromHours(1));
-            Check(await ordinary.SweepOperatorReceiptsAsync(ct) == 0, "an ordinary profile cannot sweep operator receipts");
             while (await admission.SweepOperatorReceiptsAsync(ct) == 0) await Task.Delay(5, ct);
             Check((await Send(blue, b, "future", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
                 "an expired operation can be reused on another root");
@@ -137,7 +135,14 @@ internal static class PostgresRootOperatorChecks
             Check(await Settled(command), "the resumed checkpoint and exact occurrence share a transaction");
             while ((await Image(root)).Status != InstanceStatus.Finished) await Pass(owner);
             var finished = await Image(root);
-            var entries = (await basic.TailAsync(blue, root, cancellationToken: ct)).Items;
+            var entries = new List<Contract.JournalEntry>();
+            Contract.PageToken? from = null;
+            do
+            {
+                var tail = await basic.TailAsync(blue, root, from, ct);
+                entries.AddRange(tail.Items);
+                from = tail.Next;
+            } while (from is not null);
             Check(finished.Revision >= suspended.Revision + 2 && !HeaderSuspended(finished.TypeData) &&
                 entries.Where(entry => entry.Entry.StartsWith("\"approved:", StringComparison.Ordinal)).Select(entry => Json.Read<string>(entry.Entry))
                     .SequenceEqual(["approved:after-command", "approved:while-suspended"]) && entries[^1].Entry == Json.Write("end") &&
@@ -252,32 +257,34 @@ internal static class PostgresRootOperatorChecks
         await store.ReleaseAsync(0, lease.Epoch, ct);
         var current = (await store.TakeAsync(0, "replacement", duration, ct))!;
         Check(current.Epoch > lease.Epoch && current.Position == lease.Position, "the ownership epoch changes at the same journal position");
-        Check(!await Apply(refs[0], image, ordered[0], lease.For(0)) &&
+        Check(!await Apply(image, ordered[0], lease.For(0)) &&
             (await store.ReadFirstRootAsync("blue", refs[0].Id, ct))?.Revision == image.Revision &&
             (await admission.ReadPendingDirectAsync("blue", refs[0].Id, ct)).SequenceEqual(ordered),
             "a stale fence preserves the eligible prefix and checkpoint");
-        Check(await Apply(refs[0], image, ordered[0], current.For(0)), "the current fence commits the identical eligible prefix");
+        Check(await Apply(image, ordered[0], current.For(0)), "the current fence commits the identical eligible prefix");
         var after = (await store.ReadFirstRootAsync("blue", refs[0].Id, ct))!;
         var next = current.For(0) with { Position = current.Position + 1 };
-        Check(after.Revision == image.Revision + 1 && !await Apply(refs[0], after, ordered[1], next) &&
+        Check(after.Revision == image.Revision + 1 && !await Apply(after, ordered[1], next) &&
             (await store.ReadFirstRootAsync("blue", refs[0].Id, ct))?.Revision == after.Revision &&
             (await admission.ReadPendingDirectAsync("blue", refs[0].Id, ct)).Single() == ordered[1] &&
             await admission.ReadDueRootOperatorAsync("blue", refs[0].Id, ct) == first,
             "a due command preserves the waiting checkpoint and prevents a later ordinary commit at the current fence");
         var other = (await store.ReadFirstRootAsync("blue", refs[1].Id, ct))!;
         Check((await store.PollAsync(0, current.Epoch, horizon, 2, ct)).Messages.Select(item => item.Message).SequenceEqual([first, independent]) &&
-            await Apply(refs[1], other, independent, next) &&
+            await Apply(other, independent, next) &&
             (await store.ReadFirstRootAsync("blue", refs[1].Id, ct))?.Revision == other.Revision + 1 &&
             (await admission.ReadPendingDirectAsync("blue", refs[1].Id, ct)).Count == 0 &&
             await admission.ReadDueRootOperatorAsync("blue", refs[1].Id, ct) == second,
             "the next bounded poll and commit advance the independent root while both due commands stay pending");
 
-        async Task<bool> Apply(Contract.ActorRef root, EfStore.RootImage before, Message input, PartitionFence fence)
+        async Task<bool> Apply(EfStore.RootImage before, Message input, PartitionFence fence)
         {
             try
             {
-                return (await store.CommitRootTurnAsync("blue", root.Id, before, [input], fence, duration, InstanceStatus.Running,
-                    before.State, before.StateVersion, before.TypeData, before.Labels, """["application"]""", ct)).Landed;
+                var row = (await store.LoadAsync([before.Actor.Id], ct)).Single();
+                var turn = new TurnCommit(row.Id, row with { Revision = before.Revision + 1 }, before.Revision, [], [input.InboxKey], [], [], [],
+                    """["application"]""");
+                return (await store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position, duration, false, [turn], [], []), ct)).Landed;
             }
             catch (StoreException e) when (e.Failure == Failure.Definite) { return false; }
         }

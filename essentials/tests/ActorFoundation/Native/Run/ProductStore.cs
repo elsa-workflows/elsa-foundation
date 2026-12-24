@@ -31,10 +31,14 @@ internal static class ProductStore
     {
         await EnableOwnerAsync(store, token);
         var (roots, _) = await store.BindWorkerPartitionAsync(0, token);
-        return new(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, store.RootJobHandle,
+        return Adapter(store, roots, actor, retentionWindow);
+    }
+
+    internal static ActorAdapter Adapter(EfStore store, EfStore.WorkerRoots roots, Contract.IActorType actor,
+        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null) =>
+        new(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, store.RootJobHandle,
             rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, retentionWindow: retentionWindow, rootHeldReplies: true,
             rootTerminalOutputLimit: EfStore.RootContentBytes);
-    }
 
     /// <summary>The turn that applies an admitted creator, as the worker of an owner bound to its partition would save it.</summary>
     internal static TurnCommit Birth(string tenant, string reference, Message creator, string state, string entries,
