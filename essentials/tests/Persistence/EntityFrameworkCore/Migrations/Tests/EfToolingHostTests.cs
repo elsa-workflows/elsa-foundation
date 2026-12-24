@@ -1131,6 +1131,59 @@ public sealed class EfToolingHostTests : IDisposable
         var named = await PlanAsync(new { Kind = "modules", Modules = new[] { module } });
         Assert.Equal([module], named.Planned);
         Assert.Empty(named.Skipped);
+
+        // Its tables always go in the default schema of its own connection.
+        var elsewhere = await RunAsync(new { Version = 1, Command = "plan", Provider = "PostgreSql", Schema = "elsa", Selection = new { Kind = "modules", Modules = new[] { module } } }, closure);
+        AssertExit(EfToolingExitCode.ResolutionFailure, elsewhere);
+        Assert.Equal("module-uses-default-schema", elsewhere.Response.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Selecting_many_modules_refuses_when_only_one_that_finds_its_own_database_is_left()
+    {
+        Assembly[] closure =
+        [
+            typeof(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext).Assembly,
+            SyntheticEfModules.BuildSelfConnectingFeature("Acme.OnlySelfConnecting", "AcmeOnlyEngine", "Studio.Preferences")
+        ];
+
+        foreach (var kind in new[] { "all", "from-host" })
+        {
+            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "Sqlite", Selection = new { Kind = kind }, Shells = new[] { new { Shell = "default", Feature = "AcmeOnlyEngine" } } }, closure);
+
+            AssertExit(EfToolingExitCode.ResolutionFailure, run);
+            Assert.Equal("module-connects-itself", run.Response.GetProperty("error").GetProperty("code").GetString());
+            Assert.Contains("--modules Studio.Preferences", Assert.Single(Details(run.Response)), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Selecting_all_modules_for_a_resource_leaves_out_one_that_finds_its_own_database()
+    {
+        Assembly[] closure =
+        [
+            // This assembly is the host, and declares the module that finds its own database.
+            typeof(EfToolingHostTests).Assembly, typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+            typeof(RuntimeDbContext).Assembly, typeof(Elsa.Tasks.TasksFeature).Assembly,
+            SyntheticEfModules.BuildSelfConnectingFeature("Acme.ResourceSelfConnecting", "AcmeResourceEngine", "Tests.Contracting")
+        ];
+        using var context = ToolingContextForTestAssembly("""
+            {
+              "ConnectionStrings": { "Main": "Data Source=main.db" },
+              "Elsa": { "Persistence": { "DefaultResource": "primary", "Resources": { "primary": { "Provider": "Sqlite", "ConnectionName": "Main" } } } },
+              "CShells": { "Shells": { "default": { "Name": "default", "Features": { "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {}, "AcmeResourceEngine": {} } } } }
+            }
+            """);
+        using var request = new MemoryStream("""{"version":2,"command":"plan","selection":{"kind":"all"},"provider":"Sqlite","resource":"primary"}"""u8.ToArray());
+        using var response = new MemoryStream();
+
+        var exitCode = await EfToolingContextOperation.RunAsync(request, response, context, closure, CancellationToken.None);
+
+        using var document = JsonDocument.Parse(response.ToArray());
+        Assert.True(exitCode == EfToolingExitCode.Success, document.RootElement.ToString());
+        Assert.Equal(["Workflows.Runtime"], document.RootElement.GetProperty("plan").GetProperty("modules").EnumerateArray().Select(module => module.GetProperty("module").GetString()));
+        Assert.StartsWith("'Tests.Contracting' has database settings of its own.",
+            Assert.Single(document.RootElement.GetProperty("skipped").EnumerateArray()).GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

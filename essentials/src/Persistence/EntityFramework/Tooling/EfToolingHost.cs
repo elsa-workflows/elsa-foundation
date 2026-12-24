@@ -209,7 +209,7 @@ public static class EfToolingHost
         if (command == EfToolingCommands.List)
             return ListModules(ordered);
 
-        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!, closure);
+        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!, request.Schema, closure);
         var response = await Run(kept);
         response.Skipped = skipped;
         return response;
@@ -473,13 +473,20 @@ public static class EfToolingHost
     /// What a selection of many modules leaves out, and says so. One connection cannot serve a module whose feature finds its
     /// database through settings of its own (<see cref="UsesEfModuleAttribute.ConnectsItself"/>), so that module is selected by
     /// name with its own connection. Selecting everything also leaves out a module without the provider; a host that enables
-    /// such a module still refuses, and so does a selection in which another module needs it. A selection never becomes empty.
+    /// such a module still refuses. A selection never becomes empty, and never loses a module that another one needs: it refuses.
     /// </summary>
     internal static (IReadOnlyList<EfModuleDescriptor> Kept, IReadOnlyList<string>? Skipped) LeaveOut(
-        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider, IReadOnlyCollection<Assembly> closure)
+        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider, string? schema,
+        IReadOnlyCollection<Assembly> closure)
     {
-        if (selection is { Kind: not (EfToolingSelection.AllKind or EfToolingSelection.FromHostKind) }) return (modules, null);
         var connectThemselves = EfProviderAgreement.Discover(closure).SelectMany(usage => usage.ConnectsItself).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selection is { Kind: not (EfToolingSelection.AllKind or EfToolingSelection.FromHostKind) })
+        {
+            string[] schemaless = string.IsNullOrWhiteSpace(schema) ? [] : [.. modules.Select(module => module.Name).Where(connectThemselves.Contains)];
+            return schemaless.Length == 0 ? (modules, null) : throw EfToolingRefusal.Resolution("module-uses-default-schema",
+                "A selected module always uses the default schema of its own connection. Run it without a schema.", schemaless);
+        }
+
         var all = selection is not { Kind: EfToolingSelection.FromHostKind };
         var skipped = modules
             .Select(module => (Module: module, Reason:
@@ -488,9 +495,16 @@ public static class EfToolingHost
                 : null))
             .Where(entry => entry.Reason is not null).ToArray();
         var kept = modules.Except(skipped.Select(entry => entry.Module)).ToArray();
-        if (skipped.Length == 0 || kept.Length == 0 || kept.Any(module => module.DependsOn.Any(name =>
+        if (skipped.Length == 0) return (modules, null);
+        if (kept.Length == 0 || kept.Any(module => module.DependsOn.Any(name =>
                 skipped.Any(entry => string.Equals(entry.Module.Name, name, StringComparison.OrdinalIgnoreCase)))))
-            return (modules, null);
+        {
+            // Without the provider, the run refuses on its own. A module with its own database would run on the wrong one.
+            string[] elsewhere = [.. skipped.Where(entry => connectThemselves.Contains(entry.Module.Name)).Select(entry => entry.Reason!)];
+            return elsewhere.Length == 0 ? (modules, null) : throw EfToolingRefusal.Resolution("module-connects-itself",
+                "The selection needs a module that must be run on its own.", elsewhere);
+        }
+
         return (kept, [.. skipped.Select(entry => entry.Reason!)]);
     }
 

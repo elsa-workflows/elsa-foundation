@@ -294,13 +294,21 @@ internal static class EfToolingContextOperation
     {
         var prepared = context.PrepareShell(defaults, closure, cancellationToken);
         var discovered = EfToolingHost.Discover(closure);
-        var names = EfToolingTargetSelection.Select(prepared,
-            discovered.Select(module => module.Name).ToArray(), request.Selection, request.Resource);
-        var selected = EfModuleOrder.Sort(names.Select(name => EfModuleCatalog.Find(discovered, name)!).ToArray());
         IReadOnlyList<string>? skipped = null;
-        if (!string.IsNullOrWhiteSpace(request.Provider))
-            (selected, skipped) = EfToolingHost.LeaveOut(request.Selection, selected, EfToolingHost.Canonical(request.Provider), closure);
+        var names = EfToolingTargetSelection.Select(prepared,
+            discovered.Select(module => module.Name).ToArray(), request.Selection, request.Resource, LeaveOut);
+        var selected = Modules(names);
         return (prepared, selected, selected.Select(module => module.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), skipped);
+
+        IReadOnlyList<EfModuleDescriptor> Modules(IReadOnlyList<string> chosen) =>
+            EfModuleOrder.Sort(chosen.Select(name => EfModuleCatalog.Find(discovered, name)!).ToArray());
+
+        IReadOnlyList<string> LeaveOut(IReadOnlyList<string> chosen)
+        {
+            if (string.IsNullOrWhiteSpace(request.Provider)) return chosen;
+            (var kept, skipped) = EfToolingHost.LeaveOut(request.Selection, Modules(chosen), EfToolingHost.Canonical(request.Provider), request.Schema, closure);
+            return [.. kept.Select(module => module.Name)];
+        }
     }
 
     private static EfToolingConfigurationContextFacts BuildFacts(

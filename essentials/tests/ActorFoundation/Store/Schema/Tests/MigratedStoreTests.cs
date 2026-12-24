@@ -60,6 +60,38 @@ public sealed class MigratedStoreTests : IDisposable
         Assert.Empty(await RowsAsync(connection, "SELECT name FROM sqlite_schema WHERE name NOT LIKE '\\_\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'"));
     }
 
+    [Fact]
+    public async Task Sqlite_refuses_a_store_that_an_earlier_preview_created()
+    {
+        var path = Path.Combine(folder.FullName, "preview.db");
+        await using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var create = connection.CreateCommand();
+            create.CommandText = "CREATE TABLE \"KernelStoreVersions\" (\"Id\" INTEGER PRIMARY KEY)";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => PrepareSqliteAsync(path, AutoMigrate));
+
+        Assert.Contains("earlier Elsa preview", refused.Message, StringComparison.Ordinal);
+    }
+
+    [SkippableFact]
+    public async Task PostgreSql_lets_several_hosts_start_on_an_empty_database_at_once()
+    {
+        await using var container = await StartAsync();
+
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(host => Task.Run(async () =>
+        {
+            // Spread out, so that some hosts look while another one is creating the tables.
+            await Task.Delay(host * 100);
+            await ActorFoundationMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
+        })));
+
+        await ActorFoundationMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), Validate);
+    }
+
     [SkippableFact]
     public async Task PostgreSql_creates_a_store_the_engine_opens_and_refuses_pending_migrations()
     {
