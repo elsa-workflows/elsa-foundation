@@ -157,11 +157,11 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         // The settings that contradict each other or the store are refused here; the rest is decided at start, once the kernel
         // knows whether it shares the Runtime store's connection (KernelShellStorage.ResolveAtomicModeAsync).
         if (AtomicAdmission == true && !storage.SupportsAtomicAdmission)
-            throw new InvalidOperationException("Atomic admission requires a kernel store that supports it (PostgreSQL).");
+            throw new InvalidOperationException("Atomic admission requires a kernel store that supports it, such as PostgreSQL.");
         if (AtomicFirstTurn == true && (AtomicAdmission == false || !storage.SupportsAtomicAdmission))
             throw new InvalidOperationException(storage.SupportsAtomicAdmission
                 ? "The atomic first turn requires atomic admission."
-                : "The atomic first turn requires atomic admission, which requires a kernel store that supports it (PostgreSQL).");
+                : "The atomic first turn requires atomic admission, which requires a kernel store that supports it, such as PostgreSQL.");
         if (AtomicFirstTurnOwners is < 1 or > 4 ||
             AtomicFirstTurnOwners > 1 && (AtomicFirstTurn == false || AtomicAdmission == false || !storage.SupportsAtomicAdmission))
             throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic first turn.");
