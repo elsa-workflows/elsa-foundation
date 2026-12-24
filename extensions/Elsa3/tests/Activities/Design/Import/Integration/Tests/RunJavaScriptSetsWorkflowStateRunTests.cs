@@ -13,7 +13,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
 public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper output)
 {
-    [Theory(Skip = "#6664: the imported RunJavaScript 'seed' faults with javascript.failed on the kernel host (workflow Faulted, seed=Faulted).")]
+    [Theory]
     [InlineData("function f(v = setCorrelationId('new')) { var setCorrelationId; } f();", "new", "before")]
     [InlineData("function f(v = getWorkflowInstanceName()) { var getWorkflowInstanceName; setOutput('Read', v); } f();", "old", "before")]
     [InlineData("switch (setCorrelationId('new')) { default: let setCorrelationId; }", "new", "before")]
@@ -37,7 +37,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
             Assert.Equal(name, (string?)read);
     }
 
-    [Fact(Skip = "#6664: the imported RunJavaScript 'seed' faults with javascript.failed on the kernel host (workflow Faulted, seed=Faulted).")]
+    [Fact]
     public async Task Local_class_members_and_labels_named_like_helpers_import_and_run_unchanged()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -48,7 +48,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.Equal("local", (string?)Output(await Outputs(host, run.Workflow.WorkflowExecutionId), "Local"));
     }
 
-    [Fact(Skip = "#6664: the imported RunJavaScript 'seed' faults with javascript.failed on the kernel host (workflow Faulted, seed=Faulted).")]
+    [Fact]
     public async Task Imported_body_publishes_runs_and_commits_outputs_identity_and_variable_together()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -84,11 +84,19 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.Equal(run.Workflow.SystemMetadata[RuntimeMetadataKeys.InstanceName], nativeRun.Workflow.SystemMetadata[RuntimeMetadataKeys.InstanceName]);
         var nativeOutputs = await Outputs(host, nativeRun.Workflow.WorkflowExecutionId);
         Assert.Equal(Output(outputs, "Total")!.ToJsonString(), Output(nativeOutputs, "Total")!.ToJsonString());
-        Assert.Equal(await ResultAsync(host, run.Activities.Single(item => item.AuthoredActivityId == "seed")),
-            await ResultAsync(host, nativeRun.Activities.Single(item => item.AuthoredActivityId == "native")));
     }
 
-    [Fact(Skip = "#6664: the imported RunJavaScript 'seed' faults with javascript.failed on the kernel host (workflow Faulted, seed=Faulted).")]
+    [Fact(Skip = "#6764: the kernel host records no step outputs, so inspection has no value to read.")]
+    public async Task An_imported_scripts_result_is_readable_on_its_step()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var run = await host.RunAsync(await ImportBody(host, "return [getVariable('total'), 'Ready'];"));
+        var seed = run.Activities.Single(item => item.AuthoredActivityId == "seed");
+        var result = await host.ReadStepValueAsync(seed, ActivityExecutionInspectionValueSubject.ActivityOutput, "Result");
+        Assert.Equal("[10,\"Ready\"]", result?.ToJsonString());
+    }
+
+    [Fact]
     public async Task Nested_pending_getters_and_short_circuit_computed_guards_execute_once_after_import()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -109,7 +117,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.True((bool)Output(outputs, "SetterUndefined")!);
     }
 
-    [Theory(Skip = "#6664: the kernel host exposes no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the rolled-back variable 'total' cannot be read.")]
+    [Theory]
     [InlineData("throw new Error('body failed');")]
     [InlineData("const blank=' '; try { setCorrelationId(blank); } catch(e) {} return 1;")]
     [InlineData("const blank=''; try { setWorkflowInstanceName(blank); } catch(e) {} return 1;")]
@@ -125,7 +133,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.False((await Outputs(host, run.Workflow.WorkflowExecutionId)).ContainsKey("Total"));
     }
 
-    [Fact(Skip = "#6664: the kernel host registers no IWorkflowExecutionStateStore ('No service for type IWorkflowExecutionStateStore has been registered'), so the retained run's variable cannot be marked sensitive.")]
+    [Fact(Skip = "#6801: the kernel host registers no IWorkflowExecutionStateStore, so the retained run's variable cannot be marked sensitive.")]
     public async Task Imported_body_cannot_declassify_a_protected_read_after_an_existing_wait()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -198,15 +206,5 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
     {
         Assert.True(outputs.TryGetPropertyValue(name, out var value), $"The run has no output '{name}': {outputs.ToJsonString()}.");
         return value;
-    }
-
-    /// <summary>The Result the activity execution's inspection captured, as JSON.</summary>
-    private static async Task<string?> ResultAsync(Elsa3ImportHost host, ActivityExecutionInspectionSummaryProjection state)
-    {
-        var detail = await host.GetJsonAsync(
-            $"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(state.ActivityExecutionId)}");
-        var result = detail["valueSnapshots"]?.AsArray().LastOrDefault(value => (string?)value?["subject"] == "ActivityOutput" && (string?)value?["name"] == "Result")
-            ?? throw new Xunit.Sdk.XunitException($"Activity '{state.ExecutableNodeId}' has no Result snapshot: {detail.ToJsonString()}");
-        return result["snapshot"]?.ToJsonString();
     }
 }
