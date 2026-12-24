@@ -41,6 +41,7 @@ import {
   ApiCapabilityUnavailableError,
   ApiCapabilityVersionMismatchError,
   capabilityIds,
+  hasCapabilityLink,
   resolveCapabilityLink
 } from "../shared/capabilities";
 import { listExpressionDescriptors } from "../expressions/expressionsApi";
@@ -62,7 +63,8 @@ export const activityDesignKeys = {
   fullDefinitionDraft: (draftId: string) => ["activity-design", "authoring-draft", draftId] as const,
   fullDefinitionVersion: (versionId: string) => ["activity-design", "authoring-version", versionId] as const,
   definitionVersions: (request: ActivityDefinitionChildCollectionRequest) => ["activity-design", "definition", request.definitionId, "versions", request] as const,
-  definitionVersion: (definitionId: string, versionId: string) => ["activity-design", "definition", definitionId, "version", versionId] as const
+  definitionVersion: (definitionId: string, versionId: string) => ["activity-design", "definition", definitionId, "version", versionId] as const,
+  versionExport: ["activity-design", "version-export"] as const
 };
 
 export type ActivityDefinitionReadFailureKind = "unavailable" | "forbidden" | "not-found" | "expired" | "failed";
@@ -365,6 +367,18 @@ export async function getActivityDefinitionVersion(
 ) {
   const path = await resolveCapabilityLink(context, capabilityIds.activityDesign, "activity-definition-version", { versionId });
   return context.http.getJson<ActivityDefinitionVersionView>(path, { signal });
+}
+
+const activityVersionExportRelation = "activity-version-export";
+
+export function isActivityVersionExportAvailable(context: StudioEndpointContext) {
+  return hasCapabilityLink(context, capabilityIds.activityDesign, activityVersionExportRelation);
+}
+
+/** The version and the reusable activities it uses, as the JSON activity catalog another host loads. */
+export async function exportActivityDefinitionVersion(context: StudioEndpointContext, versionId: string) {
+  const path = await resolveCapabilityLink(context, capabilityIds.activityDesign, activityVersionExportRelation, { versionId });
+  return context.http.getJson<unknown>(path);
 }
 
 export async function replaceActivityDefinitionDraft(

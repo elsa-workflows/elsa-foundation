@@ -97,13 +97,9 @@ export function downloadWorkflowJson(payload: WorkflowExportPayload, name?: stri
   downloadJsonText(JSON.stringify(payload, null, 2), `${safeName}.json`);
 }
 
-/**
- * Downloads the compiled executable artifact closure (foundation #1304) exactly as the server produced
- * it — no export payload is built and nothing is reshaped: Studio saves what the endpoint returned
- * (FR-C-004). Separate from {@link downloadWorkflowJson}, which serializes the *design* draft.
- */
-export function downloadExecutableArtifactJson(closure: unknown, fileName: string): void {
-  downloadJsonText(JSON.stringify(closure, null, 2), fileName);
+/** Saves a server response as a file, unchanged. */
+export function downloadJson(value: unknown, fileName: string): void {
+  downloadJsonText(JSON.stringify(value, null, 2), fileName);
 }
 
 /**

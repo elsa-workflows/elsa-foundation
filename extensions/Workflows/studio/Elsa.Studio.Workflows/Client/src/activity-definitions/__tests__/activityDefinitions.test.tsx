@@ -1425,6 +1425,26 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   });
 
+  it("suggests a name of its own for a fork and says when its type key is taken", async () => {
+    const source = definition({ contentAuthority: { kind: "ProviderSource", authorityKey: "contoso.catalog", sourceId: "invoice-source" } }, [{ action: "fork-definition", allowed: true }]);
+    const postJson = vi.fn(async () => { throw new StudioHttpError(409, "Conflict", null, { errorCode: "activity.definition.key-conflict" }); });
+    const getJson = vi.fn(async (url: string) => {
+      if (url === "/capabilities") return capabilities(true, true);
+      if (url === "/design/activities/definitions/definition-1") return source;
+      if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const rendered = renderPage(getJson, undefined, "/workflows/activity-definitions?definition=definition-1&section=overview", postJson, [graphContribution()]);
+    await waitForText(rendered.container, "Fork recommended version");
+    click(buttonByText(rendered.container, "Fork recommended version"));
+
+    click(await enabledButton(rendered.container, "Create fork preview"));
+
+    await waitForText(rendered.container, "Another activity already has the type key this name gives. Choose another display name.");
+    expect(postJson.mock.calls[0]).toEqual(expect.arrayContaining([expect.objectContaining({ displayName: "Invoice evaluator copy" })]));
+    await rendered.unmount();
+  });
+
   it.each(["Error", "error"])("blocks applying a fork with migration errors (%s)", async severity => {
     const source = definition({ contentAuthority: { kind: "ProviderSource", authorityKey: "contoso.catalog", sourceId: "invoice-source" } }, [{ action: "fork-definition", allowed: true }]);
     const candidate = { ...forkPreview(), providerMigration: { ...forkPreview().providerMigration,
@@ -1486,7 +1506,7 @@ describe("Activity Definitions experience", () => {
     expect(postJson.mock.calls[0][1]).toMatchObject({
       sourceVersionId: "version-1",
       category: "Finance",
-      displayName: "Invoice evaluator",
+      displayName: "Invoice evaluator copy",
       targetProviderKey: "visual-graph",
       targetProviderSchemaVersion: "1"
     });

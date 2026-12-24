@@ -1,8 +1,8 @@
-import { StudioLoadingStatus, AdvancedSection, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { StudioLoadingStatus, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { StudioHttpError, type StudioActivityDefinitionImplementationEditorContribution, type StudioActivityDefinitionImplementationState, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import type { ActivityOutcomeContract, ActivityProviderAuthoringCapability, ActivityTypeKeyRules, CreateActivityDefinitionResponse } from "./activityDefinitionTypes";
+import type { ActivityOutcomeContract, ActivityProviderAuthoringCapability, CreateActivityDefinitionResponse } from "./activityDefinitionTypes";
 import type { ActivityCatalogItem, ActivityNode } from "../workflow-model/workflowTypes";
 import { createActivityDefinition, useActivityAuthoringCapabilities, useWorkflowActivities } from "./activityDesignApi";
 import { observeActivityDefinitions } from "./activityDefinitionObservability";
@@ -13,7 +13,7 @@ import { canonicalizeStateForWire } from "../workflow-model/activityInputWire";
 import { WorkflowRootRadioCards } from "../definitions/create/WorkflowRootCards";
 import { getCreateRootActivity } from "../editor/editorHelpers";
 import { defaultActivityGraphOutcomeChoice, getActivityGraphOutcomeMappingOptions } from "./graph/activityGraphOutcomeMappingOptions";
-import { activityTypeKeyPrefix, describeActivityTypeKeyRules, validateActivityTypeKeyOverride } from "./activityTypeKeyRules";
+import { activityTypeKeyPrefix, generateActivityTypeKey, validateActivityTypeKey } from "./activityTypeKeyRules";
 
 export interface ProviderChoice {
   capability: ActivityProviderAuthoringCapability;
@@ -40,12 +40,10 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
   const [category, setCategory] = useState("Custom");
   const [rootActivityVersionId, setRootActivityVersionId] = useState<string | null>(null);
   const [description, setDescription] = useState("");
-  const [activityTypeKey, setActivityTypeKey] = useState("");
+  const [typedActivityTypeKey, setTypedActivityTypeKey] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const displayNameRef = useRef<HTMLInputElement>(null);
-  const activityTypeKeyRulesId = useId();
-
 
   useEffect(() => {
     const defaultChoice = defaultProviderChoice(choices);
@@ -64,7 +62,9 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
       ?? getCreateRootActivity(null, catalog))?.activityVersionId ?? null);
   }, [catalog, isGraphCreation]);
   const rules = capabilitiesQuery.data?.activityTypeKeyRules;
-  const activityTypeKeyError = rules?.allowsPreCreationOverride ? validateActivityTypeKeyOverride(activityTypeKey, rules) : null;
+  const keyRules = rules?.allowsPreCreationOverride ? rules : null;
+  const activityTypeKey = keyRules ? typedActivityTypeKey || generateActivityTypeKey(displayName, keyRules) : "";
+  const activityTypeKeyError = keyRules ? validateActivityTypeKey(activityTypeKey, keyRules) : null;
   const canSubmit = Boolean(choice?.contribution && displayName.trim() && category.trim() && !submitting && !activityTypeKeyError && (!isGraphCreation || (rootActivityVersionId && getCreateRootActivity(rootActivityVersionId, catalog))));
 
   const submit = async () => {
@@ -81,12 +81,11 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
       if (!implementation) throw new Error("The selected graph composition is unavailable in the authorized activity catalog.");
       const contractSchemaVersion = capabilitiesQuery.data.contractSchemaVersions[0];
       if (!contractSchemaVersion) throw new Error("No authorable public contract schema is available.");
-      const exactKey = activityTypeKey.trim();
       const response = await createActivityDefinition(context, {
         category: category.trim(),
         displayName: displayName.trim(),
         description: description.trim() || null,
-        ...(rules?.allowsPreCreationOverride && exactKey ? { activityTypeKey: exactKey } : {}),
+        ...(activityTypeKey ? { activityTypeKey: activityTypeKey.trim() } : {}),
         provider: {
           providerKey: choice.providerKey,
           schemaVersion: choice.schemaVersion,
@@ -105,7 +104,7 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
       onCreated(response);
     } catch (cause) {
       observeActivityDefinitions({ event: "create-failure", surface: "creation", outcome: "failed", providerKey: choice.providerKey, providerSchemaVersion: choice.schemaVersion });
-      setError(createErrorCopy(cause, rules));
+      setError(createErrorCopy(cause));
     } finally {
       setSubmitting(false);
     }
@@ -126,14 +125,12 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
         {choice && !choice.contribution ? <div className="ad-inline-error" role="alert"><AlertTriangle size={17} aria-hidden /> The backend advertises this provider, but its exact Studio editor contribution is unavailable. Creation is disabled.</div> : null}
         <StudioField label={<><span>Display name</span></>}><input ref={displayNameRef} name="displayName" value={displayName} onChange={event => setDisplayName(event.target.value)} aria-label="Display name" placeholder="e.g. Send invoice reminder" /></StudioField>
         <ActivityCategoryCombobox value={category} suggestions={categorySuggestions} onChange={setCategory} />
+        {keyRules ? <StudioField className="ad-form-wide" label="Activity type key" error={activityTypeKeyError} errorRole="alert"
+          description="Workflow files name the activity by this key. It cannot change after creation, even when you rename the activity.">
+          <input name="activityTypeKey" value={activityTypeKey} onChange={event => setTypedActivityTypeKey(event.target.value)} placeholder={`${activityTypeKeyPrefix(keyRules)}send-invoice-reminder`} spellCheck={false} />
+        </StudioField> : null}
         {isGraphCreation ? <fieldset className="ad-form-wide ad-composition-picker wf-tokens"><legend>Graph composition</legend>{catalogQuery.isPending ? <StudioLoadingStatus>Loading the authorized graph composition catalog…</StudioLoadingStatus> : catalogQuery.isError ? <p className="ad-inline-error" role="alert">Graph compositions could not be loaded. Creation is disabled until the authorized catalog is available.</p> : <WorkflowRootRadioCards catalog={catalog} value={rootActivityVersionId} onChange={setRootActivityVersionId} />}</fieldset> : null}
         <StudioField className="ad-form-wide" label="Description"><textarea name="description" value={description} onChange={event => setDescription(event.target.value)} rows={3} placeholder="Summarize what this activity does" /></StudioField>
-        <div className="ad-form-wide ad-create-advanced"><AdvancedSection onOpenChange={open => { if (!open) setActivityTypeKey(""); }}>
-          <div className="ad-create-advanced-content">
-            <div className="ad-key-summary"><strong>Activity Type Key</strong><span>{rules?.serverGenerated ? `Generated by the backend under ${rules.prefix}.` : "Defined by the backend authoring contract."} It is immutable after creation.</span></div>
-            {rules?.allowsPreCreationOverride ? <StudioField className="ad-form-wide" label={<><span>Exact Activity Type Key</span></>}><input name="activityTypeKey" value={activityTypeKey} onChange={event => setActivityTypeKey(event.target.value)} placeholder={`${activityTypeKeyPrefix(rules)}team-name.activity-name`} maxLength={rules.maximumLength} aria-invalid={Boolean(activityTypeKeyError)} aria-describedby={`${activityTypeKeyRulesId}${activityTypeKeyError ? ` ${activityTypeKeyRulesId}-error` : ""}`} /><ul id={activityTypeKeyRulesId} className="ad-key-rules">{describeActivityTypeKeyRules(rules).map(rule => <li key={rule}>{rule}</li>)}</ul>{activityTypeKeyError ? <small id={`${activityTypeKeyRulesId}-error`} className="ad-key-error" role="alert">{activityTypeKeyError}</small> : null}</StudioField> : null}
-          </div>
-        </AdvancedSection></div>
       </div> : null}
       {error ? <div className="ad-inline-error" role="alert">{error}</div> : null}
   </StudioDialog>;
@@ -254,11 +251,11 @@ export function ActivityCategoryCombobox({ value, suggestions, onChange }: {
   />;
 }
 
-function createErrorCopy(error: unknown, rules?: ActivityTypeKeyRules) {
+function createErrorCopy(error: unknown) {
   if (error instanceof StudioHttpError) {
     const payload = error.payload as { errorCode?: string } | null;
-    if (payload?.errorCode === "activity.definition.key-conflict") return "That Activity Type Key already exists in this scope. Choose another exact key; Studio will not suffix it.";
-    if (payload?.errorCode === "activity.definition.key-invalid") return `The exact Activity Type Key must start with ${rules ? activityTypeKeyPrefix(rules) : "the advertised prefix"} and follow the listed format. See the key rules under Advanced.`;
+    if (payload?.errorCode === "activity.definition.key-conflict") return "Another activity already has this type key. Choose another display name or type key.";
+    if (payload?.errorCode === "activity.definition.key-invalid") return "The server refused this activity type key. Choose another one.";
     if (error.status === 403) return "This account is not authorized to create with the selected provider.";
   }
   return "The Activity Definition was not created. No partial identity is shown; review the fields and try again.";

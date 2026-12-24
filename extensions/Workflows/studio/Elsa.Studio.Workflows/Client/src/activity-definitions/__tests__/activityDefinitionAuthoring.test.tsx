@@ -512,6 +512,7 @@ describe("Activity Definition authoring", () => {
 
     await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
     expect(postJson).toHaveBeenCalledWith("/design/activities/definitions", {
+      activityTypeKey: "elsa.user.invoice-evaluator",
       category: "Finance",
       displayName: "Invoice evaluator",
       description: null,
@@ -595,13 +596,13 @@ describe("Activity Definition authoring", () => {
     expect(category.getAttribute("placeholder")).toBeTruthy();
     expect(description.labels?.[0]?.textContent?.trim()).toBe("Description");
     expect(description.getAttribute("placeholder")).toBeTruthy();
-    const advanced = buttonByText(rendered.container, "Advanced");
-    expect(advanced.getAttribute("aria-expanded")).toBe("false");
-    expect(rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")?.closest("[hidden]")).toBeTruthy();
+    const key = rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!;
+    expect(key.labels?.[0]?.textContent?.trim()).toBe("Activity type key");
+    expect(document.getElementById(key.getAttribute("aria-describedby")!)?.textContent).toContain("cannot change after creation");
     await rendered.unmount();
   });
 
-  it("explains Activity Type Key rules and blocks an invalid exact key", async () => {
+  it("blocks an invalid activity type key", async () => {
     const rendered = renderPage({
       getJson: async (url: string) => {
         if (url === "/capabilities") return capabilities();
@@ -615,19 +616,14 @@ describe("Activity Definition authoring", () => {
     click(buttonByText(rendered.container, "New activity definition"));
     await waitForText(rendered.container, "Graph composition");
     change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Greeter");
-    click(buttonByText(rendered.container, "Advanced"));
 
     const keyInput = rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!;
-    expect(rendered.container.textContent).toContain("Starts with elsa.user.");
-    expect(rendered.container.textContent).toContain("Matches pattern ^elsa\\.user\\..+$");
-    const descriptionIds = keyInput.getAttribute("aria-describedby")?.split(/\s+/) ?? [];
-    expect(document.getElementById(descriptionIds[0]!)?.tagName).toBe("UL");
     change(keyInput, "elsa.custom.greeter");
 
-    expect(rendered.container.textContent).toContain("Must start with elsa.user.");
     expect(keyInput.getAttribute("aria-invalid")).toBe("true");
-    expect(keyInput.getAttribute("aria-describedby")?.split(/\s+/)).toHaveLength(2);
-    expect(document.getElementById(keyInput.getAttribute("aria-describedby")!.split(/\s+/)[1]!)?.getAttribute("role")).toBe("alert");
+    const message = document.getElementById(keyInput.getAttribute("aria-describedby")!)!;
+    expect(message.textContent).toBe("Must start with elsa.user.");
+    expect(message.getAttribute("role")).toBe("alert");
     expect(buttonByText(rendered.container, "Create").hasAttribute("disabled")).toBe(true);
     await rendered.unmount();
   });
@@ -662,9 +658,6 @@ describe("Activity Definition authoring", () => {
     expect([...provider.options].map(option => option.textContent)).toEqual(["Select an implementation type", "Activity Graph", "Script"]);
     change(provider, "elsa.activity-graph|2");
     change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Invoice evaluator");
-    const advanced = buttonByText(rendered.container, "Advanced");
-    expect(advanced.getAttribute("aria-expanded")).toBe("false");
-    click(advanced);
     change(rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!, "elsa.user.finance.invoice-evaluator");
     const createDefinition = buttonByText(rendered.container, "Create") as HTMLButtonElement;
     await waitFor(() => expect(createDefinition.disabled).toBe(false));
@@ -703,7 +696,7 @@ describe("Activity Definition authoring", () => {
     await rendered.unmount();
   });
 
-  it("clears an exact key override when the author returns to generated identity", async () => {
+  it("shows the key the display name gives, creates with it, and returns to it when a typed key is cleared", async () => {
     const postJson = vi.fn(async (_url: string, _body: unknown) => ({ definition: definitionIdentity(), draft: draftSummary() }));
     const rendered = renderPage({
       postJson,
@@ -721,14 +714,16 @@ describe("Activity Definition authoring", () => {
     await waitForText(rendered.container, "Graph composition");
     await waitFor(() => expect(rendered.container.querySelector<HTMLInputElement>("input[name='wf-root-kind'][value='flowchart-v1']")?.checked).toBe(true));
     change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Generated identity");
-    const advanced = buttonByText(rendered.container, "Advanced");
-    click(advanced);
-    change(rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!, "elsa.user.hidden.override");
-    click(advanced);
+    const key = rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!;
+    expect(key.value).toBe("elsa.user.generated-identity");
+    change(key, "elsa.user.typed");
+    expect(key.value).toBe("elsa.user.typed");
+    change(key, "");
+    expect(key.value).toBe("elsa.user.generated-identity");
     click(buttonByText(rendered.container, "Create"));
 
     await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
-    expect(postJson.mock.calls[0]?.[1]).not.toHaveProperty("activityTypeKey");
+    expect(postJson.mock.calls[0]?.[1]).toHaveProperty("activityTypeKey", "elsa.user.generated-identity");
     await rendered.unmount();
   });
 

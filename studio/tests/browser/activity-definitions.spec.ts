@@ -1352,6 +1352,7 @@ for (const width of [1440, 390]) {
     await expect(versionRow).toHaveAttribute("aria-expanded", "true");
     const selected = page.getByLabel("Selected exact version");
     await expect(selected.getByText("Published inputs, outputs and outcomes")).toBeVisible();
+    await expect(selected.getByRole("button", { name: "Download for another host" })).toBeVisible();
     const versionDetails = selected.locator("details.ad-version-details");
     await expect(versionDetails).toHaveJSProperty("open", false);
     await versionDetails.locator(":scope > summary").focus();
@@ -2060,6 +2061,7 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   await page.locator(".studio-page-header").getByRole("button", { name: "New activity definition" }).click();
   await expect(page.getByText("Implementation type")).toHaveCount(0);
   await page.getByRole("textbox", { name: "Display name" }).fill("Browser graph activity");
+  await expect(page.getByRole("textbox", { name: "Activity type key" })).toHaveValue("elsa.user.browser-graph-activity");
   await page.getByRole("combobox", { name: "Category" }).fill("Browser tests");
   await selectSequenceComposition(page);
   await page.getByRole("button", { name: "Create" }).click();
@@ -2892,7 +2894,8 @@ function capabilities() {
     { rel: "activity-definition-drafts", href: "design/activities/definitions/{definitionId}/drafts", templated: true },
     { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
     { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
-    { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+    { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+    { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
   ] }] };
 }
 
@@ -2944,7 +2947,8 @@ async function mockActivityDraftManagement(page: Page, options: { sourceOwned?: 
       { rel: "activity-definition-drafts", href: "design/activities/definitions/{definitionId}/drafts", templated: true },
       { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
-      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
     ] }]
   }) }));
   await page.route("**/design/activities/definitions/definition-1", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(managedDefinition) }));
@@ -3083,6 +3087,7 @@ async function mockActivityVersionLifecycle(page: Page) {
       { rel: "activity-definition", href: "design/activities/definitions/{definitionId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
       { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true },
       { rel: "activity-definition-recommendation", href: "design/activities/definitions/{definitionId}/recommendation", templated: true }
     ] }]
   }) }));
@@ -3244,7 +3249,8 @@ async function mockActivityDependencyExplorer(page: Page, options: { sourceOwned
     body: JSON.stringify({ capabilities: [{ id: "elsa.api.activity-design", contractVersion: "1", links: [
       { rel: "activity-definition", href: "design/activities/definitions/{definitionId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
-      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
     ] }] })
   }));
   const managementDefinition = options.sourceOwned
@@ -3364,6 +3370,7 @@ async function mockActivityFork(page: Page, outcome: "success" | "unsupported" |
       { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
       { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
       { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true },
       { rel: "activity-definition-fork-preview", href: "design/activities/definitions/{definitionId}/fork-previews", templated: true },
       { rel: "activity-definition-fork-apply", href: "design/activities/fork-candidates/{candidateId}/apply", templated: true },
       { rel: "activity-definition-fork-status", href: "design/activities/forks/{idempotencyKey}", templated: true }
@@ -3982,7 +3989,8 @@ async function mockReusableBoundaryJourney(page: Page) {
         links: [
           { rel: "activity-catalog", href: "design/activities/catalog" },
           { rel: "recommended-activity-definitions", href: "design/activities/definitions/picker" },
-          { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true }
+          { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+          { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }
         ]
       },
       {
@@ -4018,7 +4026,7 @@ async function mockReusableBoundaryJourney(page: Page) {
     body: JSON.stringify({
       items: [{
         definitionId: "activity-def-browser",
-        activityTypeKey: "elsa.user.browser-graph-activity.activity-def-browser",
+        activityTypeKey: "elsa.user.browser-graph-activity",
         tenantId: "browser-tenant",
         category: "Browser tests",
         displayName: "Published browser activity",
@@ -4285,7 +4293,7 @@ async function mockReusableBoundaryJourney(page: Page) {
 function reusableCatalogActivity(activityVersionId: string, version: string) {
   return {
     activityVersionId,
-    activityTypeKey: "elsa.user.browser-graph-activity.activity-def-browser",
+    activityTypeKey: "elsa.user.browser-graph-activity",
     version,
     category: "Browser tests",
     displayName: "Published browser activity",
@@ -4556,6 +4564,7 @@ function authoringApiCapabilities() {
     { rel: "activity-definition-drafts", href: "design/activities/definitions/{definitionId}/drafts", templated: true },
     { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
     { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+    { rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true },
     { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true },
     { rel: "activity-version-candidate-validation", href: "design/activities/versions/{versionId}/candidate-validation", templated: true },
     { rel: "activity-draft-validation", href: "design/activities/drafts/{draftId}/validate", templated: true },
@@ -4584,7 +4593,7 @@ function authoringApiCapabilities() {
 function authoringCapabilities() {
   return {
     contractSchemaVersions: ["1"],
-    activityTypeKeyRules: { serverGenerated: true, allowsPreCreationOverride: true, immutable: true, prefix: "elsa.user", pattern: "^elsa\\.user\\..+$", maximumLength: 160, collisionScope: "tenantId + activityTypeKey" },
+    activityTypeKeyRules: { serverGenerated: true, allowsPreCreationOverride: true, immutable: true, prefix: "elsa.user", pattern: "^elsa\\.user(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$", maximumLength: 96, collisionScope: "tenantId + activityTypeKey" },
     providers: [{ providerKey: "elsa.activity-graph", displayName: "Activity Graph", manifestSchemas: [{ schemaVersion: "1", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true, description: null }] }],
     types: [{
       alias: "String",
@@ -4599,7 +4608,7 @@ function authoringCapabilities() {
 }
 
 function authoringDefinition() {
-  return { definitionId: "activity-def-browser", activityTypeKey: "elsa.user.browser-graph-activity.activity-def-browser", tenantId: "browser-tenant", category: "Browser tests", displayName: "Browser graph activity", description: null, contentAuthority: { kind: "design", authorityKey: "elsa.activity-design", sourceId: null }, forkedFrom: null, headVersionId: null, recommendedVersionId: null };
+  return { definitionId: "activity-def-browser", activityTypeKey: "elsa.user.browser-graph-activity", tenantId: "browser-tenant", category: "Browser tests", displayName: "Browser graph activity", description: null, contentAuthority: { kind: "design", authorityKey: "elsa.activity-design", sourceId: null }, forkedFrom: null, headVersionId: null, recommendedVersionId: null };
 }
 
 function authoringManagementDefinition(state: { headVersionId: string | null; recommendedVersionId: string | null; appliedPublications: number; draftsById: Map<string, ReturnType<typeof authoringDraft>> }) {

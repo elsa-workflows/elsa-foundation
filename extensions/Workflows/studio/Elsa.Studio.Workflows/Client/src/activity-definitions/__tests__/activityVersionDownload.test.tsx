@@ -1,0 +1,97 @@
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ActivityVersionDownload } from "../ActivityVersionDownload";
+import { clearApiCapabilityCache } from "../../shared/capabilities";
+
+const versionId = "elsa.user.greet@1.0.0";
+const entries = [{ activityTypeKey: "elsa.user.greet", version: "1.0.0" }];
+const objectUrlApi = URL as unknown as { createObjectURL?: (blob: Blob) => string; revokeObjectURL?: (url: string) => void };
+let saved: { name: string; blob: Blob }[] = [];
+let root: Root;
+let container: HTMLElement;
+
+beforeEach(() => {
+  saved = [];
+  let blob: Blob;
+  objectUrlApi.createObjectURL = value => { blob = value; return "blob:1"; };
+  objectUrlApi.revokeObjectURL = () => undefined;
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click(this: HTMLAnchorElement) {
+    saved.push({ name: this.download, blob });
+  });
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  flushSync(() => root.unmount());
+  container.remove();
+  vi.restoreAllMocks();
+  delete objectUrlApi.createObjectURL;
+  delete objectUrlApi.revokeObjectURL;
+  clearApiCapabilityCache();
+});
+
+describe("ActivityVersionDownload", () => {
+  it("saves what the server exports under the version's name", async () => {
+    render(async () => entries);
+
+    await clickDownload();
+
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].name).toBe("elsa.user.greet-1.0.0.json");
+    expect(JSON.parse(await readText(saved[0].blob))).toEqual(entries);
+  });
+
+  it("shows why the server refused and saves nothing", async () => {
+    render(async () => { throw new StudioHttpError(409, "'elsa.user.greet' 1.0.0 is revoked, so it cannot be taken to another host."); });
+
+    await clickDownload();
+
+    await vi.waitFor(() => expect(container.querySelector("[role='alert']")?.textContent).toContain("is revoked"));
+    expect(saved).toHaveLength(0);
+  });
+
+  it("offers nothing on a host without the export", async () => {
+    const getJson = render(async () => entries, []);
+
+    await vi.waitFor(() => expect(getJson).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve));
+    expect(container.querySelector("button")).toBeNull();
+  });
+});
+
+function render(
+  exportVersion: () => Promise<unknown>,
+  links = [{ rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true }]
+) {
+  const getJson = vi.fn(async (url: string) => {
+    if (url === "/capabilities") return { capabilities: [{ id: "elsa.api.activity-design", contractVersion: "1", links }] };
+    if (url === "/design/activities/versions/elsa.user.greet%401.0.0/export") return exportVersion();
+    throw new Error(`Unexpected GET ${url}`);
+  });
+  const context = { baseUrl: "", http: { getJson } } as unknown as StudioEndpointContext;
+  flushSync(() => root.render(
+    <QueryClientProvider client={new QueryClient()}><ActivityVersionDownload context={context} versionId={versionId} /></QueryClientProvider>
+  ));
+  return getJson;
+}
+
+async function clickDownload() {
+  const button = await vi.waitFor(() => {
+    const found = container.querySelector("button");
+    expect(found?.textContent).toBe("Download for another host");
+    return found!;
+  });
+  flushSync(() => button.click());
+}
+
+function readText(blob: Blob) {
+  return new Promise<string>(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.readAsText(blob);
+  });
+}
