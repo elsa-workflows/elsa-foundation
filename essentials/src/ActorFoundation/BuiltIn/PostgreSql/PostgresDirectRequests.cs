@@ -26,7 +26,6 @@ public sealed class PostgresDirectRequests : IReplyTransport
     private readonly ProtectRootStartAsync? _protectRootStart;
     private readonly bool _supportsKeys;
     private PostgresReplyRelay? _liveReplies;
-    private IWakeSignal? _startWake;
 
     internal PostgresDirectRequests(PostgresRootAdmission admission, EfStore store, string node, string? startType = null,
         ProtectRootStartAsync? protectRootStart = null)
@@ -65,8 +64,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
         if (_startType is not { } actorType)
             throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
         return new BoundProtectedRootStarts(actorType,
-            (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller,
-                WakeStartedActor),
+            (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller),
             (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
@@ -81,20 +79,9 @@ public sealed class PostgresDirectRequests : IReplyTransport
         if (_startType is not { } actorType || _protectRootStart is null)
             throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
         return new BoundProtectedRootStarts(actorType,
-            (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect, token, caller,
-                WakeStartedActor),
+            (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect, token, caller),
             (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
-
-    // A one-way start commits its creator message from this edge, outside the owner's own commits. The owner would
-    // find that row at its next periodic poll. The hint tells the node that holds the partition to read now. It is
-    // sent after the commit and is best effort: a lost hint costs the wait for the poll and nothing else.
-    private void WakeStartedActor(InstanceRef actor) => Volatile.Read(ref _startWake)?.Send(actor);
-
-    /// <summary>The wake signal of the node this edge belongs to. The first one attached stays until it is detached.</summary>
-    internal void AttachStartWake(IWakeSignal wake) => Interlocked.CompareExchange(ref _startWake, wake, null);
-
-    internal void DetachStartWake(IWakeSignal wake) => Interlocked.CompareExchange(ref _startWake, null, wake);
 
     internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
         IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
@@ -103,6 +90,7 @@ public sealed class PostgresDirectRequests : IReplyTransport
     internal Requests Pending => edge.Pending;
     internal HeldRootRequests HeldEdge => edge;
     internal RootAdmissionPressure? Pressure => admission.Pressure;
+    internal OwnerWake? Wake => admission.Wake;
 
     internal void RequireEventBinding(Func<KernelDb> create)
     {

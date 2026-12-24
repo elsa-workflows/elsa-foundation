@@ -2,6 +2,7 @@ using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Elsa.Foundation.Identity.OpenIddict;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.HostMigration;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -131,7 +132,7 @@ public sealed class OpenIddictVendorStoreTests
 
     /// <summary>
     /// Elsa's migration policy sits beside the vendor store, not in it: with it the durable store still migrates and reopens, and a
-    /// store that turns <c>AutoMigrate</c> off is still left alone.
+    /// store that turns <c>AutoMigrate</c> off is still left alone until the app applies its migrations itself.
     /// </summary>
     [Theory]
     [InlineData(true, 1, 0)]
@@ -148,6 +149,9 @@ public sealed class OpenIddictVendorStoreTests
 
             Assert.Equal(applied, (await database.GetAppliedMigrationsAsync()).Count());
             Assert.Equal(pending, (await database.GetPendingMigrationsAsync()).Count());
+
+            await provider.GetRequiredService<IElsaStoreMigration>().MigrateAsync(CancellationToken.None);
+            Assert.Empty(await database.GetPendingMigrationsAsync());
         }
         finally
         {

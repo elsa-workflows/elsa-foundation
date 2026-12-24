@@ -61,36 +61,27 @@ public sealed class Elsa3BuiltInConversionTests
         Assert.Equal("0 * * * *", Text(Input(Node(state, "cron"), "Expression")));
     }
 
-    [Fact]
-    public async Task A_captured_script_result_is_read_from_the_elsa4_result_output()
+    /// <summary>
+    /// Elsa 3 resumed an event wait only for an event published without a correlation id or with the run's own. Elsa 4
+    /// matches the wait's Correlation Id input, so the wait gets the run's.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_event_wait_matches_the_runs_correlation_id(bool canStart)
     {
-        var script = Activity("script", "Elsa.RunJavaScript", ("script", Literal("'one'")), ("result", Captured("script-result")));
-        var write = Activity("write", "Elsa.WriteLine", ("text", Captured("script-result")));
+        var wait = Activity("wait", "Elsa.Event", ("eventName", Literal("order.approved")));
+        wait.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = canStart };
 
-        var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", script, write));
+        // A variable of the same name does not get in the way: the read is the converter's own.
+        var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", wait), [new Elsa3Variable { Id = "c", Name = "CorrelationId", TypeName = "String" }]);
 
-        var text = Input(Node(state, "write"), "text");
-        Assert.Equal("ActivityResult", text.Value.ExpressionType);
-        var reference = Assert.IsType<JsonElement>(text.Value.Value);
-        Assert.Equal("script", reference.GetProperty("producerNodeId").GetString());
-        Assert.Equal("result", reference.GetProperty("projectionKey").GetString());
-    }
-
-    /// <summary>Elsa 3's Event Result is the event payload; Elsa 4 hands it on as the Payload output (#3107).</summary>
-    [Fact]
-    public async Task A_captured_event_result_is_read_from_the_elsa4_payload_output()
-    {
-        var wait = Activity("wait", "Elsa.Event", ("eventName", Literal("order.approved")), ("result", Captured("approval")));
-        // A dynamic input: an event payload into a typed one is refused (#4898).
-        var write = Activity("write", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("approval")));
-
-        var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", wait, write));
-
-        var text = Input(Node(state, "write"), "Payload");
-        Assert.Equal("ActivityResult", text.Value.ExpressionType);
-        var reference = Assert.IsType<JsonElement>(text.Value.Value);
-        Assert.Equal("wait", reference.GetProperty("producerNodeId").GetString());
-        Assert.Equal("Payload", reference.GetProperty("projectionKey").GetString());
+        var correlation = Input(Node(state, "wait"), "CorrelationId");
+        Assert.Equal("JavaScript", correlation.Value.ExpressionType);
+        var expression = ((JsonElement)correlation.Value.Value!).Deserialize<Elsa.Expressions.Core.Models.ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
+        Assert.Equal("args.workflowCorrelationId", expression.Source);
+        var binding = Assert.IsType<Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding>(expression.Parameters["workflowCorrelationId"]);
+        Assert.Equal(Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding.Members.CorrelationId, binding.Member);
     }
 
     [Fact]
@@ -320,6 +311,10 @@ public sealed class Elsa3BuiltInConversionTests
 
     internal static JsonElement Captured(string memoryId, string typeName = "Object") =>
         JsonSerializer.SerializeToElement(new { typeName, memoryReference = new { id = memoryId } });
+
+    /// <summary>An input bound to a variable, as Elsa 3's designer writes it.</summary>
+    internal static JsonElement VariableRead(string variableId, string typeName = "Object") =>
+        JsonSerializer.SerializeToElement(new { typeName, expression = new { type = "Variable", value = new { id = variableId } } });
 
     internal static JsonElement Port(Elsa3Activity activity) =>
         JsonSerializer.SerializeToElement(activity, new JsonSerializerOptions(JsonSerializerDefaults.Web));

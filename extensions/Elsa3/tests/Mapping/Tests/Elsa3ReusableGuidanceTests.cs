@@ -126,7 +126,7 @@ public sealed class Elsa3ReusableGuidanceTests
     [Fact]
     public async Task A_bound_variable_converts_to_a_read_of_the_reusables_own_variable()
     {
-        var result = await ConvertReusableAsync(Activity("n", "Elsa.WriteLine", ("text", Captured("variable-total", "String"))));
+        var result = await ConvertReusableAsync(Activity("n", "Elsa.WriteLine", ("text", VariableRead("variable-total", "String"))));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal("Variable", Input(Node(result.Value!.State, "n"), "text").Value.ExpressionType);

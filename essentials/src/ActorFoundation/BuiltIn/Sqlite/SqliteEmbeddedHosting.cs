@@ -165,7 +165,7 @@ public static partial class SqliteEmbeddedHosting
                 // A synchronous job callback must not occupy the shipped SQLite node scheduler.
                 JobScheduler = shipped ? TaskScheduler.Default : null,
                 WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
-                OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error),
+                OnDrainStoreError = RecordLoopError,
                 Transport = requests,
                 Backlog = pressure?.Backlog
             };
@@ -202,15 +202,17 @@ public static partial class SqliteEmbeddedHosting
                 throw;
             }
 
+            void RecordLoopError(Exception error) => Volatile.Read(ref reporter)?.RecordLoopError(error);
+
             async Task RunBesideAsync(CancellationToken stop)
             {
                 try
                 {
-                    var watching = watchdog.RunAsync(stop);
-                    if (pickupReady is not null) watching = Task.WhenAll(watching, RunPickupAsync(stop));
-                    if (publicEvents is null) await watching;
-                    else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
-                        error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
+                    List<Task> loops = [watchdog.RunAsync(stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
+                    if (pickupReady is not null) loops.Add(RunPickupAsync(stop));
+                    if (publicEvents is not null)
+                        loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
+                    await Task.WhenAll(loops);
                 }
                 finally
                 {
@@ -223,7 +225,7 @@ public static partial class SqliteEmbeddedHosting
                 await pickupReady!.Task.WaitAsync(stop);
                 await workerPickup!.RunAsync(store, (ActorAdapter)adapter, workerResults!.AcceptStagedAsync, partitions,
                     scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
-                    reporter!.RecordLoopError, options.PollInterval, stop);
+                    RecordLoopError, options.PollInterval, stop);
             }
 
             KernelDb OpenMaintenance()

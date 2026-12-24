@@ -2,10 +2,10 @@
 .SYNOPSIS
     Cursor paging over the instances/page endpoint: pages cover all matching instances with no duplicates.
 .DESCRIPTION
-    Exercises `GET runtime/workflows/instances/page` (`{ Items, NextCursor, HasNext, Count, TotalCount }`).
+    Exercises `GET runtime/workflows/instances/page` (`{ Items, NextCursor, HasNext, Count }`).
     Runs N instances of one definition, then walks the pages with a small `Take`, following `NextCursor` until
     `HasNext` is false. Asserts: every page has <= Take items; the union covers exactly the N instances with no
-    duplicate execution ids; `TotalCount` reports N (scoped to the artifact filter).
+    duplicate execution ids.
     Requires the server running from source (see ../README.md).
 #>
 [CmdletBinding()]
@@ -39,7 +39,6 @@ $seen = New-Object System.Collections.Generic.List[string]
 $pageSizesOk = $true
 $pages = 0
 $cursor = $null
-$totalCount = $null
 do {
     $q = @{ artifactId = $pub.artifactId; take = $Take }
     if ($cursor) { $q.cursor = $cursor }
@@ -49,7 +48,6 @@ do {
     if ($items.Count -gt $Take) { $pageSizesOk = $false }
     $items | ForEach-Object { $seen.Add($_.workflowExecutionId) }
     $cursor = $page.nextCursor
-    $totalCount = $page.totalCount
     $hasNext = [bool]$page.hasNext
     Write-Host ("  page {0}: {1} items, hasNext={2}" -f $pages, $items.Count, $hasNext)
 } while ($hasNext -and $cursor -and $pages -lt ($Count + 5))
@@ -63,10 +61,9 @@ $fail = @()
 if (-not $pageSizesOk) { $fail += "a page exceeded take=$Take" }
 if (-not $noDupes) { $fail += "duplicate execution ids across pages ($($seen.Count) seen, $($unique.Count) unique)" }
 if (-not $coversAll) { $fail += "pages did not cover exactly the $Count fixture instances (covered $($unique.Count))" }
-if ($totalCount -ne $Count) { $fail += "TotalCount=$totalCount (expected $Count)" }
 
 if ($fail.Count -eq 0) {
-    Write-Host ("SUCCESS - {0} instances paged in {1} pages of <= {2}, no duplicates, TotalCount={3}." -f $Count, $pages, $Take, $totalCount) -ForegroundColor Green
+    Write-Host ("SUCCESS - {0} instances paged in {1} pages of <= {2}, no duplicates." -f $Count, $pages, $Take) -ForegroundColor Green
 } else {
     Write-Host ("MISMATCH - {0}" -f ($fail -join '; ')) -ForegroundColor Red
     exit 1

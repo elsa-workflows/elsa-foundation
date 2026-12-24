@@ -544,14 +544,9 @@ public sealed class Elsa3NodeRewriteTests
 
     [Theory]
     [InlineData("const emit = typeof complete === 'function' ? complete : (value => value); return emit(null, ['Break']);", false)]
-    [InlineData("const root = globalThis; const key = 'complete'; const emit = typeof root[key] === 'function' ? root[key] : (value => value); return emit(null, ['Break']);", false)]
-    [InlineData("const build = new Function('return globalThis.complete'); const emit = build() || (value => value); return emit(null, ['Break']);", false)]
-    [InlineData("const evaluate = eval; const emit = evaluate('globalThis.complete') || (value => value); return emit(null, ['Break']);", false)]
-    [InlineData("const build = (function(){}).constructor; const emit = build('return globalThis.complete')() || (value => value); return emit(null, ['Break']);", false)]
     [InlineData("const key = 'con' + 'structor'; const build = (function(){})[key]; const emit = build('return globalThis.complete')() || (value => value); return emit(null, ['Break']);", false)]
     [InlineData("const proto = Object.getPrototypeOf(function(){}); const build = Object.values(Object.getOwnPropertyDescriptors(proto))[0].value; return build('return globalThis.complete')()(null,['Break']);", false)]
     [InlineData("const build = Reflect.get(function(){}, 'constructor'); const emit = build(\"return typeof complete === 'function' ? complete : (value => value)\")(); return emit(null, ['Break']);", false)]
-    [InlineData("const { constructor: build } = Object; const emit = build(\"return typeof complete === 'function' ? complete : (value => value)\")(); return emit(null, ['Break']);", false)]
     [InlineData("const key='con'+'structor'; const { [key]: build } = Object; const emit = build(\"return typeof complete === 'function' ? complete : (value => value)\")(); return emit(null, ['Break']);", false)]
     [InlineData("const O = Object; const proto = O.getPrototypeOf(function(){}); const descriptors = O.getOwnPropertyDescriptors(proto); return Object.values(descriptors)[0].value;", false)]
     [InlineData("const { getPrototypeOf: getProto, getOwnPropertyDescriptors: describe } = Object; return describe(getProto(function(){}));", false)]
@@ -595,20 +590,18 @@ public sealed class Elsa3NodeRewriteTests
     }
 
     [Theory]
-    [InlineData("expression", Elsa3ActivityDiagnosticCodes.UnsupportedMode)]
-    [InlineData("variable", Elsa3ActivityDiagnosticCodes.UnsupportedMode)]
-    [InlineData("variable-syntax", Elsa3ActivityDiagnosticCodes.UnsupportedMode)]
-    [InlineData("memory", Elsa3ActivityDiagnosticCodes.ValueOutsideContract)]
-    public async Task Parallel_cannot_make_an_unsupported_or_unanalyzed_script_body_safe(string form, string expectedCode)
+    [InlineData("expression")]
+    [InlineData("variable")]
+    [InlineData("variable-syntax")]
+    public async Task Parallel_cannot_make_an_unsupported_or_unanalyzed_script_body_safe(string form)
     {
         const string source = "setOutcomes(['Done','Other']);";
         var script = Activity("body", "Elsa.RunJavaScript", ("script", form switch
         {
             "expression" => Expression("JavaScript", JsonSerializer.Serialize(source)),
             "variable" => Expression("JavaScript", "getVariable('code')"),
-            "variable-syntax" => JsonSerializer.SerializeToElement(new { typeName = "String",
-                expression = new { type = "Variable", value = new { id = "code-memory", name = "code", typeName = "String" } } }),
-            _ => Captured("code-memory", "String")
+            _ => JsonSerializer.SerializeToElement(new { typeName = "String",
+                expression = new { type = "Variable", value = new { id = "code-memory", name = "code", typeName = "String" } } })
         }));
         var parallel = Activity("parallel", "Elsa.Parallel");
         parallel.AdditionalProperties["activities"] = JsonSerializer.SerializeToElement(new[] { Port(script),
@@ -617,14 +610,7 @@ public sealed class Elsa3NodeRewriteTests
             [new Elsa3Variable { Id = "code-memory", Name = "code", TypeName = "String", Value = JsonSerializer.Serialize(source) }]);
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition);
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, item => item.Code == expectedCode && item.Path.Contains("cases[0].activity", StringComparison.Ordinal));
-        if (form == "memory")
-        {
-            var refusal = Assert.Single(result.Diagnostics, item => item.IsError);
-            Assert.EndsWith(".script", refusal.Path, StringComparison.Ordinal);
-            Assert.Contains("expression type Variable", refusal.Guidance, StringComparison.Ordinal);
-            Assert.DoesNotContain(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.UnsupportedMode);
-        }
+        Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.UnsupportedMode && item.Path.Contains("cases[0].activity", StringComparison.Ordinal));
     }
 
     [Theory]

@@ -117,6 +117,26 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped);
     }
 
+    [Theory]
+    [InlineData("Elsa.WriteLine", new[] { "Done", "done" })]
+    [InlineData("Elsa.WriteLine", new[] { "done", "Done" })]
+    [InlineData("Elsa.HttpEndpoint", new[] { "done", "Done" })]
+    public async Task A_connection_on_done_in_lower_case_is_removed_as_dead(string type, string[] ports)
+    {
+        // #6415: both kinds of activity completed with Elsa 3's default outcome 'Done'.
+        var source = type == "Elsa.WriteLine" ? Write("source") : Activity("source", type, ("path", Literal("orders")));
+        var chart = Flowchart("root", source, Write("exact"), Write("dead"));
+        chart.Connections = ports.Select(port => Connect("source", port, port == "Done" ? "exact" : "dead")).ToList();
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["source:Done->exact"], Connections(result.Value!.State.RootActivity!));
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved);
+        Assert.Equal($"$.root.connections[{Array.IndexOf(ports, "done")}]", warning.Path);
+        Assert.Contains("completes with 'Done'", warning.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_switch_connection_on_Default_still_follows_the_default_case()
     {

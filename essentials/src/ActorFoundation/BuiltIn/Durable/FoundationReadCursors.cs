@@ -5,21 +5,14 @@ namespace Kernel.Durable;
 
 public sealed partial class InMemoryStore
 {
-    private const int ActorRefBytes = 64;
     // Older event keys include an encoded event-match envelope instead of a fixed-length digest.
     private const int MaxInboxCursorBytes = 128 * 1024;
     private readonly FoundationReadCursor _readCursor = new();
 
-    internal string SealActorListCursor(ReadOnlySpan<byte> context, string after) =>
-        SealReadCursor(context, Encoding.ASCII.GetBytes(after));
+    internal string SealActorListCursor(ReadOnlySpan<byte> context, ActorListBookmark after) => _readCursor.SealActorList(context, after);
 
-    internal bool TryOpenActorListCursor(ReadOnlySpan<byte> context, string? token, out string after)
-    {
-        Span<byte> plain = stackalloc byte[ActorRefBytes];
-        var matched = TryOpenReadCursor(context, token, plain);
-        after = matched ? Encoding.ASCII.GetString(plain) : "";
-        return matched;
-    }
+    internal bool TryOpenActorListCursor(ReadOnlySpan<byte> context, string? token, out ActorListBookmark after) =>
+        _readCursor.TryOpenActorList(context, token, out after);
 
     internal string SealActorInboxCursor(ReadOnlySpan<byte> context, ParkPageCursor after) =>
         SealReadCursor(context, Encoding.UTF8.GetBytes(DurableKeyJson.Write(after)));
@@ -53,6 +46,21 @@ internal sealed class FoundationReadCursor(byte[]? key = null)
 
     internal string InboxHandle(string identity) =>
         FoundationSelfSend.Handle(HMACSHA256.HashData(_key.Value, "elsa/inbox-handle/1"u8), identity);
+
+    internal string SealActorList(ReadOnlySpan<byte> context, ActorListBookmark after)
+    {
+        Span<byte> plain = stackalloc byte[ActorListBookmark.Size];
+        after.Write(plain);
+        return Seal(context, plain);
+    }
+
+    internal bool TryOpenActorList(ReadOnlySpan<byte> context, string? token, out ActorListBookmark after)
+    {
+        Span<byte> plain = stackalloc byte[ActorListBookmark.Size];
+        var opened = TryOpen(context, token, plain);
+        after = opened ? ActorListBookmark.Read(plain) : default;
+        return opened;
+    }
 
     internal string Seal(ReadOnlySpan<byte> context, ReadOnlySpan<byte> plain)
     {

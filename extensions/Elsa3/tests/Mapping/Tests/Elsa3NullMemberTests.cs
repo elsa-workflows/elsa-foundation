@@ -128,6 +128,35 @@ public sealed class Elsa3NullMemberTests
             diagnostic.Code == Elsa3ActivityDiagnosticCodes.RequiredInputUnbound && diagnostic.Path.EndsWith($".{member}", StringComparison.Ordinal));
     }
 
+    /// <summary>Elsa 3 evaluated an expression without a script to null (#6682), so it converts as a null member does.</summary>
+    [Theory]
+    [InlineData("Elsa.ForEach", "items", "JavaScript", "", false)]
+    [InlineData("Elsa.ForEach", "items", "Liquid", "", false)]
+    [InlineData("Elsa.ForEach", "items", "Variable", "", false)]
+    [InlineData("Elsa.HttpEndpoint", "path", "JavaScript", "", false)]
+    [InlineData("Elsa.HttpEndpoint", "supportedMethods", "JavaScript", "path=orders", true)]
+    [InlineData("Elsa.PublishEvent", "eventName", "Liquid", "", false)]
+    [InlineData("Elsa.PublishEvent", "correlationId", "JavaScript", "eventName=order-placed", true)]
+    [InlineData("Elsa.WriteHttpResponse", "content", "JavaScript", "", true)]
+    [InlineData("Elsa.WriteHttpResponse", "contentType", "JavaScript", "", true)]
+    [InlineData("Elsa.WriteLine", "text", "JavaScript", "", true)]
+    [InlineData("Elsa.DispatchWorkflow", "input", "JavaScript", "workflowDefinitionId=acme-credit-check", true)]
+    [InlineData("Elsa.DispatchWorkflow", "workflowDefinitionId", "JavaScript", "", false)]
+    [InlineData("Elsa.BulkDispatchWorkflows", "workflowDefinitionId", "JavaScript", "", false)]
+    public async Task An_expression_without_a_script_is_a_null(string type, string member, string syntax, string others, bool converts)
+    {
+        foreach (var expression in new object[] { new { type = syntax }, new { type = syntax, value = (string?)null }, new { type = syntax, value = "" }, new { type = syntax, value = " " } })
+        {
+            var value = JsonSerializer.SerializeToElement(new { typeName = "Object", expression });
+
+            var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Root(type, member, value, others)));
+
+            Assert.True(converts == result.Succeeded, $"{value}: {Describe(result.Diagnostics)}");
+            if (!converts)
+                Assert.EndsWith($".{member}", Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError).Path, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task A_set_output_without_a_name_lists_the_outputs_the_workflow_declares()
     {

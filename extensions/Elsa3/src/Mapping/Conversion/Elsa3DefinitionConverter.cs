@@ -45,9 +45,10 @@ internal sealed class Elsa3DefinitionConverter(
             var layout = BuildLayout(plan, state.RootActivity);
             // A reusable workflow is a schema-2 graph: the root's natural completion is its boundary's done (D-5). The
             // source is the reference key the root's own contract emits: a built-in's Done, or an imported reusable's
-            // done (spec 246: compiling against the published contracts is what checks it).
-            IReadOnlyList<Elsa3GraphOutcomeMapping> outcomeMappings = request.IsReusable
-                ? [new Elsa3GraphOutcomeMapping(RootDoneKey(plan), Elsa3OutcomeKey.DoneKey)]
+            // done (spec 246: compiling against the published contracts is what checks it). A root such as an If completes
+            // with outcomes of its own and never with Done, so nothing maps (#6300).
+            IReadOnlyList<Elsa3GraphOutcomeMapping> outcomeMappings = request.IsReusable && RootDoneKey(plan) is { } rootDoneKey
+                ? [new Elsa3GraphOutcomeMapping(rootDoneKey, Elsa3OutcomeKey.DoneKey)]
                 : [];
             return Elsa3MigrationResult<Elsa3ConvertedDefinition>.Success(
                 new Elsa3ConvertedDefinition(state, boundaryOutcomes, outcomeMappings)
@@ -88,10 +89,14 @@ internal sealed class Elsa3DefinitionConverter(
         }
     }
 
-    private static string RootDoneKey(Elsa3ConversionPlan plan) =>
-        plan.Definition.Root is { } root && plan.Find(root)?.Resolved?.Source == Elsa3ResolvedSource.Replacement
-            ? Elsa3OutcomeKey.DoneKey
-            : Elsa3ActivityOutcomes.Done;
+    /// <summary>The reference key of the root's own Done; null when some completion of the root is not a Done.</summary>
+    private static string? RootDoneKey(Elsa3ConversionPlan plan) =>
+        plan.Find(plan.Definition.Root!)?.Resolved switch
+        {
+            { Source: Elsa3ResolvedSource.Replacement } => Elsa3OutcomeKey.DoneKey,
+            { Outcomes: { Dynamic: not { SelectsOnEveryCompletion: true } } outcomes } when outcomes.HasPort(Elsa3ActivityOutcomes.Done) => Elsa3ActivityOutcomes.Done,
+            _ => null
+        };
 
     private static IReadOnlyList<Elsa3ConvertedNodePosition> BuildLayout(Elsa3ConversionPlan plan, ActivityNode? root)
     {
@@ -395,7 +400,7 @@ internal sealed class Elsa3DefinitionConverter(
                 names.Add(("currentIndex", scopeNodeId));
             }
 
-            names.AddRange(parentPlan.Variables.Select(variable => (variable.Name, scopeNodeId)));
+            names.AddRange(parentPlan.Variables.Select(variable => (variable.Definition.Name, scopeNodeId)));
             parent = parentPlan.Parent;
         }
 

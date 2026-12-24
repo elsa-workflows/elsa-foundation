@@ -546,8 +546,7 @@ internal static class WorkflowsDesignNativeProviderSmoke
                 new EfMaterializeWorkflowDefinitionCommand(context, access, writer),
                 new EfMaterializeWorkflowDefinitionVersionCommand(context, access, writer, serializer),
                 new EfSaveWorkflowDefinitionCommand(context, access, writer),
-                serializer,
-                NothingToJudgeValidator.Instance).Reconcile(CancellationToken.None);
+                serializer).Reconcile(CancellationToken.None);
         }
     }
 }

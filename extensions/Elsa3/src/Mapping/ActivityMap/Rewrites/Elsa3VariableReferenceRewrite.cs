@@ -35,9 +35,9 @@ internal sealed class Elsa3VariableReferenceRewrite : IElsa3NodeRewrite
         var id = idElement.GetString()!;
         foreach (var ancestor in context.Ancestors())
         {
-            if (ancestor.Variables.FirstOrDefault(declared => StringComparer.Ordinal.Equals(declared.ReferenceKey, id)) is { } scoped)
+            if (ancestor.Variables.FirstOrDefault(declared => StringComparer.Ordinal.Equals(declared.Definition.ReferenceKey, id)) is { } scoped)
             {
-                Pin(context, new VariableReference(id, Elsa3ConversionDiagnostics.NodeId(ancestor.Node)), scoped.Type);
+                Pin(context, new VariableReference(id, Elsa3ConversionDiagnostics.NodeId(ancestor.Node)), scoped.Definition.Type);
                 return ValueTask.CompletedTask;
             }
         }

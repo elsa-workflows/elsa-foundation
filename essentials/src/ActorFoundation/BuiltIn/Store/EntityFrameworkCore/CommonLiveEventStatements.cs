@@ -141,7 +141,7 @@ internal sealed class PostgresLiveEventStatements : CommonLiveEventStatements
     internal override Task<long> ReadPublishClockAsync(KernelDb db, long now, CancellationToken token) =>
         RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 
-    internal override async Task EnqueueAsync(KernelDb db, List<MessageEntity> messages, long until,
+    private protected override async Task InsertAsync(KernelDb db, List<MessageEntity> messages, long until,
         Func<FormattableString, FormattableString> bindSource, string source, CancellationToken token)
     {
         FormattableString statement = $"""
@@ -178,7 +178,7 @@ internal sealed class SqliteLiveEventStatements : CommonLiveEventStatements
 
     internal override Task<long> ReadPublishClockAsync(KernelDb db, long now, CancellationToken token) => Task.FromResult(now);
 
-    internal override async Task EnqueueAsync(KernelDb db, List<MessageEntity> messages, long until,
+    private protected override async Task InsertAsync(KernelDb db, List<MessageEntity> messages, long until,
         Func<FormattableString, FormattableString> bindSource, string source, CancellationToken token)
     {
         foreach (var message in messages)

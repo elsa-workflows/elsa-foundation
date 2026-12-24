@@ -14,7 +14,7 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// An HttpEndpoint's supported methods (#6310). Elsa 3 saved the list as <c>String[]</c> or <c>List&lt;String&gt;</c>,
     /// held by a literal or an Object expression; Elsa 4's member is a string list. A fixed list of method names is bound
     /// as that list. Elsa 3 read text that is not JSON as one method name, unsplit, so such text converts as a one-name
-    /// list. A value Elsa 3 read as no list (no expression, a blank value or a blank script) is left unbound: GET in both.
+    /// list. A value Elsa 3 read as no list (no expression or a blank value) is left unbound: GET in both.
     /// Elsa 3 never matched a blank name or one with surrounding spaces, so those are dropped; a list left with no name
     /// routed nothing in Elsa 3, while Elsa 4 would route GET or the trimmed name, so it is refused. Any other name converts as written: a name no request uses, such as
     /// <c>POST,PUT</c>, routes nothing in either. A computed list is refused on a start endpoint, whose methods Elsa 4 fixes when the workflow is published;
@@ -28,9 +28,9 @@ internal sealed partial class Elsa3ActivityNormalizer
             json = value.GetRawText();
         else if (!Elsa3TypedValues.TryGetLiteral(value, out json) && !TryGetObjectExpression(value, out json))
         {
-            // No expression (Elsa 3 loading ignores a saved memory reference) or a blank script: Elsa 3 read no list and
-            // routed GET, as Elsa 4 does for an unbound list.
-            if (!Elsa3TypedValues.IsExpression(value) || IsBlankExpression(value))
+            // No expression (Elsa 3 loading ignores a saved memory reference): Elsa 3 read no list and routed GET, as Elsa 4
+            // does for an unbound list.
+            if (!Elsa3TypedValues.IsExpression(value))
                 return null;
             if (context.Activity.CustomProperties?.CanStartWorkflow != true)
                 return value;

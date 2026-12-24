@@ -1,4 +1,5 @@
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa3.Mapping.ActivityMap.Rewrites;
 using Elsa3.Models;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 
@@ -26,7 +27,7 @@ internal sealed partial class Elsa3ActivityNormalizer
 
     /// <summary>The guidance of a commit strategy.</summary>
     internal const string CommitStrategyGuidance =
-        "Elsa 3 also saved this workflow's state at the points its commit strategy named. Elsa 4 has no commit " +
+        "Elsa 3 also saved the workflow's state at the points the commit strategy named. Elsa 4 has no commit " +
         "strategies: the workflow's persistence mode decides when a run's state is saved. The Durable mode saves after " +
         "every activity, as Elsa 3's ActivityExecuted strategy did. To keep that, set the converted workflow's " +
         "persistence mode to Durable; otherwise the Elsa 4 host's default mode applies.";
@@ -122,6 +123,18 @@ internal sealed partial class Elsa3ActivityNormalizer
         plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Warning,
             CommitStrategyNotCarried, "Elsa 4 has no commit strategies, so the converted workflow saves its state as its persistence mode decides.",
             CommitStrategyGuidance, "$.options.commitStrategyName"));
+    }
+
+    /// <summary>
+    /// The commit strategy an activity names for itself (#6690). Unlike the workflow's, it also counted when the workflow ran
+    /// as an activity, so it is reported in a reusable workflow too.
+    /// </summary>
+    private static void CheckCommitStrategy(Elsa3RewriteContext context)
+    {
+        if (!string.IsNullOrWhiteSpace(context.Activity.CustomProperties?.CommitStrategyName))
+            context.Warning(CommitStrategyNotCarried,
+                "Elsa 4 has no commit strategies, so this activity's own commit strategy is not carried over: the converted workflow saves its state as its persistence mode decides.",
+                CommitStrategyGuidance, "customProperties.commitStrategyName");
     }
 
     /// <summary>

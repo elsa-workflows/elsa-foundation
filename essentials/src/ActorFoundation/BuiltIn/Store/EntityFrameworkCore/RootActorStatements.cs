@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using Kernel.Durable;
+using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using static Kernel.EntityFramework.EfStore;
@@ -21,11 +23,11 @@ internal abstract class RootActorStatements
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Up to <paramref name="limit"/> of the tenant's listed roots after <paramref name="after"/> that match the filters, with
-    /// the read time.
+    /// Up to <paramref name="limit"/> of the tenant's listed roots after <paramref name="after"/> that match
+    /// <paramref name="query"/>, in its order, with the read time.
     /// </summary>
-    internal abstract Task<RootListPage> ReadListAsync(KernelDb db, string tenant, string after, string? type, int? status,
-        KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken cancellationToken);
+    internal abstract Task<RootListPage> ReadListAsync(KernelDb db, string tenant, ActorQuery query, ActorListBookmark after, int limit,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Up to <paramref name="limit"/> inbox entries of the tenant's root <paramref name="reference"/> after
@@ -133,54 +135,49 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
             with { ParentReference = row.ParentReference }, row.AsOf);
     }
 
-    internal override async Task<RootListPage> ReadListAsync(KernelDb db, string tenant, string after, string? type, int? status,
-        KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken cancellationToken)
+    internal override async Task<RootListPage> ReadListAsync(KernelDb db, string tenant, ActorQuery query, ActorListBookmark after, int limit,
+        CancellationToken cancellationToken)
     {
         var expected = db.RequiredFormat;
         var projection = ActorListProjection.Of(db);
-        var encodedType = type is null ? null : DurableKeyJson.Write(type);
-        var encodedLabels = DurableKeyJson.Write(labels);
-        if (projection.SchemaBound)
+        List<object> arguments = [StoreVersionEntity.MarkerId, tenant, expected.StoreSchema, expected.MessageProtocol, expected.JournalCodec, limit];
+        string Argument(object value)
         {
-            encodedType = encodedType is null ? null : EncodeListFilter(encodedType);
-            encodedLabels = EncodeListFilter(encodedLabels);
+            arguments.Add(value);
+            return FormattableString.Invariant($"{{{arguments.Count - 1}}}");
         }
-        var rows = await db.Database.SqlQuery<RootListRow>(ActorListQuery(db, projection, $"""
+        string Json(string json) => $"/*filter*/({Argument(projection.SchemaBound ? EncodeListFilter(json) : json)}::text)/*filter-cast*/";
+        var (conditions, order) = ActorListFilter.Of(db, query, after, Argument, type => $"l.\"Type\" = {Json(DurableKeyJson.Write(type))}",
+            label => $"EXISTS (SELECT 1 FROM jsonb_array_elements(l.\"Labels\") label(entry) WHERE label.entry = {Json(DurableKeyJson.Write(label))})");
+        var sql = $$"""
             WITH marker AS (
-                SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
-                FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {0}
             ), readiness AS (
                 SELECT /*actor-list-ready*/ AS "SourceReady"
             ), page AS (
                 SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
-                    /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference"
+                    /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference",
+                    {{(ActorListFilter.HasKeys(db) ? "l.\"SortAt\"" : "NULL::bigint")}} AS "SortAt"
                 FROM "FoundationActorList" l
-                WHERE l."Tenant" = {tenant} AND l."Reference" > {after}
+                WHERE l."Tenant" = {1}
                     AND (SELECT "SourceReady" FROM readiness)
-                    AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
-                        AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
-                    AND ({encodedType}::text IS NULL OR l."Type" = /*filter*/({encodedType}::text)/*filter-cast*/)
-                    AND ({status}::integer IS NULL OR l."Status" = {status}::integer)
-                    AND ({endedBefore}::bigint IS NULL OR l."EndedAt" < {endedBefore}::bigint)
-                    AND ({parked}::boolean IS NULL OR (/*park-at*/ IS NOT NULL) = {parked}::boolean)
-                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(/*filter*/({encodedLabels})/*filter-cast*/) criterion(entry)
-                        WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(l."Labels") label(entry) WHERE label.entry = criterion.entry))
-                ORDER BY l."Reference" LIMIT {limit}
+                    AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {2} AND "MessageProtocol" = {3} AND "JournalCodec" = {4})
+                    {{conditions}}
+                ORDER BY {{order}} LIMIT {5}
             )
-            SELECT page."Reference", page."Status", page."EndedAt", page."TerminalRevision", page."Header", page."ParkAt", page."ParkFault",
-                page."ParkRevision", page."ParkResolution", page."ParentReference",
-                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
-                (SELECT "SourceReady" FROM readiness) AS "SourceReady",
+            SELECT page.*, marker.*, /*definitions-stamp*/ AS "DefinitionStamp", (SELECT "SourceReady" FROM readiness) AS "SourceReady",
                 floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
             FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN marker ON true
-            ORDER BY page."Reference" COLLATE "C"
-            """)).ToListAsync(cancellationToken);
+            ORDER BY {{order}}
+            """;
+        var rows = await db.Database.SqlQuery<RootListRow>(ActorListQuery(db, projection, FormattableStringFactory.Create(sql, [.. arguments])))
+            .ToListAsync(cancellationToken);
         var first = rows[0];
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
         RequireRootActorListSource(first.SourceReady);
         var items = rows.Where(row => row.Reference is not null).Select(row => ToRootListItem(row.Reference!, row.Status!.Value, row.EndedAt,
             row.TerminalRevision, row.Header!, projection.TerminalMarks, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
-            with { ParentReference = row.ParentReference }).ToArray();
+            with { ParentReference = row.ParentReference, SortAt = row.SortAt ?? 0 }).ToArray();
         return new(items, first.AsOf);
     }
 }
@@ -201,9 +198,8 @@ internal sealed class SqliteRootActorStatements : RootActorStatements
     internal override Task<(RootListItem Item, long AsOf)?> ReadActorAsync(KernelDb db, string tenant, string reference,
         CancellationToken cancellationToken) => ReadSqliteRootActorAsync(db, tenant, reference, cancellationToken);
 
-    internal override Task<RootListPage> ReadListAsync(KernelDb db, string tenant, string after, string? type, int? status,
-        KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken cancellationToken) =>
-        ReadSqliteRootActorListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit, cancellationToken);
+    internal override Task<RootListPage> ReadListAsync(KernelDb db, string tenant, ActorQuery query, ActorListBookmark after, int limit,
+        CancellationToken cancellationToken) => ReadSqliteRootActorListAsync(db, tenant, query, after, limit, cancellationToken);
 
     internal override Task<RootInboxPage> ReadInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
         string afterOccurrence, int limit, CancellationToken cancellationToken) =>

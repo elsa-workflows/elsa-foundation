@@ -3,6 +3,7 @@ using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Events.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Exceptions;
@@ -108,18 +109,6 @@ public sealed class ValidationsFeatureRegistrationTests
         Assert.False(provider.GetRequiredService<IOptions<WorkflowDesignValidatorOptions>>().Value.MemberReads);
     }
 
-    // Kept beside the composition test: forwarding, one credential literal validator instance behind both contracts.
-    [Fact]
-    public void Feature_registers_the_credential_literal_validator_once_as_its_contract_and_as_a_draft_validator()
-    {
-        using var provider = BuildProvider(_ => { });
-        using var scope = provider.CreateScope();
-
-        var contract = Assert.Single(scope.ServiceProvider.GetServices<ICredentialLiteralValidator>());
-        Assert.IsType<CredentialLiteralValidator>(contract);
-        Assert.Same(contract, Assert.Single(scope.ServiceProvider.GetServices<IDraftValidator>().OfType<CredentialLiteralValidator>()));
-    }
-
     [Fact]
     public void The_credential_literal_validator_is_declared_a_replacement_contract() =>
         Assert.True(typeof(ICredentialLiteralValidator).IsDefined(typeof(CredentialLiteralValidatorReplacementContractAttribute), inherit: false));
@@ -144,19 +133,21 @@ public sealed class ValidationsFeatureRegistrationTests
 
         Assert.Contains(nameof(ICredentialLiteralValidator), failure.Message, StringComparison.Ordinal);
         Assert.Contains($"'{typeof(SecondValidator).FullName}'", failure.Implementations);
-        Assert.Contains("a factory registration", failure.Implementations);
+        Assert.Contains($"'{typeof(CredentialLiteralValidator).FullName}'", failure.Implementations);
     }
 
     // Kept beside the composition test: replacement, a host replacing the default after the feature registers.
     [Fact]
-    public async Task A_host_that_replaces_the_default_after_the_feature_registers_starts_and_resolves_its_replacement()
+    public async Task A_host_that_replaces_the_default_after_the_feature_registers_starts_and_validates_drafts_with_its_replacement()
     {
         using var provider = BuildProvider(_ => { }, services => services.Replace(ServiceDescriptor.Scoped<ICredentialLiteralValidator, SecondValidator>()));
 
         Assert.Null(await Record.ExceptionAsync(() => InitializeShellAsync(provider)));
         using var scope = provider.CreateScope();
         Assert.IsType<SecondValidator>(Assert.Single(scope.ServiceProvider.GetServices<ICredentialLiteralValidator>()));
-        Assert.Single(scope.ServiceProvider.GetServices<IDraftValidator>().OfType<CredentialLiteralValidator>());
+        var draftValidator = Assert.Single(scope.ServiceProvider.GetServices<IDraftValidator>().OfType<CredentialLiteralDraftValidator>());
+        var finding = Assert.Single(await draftValidator.Validate(new WorkflowDefinitionDraft { State = WorkflowDefinitionState.Empty }, CancellationToken.None));
+        Assert.Equal(nameof(SecondValidator), finding.Type);
     }
 
     private static async Task InitializeShellAsync(IServiceProvider provider)
@@ -397,7 +388,7 @@ public sealed class ValidationsFeatureRegistrationTests
     private sealed class SecondValidator : ICredentialLiteralValidator
     {
         public ValueTask<IReadOnlyList<ValidationError>> Validate(WorkflowDefinitionState state, CancellationToken cancellationToken) =>
-            ValueTask.FromResult<IReadOnlyList<ValidationError>>([]);
+            ValueTask.FromResult<IReadOnlyList<ValidationError>>([new("$workflow", nameof(SecondValidator), "Refused by the host's own rule.")]);
     }
 
     private sealed class SecondAnalyzer : IActivityDataSelectionAnalyzer

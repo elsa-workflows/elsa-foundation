@@ -316,6 +316,7 @@ public sealed class SendHttpRequestParityRunTests
     [Theory]
     [InlineData("Uri")]
     [InlineData("String")]
+    [InlineData("Object")]
     public async Task A_script_url_returning_a_string_is_sent_to_that_address(string typeName)
     {
         await using var receiver = await Receiver.Start();
