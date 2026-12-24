@@ -200,6 +200,6 @@ public sealed partial class EfStore
                     AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"Slot" IS NULL AND "ReceiptUntil" IS NULL'
             ) AS "Value"
             """).SingleAsync(token))
-            throw new StoreFormatException("The PostgreSQL worker pickup index differs from this build.");
+            throw WorkerIndexRefusal(WorkerPickupIndex);
     }
 }

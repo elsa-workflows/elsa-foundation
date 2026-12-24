@@ -135,10 +135,6 @@ CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__Allowe
 The CORS setting allows API calls from Studio's browser origin. The identity setting allows sign-in to return the browser to Studio. Use the exact scheme, hostname and port shown in the browser, with no path or trailing slash.
 
 Core persists Actor runs in `/app/data/elsa-kernel.db`, alongside the separate control-plane database.
-Earlier releases published a smaller recipe under `elsaworkflows/elsa-foundation-host:essentials-<version>`. That tag
-now carries Essentials. To move such a deployment, stop new workflow ingress and settle pending work with the earlier
-image. Keep that image and its volumes for existing run history and rollback. Start with a fresh dedicated Actor
-database and follow the drain, history and storage sequence in the [Essentials guidance](essentials/README.md#workflow-execution).
 
 Core installs no HTTP or scheduling trigger packages. It serves no authored HTTP endpoint, Cron or Timer and no
 standalone trigger catalog. Essentials serves all of them.
