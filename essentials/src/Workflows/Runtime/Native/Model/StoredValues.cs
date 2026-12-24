@@ -125,12 +125,10 @@ internal sealed partial class Burst
         turn.Memory = kept;
     }
 
-    private static JsonObject Without(JsonObject values, IEnumerable<string> names)
-    {
-        var rest = (JsonObject)values.DeepClone();
-        foreach (var name in names) rest.Remove(name);
-        return rest;
-    }
+    /// <summary>The outputs a terminal record may hold. A driver is never given a null, so the record is what tells that the output is empty.</summary>
+    private static JsonObject Recordable(JsonObject outputs, IReadOnlyDictionary<string, NativeValueStorage> storage) =>
+        new(outputs.Where(output => !storage.TryGetValue(output.Key, out var kept) || kept.Driver is not null && output.Value is null)
+            .Select(output => KeyValuePair.Create(output.Key, output.Value?.DeepClone())));
 
     private INativeValueStorage ValueStorage => options.ValueStorage ?? throw new InvalidOperationException("This host has no storage drivers.");
 
@@ -146,7 +144,7 @@ internal sealed partial class Burst
         if (_s.Variables.GetValueOrDefault("output") is JsonObject outputs)
             foreach (var (name, storage) in _wf.OutputStorage)
                 yield return new(OutputLocation + name, storage, outputs, name);
-        foreach (var node in _wf.Nodes.Values.Where(node => node.ResultStorage.Count != 0 && _s.Results.ContainsKey(node.Id)))
+        foreach (var node in _wf.Nodes.Values.Where(node => node.ResultStorage.Count != 0))
             foreach (var place in ResultPlaces(node))
                 yield return place;
         foreach (var frame in _s.Frames.Values)
@@ -165,7 +163,7 @@ internal sealed partial class Burst
     {
         var at = ResultLocation + node.Id + "/";
         if (node.ResultStorage.TryGetValue("", out var whole)) yield return new(at, whole, _s.Results, node.Id);
-        else if (_s.Results[node.Id] is JsonObject result)
+        else if (_s.Results.GetValueOrDefault(node.Id) is JsonObject result)
             foreach (var (member, storage) in node.ResultStorage) yield return new(at + member, storage, result, member);
     }
 

@@ -69,6 +69,20 @@ public sealed class MemoryOnlyValueTests
         Assert.All(run.Checkpoints, checkpoint => Assert.DoesNotContain("\"Card\"", checkpoint, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(Modes.Balanced)]
+    [InlineData(Modes.Durable)]
+    public async Task A_later_step_of_the_burst_reads_a_result_that_a_variable_took_whole(string mode)
+    {
+        var run = await BurstRun.StartAsync(mode, Sequence("root",
+                Node("produce", Types.Inline, [Literal("Expression", "whole", "String")], captures: [Capture("$result", "Card")]),
+                WriteLine("between", Literal("text", "between")),
+                WriteLine("read-result", Result("text", "produce", "$result"))),
+            StoredVariable(Memory, "card", "Card", null));
+
+        Assert.Equal(["between", "whole"], run.Lines);
+    }
+
     [Fact]
     public async Task A_strict_step_that_waits_leaves_no_copy_of_the_value_it_read()
     {

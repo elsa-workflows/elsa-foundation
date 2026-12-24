@@ -1426,7 +1426,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 if (_wf.Root.ResultStorage is { Count: > 0 } stored && tested["outputs"] is JsonObject outputs)
                 {
                     var recorded = tested.DeepClone();
-                    recorded["outputs"] = stored.ContainsKey("") ? new JsonObject() : Without(outputs, stored.Keys);
+                    recorded["outputs"] = stored.ContainsKey("") ? new JsonObject() : Recordable(outputs, stored);
                     turn.RecordOutput(recorded);
                 }
                 End(Contract.ActorStatus.Finished, null, tested);
@@ -1631,7 +1631,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             return;
         }
         var output = _s.Variables.GetValueOrDefault("output");
-        if (_wf.OutputStorage.Count != 0 && output is JsonObject outputs) turn.RecordOutput(Without(outputs, _wf.OutputStorage.Keys));
+        if (_wf.OutputStorage.Count != 0 && output is JsonObject outputs) turn.RecordOutput(Recordable(outputs, _wf.OutputStorage));
         // A copy, because the values the state does not keep leave its own output before the state is saved.
         End(Contract.ActorStatus.Finished, null, _keepsStoredValues ? output?.DeepClone() : output);
     }

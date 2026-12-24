@@ -23,10 +23,11 @@ public sealed partial class KernelRunVariablesTests
         var ended = await BurstRun.StartAsync(Modes.Balanced, new()
             {
                 Drivers = [driver],
-                OutputDrivers = new() { ["Receipt"] = RememberingStorageDriver.Key, ["Secret"] = memory }
+                OutputDrivers = new() { ["Empty"] = RememberingStorageDriver.Key, ["Receipt"] = RememberingStorageDriver.Key, ["Secret"] = memory }
             },
             Sequence("root",
                 SetOutput("plain", "Plain", Literal("value", 1, "Int32")),
+                SetOutput("empty", "Empty", Literal("value", null)),
                 SetOutput("receipt", "Receipt", VariableRead("value", "blob")),
                 SetOutput("secret", "Secret", VariableRead("value", "card"))),
             StoredVariable(RememberingStorageDriver.Key, "blob", "Blob", "in the blob store", "String"),
@@ -34,7 +35,7 @@ public sealed partial class KernelRunVariablesTests
         var recorded = (JsonObject)ended.Turn.RecordedOutput!;
         var reads = new Reads((Run("ended", ActorStatus.Finished, ended.Executable.Identity.ArtifactId, endedAt: 2_000), ended.Checkpoints[^1]))
         {
-            TerminalOutput = new(2_000, """["Plain","Receipt","Secret"]""", false, Encoding.UTF8.GetBytes(recorded.ToJsonString()))
+            TerminalOutput = new(2_000, """["Empty","Plain","Receipt","Secret"]""", false, Encoding.UTF8.GetBytes(recorded.ToJsonString()))
         };
         using var shell = await ShellAsync(reads, ended.Executable, values: true, driver);
         driver.Fails = driverFails;
@@ -43,7 +44,7 @@ public sealed partial class KernelRunVariablesTests
 
         Assert.Equal(["Blob=" + (driverFails ? "redacted:Storage driver 'Acme.BlobStorageDriver' cannot read the value." : "\"in the blob store\""),
             "Card=redacted:Memory-only values are not saved."], Describe(view));
-        Assert.Equal(["Plain=1", "Receipt=" + (driverFails ? "The retained workflow output is unavailable." : "\"in the blob store\""),
+        Assert.Equal(["Empty=null", "Plain=1", "Receipt=" + (driverFails ? "The retained workflow output is unavailable." : "\"in the blob store\""),
             "Secret=Memory-only values are not saved."], Outputs(view));
         Assert.DoesNotContain(Canary, JsonSerializer.Serialize(view), StringComparison.Ordinal);
     }
