@@ -13,6 +13,7 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
    ([how](../../tools/versioning/README.md#release-candidate)), and this writes it to `/tmp/release/packages.md`:
 
    ```bash
+   rm -rf /tmp/release
    git fetch origin publish-state
    dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- plan --ref refs/heads/release/4.0 \
      --candidate true --output /tmp/release --summary /tmp/release/packages.md
