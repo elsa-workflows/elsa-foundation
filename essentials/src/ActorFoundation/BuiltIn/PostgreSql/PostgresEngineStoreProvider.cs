@@ -23,6 +23,7 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
     {
         private readonly Func<string, CancellationToken, Task> _migrate;
         private readonly EngineStoreHost _host;
+        private readonly QualifiedWorkerPickup.TenantMaintenance? _workerMaintenance;
         private DbContextOptions<KernelDb> _options;
         private PostgresDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
@@ -31,6 +32,7 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         {
             (ConnectionString, _migrate, _host) = (connectionString, migrate, host);
             _options = Options(connectionString);
+            if (host.WorkerScope is not null) _workerMaintenance = new();
         }
 
         public bool TakesSeveralHosts => true;
@@ -150,7 +152,7 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
                     requests, settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
                 return settings.LocalWorker is { } worker
                     ? owner.AttachLocalPickup(worker.BindOwner(_host.WorkerScope!, settings.Actor, settings.Schedule,
-                        _host.ActorType, _host.ScheduleActorType, _host.PublisherScope, MatchesSchedulePickupAsync))
+                        _host.ActorType, _host.ScheduleActorType, _host.PublisherScope, MatchesSchedulePickupAsync, _workerMaintenance))
                     : owner;
             }
         }

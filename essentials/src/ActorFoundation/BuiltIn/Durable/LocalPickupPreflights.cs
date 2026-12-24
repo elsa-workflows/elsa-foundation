@@ -37,7 +37,8 @@ public sealed class LocalPickupPreflights
 
     internal QualifiedWorkerPickup BindOwner(BoundScope scope, ContractActor actor, ContractActor? managedActor,
         string registeredActorType, string registeredManagedType, BoundScope? publisher,
-        Func<WorkerJobIdentity, ActorRef, ManagedScheduleIdentity, CancellationToken, ValueTask<bool>> matchesSchedule)
+        Func<WorkerJobIdentity, ActorRef, ManagedScheduleIdentity, CancellationToken, ValueTask<bool>> matchesSchedule,
+        QualifiedWorkerPickup.TenantMaintenance? maintenance = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(actor);
@@ -49,7 +50,10 @@ public sealed class LocalPickupPreflights
             throw new ArgumentException("The dedicated owner must use the configured publisher tenant.", nameof(scope));
 
         return new(scope.Tenant, RouteAsync, unpinnedModel: managedModel, attachedModel: publishedModel, hostModel: publishedModel,
-            localConcurrency: _hostCapacity, originLimit: _workflowCapacity) { SharesJobOrigin = _sharesJobOrigin, HostSlots = _hostSlots, BindHost = BindHostAsync };
+            localConcurrency: _hostCapacity, originLimit: _workflowCapacity)
+        {
+            SharesJobOrigin = _sharesJobOrigin, HostSlots = _hostSlots, BindHost = BindHostAsync, SharedMaintenance = maintenance
+        };
 
         ValueTask<ContractActor?> BindHostAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
         {

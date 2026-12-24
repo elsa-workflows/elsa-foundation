@@ -26,6 +26,42 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     // A shell may host several partition owners. They compete for the same execution slots.
     internal Func<QueuedWorkerDispatch, CancellationToken, ValueTask<ContractActor?>>? BindHost { get; init; }
     internal SemaphoreSlim? HostSlots { get; init; }
+    internal TenantMaintenance? SharedMaintenance { get; init; }
+
+    // One instance belongs to the opened store and its worker tenant. The live owner
+    // running expiry can change. Its successor inherits the scan positions.
+    internal sealed class TenantMaintenance
+    {
+        private readonly SemaphoreSlim _expiry = new(1, 1);
+        private ActiveWorkerCursor?[]? _after;
+        private int _cleaning;
+
+        internal async Task RunExpiryAsync(int partitions, Func<ActiveWorkerCursor?[], Task> run, CancellationToken stop)
+        {
+            await _expiry.WaitAsync(stop);
+            try
+            {
+                stop.ThrowIfCancellationRequested();
+                _after ??= new ActiveWorkerCursor?[partitions];
+                if (_after.Length != partitions)
+                    throw new InvalidOperationException("The worker maintenance partition count changed for the opened store.");
+                await run(_after);
+            }
+            finally { _expiry.Release(); }
+        }
+
+        // Cleanup may still be unwinding after the expiration owner stops. It
+        // does not hold up the successor's expiry lease or permit a second cleanup.
+        internal Task QueueCleanup(Func<Task> cleanup)
+        {
+            if (Interlocked.CompareExchange(ref _cleaning, 1, 0) != 0) return Task.CompletedTask;
+            return Task.Run(async () =>
+            {
+                try { await cleanup(); }
+                finally { Volatile.Write(ref _cleaning, 0); }
+            });
+        }
+    }
     internal Func<string, string, bool>? SharesJobOrigin { get; init; }
     internal const int ScopeBatchSize = 64;
     private const int PageSize = 24;
@@ -527,13 +563,21 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     private async Task RunExpiryAsync(IWorkerJobStore store, int partitions, Func<bool> stopping,
         Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
     {
-        var after = new ActiveWorkerCursor?[partitions];
-        using var timer = new PeriodicTimer(poll);
         Task cleanup = Task.CompletedTask;
-        var hints = partitions > 1 && store.SupportsWorkerScopeHints
-            ? new ScopeHints(store, tenant, partitions, WorkerScan.Assigned, null, reportError) : null;
         try
         {
+            if (SharedMaintenance is { } shared) await shared.RunExpiryAsync(partitions, SweepAsync, stop);
+            else await SweepAsync(new ActiveWorkerCursor?[partitions]);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        finally { await cleanup; }
+
+        async Task SweepAsync(ActiveWorkerCursor?[] after)
+        {
+            if (stopping()) return;
+            using var timer = new PeriodicTimer(poll);
+            var hints = partitions > 1 && store.SupportsWorkerScopeHints
+                ? new ScopeHints(store, tenant, partitions, WorkerScan.Assigned, null, reportError) : null;
             do
             {
                 hints?.Reset();
@@ -566,13 +610,12 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                 if (cleanup.IsCompleted && !stopping())
                 {
                     await cleanup;
-                    cleanup = Task.Run(CleanupAsync);
+                    cleanup = SharedMaintenance is { } maintenance
+                        ? maintenance.QueueCleanup(CleanupAsync) : Task.Run(CleanupAsync);
                 }
             }
             while (!stopping() && await timer.WaitForNextTickAsync(stop));
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        finally { await cleanup; }
 
         async Task CleanupAsync()
         {
