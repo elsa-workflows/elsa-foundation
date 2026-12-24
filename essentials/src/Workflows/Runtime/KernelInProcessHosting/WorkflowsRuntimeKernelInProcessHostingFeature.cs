@@ -9,6 +9,7 @@ using Elsa.ActorFoundation.Hosting;
 using Elsa.Modularity.Core.Models;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.HostMigration;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Extensions;
@@ -323,6 +324,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
 
         services.AddShellInitializer<PrepareKernelShell>(LifecyclePhase.Prepare, order: -100);
         services.AddShellInitializer<PrepareKernelStore>(LifecyclePhase.Prepare, order: 0);
+        services.AddTransient<IElsaStoreMigration, PrepareKernelStore>();
         // Prepare-phase migrations make committed slots readable before the startup tasks reconcile new publications.
         services.AddShellInitializer<PrepareKernelPublications>(LifecyclePhase.Start, order: -1);
         // Start the owner after the task initializer has completed.

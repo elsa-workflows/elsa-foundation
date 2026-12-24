@@ -2,8 +2,9 @@
 
 - **Status:** accepted ([#4147](https://github.com/elsa-workflows/elsa-foundation/issues/4147); [owner approval of the exact reviewed text](https://github.com/elsa-workflows/elsa-foundation/pull/4157#pullrequestreview-6202021480), 2026-12-05)
 - **Date:** 2026-12-04 (reconciles the November 11 proposal)
-- **Amended:** 2026-12-23, [direction approved by Sipke](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-7993939863): migration tooling reads the app's own setup, and an
-  embedded app runs without permission to create tables. The amended parts are not implemented yet.
+- **Amended:** 2026-12-24, [decided by Sipke](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-8037286586): an embedded app applies its own migrations in a separate run, and starts
+  without permission to create tables. It replaces the 2026-12-23 amendment, in which the CLI read the app's setup and which was never built.
+  `MigrateElsaAsync` is implemented; `AddElsa` itself is not yet (#6544).
 - **Program:** [#4132](https://github.com/elsa-workflows/elsa-foundation/issues/4132), simplification #2559 / entry point #2570
 - **Depends on:** the tenancy contract in [ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md), the existing host-auth design #4152 and the GA composition decisions in #5800.
 
@@ -37,7 +38,8 @@ app.UseAuthentication();
 // Elsa tenant/permission integration point, as agreed in #4152.
 app.UseAuthorization();
 app.MapElsaApi(); // Optional; omit for an in-process-only backend.
-app.Run();
+if (args.Contains("--migrate-elsa")) { await app.MigrateElsaAsync(); return; }
+await app.RunAsync();
 ```
 
 The host can explicitly enable development initialization in `UseEmbedded` options. The default schema policy validates
@@ -61,8 +63,8 @@ The reference app #4154 supplies the complete host-auth, migration, application 
   configured sources under the feature's existing setting contract. Validate required configuration at initialization;
   the preset does not require classic-runtime-only setting paths.
 - One activation service with explicit lifecycle policy, readiness reporting and actionable configuration errors (#4149).
-  Migration tooling reads the feature and resource selection from the app's own setup (see
-  [Migrations from CI](#migrations-from-ci)). Embedded apps declare no `EfToolingShellDefaults` composer.
+  The app applies its own migrations (see [Migrations from CI](#migrations-from-ci)), so embedded apps declare no
+  `EfToolingShellDefaults` composer.
 
 ## Host middleware, authorization and dependency injection
 
@@ -117,28 +119,33 @@ is coordinated through #6252/#6253 and the tenancy program; earlier classic embe
   tables and the workflow engine's own tables. It creates nothing, not even temporarily, so the app's database user
   needs no permission to create tables.
 - `ApplyMigrations` is explicit opt-in for convenient development initialization. Production migration is an explicit
-  host-controlled step, using the persistence tooling before activation (see [Migrations from CI](#migrations-from-ci)).
+  host-controlled step before activation (see [Migrations from CI](#migrations-from-ci)).
 - Automatic activation on host start is convenient and configurable. When disabled, the host explicitly starts Elsa
   using the lifecycle contract; readiness follows successful validation and activation. Host stop owns orderly termination.
   E-8 owns migration policy, explicit startup and readiness integration; #4149 owns understandable failure messages.
 
 ### Migrations from CI
 
-One `dotnet elsa persistence` command prepares the whole database for an embedded app before it is deployed.
+The app applies Elsa's migrations itself. A deployment runs the app's own executable once with a switch of the app's choosing,
+`--migrate-elsa` in the example above, and then starts the app normally. No tool has to be installed or told what the app uses.
 
-- **The command reads the app's own setup.** It runs the app's startup code until the host is built, reads the Elsa
-  selection from it, and stops before any hosted service, web server or shell starts. It therefore sees `UseSqlite(...)`,
-  code options, `AddElsa` calls made in a shared library, and Elsa switched on or off by a setting.
-  The [tooling contract](../../specs/173-shared-persistence/contracts/tooling.md#app-setup-context) defines the behavior.
-- **The command prepares all of Elsa's tables.** `apply` creates the EF module tables and the workflow engine's own
-  tables. `validate` checks both. On SQLite the engine uses its own file; on PostgreSQL it shares the runtime database by default.
-- **CI and the app can use different database users.** CI runs `apply` with a user that may create tables. The app then
-  starts under `ValidateOnly` with a user that may not.
+- **`MigrateElsaAsync` migrates everything the app uses.** That is the stores the host owns, every EF module of every shell, and the
+  workflow engine's own tables, all with the app's own settings and connections. On SQLite the engine uses its own file; on
+  PostgreSQL it shares the runtime database by default.
+- **It starts nothing.** No web server, hosted service, shell or workflow runs. The app's code before the call does run, so the
+  settings it needs must be present.
+- **It never reports a migration it did not do.** It refuses when Elsa is not enabled, when a shell names a feature the app does not
+  contain, and when the app is already running.
+- **It is safe to run twice, or from several replicas at once.** They wait for each other, and one that finds nothing pending changes nothing.
+  A failure leaves the stores before it migrated; the next run continues.
+- **The migration and the app can use different database users.** The migration runs with a user that may create tables. The app then
+  starts under `ValidateOnly` with a user that may not. To switch users, the deployment sets whatever setting the app reads its
+  connection from.
 
-Creating the engine's tables from the command, and starting without permission to create tables, are required for 4.0 on
-PostgreSQL. Acceptance includes a test in which CI migrates as an administrator and the app starts as the restricted user.
-The engine's PostgreSQL startup check creates temporary comparison tables today. Its replacement must still refuse the
-same damaged or mismatched stores, and needs its own review.
+The `dotnet elsa persistence` CLI stays for modular hosts and for DBAs who want SQL scripts. It does not read an embedded app's setup.
+
+`KernelPublishedExecuteTests.AppMigrations` proves this on PostgreSQL, with one shared database and with two: four replicas migrate at
+once, then four start at once as a user that may not change the schema, and each runs a workflow.
 
 ## Public entry points and options
 
@@ -156,6 +163,7 @@ acceptance; E-8 delivers the schema and manual-start options' full behavior.
 | `ElsaEmbeddedOptions` | `Path` (`elsa`), `TenantId` (`default`), `PersistenceResource` (`primary`), `ConnectionName` (`Elsa`), `SchemaMode` (`ValidateOnly`), `StartOnHostStart` (`true`); advanced shell name via existing composition configuration |
 | `ElsaSchemaMode` | `ValidateOnly`, `ApplyMigrations` |
 | `ElsaSqliteBuilderExtensions`, `ElsaPostgreSqlBuilderExtensions`, `ElsaSqlServerBuilderExtensions`, `ElsaMySqlBuilderExtensions` | `UseSqlite`, `UsePostgreSql`, `UseSqlServer`, `UseMySql` respectively, each accepting `ElsaBuilder` and the provider's connection string; contributed by its provider package |
+| `ElsaMigrationHostExtensions` | `MigrateElsaAsync(this IHost, CancellationToken)`, which any CShells host can call too, and `AddElsaMigrations(this IServiceCollection)`, which `AddElsa` calls for the app |
 | `ElsaEndpointRouteBuilderExtensions` | `MapElsaApi(this IEndpointRouteBuilder)`; maps selected backend API, without host middleware changes |
 
 Config keys (defaults are in the table above) are `Elsa:Embedded:Path`, `Elsa:Embedded:TenantId`,

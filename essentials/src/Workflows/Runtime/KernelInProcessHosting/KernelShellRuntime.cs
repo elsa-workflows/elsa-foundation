@@ -8,6 +8,8 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.HostMigration;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -50,12 +52,18 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     /// <summary>
     /// Prepare phase, beside the other EF modules: decides the kernel's connection, then applies or validates its migrations.
-    /// A command that only migrates runs this phase too.
     /// </summary>
     internal async Task PrepareStoreAsync(CancellationToken token)
     {
         await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
         await storage.PrepareStoreAsync(token);
+    }
+
+    /// <summary>Applies the engine's migrations whatever policy the host starts under, for a run that only migrates.</summary>
+    internal Task MigrateStoreAsync(CancellationToken token)
+    {
+        storage.MigrateOptions = storage.MigrateOptions.WithPolicy(EfMigratePolicy.AutoMigrate);
+        return PrepareStoreAsync(token);
     }
 
     internal async Task PreparePublicationsAsync(CancellationToken token)
@@ -664,9 +672,11 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
     }
 }
 
-internal sealed class PrepareKernelStore(KernelShellRuntime runtime) : IShellInitializer
+internal sealed class PrepareKernelStore(KernelShellRuntime runtime) : IShellInitializer, IElsaStoreMigration
 {
+    public bool HostOwned => false;
     public Task InitializeAsync(CancellationToken cancellationToken) => runtime.PrepareStoreAsync(cancellationToken);
+    public Task MigrateAsync(CancellationToken cancellationToken) => runtime.MigrateStoreAsync(cancellationToken);
 }
 
 internal sealed class PrepareKernelPublications(KernelShellRuntime runtime) : IShellInitializer
