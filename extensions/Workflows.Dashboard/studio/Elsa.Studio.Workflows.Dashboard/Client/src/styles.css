@@ -203,8 +203,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.workflow-run-health__table-scroll .studio-table { min-width: max-content; }
 .workflow-run-health__table-scroll :is(th, td) { text-align: right; white-space: nowrap; }
+/* A time range may break between its two times, so the counts beside it stay in view on a tablet. */
+.workflow-run-health__table-scroll tbody th[scope="row"] { white-space: normal; }
+.workflow-run-health__table-scroll tbody th[scope="row"] time { white-space: nowrap; }
 
 .workflow-run-health__table-scroll tr > :first-child {
   text-align: left;

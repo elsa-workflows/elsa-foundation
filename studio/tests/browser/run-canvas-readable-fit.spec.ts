@@ -5,7 +5,7 @@ import { expect, test, type Locator } from "@playwright/test";
 // activity instead, and the Fit View control still gives the full overview.
 // #4196: on a short phone-width pane the zoom controls must not cover an activity card either.
 // "narrow-short" shrinks the window until the run canvas pane is as short as the run workbench allows
-// (its minimum height is 400px), where a vertical controls stack covers most of the first card's left edge.
+// (its minimum height is 400px). readOnlyMinimap.test.ts holds the shorter 245px pane that #4196 reported.
 const viewports: { name: string; width: number; height: number; paneHeight?: number }[] = [
   { name: "desktop", width: 1440, height: 1000 },
   { name: "narrow", width: 360, height: 900 },
