@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using Elsa.Workflows.Publishing.Core.Models;
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -121,16 +123,34 @@ public class WorkflowsPublishingFeature : IShellFeature
         services.TryAddScoped<ValueConversionPlanResolver>();
         services.TryAddScoped<IActivityBindingConversionPreviewer, ActivityBindingConversionPreviewer>();
         services.TryAddScoped<ActivityResultConversionPlanLinker>();
-        services.TryAddScoped<RuntimeInputBindingCompiler>();
+        services.TryAddScoped(provider =>
+        {
+            var compiler = ActivatorUtilities.CreateInstance<RuntimeInputBindingCompiler>(provider);
+            compiler.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            if (compiler.InstalledRegistry is not null)
+                compiler.DirectRegistrations = provider.GetServices<ActivityContracts::Elsa.Activities.ActivityRegistration>()
+                    .ToHashSet<ActivityContracts::Elsa.Activities.ActivityRegistration>(ReferenceEqualityComparer.Instance);
+            return compiler;
+        });
         services.TryAddScoped<IActivityTemplateInputBindingCompiler>(sp => sp.GetRequiredService<RuntimeInputBindingCompiler>());
         services.TryAddScoped<RuntimeOutputCaptureCompiler>();
         services.TryAddScoped<Elsa.Workflows.Publishing.Services.WorkflowExecutableHasher>();
         services.TryAddScoped<ActivityTreeProjector>();
         services.TryAddScoped<WorkflowExecutableAuthoredInputsSidecar>();
-        services.TryAddScoped<ExecutableNodeCompiler>();
+        services.TryAddScoped(provider =>
+        {
+            var compiler = ActivatorUtilities.CreateInstance<ExecutableNodeCompiler>(provider);
+            compiler.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            return compiler;
+        });
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, WorkflowReferencePinSource>());
         // Spec 261 FR-513: the side-effect profile the compiler would compile, for design-time validators.
-        services.TryAddScoped<IActivitySideEffectProfileReader, ActivitySideEffectProfileReader>();
+        services.TryAddScoped<IActivitySideEffectProfileReader>(provider =>
+        {
+            var reader = ActivatorUtilities.CreateInstance<ActivitySideEffectProfileReader>(provider);
+            reader.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            return reader;
+        });
         services.TryAddScoped<WorkflowExecutablePlacementSidecarContext>();
         services.TryAddScoped<IActivityTemplateProviderCompilerRegistry, ActivityTemplateProviderCompilerRegistry>();
         services.TryAddScoped<IActivityTemplateDependencyDiscovererRegistry, ActivityTemplateDependencyDiscovererRegistry>();

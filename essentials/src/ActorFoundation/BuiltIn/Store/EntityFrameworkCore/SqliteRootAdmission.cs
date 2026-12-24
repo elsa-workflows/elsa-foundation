@@ -32,7 +32,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         if (bindOwner)
         {
             // Preparation may have used a different connection. Check again under the owner binding write lock.
-            if (db.UsesMigrations) await EfStore.RequireSqliteWorkerPickupIndexesAsync(db, ct);
+            if (db.UsesMigrations) await EfStore.RequireWorkerIndexesAsync(db, ct);
             if (RootScheduleOwnerMode.Applies(db))
                 await RootScheduleOwnerMode.BindAsync(db, auxiliaryActor, ct);
             else if (db.UsesRootScheduleControls && auxiliaryActor is null)

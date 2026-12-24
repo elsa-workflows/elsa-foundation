@@ -130,8 +130,10 @@ internal static partial class SqliteHostLifetimeChecks
         var scope = EmbeddedTenant.Bind(TimedJobKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, NativeActor.ActorType, cancellationToken: token);
         var registry = new Native.WorkflowRegistry()
-            .Add(Workflow("reported-error", new Native.Node("job", typeof(ReportsTimeoutText))))
-            .Add(Workflow("real-deadline", new Native.Node("job", typeof(WaitsForDeadline))));
+            .Add(Workflow("reported-error", Native.TestWf.AsBackground(new Native.Node("job", typeof(ReportsTimeoutText)),
+                defaultTimeoutMilliseconds: 20_000, timeoutOutcome: "TimedOut")))
+            .Add(Workflow("real-deadline", Native.TestWf.AsBackground(new Native.Node("job", typeof(WaitsForDeadline)),
+                defaultTimeoutMilliseconds: 2_000, timeoutOutcome: "TimedOut")));
         var actor = new NativeActor([new Native.NativeExecutionModel(registry)]);
         var definitions = new SqliteAdmissionDefinitions();
         var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
@@ -177,14 +179,12 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    [Native.Background(DefaultTimeoutMilliseconds = 20_000, TimeoutOutcome = "TimedOut")]
     public sealed class ReportsTimeoutText : Native.Activity<string>
     {
         protected override ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context) =>
             throw new InvalidOperationException("timeout");
     }
 
-    [Native.Background(DefaultTimeoutMilliseconds = 2_000, TimeoutOutcome = "TimedOut")]
     public sealed class WaitsForDeadline : Native.Activity<string>
     {
         protected override async ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context)

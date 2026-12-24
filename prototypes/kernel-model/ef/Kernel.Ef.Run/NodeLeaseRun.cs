@@ -17,6 +17,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 ///   take of {1, 2} is sent; on release, p's commit in 3 and p's gain take of 5 are sent too.
 /// case=mutual: a owns {1, 2} and b owns {3, 4}, both past their leases. The hold is on both records. a's take of {3, 4}
 ///   and b's take of {1, 2} are sent, then the hold is released. The ordered locking-read SQL Server hold uses update locks.
+///   With the subquery mutations the hold is on partition rows 1 and 3 instead.
 /// case=heartbeats: the hold is on partition row 0; p's and r's heartbeats both write their records and queue at it.
 /// mutation=subquery (EfStore.NodeReadInUpdate) reads the node records inside the take's update, after it locked rows;
 /// mutation=rr (EfStore.RepeatableReadTake) runs the take at REPEATABLE READ; mutation=membership
@@ -64,13 +65,18 @@ static class NodeLeaseRun
         var deadlocks = await target.DeadlocksAsync(admin);
         var clock = Stopwatch.StartNew();
         var lockingReads = target.Engine == "sqlserver" && target.Get("rcsi", "1") == "0";
-        // Update locks on the ordered locking-read setup allow both peer reads to reach
-        // their expiry decision. The two sessions then wait on renewal until the hold ends.
-        var hold = await HoldAsync(target, kind != "mutual"
-            ? """UPDATE "Partitions" SET "WindowStart" = 1 WHERE "Id" = 0"""
-            : verifyExchange && lockingReads
-                ? """SELECT 1 FROM "Nodes" WITH (UPDLOCK, ROWLOCK) WHERE "Id" IN ('a', 'b')"""
-                : """UPDATE "Nodes" SET "SeenAt" = "SeenAt" + 1 WHERE "Id" IN ('a', 'b')""");
+        var hold = await HoldAsync(target, (kind, mutation) switch
+        {
+            // A subquery take writes its own record before it reads the peer's. Held at its first partition row, each session
+            // already has that write. Held at the records, SQL Server grants the waiting MERGE an update lock first, which the
+            // peer's shared read passes: one take can then finish before the other has written, and no cycle forms.
+            ("mutual", "subquery" or "rr-subquery") => """UPDATE "Partitions" SET "WindowStart" = 1 WHERE "Id" IN (1, 3)""",
+            // Update locks on the ordered locking-read setup allow both peer reads to reach
+            // their expiry decision. The two sessions then wait on renewal until the hold ends.
+            ("mutual", "") when lockingReads => """SELECT 1 FROM "Nodes" WITH (UPDLOCK, ROWLOCK) WHERE "Id" IN ('a', 'b')""",
+            ("mutual", _) => """UPDATE "Nodes" SET "SeenAt" = "SeenAt" + 1 WHERE "Id" IN ('a', 'b')""",
+            _ => """UPDATE "Partitions" SET "WindowStart" = 1 WHERE "Id" = 0""",
+        });
         var sent = new List<(string What, Task<string> Outcome)>();
         void Send(string what, Func<Task<string>> run) => sent.Add((what, Task.Run(async () =>
         {

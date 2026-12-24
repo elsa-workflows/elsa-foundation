@@ -40,6 +40,10 @@ public class Elsa3MappingFeature : IShellFeature
     [ManifestSetting(DisplayName = "Source time zone", Description = "The IANA time zone of the Elsa 3 server, for example Europe/Amsterdam; used only with the date interpretation SourceTimeZone.", Category = "Conversion")]
     public string? SourceTimeZone { get; set; }
 
+    /// <summary>The time-out of the Elsa 3 host's HTTP client; required to convert a workflow that sends HTTP requests (#6341).</summary>
+    [ManifestSetting(DisplayName = "Source HTTP timeout", Description = "How long the Elsa 3 server waited for the answer to an HTTP request, for example 00:01:40. .NET's default is 100 seconds, unless the server's own code or configuration set another. Without it, workflows that send HTTP requests are refused.", Category = "Conversion")]
+    public TimeSpan? SourceHttpTimeout { get; set; }
+
     /// <summary>Records Elsa 3 null and undefined behavior on converted workflows.</summary>
     [ManifestIgnore] // Engineer configuration only; Q6 adds no Studio policy control.
     public bool ApplyElsa3NullPolicies { get; set; } = true;
@@ -47,13 +51,14 @@ public class Elsa3MappingFeature : IShellFeature
     public virtual void ConfigureServices(IServiceCollection services)
     {
         services.Configure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = ApplyElsa3NullPolicies);
-        var conversion = new Elsa3ConversionOptions { DateInterpretation = DateInterpretation, SourceTimeZone = SourceTimeZone };
+        var conversion = new Elsa3ConversionOptions { DateInterpretation = DateInterpretation, SourceTimeZone = SourceTimeZone, SourceHttpTimeout = SourceHttpTimeout };
         // A setting that cannot be applied fails shell activation, not the first conversion.
         conversion.Validate();
         services.Configure<Elsa3ConversionOptions>(options =>
         {
             options.DateInterpretation = conversion.DateInterpretation;
             options.SourceTimeZone = conversion.SourceTimeZone;
+            options.SourceHttpTimeout = conversion.SourceHttpTimeout;
         });
 
         // IElsa3ActivityMap, IElsa3DefinitionConverter and IElsa3NodeConverter are replacement contracts (§2.6.2): the
@@ -75,7 +80,8 @@ public class Elsa3MappingFeature : IShellFeature
         services.AddSingleton<IElsa3NodeRewrite, Elsa3ReusableOutputWriteRewrite>();
         services.AddSingleton<IElsa3NodeRewrite, Elsa3ExecuteWorkflowAsDispatchRewrite>();
         services.AddSingleton<IElsa3NodeRewrite, Elsa3BulkDispatchChildRewrite>();
-        services.AddSingleton<IElsa3NodeRewrite, Elsa3HttpRequestAuthorizationRewrite>();
+        services.AddSingleton<IElsa3NodeRewrite, Elsa3HttpRequestRewrite>();
+        services.AddSingleton<IElsa3NodeRewrite, Elsa3EventCorrelationRewrite>();
         services.AddScoped<Elsa3ActivityNormalizer>();
         services.AddScoped<Elsa3DefinitionConverter>();
         services.TryAddScoped(Elsa3DefaultConverters.DefinitionConverter);

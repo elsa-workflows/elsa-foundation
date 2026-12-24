@@ -23,7 +23,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class ConnectionRecoveryHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Fact]
     public async Task Protected_recovery_metadata_keeps_the_previous_reader_and_old_writer_bytes_with_current_authority()
@@ -527,18 +527,6 @@ public sealed partial class ExternalAuthenticationHttpTests
         return outcomes;
     }
 
-    private static async Task MakeAdministrative(HttpHost host, string key)
-    {
-        await using var scope = host.Scope();
-        var admin = (await scope.ServiceProvider.GetRequiredService<IUserStore>().FindByEmailAsync("default", TestAdmin.Email))!;
-        var index = host.Options.Connections.FindIndex(record => record.Key == key);
-        host.Options.Connections[index] = host.Options.Connections[index] with { Admission = new() { Type = "jit", DefaultRoleIds = admin.RoleIds.ToArray() } };
-    }
-    private static async Task<ConnectionView> View(HttpHost host, string key)
-    {
-        await using var scope = host.Scope();
-        return Assert.Single((await scope.ServiceProvider.GetRequiredService<IConnectionRegistry>().ReadAsync()).Connections, view => view.Record.Key == key && view.Effective);
-    }
     private static async Task<string[]> RecoveryDocuments(HttpHost host)
     {
         await using var scope = host.Services.CreateAsyncScope();

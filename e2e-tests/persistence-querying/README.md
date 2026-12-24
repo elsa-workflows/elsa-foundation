@@ -7,7 +7,7 @@ cursor paging, and incident retrieval. Shared helper: `_PersistenceCommon.ps1`. 
 ## Surface
 
 - `GET runtime/workflows/instances` — legacy bare-array list (default take 100, max 500).
-- `GET runtime/workflows/instances/page` — paged view `{ Items, NextCursor, HasNext, Count, TotalCount }` (default take 25, max 100).
+- `GET runtime/workflows/instances/page` — paged view `{ Items, NextCursor, HasNext, Count }` (default take 25, max 100).
   - Filters (both endpoints): `status`, `definitionId`, `correlationId`, `artifactId`, `runKind`, `take`, `cursor`.
 - `GET runtime/workflows/instances/{id}/incidents` — `{ workflowExists, incidents:[...], count }`.
 
@@ -16,7 +16,7 @@ cursor paging, and incident retrieval. Shared helper: `_PersistenceCommon.ps1`. 
 | Script | What it exercises |
 |--------|-------------------|
 | `Test-InstanceFilters.ps1` | `artifactId` / `definitionId` / `correlationId` / `status` filters each return the correct subset (with a controlled fixture) |
-| `Test-InstancePaging.ps1` | cursor paging over `instances/page`: every page <= `take`, union covers all instances with no duplicates, `TotalCount` correct |
+| `Test-InstancePaging.ps1` | cursor paging over `instances/page`: every page <= `take`, union covers all instances with no duplicates |
 | `Test-IncidentQuery.ps1` | poisoned scheduler work records a system-authored `Blocking` / `WaitForIntervention` incident while the instance remains `Running`; the incident is retrievable and counted (summary `incidentCount` + incidents endpoint) |
 
 ## Notes learned

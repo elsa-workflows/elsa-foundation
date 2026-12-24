@@ -353,7 +353,7 @@ It proposes and never builds. Every proposal is a product question for a maintai
 
 **Use when:** a new feature/module is added, ported, or split from existing code.
 
-**Workflow:** read framework gates for three-layer separation, naming, feature identity, provider decomposition, and unit tests; identify the owning domain and dependency envelope; choose `.Core`, helper, and implementation package shape; plan behaviour tests for logic-bearing implementations and a registration test only where the feature's wiring carries logic (framework §2.23.1's composition test covers plain registrations), docs, and extension-point catalog updates before coding. After the user approves the feature/module plan, treat required tests, catalog updates, and generated-map refreshes as normal completion work.
+**Workflow:** read framework gates for three-layer separation, naming, feature identity, provider decomposition, and unit tests; identify the owning domain and dependency envelope; choose the package shape: one module project with a folder per capability and operation, and a `.Core` only when something outside the module uses it ([ADR 0103](../adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)); plan behaviour tests for logic-bearing implementations and a registration test only where the feature's wiring carries logic (framework §2.23.1's composition test covers plain registrations), docs, and extension-point catalog updates before coding. After the user approves the feature/module plan, treat required tests, catalog updates, and generated-map refreshes as normal completion work.
 
 **Output:** feature/module implementation plan or Speckit-ready scope, including package placement, dependency rules, tests, and docs/catalog updates.
 

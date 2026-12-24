@@ -51,8 +51,7 @@ public sealed class ConnectionPermissionTests
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/v1");
         await applicator.ApplyAsync(
             request,
-            new ConnectionReference("published-apply", "http"),
-            new ActivityExecutionContext("wf", "actexec-1", "attempt-1", "node-1", CancellationToken.None));
+            new ConnectionReference("published-apply", "http"));
         Assert.True(request.Headers.Contains("Authorization"));
     }
 
@@ -66,8 +65,7 @@ public sealed class ConnectionPermissionTests
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/v1");
         var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => applicator.ApplyAsync(
             request,
-            new ConnectionReference { Name = "  ", Type = "http" },
-            new ActivityExecutionContext("wf", "actexec-1", "attempt-1", "node-1", CancellationToken.None)).AsTask());
+            new ConnectionReference { Name = "  ", Type = "http" }).AsTask());
         Assert.Equal(ConnectionFaultCodes.Unavailable, refused.Code);
         Assert.False(request.Headers.Contains("Authorization"));
     }

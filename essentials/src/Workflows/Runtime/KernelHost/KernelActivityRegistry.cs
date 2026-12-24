@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
-/// <summary>Exposes the registrations the transitional kernel can admit.</summary>
+/// <summary>Exposes the registrations the kernel can admit.</summary>
 internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> registrations, IEnumerable<IActivitySource> sources,
     IServiceProvider? services = null) : IActivityRegistry
 {

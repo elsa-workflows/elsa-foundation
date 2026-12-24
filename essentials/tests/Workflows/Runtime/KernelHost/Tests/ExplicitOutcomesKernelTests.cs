@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -20,6 +21,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class ExplicitOutcomesKernelTests
 {
     private const string RegisteredChoice = "Tests.RegisteredChoice";
+    private const string RegisteredBackgroundChoice = "Tests.RegisteredBackgroundChoice";
 
     [Theory]
     [InlineData(false, "default", new[] { "Done" })]
@@ -31,13 +33,16 @@ public sealed class ExplicitOutcomesKernelTests
     public async Task A_registered_leaf_preserves_its_outcome_selection(bool background, string shape, string[] expected)
     {
         var services = new ServiceCollection();
-        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
+        if (background)
+            Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredBackgroundChoiceActivity>(services);
+        else
+            Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
 
-        var leaf = new ExecutableNode("choice", "choice", RegisteredChoice, "1.0.0",
+        var leaf = new ExecutableNode("choice", "choice", background ? RegisteredBackgroundChoice : RegisteredChoice, "1.0.0",
             new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, RuntimeActivityDescriptor.InitialSchemaVersion,
                 JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding> { ["Shape"] = Literal("Shape", shape, "String") }, new Dictionary<string, string>(),
@@ -50,7 +55,7 @@ public sealed class ExplicitOutcomesKernelTests
             connections = ports.Select(port => new { source = new { nodeId = "choice", port }, target = new { nodeId = port } })
         }), slots: [Slot("Flowchart.Activities", [leaf, .. targets])]);
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        var invoker = new RegisteredLeafInvocation(null);
+        var invoker = new RegisteredLeafInvocation();
         var selections = new List<IReadOnlyList<string>>();
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
@@ -68,6 +73,8 @@ public sealed class ExplicitOutcomesKernelTests
             Assert.Single(turn.Jobs);
             turn = await turn.FinishJobsAsync(model);
         }
+        else
+            Assert.Empty(turn.Jobs);
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(expected, Assert.Single(selections));
@@ -75,9 +82,84 @@ public sealed class ExplicitOutcomesKernelTests
         Assert.Equal(expected.Order(StringComparer.Ordinal), routed.Order(StringComparer.Ordinal));
     }
 
+    public static IEnumerable<object[]> PublishedValueOutcomeCases() =>
+        from mode in new[] { "optional", "declared Done", "empty", "explicit catch-all", "unconditional" }
+        from typed in new[] { false, true }
+        from version in new[] { "1.0.0", "1.1.0" }
+        select new object[] { mode, typed, version };
+
+    [Theory, MemberData(nameof(PublishedValueOutcomeCases))]
+    public async Task An_activity_source_preserves_the_published_value_outcomes(string mode, bool typed, string installedVersion)
+    {
+        const string key = "Acme.Choose";
+        const string input = "choices";
+        const string consumer = Declared.ActivityRegistry.CatalogConsumer;
+        string[] choices = mode == "empty" ? [] : ["Approve", "Reject"];
+        string[] staticOutcomes = mode is "declared Done" or "unconditional" ? ["Done"] : [];
+        var catchAll = mode switch { "explicit catch-all" => "Unmatched", "unconditional" => "Other", _ => null };
+        var selected = mode switch { "explicit catch-all" => "Unmatched", "unconditional" => "Approve", _ => "Done" };
+        string[] expected = mode switch
+        {
+            "empty" => ["Done"],
+            "explicit catch-all" => ["Approve", "Done", "Reject", "Unmatched"],
+            "unconditional" => ["Approve", "Other", "Reject"],
+            _ => ["Approve", "Done", "Reject"]
+        };
+        var descriptor = new Declared.ActivityDescriptor(key, "1.0.0", Declared.ActivityKind.Leaf,
+            [new(input, "String", false) { CollectionKind = "List", IsNullable = true }], [], staticOutcomes, [],
+            null, false, Declared.SideEffectProfile.ReplaySafe, false, false, null, new("Choose"))
+        {
+            Result = typed ? new("Boolean") : null,
+            ValueOutcomes = new(input, catchAll) { SelectsOnEveryCompletion = mode == "unconditional" }
+        };
+        var payload = JsonSerializer.SerializeToElement(descriptor, Elsa.Serialization.Core.JsonBaseline.Options);
+        var contract = typed ? new ActivityContract(key, descriptor.Version, consumer, payload,
+            [new(input, input, new("String", CollectionKind.List), false, true, false, null, ActivityValuePolicy.Default)],
+            new(new("Boolean"), true, ActivityValuePolicy.Default, []), expected, new(consumer, key), SideEffectProfile.ReplaySafe) : null;
+        var leaf = new ExecutableNode("choice", "choice", key, descriptor.Version, consumer, payload,
+            new Dictionary<string, RuntimeInputBinding> { [input] = Literal(input, choices) },
+            new Dictionary<string, string>(), activityContract: contract);
+        var calls = 0;
+        var registration = new Declared.ActivityRegistration(descriptor with { Version = installedVersion }, _ =>
+        {
+            calls++;
+            return new PublishedChoice(typed, selected);
+        });
+        var registry = new KernelActivityRegistry([], [new ChoiceSource(registration)]);
+
+        var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.Equal(0, calls);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var invoker = new RegisteredLeafInvocation();
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
+        });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(1, calls);
+        Assert.Equal("1.0.0", workflow.Root.Hosted!.PinnedVersion);
+        Assert.Equal(expected, workflow.Root.Hosted.Outcomes.Order(StringComparer.Ordinal));
+    }
+
+    private sealed class ChoiceSource(Declared.ActivityRegistration registration) : Declared.IActivitySource
+    {
+        public IEnumerable<Declared.ActivityRegistration> Activities() => [registration];
+    }
+
+    private sealed class PublishedChoice(bool typed, string selected) : Declared.IActivity
+    {
+        [Declared.ActivityInput(Key = "choices")]
+        public List<string>? Choices { get; set; }
+
+        public ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(new Declared.ActivityTransition(
+                Declared.ActivityTransitionKind.Complete, typed ? JsonSerializer.SerializeToElement(true) : null, selected));
+    }
+
     [Declared.Activity(RegisteredChoice), Declared.Version("1.0.0")]
     [Declared.ActivityOutcome("Done"), Declared.ActivityOutcome("Approved"), Declared.ActivityOutcome("Audit")]
-    public sealed class RegisteredChoiceActivity : Declared.Activity<bool>
+    public class RegisteredChoiceActivity : Declared.Activity<bool>
     {
         [Declared.ActivityInput]
         public string Shape { get; set; } = "";
@@ -90,6 +172,30 @@ public sealed class ExplicitOutcomesKernelTests
             "none" => Complete(true) with { Outcomes = [] },
             _ => throw new InvalidOperationException("The choice test needs a known selection.")
         });
+    }
+
+    [Declared.Activity(RegisteredBackgroundChoice), Declared.Version("1.0.0"), Declared.Background]
+    public sealed class RegisteredBackgroundChoiceActivity : RegisteredChoiceActivity;
+
+    [Theory]
+    [InlineData(false, new[] { "Done", "Failed", "ResponseTooLarge", "Timeout" })]
+    [InlineData(true, new[] { "200", "404", "Failed", "ResponseTooLarge", "Timeout", "Unmatched status code" })]
+    public void The_installed_http_descriptor_declares_exact_outcomes(bool configured, string[] expected)
+    {
+        const string input = nameof(Elsa.Activities.Http.Activities.SendHttpRequest.ExpectedStatusCodes);
+        using var handler = new Answers(HttpStatusCode.OK);
+        using var services = HttpServices(handler);
+        var descriptor = Assert.Single(HttpSource(services).Activities()).Descriptor;
+        var values = Assert.IsType<Declared.ActivityValueOutcomeDescriptor>(descriptor.ValueOutcomes);
+        var bindings = new Dictionary<string, RuntimeInputBinding>();
+        if (configured)
+            bindings.Add(input, Literal(input, new[] { 200, 404 }, "Object"));
+
+        var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
+        ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, bindings,
+            values.InputKey, values.UnmatchedOutcome, values.SelectsOnEveryCompletion);
+
+        Assert.Equal(expected, outcomes.Order(StringComparer.Ordinal));
     }
 
     // Spec 1208 FR-012a (the Done rule), from the removed HttpDrives: with expected codes every response selects its code
@@ -154,9 +260,9 @@ public sealed class ExplicitOutcomesKernelTests
     {
         var root = Node("decide", Types.RunJavaScript, [Literal("Script", "return complete(null, []);", "String")]);
 
-        using var services = ScriptFixtureServices();
+        using var services = ScriptFixtureServices(new SelectsNothing());
         var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services),
-            new FixtureNativeOptions { Scripts = new SelectsNothing(), RunRegisteredLeaf = ScriptFixtureRunner(services) });
+            new FixtureNativeOptions { RunRegisteredLeaf = ScriptFixtureRunner(services) });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
     }
@@ -178,10 +284,10 @@ public sealed class ExplicitOutcomesKernelTests
         Assert.Equal("Done", crossed.Outcome);
     }
 
-    private sealed class SelectsNothing : INativeScripts
+    private sealed class SelectsNothing : IJavaScriptScriptEvaluator
     {
-        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new NativeScriptResult(null, NativeScriptSelection.Empty));
+        public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
+            ValueTask.FromResult(new JavaScriptScriptEvaluationResult(null, JavaScriptOutcomeSelectionState.Empty));
     }
 
     private sealed class Answers(HttpStatusCode status) : HttpMessageHandler

@@ -276,3 +276,6 @@ override Elsa.Primitives.Models.WorkflowFile.ToString() -> string!
 static Elsa.Primitives.Models.WorkflowFile.FromBytes(string? name, string? fileName, string? contentType, System.ReadOnlySpan<byte> bytes) -> Elsa.Primitives.Models.WorkflowFile!
 static Elsa.Primitives.Models.WorkflowFile.operator !=(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool
 static Elsa.Primitives.Models.WorkflowFile.operator ==(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool
+Elsa.Primitives.Models.BoundedTimeout
+static readonly Elsa.Primitives.Models.BoundedTimeout.OneDay -> System.TimeSpan
+static Elsa.Primitives.Models.BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonNode? value, System.TimeSpan max, out System.TimeSpan? timeout) -> bool

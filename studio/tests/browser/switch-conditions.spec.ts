@@ -29,8 +29,9 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await expect(row).toContainText("Condition");
     await row.getByRole("button", { name: /expression syntax: Literal/i }).click();
     await page.getByRole("option", { name: /JavaScript/ }).click();
-    await row.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
-    const editor = row.locator(".cm-content").first();
+    // Choosing a syntax activates its inline editor directly. A preview is shown after leaving it.
+    const editor = row.getByRole("textbox", { name: "JavaScript expression", exact: true }).and(row.locator(".cm-content"));
+    await expect(editor).toBeFocused();
     await editor.fill("1 + 1 === 2");
     await editor.press("Escape");
     await cases(page).getByRole("button", { name: "Add case", exact: true }).click();
@@ -152,16 +153,16 @@ test("keyboard condition editing fits a narrow inspector", async ({ page }, test
   await add.focus(); await page.keyboard.press("Enter");
   const mode = cases(page).getByRole("combobox", { name: "Match mode", exact: true });
   await mode.focus();
-  await mode.press("a");
-  await mode.press("End");
-  await mode.press("Enter");
+  await expect(mode).toBeFocused();
+  await expect(mode).toHaveValue("MatchFirst");
+  // Native select popups handle navigation keys differently across platforms. Use the visible option label.
+  await mode.pressSequentially("Match any");
   await expect(mode).toHaveValue("MatchAny");
   const syntax = cases(page).getByRole("button", { name: /Condition expression syntax:/ });
   await syntax.focus(); await page.keyboard.press("Enter");
   await page.getByRole("option", { name: /JavaScript/ }).click();
-  const preview = cases(page).getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true });
-  await preview.focus();
-  const editor = cases(page).locator(".cm-content").first();
+  const editor = cases(page).getByRole("textbox", { name: "JavaScript expression", exact: true }).and(cases(page).locator(".cm-content"));
+  await expect(editor).toBeFocused();
   await editor.fill("true"); await editor.press("Escape");
   await expect.poll(() => cases(page).evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   expect((await cases(page).boundingBox())!.width).toBeLessThanOrEqual(390);

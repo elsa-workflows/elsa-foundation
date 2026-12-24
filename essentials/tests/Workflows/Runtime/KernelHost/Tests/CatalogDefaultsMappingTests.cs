@@ -1,3 +1,4 @@
+using Elsa.Primitives.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Native = Kernel.Native;
@@ -32,7 +33,7 @@ public sealed class CatalogDefaultsMappingTests
         var without = MapRegisteredHttp(Executable(SendHttp("send", [Literal("Url", "https://partner.example", "Uri")])));
 
         var bound = Assert.IsType<Native.LiteralBinding>(withDefault.Root.Inputs["Timeout"]).Value;
-        Assert.True(Native.ActivityTimeouts.TryParse(bound, Native.ActivityTimeouts.MaxTimeout, out var timeout));
+        Assert.True(BoundedTimeout.TryParse(bound, BoundedTimeout.OneDay, out var timeout));
         Assert.Equal(TimeSpan.FromSeconds(60), timeout);
         Assert.False(without.Root.Inputs.ContainsKey("Timeout"));
         Assert.Equal(60_000, without.Root.Hosted!.Background!.DefaultTimeoutMilliseconds);

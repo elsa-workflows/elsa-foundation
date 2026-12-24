@@ -1,7 +1,9 @@
 extern alias ActivityContracts;
 
+using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -15,13 +17,16 @@ namespace Elsa.Activities.Primitives.Activities;
 [BackgroundExecutionSafe]
 [ActivityContracts::Elsa.Activities.EffectFree]
 [RefusesSecretBinding("text", SecretBindingRefusalReason.EchoedToOutput)]
-[Activity("Elsa.WriteLine", Icon = "Terminal")]
+[Activity(TypeKey, Icon = "Terminal")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class WriteLine : Activity<ActivityUnit>
+public sealed class WriteLine : Activity<ActivityUnit>, Registered.IActivity
 {
+    internal const string TypeKey = "Elsa.WriteLine";
+
     /// <summary>The text to write.</summary>
     [ActivityInput(Key = "text")]
+    [Registered.ActivityInput(Key = "text")]
     [Required]
     public string? Text { get; set; }
 
@@ -30,5 +35,12 @@ public sealed class WriteLine : Activity<ActivityUnit>
     {
         Console.WriteLine(Text);
         return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+
+    ValueTask<Registered.ActivityTransition> Registered.IActivity.ExecuteAsync(Registered.ActivityExecutionContext context)
+    {
+        Console.WriteLine(Text);
+        return ValueTask.FromResult(new Registered.ActivityTransition(Registered.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(ActivityUnit.Value)));
     }
 }

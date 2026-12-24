@@ -93,6 +93,12 @@ module author declares one on their own assembly with no Elsa PR required.
 that provider is unsupported for the module rather than a missing case. See the package README's table for
 both types.
 
+A provider context may implement `IEfMigrationPrecondition` to refuse databases that its migrations cannot continue from:
+
+- `GetRefusalAsync` returns the reason, or null. `apply`, `validate` and a host's startup ask it before anything else. `validate`
+  exits with code 1 and `incompatible-store`. `apply` runs none of that module's migrations; modules before it may already have migrated.
+- `GetScriptSql` returns SQL that runs first in every transaction of a generated PostgreSQL script, and must fail on such a database.
+
 ## Schema family declaration
 
 An assembly-level `[EfSchemaFamily(name, module, currentVersion, Upcasters = ...)]` (`AllowMultiple`) is a schema
@@ -192,14 +198,16 @@ module's context maps them.
 
 ## Apply policy
 
-`EfMigratePolicy.AutoMigrate` runs `Database.MigrateAsync` (EF 9+ lock). On SQLite it goes through
-`EfSqliteMigrationLock.MigrateAsync` instead (#2196): EF's SQLite lock is a row in `__EFMigrationsLock` that a killed process
-leaves behind, and EF waits for it for ever, even when nothing is pending. So nothing pending applies nothing and takes no lock;
+`EfMigratePolicy.AutoMigrate` runs `Database.MigrateAsync` through `EfMigrationLock.MigrateAsync`, so that hosts which migrate one
+database at the same time wait for each other. EF's own lock does that on SQL Server and MySQL. On PostgreSQL EF gives its lock up
+between two migrations, so `EfMigrationLock` holds an advisory lock for the whole batch, on a second connection.
+
+On SQLite (#2196) EF's lock is a row in `__EFMigrationsLock` that a killed process leaves behind, and EF waits for it for ever, even when nothing is pending. So nothing pending applies nothing and takes no lock;
 with migrations pending, a lock younger than `EfMigrateOptions.SqliteMigrationLockStaleAfter` (default 10 minutes, key
 `Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter`) is waited for as before, and an older one fails the
 start with `EfMigrationLockStaleException` naming the `DELETE` that clears it. Elsa never removes the row itself: the row is the
-only evidence of a holder, so nothing proves it dead. A host that migrates a SQLite store outside `EfDatabaseMigrator` calls
-`EfSqliteMigrationLock.MigrateAsync(context, EfMigrateOptions)` rather than `Database.MigrateAsync`; the options come from
+only evidence of a holder, so nothing proves it dead. A host that migrates a store outside `EfDatabaseMigrator` calls
+`EfMigrationLock.MigrateAsync(context, EfMigrateOptions)` rather than `Database.MigrateAsync`; the options come from
 `EfMigrateOptions.FromConfiguration` where there is no options pipeline (`dotnet elsa persistence apply` reads the host's
 configuration that way, and the OpenIddict token store, `Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore`, does the same). `dotnet elsa persistence apply` sends the bound in its
 version-1 request (`sqliteMigrationLockStaleAfter`, read from the host's `appsettings.json`), so a host whose persistence build
@@ -223,6 +231,16 @@ Which one a deployment runs is an operator setting, not a code seam: `EfModuleMi
 reads `EfMigrateOptions`, bound from `Elsa:Persistence:EntityFramework:Migrate:Policy`
 (`EfMigrateOptions.SectionName`). A host that needs the policy decided in code can still
 `services.Configure<EfMigrateOptions>(…)` after composing the module.
+
+## An app that applies its own migrations
+
+`MigrateElsaAsync` (`HostMigration/`, #2570) applies the migrations of every `IElsaStoreMigration`, on the host container and in every
+shell, whatever the policy, and starts nothing. `AddElsaMigrations` registers what it needs on the host.
+
+`AddEfModuleMigrations` and `AddEfModuleHostMigrations` register an `IElsaStoreMigration` for their module, so a module author does
+nothing. Implement and register one only for a store that migrates itself another way, as the workflow engine and the OpenIddict token
+store do. Ignore the configured policy there, start nothing, and expect several hosts to call it at once. Set `HostOwned` for a store
+registered on the host container, which shells then skip.
 
 ## Post-migration actions
 

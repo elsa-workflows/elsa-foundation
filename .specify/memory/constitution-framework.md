@@ -1,37 +1,13 @@
 <!--
-SYNC IMPACT REPORT — 6.1.0 -> 6.1.1 (2026-11-22)
-PATCH: completes the draft §2.24.2 catalog for the shared read-only serialization baseline already accepted in ADR 0091 (#3408, spec 1207 T002). This records the accepted application decision; it adds no new rule and does not ratify §2.24. Criteria and a worked example are in docs/reference/framework-examples.md.
-Authority: accepted ADR 0091 and the coordinator's approved S-9 implementation dispatch (#3052).
-Propagation: Elsa constitution re-pinned; AGENTS.md version navigation synchronized. Spec Kit templates contain no pinned catalog or version and require no change.
--->
-<!--
-SYNC IMPACT REPORT — 6.0.1 -> 6.1.0 (2026-10-14)
-MINOR: §2.23.3 materially changed (#2591, ADR 0080 D3 owner amendment of 2026-10-14). A production project may grant [InternalsVisibleTo] to another production project of its own domain, for a type a third party writing the same kind of package would not need (the sibling test); 6.0.1 refused every production grantee. A need from another domain is never granted: the type is an extension point or is misplaced. Whether a type is public is decided by what it means to someone building on <App>, not by which projects of the solution use it. The Elsa.Workbench -> Elsa.Modularity.Tests exception is unchanged. MINOR rather than MAJOR: the change only relaxes the rule, so every grant 6.0.1 accepted is still accepted and nothing compliant becomes non-compliant (compatible expansion, §4.2). "Domain" is now defined in the rule: the path key the guard reads, not a #2591 delivery batch.
-Gate index: the §2.23.3 row names the renamed guard (InternalsVisibleTo_grants_stay_within_the_granting_domain), which admits a same-domain production grantee and still refuses everything else it refused; the sibling test itself is judged at review.
-Templates requiring updates: .specify/memory/constitution.md (re-pin v6.1.0); docs/contributing/review-checklist.md (§2.23.3 review line).
-Approval: Sipke Schoorstra, 2026-10-14 (#2591).
--->
-<!--
-SYNC IMPACT REPORT — 6.0.0 -> 6.0.1 (2026-10-13)
-PATCH: §2.23.3 wording (#2591, owner decision E2). Implementations are tested through [InternalsVisibleTo] to their own domain's test assemblies rather than "the project's own test assembly", because the test tree has one test project per domain, not per project; a project never grants [InternalsVisibleTo] to another production project, except the one host grant the owner kept (Elsa.Workbench -> Elsa.Modularity.Tests).
-Gate index: the §2.23.3 row names the realigned checks (InternalsVisibleTo per domain, the public API tracking opt-in, feature-class shape), switched on domain by domain by #2591.
-Templates requiring updates: .specify/memory/constitution.md (re-pin v6.0.1).
-Approval: Sipke Schoorstra, 2026-10-13 (#2591).
--->
-<!--
-SYNC IMPACT REPORT — 5.0.1 -> 6.0.0 (2026-10-12)
-MAJOR: compaction to enforceable gates (#2578, ADR 0080 D6); sections are removed and three gates redefined. Owner decisions D1–D9 per #2578.
-Removed: §1 (-> docs/reference/architecture-rationale.md#anti-patterns); §2.12 and §2.23.6 (-> Deferred); §2.15 (-> architecture-rationale.md#repository-organisation, D2); §2.18.4 (restated §2.21.1).
-Redefined: §2.22.1 required per-event catalog fields 11 -> 6 (D3); §2.24 catalog is a one-line list and stays draft (D4); §2.23.3 states the 5.0 rule, its check realigned per domain by #2591 (D6).
-Added: Gate index; Deferred; the derivation rules and the generic parts of Elsa §E2.3, §E5 and Governance.
-Moved: rationale, examples and methodology to docs/reference/ (architecture-rationale, framework-examples, refactoring-methodology); review-only gates to docs/contributing/review-checklist.md. Every surviving § number is kept. Reports before 6.0.0 are removed; git keeps them.
-Templates requiring updates: .specify/memory/constitution.md (re-pin v6.0.0); .specify/templates/plan-template.md.
-Approval: Sipke Schoorstra, 2026-10-12 (#2578), on his authority alone; open to revision if Joey Barten or Frans van Ek dissent, as with the 4.0.0 ratification.
+SYNC IMPACT REPORT — 6.1.1 -> 7.0.0 (2026-12-24)
+MAJOR: §2.1, §2.2, §2.9 and §2.20 redefined by ADR 0103. A layer is a dependency rule, not a project: a `.Core` project exists only when something outside the module uses it, and a module groups its code by capability and operation. Endpoints live in their module. Folders are not named after kinds of types. `.Persistence.Core` is retired. Each rule applies to a module from the pull request that moves it.
+Templates requiring updates: .specify/memory/constitution.md (re-pin v7.0.0); docs/contributing/review-checklist.md (§2.1, §2.2, §2.20). Speckit templates pin no layout.
+Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103), on his authority alone; open to revision if Joey Barten or Frans van Ek dissent, as with 6.0.0. Reports before 7.0.0 are removed; git keeps them.
 -->
 
 # Modular Software Design Framework Constitution
 
-**Version:** 6.1.1 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-11-22
+**Version:** 7.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-24
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. A section marked draft (§2.24) is **not** covered by it.
 
@@ -67,19 +43,21 @@ Canonical terms live in [docs/glossary/root.md](../../docs/glossary/root.md). **
 
 ### §2.1 Three-Layer Separation — applied per feature
 
-The Core / Helper / Features separation applies **once per feature or domain**, not as a global stack; there is no global "Core" library.
+The Core / Helper / Features separation applies **once per feature or domain**, not as a global stack; there is no global "Core" library. A layer is a dependency rule and becomes a project of its own only when something outside the module needs it: a `.Core` that only its own module uses is merged into that module ([ADR 0103](../../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)).
 
 | Layer | Name | Contains | Rule |
 |---|---|---|---|
 | 1. Core | `<App>.<Domain>[.<SubDomain(s)>].Core` | Interfaces, abstract classes, models, thin implementations (§2.17), domain helper extensions | NuGets: `Microsoft.Extensions.*` Abstractions and `Microsoft.Extensions.Primitives` only. MAY reference another `.Core`; never a feature implementation, a helper or a heavy dependency. |
 | 2. Helper (optional) | `<App>.<Domain>[.<SubDomain(s)>].<Qualifier>` | Lightweight defaults over one focused NuGet | Never referenced by layer 1 (§2.4). |
-| 3. Feature | `<App>.<Domain>[.<SubDomain(s)>][.<Variation>]` | `IFeature`, DI registration, concrete services | Couples to other features only through inheritance (§2.5) or `.Core` contracts (§2.6). |
+| 3. Feature | `<App>.<Domain>[.<SubDomain(s)>][.<Variation>]` | `IFeature`, DI registration, endpoints, concrete services | Couples to other features only through inheritance (§2.5) or `.Core` contracts (§2.6). |
+
+**Inside a module**, code is grouped by capability and then by operation; an operation's endpoint and logic sit together, and one operation does not use another's code. The execution engine is grouped by concern instead, because its operations share one state machine. A module that has not moved to this layout keeps its old one until the pull request that moves it.
 
 **Cross-`.Core` references** are the primary composition mechanism. **Implementation-to-implementation references** are forbidden between unrelated sub-domains; within one provider family one MAY specialize another (a SQL Server package extending an EF Core base, §2.7.1), directionally and visibly in package names and the dependency graph.
 
 ### §2.2 Naming Convention
 
-Namespaces use **domain language only**. Layer-marker buckets (`Features.*`, `Modules.*`, `Implementations.*`, `Providers.*`, `Adapters.*`) appear in no package or namespace; `*.Contracts`/`*.Abstractions` are rejected ([rationale](../../docs/reference/architecture-rationale.md#naming-convention-alternatives)). Usual suffixes: `.Core`, `.<ImplementationOrProvider>`, `.Api`, `.Testing`.
+Namespaces use **domain language only**. Layer-marker buckets (`Features.*`, `Modules.*`, `Implementations.*`, `Providers.*`, `Adapters.*`) appear in no package or namespace; `*.Contracts`/`*.Abstractions` are rejected ([rationale](../../docs/reference/architecture-rationale.md#naming-convention-alternatives)). Usual suffixes: `.Core`, `.<ImplementationOrProvider>`, `.Testing`; `.Api` only where the rest of the domain must run without a web stack. No folder is named after a kind of type (`Models`, `Services`, `Contracts`, `Helpers`, `Extensions`, `Requests`, `Endpoints`), and a namespace equals its folder.
 
 - `<Variation>` is added only when a domain hosts more than one implementation or one implementation implies a variation choice.
 - **Secondary-domain sub-rule.** A feature that only contributes implementations of another domain's contributor or provider interfaces, with no models of its own, is `<App>.<ModelDomain>.<ConsumerDomain>`: the domain defining the models wins the prefix. The reverse form is an anti-pattern.
@@ -144,7 +122,7 @@ An extension method body over **three lines** is reviewed before merge. Branchin
 
 The framework mandates no base `DbContext`, no `IEntitySavingHandler`/`IEntityLoadingHandler`, no `I<App>DbContext`. Consumer-owned `DbContext` types stay first-class and MUST be able to install application mappings and contracts without inheriting an application base context; a base context is an opt-in capability of the derived constitution. The only contract-layer constraint is `where TDbContext : DbContext`.
 
-Persistence invariants (immutable properties, audit timestamps, tenant scoping, append-only) belong to the model and hold on every provider. `*.Persistence.Core` carries store contracts, persistence models and invariants, never provider mechanism; `*.Persistence.<Provider>` enforces them its own way.
+Persistence invariants (immutable properties, audit timestamps, tenant scoping, append-only) belong to the model and hold on every provider. Store contracts, stored models and their invariants live in the module, next to the code that uses them, and in its `.Core` only when something outside the module needs them (§2.1). They never name a provider mechanism; `*.Persistence.<Provider>` enforces them its own way.
 
 **§2.9.1 Domain-level "shadow" properties.** A persistence-only field is a real entity property omitted from the read interface (`I<Entity>`), never a provider shadow property; those are for provider bookkeeping the application never touches ([rationale](../../docs/reference/architecture-rationale.md#domain-level-shadow-properties)).
 
@@ -186,7 +164,7 @@ A feature's `name` is its stable logical identity: the configuration binding key
 
 ### §2.20 Provider module decomposition
 
-A domain with providers decomposes into `<App>.<Domain>.Core` (contracts, no external dependencies) and `<App>.<Domain>.<Provider>` (feature, provider code, adapters). **Rule 1:** no premature umbrella; one provider keeps everything in `<App>.<Domain>.<Provider>`, and `<App>.<Domain>.<ProviderFamily>` is extracted only when a second provider brings real shared logic; no empty stubs. **Rule 2:** reference the specific provider sub-package, not a fronting meta-package. **Rule 3:** a feature module MUST NOT depend on a concrete provider implementation unless it is provider-suffixed itself; others depend on `.Core` or `.Persistence.Core`.
+A domain with providers decomposes into `<App>.<Domain>.<Provider>` (provider code, adapters) and the contracts it implements, which live in `<App>.<Domain>.Core` when the provider or another module needs them without the module itself. **Rule 1:** no premature umbrella; one provider keeps everything in `<App>.<Domain>.<Provider>`, and `<App>.<Domain>.<ProviderFamily>` is extracted only when a second provider brings real shared logic; no empty stubs. **Rule 2:** reference the specific provider sub-package, not a fronting meta-package. **Rule 3:** a feature module MUST NOT depend on a concrete provider implementation unless it is provider-suffixed itself; others depend on `.Core`.
 
 ### §2.21 Test discipline
 

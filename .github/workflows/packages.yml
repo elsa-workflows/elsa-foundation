@@ -3,28 +3,30 @@ name: Packages
 # Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes. An explicit manual publish from main pushes
 # only the packages whose inputs changed, recording each on the publish-state branch. The logic lives in
 # tools/versioning/Elsa.Versioning.Publisher (tools/versioning/README.md, Publishing); this workflow only runs it.
-# Every run starts with the publisher's plan, which takes one of four modes:
+# Every run starts with the publisher's plan, which takes one of five modes:
 #
 #   - branch     a manual run from any branch but main: packs the affected set at
 #                branch-scoped versions for the run's artifact, and never pushes to a feed (spec 150 FR-008).
-#   - dry-run    a push to main, or a manual run from it, while publish-state does not exist: packs every package at
+#   - dry-run    the nightly run, or a manual run from main, while publish-state does not exist: packs every package at
 #                the version the bootstrap would publish, uploads them, and publishes nothing. The job summary says the
 #                bootstrap is pending.
 #   - bootstrap  a manual run from main with bootstrap: true, the one-off first publish (#2081). It refuses if
 #                publish-state exists, or if the feed holds any version of these packages that does not sort below the
 #                one it would push, such as the old 4.0.0-preview.N and branch builds; otherwise it pushes every package
 #                and creates publish-state as an orphan branch holding only published-versions.json.
-#   - publish    a push to main, or a manual run from it, once publish-state exists: packs only the affected set
+#   - publish    the nightly run, or a manual run from main, once publish-state exists: packs only the affected set
 #                (FR-006). With publish: true on a manual run, the publisher pushes the affected set with no global
 #                /p:Version (FR-005) or --skip-duplicate (FR-011), settles conflicts by fingerprint (FR-018), and
 #                writes the record back with this workflow's GITHUB_TOKEN (FR-017). A manual run can force-advance
 #                named packages (FR-003). Force inputs alone do not authorize a push.
+#   - candidate  a manual run from a release branch with candidate: true: packs the packages the server images
+#                ship, and what they reference, at final versions for the run's artifact. It never pushes, and
+#                image builds take only runs from main (spec 150 GA-002).
 #
-# A push to main first waits for that commit's own CI push run (#4002, tools/ci/await_ci_result.py). CI used to race
-# this workflow: 4.0.23-preview was published from a commit whose CI failed half an hour later. If the commit's CI
-# run fails or is cancelled by a newer push, this run fails before packing or uploading an artifact for Docker.
-# Manual runs do not wait: the operator chose the commit. If no CI push run for the commit ever appears, the gate
-# waits out its budget and fails.
+# A run that publishes first requires a green `Build & test` on its commit: 4.0.23-preview went out from a red one (#4002).
+#
+# Nothing publishes on its own. The nightly run packs main to catch a packaging break; an image build takes the artifact
+# of the nightly or a manual run of its commit (docker.yml).
 #
 # A GitHub Release publishes nothing until the 4.0 release cut, #2085. The reserved contributor-preview prereleases
 # are metadata-only; every other release keeps the explicit refusal.
@@ -43,6 +45,10 @@ on:
         description: 'One-off first publish, from main only: push every package and create publish-state. Refuses if publish-state exists or the feed still holds any 4.0.0-* prerelease.'
         type: boolean
         default: false
+      candidate:
+        description: 'From a release branch only: pack the release candidate at final versions, for qualification. Publishes nothing.'
+        type: boolean
+        default: false
       force_advance:
         description: 'Package ids to advance although none of their inputs changed, comma-separated (spec 150 FR-003). Needs force_reason.'
         type: string
@@ -51,17 +57,14 @@ on:
         description: 'Why the force_advance packages advance; recorded in the computation.'
         type: string
         default: ''
-  # Main only (#2622). Feature branches get CI through their pull requests; the branch pushes this list
-  # once also packed (feat/*, fix/*, release/* and the like) never pushed to a feed, and no workflow or tool in
-  # this repository reads their artifacts. A manual run from a branch still packs at branch-scoped versions.
-  push:
-    branches:
-      - 'main'
+  schedule:
+    # 04:47 UTC daily, on main.
+    - cron: '47 4 * * *'
   release:
     types: [prereleased, published]
 
 # FR-020: manual main writers are serialized from plan through write-back. Validation has its own per-run group so
-# automatic builds cannot displace a queued writer. GitHub replaces an older pending writer with a newer one.
+# it cannot displace a queued writer. GitHub replaces an older pending writer with a newer one.
 concurrency:
   group: >-
     ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main'
@@ -71,9 +74,6 @@ concurrency:
 
 permissions:
   contents: read
-  # The CI gate below lists this repository's workflow runs; without actions: read the default token gets a 403 and
-  # every main push would fail to pack.
-  actions: read
 
 env:
   feedz_feed_source: 'https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json'
@@ -83,27 +83,32 @@ jobs:
     name: Build packages
     if: ${{ github.event_name != 'release' }}
     runs-on: ubuntu-latest
-    # Main pushes wait for the commit's CI run (about an hour at the full tier) before the thirty-minute pack itself.
-    timeout-minutes: 120
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: read
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       affected: ${{ steps.plan.outputs.affected }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
+      - name: Require green CI before publishing
+        if: ${{ inputs.publish || inputs.bootstrap }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=Build%20%26%20test&filter=all&per_page=100" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length')
+          if [[ "$passed" == 0 ]]; then
+            echo "::error::Build & test has not passed on $GITHUB_SHA. Publish a commit whose CI is green."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
           # The calculator compares trees at the commits the record names and proves ancestry (FR-021).
           fetch-depth: 0
-
-      # Publish only what CI has passed (#4002). Fails, rather than skips, when the commit's CI push run did not
-      # succeed, so a red commit produces no artifact, no publish and no image build.
-      - name: Wait for the commit's CI run to succeed
-        if: ${{ github.event_name == 'push' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # 85 minutes of waiting plus the thirty-minute pack stays inside the job's 120.
-        run: python3 tools/ci/await_ci_result.py --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --timeout-minutes 85
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -127,11 +132,12 @@ jobs:
         id: plan
         env:
           BOOTSTRAP: ${{ inputs.bootstrap }}
+          CANDIDATE: ${{ inputs.candidate }}
           FORCE_ADVANCE: ${{ inputs.force_advance }}
           FORCE_REASON: ${{ inputs.force_reason }}
         run: >-
           dotnet run --project tools/versioning/Elsa.Versioning.Publisher -c Release --no-build --
-          plan --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --bootstrap "${BOOTSTRAP:-false}"
+          plan --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --bootstrap "${BOOTSTRAP:-false}" --candidate "${CANDIDATE:-false}"
           --force-advance "$FORCE_ADVANCE" --force-reason "$FORCE_REASON"
           --output "$RUNNER_TEMP/versions" --solution Elsa.Server.slnx
           --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
@@ -153,12 +159,13 @@ jobs:
           dotnet build "$RUNNER_TEMP/versions/packages.slnf" -c Release --no-restore
           -p:CustomBeforeDirectoryBuildProps="$RUNNER_TEMP/versions/package-versions.props" -p:WarningsNotAsErrors=NU1603
 
+      # NU5104: a stable package must not depend on a prerelease one. Only a release candidate packs stable versions.
       - name: Pack
         if: ${{ steps.plan.outputs.affected != '0' }}
         run: >-
           dotnet pack "$RUNNER_TEMP/versions/packages.slnf" -c Release --no-build
           -p:CustomBeforeDirectoryBuildProps="$RUNNER_TEMP/versions/package-versions.props" -p:WarningsNotAsErrors=NU1603
-          -p:PackageOutputPath="$RUNNER_TEMP/versions/nuget"
+          -p:WarningsAsErrors=NU5104 -p:PackageOutputPath="$RUNNER_TEMP/versions/nuget"
 
       - name: Install inventory tools
         if: ${{ steps.plan.outputs.affected != '0' }}
@@ -186,12 +193,13 @@ jobs:
   attest:
     name: Attest affected packages
     needs: pack
-    # Attestation requires the same explicit authority and plan as the package writer.
+    # Attestation requires the same explicit authority and plan as the package writer, or a release candidate, whose
+    # packages a later promotion publishes unchanged.
     if: >-
-      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main'
-      && github.event_name == 'workflow_dispatch'
+      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch'
+      && (needs.pack.outputs.mode == 'candidate' || (github.ref == 'refs/heads/main'
       && ((inputs.publish == true && needs.pack.outputs.mode == 'publish')
-      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))
+      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))))
       && needs.pack.outputs.affected != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

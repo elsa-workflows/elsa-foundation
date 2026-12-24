@@ -144,7 +144,9 @@ internal static partial class RootPublicEventStarts
         if (rememberDelivery)
             await RootPublicEventLiveWaits.RememberPublishedAsync(db, publication, prepared.Select(start => start.Event.Id).ToArray(), bind, token);
         await statements.DispatchAsync(db, tenant, publication, prepared, bind, token);
-        return prepared.Select(start => start.Actor.Partition).Distinct().ToArray();
+        var partitions = prepared.Select(start => start.Actor.Partition).Distinct().ToArray();
+        db.InboxWrites.UnionWith(partitions);
+        return partitions;
     }
 
     private static void RequireTransaction(KernelDb db, Func<FormattableString, FormattableString>? bind)

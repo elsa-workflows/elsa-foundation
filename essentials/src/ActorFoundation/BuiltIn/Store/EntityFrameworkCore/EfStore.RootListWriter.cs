@@ -15,12 +15,15 @@ public sealed partial class EfStore
     /// SQLite install, with the sequenced journal.</summary>
     internal static bool WritesRootList(KernelDb db) => db.UsesRootSequencedJournal && (db.Database.IsNpgsql() || db.UsesSqliteShippedInstall);
 
+    /// <summary>What the list keeps of a header: its type and labels as the readers compare them, and the keys of its definition and correlation id.</summary>
+    internal sealed record RootListHeader(string Type, string Labels, byte[]? DefinitionKey, byte[]? CorrelationKey);
+
     /// <summary>
-    /// A header's Type and Labels as the list stores and the readers compare them: its Model and Labels values (the last of a
-    /// repeated name, as jsonb keeps), with NUL and backslash escaped as <see cref="EncodeListFilter"/> does, for a jsonb cast.
-    /// A header that is not a JSON object with both is refused, as the list's NOT NULL columns refused the projector's nulls.
+    /// The list's part of <paramref name="header"/>: its Model and Labels values (the last of a repeated name, as jsonb keeps),
+    /// with NUL and backslash escaped as <see cref="EncodeListFilter"/> does, for a jsonb cast. A header that is not a JSON
+    /// object with both is refused, as the list's NOT NULL columns refused the projector's nulls.
     /// </summary>
-    internal static (string Type, string Labels) RootListFilter(string header)
+    internal static RootListHeader ReadRootListHeader(string header)
     {
         try
         {
@@ -28,7 +31,11 @@ public sealed partial class EfStore
             var root = document.RootElement;
             if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("Model", out var model) &&
                 root.TryGetProperty("Labels", out var labels))
-                return (EncodeListFilter(model.GetRawText()), EncodeListFilter(labels.GetRawText()));
+            {
+                var pairs = DurableKeyJson.Read<KeyValuePair<string, string>[]>(labels.GetRawText());
+                return new(EncodeListFilter(model.GetRawText()), EncodeListFilter(labels.GetRawText()),
+                    ActorListFilter.DefinitionKey(pairs), ActorListFilter.CorrelationKey(pairs));
+            }
         }
         catch (JsonException error) { throw new StoreFormatException("A root header is not valid JSON.", error); }
         throw new StoreFormatException("A root header has no Model or Labels for the actor list.");

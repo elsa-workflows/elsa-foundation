@@ -16,6 +16,7 @@ public sealed class DictionaryInputExpressionTests
     [Theory]
     [InlineData("return { 'X-Demo': ['one', 'two'] };", new[] { "one", "two" }, Skip = "#6664: the imported workflow faults on the kernel host when a response header holds several values (the request is answered 500 'the workflow faulted').")]
     [InlineData("return { 'X-Demo': 'one' };", new[] { "one" })]
+    [InlineData("return JSON.stringify({ 'X-Demo': 'one' });", new[] { "one" })]
     public async Task A_script_on_Elsa3_response_headers_publishes_and_sets_the_headers(string script, string[] expected)
     {
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);

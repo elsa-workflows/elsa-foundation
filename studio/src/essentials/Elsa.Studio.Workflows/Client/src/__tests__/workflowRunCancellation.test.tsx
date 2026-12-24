@@ -225,7 +225,7 @@ function runs(...rows: Array<[string, string]>) {
     activityCount: 1,
     incidentCount: 0
   }));
-  return { items, previousCursor: null, nextCursor: null, hasPrevious: false, hasNext: false, count: items.length, totalCount: items.length };
+  return { items, previousCursor: null, nextCursor: null, hasPrevious: false, hasNext: false, count: items.length };
 }
 
 async function openMenu(container: HTMLElement, run: string) {

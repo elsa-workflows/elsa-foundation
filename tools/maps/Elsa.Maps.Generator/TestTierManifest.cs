@@ -16,7 +16,6 @@ public sealed class TestTierManifest
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     public int Schema { get; init; }
-    public bool IntegrationLeavesPrTier { get; init; }
     public double ShardTargetMinutes { get; init; }
     public IReadOnlyDictionary<string, string> OwnJobs { get; init; } = new Dictionary<string, string>();
     public IReadOnlyList<TestTierExemption> HostLaunchExemptions { get; init; } = [];

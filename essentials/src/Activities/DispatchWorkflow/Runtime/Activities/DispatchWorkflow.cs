@@ -50,7 +50,7 @@ public sealed partial class DispatchWorkflow :
 
     private DispatchWorkflow() { }
 
-    internal static IActivity ForKernel() => new DispatchWorkflow();
+    internal static Contracts.IStatefulActivity ForKernel() => new DispatchWorkflow();
 
     private sealed record LegacyServices(IWorkflowExecutableStore ExecutableStore, IWorkflowExecutableSourceReferenceStore SourceReferenceStore,
         IWorkflowExecutionStateStore WorkflowExecutionStateStore, IActivityExecutionStateStore ActivityExecutionStateStore,

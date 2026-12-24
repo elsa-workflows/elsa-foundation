@@ -9,14 +9,23 @@ public static class ActivityServiceCollectionExtensions
     public static IServiceCollection AddActivity<TActivity>(this IServiceCollection services,
         Action<ActivityRegistrationOptions>? configure = null) where TActivity : class, IActivityImplementation
     {
-        var descriptor = ActivityClassDescriptor.Describe(typeof(TActivity));
+        var implementationType = typeof(TActivity);
+        var descriptor = ActivityClassDescriptor.Describe(implementationType);
         var create = ActivatorUtilities.CreateFactory<TActivity>(Type.EmptyTypes);
         var options = new ActivityRegistrationOptions();
         configure?.Invoke(options);
         var availability = options.Availability;
         var prefix = options.KeyPrefix;
-        services.AddScoped(provider => new ActivityRegistration(descriptor,
-            scope => create(scope, null), availability?.Invoke(provider), prefix));
+        var beforeExecution = options.BeforeExecution;
+        var usesInvocationIdentity = options.UsesInvocationIdentity;
+        var usesInvocationVariables = options.UsesInvocationVariables;
+        services.AddScoped(provider => new ActivityRegistration(implementationType, descriptor,
+            scope => create(scope, null), availability?.Invoke(provider), prefix)
+        {
+            BeforeExecution = beforeExecution,
+            UsesInvocationIdentity = usesInvocationIdentity,
+            UsesInvocationVariables = usesInvocationVariables
+        });
         return services.AddActivityRegistry();
     }
 
@@ -48,6 +57,16 @@ public sealed class ActivityRegistrationOptions
 {
     internal Func<IServiceProvider, string?>? Availability { get; private set; }
     public string? KeyPrefix { get; set; }
+    public ActivityPreExecutionCheck? BeforeExecution { get; set; }
+    public bool UsesInvocationIdentity { get; set; }
+    public Type? InvocationType { get; private set; }
+
+    /// <summary>Declares the exact implementation returned by an adapter factory.</summary>
+    public void BindInvocation<TActivity>() where TActivity : class, IActivityImplementation =>
+        InvocationType = typeof(TActivity);
+
+    /// <summary>Requests variable access when the published inline invocation declares a compatible access plan.</summary>
+    public bool UsesInvocationVariables { get; set; }
 
     /// <summary>Names the event-key prefix the activity uses.</summary>
     public void UsesKeys(string prefix)

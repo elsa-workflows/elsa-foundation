@@ -3,11 +3,12 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CShells.Lifecycle;
-using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.HostMigration;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -25,8 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     BoundScope testTenant, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null,
-    Elsa.Activities.ActivityKeyRegistry? activityKeys = null)
+    bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
@@ -50,12 +50,18 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     /// <summary>
     /// Prepare phase, beside the other EF modules: decides the kernel's connection, then applies or validates its migrations.
-    /// A command that only migrates runs this phase too.
     /// </summary>
     internal async Task PrepareStoreAsync(CancellationToken token)
     {
         await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
         await storage.PrepareStoreAsync(token);
+    }
+
+    /// <summary>Applies the engine's migrations whatever policy the host starts under, for a run that only migrates.</summary>
+    internal Task MigrateStoreAsync(CancellationToken token)
+    {
+        storage.MigrateOptions = storage.MigrateOptions.WithPolicy(EfMigratePolicy.AutoMigrate);
+        return PrepareStoreAsync(token);
     }
 
     internal async Task PreparePublicationsAsync(CancellationToken token)
@@ -95,25 +101,25 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }, new LoggedExecutionWarnings(logs.CreateLogger<PortableNativeExpressions>()));
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
-            Scripts = new ScopedScripts(scopes),
             RunRegisteredLeaf = RunRegisteredLeafAsync,
-            LegacyTestWaitLabel = ReadLegacyTestWaitKey,
             RunRegisteredWork = RunRegisteredWorkAsync,
+            // One rule with the activities: milliseconds or a time span, at most a day.
+            ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
             DetachedRegisteredWork = true,
             HostedComposites = new InstalledComposites(scopes),
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
             Expressions = expressions,
+            RepeatableRegisteredInputs = true, // Portable bindings admit the read-only, effect-free function contract.
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
             MaxOutstandingJobs = 1,
             AssignmentBackedJobAdmission = Foundation.AssignmentBackedJobAdmission,
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
-            AuthoredEventStarts = true,
             ServedWorkflow = serving.ServedWorkflow,
-            ValidateTestRunChildInputs = ValidateTestRunChildInputsAsync,
-            ValidatePublishedChildInputs = ValidatePublishedChildInputsAsync,
+            PrepareTestRunChildStart = PrepareTestRunChildStartAsync,
+            PreparePublishedChildStart = PreparePublishedChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
         bool recordCompletion;
@@ -142,7 +148,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         Volatile.Write(ref _publishedInlineStarts, new(inline, model));
-        var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete);
+        var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete,
+            (scope, run, token) => KernelRetentionWorker.WaitUntilDeletedAsync(Foundation.Reads, scope, run, token));
         var worker = new KernelRetentionWorker(pass, tenant,
             token => retention.InitializeAsync(Foundation.RetentionPolicies, token),
             token => retention.RefreshAsync(Foundation.RetentionPolicies, token),
@@ -474,12 +481,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var executable = await scope.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().FindAsync(artifactId, token);
         // A stored actor already passed admission. The runtime only rebuilds its execution model here. Published
         // routes still use their strict mapping and separate serving authority.
-        var reconstruction = KernelHostCapabilities.All with
-        {
-            Decisions = serving.Capabilities.Decisions
-        };
-        return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
-            activityRegistry: LegacyActivitySource.ForCapabilities(scope.ServiceProvider, reconstruction));
+        var reconstruction = KernelHostCapabilities.All;
+        return executable is null ? null : NativeExecutableMapper.MapForRun(executable, reconstruction, definition: null,
+            scope.ServiceProvider.GetService<Elsa.Activities.IActivityRegistry>());
     }
 
     private bool ValidateGraphOutput(GraphOutputAssignment output, JsonNode value)
@@ -504,32 +508,39 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
-    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
+    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareTestRunChildStartAsync(
         TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        ValidateChildInputsAsync(selection, supplied, "dispatch.test.material-unavailable", "dispatch.test.invalid-input", token);
+        PrepareChildStartAsync(selection, supplied, testRun: true, token);
 
-    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidatePublishedChildInputsAsync(
+    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PreparePublishedChildStartAsync(
         TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        ValidateChildInputsAsync(selection, supplied, "dispatch.material-unavailable", "dispatch.input.invalid", token);
+        PrepareChildStartAsync(selection, supplied, testRun: false, token);
 
-    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateChildInputsAsync(
-        TestRunChildSelection selection, JsonObject? supplied, string unavailable, string invalid, CancellationToken token)
+    private async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareChildStartAsync(
+        TestRunChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
+        var unavailable = testRun ? "dispatch.test.material-unavailable" : "dispatch.material-unavailable";
         var executable = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(selection.ArtifactId, token);
         if (executable is null || executable.Identity != NativeExecutableMapper.ReadMaterialSelection(selection.ExecutableSelection, selection.ArtifactId) ||
             executable.InputContract is not { Version: WorkflowExecutableInputContract.CurrentVersion } contract)
-            return (null, new(unavailable, "The selected child executable does not carry an available input contract."));
+            return (null, null, new(unavailable, "The selected child executable does not carry an available input contract."));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
         var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs, executable.ValuePolicies);
         if (!result.IsValid)
-            return (null, new(invalid, string.Join(" ", result.Findings.Select(finding => finding.Message))));
+            return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
+                string.Join(" ", result.Findings.Select(finding => finding.Message))));
+
+        var mode = KernelPersistenceMode.Resolve(services, executable);
+        if (!testRun && mode is not (PersistenceMode.Balanced or PersistenceMode.Durable))
+            return (null, null, new(unavailable, $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
         var normalized = new JsonObject();
         foreach (var input in result.NormalizedInputs)
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));
-        return (normalized, null);
+        // Attached Test Runs keep the trigger's existing mode for selections outside the persisted child modes.
+        return (normalized, mode is PersistenceMode.Balanced or PersistenceMode.Durable ? mode.ToString() : null, null);
     }
 
     public async ValueTask DisposeAsync()
@@ -562,9 +573,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             logs.CreateLogger<KernelShellRuntime>().LogWarning("Inline Test Run settlements did not finish within the shell's disposal deadline.");
         }
     }
-
-    internal string? ReadLegacyTestWaitKey(string key) =>
-        activityKeys?.CanDeliverHistoricalTestWait(key) == true ? key : null;
 
     // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
     // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
@@ -629,23 +637,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     /// <summary>The tenant whose connections a run admitted under <paramref name="admitted"/> gets on this shell, or null.</summary>
     internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant.Tenant);
-
-    /// <summary>The shell's script engine: one service scope per evaluation, with the step's workflow state (spec 1264).</summary>
-    internal sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
-    {
-        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
-            CancellationToken cancellationToken) =>
-            EvaluateAsync(script, arguments, undefinedAsNull, null, cancellationToken);
-
-        // The step's workflow state goes through to the evaluator (spec 1264); without it a script has no variables.
-        public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
-            INativeStepState? state, CancellationToken cancellationToken)
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
-            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, state, cancellationToken);
-        }
-    }
 }
 
 internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, ILogger<PrepareKernelShell> logger) : IShellInitializer
@@ -664,9 +655,11 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
     }
 }
 
-internal sealed class PrepareKernelStore(KernelShellRuntime runtime) : IShellInitializer
+internal sealed class PrepareKernelStore(KernelShellRuntime runtime) : IShellInitializer, IElsaStoreMigration
 {
+    public bool HostOwned => false;
     public Task InitializeAsync(CancellationToken cancellationToken) => runtime.PrepareStoreAsync(cancellationToken);
+    public Task MigrateAsync(CancellationToken cancellationToken) => runtime.MigrateStoreAsync(cancellationToken);
 }
 
 internal sealed class PrepareKernelPublications(KernelShellRuntime runtime) : IShellInitializer
