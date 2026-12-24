@@ -1,8 +1,8 @@
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Resolution;
 
 namespace Elsa.Connections.Services;
 

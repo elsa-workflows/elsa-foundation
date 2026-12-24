@@ -52,31 +52,5 @@
     ".github/actions/install-chromium/**",
     "tools/ci/install_playwright_chromium.py",
     "tools/ci/test_install_playwright_chromium.py"
-  ],
-  "kernel": [
-    "prototypes/kernel-model/**",
-    "essentials/src/ActorFoundation/**",
-    "essentials/tests/ActorFoundation/**",
-    "essentials/src/Workflows/Runtime/Graph/**",
-    "essentials/src/Workflows/Runtime/Native/**",
-    "essentials/src/Workflows/Runtime/Statecharts/**",
-    "essentials/src/Workflows/Runtime/WorkflowActor/**",
-    "essentials/tests/Workflows/Runtime/Graph/**",
-    "essentials/tests/Workflows/Runtime/Native/**",
-    "essentials/tests/Workflows/Runtime/Statecharts/**",
-    "essentials/tests/Workflows/Runtime/WorkflowActor/**",
-    "essentials/build/Analyzers/**",
-    "essentials/tests/Directory.Build.props",
-    "Directory.Build.props",
-    "Directory.Build.targets",
-    "Directory.Packages.props",
-    "PackageVersioning.props",
-    "PackageRanges.targets",
-    "VersionLines.props",
-    ".editorconfig",
-    "tools/ci/actor-foundation/check-sqlite-shipped.sh",
-    "tools/ci/kernel_prototype_gate.py",
-    "tools/architecture/check-kernel-model-references.targets",
-    ".github/workflows/ci.yml"
   ]
 }

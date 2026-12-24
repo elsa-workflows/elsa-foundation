@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
