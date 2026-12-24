@@ -12,7 +12,7 @@ Steward(s): Sipke plus active API/security architects and agents.
 ## Purpose
 
 Execute the reviewed endpoint-framework and authorization decision from the
-[2026-08 spike report](../reports/endpoint-framework-authorization-spike-2026-08.md): ASP.NET Core
+[2026-08 spike report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/endpoint-framework-authorization-spike-2026-08.md): ASP.NET Core
 Minimal APIs are the target authoring model for all first-party REST APIs, FastEndpoints coexists
 only during bounded migration waves, Foundation Identity owns permission semantics, and CShells
 publishes validated endpoint generations atomically.
@@ -82,7 +82,7 @@ source audit identifies 164 concrete FastEndpoints registrations across 18 owner
 transition scanner records only 91 because it does not resolve indirect endpoint inheritance.
 
 The inventory evidence and grouping rationale are recorded in the
-[first-party REST API migration-wave report](../reports/first-party-rest-api-migration-waves-2026-08.md).
+[first-party REST API migration-wave report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/first-party-rest-api-migration-waves-2026-08.md).
 The canonical active backlog is the wave registry below and its self-contained GitHub issues.
 
 ## Remaining Wave Registry
@@ -146,8 +146,8 @@ and routing gates are complete. Later module waves receive separate issues rathe
 - [Delivery board: GitHub Project 45](https://github.com/orgs/elsa-workflows/projects/45)
 - [ADR 0068: First-party REST APIs use ASP.NET Core Minimal APIs](../adr/0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md)
 - [Spike issue #1329](https://github.com/elsa-workflows/elsa-foundation/issues/1329)
-- [Spike report](../reports/endpoint-framework-authorization-spike-2026-08.md)
-- [Remaining migration waves](../reports/first-party-rest-api-migration-waves-2026-08.md)
+- [Spike report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/endpoint-framework-authorization-spike-2026-08.md)
+- [Remaining migration waves](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/first-party-rest-api-migration-waves-2026-08.md)
 - [Foundation authorization contracts](../../essentials/src/Foundation/Identity/Core/Authorization/AuthorizationContracts.cs)
 - [Current endpoint security guard](../../essentials/tests/Architecture/Tests/EndpointSecurityTests.cs)
 - [Feature Composition Readiness](feature-composition-readiness.md)

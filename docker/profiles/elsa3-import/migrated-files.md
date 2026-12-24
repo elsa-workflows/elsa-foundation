@@ -1,8 +1,40 @@
-# Mount an already-converted Elsa 4 catalog
+# Run converted Elsa 3 workflows
 
-The Elsa 3 Import image includes two Elsa 4 JSON readers that you can enable in a mounted `shells.json`. The raw Elsa 3 import API still accepts Elsa 3 definitions. The file readers expect Elsa 4 reconciliation files.
+The `elsa3-import` image can load a folder of converted workflows at startup and publish them. The
+[migration CLI](../../../extensions/Elsa3/src/Migration/Tooling/README.md) writes that folder: its `workflows inventory`
+command converts an Elsa 3 export into `migrated/`. The image also keeps the raw Elsa 3 import API.
 
-The mounted directory follows this layout. Put workflow JSON files at the top level of `workflows/`. Use `[]` in `activities.json` when the activity catalog is empty. [Spec 1237 CLI contract](https://github.com/elsa-workflows/elsa-foundation/pull/5678)
+## Get the image
+
+Set `ELSA_PROFILE_IMAGE` to `elsaworkflows/elsa-foundation-host:elsa3-import-<version>`, or build it from your checkout
+and load the `demo.env` file the command prints:
+
+```sh
+python3 tools/docker-profiles/local-server-profile.py --profile elsa3-import
+```
+
+## Convert
+
+A converted workflow pins the exact version of every activity it uses, so the CLI must carry the versions of the image.
+From the commit the image was built from, list the image's activity versions:
+
+```sh
+docker run --rm --entrypoint cat "$ELSA_PROFILE_IMAGE" /app/profile-desired.json |
+  jq -r '.packages[] | select(.id | startswith("Elsa.Activities.")) | .version' | sort -u
+```
+
+If that prints one version, build the CLI with it:
+
+```sh
+dotnet run --project extensions/Elsa3/src/Migration/Cli -p:Version=<version> -- \
+  workflows inventory <export> --out <dir>
+```
+
+If it prints several, as it can for a preview image, use the raw Elsa 3 import API instead: it converts inside the
+image. A workflow that pins a version the image lacks is imported but not published. The container log says so, and the
+host still reports ready.
+
+## Mount the folder
 
 ```text
 migrated/
@@ -12,7 +44,8 @@ migrated/
     └── example.json
 ```
 
-From the repository root, generate a complete shell file that enables the readers. The sample uses a CLR-backed catalog activity that writes one line. Set `migrated_dir` to your converted folder to load your own files.
+Enable the two file readers in a complete shell file. The [sample folder](example-migrated) checks the deployment before
+you load your own; set `migrated_dir` to the absolute path of your `migrated/` folder when you do.
 
 ```sh
 profile_dir="$PWD/docker/profiles/elsa3-import"
@@ -22,13 +55,31 @@ jq --slurpfile readers "$profile_dir/migrated-files.features.json" \
   "$profile_dir/shells.json" > import-shells.json
 ```
 
-Use the standard profile deployment settings with the Elsa 3 Import image. Mount `import-shells.json` as the complete shell file and the catalog directory as a second read-only volume. [Profile deployment settings](../README.md#configure-a-deployment)
+Put the [administrator password and the recovery signing key](../README.md#configure-a-deployment) in `migration.env`,
+and start the host on an empty volume:
 
 ```sh
---mount "type=bind,source=$PWD/import-shells.json,target=/app/shells.json,readonly" \
---mount "type=bind,source=$migrated_dir,target=/app/migrated,readonly"
+docker run --rm --name elsa3-migration --publish 127.0.0.1:5096:8080 \
+  --env ASPNETCORE_ENVIRONMENT=Development --env-file ./migration.env \
+  --mount type=volume,source=elsa3-migration-data,target=/app/data \
+  --mount "type=bind,source=$PWD/import-shells.json,target=/app/shells.json,readonly" \
+  --mount "type=bind,source=$migrated_dir,target=/app/migrated,readonly" \
+  "$ELSA_PROFILE_IMAGE"
 ```
 
-At startup, the activity reader reconciles the catalog and the workflow reader reconciles and requests publication of the workflows. After readiness, check that each expected workflow has an active publication. The built-in Actor Foundation runs the published Native and Flowchart workflows. Check committed activity outcomes through Runtime History. The sample workflow has ID `wfdef-migrated-files-example` and writes `Hello from the mounted Elsa 4 catalog`. [Activity JSON format](../../../essentials/src/Activities/Design/Reconciliation/Json/README.md) · [Workflow JSON format and publication behavior](../../../essentials/src/Workflows/Design/Reconciliation/Json/README.md)
+When `GET /health/ready` returns 200, check that each workflow has an active publication. The sample workflow has ID
+`wfdef-migrated-files-example` and writes `Hello from the mounted Elsa 4 catalog`.
+File formats: [activities](../../../essentials/src/Activities/Design/Reconciliation/Json/README.md) and
+[workflows](../../../essentials/src/Workflows/Design/Reconciliation/Json/README.md).
 
-The current main-line engine refuses source-owned composite activities with child activity-version dependencies. The fix is on the Elsa 3 migration initiative branch. The sample exercises the readers supported by main, including workflow execution using an activity supplied by the mounted catalog. [Source-owned composite dependency fix](https://github.com/elsa-workflows/elsa-foundation/pull/5685)
+## Call the API with a bearer token
+
+Signing in as `admin` gives a cookie. To let a client exchange it for a token at `/_elsa/identity/token`, add this to
+`migration.env`. These tokens use a development key and stop working when the container restarts.
+
+```dotenv
+Elsa__Authentication__Enabled=true
+Elsa__Identity__OpenIddict__EntityFrameworkCore__Enabled=true
+CShells__Shells__default__Features__FoundationIdentityApi=true
+CShells__Shells__default__Features__FoundationIdentityOpenIddict__IsDevelopmentOrDemo=true
+```

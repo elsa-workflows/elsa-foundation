@@ -25,7 +25,7 @@ definitive-negative claim:
 
 For the end-state design — sessions, checkpoint-atomic durable intent, completeness/integrity barriers,
 governed kind catalogs, capture profiles, durable persistence — see
-[the Runtime Execution Evidence PRD](../../../../docs/plans/runtime-execution-evidence-prd.md) and epic
+[the Runtime Execution Evidence PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/runtime-execution-evidence-prd.md) and epic
 [#1132](https://github.com/elsa-workflows/elsa-foundation/issues/1132). This module is a reduced,
 process-local demonstration and does not close [#1133](https://github.com/elsa-workflows/elsa-foundation/issues/1133).
 

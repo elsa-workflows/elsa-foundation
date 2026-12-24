@@ -17,15 +17,15 @@ Tracking:
 - [EF Core persistence Project 49](https://github.com/orgs/elsa-workflows/projects/49)
 - [ADR fidelity and governance reconciliation #1666](https://github.com/elsa-workflows/elsa-foundation/issues/1666)
 - [Bounded inventory predecessor #1654](https://github.com/elsa-workflows/elsa-foundation/issues/1654)
-- [Completion ledger](../reports/ef-core-persistence-completion-ledger.md)
+- [Completion ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence-completion-ledger.md)
 
 This decision supersedes:
 
-- [ADR 0042](0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md), which
+- [ADR 0042](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md), which
   selected Groundwork as Elsa Foundation's only first-party family;
-- [ADR 0065](0065-groundwork-persistence-targets-are-named-and-lanes-bind-to-them.md), which defined
+- [ADR 0065](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0065-groundwork-persistence-targets-are-named-and-lanes-bind-to-them.md), which defined
   Groundwork-specific target and lane topology; and
-- [ADR 0072](0072-ef-first-relational-persistence-with-provider-derived-contexts.md), which accepted
+- [ADR 0072](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0072-ef-first-relational-persistence-with-provider-derived-contexts.md), which accepted
   a bounded EF lane after the Secrets pilot while retaining Groundwork elsewhere.
 
 Their evidence and historical reasoning remain intact.
@@ -158,7 +158,7 @@ control room's active objective; explicitly assigned non-overlapping workers may
 issues. Material uncertainty is resolved by bounded spikes before implementation-ready Tasks are
 created. Each coherent PR targets `main`; there is no long-lived integration branch.
 
-The [completion ledger](../reports/ef-core-persistence-completion-ledger.md) is the audit boundary.
+The [completion ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence-completion-ledger.md) is the audit boundary.
 Groundwork or MongoDB is not declared removed from a broad text search alone.
 
 ## Constitution analysis
@@ -173,7 +173,7 @@ this ADR does not pre-authorize an exception.
 
 The Elsa constitution still contains EF package examples written for an earlier implementation
 state. The now-historical
-[Zero-EF constitution review](../reports/zero-ef-constitution-review.md) records the opposite former
+[Zero-EF constitution review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/zero-ef-constitution-review.md) records the opposite former
 direction rather than current findings. Updating the constitution examples is a separate governed
 propagation task, not an implied amendment in this decision.
 
@@ -189,7 +189,7 @@ propagation task, not an implied amendment in this decision.
   Groundwork as the only durable Execution Evidence provider and requires a replacement decision.
 - Groundwork-specific statements in Runtime, diagnostics, serialization, program-goal, spec, plan,
   and evidence artifacts remain truthful history until their owning issues reconcile them. The
-  still-proposed [Runtime Execution Evidence PRD](../plans/runtime-execution-evidence-prd.md) has
+  still-proposed [Runtime Execution Evidence PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/runtime-execution-evidence-prd.md) has
   already been reconciled to EF-owned durability and timing-independent correctness; its prototype
   notes preserve Groundwork only as explicitly historical evidence.
 

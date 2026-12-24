@@ -4,7 +4,7 @@
 
 ## Summary
 
-Deliver #3437 as a connected candidate contract: evolve existing Agent sources and Studio contributions, preserve complete prompt requests, move domain behavior to its owning modules, and prove one native workflow working-state change plus one unrelated server effect. #3438 then consumes real packages in an independent module and gates contract freeze. The [M0 baseline](../../docs/reports/weaver-baseline.md) remains the inventory; M2 durable recovery and M3/M4 broad journeys remain separate leaves.
+Deliver #3437 as a connected candidate contract: evolve existing Agent sources and Studio contributions, preserve complete prompt requests, move domain behavior to its owning modules, and prove one native workflow working-state change plus one unrelated server effect. #3438 then consumes real packages in an independent module and gates contract freeze. The [M0 baseline](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/weaver-baseline.md) remains the inventory; M2 durable recovery and M3/M4 broad journeys remain separate leaves.
 
 The native example uses a harmless `SetDesignerPosition` on an existing node, exact draft identity/revision and observed editor state. It preserves native atomic validation, dirty state, guarded whole-batch undo and explicit save/publish. Its bounded client bridge is delivered here, not deferred.
 

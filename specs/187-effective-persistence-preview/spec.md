@@ -6,7 +6,7 @@
 
 **Status**: Implemented — [PR #2183](https://github.com/elsa-workflows/elsa-foundation/pull/2183) for [#2177](https://github.com/elsa-workflows/elsa-foundation/issues/2177). Delivery verified on main `7bee192e9d7022fcb9889827ab051c9fb5977a20`: exact-head review/CI and resulting-main CI, Maps, filters, Code Quality, Packages and Docker gates passed. Canonical implementation evidence records actual results and retained platform/input limits; broader program outcomes and separately tracked corrections remain open.
 
-**Input**: Program [#1959](https://github.com/elsa-workflows/elsa-foundation/issues/1959), developer epic [#1962](https://github.com/elsa-workflows/elsa-foundation/issues/1962), and the delivered [persistence evidence investigation](../../docs/reports/runtime-composition/developer-persistence-evidence.md). Preserve granular selection, shared defaults, explicit overrides and legacy compatibility while explaining edited compositions before deployment.
+**Input**: Program [#1959](https://github.com/elsa-workflows/elsa-foundation/issues/1959), developer epic [#1962](https://github.com/elsa-workflows/elsa-foundation/issues/1962), and the delivered [persistence evidence investigation](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/developer-persistence-evidence.md). Preserve granular selection, shared defaults, explicit overrides and legacy compatibility while explaining edited compositions before deployment.
 
 ## User Scenarios & Testing
 

@@ -1,7 +1,7 @@
 # Output binding coercion authoring and inspection
 
 This note describes the implemented authoring and inspection surface for the
-[Typed Output Binding Coercion PRD](../plans/output-binding-coercion-prd.md).
+[Typed Output Binding Coercion PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/output-binding-coercion-prd.md).
 Terminology such as output binding coercion and conversion profile is defined in
 the [Elsa glossary](../glossary/elsa.md).
 

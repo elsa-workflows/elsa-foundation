@@ -6,7 +6,7 @@ description: "Task list for spec 083 — Runtime execution-time expression carri
 
 **Input**: Design documents from `specs/083-runtime-execution-expression-carrier/`
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
-**Governing decision**: [ADR 0030](../../docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md)
+**Governing decision**: [ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md)
 **Architect decisions (2026-07-02)**: generic output accessors only (research.md R4); `RuntimeWorkflowExecutionContextTests` removal approved, objective re-based onto new carrier tests.
 
 **Tests**: Included (the D4 guardrail + accessor/write-back end-to-end tests are core deliverables of this unit).

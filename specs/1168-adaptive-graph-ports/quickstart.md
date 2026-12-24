@@ -24,4 +24,4 @@ The complete Workflows suite has 2,692 tests across 199 files. Compare execution
 
 ## Inspected visuals
 
-[Vertical light](evidence/vertical-light.png), [vertical dark](evidence/vertical-dark.png), [independent named branches](evidence/branches.png), [top outcome and selected-node tools after zoom](evidence/top-outcome-tools.png).
+[Vertical light](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1168-adaptive-graph-ports/evidence/vertical-light.png), [vertical dark](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1168-adaptive-graph-ports/evidence/vertical-dark.png), [independent named branches](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1168-adaptive-graph-ports/evidence/branches.png), [top outcome and selected-node tools after zoom](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1168-adaptive-graph-ports/evidence/top-outcome-tools.png).

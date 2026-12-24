@@ -144,5 +144,5 @@ Sequenced so the risky part lands behind a proven equivalence rather than in fro
 **Cross-references:** [ADR 0063](0063-bpmn-moves-to-a-host-agnostic-library.md) (why sharing code with BPMN is
 withdrawn); [ADR 0027](0027-scoped-variable-references-include-declaring-scope.md) and
 [ADR 0028](0028-loop-body-runs-in-a-per-iteration-variable-scope.md) (the scope model iteration keys hang off);
-[execution model comparison](../reports/execution-model-comparison-2026-08.md) §5.4 (the Flowchart-versus-BPMN
+[execution model comparison](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/execution-model-comparison-2026-08.md) §5.4 (the Flowchart-versus-BPMN
 analysis this decision comes out of, including the withdrawn extraction recommendation).

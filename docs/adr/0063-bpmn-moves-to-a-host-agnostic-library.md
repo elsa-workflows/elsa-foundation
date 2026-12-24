@@ -146,7 +146,7 @@ The original extraction counts, paths and constitution references above describe
 this acceptance makes no new constitution amendment or ratification claim.
 
 Foundation consumes released `Bpmn.Model`, `Bpmn.Semantics` and `Bpmn.Interchange` **0.5.0**.
-The [parity report and cut ledger](../reports/evidence/bpmn-adoption-0.5.0/cut-ledger.md)
+The [parity report and cut ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/evidence/bpmn-adoption-0.5.0/cut-ledger.md)
 distinguish the selected neutral profile from actual Foundation binding support.
 
 The delivered adapter uses `BpmnProcessRuntime`, `BpmnStateCodec` and `BpmnWorkLedger` in
@@ -171,7 +171,7 @@ Verification includes actual checkpoints captured before deletion of the old wri
 continuation, native-composite integration, called error/escalation recovery, retry-safe broadcast,
 and normal Studio import/edit/publish/run/reload/export. The
 [implementation task ledger](../../specs/1006-bpmn-library-adoption/tasks.md) links each source-bound
-receipt; the [latest pre-merge host/Studio qualification](../../specs/1006-bpmn-library-adoption/evidence/round3-fixed-host-qualification.md)
+receipt; the [latest pre-merge host/Studio qualification](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1006-bpmn-library-adoption/evidence/round3-fixed-host-qualification.md)
 and [review round 5](https://github.com/elsa-workflows/elsa-foundation/pull/3338#issuecomment-6459660974)
 keep their own revision scopes. Resulting-main verification is linked above separately.
 
