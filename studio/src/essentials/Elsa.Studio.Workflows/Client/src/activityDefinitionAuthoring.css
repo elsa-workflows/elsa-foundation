@@ -29,9 +29,10 @@
   /* Give each toolbar action its own intrinsic-width column. */
   display: grid;
   grid-template-columns: repeat(4, max-content);
+  gap: .5rem;
   flex: 0 0 auto;
   max-width: 100%;
-  align-items: start;
+  align-items: center;
   justify-content: flex-end;
 }
 
@@ -41,7 +42,7 @@
 /* Status occupies its own final row, so feedback never moves the action targets. */
 .ad-publication-toolbar { display: contents; }
 
-.ad-authoring-toolbar-actions > button:not(.studio-button),
+.ad-authoring-toolbar-actions > button:not(.studio-button, .wf-icon-button),
 .ad-authoring-more-actions > summary,
 .ad-authoring-advanced > summary,
 .ad-authoring-history > summary {
@@ -58,35 +59,6 @@
   cursor: pointer;
   font: inherit;
   white-space: nowrap;
-}
-
-.ad-draft-editor .ad-authoring-toolbar-actions > .wf-icon-button:not(:disabled) {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-color: var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-  color: var(--wf-text);
-}
-
-.ad-draft-editor .ad-authoring-toolbar-actions > .wf-icon-button:disabled {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-color: var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-}
-
-.ad-draft-editor .ad-authoring-toolbar-actions > .wf-run-button {
-  height: 32px;
-  min-height: 32px;
-  padding: 0 10px;
-  border-color: color-mix(in srgb, var(--studio-accent) 35%, var(--studio-border));
-  border-radius: var(--wf-radius);
 }
 
 .ad-authoring-toolbar-actions .studio-split-button-primary { flex: 1 1 auto; }
@@ -201,9 +173,11 @@
   .ad-draft-editor .wf-editor-identity .studio-breadcrumbs { white-space: nowrap; }
   .ad-draft-editor .wf-editor-identity .studio-breadcrumb-current { display: block; overflow: hidden; text-overflow: ellipsis; }
   .ad-draft-editor .wf-editor-title > strong { min-height: 2lh; align-content: center; white-space: normal; overflow-wrap: anywhere; }
-  .ad-draft-editor .ad-authoring-toolbar-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-  .ad-authoring-toolbar-actions > .wf-publish-actions { grid-column: 1 / -1; }
-  .ad-authoring-toolbar-actions > button,
+  /* Keep each action at its own width and wrap, because equal columns are narrower than the publish button. */
+  .ad-draft-editor .ad-authoring-toolbar-actions { display: flex; flex-wrap: wrap; width: 100%; gap: .35rem; }
+  .ad-draft-editor .ad-authoring-toolbar-actions > button { flex: 0 0 auto; }
+  .ad-draft-editor .ad-authoring-toolbar-actions > .wf-run-button { width: auto; }
+  .ad-authoring-toolbar-actions > button:where(:not(.wf-icon-button)),
   .ad-authoring-more-actions > summary,
   .ad-authoring-advanced > summary,
   .ad-authoring-history > summary { min-width: 0; padding: .45rem .35rem; gap: .25rem; font-size: var(--studio-label-size); }
@@ -215,20 +189,10 @@
 }
 
 @media (max-width: 600px) {
-  .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .35rem;
-    width: 100%;
-  }
-
-  .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > .wf-publish-actions { flex: 1 1 100%; }
-  .ad-draft-editor.is-graph-designer .ad-publication-toolbar-status { width: 100%; min-width: 0; flex: 1 1 100%; contain: none; }
-  .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > button,
+  .ad-draft-editor .ad-publication-toolbar-status { width: 100%; min-width: 0; flex: 1 1 100%; contain: none; }
+  .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > button:where(:not(.wf-icon-button)),
   .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > details > summary { min-width: 0; padding: .45rem .35rem; gap: .25rem; font-size: var(--studio-label-size); }
-  .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > .wf-icon-button { padding: 0; }
+  .ad-draft-editor .ad-authoring-toolbar-actions > .studio-button.wf-run-button { padding-block: 0; }
 }
 
 @media (max-width: 560px) {

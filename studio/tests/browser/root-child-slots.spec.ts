@@ -44,7 +44,7 @@ for (const theme of ["light", "dark"]) {
     await page.locator(".wf-slot-row > button").filter({ hasText: "Else" }).click();
     await expect(page.getByLabel("Sequence canvas", { exact: true })).toBeVisible();
     await expect(page.locator(".wf-sequence-step")).toHaveCount(1);
-    await expect(page.locator(".wf-breadcrumb")).toHaveText("RootIf / Else");
+    await expect(page.locator(".wf-breadcrumb")).toHaveText("Root›If / Else");
     await page.getByRole("button", { name: "1. Write Line", exact: true }).click();
     await page.getByRole("button", { name: "Delete Write Line", exact: true }).click();
     await expect(page.locator(".wf-sequence-step")).toHaveCount(0);
@@ -70,7 +70,7 @@ test("read-only Activity Graph diagnostic navigates and focuses a secondary root
   await page.getByRole("button", { name: "Focus Else diagnostic", exact: true }).click();
   await expect(page.getByTestId("diagnostic-result")).toHaveText("focused");
   await expect(page.locator(".wf-sequence-step[data-id='else-leaf']")).toBeFocused();
-  await expect(page.locator(".wf-breadcrumb")).toHaveText("RootIf / Else");
+  await expect(page.locator(".wf-breadcrumb")).toHaveText("Root›If / Else");
   expect(await page.getByTestId("activity-graph-payload").textContent()).toBe(before);
   await expect(page.getByRole("button", { name: "Undo Activity Graph edit", exact: true })).toBeDisabled();
 });

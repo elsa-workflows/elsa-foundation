@@ -135,22 +135,6 @@
   white-space: nowrap;
 }
 
-.wf-editor-toolbar .wf-run-button {
-  border-color: color-mix(in srgb, var(--studio-accent) 35%, var(--studio-border));
-  background: var(--studio-surface);
-  color: var(--studio-text);
-  font-weight: 600;
-}
-
-.wf-editor-toolbar .wf-run-button:hover:not(:disabled) {
-  background: var(--studio-accent-soft);
-}
-
-.wf-editor-toolbar .wf-run-button:disabled {
-  background: var(--studio-surface-muted);
-  border-color: var(--studio-border);
-}
-
 .wf-editor-toolbar button:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 2px;
