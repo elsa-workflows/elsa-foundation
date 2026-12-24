@@ -1,4 +1,10 @@
 #nullable enable
+Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.Array = 2 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.Object = 1 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.SingleValue = 3 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.Unknown = 0 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShapeExtensions
 const Elsa.Primitives.Models.TypeAliasConvention.AnyAlias = "Any" -> string!
 const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ActionForbidden = "activity.action.forbidden" -> string!
 const Elsa.Primitives.Diagnostics.ActivityErrorCodes.AuthorizationDenied = "activity.authorization.denied" -> string!
@@ -220,9 +226,12 @@ static Elsa.Primitives.Models.ClrActivityDescriptor.operator !=(Elsa.Primitives.
 static Elsa.Primitives.Models.ClrActivityDescriptor.operator ==(Elsa.Primitives.Models.ClrActivityDescriptor? left, Elsa.Primitives.Models.ClrActivityDescriptor? right) -> bool
 static Elsa.Primitives.Models.Result.Failure<T>(System.Exception! exception) -> Elsa.Primitives.Models.Result<T>!
 static Elsa.Primitives.Models.Result.Success<T>(T value) -> Elsa.Primitives.Models.Result<T>!
+static Elsa.Primitives.Models.DeclaredJsonShapeExtensions.CanFill(this Elsa.Primitives.Models.DeclaredJsonShape source, Elsa.Primitives.Models.DeclaredJsonShape target) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.CanonicalAlias(System.Type! type) -> string!
 static Elsa.Primitives.Models.TypeAliasConvention.IsAny(string? alias) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.IsDynamicKind(string? alias) -> bool
+static Elsa.Primitives.Models.TypeAliasConvention.IsJson(string? alias) -> bool
+static Elsa.Primitives.Models.TypeAliasConvention.JsonShapeOf(string! alias, Elsa.Primitives.Models.CollectionKind collectionKind) -> Elsa.Primitives.Models.DeclaredJsonShape
 static Elsa.Primitives.Models.TypeAliasConvention.ReadAlias(string? alias) -> string?
 static Elsa.Primitives.Models.TypeAliasConvention.IsShapedJson(string? alias) -> bool
 static Elsa.Primitives.Models.TypeReference.operator !=(Elsa.Primitives.Models.TypeReference? left, Elsa.Primitives.Models.TypeReference? right) -> bool

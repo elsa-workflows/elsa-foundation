@@ -3,6 +3,8 @@ extern alias ActivityKit;
 
 using System.Text.Json;
 using Elsa.Activities.Scripting.Activities;
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +23,8 @@ public sealed class RunJavaScriptConformanceTests
     {
         using var document = JsonDocument.Parse(args);
         var services = new ServiceCollection().AddMemoryCache()
-            .AddSingleton<Contract.IActivityExecutionSettings, ExecutionSettings>();
+            .AddSingleton<Contract.IActivityExecutionSettings, InvocationServices>()
+            .AddSingleton<IExecutionWarningSink, InvocationServices>();
         new JavaScriptFeature().ConfigureServices(services);
         new JintFeature().ConfigureServices(services);
         new ActivitiesScriptingFeature().ConfigureServices(services);
@@ -54,8 +57,9 @@ public sealed class RunJavaScriptConformanceTests
             }));
     }
 
-    private sealed class ExecutionSettings : Contract.IActivityExecutionSettings
+    private sealed class InvocationServices : Contract.IActivityExecutionSettings, IExecutionWarningSink
     {
         public bool UndefinedAsNull => true;
+        public void Report(ExecutionWarning warning) => Assert.Fail($"Unexpected warning {warning.Code}.");
     }
 }

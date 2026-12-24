@@ -114,7 +114,7 @@ public sealed class ConversionTests
         Assert.Equal("[{\"id\":2},{\"id\":3}]", Native.Conversions.Text(Native.Conversions.Apply(json, JsonValue.Create("[{\"id\":2},{\"id\":3}]"))));
         Assert.StartsWith("malformed JSON content: ", Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json, JsonValue.Create("{not-json"))).Message, StringComparison.Ordinal);
         Assert.StartsWith("malformed JSON content: ", Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json, JsonValue.Create(""))).Message, StringComparison.Ordinal);
-        Assert.Equal("JSON object conversion requires a JSON object root value",
+        Assert.Equal("a JSON array is not a JSON object",
             Assert.Throws<Native.NativeConversionException>(() => Native.Conversions.Apply(json with { Shape = Native.JsonShape.Object }, JsonValue.Create("[1,2]"))).Message);
     }
 
@@ -284,8 +284,8 @@ public sealed class ConversionTests
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Mapped(JsonText()));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true, Shape = Native.JsonShape.Object }, Mapped(JsonText("JsonObject")));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "Boolean" }, Mapped(JsonPlan("Boolean")));
-        Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "Int32", Nullable = true }, Mapped(JsonPlan("System.Int32?")));
-        Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "String", Nullable = true }, Mapped(JsonPlan("String")));
+        Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "Int32" }, Mapped(JsonPlan("System.Int32?")));
+        Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Shape = Native.JsonShape.Scalar, Scalar = "String" }, Mapped(JsonPlan("String")));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.JsonText),
             Mapped(Plan("AcmeOrder", "String", ValueConversionOperation.Profile, ValueRepresentation.StructuredValue, "elsa.json-string")));
     }
@@ -550,4 +550,33 @@ public sealed class ConversionTests
     private static ExecutableNode Deciding(RuntimeInputBinding condition) =>
         Sequence("root", Node("check", Types.If, [condition], Structure("elsa.if.structure", new { then = "yes", @else = "no" }),
             [Slot("If.Then", SetOutput("yes", "taken", Literal("value", "yes", "String"))), Slot("If.Else", SetOutput("no", "taken", Literal("value", "no", "String")))]));
+
+    [Theory]
+    [InlineData("JsonObject", "[1]", "a JSON array is not a JSON object")]
+    [InlineData("JsonObject", "7", "a JSON number is not a JSON object")]
+    [InlineData("JsonArray", "{}", "a JSON object is not a JSON array")]
+    [InlineData("System.Text.Json.Nodes.JsonArray", "\"[1]\"", "a JSON string is not a JSON array")]
+    public async Task A_value_of_another_shape_than_the_input_faults_its_node(string target, string value, string reason)
+    {
+        var root = Sequence("root", SetOutput("write", "order", Request("value", "order", JsonPlan(target))));
+
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root)), input: new JsonObject { ["order"] = JsonNode.Parse(value) });
+
+        Assert.Equal((Contract.ActorStatus.Faulted, "input.conversion.failed"), (turn.Status, turn.SubStatus));
+        Assert.EndsWith($"The value does not convert: {reason}.", turn.Output!["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("JsonObject", "{\"id\":1}")]
+    [InlineData("JsonArray", "[1,2]")]
+    [InlineData("JsonObject", "null")]
+    [InlineData("JsonArray", "null")]
+    [InlineData("Boolean", "null")]
+    public void Formatted_content_of_the_target_shape_converts_and_null_is_never_a_mismatch(string target, string content)
+    {
+        var workflow = MapPrototype(Executable(Reading(VariableRead("text", "v-n", plan: JsonText(target))), Variable("v-n", "n")));
+        var conversion = Assert.IsType<Native.ConvertedBinding>(workflow.Nodes["reader"].Inputs["text"]).Conversion;
+
+        Assert.Equal(content, Native.Conversions.Text(Native.Conversions.Apply(conversion, JsonValue.Create(content))));
+    }
 }
