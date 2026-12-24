@@ -1,7 +1,7 @@
 import { BasicTaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskForm";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { StudioField, StudioFormField, StudioFieldAdornmentProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/forms/Field";
+import { StudioField, StudioFormField, StudioFieldAdornmentProvider } from "@elsa-workflows/studio-ui";
 import { applyThemeStyleVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { getTheme, getThemeColorScheme, getThemeModeDefinition, isThemeMode, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
 import { applyWorkspaceStyle, isWorkspaceStyle } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles";

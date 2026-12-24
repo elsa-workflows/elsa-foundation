@@ -1,3 +1,6 @@
+using Elsa.Activities;
+using Elsa.Activities.Design.Core.Reconciliation;
+using Elsa.Activities.Design.Tests;
 using System.Text.Json;
 using System.Threading.Channels;
 using Elsa.Events.Core.Contracts;
@@ -327,6 +330,27 @@ public sealed class WorkflowsVersionReconcilerTests
         Assert.Null(saved.DeletedAt);
     }
 
+    [Fact]
+    public async Task A_host_upgrade_does_not_look_like_changed_content()
+    {
+        var incomingState = new WorkflowDefinitionState([], null, [], [], null);
+        var storedState = new WorkflowDefinitionState([], null, [], [], null);
+        var incoming = BuildIncomingVersion(definitionId: "wf-same", version: "1.0.0", name: "Same", state: incomingState);
+        var logger = new RecordingLogger<WorkflowsVersionReconciler>();
+        var serializer = new FakePayloadSerializer()
+            .With(incomingState, """{"activityVersionId":"Elsa.WriteLine@4.0.1"}""")
+            .With(storedState, """{"activityVersionId":"Elsa.WriteLine@4.0.0"}""");
+
+        await NewReconciler(
+            new CapturingSender { ToContribute = [incoming] },
+            new StubDefinitionStore().With(new WorkflowDefinition { Id = "wf-same", Name = "Same" }),
+            new StubVersionStore().With(new WorkflowDefinitionVersion("wf-same", "1.0.0") { State = storedState }),
+            new SpyMaterializeDefinitionCommand(), new SpyMaterializeVersionCommand(), DuplicateHandling.Skip,
+            logger: logger, serializer: serializer, activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
     [Theory]
     [InlineData("{\"value\":\"A\"}", "{\"value\":\"B\"}", true)]
     [InlineData("{\"n\":1,\"raw\":\"<雪\"}", " { \"raw\":\"\\u003C雪\", \"n\":1.0 } ", false)]
@@ -522,8 +546,8 @@ public sealed class WorkflowsVersionReconcilerTests
             ToContributeClaims = [NewClaim("wf-new", "1.0.0"), NewClaim("wf-existing", "2.0.0"), NewClaim("wf-throws", "1.0.0"), NewClaim("wf-valid", "1.0.0")],
             Validation = new()
             {
-                ["wf-new"] = () => [new("a/inputs/text", "InputOutput/MissingRequired", authoredValue), new("b", "Graph/UnknownActivityVersion", authoredValue)],
-                ["wf-existing"] = () => [new("c", "Graph/UnknownActivityVersion", authoredValue)],
+                ["wf-new"] = () => [new("a/inputs/text", "InputOutput/MissingRequired", authoredValue), new("b", "Graph/UnhandledStructure", authoredValue)],
+                ["wf-existing"] = () => [new("c", "Graph/UnhandledStructure", authoredValue)],
                 ["wf-throws"] = () => throw new FormatException(authoredValue),
                 ["wf-valid"] = () => [new("d", "Variables/Unused", "advice") { Severity = ValidationSeverities.Warning }]
             }
@@ -545,10 +569,29 @@ public sealed class WorkflowsVersionReconcilerTests
         Assert.Equal(
         [
             "Skipping workflow definition 'wf-new' v1.0.0: InputOutput/MissingRequired at 'a/inputs/text'",
-            "Skipping workflow definition 'wf-new' v1.0.0: Graph/UnknownActivityVersion at 'b'",
-            "Skipping workflow definition 'wf-existing' v2.0.0: Graph/UnknownActivityVersion at 'c'",
+            "Skipping workflow definition 'wf-new' v1.0.0: Graph/UnhandledStructure at 'b'",
+            "Skipping workflow definition 'wf-existing' v2.0.0: Graph/UnhandledStructure at 'c'",
             "Skipping workflow definition 'wf-throws' v1.0.0: Validation/Faulted at '$workflow'"
         ], log.Warnings.Select(warning => warning.Message));
+    }
+
+    [Fact]
+    public async Task A_refused_item_names_the_activity_version_the_host_lacks()
+    {
+        const string message = "Activity 'greet' references activity version 'Acme.Greet@1.2.0', which does not exist in the activity catalog.";
+        var sender = new CapturingSender
+        {
+            ToContribute = [BuildIncomingVersion("wf-new", "1.0.0")],
+            Validation = new() { ["wf-new"] = () => [new("greet", ValidationCategories.UnknownActivityVersion, message)] }
+        };
+        var log = new RecordingLogger<WorkflowsVersionReconciler>();
+        var reconciler = NewReconciler(
+            sender, new StubDefinitionStore(), new StubVersionStore(), new SpyMaterializeDefinitionCommand(), new SpyMaterializeVersionCommand(),
+            DuplicateHandling.Skip, logger: log);
+
+        await reconciler.Reconcile(CancellationToken.None);
+
+        Assert.Equal($"Skipping workflow definition 'wf-new' v1.0.0: Graph/UnknownActivityVersion at 'greet': {message}", Assert.Single(log.Warnings).Message);
     }
 
     [Fact]
@@ -582,6 +625,7 @@ public sealed class WorkflowsVersionReconcilerTests
         DuplicateHandling duplicateHandling,
         ISaveWorkflowDefinitionCommand? saveDef = null,
         ILogger<WorkflowsVersionReconciler>? logger = null,
+        IActivityRegistry? activityRegistry = null,
         IPayloadSerializer? serializer = null,
         TimeProvider? timeProvider = null)
     {
@@ -596,7 +640,8 @@ public sealed class WorkflowsVersionReconcilerTests
             addVer,
             saveDef ?? new SpySaveDefinitionCommand(),
             serializer ?? new FakePayloadSerializer(),
-            timeProvider);
+            timeProvider,
+            activityRegistry);
     }
 
     private static IWorkflowDefinitionVersion BuildIncomingVersion(
@@ -646,7 +691,7 @@ public sealed class WorkflowsVersionReconcilerTests
         private readonly Dictionary<object, string> _map = new(ReferenceEqualityComparer.Instance);
         public FakePayloadSerializer With(object payload, string canonical) { _map[payload] = canonical; return this; }
         public string Serialize(object payload) => _map.TryGetValue(payload, out var s) ? s : JsonSerializer.Serialize(payload);
-        public JsonElement SerializeToElement(object payload) => throw new NotSupportedException();
+        public JsonElement SerializeToElement(object payload) => JsonElement.Parse(Serialize(payload));
         public object Deserialize(string serializedData) => throw new NotSupportedException();
         public object Deserialize(string serializedData, Type type) => throw new NotSupportedException();
         public object Deserialize(JsonElement serializedData) => throw new NotSupportedException();

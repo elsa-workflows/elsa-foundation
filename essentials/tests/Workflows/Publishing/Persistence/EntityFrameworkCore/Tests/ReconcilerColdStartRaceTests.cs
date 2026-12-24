@@ -301,7 +301,7 @@ internal static class WorkflowReconciliationPass
             new HandlingPublisher<WorkflowVersionsReconciling>(new WorkflowVersionsReconcilingHandler(
                 new WorkflowDefinitionFactory(identities),
                 new WorkflowDefinitionVersionFactory(identities),
-                [source])),
+                [source], Serializer, NullLogger<WorkflowVersionsReconcilingHandler>.Instance)),
             Options.Create(new WorkflowVersionReconcilerOptions()),
             definitionRead is null ? definitions : new PausingDefinitionStore(definitions, definitionRead),
             versionCheck is null ? versions : new PausingVersionStore(versions, versionCheck),

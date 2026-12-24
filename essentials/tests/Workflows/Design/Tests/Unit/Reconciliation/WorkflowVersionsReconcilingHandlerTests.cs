@@ -1,5 +1,10 @@
+using Elsa.Activities;
+using Elsa.Activities.Design.Core.Reconciliation;
+using Elsa.Activities.Design.Tests;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Versioning;
+using Elsa.Serialization.Testing;
+using Elsa.Testing;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Services;
 using Elsa.Workflows.Design.Reconciliation.Contracts;
@@ -7,6 +12,8 @@ using Elsa.Workflows.Design.Core.Reconciliation;
 using Elsa.Workflows.Design.Reconciliation.Handlers;
 using Elsa.Workflows.Design.Reconciliation.Models;
 using Elsa.Workflows.Design.Reconciliation.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Elsa.Workflows.Design.Tests.Unit.Reconciliation;
@@ -152,7 +159,7 @@ public sealed class WorkflowVersionsReconcilingHandlerTests
     [Fact]
     public async Task Claim_preserves_the_entry_deletion_marker()
     {
-        var deleted = Entry("wf-del", "Deleted", version: "1.0.0") with { Deleted = true };
+        var deleted = Entry("wf-del", "Deleted", version: "1.0.0") with { Deleted = true, State = null! };
         var handler = NewHandler(new StubSource("Json", "test", [deleted], requestsPublication: true));
         var evt = new WorkflowVersionsReconciling();
 
@@ -162,15 +169,55 @@ public sealed class WorkflowVersionsReconcilingHandlerTests
         Assert.True(claim.Deleted);
     }
 
+    [Fact]
+    public async Task A_state_gets_the_activity_versions_this_host_has_installed()
+    {
+        var entry = Entry("wf-a", "Workflow A", "1.0.0") with { State = StateWith("Elsa.WriteLine@4.0.0-preview.5") };
+        var logger = new RecordingLogger<WorkflowVersionsReconcilingHandler>();
+        var handler = NewHandler("gen", InstalledActivities.Registry(("Elsa.WriteLine", "4.0.0")), logger, new StubSource("Json", "a", [entry]));
+        var evt = new WorkflowVersionsReconciling();
+
+        await handler.Handle(evt, CancellationToken.None);
+
+        Assert.Equal("Elsa.WriteLine@4.0.0", Assert.Single(evt.Versions).State.RootActivity!.ActivityVersionId);
+        Assert.Empty(logger.Entries);
+    }
+
+    [Fact]
+    public async Task An_activity_version_this_host_cannot_run_is_named_in_a_warning()
+    {
+        var entry = Entry("wf-a", "Workflow A", "1.0.0") with { State = StateWith("Elsa.WriteLine@4.2.0") };
+        var logger = new RecordingLogger<WorkflowVersionsReconcilingHandler>();
+        var handler = NewHandler("gen", InstalledActivities.Registry(("Elsa.WriteLine", "4.0.0")), logger, new StubSource("Json", "a", [entry]));
+        var evt = new WorkflowVersionsReconciling();
+
+        await handler.Handle(evt, CancellationToken.None);
+
+        Assert.Equal("Elsa.WriteLine@4.2.0", Assert.Single(evt.Versions).State.RootActivity!.ActivityVersionId);
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Workflow definition 'wf-a' v1.0.0 uses 'Elsa.WriteLine' 4.2.0, which this host cannot run; it has 4.0.0.", warning.Message);
+    }
+
+    private static WorkflowDefinitionState StateWith(string activityVersionId) =>
+        new([], new ActivityNode("root", activityVersionId, [], [], null), [], [], null);
+
     private static WorkflowVersionsReconcilingHandler NewHandler(params IWorkflowReconciliationSource[] sources) => NewHandler("gen", sources);
 
-    private static WorkflowVersionsReconcilingHandler NewHandler(string idPrefix, params IWorkflowReconciliationSource[] sources)
+    private static WorkflowVersionsReconcilingHandler NewHandler(string idPrefix, params IWorkflowReconciliationSource[] sources) =>
+        NewHandler(idPrefix, InstalledActivities.Registry(), NullLogger<WorkflowVersionsReconcilingHandler>.Instance, sources);
+
+    private static WorkflowVersionsReconcilingHandler NewHandler(string idPrefix, IActivityRegistry installed,
+        ILogger<WorkflowVersionsReconcilingHandler> logger, params IWorkflowReconciliationSource[] sources)
     {
         var idGenerator = new SequentialIdGenerator(idPrefix);
         return new WorkflowVersionsReconcilingHandler(
             new WorkflowDefinitionFactory(idGenerator),
             new WorkflowDefinitionVersionFactory(idGenerator),
-            sources);
+            sources,
+            SerializationServices.PayloadSerializer(),
+            logger,
+            installed);
     }
 
     private static WorkflowVersionReconciliationModel Entry(string? definitionId, string name, string version) => new(

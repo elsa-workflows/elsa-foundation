@@ -12,7 +12,7 @@ namespace Elsa3.Mapping.Tests;
 
 /// <summary>
 /// Spec 1250: Elsa 3 Send HTTP Request converts faithfully wherever that is safe: header maps from any source with a
-/// string or an array per header, a computed Authorization folded into the request headers, computed request bodies,
+/// string or an array per header, credentials left to a Connection (#6339), computed request bodies,
 /// and ParsedContent captured as the response body; what cannot convert is refused with guidance for its case.
 /// </summary>
 public sealed class Elsa3SendHttpRequestParityTests
@@ -86,128 +86,127 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.Contains("$elsa3HeaderMap.trim() === '' ? {} : JSON.parse($elsa3HeaderMap)", Elsa3ActivityNormalizer.HeaderMapScript("return '';"));
     }
 
-    [Fact]
-    public async Task A_script_authorization_is_folded_into_the_request_headers_with_a_warning()
+    [Theory]
+    [InlineData("JavaScript", "return 'Bearer ' + 'acme-token';")]
+    [InlineData("Variable", "token-id")]
+    [InlineData("Liquid", "Bearer {{ Variables.AcmeToken }}")]
+    public async Task A_computed_authorization_is_refused_with_connection_guidance(string syntax, string value)
     {
-        var result = await ConvertAsync(
+        // #6339: the host takes credentials from a Connection only, so a converted Authorization header would fault the run.
+        var variables = new[] { new Elsa3Variable { Id = "token-id", Name = "AcmeToken", TypeName = "String" } };
+        var result = await ConvertAsync(variables,
             ("requestHeaders", Literal("""{"X-Acme-Tenant":"north"}""", "HttpHeaders")),
-            ("authorization", Expression("JavaScript", "return 'Bearer ' + 'acme-token';")));
+            ("authorization", Expression(syntax, value)));
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var source = Source(Input(Call(result), "RequestHeaders"));
-        Assert.Contains("'Bearer ' + 'acme-token'", source);
-        Assert.Contains("\"X-Acme-Tenant\":\"north\"", source);
-        Assert.Contains("$elsa3RequestHeaders['Authorization'] = String($elsa3Authorization)", source);
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
-        // Elsa 3 validated the header (validation left on).
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
-    }
-
-    [Fact]
-    public async Task A_folded_authorization_whose_validation_was_off_raises_no_validation_warning()
-    {
-        var result = await ConvertAsync(
-            ("authorization", Expression("JavaScript", "'Bearer ' + 'acme-token'")),
-            ("disableAuthorizationHeaderValidation", Literal("true", "Boolean")));
-
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains("return 'Bearer ' + 'acme-token'", Source(Input(Call(result), "RequestHeaders")));
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
-    }
-
-    [Fact]
-    public async Task A_script_header_map_and_a_script_authorization_fold_into_one_script()
-    {
-        var result = await ConvertAsync(
-            ("requestHeaders", Expression("JavaScript", "return { 'X-Acme-Tenant': 'north' };", "HttpHeaders")),
-            ("authorization", Expression("JavaScript", "return 'Bearer acme-token';")));
-
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var source = Source(Input(Call(result), "RequestHeaders"));
-        Assert.Contains("'X-Acme-Tenant': 'north'", source);
-        Assert.Contains("'Bearer acme-token'", source);
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.ValueOutsideContract, error.Code);
+        Assert.EndsWith(".authorization", error.Path, StringComparison.Ordinal);
+        Assert.Contains("select it in the Connection input of the converted activity", error.Guidance);
+        // A connection holds a stored credential, so it cannot replace a token the workflow fetches.
+        Assert.Contains("obtains the credential while it runs", error.Guidance);
+        Assert.DoesNotContain("acme-token", error.Message);
     }
 
     [Theory]
-    [InlineData("String")]
+    [InlineData("Literal")]
     [InlineData("Object")]
-    public async Task An_authorization_read_from_a_text_variable_is_folded(string variableType)
+    public async Task A_header_map_naming_Authorization_is_refused_with_connection_guidance(string syntax)
     {
-        var variables = new[] { new Elsa3Variable { Id = "token-id", Name = "AcmeToken", TypeName = variableType } };
-        var result = await ConvertAsync(variables, ("authorization", Expression("Variable", "token-id")));
-
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
-        Assert.Contains("AcmeToken", Source(Input(Call(result), "RequestHeaders")));
-    }
-
-    [Fact]
-    public async Task An_authorization_read_from_a_variable_that_cannot_hold_text_is_refused()
-    {
-        var variables = new[] { new Elsa3Variable { Id = "count-id", Name = "AcmeCount", TypeName = "Int32" } };
-        var result = await ConvertAsync(variables, ("authorization", Expression("Variable", "count-id", "Int32")));
+        var result = await ConvertAsync(("requestHeaders", Expression(syntax, """{"X-Acme-Tenant":"north","authorization":["Bearer acme-token"]}""", "HttpHeaders")));
 
         Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("cannot hold the header's text", error.Message);
-        Assert.Contains("http connection", error.Guidance);
+        var error = Assert.Single(result.Diagnostics, d => d.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.HttpAuthorizationLiteral, error.Code);
+        Assert.EndsWith(".requestHeaders", error.Path, StringComparison.Ordinal);
+        Assert.Contains("select it in the Connection input of the converted activity", error.Guidance);
+        Assert.DoesNotContain("acme-token", error.Message);
     }
 
-    [Fact]
-    public async Task An_authorization_read_from_a_generic_collection_of_strings_is_refused()
+    [Theory]
+    [InlineData("Literal", "X-Api-Key", "uses the API key scheme with the header name 'X-Api-Key'")]
+    [InlineData("Object", "x-api-key", "uses the API key scheme with the header name 'X-Api-Key'")]
+    [InlineData("Literal", "Cookie", "uses the API key scheme with the header name 'Cookie'")]
+    [InlineData("Object", "cookie", "a session cookie that changes")]
+    [InlineData("Literal", "Proxy-Authorization", "set up the proxy and its login on the Elsa 4 host")]
+    [InlineData("Object", "proxy-authorization", "set up the proxy and its login on the Elsa 4 host")]
+    public async Task A_header_map_naming_another_credential_header_is_refused_with_its_own_guidance(string syntax, string header, string guidance)
     {
-        var variables = new[] { new Elsa3Variable { Id = "list-id", Name = "AcmeList", TypeName = "System.Collections.Generic.List`1[[System.String, System.Private.CoreLib]], System.Private.CoreLib" } };
-        var result = await ConvertAsync(variables, ("authorization", Expression("Variable", "list-id")));
+        var result = await ConvertAsync(("requestHeaders", Expression(syntax, $$"""{"X-Acme-Tenant":"north","{{header}}":["acme-token"]}""", "HttpHeaders")));
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Message.Contains("cannot hold the header's text", StringComparison.Ordinal));
+        var error = Assert.Single(result.Diagnostics, d => d.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.ValueOutsideContract, error.Code);
+        Assert.EndsWith(".requestHeaders", error.Path, StringComparison.Ordinal);
+        Assert.Contains(header, error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(guidance, error.Guidance);
+        Assert.DoesNotContain("A connection holds one credential", error.Guidance);
+        // A proxy login is no credential of the endpoint, so a connection is no answer to it.
+        Assert.Equal(!header.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase), error.Guidance!.Contains("connection", StringComparison.Ordinal));
+        Assert.DoesNotContain("acme-token", error.Message + error.Guidance);
+    }
+
+    [Theory]
+    [InlineData("""{"Authorization":"acme-token","X-Api-Key":"acme-token"}""", null)]
+    [InlineData("""{"X-Api-Key":"acme-token"}""", "return 'acme-token';")]
+    public async Task A_request_with_two_credentials_is_told_that_a_connection_holds_one(string headers, string? authorization)
+    {
+        var members = new List<(string, JsonElement)> { ("requestHeaders", Literal(headers, "HttpHeaders")) };
+        if (authorization is not null)
+            members.Add(("authorization", Expression("JavaScript", authorization)));
+        var result = await ConvertAsync([.. members]);
+
+        var errors = result.Diagnostics.Where(d => d.IsError).ToArray();
+        Assert.Equal(2, errors.Length);
+        Assert.All(errors, error => Assert.Contains("A connection holds one credential, and this request uses more than one", error.Guidance));
     }
 
     [Theory]
     [InlineData("JavaScript")]
     [InlineData("Liquid")]
-    public async Task A_blank_authorization_script_folds_nothing_and_warns_nothing(string syntax)
+    public async Task A_blank_authorization_script_converts_and_says_nothing(string syntax)
     {
         var result = await ConvertAsync(("authorization", Expression(syntax, "  ")));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code is Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection or Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Path?.EndsWith(".authorization", StringComparison.Ordinal) == true);
         Assert.DoesNotContain(Call(result).Inputs, input => input.ReferenceKey == "RequestHeaders");
     }
 
     [Fact]
-    public async Task A_literal_authorization_is_refused_with_connection_guidance()
+    public async Task An_authorization_set_twice_counts_as_one_credential()
     {
-        var result = await ConvertAsync(("authorization", Literal("Bearer acme-literal")));
+        var result = await ConvertAsync(
+            ("requestHeaders", Literal("""{"Authorization":"acme-token"}""", "HttpHeaders")),
+            ("authorization", Expression("JavaScript", "return 'acme-token';")));
+
+        var errors = result.Diagnostics.Where(d => d.IsError).ToArray();
+        Assert.Equal([Elsa3ActivityDiagnosticCodes.HttpAuthorizationLiteral, Elsa3ActivityDiagnosticCodes.ValueOutsideContract], errors.Select(error => error.Code).Order(StringComparer.Ordinal));
+        Assert.All(errors, error => Assert.DoesNotContain("A connection holds one credential", error.Guidance));
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public async Task The_header_validation_choice_is_dropped_without_a_diagnostic(string disabled)
+    {
+        var result = await ConvertAsync(("disableAuthorizationHeaderValidation", Literal(disabled, "Boolean")));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Path?.EndsWith("disableAuthorizationHeaderValidation", StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    [Theory]
+    [InlineData("Literal", "Bearer acme-literal")]
+    [InlineData("Object", "\"Bearer acme-literal\"")]
+    public async Task A_fixed_authorization_is_refused_with_connection_guidance(string syntax, string value)
+    {
+        var result = await ConvertAsync(("authorization", Expression(syntax, value)));
 
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationLiteral);
         Assert.DoesNotContain("acme-literal", error.Message);
         Assert.Contains("select it in the Connection input of the converted activity", error.Guidance);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
-    }
-
-    [Theory]
-    [InlineData("Liquid", "Bearer {{ Variables.AcmeToken }}")]
-    [InlineData("Object", "\"Bearer acme\"")]
-    public async Task An_authorization_the_fold_cannot_compose_is_refused(string syntax, string value)
-    {
-        var result = await ConvertAsync(("authorization", Expression(syntax, value)));
-
-        Assert.False(result.Succeeded);
-        Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Path!.EndsWith(".authorization", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_variable_header_map_beside_a_script_authorization_is_refused()
-    {
-        var variables = new[] { new Elsa3Variable { Id = "headers-id", Name = "AcmeHeaders", TypeName = "Object" } };
-        var headers = JsonSerializer.SerializeToElement(new { typeName = "HttpHeaders", expression = new { type = "Variable", value = new { id = "headers-id", name = "AcmeHeaders" } } });
-        var result = await ConvertAsync(variables, ("requestHeaders", headers), ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
-
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("RequestHeaders", error.Message);
     }
 
     [Theory]
@@ -219,7 +218,7 @@ public sealed class Elsa3SendHttpRequestParityTests
         var result = value is null ? await ConvertAsync() : await ConvertAsync(("authorization", Literal(value)));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code is Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection or Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Path?.EndsWith(".authorization", StringComparison.Ordinal) == true);
         Assert.DoesNotContain(Call(result).Inputs, input => input.ReferenceKey == "RequestHeaders");
     }
 
@@ -422,26 +421,16 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Code is Elsa3ActivityDiagnosticCodes.HttpParsedContentJson or Elsa3ActivityDiagnosticCodes.MemberSemanticsChanged);
     }
 
-    [Fact]
-    public async Task A_null_literal_authorization_with_a_serialized_memory_reference_folds_nothing()
+    [Theory]
+    [InlineData("""{"type":"Literal"}""")]
+    [InlineData("""{"type":"Object","value":null}""")]
+    public async Task A_null_authorization_with_a_serialized_memory_reference_converts(string expression)
     {
-        var authorization = JsonDocument.Parse("""{"typeName":"String","expression":{"type":"Literal"},"memoryReference":{"id":"x:input-1"}}""").RootElement.Clone();
+        var authorization = JsonDocument.Parse($$$"""{"typeName":"String","expression":{{{expression}}},"memoryReference":{"id":"x:input-1"}}""").RootElement.Clone();
         var result = await ConvertAsync(("authorization", authorization));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(Call(result).Inputs, input => input.ReferenceKey == "RequestHeaders");
-    }
-
-    [Fact]
-    public async Task A_literal_header_map_naming_Authorization_beside_a_script_authorization_is_refused()
-    {
-        var result = await ConvertAsync(
-            ("requestHeaders", Literal("""{"authorization":"Basic acme"}""", "HttpHeaders")),
-            ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
-
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("names an Authorization header of its own", error.Message);
     }
 
     [Fact]

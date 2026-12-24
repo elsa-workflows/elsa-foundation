@@ -34,7 +34,7 @@ public sealed class RegisteredDecisionCallbackTests
         Assert.True(registration.FactoryBindsDeclaredImplementation);
         Assert.True(registration.UsesInvocationIdentity);
         Assert.NotNull(registration.BeforeExecution);
-        Assert.Same(registration, registry.Find(EvaluateDecision.ActivityType, "1.0.0"));
+        Assert.Same(registration, registry.Find(EvaluateDecision.ActivityType, Compiled.VersionOf(EvaluateDecision.ActivityType)));
         Assert.Null(registry.Find(EvaluateDecision.ActivityType, "2.0.0"));
         Assert.Null(registration.Unavailable);
         Assert.Null(LegacyActivitySource.BridgeFor(registration));

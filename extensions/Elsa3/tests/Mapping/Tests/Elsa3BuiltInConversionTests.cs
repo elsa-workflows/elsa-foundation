@@ -198,7 +198,6 @@ public sealed class Elsa3BuiltInConversionTests
             Activity("delay", "Elsa.Delay"),
             Activity("fault", "Elsa.Fault", ("message", Literal("boom"))),
             Activity("publish", "Elsa.PublishEvent", ("eventName", Literal("e"))),
-            Activity("read", "Elsa.ReadLine"),
             Activity("for", "Elsa.For", ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32"))),
             Activity("script", "Elsa.RunJavaScript", ("script", Literal("1"))),
             Activity("send", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org"))),

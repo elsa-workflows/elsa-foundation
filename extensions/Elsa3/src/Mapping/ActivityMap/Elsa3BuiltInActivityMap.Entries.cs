@@ -88,7 +88,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
     private static IEnumerable<Elsa3ActivityMapEntry> PrimitivesAndIntrinsics() =>
     [
         Catalog("WriteLine", "Elsa.WriteLine", [DefaultFlip("Text", "text", "")]),
-        Catalog("ReadLine", "Elsa.ReadLine", [CarryOutput("Result", "Result")]),
+        NoCounterpart("ReadLine", "an Elsa 4 host has no console to read a line from. Let the workflow receive the text in an HTTP request or an event.",
+            Lost("Result")),
         // Spec 1254: Elsa.Log of the Elsa.Logging module (elsa-extensions). Elsa 4 writes to the host's logging by
         // category and has no named sinks, so a step that names sinks is refused; unset, Elsa 3 used the host's defaults.
         Catalog("Log", "Elsa.Log",
@@ -222,7 +223,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 OnLiteralNull = NullRefused("Elsa 3 sent the request without a body when the content type was null, even though Content has a value. Elsa 4 would send that Content, so the request would change. To keep sending no body, clear Content in Elsa 3.", whenBound: "Content"),
                 OnBlank = NullRefused("Elsa 3.6 then sent the Content as JSON with the header 'Content-Type: application/json', without a charset. Elsa 4 adds 'charset=utf-8' to that header, so the request would change.", whenBound: "Content")
             },
-            // Spec 1250 FR-004 … FR-007: read by the authorization rewrite, which folds a computed value into RequestHeaders.
+            // #6339: the request rewrite reads Authorization, refuses a credential and points to an http connection. No
+            // Authorization is carried, so Elsa 3's choice to validate it is dropped.
             Structure("Authorization", Elsa3MemberKind.Input),
             Structure("DisableAuthorizationHeaderValidation", Elsa3MemberKind.Input),
             Narrow("RequestHeaders", "RequestHeaders", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the request headers are null. An empty header map ('{}') means no extra headers and converts.") },

@@ -24,9 +24,9 @@ public sealed class PackageVersionBuildCheckTests : IDisposable
     public PackageVersionBuildCheckTests() => root = MsBuildFixture.CopyRootBuildFiles(scratch.FullName);
 
     /// <summary>
-    /// Without computed input a package is its line's dev version, and Version is left to the SDK, so a dev build's
-    /// informational version - and every activity version derived from it - does not change. Its assembly version is its
-    /// line's major, as a computed build's is (#2150).
+    /// Without computed input a package and its assemblies are its line's dev version, so an activity version derived from
+    /// a source build has the major its published build has. Its assembly version is its line's major, as a computed
+    /// build's is (#2150).
     /// </summary>
     [Fact]
     public void Without_computed_input_a_package_is_its_lines_dev_version()
@@ -34,7 +34,7 @@ public sealed class PackageVersionBuildCheckTests : IDisposable
         var (exitCode, output) = MsBuildFixture.Run("Fixture.LineB", ShowVersion, repositoryRoot: root);
 
         Assert.True(exitCode == 0, $"build failed with exit {exitCode}:\n{output}");
-        Assert.Contains("PackageVersion=4.0.0-dev Version= RepositoryCommit=. AssemblyVersion=4.0.0.0.", output);
+        Assert.Contains("PackageVersion=4.0.0-dev Version=4.0.0-dev RepositoryCommit=. AssemblyVersion=4.0.0.0.", output);
     }
 
     /// <summary>

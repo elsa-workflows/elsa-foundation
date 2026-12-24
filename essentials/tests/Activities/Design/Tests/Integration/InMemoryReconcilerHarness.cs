@@ -40,7 +40,8 @@ internal static class InMemoryReconcilerHarness
         DuplicateHandling duplicateHandling = DuplicateHandling.Skip,
         IActivitySourceVersionPublisher? sourceVersionPublisher = null,
         IActivityReconciliationDiagnosticStore? diagnosticStore = null,
-        Microsoft.Extensions.Logging.ILogger<ActivityVersionReconciler>? logger = null)
+        Microsoft.Extensions.Logging.ILogger<ActivityVersionReconciler>? logger = null,
+        IActivityRegistry? activityRegistry = null)
     {
         var identityGenerator = new TestIdentityGenerator();
         var hasher = new DefaultActivityDefinitionHasher();
@@ -71,7 +72,8 @@ internal static class InMemoryReconcilerHarness
             new InMemoryAddVersionCommand(store),
             new InMemoryRefreshVersionCommand(store),
             sourceVersionPublisher is null ? null : [sourceVersionPublisher],
-            diagnosticStore);
+            diagnosticStore,
+            activityRegistry);
     }
 
     public sealed class CatalogStore

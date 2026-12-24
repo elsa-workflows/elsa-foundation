@@ -17,12 +17,12 @@ alias onto it), never layer 1 directly.
 | Layer | Vocabulary | Who owns it | Where |
 | --- | --- | --- | --- |
 | **1 — primitives** | `--background`, `--primary`, `--radius`, `--ring`, … | the **host** supplies these; `ThemeProvider` rewrites them per theme/mode at runtime | host `app/styles.css` `:root`; a standalone consumer supplies them itself (see `examples/*/src/theme.css`) |
-| **2 — semantic** | `--studio-*` | the shared token layer; each is an alias onto a layer-1 primitive | `src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/tokens.css` |
+| **2 — semantic** | `--studio-*` | the shared token layer; each is an alias onto a layer-1 primitive | `ui/src/tokens.css` |
 
 Layer 2 is almost entirely aliases (`--studio-bg: var(--background)`), so remapping layer 1
 re-themes every `--studio-*` token at once. The published `@elsa-workflows/studio-ui/tokens.css`
 ships layer 2 plus a light-theme layer-1 snapshot so it resolves standalone
-(`src/essentials/Elsa.Studio.Hosting/StudioUi/scripts/build-tokens.mjs`).
+(`ui/scripts/build-tokens.mjs`).
 
 ### What a host must supply (layer 1)
 
@@ -333,7 +333,7 @@ The `--studio-material-*` token *names* are unchanged and now resolve to neutral
 `pnpm lint:css` runs `elsa/no-raw-color-literal` over module Client CSS
 (`src/*/Client/src/**/*.css`, excluding the host shell `src/apps/Elsa.Studio.Workbench.Host/**`, which owns the
 theme palette). It is wired into `pnpm lint` so it runs in the same flow as ESLint. Host theme
-definition files (`app/ui/tokens.css`, `app/styles.css`, `app/themes/**`) are where literals
+definition files (`ui/src/tokens.css`, `app/styles.css`, `app/themes/**`) are where literals
 legitimately live and are excluded.
 
 For a genuinely non-themeable fixed palette, disable the rule around the **minimal** block

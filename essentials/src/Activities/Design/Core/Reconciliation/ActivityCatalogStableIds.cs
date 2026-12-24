@@ -22,8 +22,8 @@ public static class ActivityCatalogStableIds
     }
 
     /// <summary>
-    /// Returns the version id for an activity type key and SemVer version, or <c>null</c> when the key is blank.
-    /// Build metadata does not affect the id, because the version is reduced to its SemVer sort key first.
+    /// Returns the version id, such as <c>Elsa.WriteLine@4.0.0</c>, or <c>null</c> when the key is blank. Build metadata
+    /// is not part of the id.
     /// </summary>
     /// <exception cref="ArgumentException">The version is not valid SemVer.</exception>
     public static string? VersionId(string activityTypeKey, string version)
@@ -31,6 +31,18 @@ public static class ActivityCatalogStableIds
         if (string.IsNullOrWhiteSpace(activityTypeKey))
             return null;
 
-        return ActivityStableIdFormula.VersionId(activityTypeKey, SemVer.ToSortKey(version));
+        if (!SemVer.TryParse(version, out _))
+            throw new ArgumentException($"'{version}' is not a valid semantic version.", nameof(version));
+
+        return ActivityStableIdFormula.VersionId(activityTypeKey, version);
+    }
+
+    /// <summary>Reads the activity type key and version back from an id <see cref="VersionId"/> returned.</summary>
+    internal static bool TryParseVersionId(string versionId, out string activityTypeKey, out SemVer version)
+    {
+        var separator = versionId.LastIndexOf(ActivityStableIdFormula.VersionSeparator);
+        activityTypeKey = separator > 0 ? versionId[..separator] : string.Empty;
+        version = default;
+        return separator > 0 && SemVer.TryParse(versionId[(separator + 1)..], out version);
     }
 }

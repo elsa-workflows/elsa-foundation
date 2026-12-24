@@ -68,7 +68,7 @@ internal static partial class Compiled
         bool requireResponseMembers = false)
     {
         const string key = Types.SendHttpRequest;
-        const string version = "1.0.0";
+        var version = VersionOf(key);
         var kind = typeof(ClrActivityDescriptor).FullName!;
         var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default,

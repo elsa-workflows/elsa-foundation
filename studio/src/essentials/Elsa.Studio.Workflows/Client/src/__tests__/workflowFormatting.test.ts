@@ -14,6 +14,7 @@ describe("workflow formatting helpers", () => {
   it("shortens unavailable executable type keys without treating their version as the type name", () => {
     expect(shortTypeName("executable-missing:Elsa.HttpEndpoint@1.1.0")).toBe("HttpEndpoint");
     expect(shortTypeName("Elsa.SendHttpRequest")).toBe("SendHttpRequest");
+    expect(shortTypeName("Acme.SendMail@4.0.0-preview.5")).toBe("SendMail");
   });
 
   it("prefers a distinct backend display name and never double-applies humanization", () => {

@@ -1,5 +1,4 @@
-import { TechnicalDetails } from "../ui/disclosure/TechnicalDetails";
-import { StudioButton, StudioIconButton } from "../ui/forms/Button";
+import { StudioButton, StudioIconButton, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import React from "react";
 import { Bot, Play, ThumbsDown, ThumbsUp, Undo2, User } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";

@@ -1,10 +1,9 @@
 import { useCompactNavigation } from "../navigation/useCompactNavigation";
-import { OverflowMenu, StudioPageHeader, StudioButton, StudioField } from "../ui";
+import { OverflowMenu, SkeletonRows, StudioAlert, StudioButton, StudioField, StudioPageHeader, StudioTabPanel, StudioTabs, StudioToolbar, StudioToolbarGroup } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useMemo, useRef, useState, useId } from "react";
 import { FileUp, ImagePlus, Paintbrush, RefreshCcw, Save, Trash2 } from "lucide-react";
 import { isStudioThemeLayout, studioNavigationRequestedEvent, studioThemeLayouts, type ElsaStudioModuleApi, type StudioNavigationRequest } from "../../sdk";
 import { isWorkspaceStyle, workspaceStyles } from "../themes/workspaceStyles";
-import { SkeletonRows, StudioAlert, StudioTabs, StudioTabPanel, StudioToolbar, StudioToolbarGroup } from "../ui";
 import {
   allThemeModes,
   cloneThemeDefinition,
