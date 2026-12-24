@@ -33,7 +33,9 @@ internal static class PostgresRootListChecks
         var ct = timeout.Token;
         var blue = EmbeddedTenant.Bind("list-blue");
         var query = ApprovalQuery();
-        var stateVersion = new NativeExecutionModel(new WorkflowRegistry()).StateVersion;
+        // A checkpoint names the oldest state version that can read it, which for an ordinary state is below the current one.
+        Kernel.Model.Contracts.IExecutionModel native = new NativeExecutionModel(new WorkflowRegistry());
+        var stateVersion = native.CheckpointVersion(native.CreateState(NativeExecutionModel.Start(DirectApprovalWorkflow.Definition)));
         await using var db = Open();
         if (saved is null)
         {

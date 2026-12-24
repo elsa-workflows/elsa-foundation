@@ -57,6 +57,7 @@ internal sealed record RootListItem(string Reference, string Type, InstanceStatu
     internal long? ParkRevision { get; init; }
     internal string? ParkResolution { get; init; }
     internal string? ParentReference { get; init; }
+    /// <summary>The time a list sorts by. Every list read sets it, because the next page starts from it; a point read may leave it out.</summary>
     internal long SortAt { get; init; }
 }
 internal sealed record RootListPage(IReadOnlyList<RootListItem> Items, long AsOf);
