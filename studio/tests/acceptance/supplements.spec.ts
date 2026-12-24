@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Browser, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { isReadOnlyConsoleNegotiation } from "./consoleNegotiation.mjs";
-import { executeWorkflow } from "./executeWorkflow.mjs";
 
 // Supplementary composed journeys for grouped navigation (#3863). Each runs once in its own project
 // (playwright.config.ts) against hosts and disposable stores tools/ux-acceptance/run.py owns.
@@ -460,8 +459,7 @@ test("run actions follow the caller's manage permission", async ({ page, browser
     }
   });
   const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, {});
-  const { workflowExecutionId: run } = await executeWorkflow<{ workflowExecutionId: string }>(
-    (path, data) => page.request.post(backend + path, { data }),
+  const { workflowExecutionId: run } = await api<{ workflowExecutionId: string }>(
     `/runtime/workflows/executables/${publication.artifactId}/execute`, { sourceReferenceId: publication.sourceReferenceId });
   const details = `/runtime/workflows/instances/${run}`;
   await expect.poll(async () => {

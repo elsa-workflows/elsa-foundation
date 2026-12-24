@@ -292,12 +292,9 @@ export function ActivityDefinitionTestRunDialog({
           });
       recordRun(view);
     } catch (error) {
-      // The capability is resolved before the request is sent, so nothing can have been dispatched.
-      if (error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError) {
+      if (sourceVersion && (error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError)) {
         setDispatchPhase("idle");
-        setOperationError(sourceVersion
-          ? "Published-version Test Run is no longer available on this server. Restart Workbench with the current Foundation build and reload Studio. No Runtime execution was started."
-          : "This server cannot test a draft. Publish the activity and test the published version. No Runtime execution was started.");
+        setOperationError("Published-version Test Run is no longer available on this server. Restart Workbench with the current Foundation build and reload Studio. No Runtime execution was started.");
         return;
       }
       if (error instanceof StudioHttpError && error.status < 500) {

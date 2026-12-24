@@ -88,6 +88,8 @@ internal static class StructuredLogEntryFactory
                 var items = new List<LogProperty>();
                 foreach (var pair in keyed)
                 {
+                    if (items.Count >= options.MaxCapturedProperties)
+                        break;
                     if (string.Equals(pair.Key, OriginalFormatKey, StringComparison.Ordinal))
                         continue;
                     items.Add(new LogProperty(pair.Key, Truncate(pair.Value?.ToString(), options.MaxPropertyValueLength)));

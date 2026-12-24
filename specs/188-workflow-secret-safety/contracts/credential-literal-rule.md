@@ -71,7 +71,7 @@ FR-008's seven: it was found in slice 6 and admitted in its review, as file reco
 A draft changed between promote's admission and the promotion lock is refused by the command's expected-state
 comparison (409, `WorkflowDraftChangedException`), so promote never writes content its admission did not see; that comparison is a
 storage-integrity compare-and-set and holds no rule ([research R7](../research.md)). Where the publisher is composed,
-`CredentialLiteralValidator`'s registration as an `IDraftValidator` also lets the in-lock gate re-run the validators
+`CredentialLiteralDraftValidator`, which reports the rule in draft validation, also lets the in-lock gate re-run the validators
 (409, the existing gate shape); that is defense in depth, not the enforcement. The Design API's 400 problem body
 follows the existing design translator shape (`WorkflowDesignExceptionTranslator`): `errors` keyed by
 `{nodeId}/inputs/{referenceKey}`, each message starting with `Inputs/CredentialLiteral`.
@@ -142,7 +142,7 @@ of empty content.
 Drafts/Replace, Definitions/Update, Versions/Add, Definitions/Submit, Drafts/Promote),
 `GitWorkflowExporter` and the Elsa 3 import's `ReusableActivityCollectionImporter`. It is a §2.6.2 replacement
 contract, declared by `[CredentialLiteralValidatorReplacementContract]`: `WorkflowDesignValidations` registers the
-default once, also as an `IDraftValidator` for reporting and for the gate `WorkflowsVersionReconciler` runs, and a host that composes a second one fails shell activation
+default once, reported by an `IDraftValidator` for the panel and for the gate `WorkflowsVersionReconciler` runs, and a host that composes a second one fails shell activation
 with `MultipleCredentialLiteralValidatorsException`, naming every registration. `WorkflowsDesignApi`,
 `JsonWorkflowReconciliation`, `WorkflowsDesignGitReconciliation` (the two concrete features deriving from
 `WorkflowsDesignReconciliationFeature`) and `Elsa3ImportJsonActivities` declare `DependsOn` on

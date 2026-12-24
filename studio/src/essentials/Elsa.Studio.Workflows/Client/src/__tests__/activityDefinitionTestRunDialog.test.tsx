@@ -5,14 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityDefinitionTestRunDialog, type PreparedActivityTestRunRevision } from "../ActivityDefinitionTestRunDialog";
 import type { ActivityDefinitionDraftView } from "../activityDefinitionTypes";
-import { ApiCapabilityUnavailableError, capabilityIds } from "../api/capabilities";
 import type { ActivityDraftTestRunView } from "../api/publishing";
 import type { ActivityExecutionInspection, ActivityExecutionInspectionValueSnapshot } from "../workflowTypes";
 
 const api = vi.hoisted(() => ({
   startActivityDraftTestRun: vi.fn(),
   getActivityDraftTestRun: vi.fn(),
-  getActivityDraftTestRunByIdempotencyKey: vi.fn(),
   getActivityVersionTestRunByIdempotencyKey: vi.fn(),
   startActivityVersionTestRun: vi.fn(),
   getActivityExecutionInspection: vi.fn()
@@ -22,7 +20,6 @@ vi.mock("../api/publishing", async importOriginal => ({
   ...await importOriginal<typeof import("../api/publishing")>(),
   startActivityDraftTestRun: api.startActivityDraftTestRun,
   getActivityDraftTestRun: api.getActivityDraftTestRun,
-  getActivityDraftTestRunByIdempotencyKey: api.getActivityDraftTestRunByIdempotencyKey,
   getActivityVersionTestRunByIdempotencyKey: api.getActivityVersionTestRunByIdempotencyKey,
   startActivityVersionTestRun: api.startActivityVersionTestRun
 }));
@@ -250,35 +247,6 @@ describe("ActivityDefinitionTestRunDialog", () => {
     expect(details.textContent).toContain(receipt.testRunId);
     expect(details.textContent).not.toContain("Reserved workflow execution");
     expect(api.getActivityExecutionInspection).not.toHaveBeenCalled();
-    flushSync(() => root.unmount());
-  });
-
-  it("says a draft cannot be tested when the server does not offer it, instead of reconciling a run that was never sent", async () => {
-    api.startActivityDraftTestRun.mockRejectedValue(new ApiCapabilityUnavailableError(capabilityIds.publishing, "activity-draft-test-run-dispatch"));
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    flushSync(() => root.render(
-      <ActivityDefinitionTestRunDialog
-        context={{} as StudioEndpointContext}
-        draft={draft()}
-        definitionLabel="Greeter"
-        inputEditors={[]}
-        expressionEditors={[]}
-        prepareExactRevision={async () => ({ revision: 5, validation: {
-          draftId: "activity-draft-1", revision: 5, isValid: true, validatedAt: "2026-07-20T00:00:00Z", diagnostics: []
-        } })}
-        onFocusDiagnostic={vi.fn()}
-        onClose={vi.fn()}
-        onOpenRun={vi.fn()}
-      />
-    ));
-
-    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
-    flushSync(() => buttonByText("Run test").click());
-    await waitFor(() => expect(document.body.textContent).toContain("This server cannot test a draft."));
-    expect(buttonByText("Run test").disabled).toBe(false);
-    expect(api.getActivityDraftTestRunByIdempotencyKey).not.toHaveBeenCalled();
     flushSync(() => root.unmount());
   });
 

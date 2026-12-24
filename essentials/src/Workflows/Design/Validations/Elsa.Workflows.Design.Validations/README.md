@@ -176,8 +176,8 @@ it can be stored and exported (the residual of research R7). `UnknownActivityVer
 Promote judges the draft it reads and passes that draft's `WorkflowDraftStateHash` to the promotion command, which
 refuses with a conflict (409) when the draft changed in between, so it promotes exactly what was admitted.
 
-`WorkflowDesignValidations` registers the validator once, as `ICredentialLiteralValidator` and as an `IDraftValidator`
-(so the validation panel reports the same findings and file reconciliation refuses them). `WorkflowsDesignApi`, `JsonWorkflowReconciliation` and `WorkflowsDesignGitReconciliation`
+`WorkflowDesignValidations` registers the validator once, as `ICredentialLiteralValidator`. An `IDraftValidator` reports the
+host's implementation, so the validation panel shows the same findings and file reconciliation refuses them. `WorkflowsDesignApi`, `JsonWorkflowReconciliation` and `WorkflowsDesignGitReconciliation`
 declare `DependsOn` on this feature, and so does `Elsa3ImportJsonActivities`. A host that composes a second
 `ICredentialLiteralValidator` does not start: a Prepare-phase shell initializer fails activation with
 `MultipleCredentialLiteralValidatorsException`, naming every registration, whatever order they were registered in.

@@ -26,16 +26,15 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// malformed-list check walks the whole tree, as the validation gate does).
 /// </para>
 /// <para>
-/// Registered as <see cref="ICredentialLiteralValidator"/>, which the admitting writers of workflow state take, and as an
-/// <see cref="IDraftValidator"/>, so the draft's validation panel reports the same findings and file reconciliation, which
-/// runs the whole <see cref="DraftValidationGate"/>, refuses them.
+/// Registered as <see cref="ICredentialLiteralValidator"/>, which the admitting writers of workflow state take;
+/// <see cref="CredentialLiteralDraftValidator"/> reports its findings in draft validation.
 /// </para>
 /// </remarks>
 public sealed class CredentialLiteralValidator(
     CatalogVersionResolver catalogResolver,
     IOptions<WorkflowDesignValidatorOptions> options,
     ActivityTreeWalker activityTreeWalker
-) : ICredentialLiteralValidator, IDraftValidator
+) : ICredentialLiteralValidator
 {
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<ValidationError>> Validate(WorkflowDefinitionState state, CancellationToken cancellationToken)
@@ -57,9 +56,6 @@ public sealed class CredentialLiteralValidator(
 
         return findings;
     }
-
-    async ValueTask<IEnumerable<ValidationError>> IDraftValidator.Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken) =>
-        await Validate(draft.State, cancellationToken);
 
     private static IEnumerable<ValidationError> Refusals(ActivityNode node, IActivityDefinitionVersion? version)
     {

@@ -103,6 +103,20 @@ public sealed class StructuredLogCaptureProviderTests
     }
 
     [Fact]
+    public void BoundsTheItemsOfAKeyedScope()
+    {
+        var sink = new CollectingSink();
+        var provider = CreateProvider(sink, o => o.MaxCapturedProperties = 2);
+        provider.SetScopeProvider(new LoggerExternalScopeProvider());
+        var logger = provider.CreateLogger("C");
+
+        using (logger.BeginScope(new Dictionary<string, object?> { ["A"] = "1", ["B"] = "2", ["C"] = "3" }))
+            logger.LogInformation("msg");
+
+        Assert.Equal(["A", "B"], Assert.Single(Assert.Single(sink.Entries).Scopes).Items.Select(item => item.Name));
+    }
+
+    [Fact]
     public void IgnoresOwnCategoryToPreventFeedbackLoops()
     {
         var sink = new CollectingSink();
