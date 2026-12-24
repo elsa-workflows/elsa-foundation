@@ -14,6 +14,7 @@ import { nativeDashboardsJourney } from "./nativeDashboardsJourney";
 import { dashboardComparisonJourney } from "./dashboardComparisonJourney";
 import { dashboardHomeJourney } from "./dashboardHomeJourney";
 import { activityDefinitionTitleJourney } from "./activityDefinitionTitleJourney";
+import { activityVersionChangeJourney } from "./activityVersionChangeJourney";
 import { collectionVariableDefaultsJourney } from "./collectionVariableDefaultsJourney";
 import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourney";
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
@@ -155,6 +156,11 @@ test("nullability defaults and execution diagnostics", async ({ page }, info) =>
 test("exact published activity Test Run shows committed results", async ({ page }, info) => publishedActivityTestRunJourney(page, info, capture));
 
 test("activity definition identity survives reopening", async ({ page }, info) => activityDefinitionTitleJourney(page, info, capture));
+test("review and apply an exact activity version change", async ({ page }, info) => {
+  const creations: CreatedWorkflow[] = [];
+  createdWorkflows.set(page, creations);
+  await activityVersionChangeJourney(page, info, capture, id => creations.push({ url: `${process.env.UX_BACKEND_URL}/design/workflows/definitions`, id }));
+});
 test("collection variable defaults", async ({ page }, info) => collectionVariableDefaultsJourney(page, info, capture));
 
 test("business decisions authoring and explanations", async ({ page }, info) => decisionsJourney(page, info, capture));
