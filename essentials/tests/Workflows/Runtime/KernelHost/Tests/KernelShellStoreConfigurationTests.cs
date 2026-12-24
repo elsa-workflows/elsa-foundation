@@ -65,11 +65,13 @@ public sealed class KernelShellStoreConfigurationTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_provider_that_is_not_registered_as_an_instance_is_refused()
+    [Theory]
+    [InlineData("custom")]
+    [InlineData("SQLite")]
+    public void A_provider_that_is_not_registered_as_an_instance_is_refused(string selected)
     {
         var services = new ServiceCollection();
-        var feature = new WorkflowsRuntimeKernelInProcessHostingFeature { Provider = "custom" };
+        var feature = CreateFeature(selected, useWebHost: false);
         feature.ConfigureServices(services);
         services.AddSingleton<IEngineStoreProvider>(_ => new CustomEngineStoreProvider("Custom", "unused.db"));
 
