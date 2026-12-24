@@ -49,10 +49,9 @@ Looking ahead: the [kernel walkthrough](https://vowful-mustard-pd8t.here.now/) i
 | Ideas for a first question to ask about the repo | [First-user prompt options](reference/first-user-prompts.md) |
 | Worked examples, case studies and walkthroughs | [Reference docs](reference/README.md) |
 | Repo maps and what the generated maps should contain, and where to read or generate them | [Maps index](maps/README.md) |
-| Inventories, unfinished work and verification reports | [Reports index](reports/README.md) |
 
 ## How these docs are organised
 
 - Define each concept once, in the glossary. Other pages may summarise briefly, then link to it.
-- The constitution's draft history and open work go in reports, not in the gate text.
+- The constitution's open work goes in GitHub issues, not in the gate text.
 - Worked examples and long walkthroughs go in reference docs, not in the gate text.

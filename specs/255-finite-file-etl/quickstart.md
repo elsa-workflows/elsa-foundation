@@ -31,7 +31,7 @@ Record exact commits, commands, fixtures, pass/fail/skip counts and limits in th
 
 ## Native parent restart witnesses
 
-In-process host-rebuild witnesses for a native parent waiting on `RunEtl` ([evidence](evidence/native-parent-restart.md)):
+In-process host-rebuild witnesses for a native parent waiting on `RunEtl` ([evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/255-finite-file-etl/evidence/native-parent-restart.md)):
 
 ```bash
 dotnet test Extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj --filter "FullyQualifiedName~EtlNativeCompositeJourneyTests&FullyQualifiedName~host_rebuild"

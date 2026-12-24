@@ -1,6 +1,6 @@
 # Research: Local composition file bridge
 
-The [source-boundary investigation](../../docs/reports/runtime-composition/import-export-boundary.md) and [proposed v1 contract](contracts/file-bridge-v1.md) define the file-only migration use case. This research resolves implementation choices for [#2013](https://github.com/elsa-workflows/elsa-foundation/issues/2013). The specification remains Draft; these are planning decisions, not claims that a converter exists.
+The [source-boundary investigation](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/import-export-boundary.md) and [proposed v1 contract](contracts/file-bridge-v1.md) define the file-only migration use case. This research resolves implementation choices for [#2013](https://github.com/elsa-workflows/elsa-foundation/issues/2013). The specification remains Draft; these are planning decisions, not claims that a converter exists.
 
 | Decision | Evidence and reason | Alternative deferred |
 |---|---|---|

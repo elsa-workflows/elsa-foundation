@@ -114,8 +114,8 @@ The runtime team can decide whether the candidate is justified from evidence for
 
 ## References
 
-- [Runtime database access program plan](../../docs/plans/runtime-db-access-program.md)
-- [ReplaySafe audit](../../docs/reports/runtime-db-access/replay-safety-audit.md)
+- [Runtime database access program plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/runtime-db-access-program.md)
+- [ReplaySafe audit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-db-access/replay-safety-audit.md)
 - [ADR 0020: Runtime checkpoint commit and post-commit work](../../docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md)
 - [ADR 0031: Sticky single-writer drain and in-process fast path](../../docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
 - [ADR 0032: Policy-driven per-workflow checkpoint cadence](../../docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md)

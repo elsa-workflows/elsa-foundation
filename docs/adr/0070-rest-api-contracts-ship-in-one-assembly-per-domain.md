@@ -12,7 +12,7 @@ decision_context: First-party API structure restructure, decided by Sipke Schoor
 
 ## Context
 
-[ADR 0069](0069-openapi-contract-types-use-stable-api-core.md) split each dynamically replaceable
+[ADR 0069](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0069-openapi-contract-types-use-stable-api-core.md) split each dynamically replaceable
 REST module in two: a collectible `*.Api` implementation assembly and a stable `*.Api.Core`
 assembly holding every type reachable from API Explorer. The split existed for one reason. ASP.NET
 Core's API Explorer and OpenAPI document service retain an endpoint's request and response `Type`
@@ -97,6 +97,6 @@ arguments' assembly-qualified names.
 ## Evidence
 
 - ADR 0069's mechanism and its stated third-party limitation:
-  [`0069-openapi-contract-types-use-stable-api-core.md`](0069-openapi-contract-types-use-stable-api-core.md)
+  [`0069-openapi-contract-types-use-stable-api-core.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0069-openapi-contract-types-use-stable-api-core.md)
 - Endpoint authoring and shared-layer bounds:
   [`0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md`](0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md)

@@ -58,8 +58,8 @@ distributed storage and J-Test consumer conformance.
 ## Linked Surfaces
 
 - [GitHub epic #1132: Runtime Execution Evidence](https://github.com/elsa-workflows/elsa-foundation/issues/1132)
-- [Runtime Execution Evidence PRD](../plans/runtime-execution-evidence-prd.md)
-- [Execution Evidence seam prototype](../reports/runtime-execution-evidence-seam-prototype.md)
+- [Runtime Execution Evidence PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/runtime-execution-evidence-prd.md)
+- [Execution Evidence seam prototype](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-execution-evidence-seam-prototype.md)
 - [Elsa glossary](../glossary/elsa.md)
 - [Runtime Execution Seam](runtime-execution-seam.md)
 - [Diagnostics Observability Readiness](diagnostics-observability-readiness.md)

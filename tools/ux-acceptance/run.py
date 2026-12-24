@@ -106,6 +106,7 @@ CAPTURES = {
     'variable rename updates script reads and lists the rest': ['reference', 'rename-notice', 'rename-notice-short', 'rename-notice-short-end', 'flagged-reference', 'validation-collapsed', 'validation-expanded', 'validation-input-focused'],
     'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
     'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
+    'run error names the step as authored': ['reference', 'published-run-incident', 'published-run-issues', 'published-run-incident-details', 'test-run-inputs', 'test-run-incident'],
     'Log step authored in Studio writes to the host log': ['reference', 'log-step-authored', 'log-step-run', 'log-step-entry'],
     'Home counts workflow runs': ['reference', 'home-run-health', 'home-run-health-failures', 'home-run-health-buckets'],
     'run error names the step as authored': ['reference', 'published-run-incident', 'test-run-inputs', 'test-run-incident'],

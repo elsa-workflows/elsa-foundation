@@ -21,7 +21,7 @@ Move 1 (spec 082) made the pipeline the live execution spine but left every phas
 
 For this slice only `WorkflowCancelSchedulerWorkHandler` is migrated. Every other workflow handler still runs its plain path via the `Invoke` slot (behavior-preserving); the activity pipeline is untouched (its handlers still run as the terminal and adopt the model when an activity handler is first migrated).
 
-This is accepted-ADR implementation under the [Runtime Execution Seam](../../docs/program-goals/runtime-execution-seam.md) bucket; sizing in [pipeline wiring sizing](../../docs/reports/runtime-execution-pipeline-wiring-sizing.md).
+This is accepted-ADR implementation under the [Runtime Execution Seam](../../docs/program-goals/runtime-execution-seam.md) bucket; sizing in [pipeline wiring sizing](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-execution-pipeline-wiring-sizing.md).
 
 ## User Scenarios & Testing *(mandatory)*
 
