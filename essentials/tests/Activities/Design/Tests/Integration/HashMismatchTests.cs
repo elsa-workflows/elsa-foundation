@@ -13,7 +13,7 @@ namespace Elsa.Activities.Design.Tests.Integration;
 /// The Model X duplicate path: when a second pass contributes the same
 /// <c>(DefinitionId, Version)</c> as an already-persisted row, the reconciler compares the
 /// incoming content hash to the persisted one.
-/// - Different content (here, a changed <c>Description</c>) → <see cref="ActivityVersionHashMismatchException"/>,
+/// - Different content (here, another descriptor) → <see cref="ActivityVersionHashMismatchException"/>,
 ///   surfacing the broken source loudly and persisting nothing new.
 /// - A hash difference that is only input <c>Tier</c> → refresh the stored inputs and hash in place.
 /// - Identical content → a genuine duplicate, handled per the <see cref="DuplicateHandling"/> option:
@@ -26,14 +26,15 @@ public sealed class HashMismatchTests
     {
         var store = new InMemoryReconcilerHarness.CatalogStore();
 
-        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Model("first"))).Reconcile(CancellationToken.None);
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Model(descriptorAlias: "Object"))).Reconcile(CancellationToken.None);
         Assert.Single(store.Versions);
 
         var ex = await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(
-            () => InMemoryReconcilerHarness.BuildReconciler(store, Source(Model("second"))).Reconcile(CancellationToken.None));
+            () => InMemoryReconcilerHarness.BuildReconciler(store, Source(Model(descriptorAlias: "String"))).Reconcile(CancellationToken.None));
 
         Assert.Equal("1.0.0", ex.PersistedVersion);
         Assert.Equal("1.0.0", ex.IncomingVersion);
+        Assert.StartsWith($"Activity '{ex.ActivityTypeKey}' 1.0.0 is already on this host with other content", ex.Message, StringComparison.Ordinal);
         Assert.Single(store.Versions);
     }
 
@@ -97,25 +98,19 @@ public sealed class HashMismatchTests
         Assert.False(Assert.Single(persisted.Inputs).IsNullable);
     }
 
-    [Fact]
-    public async Task SameCoreVersionDifferentBuildMetadataDefinitionLevelChange_ThrowsHashMismatch()
+    [Theory]
+    [InlineData("1.0.0", "1.0.0")]
+    [InlineData("1.0.0+oldbuild", "1.0.0+newbuild")]
+    public async Task A_changed_description_does_not_change_a_published_version(string persisted, string incoming)
     {
-        // Regression (issue #537): a definition-level content change (here Description) that arrives
-        // under differing build metadata (1.0.0+oldbuild vs 1.0.0+newbuild) must NOT be misclassified
-        // as a build-metadata-only duplicate. The build-metadata check has to hash the INCOMING
-        // definition's content, so a genuine definition-level edit falls through to the hash-mismatch
-        // throw rather than being silently skipped.
+        // A host downloads an activity, its author edits the description, and the host reads a newer download that holds
+        // the same version again (#7203).
         var store = new InMemoryReconcilerHarness.CatalogStore();
 
-        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Model("first", "1.0.0+oldbuild"))).Reconcile(CancellationToken.None);
-        Assert.Single(store.Versions);
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Model("first", persisted))).Reconcile(CancellationToken.None);
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Model("second", incoming))).Reconcile(CancellationToken.None);
 
-        var ex = await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(
-            () => InMemoryReconcilerHarness.BuildReconciler(store, Source(Model("second", "1.0.0+newbuild"))).Reconcile(CancellationToken.None));
-
-        Assert.Equal("1.0.0+oldbuild", ex.PersistedVersion);
-        Assert.Equal("1.0.0+newbuild", ex.IncomingVersion);
-        Assert.Single(store.Versions);
+        Assert.Equal(persisted, Assert.Single(store.Versions).Version);
     }
 
     [Fact]
@@ -171,7 +166,7 @@ public sealed class HashMismatchTests
     }
 
     [Fact]
-    public async Task SameVersionChangingTheInputTierAndDescription_ThrowsHashMismatch()
+    public async Task SameVersionChangingTheInputTierAndDescriptor_ThrowsHashMismatch()
     {
         var store = new InMemoryReconcilerHarness.CatalogStore();
         var unset = Input(isNullable: false);
@@ -181,7 +176,7 @@ public sealed class HashMismatchTests
         await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(
             () => InMemoryReconcilerHarness.BuildReconciler(
                 store,
-                Source(Model("changed", inputs: [unset with { Tier = ActivityInputTiers.Optional }]))).Reconcile(CancellationToken.None));
+                Source(Model(descriptorAlias: "String", inputs: [unset with { Tier = ActivityInputTiers.Optional }]))).Reconcile(CancellationToken.None));
 
         var persisted = Assert.Single(store.Versions);
         Assert.Null(Assert.Single(persisted.Inputs).Tier);
@@ -285,8 +280,8 @@ public sealed class HashMismatchTests
     private static IActivityReconciliationSource Source(ActivityVersionReconciliationModel model) =>
         new InMemoryReconcilerHarness.InMemorySource("stub", "CLR", model);
 
-    // Single factory for both cases: vary `description` for a definition-level content difference,
-    // or `descriptorAlias` (carried into DescriptorPayload) for a version-level one.
+    // Vary `descriptorAlias` (carried into DescriptorPayload) for other content. `description` belongs to the
+    // definition, so it is not content of the version.
     private static ActivityVersionReconciliationModel Model(
         string description = "same",
         string version = "1.0.0",

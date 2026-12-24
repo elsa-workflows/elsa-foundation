@@ -189,6 +189,8 @@ This makes CI output and publication retries stable. Providers return findings; 
 | `409` | `activity.publication.idempotency-conflict` | The operation key is already bound to different reviewed publication material. |
 | `409` | `activity.version.conflict` | Requested semantic version already exists for the definition. |
 | `409` | `activity.version.stale-lifecycle` | Lifecycle command observed a different current state. |
+| `409` | `activity.version.export-packaged` | The version comes from a package; the other host installs the package. |
+| `409` | `activity.version.export-revoked` | The version, or a reusable activity it uses, is revoked. |
 | `409` | `activity.upgrade.stale-plan` | At least one pinned draft revision/head changed before apply. |
 | `409` | `activity.cursor.binding-mismatch` | A non-management opaque cursor belongs to another tenant, root, query, or authorization profile. |
 | `409` | `activity.fork.preview-idempotency-conflict` | Preview operation key is already bound to different normalized fork material. |

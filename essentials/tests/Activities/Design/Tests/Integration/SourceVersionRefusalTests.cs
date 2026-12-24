@@ -137,6 +137,35 @@ public sealed class SourceVersionRefusalTests
     }
 
     [Theory]
+    [InlineData("1.0.0")] // The version the host has, with other content.
+    [InlineData("2.0.0")]
+    public async Task A_version_of_an_activity_that_Studio_owns_on_this_host_is_refused_and_replaces_nothing(string version)
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        store.Definitions.Add(new() { Id = "studio-definition", ActivityTypeKey = TypeKey, Category = "Custom" });
+        store.Versions.Add(new("1.0.0", "studio-definition") { Id = ActivityCatalogStableIds.VersionId(TypeKey, "1.0.0")!, Hash = "studio-content" });
+        store.Authoring.Add(new()
+        {
+            Id = "authoring",
+            DefinitionId = "studio-definition",
+            ContentAuthority = new(ActivityContentAuthorityKind.Design, WellKnownActivityContentAuthorities.Design)
+        });
+        var publisher = new RefusingPublisher();
+        var diagnostics = new InMemoryActivityReconciliationDiagnosticStore();
+        var logger = new RecordingLogger();
+        var source = new InMemoryReconcilerHarness.InMemorySource("acme", "Configuration", Model(version));
+
+        await InMemoryReconcilerHarness.BuildReconciler(store, source, sourceVersionPublisher: publisher, diagnosticStore: diagnostics, logger: logger)
+            .Reconcile(CancellationToken.None);
+
+        Assert.Empty(publisher.Calls);
+        Assert.Equal("studio-content", Assert.Single(store.Versions).Hash);
+        var diagnostic = Assert.Single(diagnostics.Find(ActivityCatalogStableIds.VersionId(TypeKey, version)!));
+        Assert.Equal("activity.source.owned-by-studio", diagnostic.Code);
+        Assert.Contains($"'{TypeKey}' is edited in Studio on this host", Assert.Single(logger.Entries).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)] // Only a warning: still no error saying why.
     public async Task A_refusal_without_an_error_is_still_recorded_and_logged_as_one(bool withWarning)

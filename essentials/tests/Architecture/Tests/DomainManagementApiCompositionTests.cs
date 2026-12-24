@@ -118,6 +118,7 @@ public sealed class DomainManagementApiCompositionTests
         new("/design/activities/fork-candidates/{candidateId}/apply", "POST"),
         new("/design/activities/forks/{idempotencyKey}", "GET"),
         new("/design/activities/versions/{versionId}/dependencies", "GET"),
+        new("/design/activities/versions/{versionId}/export", "GET"),
         new("/design/activities/versions/{fromVersionId}/diff/{toVersionId}", "GET"),
         new("/design/activities/versions/{versionId}", "GET"),
         new("/design/activities/versions/{versionId}/retire", "POST"),
@@ -233,7 +234,7 @@ public sealed class DomainManagementApiCompositionTests
         var publishingIdentities = publishing.SelectMany(entry => entry.Identities).ToArray();
 
         // Retain the reviewed legacy inventory; classify the context and candidate operations explicitly.
-        Assert.Equal(41, ExpectedActivitiesDesignRoutes.Length);
+        Assert.Equal(42, ExpectedActivitiesDesignRoutes.Length);
         var expectedActivities = ExpectedActivitiesDesignRoutes.Append(ActivityDataContextRoute).Append(ActivityCandidateValidationRoute).ToArray();
         Assert.Equal(expectedActivities.Length, activities.Length);
         Assert.Equal(expectedActivities.Length, identities.Length);

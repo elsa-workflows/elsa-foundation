@@ -130,7 +130,7 @@ public interface IReusableActivityDraftImport
 /// <summary>Looks up the exact version reserved by an imported activity draft for later publication.</summary>
 public interface IImportedActivityDraftReservations
 {
-    ValueTask<(string VersionId, string Version)?> FindReservationAsync(string draftId, CancellationToken cancellationToken);
+    ValueTask<string?> FindReservedVersionAsync(string draftId, CancellationToken cancellationToken);
     ValueTask<(string DraftId, string Version)?> FindPrecedingReservationAsync(
         string? draftTenantId, IReadOnlyCollection<string> activeSiblingIds, string version, string? publishedHeadVersion, CancellationToken cancellationToken);
 }

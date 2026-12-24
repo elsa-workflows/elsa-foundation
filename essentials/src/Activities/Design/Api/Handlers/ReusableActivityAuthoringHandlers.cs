@@ -89,7 +89,7 @@ public sealed class ReusableActivityAuthoringService(
         var contract = ToDomainContract(command.Contract);
         await EnsureAuthorableProviderAsync(command.Provider, cancellationToken);
         EnsureAuthorableContract(contract, new("ActivityDraft", draftId, definitionId, Revision: 1));
-        var activityTypeKey = ResolveActivityTypeKey(command.ActivityTypeKey, command.DisplayName, definitionId);
+        var activityTypeKey = ResolveActivityTypeKey(command.ActivityTypeKey, command.DisplayName);
         var definition = NewDefinition(definitionId, activityTypeKey, command.Category, command.DisplayName, command.Description, now);
         var authoring = NewAuthoring(definitionId, new(ActivityContentAuthorityKind.Design, WellKnownActivityContentAuthorities.Design), null, now);
         var draft = NewDraft(draftId, definitionId, null, contract, command.Provider, now);
@@ -101,7 +101,7 @@ public sealed class ReusableActivityAuthoringService(
         }
         catch (InvalidOperationException exception)
         {
-            throw Conflict("activity.definition.key-conflict", "Activity definition key conflict", "An activity definition with this activity type key already exists.", exception);
+            throw KeyConflict(activityTypeKey, exception);
         }
 
         return new(ToIdentity(definition, authoring), ToSummary(draft));
@@ -928,10 +928,16 @@ public sealed class ReusableActivityAuthoringService(
 
     private string NewId(string prefix) => $"{prefix}-{identityGenerator.Generate()}";
 
-    private string ResolveActivityTypeKey(string? requestedActivityTypeKey, string displayName, string definitionId)
+    internal static ActivityAuthoringException KeyConflict(string activityTypeKey, Exception? exception = null) => Conflict(
+        "activity.definition.key-conflict",
+        "Activity definition key conflict",
+        $"An activity with the type key '{activityTypeKey}' already exists. Choose another display name or type key.",
+        exception);
+
+    private string ResolveActivityTypeKey(string? requestedActivityTypeKey, string displayName)
     {
         if (requestedActivityTypeKey is null)
-            return typeKeyPolicy.Generate(displayName, definitionId);
+            return typeKeyPolicy.Generate(displayName);
         if (!typeKeyPolicy.Rules.AllowsPreCreationOverride)
             throw BadRequest("An activity type key override is not allowed by the active key policy.");
 

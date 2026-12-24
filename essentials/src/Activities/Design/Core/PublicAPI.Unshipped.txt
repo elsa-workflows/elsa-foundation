@@ -106,7 +106,7 @@ Elsa.Activities.Design.Core.Contracts.IActivitySerializedShapeSource.DescribeRes
 Elsa.Activities.Design.Core.Contracts.IActivityTemplateAdmissionPolicy
 Elsa.Activities.Design.Core.Contracts.IActivityTemplateAdmissionPolicy.EvaluateAsync(Elsa.Activities.Design.Core.Models.ActivityResourceMeasurements! measurements, Elsa.Activities.Design.Core.Models.ActivityAdmissionContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision!>
 Elsa.Activities.Design.Core.Contracts.IActivityTypeKeyPolicy
-Elsa.Activities.Design.Core.Contracts.IActivityTypeKeyPolicy.Generate(string! displayName, string! definitionId) -> string!
+Elsa.Activities.Design.Core.Contracts.IActivityTypeKeyPolicy.Generate(string! displayName) -> string!
 Elsa.Activities.Design.Core.Contracts.IActivityTypeKeyPolicy.NormalizeAndValidateOverride(string! activityTypeKey) -> string!
 Elsa.Activities.Design.Core.Contracts.IActivityTypeKeyPolicy.Rules.get -> Elsa.Activities.Design.Core.Models.ActivityTypeKeyRules!
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradeDiscoverySource
@@ -2629,6 +2629,7 @@ static Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.DeclaresAcce
 Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.Kind = "elsa.workflow-state" -> string!
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.SchemaVersion = "1" -> string!
+const Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.VersionIdMaximumLength = 128 -> int
 static Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.AccessesWorkflowState(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
 Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution
 Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!

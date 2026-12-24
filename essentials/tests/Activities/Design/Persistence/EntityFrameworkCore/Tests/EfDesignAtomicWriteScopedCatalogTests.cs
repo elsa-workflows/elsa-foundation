@@ -156,6 +156,7 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
             stores,
             stores,
             stores,
+            stores,
             stores));
         await using var provider = services.BuildServiceProvider();
 
@@ -196,6 +197,7 @@ public sealed class EfDesignAtomicWriteScopedCatalogTests
             new DefaultActivityDefinitionHasher(),
             new DirectPublisher(incoming),
             Options.Create(new ActivityVersionReconcilerOptions()),
+            stores,
             stores,
             stores,
             stores,

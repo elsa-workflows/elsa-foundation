@@ -105,6 +105,7 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
         services.TryAddScoped<ActivityForkService>();
         services.TryAddScoped<ActivityDefinitionManagementProjectionService>();
         services.TryAddScoped<ActivityContractProposalService>();
+        services.TryAddScoped<IActivityCatalogExporter, ActivityCatalogExporter>();
         services.TryAddScoped<ActivityVersionLifecycleService>();
         services.TryAddScoped<ActivityDefinitionRecommendationService>();
         services.TryAddScoped<ActivityVersionDiffService>();

@@ -284,7 +284,7 @@ public sealed class EfReusableActivityImportCommand(
             if (definitionRows.GetValueOrDefault(definition.Id) is not { } existing)
             {
                 if (takenActivityTypeKeys.Contains(definition.ActivityTypeKey))
-                    throw Collision($"Elsa 3 activity definition identity '{definition.Id}' is already owned by a different resource.", scoped);
+                    throw Collision($"The type key '{definition.ActivityTypeKey}' of Elsa 3 workflow '{definition.DisplayName}' already belongs to another activity on this host.", scoped);
                 preflight.NewDefinitions.Add(definition);
                 preflight.Created.Add((ActivityDefinitionKind, definition.Id));
                 continue;
@@ -833,7 +833,7 @@ public sealed class EfReusableActivityImportCommand(
         FindScopedManyAsync(db.ActivityDefinitionAuthoringStates.AsNoTracking(), "DefinitionId", definitionIds, row => row.DefinitionId, tenantId, "activityDefinitionAuthoringState", cancellationToken);
 
     /// <summary>
-    /// The activity type keys already owned in this tenant among the ones the plan wants. The single-item form asked
+    /// The activity type keys the plan wants that another activity this tenant can see already has. The single-item form asked
     /// the provider one <c>Any</c> per new definition; the set answers the same question for all of them at once, and
     /// is still consulted only for definitions that turned out to be new.
     /// </summary>
@@ -848,11 +848,10 @@ public sealed class EfReusableActivityImportCommand(
         if (wanted.Length == 0)
             return taken;
 
-        var tenantKey = ActivitiesDesignDbContext.NormalizeTenantKey(tenantId);
         foreach (var chunk in wanted.Chunk(ProviderSafeIdBatchSize))
         {
-            var rows = await ReadAsync(ActivityDefinitionKind, () => db.ActivityDefinitions.AsNoTracking()
-                .Where(row => EF.Property<string>(row, "TenantScopeKey") == tenantKey && chunk.Contains(row.ActivityTypeKey))
+            var rows = await ReadAsync(ActivityDefinitionKind, () => db.DefinitionsSharingTypeKeysWith(tenantId).AsNoTracking()
+                .Where(row => chunk.Contains(row.ActivityTypeKey))
                 .Select(row => row.ActivityTypeKey)
                 .ToListAsync(cancellationToken));
             foreach (var row in rows)
