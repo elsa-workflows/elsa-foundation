@@ -34,14 +34,15 @@ internal sealed class NativeTurn : Models.ITurn
     /// <summary>A start of <paramref name="workflow"/> on <paramref name="model"/>, whose registry holds it.</summary>
     public static async Task<NativeTurn> StartAsync(NativeExecutionModel model, Workflow workflow, JsonObject? input = null,
         string mode = Modes.Balanced, string? triggerNode = null, JsonNode? trigger = null,
-        Models.WorkflowExecutionSubject? subject = null, bool supportsLabelPair = true)
+        Models.WorkflowExecutionSubject? subject = null, bool supportsLabelPair = true, string? testScopeId = null)
     {
         var start = NativeExecutionModel.Start(workflow.Id, mode, input, triggerNode, trigger, workflow.Definition)
             with { ExecutableSelection = workflow.ExecutableSelection };
         var instance = new Models.InstanceInfo(new Contract.ActorRef("instance-1"), "tenant", NativeExecutionModel.ModelKey, start.Workflow, null)
         {
             ExecutableSelection = start.ExecutableSelection,
-            Subject = subject
+            Subject = subject,
+            TestScopeId = testScopeId
         };
         var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start))
             { SupportsLabelPair = supportsLabelPair };
