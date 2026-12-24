@@ -105,6 +105,9 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
             var p = x.Parts;
             switch (x.Kind)
             {
+                case Kind.Construct:
+                    Statement(owner.script.Expansions[x]);
+                    break;
                 case Kind.Block:
                     foreach (var child in p)
                         Statement(child);

@@ -2,8 +2,8 @@ import React, { createContext, useContext, useLayoutEffect, useRef, useState } f
 import type { StudioCodeLanguageAdapter } from "@elsa-workflows/studio-code-editor";
 import { Compartment, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, hoverTooltip, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
-import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion, acceptCompletion } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { type Completion, pickedCompletion, autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion, acceptCompletion } from "@codemirror/autocomplete";
+import { isolateHistory, defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
 import { setDiagnostics } from "@codemirror/lint";
 
@@ -12,7 +12,7 @@ export type Active = { line: number; column: number; name: string };
 type Info = {
   from: number; to: number; definition: number | null; hover?: string;
   signature?: {label: string; parameter?: string; documentation: string};
-  items: {label: string; detail: string; kind: string; documentation: string}[];
+  items: {label: string; detail: string; kind: string; documentation: string; importText?: string; insert?: string}[];
 };
 export type Navigation = { jump(offset: number): void; define(): void; suggest(): void };
 type Link = {
@@ -111,7 +111,18 @@ function ScriptEditor(props: React.ComponentProps<Engine>) {
             ctx.addEventListener("abort", () => controller.abort(), {onDocChange:true});
             const data = await query(ctx.state.doc.toString(), ctx.pos, controller.signal);
             if (!data || ctx.aborted || !data.items.length) return null;
-            return { from: data.from, to: data.to, options: data.items.map(item => ({
+            return { from: data.from, to: data.to, options: data.items.map((item): Completion => ({
+              apply: item.importText ? (editor, completion, from, to) => {
+                if (editor.state.readOnly) return;
+                const insert = item.insert ?? item.label;
+                const header = item.importText!;
+                editor.dispatch({
+                  changes: [{from: 0, insert: header}, {from, to, insert}],
+                  selection: {anchor: header.length + from + insert.length},
+                  annotations: [pickedCompletion.of(completion), isolateHistory.of("full")],
+                  userEvent: "input.complete"
+                });
+              } : undefined,
               label:item.label, type:item.kind, detail:item.detail, info:item.documentation || undefined,
               boost: item.kind === "variable" || item.kind === "property" ? 5 : 0
             })) };

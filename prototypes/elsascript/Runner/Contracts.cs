@@ -2,11 +2,38 @@ using System.Text.Json.Nodes;
 using ElsaScript;
 using ElsaScript.Native;
 using Kernel.Native;
+using Elsa.Activities;
+using Example.Shipping;
+using Example.Resilience;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Innovation;
 
 public static class Contracts
 {
+    // 0.3 pinned this exact standard-library activity by identity and signature alone.
+    public const string LegacyExport = "Releases/parseRelease@1.0.0";
+
+    // The local composition root is the only place that knows the installed packages.
+    private static readonly IServiceCollection Registrations = new ServiceCollection()
+        .AddActivity<ParseRelease>().AddShipping().AddSingleton<IScriptExtension, Resilience>();
+    private static ServiceProvider? provider;
+    private static ServiceProvider Services
+    {
+        get { lock (Registrations) return provider ??= Registrations.BuildServiceProvider(validateScopes: true); }
+    }
+    public static RegisteredActivities Activities => new(Services.GetRequiredService<IServiceScopeFactory>());
+
+    // One trusted composition per local process. Freeze before the first catalog lookup or run.
+    public static void Configure(Action<IServiceCollection> configure)
+    {
+        lock (Registrations)
+        {
+            if (provider != null) throw new InvalidOperationException("The catalog is already in use.");
+            configure(Registrations);
+        }
+    }
+
     public static Catalog Create()
     {
         var c = new Catalog();
@@ -60,8 +87,10 @@ public static class Contracts
         Help("waitForEvidence", "request options", "Wait for evidence until the deadline.");
         Help("remindOwner", "request", "Remind the owner of the outstanding request.");
         c.Help.Add("delay", new(["duration"], "Suspend until the timer expires.", "Native timer"));
-        RegisteredActivities.Install(c);
-        return c;
+        Activities.Register(c);
+        foreach (var extension in Services.GetServices<IScriptExtension>()) extension.Register(c);
+        // Keep the 0.3 release helper in the implicit standard library.
+        return c.Bind([new Import("Releases", "parseRelease", "parseRelease", null, new(1,1))]);
     }
 
     public static Node Bind(string id, string name, IReadOnlyList<Binding> arguments) =>

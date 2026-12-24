@@ -61,6 +61,18 @@
           "ElsaScript": "[1.0.0, )"
         }
       },
+      "example.resilience": {
+        "type": "Project",
+        "dependencies": {
+          "ElsaScript": "[1.0.0, )"
+        }
+      },
+      "example.shipping": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )"
+        }
+      },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "CentralTransitive",
         "requested": "[10.0.12, )",

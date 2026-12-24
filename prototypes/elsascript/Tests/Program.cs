@@ -6,6 +6,7 @@ using Innovation;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 
+Contracts.Configure(HostActivities.Add);
 var count = 0;
 void Check(bool ok, string description)
 {
@@ -318,6 +319,82 @@ foreach (var sample in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory,
 Check(service.Highlight("@id(\"x\") workflow X() { delay(24h) /* note */ }").Select(t => t.Kind).ToHashSet()
     .IsSupersetOf(["keyword", "call", "annotation", "string", "duration", "comment"]), "Highlights");
 Check(LanguageService.Diagnostic("x.foo", new(1, 2)) == new SpanInfo(2, 5, "error"), "Field range");
+const string quoteImport = "import { calculateShippingCost as quote } from \"Shipping@1.0.0\" ";
+const string quoteCall = "quote({ country: \"NL\", weight: 5 })";
+const string withQuote = quoteImport + "workflow X() { return " + quoteCall + " }";
+Check((await Run("workflow W() { return parseRelease({version: \"4.0.0\"}).tag }")).Run.Output!.GetValue<string>() == "v4.0.0",
+    "Single-input activities support the named form");
+Check(At("workflow X() { return parseRelease({|}) }").Items.Any(i => i.Label == "version"), "Single named input hint");
+var shipment = await Run(withQuote);
+Check(shipment.Run.Output!["cost"]!.GetValue<int>() == 20 && shipment.Run.Output["outcome"]!.GetValue<string>() == "Standard",
+    "Named inputs and standard outcome");
+Check((await Run(withQuote.Replace("weight: 5", "weight: 21"))).Run.Output!["outcome"]!.GetValue<string>() == "Oversize",
+    "Oversize outcome");
+Check((await Run(withQuote.Replace("weight: 5", "weight: 0"))).Run.Fault == "InvalidShipment", "Typed activity fault");
+Reject(withQuote.Replace("Shipping@1.0.0", "Shipping@2.0.0"), "No compatible");
+Reject(withQuote.Replace("1.0.0", "1.3.0"), "No compatible");
+Reject(withQuote.Replace("1.0.0", "1.x"), "Invalid semantic");
+Reject(withQuote.Replace("weight: 5", "weight: true"), "Expected Int");
+Reject(withQuote.Replace("weight: 5", "height: 5"), "Unknown field");
+Reject(withQuote.Replace(", weight: 5", ""), "Missing required");
+Reject(withQuote.Replace(quoteCall, quoteCall + ".missing"), "Unknown field");
+Reject(quoteImport + withQuote, "different alias");
+Reject(withQuote.Replace(quoteImport, ""), "Unknown activity");
+Reject(withQuote.Replace("as quote", "as delay"), "different alias");
+Check(At(withQuote.Replace(quoteCall, quoteCall + ".|")).Items.Select(i => i.Label).ToHashSet().SetEquals(["cost", "currency", "outcome"]),
+    "Output fields on an aliased import");
+Check(At(withQuote.Replace("country:", "|country:")).Items.Any(s => s.Label == "weight" && s.Detail == "Int"), "Named field suggestions");
+Check(At(withQuote.Replace("quote(", "quo|te(")).Hover!.Contains("1.2.0"), "Resolved activity version");
+Check(At(withQuote.Replace("quote(", "quo|te(")).Items.All(x => x.Label != "calculateShippingCost"), "Already aliased");
+var suggested = At("workflow X() { return calc| }").Items.Single(s => s.Label == "calculateShippingCost");
+Check(suggested.ImportText == "import { calculateShippingCost } from \"Shipping\"\n", "Automatic package import");
+Check(At("workflow X() { const calculateShippingCost = 2; return calc| }").Items
+    .Any(s => s.Insert == "calculateShippingCost2" && s.ImportText!.Contains(" as ")), "Collision-free import");
+Check(At("workflow X() { return s| }").Items.Count(s => s.Label == "sum" && s.ImportText!.Contains("Consumer@")) == 2, "Major-specific choices");
+Reject("import { sum } from \"Consumer\" workflow X() { return sum() }", "Choose a major");
+const string sum = "import { sum } from \"Consumer@1.0.0\" workflow X(): Int { return sum({values: [2,3]}) }";
+Check((await Run(sum)).Run.Output!.GetValue<int>() == 12, "Host-provided activity with array, default and scalar result");
+Check((await Run(sum.Replace("[2,3]", "[2,3], bonus: 9"))).Run.Output!.GetValue<int>() == 14, "Default override");
+Check((await Run("import { sum } from \"Consumer@2.0.0\" workflow X(): String { return sum() }")).Run.Output!.GetValue<string>() == "second major",
+    "Explicit major");
+Check(Contracts.Create().Unsupported.ContainsKey("Consumer.External@1.0.0"), "Unsupported entry visible");
+Reject("import { external } from \"Consumer\" workflow X() { return external() }", "No compatible");
+const string construct = """
+    import { retry as attempt, upperCase } from "Resilience"
+    workflow X() {
+        let failures = 0
+        attempt({ attempts: 2, delay: 3s }) {
+            failures = failures + 1
+            parseRelease("bad")
+        } exhausted { return upperCase("failed") }
+        return "unexpected"
+    }
+    """;
+var guarded = await Run(construct);
+Check(guarded.Run.Now == 3000 && guarded.Run.Output!.GetValue<string>() == "FAILED", "Aliased block, child and utility");
+Check(At(construct.Replace("exhausted", "|exhausted")).Items.Any(s => s.Label == "exhausted"), "Contextual slot");
+Check(At(construct.Replace("attempts:", "|attempts:")).Items.Any(s => s.Label == "delay" && s.Detail == "Duration"), "Block option");
+Check(At(construct.Replace("attempt(", "att|empt(")).Hover!.Contains("exhausted"), "Slot documentation");
+Reject(construct.Replace("exhausted", "other"), "Unknown slot");
+Reject(construct.Replace("2, delay", "0, delay"), "1 to 100");
+Reject(construct.Replace("3s", "3"), "Duration");
+Reject(construct.Replace("attempts", "count"), "Unknown field");
+Reject("import { retry } from \"Resilience\" workflow X() { retry({ attempts: 1, delay: 1s }) }", "child block");
+Check(service.Format(service.Format(construct)) == service.Format(construct), "Block formatting");
+Check((await Run("workflow X() { const retry = 4; return retry }")).Run.Output!.GetValue<int>() == 4, "No extra reserved words");
+string HashWith(Catalog c, string text)
+{
+    var script = Script.Compile(text,c);
+    return WorkflowSources.Fingerprint(script, script.Workflows["X"]);
+}
+var baseCatalog = Contracts.Create();
+var upgraded = Contracts.Create();
+var exported = upgraded.Exports.Single(e => e.Name == "calculateShippingCost");
+upgraded.Register(exported with { Version="1.3.0" });
+Check(HashWith(baseCatalog, withQuote) != HashWith(upgraded, withQuote), "Resolved version affects release");
+var unused = quoteImport + "workflow X() { return 1 }";
+Check(HashWith(baseCatalog, unused) == HashWith(upgraded, unused), "Unused package does not affect release");
+Check(HashWith(baseCatalog, construct) == HashWith(baseCatalog, service.Format(construct)), "Ignore generated IDs in block fingerprints");
 Console.WriteLine($"Passed {count} assertions on the Native model, fixture host, language and releases.");
 
 internal sealed class TestVersions : IWorkflowVersionProvider

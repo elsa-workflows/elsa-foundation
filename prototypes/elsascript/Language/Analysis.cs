@@ -6,6 +6,8 @@ namespace ElsaScript;
 public sealed record Shape(string Name, Shape? Element = null, Dictionary<string, Shape>? Fields = null,
     string[]? Choices = null, bool Optional = false)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Omittable { get; init; }
     public static Shape Record(Dictionary<string, Shape> fields) => new("Record", Fields: fields);
     public Shape Array() => new("List", this);
     public static Shape Choice(params string[] labels) => new("String", Choices: labels);
@@ -19,8 +21,8 @@ public sealed record Shape(string Name, Shape? Element = null, Dictionary<string
         if (other.Optional && !Optional)
             return false;
         if (Fields != null && other.Fields != null)
-            return Fields.Count == other.Fields.Count && Fields.All(kv =>
-                other.Fields.TryGetValue(kv.Key, out var actual) && kv.Value.Accepts(actual));
+            return other.Fields.Keys.All(Fields.ContainsKey) && Fields.All(kv =>
+                other.Fields.TryGetValue(kv.Key, out var actual) ? kv.Value.Accepts(actual) : Omittable?.Contains(kv.Key) == true);
         if (Name != other.Name)
             return false;
         if (Element != null)
@@ -33,8 +35,8 @@ public sealed record Shape(string Name, Shape? Element = null, Dictionary<string
         if (value == null)
             return Optional || Name == "Unit";
         if (Fields != null)
-            return value is JsonObject obj && obj.Count == Fields.Count &&
-            Fields.All(kv => obj.TryGetPropertyValue(kv.Key, out var v) && kv.Value.Matches(v));
+            return value is JsonObject obj && obj.All(kv => Fields.ContainsKey(kv.Key)) &&
+                Fields.All(kv => obj.TryGetPropertyValue(kv.Key, out var v) ? kv.Value.Matches(v) : Omittable?.Contains(kv.Key) == true);
         if (Element != null)
             return value is JsonArray array && array.All(Element.Matches);
         if (value is not JsonValue v)
@@ -52,8 +54,9 @@ public sealed record Shape(string Name, Shape? Element = null, Dictionary<string
 
 public sealed record Signature(Shape Result, params Shape[] Inputs);
 public sealed record CallHelp(string[] Parameters, string Documentation, string Origin);
-public sealed class Catalog
+public sealed partial class Catalog
 {
+    public Dictionary<string, string> Unsupported { get; } = new();
     public Dictionary<string, CallHelp> Help { get; } = new();
     public Dictionary<string, Signature> Calls { get; } = new();
     public Dictionary<string, Shape> Types { get; } = new();
@@ -81,7 +84,15 @@ public sealed class Catalog
 public sealed record Script(Dictionary<string, Definition> Workflows, Dictionary<string, Signature> Signatures,
     Dictionary<Syntax, Shape> Expressions)
 {
-    public static Script Compile(string source, Catalog catalog) => new Checker(new Parser(source).Parse(), catalog).Check();
+    public IReadOnlyDictionary<string, Export> Bindings { get; init; } = new Dictionary<string, Export>();
+    public Dictionary<Syntax, Syntax> Expansions { get; init; } = new(ReferenceEqualityComparer.Instance);
+
+    public static Script Compile(string source, Catalog catalog)
+    {
+        var parser = new Parser(source);
+        var definitions = parser.Parse();
+        return new Checker(definitions, catalog.Bind(parser.Imports)).Check();
+    }
 }
 
 internal sealed class Checker(Dictionary<string, Definition> definitions, Catalog catalog, CursorProbe? probe = null)
@@ -104,6 +115,7 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
             : throw new ScriptError(at, $"Unknown binding '{name}'. Sibling results are visible only after a join.");
     }
 
+    private readonly Dictionary<Syntax, Syntax> expansions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Signature> signatures = new(catalog.Calls);
     private readonly HashSet<string> visiting = [];
     private readonly Dictionary<Syntax, Shape> expressions = new(ReferenceEqualityComparer.Instance);
@@ -128,7 +140,7 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
                 throw new ScriptError(definition.At, $"'{definition.Name}' is already in the catalog.");
         foreach (var definition in definitions.Values)
             CheckWorkflow(definition);
-        return new(definitions, signatures, expressions);
+        return new(definitions, signatures, expressions) { Bindings = catalog.Bound, Expansions = expansions };
     }
 
     private Signature CheckWorkflow(Definition d)
@@ -204,6 +216,23 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
         var at = node.At;
         switch (node.Kind)
         {
+            case Kind.Construct:
+                var block = catalog.Bound.GetValueOrDefault(node.Name)?.Block ??
+                    throw new ScriptError(at, $"'{node.Name}' is not an imported block.");
+                var call = p[0];
+                var spec = signatures[call.Name];
+                if (spec.Inputs.Length != call.Parts.Length)
+                    throw new ScriptError(at, $"'{node.Name}' expects {spec.Inputs.Length} arguments.");
+                for (int i = 0; i < call.Parts.Length; i++)
+                    Require(spec.Inputs[i], Expression(call.Parts[i], env, spec.Inputs[i]), call.Parts[i].At);
+                var children = node.Keys.Select((key,i) => (key, body:p[i+1])).ToDictionary(s => s.key, s => s.body);
+                foreach (var key in node.Keys)
+                    if (!block.Slots.Any(s => s.Name == key)) throw new ScriptError(children[key].At, $"Unknown slot '{key}' on '{node.Name}'.");
+                foreach (var slot in block.Slots)
+                    if (slot.Required && !children.ContainsKey(slot.Name)) throw new ScriptError(at, $"Missing slot '{slot.Name}'.");
+                var expanded = block.Expand(new(at, call.Parts, children));
+                expansions[node] = expanded;
+                return Walk(expanded, new Scope(env), returns, loops);
             case Kind.Block:
                 bool exits = false;
                 foreach (var part in p)
@@ -339,8 +368,15 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
                 for (int i = 0; i < p.Length; i++)
                 {
                     var hint = expected?.Fields?.GetValueOrDefault(x.Keys[i]);
+                    if (expected?.Fields != null && hint == null)
+                        throw new ScriptError(p[i].At, $"Unknown field '{x.Keys[i]}'. Expected {string.Join(", ", expected.Fields.Keys)}.");
                     fields[x.Keys[i]] = x.Kind == Kind.Parallel ? Result(p[i], new Scope(env, true), hint) : Expression(p[i], env, hint);
+                    if (expected?.Name == "Record" && hint != null) Require(hint, fields[x.Keys[i]], p[i].At);
                 }
+                if (expected?.Fields != null)
+                    foreach (var key in expected.Fields.Keys)
+                        if (!fields.ContainsKey(key) && expected.Omittable?.Contains(key) != true)
+                            throw new ScriptError(at, $"Missing required field '{key}'.");
                 type = Shape.Record(fields);
                 break;
             case Kind.Map:
@@ -359,12 +395,19 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
                 type = first.Array();
                 break;
             case Kind.Call:
+                if (catalog.Bound.GetValueOrDefault(x.Name)?.Block != null)
+                    throw new ScriptError(at, $"'{x.Name}' requires a child block.");
                 var sig = definitions.TryGetValue(x.Name, out var def) ? CheckWorkflow(def) :
                     signatures.GetValueOrDefault(x.Name) ?? throw new ScriptError(at, $"Unknown activity or workflow '{x.Name}'.");
                 if (p.Length != sig.Inputs.Length)
                     throw new ScriptError(at, $"'{x.Name}' expects {sig.Inputs.Length} arguments.");
+                var named = catalog.Bound.GetValueOrDefault(x.Name)?.NamedInputs;
                 for (int i = 0; i < p.Length; i++)
-                    Require(sig.Inputs[i], Expression(p[i], env, sig.Inputs[i]), p[i].At);
+                {
+                    var hint = p[i].Kind == Kind.Record && named != null ? named : sig.Inputs[i];
+                    var actual = Expression(p[i], env, hint);
+                    Require(actual.Fields != null && named != null ? named : hint, actual, p[i].At);
+                }
                 type = sig.Result;
                 break;
             case Kind.Unary:

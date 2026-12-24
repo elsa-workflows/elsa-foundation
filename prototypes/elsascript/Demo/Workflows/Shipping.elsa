@@ -1,0 +1,8 @@
+import { calculateShippingCost as quote } from "Shipping@1.0.0"
+import { upperCase } from "Resilience"
+
+@id("example.shipping")
+workflow Shipping() {
+    const price = quote({ weight: 25, country: upperCase("nl") })
+    return price
+}

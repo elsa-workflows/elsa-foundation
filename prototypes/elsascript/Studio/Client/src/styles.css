@@ -146,3 +146,27 @@
   .es-script .cm-line { padding: 0 5px; }
   .es-script .cm-lineNumbers .cm-gutterElement { padding: 0 5px; }
 }
+
+.es-event { margin: 8px 0; }
+.es-event input { width: 9em; }
+.es-switch { display:flex; gap:2px; padding:2px; background:var(--studio-bg); border:1px solid var(--studio-border); border-radius:var(--studio-radius); }
+.es-switch button { background:none; color:var(--studio-text-muted); border:0; border-radius:var(--studio-radius); font:inherit; font-size:12px; padding:6px 9px; cursor:pointer; }
+.es-switch button[aria-pressed=true] { color:var(--studio-text); font-weight:600; background:var(--studio-surface); box-shadow:0 1px 3px #0002; }
+.es-canvas { background:var(--studio-bg); }
+.es-canvas > small { display:block; padding:10px 14px 0; }
+.es-flow { height:clamp(340px,56vh,720px); }
+.es-flow .react-flow { --xy-controls-button-background-color:var(--studio-surface); --xy-controls-button-color:var(--studio-text); --xy-controls-button-background-color-hover:var(--studio-bg); --xy-controls-button-border-color:var(--studio-border); }
+.es-card {
+  display:flex; align-items:center; gap:7px; height:42px; width:248px; box-sizing:border-box;
+  background:var(--studio-surface); color:var(--studio-text); padding:0 10px;
+  border:1px solid var(--studio-border); border-radius:var(--studio-radius); box-shadow:0 1px 3px #0001;
+}
+.es-card[data-kind=call] { border-left:3px solid var(--studio-accent); }
+.es-card:is([data-kind=group],[data-kind=block],[data-kind=parallel],[data-kind=loop],[data-kind=decision]) { font-weight:600; background:color-mix(in srgb, var(--studio-accent) 9%, var(--studio-surface)); }
+.es-card[data-kind=branch] { color:var(--es-type); }
+.es-card .react-flow__handle { opacity:0; pointer-events:none; }
+.es-card button, .es-card span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; text-align:left; color:inherit; font:inherit; font-size:13px; }
+.es-card button { min-height:0; pointer-events:auto; cursor:pointer; border:none; background:none; padding:0; height:100%; }
+.es-card button:hover { text-decoration:underline; }
+.es-card[data-selected] { outline:2px solid var(--studio-accent); }
+.es-card[data-live] { outline:2px solid var(--studio-success-fg); background:color-mix(in srgb, var(--studio-success-fg) 10%, var(--studio-surface)); }

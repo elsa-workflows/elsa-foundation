@@ -71,8 +71,12 @@ public static class WorkflowSources
             json.WriteStartArray();
             json.WriteStringValue(name);
             JsonSerializer.Serialize(json, script.Signatures[name], ReleaseJson.Options);
-            if (name == RegisteredActivities.Name)
-                json.WriteStringValue($"{RegisteredActivities.Descriptor.Type}@{RegisteredActivities.Descriptor.Version}");
+            if (script.Bindings.TryGetValue(name, out var item))
+            {
+                json.WriteStringValue(item.Activity == null ? item.Identity : $"{item.Activity}@{item.Version}");
+                if (item.Contract != null && item.Identity != Contracts.LegacyExport)
+                    json.WriteStringValue(item.Contract);
+            }
             if (script.Workflows.TryGetValue(name, out var definition))
             {
                 JsonSerializer.Serialize(json, definition.Parameters.Keys);

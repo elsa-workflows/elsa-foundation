@@ -2,6 +2,7 @@
   "extends": "../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/tsconfig.json",
   "compilerOptions": {
     "paths": {
+      "@xyflow/react": ["../../../../studio/src/essentials/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react"],
       "@codemirror/*": ["../../../../studio/src/essentials/Elsa.Studio.CodeEditor/Client/node_modules/@codemirror/*"]
     }
   },

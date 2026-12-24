@@ -16,6 +16,7 @@ public sealed partial class Session
     public required string Source { get; set; }
     public required string Entry { get; set; }
     public required string Version { get; set; }
+    public string? PinnedContract { get; set; }
     public required JsonObject Inputs { get; set; }
     public Fixture World { get; set; } = new();
     public Checkpoint Run { get; set; } = new();
@@ -25,7 +26,8 @@ public sealed partial class Session
     public static Session Create(string source, string entry, JsonObject inputs, Fixture world)
     {
         var session = new Session { Source = source, Entry = entry, Version = Revision(source, entry), Inputs = inputs, World = world };
-        var (_, model, start) = session.Load();
+        var (script, model, start) = session.Load();
+        session.PinnedContract = WorkflowSources.Fingerprint(script, script.Workflows[entry]);
         session.Run.ModelVersion = model.StateVersion;
         session.Run.State = JsonSerializer.SerializeToNode(model.CreateState(start), model.StateType)!;
         session.Run.Queue.Add(new(0, new("start", Kinds.Start, start.Input)));
@@ -37,6 +39,8 @@ public sealed partial class Session
         if (Version != Revision(Source, Entry))
             throw new InvalidDataException("Definition revision changed.");
         var script = Script.Compile(Source, Contracts.Create());
+        if (PinnedContract != null && PinnedContract != WorkflowSources.Fingerprint(script, script.Workflows[Entry]))
+            throw new InvalidDataException("A pinned activity or extension contract changed. Restore the matching host.");
         var workflow = new Compiler(script, Contracts.Bind).Build(Entry, Version);
         var parameters = script.Workflows[Entry].Parameters.Keys.ToArray();
         if (Inputs.Count != parameters.Length || parameters.Where((name, index) =>
@@ -60,16 +64,18 @@ public sealed partial class Session
                 return;
             }
             var envelope = Run.Queue.MinBy(e => e.Due);
-            var active = Run.Pending.Where(x => !World.NeedsInput(x)).MinBy(World.Due);
+            var active = Run.Pending.Where(x => !Run.Waits.ContainsKey(x.Frame) && !World.NeedsInput(x)).MinBy(World.Due);
             if (envelope != null && (active == null || envelope.Due <= World.Due(active)))
             {
                 await Deliver(envelope, model, start);
                 if (progress != null && Run.Live.Count > 0) await progress(Run);
                 foreach (var pending in Run.Pending.ToArray())
                 {
-                    if (pending.Operation == RegisteredActivities.Name)
+                    if (Run.Waits.ContainsKey(pending.Frame)) continue;
+                    if (script.Bindings.TryGetValue(pending.Operation, out var item))
                     {
-                        var reply = await RegisteredActivities.Execute(pending, Run);
+                        var reply = await Contracts.Activities.Execute(item, pending, Run);
+                        if (reply == null) continue;
                         Observe(pending, reply);
                         SendResponse(pending, reply, script);
                     }
@@ -133,10 +139,33 @@ public sealed partial class Session
     }
     public string TaskId(Request r) => Run.RunId + "-" + r.Frame;
 
+    public async Task Resume(string id, JsonElement payload)
+    {
+        var wait = Run.Waits.Values.SingleOrDefault(w => w.Id == id)
+            ?? throw new InvalidDataException("Stale or unknown event wait.");
+        var (script, _, _) = Load();
+        var request = Run.Pending.Single(p => p.Frame == wait.Frame);
+        var reply = await Contracts.Activities.Execute(script.Bindings[request.Operation], request, Run, wait, payload);
+        if (reply == null) return; // callback replaced the previous wait
+        Run.Waits.Remove(wait.Frame);
+        Observe(request, reply);
+        SendResponse(request, reply, script);
+        await Pump();
+    }
+
     public async Task Cancel()
     {
         if (Run.Status != ActorStatus.Running)
             throw new InvalidDataException("The run has ended.");
+        if (Run.Waits.Count > 0)
+        {
+            var (script, _, _) = Load();
+            foreach (var wait in Run.Waits.Values)
+            {
+                var request = Run.Pending.Single(p => p.Frame == wait.Frame);
+                await Contracts.Activities.Execute(script.Bindings[request.Operation], request, Run, wait, cancel:true);
+            }
+        }
         Enqueue(NativeKinds.Cancel, new { });
         await Pump();
     }

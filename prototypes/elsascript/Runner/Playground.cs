@@ -9,9 +9,10 @@ internal static class Playground
 {
     internal static async Task<int> Try(string? file)
     {
-        Console.WriteLine("ElsaScript 0.1  /  Elsa 4 Native  /  Innovation");
+        Console.WriteLine("ElsaScript 0.4  /  Elsa 4 Native  /  Innovation");
         Console.WriteLine("Local fixtures only. No packages will be published.");
-        file ??= Select("Source", ["release.elsa", "release-list.elsa", "review.elsa", "runner-recovery.elsa", "await-evidence.elsa"]);
+        file ??= Select("Source", ["release.elsa", "release-list.elsa", "review.elsa", "runner-recovery.elsa", "await-evidence.elsa",
+            "Demo/Workflows/Shipping.elsa", "Demo/Workflows/RetryInvoice.elsa"]);
         if (!File.Exists(file) && File.Exists(Path.Combine("examples", file)))
             file = Path.Combine("examples", file);
         var source = File.ReadAllText(file);
@@ -49,6 +50,18 @@ internal static class Playground
             }
             if (cp.Status != ActorStatus.Running)
                 return cp.Status == ActorStatus.Faulted ? 1 : 0;
+            if (cp.Waits.Values.FirstOrDefault() is { } wait)
+            {
+                Console.Write($"Event {wait.Key} {wait.Stamp} · enter JSON or cancel > ");
+                var raw = Console.ReadLine() ?? "cancel";
+                if (raw == "cancel") await run.Cancel();
+                else
+                {
+                    try { await run.Resume(wait.Id, JsonSerializer.Deserialize<JsonElement>(raw)); }
+                    catch (JsonException e) { Console.WriteLine(e.Message); }
+                }
+                continue;
+            }
             var approval = cp.Pending.First();
             Console.WriteLine(approval[1]!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             var action = Select("Decision for " + approval.Text(0), ["held", "approved", "superseded", "Cancel run"]);

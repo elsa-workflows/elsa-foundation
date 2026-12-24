@@ -8,6 +8,7 @@ namespace Innovation.Studio;
 internal sealed record SourceFile(string Name, string Source, string Revision, bool Writable);
 internal sealed record SaveRequest(string Name, string Source, string? Revision);
 internal sealed record RunRequest(string Name, string Revision, string Entry, JsonObject? Inputs);
+internal sealed record EventReply(string Id, System.Text.Json.JsonElement Payload);
 internal sealed record Decision(string Task, string Value);
 internal sealed class RevisionConflict() : IOException("The file changed on disk. Your edits are still here. Copy them or reload the file before saving.");
 
@@ -102,7 +103,7 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         await running.WaitAsync();
         try
         {
-            if (pending != null) throw new InvalidOperationException("A run is waiting for approval. Reload to review it.");
+            if (pending != null) throw new InvalidOperationException("A run is waiting for input. Reload to review it.");
             runningFile = file.Name;
             runningRevision = file.Revision;
             var count = 0;
@@ -130,6 +131,18 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         finally { running.Release(); }
     }
 
+    public async Task<object> Resume(EventReply reply)
+    {
+        await running.WaitAsync();
+        try
+        {
+            var session = pending ?? throw new InvalidDataException("This event wait has expired. Reload to refresh.");
+            await session.Resume(reply.Id, reply.Payload);
+            return Describe(session);
+        }
+        finally { running.Release(); }
+    }
+
     public async Task<object> Decide(Decision decision)
     {
         await running.WaitAsync();
@@ -151,10 +164,12 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
     {
         var task = session.Run.Pending.FirstOrDefault(r => r.Operation == "requestApproval");
         var key = task == null ? null : session.TaskId(task);
-        pending = key == null ? null : session;
+        var ev = session.Run.Waits.Values.FirstOrDefault();
+        var wait = ev == null ? null : new { ev.Id, ev.Key, ev.Stamp, ev.Description };
+        pending = key == null && wait == null ? null : session;
         return new { session.Run.RunId, status = session.Run.Status.ToString(), session.Run.Output, task = key,
             owner = task?.Text(0), report = task?[1], session.World.PeakChecks, session.Entry,
             file = runningFile, revision = runningRevision, active = Active(session), session.Run.Fault,
-            registered = session.Run.Invoked };
+            wait, virtualMilliseconds = session.Run.Now, registered = session.Run.Invoked.Distinct() };
     }
 }

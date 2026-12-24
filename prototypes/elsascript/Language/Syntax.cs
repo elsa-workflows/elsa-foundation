@@ -113,7 +113,7 @@ internal static class Lexer
 public enum Kind
 {
     Block, Bind, Unpack, Assign, Discard, If, While, Do, For, Break, Continue, Return, Try, Throw,
-    Literal, Read, Field, Index, Unary, Binary, Call, Record, List, Parallel, Map
+    Literal, Read, Field, Index, Unary, Binary, Call, Record, List, Parallel, Map, Construct
 }
 
 public sealed record Syntax(Kind Kind, Location At, string Name = "", params Syntax[] Parts)
@@ -209,8 +209,35 @@ internal sealed class Parser(string source)
         }
         return shape;
     });
+    public List<Import> Imports { get; } = [];
+    public void ReadImports()
+    {
+        while (Eat("import"))
+        {
+            Need("{");
+            var names = Items("}", () =>
+            {
+                var at = Here.At;
+                var name = Name();
+                return (name, alias: Eat("as") ? Name() : name, at);
+            });
+            if (names.Length == 0) throw Error("Choose a symbol to import.");
+            Need("from");
+            var token = Take();
+            if (!token.Text.StartsWith('"')) throw new ScriptError(token.At, "Expected a quoted package name.");
+            string module;
+            try { module = JsonSerializer.Deserialize<string>(token.Text)!; }
+            catch (JsonException) { throw new ScriptError(token.At, "Invalid package name."); }
+            var parts = module.Split('@', 2);
+            foreach (var item in names)
+                Imports.Add(new(parts[0], item.name, item.alias, parts.ElementAtOrDefault(1), item.at));
+            Eat(";");
+        }
+    }
+
     public Dictionary<string, Definition> Parse()
     {
+        ReadImports();
         var defs = new Dictionary<string, Definition>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         do
@@ -347,6 +374,18 @@ internal sealed class Parser(string source)
             var call = Expr();
             if (call.Kind != Kind.Call)
                 throw new ScriptError(t.At, "Only a call may be discarded.");
+            if (Here.Text == "{")
+            {
+                var slots = new List<string> { "body" };
+                var parts = new List<Syntax> { call, Block() };
+                while (Here.Text != "<end>" && tokens[index + 1].Text == "{" && Here.Text is not ("try" or "do" or "else"))
+                {
+                    slots.Add(Unique(slots));
+                    parts.Add(Block());
+                }
+                Eat(";");
+                return new Syntax(Kind.Construct, t.At, call.Name, [.. parts]) { Keys = [.. slots], CallRange = call.CallRange };
+            }
             result = new(Kind.Discard, t.At, "", call);
         }
         if (!Eat(";") && Here.Text != "}" && tokens[index - 1].At.Line == Here.At.Line)

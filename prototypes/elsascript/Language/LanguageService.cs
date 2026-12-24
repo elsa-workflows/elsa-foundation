@@ -1,7 +1,7 @@
 namespace ElsaScript;
 
 public sealed record SpanInfo(int From, int To, string Kind);
-public sealed record Suggestion(string Label, string Kind, string Detail, string Documentation = "");
+public sealed record Suggestion(string Label, string Kind, string Detail, string Documentation = "", string? ImportText = null, string? Insert = null);
 public sealed record CallHint(string Label, string? Parameter, string Documentation);
 public sealed record LanguageInfo(int From, int To, Suggestion[] Items, string? Hover, int? Definition, CallHint? Signature);
 internal sealed class CursorProbe(Location at, Location? enclosingCall)
@@ -16,12 +16,12 @@ internal sealed class CursorProbe(Location at, Location? enclosingCall)
 /// <summary>Source offsets count UTF-16 code units. No dependency on Studio, the host or a particular editor.</summary>
 public sealed partial class LanguageService(Catalog catalog)
 {
-    private static readonly string[] Keywords = ["workflow", "const", "let", "if", "else", "for", "of", "while", "do",
+    private static readonly string[] Keywords = ["import", "from", "as", "workflow", "const", "let", "if", "else", "for", "of", "while", "do",
         "return", "break", "continue", "parallel", "limit", "try", "catch", "throw", "true", "false", "null"];
     private static bool Comment(string s) => s.StartsWith("//", StringComparison.Ordinal) || s.StartsWith("/*", StringComparison.Ordinal);
     private static bool Identifier(string s) => s.Length > 0 && (char.IsAsciiLetter(s[0]) || s[0] == '_');
     private static string Show(Shape s) => s is { Name: "Record", Fields: { } fields }
-        ? "{ " + string.Join(", ", fields.Select(f => $"{f.Key}: {f.Value}")) + " }" : s.ToString();
+        ? "{ " + string.Join(", ", fields.Select(f => $"{f.Key}{(s.Omittable?.Contains(f.Key) == true ? "?" : "")}: {f.Value}")) + " }" : s.ToString();
 
     public SpanInfo[] Highlight(string source)
     {
@@ -84,6 +84,15 @@ public sealed partial class LanguageService(Catalog catalog)
             (position < inside.Offset + inside.Text.Length || inside.Text.StartsWith("//") && position == inside.Offset + inside.Text.Length);
         if (inComment) return new(start, end, [], null, null, null);
 
+        var bound = catalog;
+        try
+        {
+            var parser = new Parser(source);
+            parser.ReadImports();
+            bound = catalog.Bind(parser.Imports);
+        }
+        catch (ScriptError) { /* Keep base completions while editing an import. */ }
+
         // Query the real checker on a disposable draft. An incomplete member is an unknown field,
         // so the checker still supplies its receiver before rejecting the placeholder.
         foreach (var draft in Drafts(source, start, end, tokens, member))
@@ -91,13 +100,13 @@ public sealed partial class LanguageService(Catalog catalog)
             try
             {
                 defs = new Parser(draft).Parse();
-                script = new Checker(defs, catalog, probe).Check();
+                script = new Checker(defs, bound, probe).Check();
             }
             catch (ScriptError) { /* The probe survives the first diagnostic. */ }
             if (probe.Bindings != null || script != null && word >= 0) break;
         }
-        var signatures = new Dictionary<string, Signature>(catalog.Calls);
-        var help = new Dictionary<string, CallHelp>(catalog.Help);
+        var signatures = new Dictionary<string, Signature>(bound.Calls);
+        var help = new Dictionary<string, CallHelp>(bound.Help);
         foreach (var (key, def) in defs)
         {
             signatures[key] = script?.Signatures[key] ?? new(def.Result ?? new("inferred"), [.. def.Parameters.Values]);
@@ -111,7 +120,13 @@ public sealed partial class LanguageService(Catalog catalog)
             var args = sig.Inputs.Select((s, i) => $"{labels?.ElementAtOrDefault(i) ?? $"arg{i + 1}"}: {Show(s)}");
             return $"{key}({string.Join(", ", args)}) → {Show(sig.Result)}";
         }
-        string Docs(string key) => help.TryGetValue(key, out var h) ? $"{h.Documentation} · {h.Origin}" : "Activity";
+        string Docs(string key)
+        {
+            if (!help.TryGetValue(key, out var h)) return "Activity";
+            var slots = bound.Bound.GetValueOrDefault(key)?.Block?.Slots;
+            var extra = slots == null ? "" : " Blocks: " + string.Join(", ", slots.Select(s => s.Name + (s.Required ? "" : "?")));
+            return $"{h.Documentation}{extra} · {h.Origin}";
+        }
         var items = new List<Suggestion>();
         string? hover = null;
         int? definition = null;
@@ -133,6 +148,7 @@ public sealed partial class LanguageService(Catalog catalog)
             if (probe.Bindings != null)
                 foreach (var (key, local) in probe.Bindings)
                 {
+                    if (key.StartsWith('$')) continue;
                     items.Add(new(key, "variable", Show(local.Type)));
                     if (key == name)
                     {
@@ -142,6 +158,27 @@ public sealed partial class LanguageService(Catalog catalog)
                 }
             foreach (var key in signatures.Keys)
                 items.Add(new(key, "function", Describe(key), Docs(key)));
+            var occupied = signatures.Keys.Concat(probe.Bindings?.Keys.AsEnumerable() ?? []).Concat(Keywords).ToHashSet();
+            foreach (var group in catalog.Exports.GroupBy(e => (e.Module, e.Name)))
+            {
+                if (bound.Bound.Values.Any(item => item.Module == group.Key.Module && item.Name == group.Key.Name)) continue;
+                var versions = group.Select(e => (Item:e, Version:Catalog.VersionOf(e.Version)))
+                    .OrderByDescending(e => e.Version).ToArray();
+                var many = versions[0].Version.Major != versions[^1].Version.Major;
+                foreach (var item in versions.DistinctBy(e => e.Version.Major).Select(e => e.Item))
+                {
+                    var alias = item.Name;
+                    for (int i = 2; occupied.Contains(alias); i++) alias = item.Name + i;
+                    var module = many ? $"{item.Module}@{item.Version}" : item.Module;
+                    var symbol = alias == item.Name ? item.Name : $"{item.Name} as {alias}";
+                    var detail = alias == item.Name ? $"Import from {module}" : $"Import as {alias} from {module}";
+                    items.Add(new(item.Name, "function", detail, item.Help.Documentation,
+                        $"import {{ {symbol} }} from \"{module}\"\n", alias));
+                }
+            }
+            if (prev == "}")
+                foreach (var slot in AvailableSlots(tokens, previous, bound))
+                    items.Insert(0, new(slot.Name, "property", slot.Label, "Named child block"));
             items.Add(new("values", "function", "values(record) → list", "Collect the fields of a homogeneous record in order."));
             foreach (var key in Keywords) items.Add(new(key, "keyword", "ElsaScript"));
             if (prev == ":" || catalog.Types.ContainsKey(name))
@@ -159,11 +196,42 @@ public sealed partial class LanguageService(Catalog catalog)
         {
             var label = help.GetValueOrDefault(call.Key)?.Parameters.ElementAtOrDefault(call.Argument);
             hint = new(Describe(call.Key), label, Docs(call.Key));
-            if (signatures[call.Key].Inputs.ElementAtOrDefault(call.Argument) is { Fields: { } options } && prev is "{" or ",")
+            var fields = bound.Bound.GetValueOrDefault(call.Key)?.NamedInputs?.Fields ??
+                signatures[call.Key].Inputs.ElementAtOrDefault(call.Argument)?.Fields;
+            if (fields is { } options && prev is "{" or ",")
                 items.InsertRange(0, options.Select(p => new Suggestion(p.Key, "property", Show(p.Value))));
         }
         if (inside.Text?.StartsWith('"') == true && position < inside.Offset + inside.Text.Length) items.Clear();
         return new(start, end, [.. items], hover, definition, hint);
+    }
+
+    private static IEnumerable<ChildSlot> AvailableSlots(List<Token> tokens, int i, Catalog bound)
+    {
+        var seen = new HashSet<string> { "body" };
+        while (i >= 0 && tokens[i].Text == "}")
+        {
+            if (!SkipBack("{", "}")) break;
+            if (tokens[i].Text == ")")
+            {
+                if (SkipBack("(", ")") && bound.Bound.GetValueOrDefault(tokens[i].Text)?.Block is { } block)
+                    return block.Slots.Where(slot => !seen.Contains(slot.Name));
+                break;
+            }
+            if (!Identifier(tokens[i].Text)) break;
+            seen.Add(tokens[i--].Text);
+        }
+        return [];
+
+        bool SkipBack(string open, string close)
+        {
+            var depth = 1;
+            while (--i >= 0)
+            {
+                if (tokens[i].Text == close) depth++;
+                if (tokens[i].Text == open && --depth == 0) return --i >= 0;
+            }
+            return false;
+        }
     }
 
     private static int? Declared(List<Token> tokens, Location at, string key)

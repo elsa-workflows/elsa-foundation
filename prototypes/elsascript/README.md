@@ -1,6 +1,6 @@
-# ElsaScript 0.3 · Innovation
+# ElsaScript 0.4 · Innovation
 
-This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and a registered release activity.
+This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
 
 ## Open Studio
 
@@ -19,18 +19,27 @@ The JSON example and the compiled C# example are read-only. The latter is a regu
 
 See [Git releases and offline packages](Release.md) to try the entire release in a temporary repository. The CLI has one explicit remote write operation, `release publish`. The Studio host never invokes Git.
 
-## Explore 0.3
+## Explore 0.4
 
-1. Open **Release.elsa**. Delete \`ready\` from \`report.ready\`. Use **Suggest** or Ctrl+Space after the dot. Choose \`ready\` to repair the expression. The last valid diagram stays visible during errors. Navigation and inspector edits resume only after the new source validates.
-2. Hover an activity, place the caret in \`summarize(rc, checks, review)\` and move across the arguments. The signature below the editor identifies the active parameter. **Definition** or F12 follows local references and helper workflows in this file. Use **Format** or Shift+Alt+F to normalize spacing and indentation. The formatter retains existing line breaks, strings and comments. Undo with the editor shortcut. Mod+S saves a draft.
-3. Open **Version.elsa**. Hover \`parseRelease\`, inspect its inputs and result, and run it. Change the version to \`4.1.0\`, save and run again. Passing an integer instead underlines the argument. A malformed version string reaches the activity and raises \`InvalidVersion\`.
+1. Open **Shipping.elsa** and hover `quote`. The alias resolves to a registered activity from the Shipping package. Run it with 25 kg, then try 5 kg. The result changes from **Oversize** to **Standard**. The cost and currency are typed fields.
+2. Delete the Shipping import and replace `quote` at the call site with `calc`. Press Ctrl+Space and select **calculateShippingCost**. Studio inserts a named import and the call name together. Undo, redo, save and reload.
+3. Open **RetryInvoice.elsa**. Switch from **Outline** to **Studio canvas** and select **sendInvoice**. Run the workflow. Send `false` as the event and choose **Resume**. The next attempt waits for a new receipt after ten simulated seconds. Send `true` to complete, or fail all three attempts to exercise the named child block. No invoice leaves the process.
+4. See [the extension guide](Extensions.md) for the public contracts, compatibility boundaries and a cross-process CLI walkthrough.
+
+The canvas experiment shares React Flow and the Studio executable inspector's node measurement, read-only controls, viewport fitting and viewport retention. Its script-specific cards and automatic layout show containment. They preserve call locations, child slots, selection and live execution. A nesting line does not imply execution order. Pan and zoom are local to the view. No layout is written to source. JSON and C# projections are read-only. The outline remains the default and owns the narrow timeout edit. The experiment imports internal Studio components directly within this checkout. A stable shared package would be needed before shipping this integration independently.
+
+## Editor and release examples
+
+1. Open **Release.elsa**. Delete `ready` from `report.ready`. Use **Suggest** or Ctrl+Space after the dot. Choose `ready` to repair the expression. The last valid diagram stays visible during errors. Navigation and inspector edits resume only after the new source validates.
+2. Hover an activity, place the caret in `summarize(rc, checks, review)` and move across the arguments. The signature below the editor identifies the active parameter. **Definition** or F12 follows local references and helper workflows in this file. Use **Format** or Shift+Alt+F to normalize spacing and indentation. The formatter retains existing line breaks, strings and comments. Undo with the editor shortcut. Mod+S saves a draft.
+3. Open **Version.elsa**. Hover `parseRelease`, inspect its inputs and result, and run it. Change the version to `4.1.0`, save and run again. Passing an integer instead underlines the argument. A malformed version string reaches the activity and raises `InvalidVersion`.
 4. Run **Release.elsa**. Green indicates active work, including all three platform checks, independent review and the approval wait. The source and diagram follow actual Native callbacks. The current editor selection uses an outline. Change files or edit the source while the decision is pending. The approval remains pinned and the highlights clear until the matching revision is visible again.
 
 ### How the proof works
 
-\`Language/LanguageService.cs\` uses the parser, checker and catalog without referencing Studio or CodeMirror. Queries use UTF-16 offsets. For an incomplete expression the checker probes a temporary copy. It can recover a missing member or argument, although unrelated earlier syntax errors can limit suggestions. The compiler remains authoritative for execution. Formatting is explicit, available on valid documents, and checks the token stream and result before applying an undoable edit.
+`Language/LanguageService.cs` uses the parser, checker and catalog without referencing Studio or CodeMirror. Queries use UTF-16 offsets. For an incomplete expression the checker probes a temporary copy. It can recover a missing member or argument, although unrelated earlier syntax errors can limit suggestions. The compiler remains authoritative for execution. Formatting is explicit, available on valid documents, and checks the token stream and result before applying an undoable edit.
 
-The local composition in \`Runner/RegisteredActivities.cs\` uses Elsa's \`AddActivity<ParseRelease>()\` and \`IActivityRegistry\`. This custom, deterministic C# leaf exposes \`Releases.ParseRelease\` version 1.0.0. Its descriptor supplies the call name, documentation, input and output types. The host resolves the version, creates the implementation in a service scope, binds the string input and invokes \`IActivity.ExecuteAsync\`. The response returns to the Native frame through a composite signal. The activity identity contributes to fingerprints only when referenced. The explicit binding is limited to this one registered leaf. The local host has no general plug-in loader or remote activity discovery. Review, approval and platform providers remain simulated.
+The local composition in `Runner/Contracts.cs` uses Elsa's public registrations and the public language extension contract. `Runner/RegisteredActivities.cs` derives compatible call signatures and invokes callbacks in scoped services. Review, approval, invoice delivery and platform providers are simulated. No remote activity discovery or arbitrary assembly loading is enabled.
 
 The Studio module uses the shared editor adapter extension point. It streams up to 24 different active sets from the local run and briefly paces the first 12 for readability. The final state is always returned. This view samples Native turn boundaries. It does not single-step pure expressions or replay elapsed time. Running the CLI has no presentation delay. Language Server Protocol, AI assistance and full two-way graph editing remain outside this experiment.
 
@@ -71,7 +80,7 @@ For your own file, use `--entry NAME` and `--input '{"name":"value"}'`. The firs
 
 This is an experimental binding of the design. It does not support importing arbitrary existing graphs, general graph-to-code conversion, production host persistence, general authorized effect recovery, hot migration or production identity. The language can target other operations through a supplied `Catalog` and `ActivityFactory`. The bundled fixture limits operations to its own catalog. A host must actually enforce permissions, version pinning, effect idempotency, external evidence, independent reviewer assignment and atomic candidate decisions. The local demo uses strings for identities and candidate IDs and a virtual clock for provider delays. The command-line actor argument is a fixture check, not authentication.
 
-Studio binds to a random IPv4 loopback port, without sign-in. Use a trusted folder and a single local user. Saves compare the content revision and replace through a sibling temporary file. Uncoordinated external writers can still race the final filesystem rename. The local host keeps one pending approval in memory, pinned to its original source. Opening another file or reloading the browser restores the decision and its evidence. Decide before starting another run. Use the CLI checkpoint commands for cross-process recovery. A package includes plaintext source and resolved versions. The runner compiles it with this fixture catalog on load. Preserve the matching runner build with the package.
+Studio binds to a random IPv4 loopback port, without sign-in. Use a trusted folder and a single local user. Saves compare the content revision and replace through a sibling temporary file. Uncoordinated external writers can still race the final filesystem rename. The local host keeps one pending run in memory, pinned to its original source. Opening another file or reloading the browser restores the decision and its evidence. Resolve pending decisions and event waits before starting another run. Use the CLI checkpoint commands for cross-process recovery. A package includes plaintext source and resolved versions. The runner compiles it with this fixture catalog on load. Preserve the matching runner build with the package.
 
 Use trusted local files and sample data. Checkpoints contain plaintext source, arguments, state, task IDs and receipts. They are local user data, not tamper-proof tokens. Serialization tests establish local process restart only. Never pass secrets, live approval links or production data. Automatic host shutdown, distributed takeover and storage outages have not been qualified. There is no package or GA readiness claim.
 
@@ -84,6 +93,7 @@ dotnet restore Tests --locked-mode
 dotnet run --project Tests -c Release --no-restore
 python3 smoke.py
 python3 release_smoke.py
+python3 extension_smoke.py
 # After ./Studio/build.sh, with Playwright Chromium installed (or set PW_CHANNEL=chrome)
 node Studio/verify.cjs "$demo/evidence"
 ```

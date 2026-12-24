@@ -81,6 +81,7 @@ api.MapPost("/run", async (RunRequest req, HttpContext http) =>
     }
 });
 api.MapGet("/pending", workspace.Pending);
+api.MapPost("/resume", (EventReply reply) => workspace.Resume(reply));
 api.MapPost("/decide", (Decision req) => workspace.Decide(req));
 app.MapElsaStudio();
 await app.StartAsync();

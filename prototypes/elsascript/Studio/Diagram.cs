@@ -48,16 +48,28 @@ internal static class Diagram
             entry, entries = script.Workflows.Keys, id = definition.Id, version = definition.Version,
             inputs = Contracts.Defaults(entry), colors,
             diagrams = script.Workflows.Values.Select(d => new { d.Name, line = d.At.Line,
-                tree = Visit(d.Body, request.Source) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
+                tree = Visit(d.Body, request.Source, script) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
         };
     }
 
-    private static Step Visit(Syntax node, string source)
+    private static Step Visit(Syntax node, string source, Script script)
     {
-        Step Child(Syntax x) => Visit(x, source);
+        Step Child(Syntax x) => Visit(x, source, script);
         Step Branch(Syntax part, int i) => new(node.Keys[i], "branch", [Child(part)]);
         if (node.Kind is Kind.Bind or Kind.Unpack or Kind.Discard or Kind.Assign &&
             node.Parts[0].Kind is Kind.Call or Kind.Parallel or Kind.Map) return Child(node.Parts[0]);
+        if (node.Kind == Kind.Construct)
+        {
+            var block = script.Bindings[node.Name].Block!;
+            var children = node.Keys.Select((key, index) =>
+            {
+                var slot = block.Slots.Single(s => s.Name == key);
+                var child = node.Parts[index + 1];
+                return new Step(slot.Label, "branch", [Child(child)], child.At.Line, Column: child.At.Column);
+            });
+            return new(block.Label, "group", [.. node.Parts[0].Parts.SelectMany(Calls).Select(Child), .. children],
+                node.At.Line, From: node.CallRange?.Start, To: node.CallRange?.End, Column: node.At.Column);
+        }
         if (node.Kind == Kind.Parallel)
             return new("Parallel", "parallel", node.Parts.Select(Branch).ToArray(), node.At.Line, Column: node.At.Column);
         if (node.Kind == Kind.If)

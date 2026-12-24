@@ -6,6 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../../../essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <ProjectReference Include="../Extensions/Shipping/Example.Shipping.csproj" />
+    <ProjectReference Include="../Extensions/Resilience/Example.Resilience.csproj" />
     <ProjectReference Include="../Native/ElsaScript.Native.csproj" />
   </ItemGroup>
 </Project>

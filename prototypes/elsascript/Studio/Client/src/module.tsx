@@ -4,6 +4,7 @@ import { StudioButton as Button, StatusChip, StudioShellBreadcrumbs } from "@els
 import { StudioCodeEditor, jsonLanguageAdapter, plainTextLanguageAdapter } from "@elsa-workflows/studio-code-editor";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { ScriptLink, scriptAdapter, type Span, type Active, type Navigation } from "./scriptEditor";
+import { ScriptCanvas } from "./ScriptCanvas";
 import "./styles.css";
 
 export function register(api: ElsaStudioModuleApi) {
@@ -16,9 +17,9 @@ type Mount = { files: string[]; location: string; writable: boolean;
   package?: { workflows: { id: string; file: string; entry: string; version: string }[] } };
 type FileState = { name: string; revision: string | null; source: string; writable: boolean };
 type Edit = { start: number; literal: string };
-type Step = { label: string; kind: string; children: Step[]; line?: number; column?: number; from?: number; to?: number; timeout?: Edit };
+export type Step = { label: string; kind: string; children: Step[]; line?: number; column?: number; from?: number; to?: number; timeout?: Edit };
 type Preview = { diagram?: Step; diagrams?: {name:string; line:number; tree:Step}[]; colors?: Span[]; problem?: Issue; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
-type Run = { file:string; active: Active[]; registered?:string[]; fault?: string; runId: string; status: string; entry: string; output?: unknown; task?: string; owner?: string; revision: string;
+type Run = { wait?: {id:string; key:string; stamp?:string; description?:string}; virtualMilliseconds?: number; file:string; active: Active[]; registered?:string[]; fault?: string; runId: string; status: string; entry: string; output?: unknown; task?: string; owner?: string; revision: string;
   report?: { candidate: string; checks: {platform: string; passed: boolean}[]; review: {blockers: unknown[]} } };
 type Issue = { message: string; line?: number; range?: Span };
 const idle: Active[] = [];
@@ -58,7 +59,7 @@ async function execute(body: object, progress: (run: Run) => void) {
   } finally { reader.releaseLock(); }
 }
 
-type Mapping = {
+export type Mapping = {
   update?: (edit: Edit, value: string) => void; jump?: (offset: number) => void;
   selected?: Step; running: Active[]; starts:number[];
 };
@@ -117,6 +118,8 @@ function Workspace() {
   const [creating, setCreating] = useState(false);
   const [undo, setUndo] = useState<string[]>([]);
   const [run, setRun] = useState<Run>();
+  const [canvas, setCanvas] = useState(false);
+  const [payload, setPayload] = useState("true");
   const [inputs, setInputs] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
@@ -150,7 +153,7 @@ function Workspace() {
   function display(next: FileState, selected?: string) {
     setColors([]); setCursor(-1); setChecked(undefined);
     setFile(next); setText(next.source); setEntry(selected); setPreview(undefined);
-    setProblem(undefined); setUndo([]); setRun(prev => prev?.task ? prev : undefined); setInputs("");
+    setProblem(undefined); setUndo([]); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs("");
   }
   async function perform(task: () => Promise<void>) {
     setError(""); setBusy(true);
@@ -200,7 +203,7 @@ function Workspace() {
 
   function change(value: string) {
     if (value === text) return;
-    setColors(undefined); setChecked(undefined); setProblem(undefined); setText(value); setRun(prev => prev?.task ? prev : undefined);
+    setColors(undefined); setChecked(undefined); setProblem(undefined); setText(value); setRun(prev => prev?.task || prev?.wait ? prev : undefined);
   }
   function patch(edit: Edit, value: string) {
     if (!editable || text.slice(edit.start, edit.start + edit.literal.length) !== edit.literal) return;
@@ -279,18 +282,28 @@ function Workspace() {
           {file.writable && <Button disabled={!dirty || busy} onClick={() => void perform(save)}><Save size={14}/>Save</Button>}
           {preview?.entries && preview.entries.length > 1 && <label className="es-row">Run entry
             <select aria-label="Entry point" value={preview.entry} disabled={busy || !valid}
-              onChange={e => { setEntry(e.target.value); setChecked(undefined); setRun(prev => prev?.task ? prev : undefined); setInputs(""); }}>
+              onChange={e => { setEntry(e.target.value); setChecked(undefined); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs(""); }}>
               {preview.entries.map(item => <option key={item}>{item}</option>)}
             </select></label>}
-          {isScript && <Button variant="primary" disabled={busy || dirty || !valid || !!run?.task || (!!released && !current)}
+          {isScript && <Button variant="primary" disabled={busy || dirty || !valid || !!run?.task || !!run?.wait || (!!released && !current)}
             onClick={() => void perform(start)}><Play size={14}/>Run</Button>}
         </div>
       </div>
       {run && <div className="es-result" role="status">
-        <div className="es-bar"><strong>{run.entry} · {run.task ? "Approval requested from " + run.owner : run.status}</strong>
+        <div className="es-bar"><strong>{run.entry} · {run.task ? "Approval requested from " + run.owner : run.wait ? "Waiting for " + run.wait.key : run.status}</strong>
           {run.task && <div className="es-row">{["held", "approved"].map(value =>
             <Button key={value} disabled={busy} variant={value === "approved" ? "primary" : "default"} onClick={() => void perform(async () =>
               setRun(await request<Run>("decide", { task: run.task, value })))}>{value === "approved" ? "Approve" : "Hold"}</Button>)}</div>}</div>
+        {run.wait && <div className="es-row es-event">
+          {run.wait.stamp && <strong>{run.wait.stamp}</strong>}
+          <label className="es-row">Event JSON <input value={payload} onChange={event => setPayload(event.target.value)} disabled={busy}/></label>
+          <Button size="sm" disabled={busy} onClick={() => void perform(async () => {
+            const next = await request<Run>("resume", {id:run.wait!.id, payload:JSON.parse(payload)});
+            setRun(next); setPayload("true");
+          })}>Resume</Button>
+          {run.wait.description && <small>{run.wait.description}</small>}
+          {!fresh && <small>Waiting in {run.file} at the pinned revision.</small>}
+        </div>}
         {run.report && <div className="es-row es-checks">
           <strong>{run.report.candidate}</strong>
           {run.report.checks.map(check => <StatusChip key={check.platform} tone={check.passed ? "success" : "danger"}>
@@ -302,7 +315,7 @@ function Workspace() {
         {run.task && !fresh && <p>Approval belongs to {run.file} at the pinned revision.</p>}
         {run.fault && <p className="es-warning">{run.fault}</p>}
         {run.registered?.map(name => <div className="es-receipt" key={name}>Registered activity · {name}</div>)}
-        <small>Local run · Pinned source {run.revision.slice(0, 10)} · Run {run.runId}</small>
+        <small>Local run · {run.virtualMilliseconds ? (run.virtualMilliseconds / 1000) + "s simulated · " : ""}Pinned source {run.revision.slice(0, 10)} · Run {run.runId}</small>
         {run.report && <details><summary>Review evidence</summary><pre>{JSON.stringify(run.report, null, 2)}</pre></details>}
         {run.output != null && <pre>{JSON.stringify(run.output, null, 2)}</pre>}
       </div>}
@@ -336,6 +349,10 @@ function Workspace() {
         <div className="es-pane">
           <div className="es-bar"><h2><GitFork size={16}/>Diagram</h2>
             <div className="es-row">
+              <div className="es-switch" role="group" aria-label="Diagram view">
+                <button aria-pressed={!canvas} onClick={() => setCanvas(false)}>Outline</button>
+                <button aria-pressed={canvas} onClick={() => setCanvas(true)}>Studio canvas</button>
+              </div>
               {undo.length > 0 && <Button size="sm" disabled={!editable} onClick={() => {
                 change(undo[undo.length - 1]); setUndo(undo.slice(0, -1));
               }}><Undo2 size={14}/>Undo edit</Button>}
@@ -344,7 +361,9 @@ function Workspace() {
           </div>
           {problem && <div className="es-warning" role="alert">{problem.message}
             {problem.range && <Button size="sm" onClick={() => nav.current?.jump(problem.range!.from)}>Show error</Button>}</div>}
-          {preview ? <div className="es-map" ref={map} data-stale={!valid || undefined}>
+          {preview && canvas ? <ScriptCanvas key={file.name} trees={trees} valid={valid}
+            mapping={{running, selected, starts, jump:valid && isScript ? pos => nav.current?.jump(pos) : undefined}}/>
+          : preview ? <div className="es-map" ref={map} data-stale={!valid || undefined}>
             {trees.map((tree, i) => <Tree key={i} node={tree} mapping={{running,selected,starts,
               jump:valid && isScript ? pos => nav.current?.jump(pos) : undefined, update:valid && editable ? patch : undefined}}/>)}
           </div> : !problem && <small role="status">Checking source…</small>}

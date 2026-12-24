@@ -11,7 +11,7 @@ return await Cli.MainAsync(args);
 internal static class Cli
 {
     private const string Usage = """
-        ElsaScript 0.3 · innovation CLI · local host
+        ElsaScript 0.4 · innovation CLI · local host
         release --help                   Plan, package or tag a committed workflow directory
         try [FILE]                       Guided local run with interactive owner decisions
         check FILE                       Validate all definitions and bindings
@@ -21,6 +21,7 @@ internal static class Cli
         show STATE                       Inspect a local checkpoint
         decide STATE TASK ACTOR approved|held
         replace STATE TASK ACTOR         Supersede the current fixture candidate
+        resume STATE WAIT_ID EVENT_JSON  Deliver an event to a registered waiting activity
         retry STATE [FRAME]              Retry one eligible runner loss
         cancel STATE                     Cancel an open run
         Scenarios: clear, failed, lost, two-lost, timeout, replace, blocked, review-unavailable
@@ -39,7 +40,9 @@ internal static class Cli
             if (args[0] == "catalog")
             {
                 var catalog = Contracts.Create();
-                Print(new { activities = catalog.Calls, types = catalog.Types, help = catalog.Help });
+                Print(new { activities = catalog.Calls, types = catalog.Types, help = catalog.Help,
+                    exports = catalog.Exports.Select(e => new { e.Module, e.Name, e.Version, e.Signature, e.Help, slots = e.Block?.Slots }),
+                    unsupported = catalog.Unsupported });
                 return 0;
             }
             if (args.Length < 2)
@@ -93,7 +96,7 @@ internal static class Cli
                     Save(file, session, false);
                 return Describe(session, file);
             }
-            if (command is not ("show" or "decide" or "replace" or "retry" or "cancel"))
+            if (command is not ("show" or "resume" or "decide" or "replace" or "retry" or "cancel"))
                 throw new ArgumentException(Usage);
             if (!File.Exists(path))
                 throw new FileNotFoundException("Missing checkpoint " + path);
@@ -107,6 +110,9 @@ internal static class Cli
                     return Describe(loaded, path);
                 case "decide" when args.Length == 5 && args[4] is "approved" or "held":
                     await loaded.Decide(args[2], args[3], args[4]);
+                    break;
+                case "resume" when args.Length == 4:
+                    await loaded.Resume(args[2], JsonSerializer.Deserialize<JsonElement>(args[3]));
                     break;
                 case "replace" when args.Length == 4:
                     await loaded.Decide(args[2], args[3], "superseded");
@@ -162,7 +168,8 @@ internal static class Cli
             virtualMilliseconds = cp.Now,
             session.World.PeakChecks,
             retryable = session.Eligible().Select(r => new { r.Frame, platform = r.Text(1) }),
-            tasks = cp.Pending.Select(r => new { task = session.TaskId(r), operation = r.Operation, inputs = r.Arguments }),
+            waits = cp.Waits.Values.Select(w => new { id = w.Id, key = w.Key, stamp = w.Stamp }),
+            tasks = cp.Pending.Where(r => !cp.Waits.ContainsKey(r.Frame)).Select(r => new { task = session.TaskId(r), operation = r.Operation, inputs = r.Arguments }),
             result = fault == null ? cp.Output : null,
             error = fault == null ? null : Faults.AsRecord(fault),
             history = cp.History

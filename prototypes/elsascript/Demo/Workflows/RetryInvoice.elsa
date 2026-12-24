@@ -1,0 +1,13 @@
+import { retry } from "Resilience"
+import { sendInvoice } from "Shipping"
+
+@id("example.invoice")
+workflow Invoice(): String {
+    const invoice = "INV-0042"
+    retry({ attempts: 3, delay: 10s }) {
+        sendInvoice(invoice)
+    } exhausted {
+        return "Delivery failed"
+    }
+    return "Delivered"
+}

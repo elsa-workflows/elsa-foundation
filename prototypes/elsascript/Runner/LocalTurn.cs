@@ -16,6 +16,7 @@ public sealed class Checkpoint
     public int ModelVersion { get; set; }
     public JsonNode State { get; set; } = null!;
     public List<Envelope> Queue { get; set; } = [];
+    public Dictionary<string, EventWait> Waits { get; set; } = new();
     public List<Request> Pending { get; set; } = [];
     [System.Text.Json.Serialization.JsonIgnore]
     public Dictionary<string, CallMarker> Live { get; } = new();
@@ -59,6 +60,7 @@ internal sealed class LocalTurn(Checkpoint cp, WorkflowStart start, Message mess
         if (status != ActorStatus.Running)
         {
             cp.Live.Clear();
+            cp.Waits.Clear();
             cp.Pending.Clear();
             cp.Queue.Clear();
         }
