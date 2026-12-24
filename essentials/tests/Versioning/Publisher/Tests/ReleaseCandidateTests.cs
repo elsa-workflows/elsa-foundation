@@ -74,7 +74,7 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         RecordRelease(candidate);
         Assert.Equal(recorded, OriginStateTip);
 
-        Edit("src/Tasks/Scheduler.cs");
+        Edit("essentials/src/Tasks/Scheduler.cs");
         CommitAndPush();
         var next = await RunAsync();
         Assert.Equal(["Elsa.Tasks 4.0.2-preview"], next.Report!.Packages.Select(package => $"{package.PackageId} {package.Version}"));
@@ -86,7 +86,7 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         await BootstrapAsync();
         CommitReleaseList("Elsa.Tasks");
         var candidate = PlanAndPack(reference: ReleaseBranch, candidate: true);
-        Edit("src/Http/Http.cs");
+        Edit("essentials/src/Http/Http.cs");
         CommitAndPush();
         await RunAsync();
         var state = OriginStateTip;

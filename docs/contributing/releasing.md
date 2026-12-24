@@ -25,27 +25,29 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
    being released. Do this after the code is restructured, or the baselines are written twice.
 7. Reduce the migrations to one initial migration per context and provider
    ([#2580](https://github.com/elsa-workflows/elsa-foundation/issues/2580)).
+8. In the repository settings, create the environment `release` with the owner as required
+   reviewer, and give it the `NUGET_API_KEY`, `FEEDZ_API_KEY`, `NPM_API_KEY`, `DOCKER_USERNAME` and `DOCKER_PASSWORD`
+   secrets. If the `studio-publish` environment limits its branches, allow `release/*`, or the Studio candidate cannot
+   be signed.
 
 ## Candidate
 
-8. Stop preview publishing. A preview published after the candidate makes its versions stale.
-9. Point `release/4.0` at a `main` commit whose CI passed. The branch never holds a commit of its own: a fix lands on
-   `main` first, because previews cannot continue from a release that `main` does not contain.
-10. Run **Packages** on that branch with `candidate: true`
+9. Stop preview publishing. A preview published after the candidate makes its versions stale.
+10. Point `release/4.0` at a `main` commit whose CI passed. The branch never holds a commit of its own: a fix lands on
+    `main` first, because previews cannot continue from a release that `main` does not contain.
+11. Run **Packages** on that branch with `candidate: true`
     ([what it does](../../tools/versioning/README.md#release-candidate)), and **Studio Packages** with target `none`,
     which builds Studio at `4.0.0`. Both sign what they built and publish nothing.
-11. Build the matched Server and Studio images from those two runs
+12. Build the matched Server and Studio images from those two runs
     ([#6619](https://github.com/elsa-workflows/elsa-foundation/issues/6619)). *To build: the image workflows accept only
     package runs from `main`. A candidate run must push nothing and upload an artifact named `release-images`: one
     multi-platform OCI archive per image, SBOM and provenance included, and `images.json`, a list of
     `{"repository", "tags", "archive", "digest"}` with every base image before the images built on it.*
-12. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
-    database. A fix means starting again at step 9.
+13. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
+    database. A fix means starting again at step 10.
 
 ## Release
 
-13. Once, in the repository settings: create the environment `release` with the owner as required reviewer, and give it
-    the `NUGET_API_KEY`, `FEEDZ_API_KEY`, `NPM_API_KEY`, `DOCKER_USERNAME` and `DOCKER_PASSWORD` secrets.
 14. Run **Release** on the branch with the three run ids and no approval. It verifies the signatures, writes
     `release-manifest.json` with every package and image by digest, and shows the manifest's SHA-256.
 15. The owner reviews that manifest and runs **Release** again with its SHA-256 as `approved_manifest`. This publishes, in
