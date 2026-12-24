@@ -34,10 +34,11 @@ def layer(payload):
 
 
 def image_archive(path, platform, payload=b"payload", labels=None, extra=None, descriptor_platform=None,
-                  base_payloads=(), variant=None, schema_version=2):
+                  base_payloads=(), variant=None, schema_version=2, predicates=(), describes=None):
     """Write a single-platform OCI archive the way Buildx's OCI exporter lays it out.
 
     BASE_PAYLOADS become the first layers, as a Foundation's layers start an image built FROM it.
+    With PREDICATES, the image and an attestation manifest sit in a nested index, as Buildx writes attested images.
     """
     os_name, architecture = platform.split("/")
     blobs = {}
@@ -60,6 +61,16 @@ def image_archive(path, platform, payload=b"payload", labels=None, extra=None, d
     descriptor = add(manifest, MANIFEST)
     descriptor["platform"] = descriptor_platform or platform_object
     index = {"schemaVersion": 2, "mediaType": oci_layout.INDEX_TYPE, "manifests": [descriptor, *(extra or [])]}
+    if predicates:
+        statements = [dict(add(name.encode(), "application/vnd.in-toto+json"),
+                           annotations={"in-toto.io/predicate-type": name}) for name in predicates]
+        attestation = add(oci_layout.canonical({"schemaVersion": 2, "mediaType": MANIFEST, "layers": statements,
+                                                "config": add(b"{}", "application/vnd.oci.image.config.v1+json")}), MANIFEST)
+        attestation["platform"] = {"architecture": "unknown", "os": "unknown"}
+        attestation["annotations"] = {"vnd.docker.reference.type": "attestation-manifest",
+                                      "vnd.docker.reference.digest": describes or descriptor["digest"]}
+        index["manifests"].append(attestation)
+        index = {"schemaVersion": 2, "manifests": [add(oci_layout.canonical(index), oci_layout.INDEX_TYPE)]}
     files = {"oci-layout": oci_layout.canonical(oci_layout.LAYOUT_VERSION),
              "index.json": oci_layout.canonical(index)}
     files.update({f"blobs/sha256/{digest}": content for digest, content in blobs.items()})
@@ -126,11 +137,35 @@ class OciLayoutTests(unittest.TestCase):
                          self.directory / "twin")
         self.assertFalse((self.directory / "twin").exists())
 
-    def test_merge_refuses_attestations_and_extra_images(self):
-        attestation = {"mediaType": MANIFEST, "digest": "sha256:" + "0" * 64, "size": 1,
-                       "platform": {"architecture": "unknown", "os": "unknown"}}
-        image_archive(self.arm64, "linux/arm64", extra=[attestation])
+    def test_merge_refuses_extra_images(self):
+        image = {"mediaType": MANIFEST, "digest": "sha256:" + "0" * 64, "size": 1,
+                 "platform": {"architecture": "unknown", "os": "unknown"}}
+        image_archive(self.arm64, "linux/arm64", extra=[image])
         self.assertFails("exactly one image", oci_layout.merge, [self.amd64, self.arm64], self.directory / "x")
+
+    def test_merge_keeps_each_image_s_attestations(self):
+        for path, platform in ((self.amd64, "linux/amd64"), (self.arm64, "linux/arm64")):
+            image_archive(path, platform, predicates=("provenance", "sbom"))
+        output = self.directory / "joined"
+        joined = oci_layout.merge([self.amd64, self.arm64], output)
+        index = json.loads(oci_layout.blob_path(output, joined["index"]).read_bytes())["manifests"]
+        self.assertEqual([entry["platform"]["architecture"] for entry in index], ["amd64", "arm64", "unknown", "unknown"])
+        self.assertEqual([entry["annotations"]["vnd.docker.reference.digest"] for entry in index[2:]],
+                         [entry["digest"] for entry in index[:2]])
+        self.assertEqual({tuple(child["predicates"]) for child in joined["children"].values()}, {("provenance", "sbom")})
+        self.assertEqual({platform: child["manifest"] for platform, child in
+                          oci_layout.verify(output, joined["index"]).items()},
+                         {platform: child["manifest"] for platform, child in joined["children"].items()})
+
+        index[2]["annotations"]["vnd.docker.reference.digest"] = "sha256:" + "0" * 64
+        content = oci_layout.canonical({"schemaVersion": 2, "mediaType": oci_layout.INDEX_TYPE, "manifests": index})
+        digest = "sha256:" + hashlib.sha256(content).hexdigest()
+        oci_layout.blob_path(output, digest).write_bytes(content)
+        self.assertFails("describes no image", oci_layout.verify, output, digest)
+
+    def test_attestations_must_describe_the_image(self):
+        image_archive(self.amd64, "linux/amd64", predicates=("sbom",), describes="sha256:" + "0" * 64)
+        self.assertFails("does not describe", oci_layout.describe, self.amd64)
 
     def test_descriptor_platform_must_match_the_config(self):
         image_archive(self.arm64, "linux/arm64", descriptor_platform={"architecture": "amd64", "os": "linux"})
@@ -271,7 +306,7 @@ class OciLayoutTests(unittest.TestCase):
         image_archive(self.arm64, "linux/arm64")
         oci_layout.merge([self.amd64, self.arm64], self.directory / "joined")
         oci_layout.archive(self.directory / "joined", self.directory / "joined.tar")
-        self.assertFails("Expected an image manifest", oci_layout.loadable, self.directory / "joined.tar",
+        self.assertFails("exactly one image", oci_layout.loadable, self.directory / "joined.tar",
                          self.directory / "b.tar")
         entries = self.entries(self.amd64)
         layer = next(name for name, content in entries.items() if content.startswith(b"\x1f\x8b"))

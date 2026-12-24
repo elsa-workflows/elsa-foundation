@@ -193,40 +193,6 @@ public sealed record WorkflowTestScopePage(
     IReadOnlyList<WorkflowTestScopeRecord> Items,
     string? ContinuationToken);
 
-/// <summary>Bounded progress from one detached-dispatch cleanup page.</summary>
-public sealed record WorkflowTestScopeCleanupResult
-{
-    public WorkflowTestScopeCleanupResult(
-        int inspected,
-        int cancelledBeforeAdmission,
-        int cancellationQueued,
-        int terminalUnchanged,
-        int remainingLive,
-        string? continuationToken = null)
-    {
-        if (inspected < 0 || cancelledBeforeAdmission < 0 || cancellationQueued < 0 || terminalUnchanged < 0 || remainingLive < 0)
-            throw new ArgumentOutOfRangeException(nameof(inspected), "Workflow test-scope cleanup counts cannot be negative.");
-        if (cancelledBeforeAdmission + cancellationQueued + terminalUnchanged > inspected)
-            throw new ArgumentException("Workflow test-scope cleanup outcome counts cannot exceed the inspected count.", nameof(inspected));
-        if (continuationToken is not null && string.IsNullOrWhiteSpace(continuationToken))
-            throw new ArgumentException("A workflow test-scope continuation token cannot be blank.", nameof(continuationToken));
-
-        Inspected = inspected;
-        CancelledBeforeAdmission = cancelledBeforeAdmission;
-        CancellationQueued = cancellationQueued;
-        TerminalUnchanged = terminalUnchanged;
-        RemainingLive = remainingLive;
-        ContinuationToken = continuationToken;
-    }
-
-    public int Inspected { get; }
-    public int CancelledBeforeAdmission { get; }
-    public int CancellationQueued { get; }
-    public int TerminalUnchanged { get; }
-    public int RemainingLive { get; }
-    public string? ContinuationToken { get; }
-}
-
 /// <summary>Shared provider-neutral lifecycle transitions for workflow test scopes.</summary>
 public static class WorkflowTestScopeTransitions
 {

@@ -130,13 +130,37 @@ def image_record(layout, descriptor):
     return record
 
 
+def is_attestation(descriptor):
+    return (descriptor.get("annotations") or {}).get("vnd.docker.reference.type") == "attestation-manifest"
+
+
+def attestation_predicates(layout, descriptor, image_digest):
+    """The predicate types Buildx attached to IMAGE_DIGEST in one attestation manifest."""
+    if descriptor["annotations"].get("vnd.docker.reference.digest") != image_digest:
+        raise ValueError(f"Attestation {descriptor.get('digest')} does not describe {image_digest}")
+    manifest = json.loads(read_blob(layout, descriptor))
+    for blob in (manifest["config"], *manifest["layers"]):
+        read_blob(layout, blob)
+    return sorted(layer["annotations"]["in-toto.io/predicate-type"] for layer in manifest["layers"])
+
+
 def single_image(layout):
-    """The one image a single-platform Buildx export holds. Attestations or extra images are refused."""
+    """The one image a single-platform Buildx export holds, with the attestations Buildx wrote for it."""
     index = json.loads((layout / "index.json").read_bytes())
     manifests = index.get("manifests", [])
-    if index.get("schemaVersion") != 2 or len(manifests) != 1:
+    if len(manifests) == 1 and manifests[0].get("mediaType") == INDEX_TYPE:
+        index = json.loads(read_blob(layout, manifests[0]))
+        manifests = index.get("manifests", [])
+    images = [descriptor for descriptor in manifests if not is_attestation(descriptor)]
+    if index.get("schemaVersion") != 2 or len(images) != 1:
         raise ValueError("Expected exactly one image in a single-platform OCI archive")
-    return image_record(layout, manifests[0])
+    record = image_record(layout, images[0])
+    attestations = [descriptor for descriptor in manifests if is_attestation(descriptor)]
+    if attestations:
+        record["attestations"] = attestations
+        record["predicates"] = [predicate for descriptor in attestations
+                                for predicate in attestation_predicates(layout, descriptor, record["manifest"])]
+    return record
 
 
 def describe(archive):
@@ -178,6 +202,8 @@ def merge(archives, output, platforms=PLATFORMS, ref_name=None):
                 descriptor_platform["variant"] = record["variant"]
             entries.append({"mediaType": record["mediaType"], "digest": record["manifest"],
                             "size": record["size"], "platform": descriptor_platform})
+        entries += [descriptor for platform in sorted(children)
+                    for descriptor in children[platform].get("attestations", [])]
         index = canonical({"schemaVersion": 2, "mediaType": INDEX_TYPE, "manifests": entries})
         index_digest = "sha256:" + hashlib.sha256(index).hexdigest()
         blob_path(stage, index_digest).write_bytes(index)
@@ -212,14 +238,23 @@ def verify(layout, index_digest, platforms=PLATFORMS):
     index = json.loads(path.read_bytes())
     if index.get("mediaType") != INDEX_TYPE or index.get("schemaVersion") != 2:
         raise ValueError(f"{index_digest} is not an OCI image index")
+    manifests = index.get("manifests", [])
     children = {}
-    for descriptor in index.get("manifests", []):
+    for descriptor in manifests:
+        if is_attestation(descriptor):
+            continue
         record = image_record(layout, descriptor)
         if record["platform"] in children:
             raise ValueError(f"{index_digest} lists {record['platform']} twice")
         children[record["platform"]] = record
     if sorted(children) != sorted(platforms):
         raise ValueError(f"{index_digest} covers {sorted(children)}, expected {sorted(platforms)}")
+    images = {record["manifest"] for record in children.values()}
+    for descriptor in filter(is_attestation, manifests):
+        image = descriptor["annotations"].get("vnd.docker.reference.digest")
+        if image not in images:
+            raise ValueError(f"Attestation {descriptor.get('digest')} describes no image in {index_digest}")
+        attestation_predicates(layout, descriptor, image)
     return children
 
 

@@ -1,7 +1,7 @@
 # Divergence ledger — EF Core vs Groundwork behavioural differential
 
 Work unit: `094-harden-groundwork-stores` (artifact), executed under [Elsa #646](https://github.com/elsa-workflows/elsa-foundation/issues/646).
-Consumed by: [spec 144](../144-zero-ef-final-removal/) T011.
+Consumed by: [spec 144](https://github.com/elsa-workflows/elsa-foundation/tree/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/144-zero-ef-final-removal) T011.
 Status: both diagnostics seams and the one admissible IAM seam recorded.
 
 ## What this artifact is, and is not

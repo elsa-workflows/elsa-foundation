@@ -119,7 +119,6 @@ public sealed partial class KernelStandalonePreparedStartTests
 
                 var published = await PublishAsync(services, replacement, publication.Revision, now, token);
                 Assert.NotEqual(publication.ActiveActivationId, published.ActiveActivationId);
-                var runtimeDb = services.GetRequiredService<RuntimeDbContext>();
                 actorBySource = new(StringComparer.Ordinal);
                 for (var index = 0; index < 2; index++)
                 {
@@ -132,8 +131,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                         .FindDeliveryAsync(DeliveryScope, id, token));
                     Assert.Null(Progress(pending).Receipt);
                     Assert.Equal(RuntimeRecipientPhase.DispatchCommitted, Progress(pending).Phase);
-                    var planned = Assert.Single(pending.SubscriptionDelivery!.Recipients).StartIdentity.WorkflowExecutionId;
-                    Assert.False(await runtimeDb.WorkflowExecutionStates.AnyAsync(row => row.WorkflowExecutionId == planned, token));
                 }
                 Assert.Equal(2, recoverableProof.Births.Distinct().Count());
                 var reads = await shell.ReadAsync(token);

@@ -259,8 +259,9 @@ code, message, severity and details, never a value; one raised while the step's 
 step when it starts. A run read returns them as the activity's `warnings`: source `input` when they name an input,
 `step` otherwise. Recorded so far: `VF-READ-001` (spec 1222 FR-011), `json-unmatched-member` from an installed
 activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution (spec 1232 FR-013), and
-`variable.lost-update` (spec 1221 FR-011). A step whose inputs are refused faults before it starts, and the run read
-shows no start for it.
+`variable.lost-update` (spec 1221 FR-011). A script step also records what its evaluator reports, such as
+`VF-UNDEF-002`, `VF-UNDEF-003` and `VF-NUM-001` (spec 1232). A step whose inputs are refused
+faults before it starts, and the run read shows no start for it.
 
 **Picked members (#6949).** A binding that reads one member of a result, a variable or a workflow input keeps its source
 and the picked names apart (`MemberRead`). A member the value lacks fails the step before it starts with `VF-SEL-001`,
@@ -313,8 +314,10 @@ section lists what is applied.
   - `NumericToString`: a Double as its round-trip text (`10.50` gives `"10.5"`).
   - `RecursiveCollection`: an array, each element kept; under a numeric element plan every element must be a number.
   - `CanonicalAny`: the value as canonical JSON, object members in ordinal order at every depth. Text stays text.
-  - `elsa.json@1` into Any, JsonObject, Boolean, String or a number: formatted content is parsed as JSON, and a JSON
-    value is checked against the target. A scalar target takes a JSON value of its own kind only; text is never
+  - `elsa.json@1` into Any, JsonObject, JsonArray, Boolean, String or a number: formatted content is parsed as JSON, and a
+    JSON value is checked against the target, also when its source declares a fitting shape ("a JSON array is not a JSON
+    object"). Null is no mismatch: the input's own null rule decides. Publication already refuses an `Auto` binding whose
+    two declarations can never match (`JsonShapeMismatch`, spec 1228 FR-021a). A scalar target takes a JSON value of its own kind only; text is never
     parsed into a boolean or a number (FR-025). A Send HTTP Request `ResponseBody` captured into an Object variable
     plans this conversion.
   - `elsa.json-string@1`: the value as the text of its JSON.

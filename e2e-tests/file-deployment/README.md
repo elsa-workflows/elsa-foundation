@@ -1,8 +1,7 @@
 # File-based workflow deployment (spec 147)
 
 Proves the GitOps deployment story end to end: workflow definition JSON files in a folder are
-**imported and published — executable — at startup**, with zero API calls (issue #1157, spec
-`specs/147-file-workflow-deployment`). The gate is `GET /health/ready` (200 only after shell
+**imported and published — executable — at startup**, with zero API calls (issue #1157). The gate is `GET /health/ready` (200 only after shell
 activation, which includes the reconcile pass and publish-on-reconcile); `GET /` is not a gate.
 
 | Script | What it exercises |

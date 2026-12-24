@@ -15,6 +15,8 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+import plan_core_pair
+
 
 FOUNDATION = Path("server/apps/Elsa.Foundation.Host")
 PROFILE_ROOT = Path("docker/profiles")
@@ -96,7 +98,7 @@ def prepare_profile(source, lab, profile, versions):
     config = ET.parse(source / "NuGet.config")
     sources = config.find("packageSources")
     mappings = config.find("packageSourceMapping")
-    ET.SubElement(sources, "add", key="Local checkout", value="/local-feed")
+    ET.SubElement(sources, "add", key="Local checkout", value="/package-feed")
     local_mapping = ET.SubElement(mappings, "packageSource", key="Local checkout")
     for source_mapping in mappings:
         if source_mapping is local_mapping:
@@ -113,14 +115,7 @@ def prepare_profile(source, lab, profile, versions):
 
     context = lab / "server-profile"
     shutil.copytree(profile_source, context)
-    dockerfile = context / "Dockerfile"
-    recipe = dockerfile.read_text()
-    command = "RUN elsa-profile assemble "
-    if recipe.count(command) != 2:
-        raise RuntimeError("Expected one assembler command per locks/prepare stage in the profile Dockerfile.")
-    dockerfile.write_text(recipe.replace(command,
-        "RUN --mount=type=bind,from=localfeed,source=.,target=/local-feed "
-        "elsa-profile assemble --nuget-config /local-feed/NuGet.config "))
+    plan_core_pair.use_package_feed(context / "Dockerfile")
     return solution_filter, feed, context, package_paths
 
 
@@ -178,7 +173,7 @@ def build(repo, profile, platform, output_root, env):
     run(*docker, "--build-arg", f"FOUNDATION_IMAGE={foundation}", "--build-context",
         f"versions={versions_dir}", "-f", PROFILE_ROOT / "builder.Dockerfile", "-t", builder, ".", cwd=source, env=env)
     context_args = ("--build-arg", f"FOUNDATION_IMAGE={foundation}", "--build-arg",
-                    f"PROFILE_BUILDER_IMAGE={builder}", "--build-context", f"localfeed={feed}")
+                    f"PROFILE_BUILDER_IMAGE={builder}", "--build-context", f"packagefeed={feed}")
     locks = lab / "locks"
     run(*docker, *context_args, "--target", "locks", "--output", f"type=local,dest={locks}", context, cwd=source, env=env)
     for lock in ("packages.lock.json", "nuplane.lock.json"):
