@@ -38,14 +38,36 @@ public sealed class PostgreSqlAppTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task While_a_new_release_starts_an_instance_of_the_old_release_keeps_running_workflows()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var token = deadline.Token;
+        await using (var migrating = CreateApp())
+            await migrating.MigrateElsaAsync(token);
+        ChangingWorkflow.Answer = "old";
+        await using var oldRelease = CreateApp();
+        await oldRelease.StartAsync(token);
+        ChangingWorkflow.Answer = "new";
+        await using var newRelease = CreateApp();
+        Assert.Equal("old", await RunAsync(oldRelease));
+
+        var starting = newRelease.StartAsync(token);
+        var answers = new List<string?>();
+        while (!starting.IsCompleted)
+            answers.Add(await RunAsync(oldRelease));
+        await starting;
+
+        Assert.All(answers, answer => Assert.True(answer is "old" or "new", answer));
+        Assert.Equal("new", await RunAsync(oldRelease));
+
+        async Task<string?> RunAsync(TestApp app) =>
+            (await app.Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), token)).Output;
+    }
+
     private async Task UseInstancesAsync(Func<TestApp[], Task> use)
     {
-        var apps = Enumerable.Range(0, Instances).Select(_ => new TestApp(elsa => elsa
-            .UseEmbedded()
-            .UsePostgreSql(_database.GetConnectionString())
-            .AddActivity<PriceOrder>()
-            .AddWorkflow<OrderWorkflow>()
-            .AddWorkflow<ChangingWorkflow>())).ToArray();
+        var apps = Enumerable.Range(0, Instances).Select(_ => CreateApp()).ToArray();
         try { await use(apps); }
         finally
         {
@@ -53,4 +75,11 @@ public sealed class PostgreSqlAppTests : IAsyncLifetime
                 await app.DisposeAsync();
         }
     }
+
+    private TestApp CreateApp() => new(elsa => elsa
+        .UseEmbedded()
+        .UsePostgreSql(_database.GetConnectionString())
+        .AddActivity<PriceOrder>()
+        .AddWorkflow<OrderWorkflow>()
+        .AddWorkflow<ChangingWorkflow>());
 }

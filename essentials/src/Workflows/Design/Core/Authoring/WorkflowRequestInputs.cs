@@ -14,6 +14,16 @@ public static class WorkflowRequestInputs
     public static IReadOnlyDictionary<string, object?> Read<TRequest>(TRequest request) =>
         Properties(typeof(TRequest)).ToDictionary(property => StableKey.From(property.Name), property => property.GetValue(request), StringComparer.Ordinal);
 
+    /// <summary>The types an app must have registered before it can start a workflow that takes <paramref name="requestType"/>.</summary>
+    public static IEnumerable<Type> ValueTypes(Type requestType) =>
+        Properties(requestType).Select(property => ElementType(property.PropertyType)).Distinct();
+
+    private static Type ElementType(Type type)
+    {
+        var (element, kind) = TypeReferenceFactory.Decompose(type);
+        return kind == CollectionKind.Single ? Nullable.GetUnderlyingType(type) ?? type : ElementType(element);
+    }
+
     internal static InputDefinition[] Declare(Type requestType)
     {
         var nullability = new NullabilityInfoContext();

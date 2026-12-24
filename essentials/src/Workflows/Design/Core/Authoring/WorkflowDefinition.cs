@@ -10,6 +10,8 @@ public abstract class WorkflowDefinition<TRequest, TResult> : ICodeFirstWorkflow
 {
     protected abstract void Build(IWorkflowBuilder<TRequest, TResult> workflow);
 
+    Type ICodeFirstWorkflow.RequestType => typeof(TRequest);
+
     /// <inheritdoc />
     public WorkflowDefinitionState Compile()
     {

@@ -1,3 +1,5 @@
+using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Tasks.Core;
 using Elsa.Workflows.Design.Core.Authoring;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -15,6 +17,7 @@ namespace Elsa.Hosting;
 internal sealed class PublishWorkflows(
     EmbeddedWorkflows workflows,
     IServiceProvider services,
+    IWellKnownTypeRegistry types,
     IWorkflowExecutableCompiler compiler,
     IWorkflowExecutableStore executables,
     IWorkflowActivationAuthority activations,
@@ -50,6 +53,7 @@ internal sealed class PublishWorkflows(
     {
         var id = EmbeddedWorkflows.DefinitionId(type);
         var workflow = (ICodeFirstWorkflow)ActivatorUtilities.CreateInstance(services, type);
+        RegisterTypes(workflow.RequestType);
         var now = time.GetUtcNow();
         return await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             VersionId: id,
@@ -61,6 +65,17 @@ internal sealed class PublishWorkflows(
         {
             Source = new WorkflowExecutableCompileSource(id, id, Version, workflow.Compile(), Source.Kind, id, Version)
         }, cancellationToken);
+    }
+
+    /// <summary>A start checks each request value against its declared type, so the app must know the types that no activity uses.</summary>
+    private void RegisterTypes(Type requestType)
+    {
+        foreach (var type in WorkflowRequestInputs.ValueTypes(requestType))
+        {
+            var alias = TypeAliasConvention.CanonicalAlias(type);
+            if (!types.TryGetType(alias, out _))
+                types.RegisterType(type, alias);
+        }
     }
 
     private async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, CancellationToken cancellationToken)

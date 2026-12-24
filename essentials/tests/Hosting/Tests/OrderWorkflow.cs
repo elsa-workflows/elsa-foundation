@@ -56,6 +56,18 @@ public sealed class WaitingWorkflow : WorkflowDefinition<OrderRequest, string>
     }
 }
 
+public enum Shipping { Standard, Express }
+
+public sealed record Address(string City);
+
+/// <summary>Has properties of the app's own types that no activity takes.</summary>
+public sealed record ShipmentRequest(Address To, Shipping Shipping, Shipping? Fallback, Address[] Stops, List<Shipping> Allowed);
+
+public sealed class ShipmentWorkflow : WorkflowDefinition<ShipmentRequest, Address>
+{
+    protected override void Build(IWorkflowBuilder<ShipmentRequest, Address> workflow) => workflow.Return(workflow.From(request => request.To));
+}
+
 /// <summary>Stands for a class whose code changes between two releases of the app.</summary>
 public sealed class ChangingWorkflow : WorkflowDefinition<OrderRequest, string>
 {

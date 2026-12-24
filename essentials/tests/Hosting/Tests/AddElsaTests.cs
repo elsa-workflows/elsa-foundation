@@ -25,6 +25,20 @@ public sealed class AddElsaTests : IDisposable
     }
 
     [Fact]
+    public async Task A_request_can_have_properties_of_types_that_no_activity_takes()
+    {
+        var request = new ShipmentRequest(new("Utrecht"), Shipping.Express, Fallback: null, [new("Breda")], [Shipping.Standard]);
+        for (var start = 0; start < 2; start++)
+        {
+            await using var app = await StartAsync(elsa => elsa.AddWorkflow<ShipmentWorkflow>());
+
+            var result = await app.Runner.RunAsync<ShipmentWorkflow, ShipmentRequest, Address>(request, Token);
+
+            Assert.Equal((WorkflowRunStatus.Completed, new Address("Utrecht")), (result.Status, result.Output));
+        }
+    }
+
+    [Fact]
     public async Task A_workflow_whose_activity_throws_ends_as_faulted_with_the_reason()
     {
         await using var app = await StartAsync(elsa => elsa.AddActivity<PriceOrder>().AddWorkflow<OrderWorkflow>());
