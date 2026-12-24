@@ -60,6 +60,21 @@ public sealed class ActivityPinsTests
             resolution.Json.GetRawText());
     }
 
+    /// <summary>A literal can hold a whole workflow, such as the body of a request to Elsa's own API.</summary>
+    [Theory]
+    [InlineData("inputs")]
+    [InlineData("outputs")]
+    [InlineData("variables")]
+    public void A_value_that_looks_like_an_activity_stays_as_it_is(string member)
+    {
+        var data = $"\"{member}\":" + """[{"value":{"activityVersionId":"Elsa.WriteLine@4.0.0"}}]""";
+        var json = JsonElement.Parse("{" + data + ""","activityVersionId":"Elsa.WriteLine@4.0.0"}""");
+
+        var resolution = ActivityPins.MoveToInstalled(json, InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0")));
+
+        Assert.Equal("{" + data + ""","activityVersionId":"Elsa.WriteLine@4.1.0"}""", resolution.Json.GetRawText());
+    }
+
     /// <summary>The catalog holds no row for such an activity, so a pin must not move to it.</summary>
     [Fact]
     public void An_activity_the_catalog_leaves_out_is_not_used()

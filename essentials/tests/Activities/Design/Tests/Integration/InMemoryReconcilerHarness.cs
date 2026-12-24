@@ -57,9 +57,7 @@ internal static class InMemoryReconcilerHarness
             definitionFactory,
             versionFactory,
             serializer,
-            [source],
-            NullLogger<CollectActivityVersions>.Instance,
-            activityRegistry);
+            [source]);
 
         var publisher = new DirectEventPublisher(handler);
 
@@ -74,7 +72,8 @@ internal static class InMemoryReconcilerHarness
             new InMemoryAddVersionCommand(store),
             new InMemoryRefreshVersionCommand(store),
             sourceVersionPublisher is null ? null : [sourceVersionPublisher],
-            diagnosticStore);
+            diagnosticStore,
+            activityRegistry);
     }
 
     public sealed class CatalogStore

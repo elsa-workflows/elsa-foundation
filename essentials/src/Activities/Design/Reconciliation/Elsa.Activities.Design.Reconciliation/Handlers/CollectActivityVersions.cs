@@ -10,7 +10,6 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using System.Text.Json;
-using Microsoft.Extensions.Logging;
 
 namespace Elsa.Activities.Design.Reconciliation.Handlers;
 
@@ -26,9 +25,7 @@ public sealed class CollectActivityVersions(
     IActivityDefinitionFactory definitionFactory,
     IActivityDefinitionVersionFactory versionFactory,
     IPayloadSerializer payloadSerializer,
-    IEnumerable<IActivityReconciliationSource> sources,
-    ILogger<CollectActivityVersions> logger,
-    IActivityRegistry? activityRegistry = null)
+    IEnumerable<IActivityReconciliationSource> sources)
     : IEventHandler<ActivityVersionsReconciling>
 {
     /// <summary>The longest version id the runtime can store with a published activity.</summary>
@@ -73,29 +70,9 @@ public sealed class CollectActivityVersions(
                     entry.ExecutionType,
                     StableVersionId(entry, i));
 
-                domainEvent.Versions.Add(WithInstalledVersions(version, entry));
+                domainEvent.Versions.Add(version);
             }
         }
-    }
-
-    /// <summary>
-    /// Gives a graph the activity versions this host has installed. The version keeps the hash of the content as the
-    /// source wrote it, so the same source content stays unchanged when a host is upgraded.
-    /// </summary>
-    private IActivityDefinitionVersion WithInstalledVersions(IActivityDefinitionVersion version, ActivityVersionReconciliationModel entry)
-    {
-        var resolution = ActivityPins.MoveToInstalled(version.DescriptorPayload, activityRegistry);
-        foreach (var pin in resolution.Unresolved)
-            logger.LogWarning(
-                "Activity '{ActivityTypeKey}' v{Version} uses '{PinnedActivityTypeKey}' {PinnedVersion}, which this host cannot run; it has {InstalledVersions}.",
-                entry.ActivityTypeKey, entry.Version, pin.ActivityTypeKey, pin.Version, string.Join(", ", pin.InstalledVersions));
-        if (!resolution.Changed)
-            return version;
-
-        var installed = ActivityDefinitionVersion.From(version);
-        installed.Definition = ActivityDefinition.From(version.Definition);
-        installed.DescriptorPayload = resolution.Json;
-        return installed;
     }
 
     private async Task<Dictionary<string, ActivityDefinition>> PrefetchDefinitionsById(

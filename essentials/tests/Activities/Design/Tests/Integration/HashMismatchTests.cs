@@ -234,6 +234,22 @@ public sealed class HashMismatchTests
         Assert.Equal("Elsa.WriteLine@4.0.1", Assert.Single(store.Versions).DescriptorPayload.GetProperty("root").GetProperty("activityVersionId").GetString());
     }
 
+    /// <summary>After a host upgrade, a graph still accepts what an unchanged version may change: its input tier and its build metadata.</summary>
+    [Fact]
+    public async Task AGraphStoredByAnEarlierHost_StillAcceptsATierAndABuildMetadataChange()
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var input = Input(isNullable: false);
+        var graph = Model(inputs: [input]) with { Descriptor = new { root = new { activityVersionId = "Elsa.WriteLine@4.0.0" } } };
+        var upgraded = InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"));
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph with { Version = $"{graph.Version}+build.2" }), activityRegistry: upgraded).Reconcile(CancellationToken.None);
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph with { Inputs = [input with { Tier = ActivityInputTiers.Optional }] }), activityRegistry: upgraded).Reconcile(CancellationToken.None);
+
+        Assert.Equal(ActivityInputTiers.Optional, Assert.Single(Assert.Single(store.Versions).Inputs).Tier);
+    }
+
     /// <summary>The runtime stores a version id in a 128-character column, so a longer one is refused before anything is stored.</summary>
     [Theory]
     [InlineData(122, true)]

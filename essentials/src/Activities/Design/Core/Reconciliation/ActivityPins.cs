@@ -16,9 +16,12 @@ public static class ActivityPins
 {
     private const string PinMember = "activityVersionId";
 
+    /// <summary>The members of a workflow, graph or activity that hold data and never an activity, whatever that data looks like.</summary>
+    private static readonly HashSet<string> DataMembers = new(StringComparer.OrdinalIgnoreCase) { "inputs", "outputs", "variables" };
+
     /// <summary>
-    /// Replaces every <c>activityVersionId</c> in <paramref name="json"/>, at any depth, and lists the pins that no
-    /// installed version satisfies. Those stay as they are, and so does the text of every other value.
+    /// Replaces the <c>activityVersionId</c> of every activity in <paramref name="json"/>, at any depth, and lists the pins
+    /// that no installed version satisfies. Those stay as they are, and so does the text of every other value.
     /// </summary>
     public static ActivityPinResolution MoveToInstalled(JsonElement json, IActivityRegistry? registry)
     {
@@ -50,7 +53,8 @@ public static class ActivityPins
 
     private static IEnumerable<string> Pins(JsonElement json) => json.ValueKind switch
     {
-        JsonValueKind.Object => json.EnumerateObject().SelectMany(member => IsPin(member) ? [member.Value.GetString()!] : Pins(member.Value)),
+        JsonValueKind.Object => json.EnumerateObject().Where(member => !DataMembers.Contains(member.Name))
+            .SelectMany(member => IsPin(member) ? [member.Value.GetString()!] : Pins(member.Value)),
         JsonValueKind.Array => json.EnumerateArray().SelectMany(Pins),
         _ => []
     };
@@ -77,6 +81,8 @@ public static class ActivityPins
                     writer.WritePropertyName(member.Name);
                     if (IsPin(member) && replacements.TryGetValue(member.Value.GetString()!, out var id))
                         writer.WriteStringValue(id);
+                    else if (DataMembers.Contains(member.Name))
+                        writer.WriteRawValue(member.Value.GetRawText(), skipInputValidation: true);
                     else
                         Write(writer, member.Value, replacements);
                 }
