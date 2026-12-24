@@ -468,7 +468,7 @@ class VerdictTests(unittest.TestCase):
         acceptance.configure_dashboard_qualification(settings, shells)
         self.assertFalse(settings['Elsa']['Readiness']['WarmDefaultShell'])
         qualification = settings['Qualification']
-        self.assertEqual(1, len(qualification['Principals']))
+        self.assertEqual(['dashboard-reader', 'history-reader'], [principal['username'] for principal in qualification['Principals']])
         self.assertEqual('default', qualification['Principals'][0]['tenant'])
         profiles = qualification['GrantProfiles']
         self.assertEqual({'dashboard-native-reader', 'dashboard-native-no-source'}, set(profiles))
@@ -876,8 +876,8 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(('workbench', 'Elsa.Workbench.Host.dll', 'backend-restricted-seed.log', acceptance.RESTRICTED_USER), (seed[1], seed[2], seed[4], seed[5]))
         self.assertEqual(('stop', 'workbench', 'Elsa.Workbench.Host.dll'), events[1], 'The seed boot stops before any acceptance host starts')
         self.assertEqual(0, seed[7], 'The first-boot seed must not create the Dashboard reader before grant narrowing')
-        self.assertEqual(1, owned[0][7], 'Combined acceptance has only the independent Dashboard reader')
-        self.assertEqual(('dashboard-reader',), owned[0][9])
+        self.assertEqual(2, owned[0][7], 'Combined acceptance has only the independent Dashboard and history readers')
+        self.assertEqual(('dashboard-reader', 'history-reader'), owned[0][9])
         self.assertEqual('/__qualification/ready', owned[0][8])
         self.assertEqual(0, owned[2][7], 'The runtime-only subset does not receive Dashboard qualification principals')
         self.assertEqual(('restrict', 'workbench'), events[2])

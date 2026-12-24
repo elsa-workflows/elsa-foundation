@@ -236,7 +236,7 @@ RESTRICTED_PERMISSIONS = ('api-capabilities:read', 'workflows/execution-evidence
 
 
 def configure_dashboard_qualification(settings, shells):
-    """Only the temporary QA host gets a native password principal and predefined CAS grant profiles."""
+    """Only the temporary QA host gets native password principals and predefined CAS grant profiles."""
     # The QA bootstrap owns explicit catalog preparation and activation/readiness.
     settings.setdefault('Elsa', {}).setdefault('Readiness', {})['WarmDefaultShell'] = False
     native = ['api-capabilities:read', 'studio/questions:read', 'studio/questions:create', 'studio/questions:edit',
@@ -245,9 +245,12 @@ def configure_dashboard_qualification(settings, shells):
               'workflows/runtime:read', 'workflows/design:read']
     no_source = [grant for grant in native if grant not in
                  {'workflows/dashboard-queries:read', 'workflows/activity-executions:inspect'}]
+    history = ['api-capabilities:read', 'workflows/runtime:read', 'workflows/activity-executions:inspect']
     settings['Qualification'] = {
         'Principals': [{'subject': 'dashboard-qa-reader', 'tenant': 'default',
-                        'username': 'dashboard-reader', 'password': 'Password123!', 'exactDirectPermissions': native}],
+                        'username': 'dashboard-reader', 'password': 'Password123!', 'exactDirectPermissions': native},
+                       {'subject': 'history-qa-reader', 'tenant': 'default',
+                        'username': 'history-reader', 'password': 'Password123!', 'exactDirectPermissions': history}],
         'GrantProfiles': {'dashboard-native-reader': native, 'dashboard-native-no-source': no_source},
     }
     # Keep the selected adapter composed, with inference explicitly unavailable in this native-only run.
