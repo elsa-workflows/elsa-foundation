@@ -138,7 +138,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore(RuntimeDbContext con
                         foreach (var target in request.Targets.OrderBy(target => target.DefinitionId, StringComparer.Ordinal).ThenBy(target => target.SlotName, StringComparer.Ordinal))
                             await FenceTargetAsync(request, target, token);
                         foreach (var recipient in request.Candidate.SubscriptionDelivery.Recipients)
-                            await FenceRecipientAsync(request.Scope.Persistence, recipient, token);
+                            await FenceRecipientAsync(recipient, token);
                         EnsureLive();
                         if (request.ScheduleClaim is { } occurrence)
                         {
@@ -214,21 +214,11 @@ internal sealed partial class EfRuntimeIngressDeliveryStore(RuntimeDbContext con
         RuntimeIngressAdmissionValidation.CheckTarget(request, target, target.Slot, actualReference, time.GetUtcNow());
     }
 
-    private async ValueTask FenceRecipientAsync(PersistenceScope scope, RuntimeSubscriptionRecipient recipient, CancellationToken token)
+    private async ValueTask FenceRecipientAsync(RuntimeSubscriptionRecipient recipient, CancellationToken token)
     {
         var actual = await executables.FindMaterialAsync(recipient.Material.ArtifactId, token) ??
             throw new InvalidDataException("The accepted target material was removed.");
         RuntimeIngressAdmissionValidation.CheckMaterial(recipient, actual);
-        var executionId = recipient.StartIdentity.WorkflowExecutionId;
-        await PhysicalOutbox!.FenceExecutionDependencyAsync(scope.Value, executionId, token);
-        // Any old row at this exact physical identity blocks prepared admission, even if its payload cannot be read.
-        var used = PreparedStandaloneOnly
-            ? await context.WorkflowExecutionStates.AnyAsync(row => row.Id == EfRuntimeOperationalStoreSupport.ExecutionStateRowId(scope.Value, executionId), token)
-            : await LegacyExecutions.FindAsync(executionId, token) is not null;
-        if (used) throw new InvalidDataException("The deterministic target identity was already used before admission.");
-        var modelId = EfRuntimeOperationalStoreSupport.CompositeId(scope.Value, executionId);
-        if (await context.Set<RuntimeModelExecutionEntity>().AnyAsync(row => row.Id == modelId, token))
-            throw new InvalidDataException("The deterministic target identity already belongs to a model execution.");
     }
 
     private void StageSource(RuntimeIngressAdmissionRequest request)

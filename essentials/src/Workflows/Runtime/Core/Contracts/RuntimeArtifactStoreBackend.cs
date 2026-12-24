@@ -119,15 +119,10 @@ public sealed class RuntimeArtifactStoreBackend
         try
         {
             foreach (var descriptor in descriptors.Where(descriptor =>
-                         BookmarkStateStoreBackend.Find(services)?.Owns(descriptor) != true &&
-                         RuntimeActivityExecutionStoreBackend.Find(services)?.Owns(descriptor) != true &&
-                         WorkflowExecutionStateStoreBackend.Find(services)?.Owns(descriptor) != true &&
-                         RuntimeWorkflowAlterationStoreBackend.Find(services)?.Owns(descriptor) != true &&
-                         WorkflowTestScopeStoreBackend.Find(services)?.Owns(descriptor) != true &&
-                         RuntimeOperationalStateStoreBackend.Find(services)?.Owns(descriptor) != true))
+                         WorkflowTestScopeStoreBackend.Find(services)?.Owns(descriptor) != true))
             {
-                // Bookmark EF may reuse this context and records the same descriptor as a sibling owner.
-                // Keep it alive while replacing only the artifact backend; the bookmark backend remains valid.
+                // Test-scope EF may share this context and then owns the same descriptor. Keep it alive while replacing
+                // only the artifact backend.
                 services.Remove(descriptor);
             }
             for (var index = services.Count - 1; index >= 0; index--)

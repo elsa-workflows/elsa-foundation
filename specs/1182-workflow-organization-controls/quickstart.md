@@ -1,6 +1,6 @@
 # Validation guide
 
-Use isolated owned Workbench/Studio hosts following [the two-backend guide](../1178-studio-backends/quickstart.md) and the existing live suite instructions. Never rebuild/stop the user's 7030/7243 processes.
+Use isolated owned Workbench/Studio hosts following [the two-backend guide](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/1178-studio-backends/quickstart.md) and the existing live suite instructions. Never rebuild/stop the user's 7030/7243 processes.
 
 1. Build the affected API test project and Studio packages from the candidate. Run API contracts, complete affected Workflows/Features frontend suites, typecheck/lint, production bundle checks and targeted host builds. Keep red/green logs for setting discovery, stale mutation/placement refusal and browse recovery.
 2. On backend A, create or retain a parent/child folder, tag assignment, private/shared views, favorites and a published workflow. Record all identities, revisions, owners, queries, columns and publication/executable values.

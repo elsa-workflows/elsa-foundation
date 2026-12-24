@@ -4,7 +4,8 @@ test.use({ trace: "on" });
 
 async function feedback(page: Page, row: Locator, name: Locator | undefined, info: TestInfo, prefix = "") {
   await expect(row).toBeVisible();
-  for (const width of [1440, 390]) {
+  // The wide layout comes last: resizing right before the Tab round trip lets a late-mounting resize handle take the focus.
+  for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.mouse.move(0, 0);
     const resting = await row.evaluate(element => getComputedStyle(element).backgroundColor);
@@ -22,7 +23,6 @@ async function feedback(page: Page, row: Locator, name: Locator | undefined, inf
       await page.screenshot({ path: info.outputPath(`${prefix}name-hover-${width}.png`) });
     }
   }
-  await page.setViewportSize({ width: 1440, height: 900 });
   await row.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
