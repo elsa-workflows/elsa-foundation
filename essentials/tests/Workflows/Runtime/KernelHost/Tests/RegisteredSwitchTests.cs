@@ -19,7 +19,6 @@ public sealed class RegisteredSwitchTests
     {
         Assert.False(typeof(IRuntimeStructuralActivity).IsAssignableFrom(typeof(Switch)));
         Assert.False(typeof(IRuntimeActivityChildCompletionHandler).IsAssignableFrom(typeof(Switch)));
-        Assert.False(typeof(IRuntimeStructureInputConsumer).IsAssignableFrom(typeof(Switch)));
     }
 
     [Theory]

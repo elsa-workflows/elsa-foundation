@@ -42,7 +42,6 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity(ActivityType, Icon = Icon)]
 [TriggerActivity]
-[Contracts.LegacyActivityCheckpoint(Event.ActivityType, Contracts.ActivityKind.Waiting, EventTriggerIndex.Namespace, "Kernel.Native.Event", readsVersionZeroState: true)]
 public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState, EventReceived>, Contracts.IStatefulActivity
 {
     /// <summary>The stable activity type key the trigger extractor's provider matches on.</summary>
@@ -206,7 +205,7 @@ public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState,
         ValueTask.FromResult<Contracts.ActivityTransition?>(null);
 
     JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state) =>
-        fromVersion is 0 or 1 ? state : throw new Contracts.ActivityStateVersionException(fromVersion, 1);
+        throw new Contracts.ActivityStateVersionException(fromVersion, 1);
 
     private static Contracts.ActivityTransition CompleteRegistered(string name, JsonElement? payload) =>
         new(Contracts.ActivityTransitionKind.Complete,

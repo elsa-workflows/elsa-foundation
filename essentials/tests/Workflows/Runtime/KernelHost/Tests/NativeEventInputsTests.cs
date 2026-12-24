@@ -114,11 +114,8 @@ public sealed class NativeEventInputsTests
         var (_, waiting) = await WaitAsync(Wait(expiresAt: Deadline));
         var deadline = Deadline.ToUnixTimeMilliseconds();
 
-        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1, ReadFixtureLabel));
-        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline, ReadFixtureLabel));
-
-        static string? ReadFixtureLabel(string key) =>
-            key.StartsWith("event:", StringComparison.Ordinal) ? key["event:".Length..] : null;
+        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1));
+        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline));
     }
 
     [Fact]

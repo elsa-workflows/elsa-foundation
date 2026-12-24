@@ -1,6 +1,5 @@
 extern alias ActivityKit;
 
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -29,9 +28,11 @@ public sealed class RecurringStartConformanceTests
         var services = new ServiceCollection();
         new KernelActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(T));
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(),
+            item => item.ImplementationType == typeof(T));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<T>(
-            () => (T)ActivatorUtilities.CreateInstance(provider, registration.ActivityType), async run =>
+            () => (T)registration.Create(scope.ServiceProvider), async run =>
             {
                 var completed = await run.ExecuteAsync(new("run", "start", "-", 0, "effect"));
                 Assert.Equal(Contract.ActivityTransitionKind.Complete, completed.Kind);

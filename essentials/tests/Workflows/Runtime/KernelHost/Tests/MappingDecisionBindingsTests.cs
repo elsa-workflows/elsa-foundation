@@ -26,20 +26,19 @@ public sealed class MappingDecisionBindingsTests
         """;
 
     [Theory]
-    [InlineData(ExecutableDecisionPinMetadata.HistoricalKey, "{" + PinFields + ",\"inputProtectionVersion\":1}", "asset@1", false)]
-    [InlineData(ExecutableDecisionPinMetadata.BehavioralKey, "{" + PinFields + "}", "asset@1", false)]
-    [InlineData(ExecutableDecisionPinMetadata.BehavioralKey, """{"inputProtectionVersion":1}""", "asset@1", false)]
-    [InlineData(ExecutableDecisionPinMetadata.BehavioralKey, "{" + PinFields + ",\"inputProtectionVersion\":1,\"inputProtectionVersion\":1}", "asset@1", false)]
-    [InlineData(ExecutableDecisionPinMetadata.BehavioralKey, "{" + PinFields + ",\"inputProtectionVersion\":1}", "asset@2", false)]
-    [InlineData(ExecutableDecisionPinMetadata.BehavioralKey, "{" + PinFields + ",\"inputProtectionVersion\":1}", "asset@1", true)]
-    public void A_decision_only_materializes_workflow_inputs_verified_by_its_behavioral_pin(string key, string pin, string selection, bool verified)
+    [InlineData("{" + PinFields + "}", "asset@1", false)]
+    [InlineData("""{"inputProtectionVersion":1}""", "asset@1", false)]
+    [InlineData("{" + PinFields + ",\"inputProtectionVersion\":1,\"inputProtectionVersion\":1}", "asset@1", false)]
+    [InlineData("{" + PinFields + ",\"inputProtectionVersion\":1}", "asset@2", false)]
+    [InlineData("{" + PinFields + ",\"inputProtectionVersion\":1}", "asset@1", true)]
+    public void A_decision_only_materializes_workflow_inputs_verified_by_its_behavioral_pin(string pin, string selection, bool verified)
     {
         var decision = Decision(
         [
             Literal(SelectionKey, selection, "String"),
             Request(InputsKey, "PolicyInput"),
             RequestMember(BudgetKey, "PolicyOptions", "budget")
-        ], metadata: new Dictionary<string, string> { [key] = pin });
+        ], metadata: new Dictionary<string, string> { [ExecutableDecisionPinMetadata.BehavioralKey] = pin });
         var node = Map(decision).Root;
         if (verified)
         {
@@ -65,7 +64,7 @@ public sealed class MappingDecisionBindingsTests
     {
         var decision = Decision(
             [Literal(SelectionKey, selection, "String"), Literal(InputsKey, new { }, "JsonObject")],
-            metadata: new Dictionary<string, string> { [ExecutableDecisionPinMetadata.HistoricalKey] = pin });
+            metadata: new Dictionary<string, string> { [ExecutableDecisionPinMetadata.BehavioralKey] = pin });
         var mapped = Map(decision);
         Assert.Empty(mapped.Root.Inputs);
         var calls = 0;
@@ -83,7 +82,7 @@ public sealed class MappingDecisionBindingsTests
     }
 
     [Fact]
-    public void A_historical_decision_with_a_protected_selector_restores_without_materializing_it()
+    public void A_decision_with_a_protected_selector_restores_without_materializing_it()
     {
         var node = Map(ProtectedDecision()).Root;
         Assert.Empty(node.Inputs);
@@ -110,7 +109,7 @@ public sealed class MappingDecisionBindingsTests
         Decision([Literal(SelectionKey, "asset@1", "String")],
             metadata: new Dictionary<string, string>
             {
-                [ExecutableDecisionPinMetadata.HistoricalKey] = JsonSerializer.Serialize(new
+                [ExecutableDecisionPinMetadata.BehavioralKey] = JsonSerializer.Serialize(new
                 {
                     selection = "asset@1", tenantId = tenant, assetId = "asset", versionId = "1",
                     artifact = new

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
 using Native = Kernel.Native;
@@ -209,9 +210,6 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         var type = Native.Burst.TypeKey(new Native.Node(owner.Node, typeof(Native.HostedComposite))
         {
             Hosted = new Native.HostedActivityRef(descriptor.Type, External: false)
-            {
-                PersistedFrameType = Contracts.CompositeStructureCompatibility.LegacyFrameType(implementation)
-            }
         });
         if (owner.ActivityType is { } recorded && recorded != type) return null;
 
@@ -248,7 +246,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         {
             if (context.Input(key) is not { } value) continue;
             object? converted;
-            try { converted = value.Deserialize(property.PropertyType, Json); }
+            try { converted = JsonConversionContract.For(property.PropertyType, property).Read(JsonSerializer.SerializeToElement(value), property.PropertyType, report: null); }
             catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
             {
                 throw new Refusal(new(InputInvalidCode, $"Input '{key}' does not hold a value of type {property.PropertyType.Name}."));
@@ -278,12 +276,6 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     {
         migrated = false;
         if (stored is not JsonObject envelope) return null;
-        if (!envelope.ContainsKey(VersionMember) && !envelope.ContainsKey(StateMember) &&
-            Contracts.CompositeStructureCompatibility.LegacyFrameType(activity.GetType()) is not null)
-        {
-            migrated = true;
-            return activity.MigrateState(0, ToElement(envelope)!.Value);
-        }
         var version = envelope[VersionMember]?.GetValue<int>() ?? activity.StateVersion;
         var state = ToElement(envelope[StateMember]);
         if (version == activity.StateVersion || state is not { } current) return state;
@@ -422,10 +414,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             if (entry.ValueKind != JsonValueKind.String)
                 throw new Refusal(new(RecordUnsupportedCode, $"'{composite.Activity}' recorded a history entry that is not text."));
             var message = entry.GetString()!;
-            // Legacy checkpoint ports keep the attributed format read by existing history consumers.
-            native.Record(native.Node.Hosted?.PersistedFrameType is not null
-                ? message
-                : $"activity:{ActivationId}:{ActivityId}:{message}");
+            native.Record($"activity:{ActivationId}:{ActivityId}:{message}");
         }
 
         private void RequireLive()

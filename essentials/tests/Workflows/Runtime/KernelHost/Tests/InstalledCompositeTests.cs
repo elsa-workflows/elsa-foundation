@@ -399,8 +399,6 @@ public sealed class InstalledCompositeTests
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Contains(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
             entry.GetString() == "activity:f1:composite:j:f1:pretend");
-        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
-            entry.GetString()!.StartsWith("j:", StringComparison.Ordinal));
     }
 
     [Fact]

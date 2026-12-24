@@ -68,9 +68,6 @@ public sealed partial class Flowchart
             direct, graph.SelectStartNode() is { } first ? [first.NodeId] : []);
     }
 
-    public override JsonElement MigrateState(int fromVersion, JsonElement state) =>
-        fromVersion == 0 ? state : base.MigrateState(fromVersion, state);
-
     public override void Execute(ActivityApi.CompositeContext context) =>
         Step(context, null, new(StringComparer.Ordinal),
             (engine, graph, run) => engine.Start(graph, run), context.StartAt);

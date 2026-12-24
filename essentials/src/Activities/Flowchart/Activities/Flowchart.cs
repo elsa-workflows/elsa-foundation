@@ -34,7 +34,6 @@ namespace Elsa.Activities.Flowchart.Activities;
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[ActivityApi.LegacyCompositeCheckpoint("Kernel.Native.Flowchart")]
 public sealed partial class Flowchart(FlowchartExecutionEngine executionEngine) : ActivityApi.CompositeActivity, IActivity,
     IActivityResult<ActivityUnit>, IRuntimeActivityChildFaultHandler
 {

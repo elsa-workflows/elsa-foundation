@@ -276,8 +276,7 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal(2, declarations.Length);
         Assert.Single(provider.GetServices<IActivityTriggerStimulusProvider>());
         Assert.Single(provider.GetServices<IRecurringTriggerScheduleProvider>());
-        var withoutLegacyDeclarations = await ReadCatalog(registry);
-        Assert.Equal(RowJson(actual), RowJson(withoutLegacyDeclarations));
+        Assert.Equal(RowJson(actual), RowJson(await ReadCatalog(registry)));
 
         var baselineServices = new ServiceCollection().AddLogging();
         baselineServices.AddSingleton(new RuntimeActivityRegistration(typeof(Complete)));
@@ -330,16 +329,15 @@ public sealed class ClassRegistrationPublicationTests
             actual.Single(row => row.ActivityTypeKey == "Elsa.BpmnDecision").Inputs.Select(input => input.Name));
 
         var opaque = new Activities.ActivityRegistration(complete.Descriptor, _ => throw new InvalidOperationException("Catalog activation."));
-        var lookalike = Assert.Single(await ReadCatalog(new Activities.ActivityRegistry([opaque]), declarations));
+        var lookalike = Assert.Single(await ReadCatalog(new Activities.ActivityRegistry([opaque])));
         Assert.Equal(Activities.ActivityRegistry.CatalogConsumer, lookalike.ConsumerKey);
         Assert.Equal("1", lookalike.ProviderSchemaVersion);
 
-        async Task<ActivityVersionReconciliationModel[]> ReadCatalog(Activities.IActivityRegistry registrations,
-            RuntimeActivityRegistration[]? installed = null)
+        async Task<ActivityVersionReconciliationModel[]> ReadCatalog(Activities.IActivityRegistry registrations)
         {
             var scanner = provider.GetRequiredService<IClrAssemblyScanner>();
             var options = provider.GetRequiredService<IOptions<ClrReconciliationOptions>>();
-            var source = new ClrActivityReconciliationSource(scanner, options, installed, registrations);
+            var source = new ClrActivityReconciliationSource(scanner, options, registrations);
             return (await source.Read(default)).ToArray();
         }
 

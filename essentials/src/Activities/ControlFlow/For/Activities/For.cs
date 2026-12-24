@@ -161,7 +161,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
             index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var savedIndex) || savedIndex != range.Index)
             return null;
 
-        var start = range.Index - range.Ordinal.Value * range.Step;
+        var start = range.Index - range.Ordinal * range.Step;
         return start is >= int.MinValue and <= int.MaxValue ? range.Ordinal : null;
     }
 
@@ -173,6 +173,5 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
     }
 
     private sealed record RegisteredRange(string Body, int Index, int End, int Step, bool Inclusive,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        long? Ordinal = null);
+        long Ordinal);
 }

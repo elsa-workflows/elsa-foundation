@@ -40,6 +40,14 @@ public static partial class NativeExecutableMapper
     internal static IPrototypeExecutableShape? FindPrototype(Registration registration) =>
         PrototypeRegistrations.TryGetValue(registration, out var shape) ? shape : null;
 
+    private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
+        policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
+        policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
+
+    internal static bool RequiresProtectedValue(RuntimeInputBinding binding) =>
+        UnsupportedOutputPolicy(binding.EffectivePolicy) ||
+        binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy);
+
     /// <summary>
     /// Reopens an artifact that uses only kernel intrinsics and graph boundaries, or returns null when the store has no match.
     /// A host with activities supplies its registry when it reopens an artifact.
@@ -904,10 +912,6 @@ public static partial class NativeExecutableMapper
 
             return leaf with
             {
-                PersistedFrameType = bridge is null ? registration?.LegacyWaitCheckpoint.FrameType : bridge.Declaration?.PersistedFrameType,
-                ReadsVersionZeroWaitState = bridge is null ? registration?.LegacyWaitCheckpoint.ReadsVersionZeroState == true
-                    : bridge.Declaration?.ReadsVersionZeroWaitState == true,
-                PublishStart = registration is not null && kernelRegistry?.OwnsPublishStart(registration) == true,
                 PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 ActivationRegistration = registration,
@@ -955,7 +959,7 @@ public static partial class NativeExecutableMapper
                 return null;
             if (source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer)
                 throw NativeMappingRefusedException.Registration(source.ExecutableNodeId,
-                    $"The installed activity does not declare background placement. {Native.RetiredBackgroundDeclaration.Migration}");
+                    $"The installed activity does not declare background placement. Register an activity that declares [Background].");
             // Legacy CLR publications pinned the workflow author's placement separately from the activity declaration.
             return new();
         }
@@ -995,7 +999,6 @@ public static partial class NativeExecutableMapper
             return new(descriptor.Type, External: false)
             {
                 PinnedVersion = source.ActivityTypeVersion,
-                PersistedFrameType = ReadCompositeCompatibility(registration)?.PersistedFrameType,
                 Outcomes = [.. outcomes.Order(StringComparer.Ordinal)]
             };
         }
@@ -1271,14 +1274,6 @@ public static partial class NativeExecutableMapper
             node.OutputAssignment = new(type.Alias, type.CollectionKind.ToString(), nullable.GetBoolean());
             return Native.Binding.Literal(key.GetString());
         }
-
-        private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
-            policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
-            policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
-
-        private static bool RequiresProtectedValue(RuntimeInputBinding binding) =>
-            UnsupportedOutputPolicy(binding.EffectivePolicy) ||
-            binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy);
 
         // ---- inputs, captures ------------------------------------------------------------------------------------
 

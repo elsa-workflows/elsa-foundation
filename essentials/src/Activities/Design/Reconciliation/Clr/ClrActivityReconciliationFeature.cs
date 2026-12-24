@@ -47,7 +47,7 @@ public class ClrActivityReconciliationFeature : IShellFeature
         services.AddScoped(provider => new ClrActivityReconciliationSource(
             provider.GetRequiredService<IClrAssemblyScanner>(),
             provider.GetRequiredService<IOptions<ClrReconciliationOptions>>(),
-            activityRegistry: provider.GetService<IActivityRegistry>()));
+            provider.GetService<IActivityRegistry>()));
         services.AddScoped<IActivityReconciliationSource>(provider => provider.GetRequiredService<ClrActivityReconciliationSource>());
         services.TryAddSingleton<IActivityContractCapabilityCatalog, ClrActivityContractCapabilityCatalog>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivitySerializedShapeSource, ClrActivitySerializedShapeSource>());

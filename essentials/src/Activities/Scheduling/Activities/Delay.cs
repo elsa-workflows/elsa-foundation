@@ -26,7 +26,6 @@ namespace Elsa.Activities.Scheduling.Activities;
 [ActivityOutcome("Done")]
 [Activity(ActivityType, Icon = Icon)]
 [Contracts.WaitsOnTimerOnly]
-[Contracts.LegacyActivityCheckpoint(Delay.ActivityType, Contracts.ActivityKind.Waiting, null, "Kernel.Native.Delay", readsVersionZeroState: true)]
 public sealed class Delay(IDurableTimerScheduler? scheduler = null, TimeProvider? timeProvider = null) :
     StatefulActivity<ActivityUnit, DelayState, DurableTimerElapsed>, Contracts.IStatefulActivity
 {
@@ -82,17 +81,8 @@ public sealed class Delay(IDurableTimerScheduler? scheduler = null, TimeProvider
     ValueTask<Contracts.ActivityTransition?> Contracts.IStatefulActivity.OnCancelled(Contracts.ActivityExecutionContext context, JsonElement state) =>
         ValueTask.FromResult<Contracts.ActivityTransition?>(null);
 
-    JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state)
-    {
-        if (fromVersion == 1)
-            return state;
-        // The Native wait stored the duration; the already-issued timer supplies the deadline.
-        if (fromVersion == 0 && state.ValueKind == JsonValueKind.Object &&
-            state.TryGetProperty("Milliseconds", out var duration) &&
-            duration.ValueKind == JsonValueKind.Number && duration.TryGetInt64(out _))
-            return JsonSerializer.SerializeToElement(true);
+    JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state) =>
         throw new Contracts.ActivityStateVersionException(fromVersion, 1);
-    }
 
     protected override async ValueTask<ActivityTransition<ActivityUnit, DelayState>> ExecuteAsync(
         ActivityExecutionContext context)

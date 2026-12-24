@@ -24,8 +24,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     BoundScope testTenant, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null,
-    Elsa.Activities.ActivityKeyRegistry? activityKeys = null)
+    bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
@@ -95,7 +94,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             RunRegisteredLeaf = RunRegisteredLeafAsync,
-            LegacyTestWaitLabel = ReadLegacyTestWaitKey,
             RunRegisteredWork = RunRegisteredWorkAsync,
             DetachedRegisteredWork = true,
             HostedComposites = new InstalledComposites(scopes),
@@ -109,9 +107,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             MaxOutstandingJobs = 1,
             AssignmentBackedJobAdmission = Foundation.AssignmentBackedJobAdmission,
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
-            AuthoredEventStarts = true,
             ServedWorkflow = serving.ServedWorkflow,
-            ValidateTestRunChildInputs = ValidateTestRunChildInputsAsync,
             PrepareTestRunChildStart = PrepareTestRunChildStartAsync,
             PreparePublishedChildStart = PreparePublishedChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
@@ -501,23 +497,16 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
-    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token)
-    {
-        var (inputs, _, refusal) = await PrepareChildStartAsync(selection, supplied, testRun: true, resolveMode: false, token);
-        return (inputs, refusal);
-    }
-
     private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareTestRunChildStartAsync(
         TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        PrepareChildStartAsync(selection, supplied, testRun: true, resolveMode: true, token);
+        PrepareChildStartAsync(selection, supplied, testRun: true, token);
 
     private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PreparePublishedChildStartAsync(
         TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        PrepareChildStartAsync(selection, supplied, testRun: false, resolveMode: true, token);
+        PrepareChildStartAsync(selection, supplied, testRun: false, token);
 
     private async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, bool testRun, bool resolveMode, CancellationToken token)
+        TestRunChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
@@ -533,7 +522,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
                 string.Join(" ", result.Findings.Select(finding => finding.Message))));
 
-        var mode = resolveMode ? KernelPersistenceMode.Resolve(services, executable) : (PersistenceMode?)null;
+        var mode = KernelPersistenceMode.Resolve(services, executable);
         if (!testRun && mode is not (PersistenceMode.Balanced or PersistenceMode.Durable))
             return (null, null, new(unavailable, $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
         var normalized = new JsonObject();
@@ -573,9 +562,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             logs.CreateLogger<KernelShellRuntime>().LogWarning("Inline Test Run settlements did not finish within the shell's disposal deadline.");
         }
     }
-
-    internal string? ReadLegacyTestWaitKey(string key) =>
-        activityKeys?.CanDeliverHistoricalTestWait(key) == true ? key : null;
 
     // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
     // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or

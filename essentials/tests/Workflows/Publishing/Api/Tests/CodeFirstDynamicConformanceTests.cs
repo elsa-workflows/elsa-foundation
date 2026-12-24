@@ -77,8 +77,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
         var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
             NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()),
-            scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), registry);
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), registry);
         var versions = (await source.Read(CancellationToken.None)).ToDictionary(entry => entry.ActivityTypeKey, StringComparer.Ordinal);
 
         var state = new StockActivityWorkflow().Compile();

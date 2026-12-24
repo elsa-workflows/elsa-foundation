@@ -64,57 +64,6 @@ public sealed class DelayRegistrationBoundaryTests
     }
 
     [Fact]
-    public async Task Original_Native_timer_resumes_with_the_direct_registration_without_reissuing()
-    {
-        using var provider = Services();
-        using var scope = provider.CreateScope();
-        var installed = Installed(scope.ServiceProvider);
-        var delay = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Delay);
-        var executable = DelayExecutable();
-        var original = MapPrototype(executable);
-        var direct = Map(executable, installed, KernelHostCapabilities.All);
-        var otherPrefix = new Activities.ActivityRegistration(typeof(DelayActivity), delay.Descriptor,
-            static _ => new DelayActivity(), keyPrefix: "tests");
-        var incompatible = Map(executable, [otherPrefix], KernelHostCapabilities.All);
-
-        var waiting = await NativeTurn.StartAsync(original);
-        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
-        var wait = Assert.Single(waiting.Native.Waits);
-        var frame = Assert.Single(waiting.Native.Frames.Values);
-        Assert.Equal("Kernel.Native.Delay", frame.ActivityType);
-        Assert.Equal(2_000L, frame.State!["Milliseconds"]!.GetValue<long>());
-        Assert.Equal(waiting.Now + 2_000, wait.Value.Due);
-        Assert.Equal("timer", wait.Value.Kind);
-        var receipt = Assert.Single(waiting.Sent).Message;
-        Assert.Equal(wait.Value.Key, receipt.Id);
-
-        var calls = new List<Native.NativeHostedCall>();
-        var runner = new RegisteredLeafInvocation();
-        Native.NativeExecutionModel Reopen(Native.Workflow workflow) =>
-            new(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
-            {
-                RunRegisteredLeaf = (call, token) =>
-                {
-                    calls.Add(call);
-                    return runner.RunInScopeAsync(provider.CreateAsyncScope(), call, token, appliesConnections: false);
-                }
-            });
-
-        var recovered = await waiting.DeliverAtAsync(Reopen(direct), wait.Value.Due!.Value, receipt);
-        Assert.Equal(Contract.ActorStatus.Finished, recovered.Status);
-        Assert.True(Assert.Single(calls).WaitCallback!.ReadVersionZeroState);
-        Assert.Empty(recovered.Sent);
-        Assert.Empty(recovered.Native.Waits);
-
-        calls.Clear();
-        var missingHistory = await waiting.DeliverAtAsync(Reopen(incompatible), wait.Value.Due.Value, receipt);
-        Assert.Equal(Contract.ActorStatus.Faulted, missingHistory.Status);
-        Assert.Equal("native.recovery-material-changed", missingHistory.SubStatus);
-        Assert.Empty(calls);
-        Assert.Empty(missingHistory.Sent);
-    }
-
-    [Fact]
     public void Direct_Delay_keeps_the_exact_legacy_descriptor_and_registration_identity()
     {
         using var provider = Services();
@@ -127,7 +76,6 @@ public sealed class DelayRegistrationBoundaryTests
         Assert.Equal(old.BindingImplementationType, installed.BindingImplementationType);
         Assert.True(installed.FactoryBindsDeclaredImplementation);
         Assert.IsType<DelayActivity>(installed.Create(scope.ServiceProvider));
-        Assert.Equal(("Kernel.Native.Delay", true), installed.LegacyWaitCheckpoint);
         Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(DelayActivity));
     }
 

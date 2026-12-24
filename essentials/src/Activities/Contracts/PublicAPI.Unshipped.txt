@@ -275,7 +275,6 @@ Elsa.Activities.ActivityRegistration.ActivityRegistration(System.Type! implement
 Elsa.Activities.ActivityRegistration.BindingImplementationType.get -> System.Type?
 Elsa.Activities.ActivityRegistration.FactoryBindsDeclaredImplementation.get -> bool
 Elsa.Activities.ActivityRegistration.CompositeInputRetry.get -> (bool OnStart, bool OnBodyCompleted)
-Elsa.Activities.ActivityRegistration.LegacyWaitCheckpoint.get -> (string? FrameType, bool ReadsVersionZeroState)
 Elsa.Activities.ActivityRegistration.FindInputMember(string! key) -> System.Reflection.PropertyInfo?
 Elsa.Activities.ActivityRegistration.ImplementationType.get -> System.Type?
 Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services) -> Elsa.Activities.IActivityImplementation!
@@ -1048,7 +1047,6 @@ Elsa.Activities.ActivityKeyNamespace.TracksResumption.get -> bool
 Elsa.Activities.ActivityKeyNamespace.TracksResumption.init -> void
 Elsa.Activities.ActivityKeyRegistry
 Elsa.Activities.ActivityKeyRegistry.ActivityKeyRegistry(System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityKeyNamespace!>! namespaces) -> void
-Elsa.Activities.ActivityKeyRegistry.CanDeliverHistoricalTestWait(string! key) -> bool
 Elsa.Activities.ActivityKeyRegistry.Find(string! key) -> Elsa.Activities.ActivityKeyNamespace?
 Elsa.Activities.ActivityKeyRegistry.FindOwned(string! key, string? ownerPrefix) -> Elsa.Activities.ActivityKeyNamespace?
 static Elsa.Activities.ActivitySlotDescriptor.operator !=(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
@@ -1070,7 +1068,6 @@ static Elsa.Activities.ChildCompleted.operator ==(Elsa.Activities.ChildCompleted
 static Elsa.Activities.ChildFaulted.operator !=(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator ==(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
 static Elsa.Activities.CompositeStructureCompatibility.HiddenIterationInput(System.Type! activity, string! name) -> string?
-static Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(System.Type! activity) -> string?
 static Elsa.Activities.CompositeStructureCompatibility.ReadsPayloadDeclarations(System.Type! activity) -> bool
 static Elsa.Activities.CompositeStructureCompatibility.ReadsVersion(System.Type! activity, string! version) -> bool
 static Elsa.Activities.Effect.BackgroundWork.operator !=(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool

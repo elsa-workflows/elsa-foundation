@@ -34,31 +34,6 @@ public sealed class EffectFreeAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class TimerWaitAttribute : Attribute;
 
-/// <summary>Retained as metadata so pre-GA extensions receive a migration error before execution.</summary>
-[Obsolete(RetiredBackgroundDeclaration.Migration, error: true)]
-[AttributeUsage(AttributeTargets.Class)]
-public sealed class BackgroundAttribute : Attribute
-{
-    /// <summary>The input whose time span is the job's timeout (the <c>StartJob</c> deadline), when the node sets no timeout itself.</summary>
-    public string? TimeoutInput { get; init; }
-
-    /// <summary>The job's timeout when <see cref="TimeoutInput"/> is unbound or not positive, in milliseconds; 0 for none.</summary>
-    public long DefaultTimeoutMilliseconds { get; init; }
-
-    /// <summary>The outcome the activity completes on when its job's deadline passes; without one, the deadline faults it.</summary>
-    public string? TimeoutOutcome { get; init; }
-}
-
-internal static class RetiredBackgroundDeclaration
-{
-    internal const string Migration = "Use an Elsa.Activities activity with [Background] and register it with services.AddActivity<T>().";
-    private static readonly Type Marker = typeof(EffectFreeAttribute).Assembly.GetType("Kernel.Native.BackgroundAttribute", throwOnError: true)!;
-
-    internal static string? Refusal(Type type) => type.IsDefined(Marker, inherit: true)
-        ? $"Activity '{type.FullName}' uses the retired Native background declaration. {Migration}"
-        : null;
-}
-
 /// <summary>Elsa 4's side-effect profile External: an attempt is not safe to replay. In Durable mode it is committed before it runs.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class ExternalAttribute : Attribute;
@@ -78,7 +53,7 @@ public sealed record ActivityFault(string Code, string Message)
 
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
-internal sealed record KeyTrigger(string Key, string? MatchStamp, bool? AllowsTestDelivery, bool TracksResumption,
+internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
     DateTimeOffset? MatchDeadline = null) : Trigger
 {
     // The Native simulator also exercises pre-existing checkpoints with a second key on the same wait.
@@ -282,15 +257,14 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 
 // A null state denotes the first invocation. A suspended invocation stores a versioned state envelope.
 internal sealed record RegisteredWaitCallback(JsonNode? State, JsonNode? Payload, bool IsTriggerDelivery = false,
-    bool ReadVersionZeroState = false, bool Cancelled = false);
+    bool Cancelled = false);
 
 /// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
 /// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
 internal sealed record NativeSecretReference(string Name, string? TypeName = null, string? Scope = null);
 
 /// <summary>
-/// An installed activity's background placement (spec 1263): it runs as a background job, as an activity with
-/// <see cref="BackgroundAttribute"/> does, with the same timeout rule. All null and 0 for a node an author placed in the
+/// An installed activity's background placement (spec 1263): it runs as a background job. All null and 0 for a node an author placed in the
 /// background whose activity declares no placement: no deadline. Internal, as <see cref="NativeSecretReference"/> is.
 /// </summary>
 internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
@@ -313,8 +287,6 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 
     internal object? ActivationRegistration { get; init; }
     internal bool Waiting { get; init; }
-    internal bool ReadsVersionZeroWaitState { get; init; }
-    internal bool PublishStart { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
@@ -322,9 +294,6 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal bool UsesInvocationVariables { get; init; }
     internal bool UsesScripts { get; init; }
     internal bool UsesInvocationIdentity { get; init; }
-
-    // A module migration can preserve the discriminator of frames already committed by its Native implementation.
-    internal string? PersistedFrameType { get; init; }
 
     public string? PinnedVersion { get; init; }
 
@@ -357,9 +326,8 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
         RequiredNullRefusals.SequenceEqual(other.RequiredNullRefusals) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
-        Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
-        Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&
-        PublishStart == other.PublishStart && KeyPrefix == other.KeyPrefix &&
+        Background == other.Background &&
+        Waiting == other.Waiting && KeyPrefix == other.KeyPrefix &&
         WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
         AccessesWorkflowState == other.AccessesWorkflowState && UsesInvocationVariables == other.UsesInvocationVariables &&
         UsesScripts == other.UsesScripts && UsesInvocationIdentity == other.UsesInvocationIdentity &&

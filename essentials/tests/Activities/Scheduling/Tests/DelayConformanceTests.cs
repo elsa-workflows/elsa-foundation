@@ -1,6 +1,5 @@
 extern alias ActivityKit;
 
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -52,9 +51,11 @@ public sealed class DelayConformanceTests
         var services = new ServiceCollection();
         new KernelActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(Delay));
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(),
+            item => item.ImplementationType == typeof(Delay));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<Delay>(
-            () => (Delay)ActivatorUtilities.CreateInstance(provider, registration.ActivityType), scenario,
+            () => (Delay)registration.Create(scope.ServiceProvider), scenario,
             (activity, _) => activity.Duration = duration));
     }
 }

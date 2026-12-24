@@ -11,7 +11,7 @@ internal static class DecisionPreExecution
     internal static readonly ActivityPreExecutionCheck Registration = new(Check)
     {
         LiteralInputKeys = [nameof(EvaluateDecision.Decision)],
-        MetadataKeys = [ExecutableDecisionPinMetadata.HistoricalKey, ExecutableDecisionPinMetadata.BehavioralKey]
+        MetadataKeys = [ExecutableDecisionPinMetadata.BehavioralKey]
     };
 
     private static ActivityFault? Check(ActivityPreExecutionContext context)

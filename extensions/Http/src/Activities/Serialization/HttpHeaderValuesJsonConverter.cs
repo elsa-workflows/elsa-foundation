@@ -5,13 +5,13 @@ using Elsa.Serialization.Core;
 namespace Elsa.Activities.Http.Serialization;
 
 /// <summary>
-/// Reads a header map whose values are either one string or an array of strings, so <c>{"X-Name": "v"}</c> reads as
+/// Reads a header map whose values are either one scalar or an array of strings, so <c>{"X-Name": "v"}</c> reads as
 /// <c>{"X-Name": ["v"]}</c>. Elsa 3 header maps accepted both forms. Writing always uses arrays.
 /// </summary>
 /// <remarks>
 /// Handles <see cref="Dictionary{TKey,TValue}"/>, <see cref="IDictionary{TKey,TValue}"/> and
-/// <see cref="IReadOnlyDictionary{TKey,TValue}"/> of <see cref="string"/> to <see cref="string"/> arrays. An array value
-/// and any other token read exactly as they would without this converter.
+/// <see cref="IReadOnlyDictionary{TKey,TValue}"/> of <see cref="string"/> to <see cref="string"/> arrays. A number or
+/// boolean reads as its JSON text. An array value and null read exactly as they would without this converter.
 /// </remarks>
 public sealed class HttpHeaderValuesJsonConverter : JsonConverterFactory
 {
@@ -45,9 +45,12 @@ public sealed class HttpHeaderValuesJsonConverter : JsonConverterFactory
             {
                 var name = reader.GetString()!;
                 reader.Read();
-                var values = reader.TokenType == JsonTokenType.String
-                    ? [reader.GetString()!]
-                    : JsonSerializer.Deserialize<string[]>(ref reader, options)!;
+                string[] values = reader.TokenType switch
+                {
+                    JsonTokenType.String => [reader.GetString()!],
+                    JsonTokenType.Number or JsonTokenType.True or JsonTokenType.False => [ReadText(ref reader)],
+                    _ => JsonSerializer.Deserialize<string[]>(ref reader, options)!
+                };
                 // Duplicate names follow the options, as an ordinary dictionary read does.
                 if (!headers.TryAdd(name, values))
                 {
@@ -58,6 +61,12 @@ public sealed class HttpHeaderValuesJsonConverter : JsonConverterFactory
             }
 
             return (T)(object)headers;
+        }
+
+        private static string ReadText(ref Utf8JsonReader reader)
+        {
+            using var value = JsonDocument.ParseValue(ref reader);
+            return value.RootElement.GetRawText();
         }
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)

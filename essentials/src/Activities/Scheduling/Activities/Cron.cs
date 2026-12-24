@@ -36,7 +36,6 @@ namespace Elsa.Activities.Scheduling.Activities;
 [RefusesSecretBinding(nameof(Expression), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity(ActivityType, Icon = Icon)]
 [TriggerActivity]
-[Contracts.LegacyActivityCheckpoint(Cron.ActivityType, Contracts.ActivityKind.Leaf, null, "Kernel.Native.Cron")]
 public sealed class Cron : Activity<CronResult>, Contracts.IActivity
 {
     /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>

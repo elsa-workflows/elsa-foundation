@@ -525,6 +525,7 @@ public sealed partial class ArchitectureGuardTests
     private static bool IsCoreSafeReference(string referenceName) =>
         referenceName.EndsWith(".Core", StringComparison.Ordinal) ||
         referenceName == "Elsa.Primitives" ||
+        referenceName == "Elsa.Activities.Contracts" || // The implementation-free activity contract of ADR 0101.
         referenceName.EndsWith(".Primitives", StringComparison.Ordinal);
 
     private static bool IsCoreSafePackage(string packageName) =>

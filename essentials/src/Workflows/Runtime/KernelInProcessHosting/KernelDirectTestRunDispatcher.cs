@@ -118,8 +118,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             catch (ArgumentException error) { return Refused(error.Message); }
             catch (JsonException) { return Refused("The selected request is not a valid Test Run stimulus."); }
         }
-        else if (request.TriggerNodeId is { } selectedTrigger && !IsModuleStart(executable, selectedTrigger, services) &&
-                 !NativeStartTriggers.DeliversLegacyEmptyStart(workflow, selectedTrigger))
+        else if (request.TriggerNodeId is { } selectedTrigger && !IsModuleStart(executable, selectedTrigger, services))
         {
             try
             {

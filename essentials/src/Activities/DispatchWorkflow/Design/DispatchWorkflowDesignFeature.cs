@@ -30,8 +30,6 @@ public class DispatchWorkflowDesignFeature : IShellFeature
                 ? "Dispatch Workflow is unavailable on this host. Start the other workflow from an event or an HTTP endpoint."
                 : null)
         {
-            PersistedFrameType = "Kernel.Native.DispatchWorkflow",
-            ReadsVersionZeroWaitState = true,
             PreserveAbsentCaptures = ["output"],
             LegacyWorkflowReferenceMetadata = new Dictionary<string, string>(StringComparer.Ordinal)
             {

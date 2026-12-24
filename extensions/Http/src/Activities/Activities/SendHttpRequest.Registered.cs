@@ -33,7 +33,6 @@ public sealed partial class SendHttpRequest
 
     internal static RuntimeActivityRegistration GuardedRegistration { get; } = new(typeof(SendHttpRequest))
     {
-        PersistedFrameType = "Kernel.Native.SendHttpRequest",
         LegacyLiteralInputAdapters = new Dictionary<string, RuntimeLiteralInputAdapter>(StringComparer.Ordinal)
         {
             [nameof(Connection)] = new(NormalizeConnection,

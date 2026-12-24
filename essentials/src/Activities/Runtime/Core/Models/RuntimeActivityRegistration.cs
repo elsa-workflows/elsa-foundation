@@ -7,8 +7,6 @@ public sealed record RuntimeActivityRegistration(Type ActivityType, Func<IServic
     Func<IRuntimeActivityCapabilities, string?>? Availability = null)
 {
     public string? KeyPrefix { get; init; }
-    public string? PersistedFrameType { get; init; }
-    public bool ReadsVersionZeroWaitState { get; init; }
     /// <summary>Module-owned adaptations of literals written by older activity contracts.</summary>
     public IReadOnlyDictionary<string, RuntimeLiteralInputAdapter>? LegacyLiteralInputAdapters { get; init; }
     /// <summary>Reads the existing module-owned pin of an older compiled workflow-reference input.</summary>

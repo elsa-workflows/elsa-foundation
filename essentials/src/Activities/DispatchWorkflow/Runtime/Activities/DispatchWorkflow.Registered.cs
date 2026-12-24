@@ -61,7 +61,7 @@ public sealed partial class DispatchWorkflow
         ValueTask.FromResult<Contracts.ActivityTransition?>(null);
 
     JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state) =>
-        fromVersion is 0 or 1 ? JsonSerializer.SerializeToElement(true) : throw new Contracts.ActivityStateVersionException(fromVersion, 1);
+        throw new Contracts.ActivityStateVersionException(fromVersion, 1);
 
     private static Contracts.ActivityTransition Fault(string code, string message) =>
         new(Contracts.ActivityTransitionKind.Fault, Fault: new Contracts.ActivityFault(code, message));

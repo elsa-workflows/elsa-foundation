@@ -70,11 +70,11 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var valueOutcomes = type.GetCustomAttribute<ActivityValueOutcomesAttribute>();
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
         var background = ReadBackground(type);
-        var backgroundRefusal = Kernel.Native.RetiredBackgroundDeclaration.Refusal(type);
         // A module may retain an older authored descriptor while supplying its registered callback explicitly.
-        if (background is not null && backgroundRefusal is null &&
-            services.GetService<IServiceProviderIsKeyedService>()?.IsKeyedService(typeof(ObjectFactory<Contracts.IActivity>), type) != true)
-            backgroundRefusal = $"Activity '{key}' requires a registered background callback. {Kernel.Native.RetiredBackgroundDeclaration.Migration}";
+        var backgroundRefusal = background is not null &&
+            services.GetService<IServiceProviderIsKeyedService>()?.IsKeyedService(typeof(ObjectFactory<Contracts.IActivity>), type) != true
+            ? $"Activity '{key}' requires a registered background callback. Register it with services.AddActivity<T>()."
+            : null;
         var secretRefusals = type.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .ToDictionary(refusal => refusal.InputKey, refusal => (Contracts.SecretBindingRefusalReason)refusal.Reason, StringComparer.Ordinal);
         var descriptor = new Contracts.ActivityDescriptor(key, version, kind,

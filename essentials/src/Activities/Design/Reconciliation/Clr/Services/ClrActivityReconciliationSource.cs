@@ -14,7 +14,6 @@ namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 public sealed class ClrActivityReconciliationSource(
     IClrAssemblyScanner scanner,
     IOptions<ClrReconciliationOptions> options,
-    IEnumerable<RuntimeActivityRegistration>? registeredActivities = null,
     IActivityRegistry? activityRegistry = null) : IActivityReconciliationSource
 {
     private readonly ClrReconciliationOptions _options = options.Value;
@@ -31,8 +30,6 @@ public sealed class ClrActivityReconciliationSource(
     internal IEnumerable<ActivityVersionReconciliationModel> ReadVersions(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // Keep the existing public constructor. The composed source uses the registry as its only registration input.
-        _ = registeredActivities;
         return activityRegistry is null
             ? scanner.Scan(_options.ResolvedFolderPath)
             : DiscoverableRegistrations().Select(registration => Project(registration).Model).ToArray();

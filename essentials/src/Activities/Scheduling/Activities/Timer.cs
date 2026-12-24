@@ -36,7 +36,6 @@ namespace Elsa.Activities.Scheduling.Activities;
 [RefusesSecretBinding(nameof(Interval), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity(ActivityType, Icon = Icon)]
 [TriggerActivity]
-[Contracts.LegacyActivityCheckpoint(Timer.ActivityType, Contracts.ActivityKind.Leaf, null, "Kernel.Native.Timer")]
 public sealed class Timer : Activity<TimerResult>, Contracts.IActivity
 {
     /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>

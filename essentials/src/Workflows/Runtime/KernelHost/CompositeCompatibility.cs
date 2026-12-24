@@ -31,7 +31,6 @@ internal sealed class CompositeCompatibility(Type activityType)
         return Compatibility.GetValue(registration, static entry => new CompositeCompatibility(entry.ImplementationType!));
     }
 
-    public string? PersistedFrameType { get; } = CompositeStructureCompatibility.LegacyFrameType(activityType);
     public bool ReadsPayloadDeclarations { get; } = CompositeStructureCompatibility.ReadsPayloadDeclarations(activityType);
 
     public bool ReadsVersion(string version) => CompositeStructureCompatibility.ReadsVersion(activityType, version);

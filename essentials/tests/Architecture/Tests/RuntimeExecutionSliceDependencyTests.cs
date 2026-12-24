@@ -169,7 +169,6 @@ public sealed class RuntimeExecutionSliceDependencyTests
         Assert.DoesNotContain("Elsa.DispatchWorkflow.PinnedTarget", values);
         Assert.DoesNotContain("CancelChildOnParentCancellation", values);
         Assert.DoesNotContain("Elsa.EvaluateDecision", values);
-        Assert.DoesNotContain("decisions.artifact.v1", values);
         Assert.DoesNotContain("decisions.artifact.v2", values);
     }
 
@@ -241,8 +240,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
         ]);
 
         foreach (var declaration in scope.ServiceProvider.GetServices<RuntimeActivityRegistration>())
-            activityKeys.UnionWith(new[] { declaration.ActivityType.FullName, declaration.PersistedFrameType,
-                Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(declaration.ActivityType) }.OfType<string>());
+            activityKeys.Add(declaration.ActivityType.FullName!);
 
         var violations = engine.SelectMany(assembly =>
             ReadAssemblyStrings(assembly).Intersect(activityKeys, StringComparer.Ordinal)

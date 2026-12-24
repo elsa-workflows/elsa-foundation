@@ -35,7 +35,6 @@ public sealed class RegisteredFlowchartTests
         Assert.Equal(typeof(FlowchartActivity), registration.BindingImplementationType);
         Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
         Assert.Equal(previous.Unavailable, registration.Unavailable);
-        Assert.Equal("Kernel.Native.Flowchart", NativeExecutableMapper.ReadCompositeCompatibility(registration)?.PersistedFrameType);
         Assert.IsType<FlowchartActivity>(registration.Create(provider));
     }
 
@@ -150,7 +149,7 @@ public sealed class RegisteredFlowchartTests
         Assert.Equal(started.Instance, finished.Instance);
         Assert.Equal(["fork", "healthy", "repair", "repair", "repair", "join", "successor"], calls);
         Assert.Single(finished.Recorded, record => record.ValueKind == JsonValueKind.String &&
-            record.GetString()!.StartsWith($"j:{original.Parent}:join:", StringComparison.Ordinal));
+            record.GetString()!.Contains($":j:{original.Parent}:join:", StringComparison.Ordinal));
 
         static ExecutableNode Probe(string id) =>
             Node(id, "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
@@ -197,70 +196,9 @@ public sealed class RegisteredFlowchartTests
         var turn = await NativeTurn.StartAsync(model, workflow);
 
         var join = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
-            entry.GetString()!.StartsWith("g|f|f1|diamond|join|", StringComparison.Ordinal));
+            entry.GetString()!.Contains(":g|f|f1|diamond|join|", StringComparison.Ordinal));
         Assert.Equal(expectedDead, join.GetString()!.Split('|')[^1]);
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-    }
-
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 2)]
-    public async Task The_registered_flowchart_reopens_an_unversioned_waiting_frame(bool withPriorFiring, int expectedOrdinal)
-    {
-        var executable = ForkedFlowchart();
-        var predecessor = await NativeTurn.StartAsync(MapPrototype(executable), new FixtureNativeOptions { ConsoleOutput = TextWriter.Null });
-        Assert.Equal(Contract.ActorStatus.Running, predecessor.Status);
-        Assert.Equal(2, predecessor.Native.Waits.Count);
-        var priorFrame = Assert.Single(predecessor.Native.Frames.Values, frame => frame.Node == "flow");
-        Assert.Equal("Kernel.Native.Flowchart", priorFrame.ActivityType);
-        var engine = Assert.IsType<JsonObject>(priorFrame.State);
-        Assert.NotEmpty(Assert.IsType<JsonArray>(engine["activeChildren"]));
-        Assert.False(engine.ContainsKey("version"));
-        Assert.False(engine.ContainsKey("state"));
-        if (withPriorFiring)
-        {
-            priorFrame.State = new JsonObject
-            {
-                ["engine"] = engine,
-                ["firings"] = new JsonObject { ["join|-"] = 1 }
-            };
-        }
-
-        using var services = RegisteredParallelTests.Host.BuildServices(serviceCollection =>
-            new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection));
-        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
-        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
-        Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
-        {
-            ConsoleOutput = TextWriter.Null,
-            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
-            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
-        });
-
-        var joined = await predecessor.DeliverAsync(Reopen(), Resume("left"), Resume("right"));
-
-        Assert.Equal(Contract.ActorStatus.Running, joined.Status);
-        Assert.Equal(predecessor.Instance, joined.Instance);
-        var reopenedFrame = joined.Native.Frames[priorFrame.Id];
-        Assert.Equal(priorFrame.ActivityType, reopenedFrame.ActivityType);
-        var reopened = Assert.IsType<JsonObject>(reopenedFrame.State);
-        Assert.Equal(1, reopened["version"]!.GetValue<int>());
-        var checkpoint = Assert.IsType<JsonObject>(reopened["state"]);
-        Assert.Equal(expectedOrdinal, checkpoint["firings"]!["join|-"]!.GetValue<int>());
-        var joinWait = Assert.Single(joined.Native.Waits.Values);
-        var joinFrame = joined.Native.Frames[joinWait.Frame];
-        Assert.Equal("join", joinFrame.Node);
-        Assert.Equal(priorFrame.Id, joinFrame.Parent);
-        Assert.EndsWith($"|^join#{expectedOrdinal}", joinFrame.Tag, StringComparison.Ordinal);
-
-        var finished = await joined.DeliverAsync(Reopen(), Resume("join"));
-
-        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
-        Assert.Empty(finished.Native.Waits);
-        Assert.Empty(finished.Native.Frames);
     }
 
     [Theory]
@@ -286,18 +224,17 @@ public sealed class RegisteredFlowchartTests
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Equal(2, waiting.Native.Waits.Count);
         var original = Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "flow");
-        Assert.Equal("Kernel.Native.Flowchart", original.ActivityType);
         Assert.Equal(1, original.State!["version"]!.GetValue<int>());
 
         var partial = await waiting.DeliverAsync(Reopen(), Resume(first), Resume(first));
         Assert.Equal(Contract.ActorStatus.Running, partial.Status);
         Assert.Equal($"event:{last}", Assert.Single(partial.Native.Waits).Value.Key);
-        var joinPrefix = $"j:{original.Id}:join:";
-        Assert.DoesNotContain(partial.Recorded, entry => entry.ToString().StartsWith(joinPrefix, StringComparison.Ordinal));
+        var joinEntry = $":j:{original.Id}:join:";
+        Assert.DoesNotContain(partial.Recorded, entry => entry.ToString().Contains(joinEntry, StringComparison.Ordinal));
 
         var joined = await partial.DeliverAsync(Reopen(), Resume(first), Resume(last), Resume(last));
         Assert.Equal(Contract.ActorStatus.Running, joined.Status);
-        Assert.Single(joined.Recorded, entry => entry.ToString().StartsWith(joinPrefix, StringComparison.Ordinal));
+        Assert.Single(joined.Recorded, entry => entry.ToString().Contains(joinEntry, StringComparison.Ordinal));
         var reopened = joined.Native.Frames[original.Id];
         Assert.Equal(original.ActivityType, reopened.ActivityType);
         Assert.Equal(1, reopened.State!["state"]!["firings"]!["join|-"]!.GetValue<int>());
@@ -311,7 +248,7 @@ public sealed class RegisteredFlowchartTests
         Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
         Assert.Empty(finished.Native.Waits);
         Assert.Empty(finished.Native.Frames);
-        Assert.DoesNotContain(finished.Recorded, entry => entry.ToString().StartsWith(joinPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain(finished.Recorded, entry => entry.ToString().Contains(joinEntry, StringComparison.Ordinal));
     }
 
     private static WorkflowExecutable ForkedFlowchart() =>

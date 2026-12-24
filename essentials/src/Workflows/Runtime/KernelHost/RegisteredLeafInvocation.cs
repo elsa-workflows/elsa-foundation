@@ -336,8 +336,6 @@ internal sealed class RegisteredLeafInvocation
                 var saved = JsonSerializer.SerializeToElement(envelope["state"]);
                 state = storedVersion == activity.StateVersion ? saved : activity.MigrateState(storedVersion, saved);
             }
-            else if (callback.ReadVersionZeroState)
-                state = activity.MigrateState(0, JsonSerializer.SerializeToElement(callback.State));
             else
                 return Fault("hosted.state-invalid", $"'{call.Activity}' has an invalid waiting checkpoint.");
 
@@ -529,7 +527,7 @@ internal sealed class RegisteredLeafInvocation
         // Every key is checked before any secret is resolved, so a stale key costs no store call.
         foreach (var (key, _) in secrets)
             if (!properties.TryGetValue(key, out var candidate) ||
-                (activity is Contracts.IActivity
+                (activity is Contracts.IActivityImplementation
                     ? candidate.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.IsCredential != true
                     : FindAttribute(candidate)?.IsCredential != true))
                 return Fault("hosted.input-unknown", $"{type.Name} has no credential input '{key}'. Republish the workflow against the installed activity.");

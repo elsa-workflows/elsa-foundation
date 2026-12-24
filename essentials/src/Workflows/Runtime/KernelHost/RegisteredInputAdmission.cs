@@ -55,10 +55,7 @@ internal static class RegisteredInputAdmission
             _ => throw new InvalidOperationException("The compiled activity input source is unknown.")
         };
         return new(source, source == ActivityInputSource.Secret || sensitive ||
-            IsProtected(binding.EffectivePolicy) || binding.Literal is { } literal && IsProtected(literal.Policy));
+            NativeExecutableMapper.RequiresProtectedValue(binding));
     }
 
-    private static bool IsProtected(ValueProtectionPolicy policy) =>
-        policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
-        policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
 }

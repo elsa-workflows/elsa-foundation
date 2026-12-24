@@ -105,17 +105,6 @@ public sealed record ActivityDescriptor(
     public bool AccessesWorkflowState { get; init; }
 }
 
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-internal sealed class LegacyActivityCheckpointAttribute(
-    string activityType, ActivityKind kind, string? keyPrefix, string frameType, bool readsVersionZeroState = false) : Attribute
-{
-    internal string ActivityType { get; } = activityType;
-    internal ActivityKind Kind { get; } = kind;
-    internal string? KeyPrefix { get; } = keyPrefix;
-    internal string FrameType { get; } = frameType;
-    internal bool ReadsVersionZeroState { get; } = readsVersionZeroState;
-}
-
 /// <summary>An activity descriptor and the factory called in the current turn's service scope.</summary>
 public sealed class ActivityRegistration(
     ActivityDescriptor descriptor,
@@ -151,14 +140,6 @@ public sealed class ActivityRegistration(
         if (FactoryBindsDeclaredImplementation && invocationType is null && descriptor.Kind == ActivityKind.Composite &&
             implementationType.GetCustomAttribute<RepeatableCompositeInputsAttribute>(inherit: false) is { } retry)
             CompositeInputRetry = (retry.OnStart, retry.OnBodyCompleted);
-        if (!hasOpaqueFactory && invocationType is null &&
-            implementationType.GetCustomAttribute<LegacyActivityCheckpointAttribute>(inherit: false) is { } checkpoint &&
-            checkpoint.ActivityType == descriptor.Type && checkpoint.Kind == descriptor.Kind && checkpoint.KeyPrefix == keyPrefix &&
-            (checkpoint.Kind == ActivityKind.Waiting && typeof(IStatefulActivity).IsAssignableFrom(implementationType) ||
-             checkpoint.Kind == ActivityKind.Leaf && !checkpoint.ReadsVersionZeroState &&
-             typeof(IActivity).IsAssignableFrom(implementationType) && !typeof(IStatefulActivity).IsAssignableFrom(implementationType) &&
-             !typeof(CompositeActivity).IsAssignableFrom(implementationType)))
-            LegacyWaitCheckpoint = (checkpoint.FrameType, checkpoint.ReadsVersionZeroState);
     }
 
     internal ActivityRegistration(Type implementationType, ActivityDescriptor descriptor,
@@ -169,9 +150,6 @@ public sealed class ActivityRegistration(
         _availability = availability;
         Unavailable = availability(composition);
     }
-
-    /// <summary>The historical frame name and optional waiting-state compatibility declared by the exact implementation.</summary>
-    public (string? FrameType, bool ReadsVersionZeroState) LegacyWaitCheckpoint { get; }
 
     /// <summary>The module-declared callback boundaries for retrying unfinished input evaluation.</summary>
     public (bool OnStart, bool OnBodyCompleted) CompositeInputRetry { get; }

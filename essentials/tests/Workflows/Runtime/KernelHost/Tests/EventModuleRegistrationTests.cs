@@ -105,86 +105,12 @@ public sealed class EventModuleRegistrationTests
         Assert.Empty(after.Native.Waits);
     }
 
-    [Fact]
-    public void Direct_Event_adopts_the_historical_start()
-    {
-        using var provider = Services();
-        using var scope = provider.CreateScope();
-        var legacy = Legacy(scope.ServiceProvider);
-        var direct = Registered(scope.ServiceProvider);
-        var executable = Executable(Node("start", Types.Event,
-            [Literal("EventName", "paid", "String"), Literal("CanStartWorkflow", true, "Boolean")]));
-        var before = Map(executable, legacy, scope.ServiceProvider);
-        var after = Map(executable, direct, scope.ServiceProvider);
-
-        Assert.All(new[] { before, after }, workflow =>
-        {
-            Assert.Equal("event", workflow.Root.Hosted!.KeyPrefix);
-            Assert.Same(workflow.Root, Assert.Single(Native.NativeStartTriggers.StartEvents(workflow)));
-        });
-        Assert.Equal("Kernel.Native.Event", before.Root.Hosted!.PersistedFrameType);
-        Assert.True(before.Root.Hosted.ReadsVersionZeroWaitState);
-        Assert.Equal("Kernel.Native.Event", after.Root.Hosted!.PersistedFrameType);
-        Assert.True(after.Root.Hosted.ReadsVersionZeroWaitState);
-
-        var indexes = scope.ServiceProvider.GetKeyedServices<Activities.ITriggerIndex>(Activities.TriggerReach.Publish);
-        Assert.Equal("paid", KernelEventClaims.HistoricalStarts(before, indexes)["start"]);
-        Assert.Equal("paid", KernelEventClaims.HistoricalStarts(after, indexes)["start"]);
-
-    }
-
-    [Fact]
-    public async Task Direct_Event_resumes_the_version_zero_wait()
-    {
-        using var provider = Services();
-        using var scope = provider.CreateScope();
-        var legacy = Legacy(scope.ServiceProvider);
-        var direct = Registered(scope.ServiceProvider);
-        var executable = Executable(Node("wait", Types.Event,
-            [Literal("EventName", "paid", "String"), Literal("CanStartWorkflow", false, "Boolean")]));
-        var before = Map(executable, legacy, scope.ServiceProvider);
-        var after = Map(executable, direct, scope.ServiceProvider);
-        var runner = new RegisteredLeafInvocation();
-        var calls = new List<Native.NativeHostedCall>();
-        Native.NativeExecutionModel Reopen(Native.Workflow workflow) =>
-            new(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
-            {
-                RunRegisteredLeaf = (call, token) =>
-                {
-                    calls.Add(call);
-                    return runner.RunInScopeAsync(provider.CreateAsyncScope(), call, token, appliesConnections: false);
-                }
-            });
-        var waiting = await NativeTurn.StartAsync(Reopen(before), before);
-        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
-        var frame = Assert.Single(waiting.Native.Frames.Values);
-        Assert.Equal("Kernel.Native.Event", frame.ActivityType);
-        frame.State = frame.State!["state"]!.DeepClone();
-        frame.RegisteredWaitInputs = null;
-        frame.RecoveryInputs = null;
-        var wait = Assert.Single(waiting.Native.Waits);
-        var delivery = new Contract.Message("deliver", Contract.Kinds.Event, "\"approved\"", null,
-            new Contract.EventDelivered(wait.Value.Key, "event-1", wait.Key));
-
-        calls.Clear();
-        var resumed = await waiting.DeliverAsync(Reopen(before), delivery);
-        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
-        Assert.True(Assert.Single(calls).WaitCallback!.ReadVersionZeroState);
-        Assert.Equal("approved", resumed.Native.Results["wait"]!["payload"]!.GetValue<string>());
-
-        calls.Clear();
-        var adopted = await waiting.DeliverAsync(Reopen(after), delivery);
-        Assert.Equal(Contract.ActorStatus.Finished, adopted.Status);
-        Assert.True(Assert.Single(calls).WaitCallback!.ReadVersionZeroState);
-        Assert.Equal("approved", adopted.Native.Results["wait"]!["payload"]!.GetValue<string>());
-    }
-
     private static Native.Workflow Map(WorkflowExecutable executable, Activities.ActivityRegistration registration, IServiceProvider provider) =>
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
             activityRegistry: new KernelActivityRegistry([registration], [], provider));
 
     [Fact]
-    public void Only_the_exact_waiting_declaration_can_adopt_a_checkpoint()
+    public void Only_the_exact_declaration_refuses_a_required_null()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
@@ -193,7 +119,7 @@ public sealed class EventModuleRegistrationTests
         var prefix = legacy.KeyPrefix;
         var type = typeof(EventActivity);
         static Activities.IActivityImplementation Never(IServiceProvider _) =>
-            throw new InvalidOperationException("Checkpoint detection must never activate the factory.");
+            throw new InvalidOperationException("Mapping must never activate the factory.");
         Activities.ActivityRegistration[] unbound =
         [
             new(descriptor, Never, keyPrefix: prefix),
@@ -202,23 +128,11 @@ public sealed class EventModuleRegistrationTests
             new(typeof(Publisher), descriptor, Never, keyPrefix: prefix, invocationType: type),
             new(type, descriptor with { Kind = Activities.ActivityKind.Leaf }, Never, keyPrefix: prefix),
         ];
-        Activities.ActivityRegistration[] differentIdentity =
-        [
-            new(type, descriptor with { Type = "Tests.Other" }, Never, keyPrefix: prefix),
-            new(type, descriptor, Never, keyPrefix: "tests"),
-            new(type, descriptor, Never)
-        ];
-        foreach (var registration in unbound.Concat(differentIdentity))
-        {
-            Assert.Null(registration.LegacyWaitCheckpoint.FrameType);
-            Assert.False(registration.LegacyWaitCheckpoint.ReadsVersionZeroState);
-        }
         var executable = Executable(Node("wait", Types.Event, [Literal("EventName", null, "String")]));
         foreach (var registration in unbound)
             Assert.Empty(Map(executable, registration, scope.ServiceProvider).Root.Hosted!.RequiredNullRefusals);
         var exact = new Activities.ActivityRegistration(type, descriptor, Never, keyPrefix: prefix);
         Assert.Contains("EventName", Map(executable, exact, scope.ServiceProvider).Root.Hosted!.RequiredNullRefusals.Keys);
-        Assert.Equal(("Kernel.Native.Event", true), exact.LegacyWaitCheckpoint);
     }
 
     private static ServiceProvider Services()
@@ -234,6 +148,6 @@ public sealed class EventModuleRegistrationTests
 
     private static Activities.ActivityRegistration Legacy(IServiceProvider services) =>
         Assert.Single(new LegacyActivitySource(
-            [new(typeof(EventActivity)) { KeyPrefix = "event", PersistedFrameType = "Kernel.Native.Event", ReadsVersionZeroWaitState = true }],
+            [new(typeof(EventActivity)) { KeyPrefix = "event" }],
             services).Activities());
 }

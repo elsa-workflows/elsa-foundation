@@ -75,8 +75,6 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
                 : null)
         {
             KeyPrefix = HttpWorkflowKeys.Namespace,
-            PersistedFrameType = "Kernel.Native.HttpEndpoint",
-            ReadsVersionZeroWaitState = true,
             LowercaseResultMapKeys = ["request.headers", "request.routeData", "routeData"]
         });
         services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse)));

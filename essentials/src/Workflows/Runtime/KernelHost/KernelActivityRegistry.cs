@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
-/// <summary>Exposes the registrations the transitional kernel can admit.</summary>
+/// <summary>Exposes the registrations the kernel can admit.</summary>
 internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> registrations, IEnumerable<IActivitySource> sources,
     IServiceProvider? services = null) : IActivityRegistry
 {
@@ -15,12 +15,6 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
     public IReadOnlyList<ActivityRegistration> All => _declared.All;
 
     public ActivityRegistration? Find(string type, string version) => _declared.Find(type, version);
-
-    private readonly Lazy<ITriggerIndex[]> _publishIndexes =
-        new(() => services?.GetKeyedServices<ITriggerIndex>(TriggerReach.Publish).ToArray() ?? []);
-
-    internal bool OwnsPublishStart(ActivityRegistration registration) => registration.KeyPrefix is { } prefix &&
-        _publishIndexes.Value.Any(index => index.KeyPrefix == prefix && index.ActivityTypes.Contains(registration.Descriptor.Type));
 
     private readonly Lazy<IRegisteredActivityInputValidator[]> _inputValidators =
         new(() => services?.GetServices<IRegisteredActivityInputValidator>().ToArray() ?? []);

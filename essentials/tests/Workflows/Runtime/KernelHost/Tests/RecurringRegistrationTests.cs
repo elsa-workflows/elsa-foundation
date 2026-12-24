@@ -15,10 +15,10 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class RecurringRegistrationTests
 {
     [Theory]
-    [InlineData(Types.Timer, "Interval", "PT5S", "interval", "Kernel.Native.Timer")]
-    [InlineData("Elsa.Cron", "Expression", "*/2 * * * * *", "expression", "Kernel.Native.Cron")]
-    public async Task The_direct_registration_can_retry_the_exact_legacy_frame(
-        string type, string input, string literal, string result, string historicalFrameType)
+    [InlineData(Types.Timer, "Interval", "PT5S", "interval")]
+    [InlineData("Elsa.Cron", "Expression", "*/2 * * * * *", "expression")]
+    public async Task The_direct_registration_matches_the_bridge_and_can_retry_its_frame(
+        string type, string input, string literal, string result)
     {
         using var provider = Services(KernelHostCapabilities.All);
         using var scope = provider.CreateScope();
@@ -26,7 +26,7 @@ public sealed class RecurringRegistrationTests
         var installed = Assert.Single(registry.All, item => item.Descriptor.Type == type);
         var exactType = type == Types.Timer ? typeof(TimerActivity) : typeof(CronActivity);
         var legacy = Assert.Single(new LegacyActivitySource(
-            [new RuntimeActivityRegistration(exactType) { PersistedFrameType = historicalFrameType }],
+            [new RuntimeActivityRegistration(exactType)],
             scope.ServiceProvider).Activities());
         Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(installed.Descriptor));
         Assert.Null(installed.KeyPrefix);
@@ -46,7 +46,6 @@ public sealed class RecurringRegistrationTests
         var committed = await NativeTurn.StartAsync(oldHost, previous);
         Assert.Equal(Contract.ActorStatus.Running, committed.Status);
         var frame = Assert.Single(committed.Native.Frames.Values);
-        Assert.Equal(historicalFrameType, frame.ActivityType);
         Assert.Equal(literal, frame.RecoveryInputs![input]!.GetValue<string>());
         var incident = Assert.IsType<Native.NativeIntervention>(frame.Intervention);
         Assert.Empty(committed.Native.Waits);
@@ -66,10 +65,7 @@ public sealed class RecurringRegistrationTests
             });
 
         var direct = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.Equal(historicalFrameType, direct.Root.Hosted!.PersistedFrameType);
-        Assert.False(direct.Root.Hosted.ReadsVersionZeroWaitState);
-        Assert.False(direct.Root.Hosted.Waiting);
-        Assert.False(direct.Root.Hosted.PublishStart);
+        Assert.False(direct.Root.Hosted!.Waiting);
         var reopened = Reopen(direct);
         var accepted = await committed.DeliverAsync(reopened, message);
         Assert.Equal(Contract.ActorStatus.Running, accepted.Status);
@@ -81,15 +77,6 @@ public sealed class RecurringRegistrationTests
         Assert.Empty(finished.Native.Waits);
         Assert.Empty(finished.Sent);
         Assert.Null(Assert.Single(calls).WaitCallback);
-
-        calls.Clear();
-        var wrongPrefix = new Activities.ActivityRegistration(exactType, installed.Descriptor, installed.Create, keyPrefix: "tests");
-        var wrongRegistry = new Activities.ActivityRegistry([wrongPrefix]);
-        var wrong = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: wrongRegistry);
-        var refused = await committed.DeliverAsync(Reopen(wrong), message);
-        Assert.Equal(Contract.ActorStatus.Faulted, refused.Status);
-        Assert.Equal("native.recovery-material-changed", refused.SubStatus);
-        Assert.Empty(calls);
     }
 
     private static ServiceProvider Services(KernelHostCapabilities capabilities)
