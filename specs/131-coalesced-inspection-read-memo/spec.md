@@ -3,7 +3,7 @@
 ## Status
 
 Implemented. Store-read-coalescing unit in the spec-110 family (characterize → refute premise → fix the store read),
-executing the re-aim finding of [spec 130](../130-runtime-envelope-build-cpu/research.md): under the Coalesced cadence
+executing the re-aim finding of [spec 130](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/130-runtime-envelope-build-cpu/research.md): under the Coalesced cadence
 the per-hop inspection-projection build paid a durable `IActivityExecutionInspectionStore.FindAsync` on every hop —
 44 reads per hot-loop×10 run, 44/44 returning null (the durable inspection store is only written at the segment
 flush), with 75% of the 44 builds being intermediate projections the last-write-wins fold discards.

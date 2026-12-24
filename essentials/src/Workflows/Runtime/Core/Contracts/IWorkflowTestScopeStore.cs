@@ -71,32 +71,3 @@ public interface IWorkflowTestScopeAdmissionStore
     ValueTask<bool> SettleHeldInlineStartAsync(WorkflowTestScope scope, Guid attemptId, WorkflowTestRunInlineState? outcome,
         CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 }
-
-/// <summary>
-/// Single-provider replacement contract for atomically resolving bounded detached dispatches against scope teardown.
-/// Feature composition must reject multiple implementations; waited dispatches are outside this contract.
-/// </summary>
-public interface IWorkflowTestScopeCleanupStore
-{
-    ValueTask<WorkflowTestScopeCleanupResult> CleanupAsync(
-        WorkflowTestScope scope,
-        DateTimeOffset requestedAt,
-        int pageSize,
-        IReadOnlyDictionary<string, RuntimePostCommitIntent> cancellationIntents,
-        string? continuationToken = null,
-        CancellationToken cancellationToken = default);
-}
-
-/// <summary>Application service that closes and reconciles detached work for one authoritative test scope.</summary>
-public interface IWorkflowTestScopeCleaner
-{
-    ValueTask<WorkflowTestScopeCleanupResult> CloseAsync(
-        string scopeId,
-        WorkflowTestScopeCloseReason reason,
-        DateTimeOffset requestedAt,
-        CancellationToken cancellationToken = default);
-
-    ValueTask<int> SweepAsync(
-        DateTimeOffset observedAt,
-        CancellationToken cancellationToken = default);
-}
