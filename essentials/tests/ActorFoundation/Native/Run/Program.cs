@@ -18,63 +18,29 @@ WriteLine.Out = null;
 // name the proof that has to find the change: a heartbeat, a host start, or ForgetAll() for "the next proof". Ageing
 // out is switched off here, so that none of them passes or fails by timing.
 PostgresProvedSources.MaxAge = TimeSpan.FromHours(1);
-if (args is ["workbench-shipped-flowcharts", var graphProvider and ("sqlite" or "postgres"), var graphWorkbench])
-{
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedFlowchartsAsync(graphWorkbench, graphProvider == "postgres");
-    return 0;
-}
 if (args is ["playback-writer-parity", var parityProvider and ("sqlite" or "postgres")])
-    return await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunPlaybackParityAsync(parityProvider == "postgres");
+    return await PlaybackChecks.RunWriterParityAsync(parityProvider == "postgres");
+if (args is ["playback-observations", var observationProvider and ("sqlite" or "postgres")])
+    return await PlaybackChecks.RunAsync(observationProvider == "postgres");
+if (args is ["terminal-output-encoding", var outputProvider and ("sqlite" or "postgres")])
+    return await TerminalOutputEncodingChecks.RunAsync(outputProvider == "postgres");
 if (args is ["history-audit", var auditProvider and ("sqlite" or "postgres"), var auditStore, .. var auditWindow] && auditWindow.Length <= 2)
     return await HistoryAudit.RunAsync(auditProvider == "postgres", auditStore, auditWindow);
-if (args is ["workbench-shipped-history", var historyProvider and ("sqlite" or "postgres"), var historyWorkbench, .. var historyMode] &&
-    historyMode is ([] or ["playback"] or ["descendants"]))
+if (args is ["workbench-http-waits", var waitsProvider and ("sqlite" or "postgres"), var waitsWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedHistoryAsync(historyWorkbench, historyProvider == "postgres",
-        historyMode.SingleOrDefault());
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunHttpWaitsAsync(waitsWorkbench, waitsProvider == "postgres");
     return 0;
 }
-if (args is ["workbench-http-waits", var waitsProvider and ("sqlite" or "postgres"), var waitsWorkbench, .. var waitsMode] &&
-    waitsMode is ([] or ["preview"] or ["gated"] or ["stock"]))
+if (args is ["workbench-children", var childrenProvider and ("sqlite" or "postgres"), var childrenWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunHttpWaitsAsync(waitsWorkbench, waitsProvider == "postgres",
-        gated: waitsMode is ["gated"], stock: waitsMode is ["stock"]);
-    return 0;
-}
-if (args is ["workbench-shipped-children", var childrenProvider and ("sqlite" or "postgres"), var childrenWorkbench, .. var childrenMode] &&
-    childrenMode is [] or ["stock"])
-{
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedChildrenAsync(
-        childrenWorkbench, childrenProvider == "postgres", stock: childrenMode is ["stock"]);
-    return 0;
-}
-if (args is ["workbench-terminal-output", var outputsProvider and ("sqlite" or "postgres"), var outputsWorkbench, .. var outputMode] &&
-    outputMode is ([] or ["s6"] or ["shared"]))
-{
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunTerminalOutputAsync(outputsWorkbench,
-        outputsProvider == "postgres", withTimers: outputMode is ["s6"] or ["shared"], shared: outputMode is ["shared"]);
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunChildrenAsync(childrenWorkbench, childrenProvider == "postgres");
     return 0;
 }
 if (args is ["workbench-assignment-capture", var captureProvider and ("sqlite" or "postgres"), var captureWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
     return 0;
 }
-if (args is ["sqlite-workbench-core-preview", var workbench])
-    return await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunSqliteAsync(workbench);
-if (args is ["pg-workbench-core-preview", .. var workbenchPreview])
-{
-    var workbenchExecutable = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_WORKBENCH");
-    if (string.IsNullOrWhiteSpace(workbenchExecutable) || !File.Exists(workbenchExecutable))
-    {
-        Console.Error.WriteLine("Set KERNEL_PREVIEW_WORKBENCH to the built Workbench executable.");
-        return 2;
-    }
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunAsync(workbenchPreview, workbenchExecutable);
-    return 0;
-}
-if (args is ["pg-workbench-preview-reads-seed", var originalRoot, var seedFile, .. var readsProfile] && readsProfile is ([] or ["timed"]))
-    return await PostgresCorePreviewReadSeed.RunAsync(originalRoot, seedFile, timed: readsProfile.Length != 0);
 if (args is ["profile-capabilities"]) return ProfileCapabilityChecks.Run();
 if (args is ["direct-test-run-profile", var testRunProfileProvider and ("postgres" or "sqlite")])
     return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(testRunProfileProvider == "postgres");
@@ -553,8 +519,9 @@ Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-varian
     "shipped-write-budget <sqlite|postgres> <checked|in-batch> [--require-budget] | root-sequenced-journal <sqlite|postgres> <checked|in-batch> | " +
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
     "history-audit <sqlite|postgres> <SQLite file or PostgreSQL connection> [from position] [to position] | playback-writer-parity <sqlite|postgres> | " +
-    "workbench-shipped-history <sqlite|postgres> <executable> [playback|descendants] | workbench-shipped-flowcharts <sqlite|postgres> <executable> | " +
-    "workbench-http-waits <sqlite|postgres> <executable> [stock|preview|gated] | " +
+    "playback-observations <sqlite|postgres> | terminal-output-encoding <sqlite|postgres> | " +
+    "workbench-http-waits <sqlite|postgres> <executable> | workbench-children <sqlite|postgres> <executable> | " +
+    "workbench-assignment-capture <sqlite|postgres> <executable> | " +
     "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");
 return 2;
 

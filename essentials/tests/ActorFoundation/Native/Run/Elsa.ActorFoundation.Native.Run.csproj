@@ -39,7 +39,4 @@
     <Using Include="Kernel.Durable" />
     <Using Include="Kernel.Workflows" />
   </ItemGroup>
-  <ItemGroup>
-    <Compile Include="../../../../../tools/ci/actor-foundation/WorkbenchPostgresPreview.cs" Link="WorkbenchPostgresPreview.cs" />
-  </ItemGroup>
 </Project>

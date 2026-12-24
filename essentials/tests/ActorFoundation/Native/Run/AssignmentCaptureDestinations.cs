@@ -9,7 +9,7 @@ using Kernel.WorkflowActor;
 
 namespace Elsa.Workbench.Qualification;
 
-internal static partial class WorkbenchPostgresPreview
+internal static partial class WorkbenchChecks
 {
     private static async Task VerifyNativeDestinationsAsync(string directory, CancellationToken token)
     {

@@ -1,4 +1,3 @@
-using Kernel.Native.Run;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Postgres;
@@ -8,12 +7,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Contract = Kernel.Foundation.Contracts;
 
-namespace Elsa.Workbench.Qualification;
+namespace Kernel.Native.Run;
 
 // The writer/reader conformance check of #6350: the shipped profile's writer classifies journal entries in the host, and
 // the history audit re-derives the same rows with the projection's own SQL. A corpus of edge entries goes through real
 // owned commits on each engine; the audit must find no difference, and must find each deliberate one.
-internal static partial class WorkbenchPostgresPreview
+internal static partial class PlaybackChecks
 {
     // Each array is one record message, so one journal row. The first row (the probe's start) holds f1.
     private static readonly string[] ParityCorpus =
@@ -58,7 +57,7 @@ internal static partial class WorkbenchPostgresPreview
         : [.. ParityCorpus.Select((row, index) => index != 1 ? row
             : row.TrimEnd()[..^1] + """, {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"q","Node":"\u0000n"}]""")];
 
-    internal static async Task<int> RunPlaybackParityAsync(bool postgres)
+    internal static async Task<int> RunWriterParityAsync(bool postgres)
     {
         var corpus = Corpus(postgres);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
@@ -71,16 +70,17 @@ internal static partial class WorkbenchPostgresPreview
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ConnectionString).Options;
+        var definitions = new SqliteAdmissionDefinitions();
         KernelDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false)
-            : KernelDb.ForSqliteRootShipped(options);
+            : KernelDb.ForSqliteRootRuntime(options, definitions);
         try
         {
             SqliteEmbeddedFoundation? sqliteHost = null;
             if (postgres)
             {
                 await using (var empty = Open())
-                    Require(await Kernel.Native.Run.PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
+                    Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
                 await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false), token, Defaults.ServerPartitions);
             }
             else
@@ -142,7 +142,7 @@ internal static partial class WorkbenchPostgresPreview
                 "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
-                await new EfStore(() => OpenPlayback(options, postgres, new SqliteAdmissionDefinitions(), qualification: null), postgres)
+                await new EfStore(Open, postgres)
                     .ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()
