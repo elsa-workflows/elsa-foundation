@@ -1128,7 +1128,7 @@ export function ActivityGraphImplementationEditor({
           }}
         />
         {scopePath.length > 0 ? <div className="ad-graph-scope-label"><span>{ownerCatalogItem ? getActivityDisplay(ownerCatalogItem) : "Activity graph"}</span><strong>{slot?.label ?? "Leaf implementation"}</strong></div> : null}
-        {isBpmnSlot ? <BpmnNotRunnableNotice /> : null}
+        {isBpmnSlot ? <BpmnNotRunnableNotice resource="activity" /> : null}
         {canvasToolbarHost ? createPortal(canvasCommandBar, canvasToolbarHost) : canvasCommandBar}
         <NativeBlockCommands
           toolbarHost={nativeBlockToolsHost}

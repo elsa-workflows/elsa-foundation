@@ -686,6 +686,8 @@
   outline: none;
 }
 
+.wf-bpmn-notice { margin: 14px 18px; }
+
 .wf-alert,
 .wf-empty {
   display: flex;

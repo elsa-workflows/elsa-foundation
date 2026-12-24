@@ -1718,7 +1718,7 @@ export function WorkflowEditor({
           onCopyFailed={label => setStatus(`Could not copy ${label}.`)}
         />
       ) : null}
-      {isBpmnDesigner ? <BpmnNotRunnableNotice /> : null}
+      {isBpmnDesigner ? <BpmnNotRunnableNotice resource="workflow" /> : null}
 
       {versionChange ? (
         <React.Suspense fallback={<p role="status">Loading exact version review…</p>}>
