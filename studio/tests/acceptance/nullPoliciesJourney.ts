@@ -61,10 +61,15 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.includes("/publishing/activity-") && new URL(response.url()).pathname.endsWith("/test-runs"));
     await activate(control, name);
     const started = await response; expect(started.ok(), await started.text()).toBe(true);
-    const initial = await started.json() as { testRunId: string; workflowExecutionId: string };
-    const execution = await completed(initial.workflowExecutionId);
-    const receipt = await api<{ testRunId: string; workflowExecutionId: string; failure?: unknown }>(`/publishing/activity-test-runs/${initial.testRunId}`);
+    const initial = await started.json() as { testRunId: string };
+    const read = () => api<{ testRunId: string; workflowExecutionId?: string; failure?: unknown; resultStatus?: string; outputs?: unknown; outcome?: string }>(`/publishing/activity-test-runs/${initial.testRunId}`);
+    // The execution identity stays empty until the Test Run scope has a committed binding.
+    await expect.poll(async () => Boolean((await read()).workflowExecutionId), { timeout: 30_000 }).toBe(true);
+    const execution = await completed((await read()).workflowExecutionId!);
+    const receipt = await read();
     expect(receipt.testRunId).toBe(initial.testRunId); expect(receipt.failure ?? null).toBeNull();
+    // Only a run that keeps its root result has committed outputs and an outcome to show.
+    expect(receipt).toMatchObject({ resultStatus: "Available", outputs: expect.any(Object), outcome: "Done" });
     const result = page.getByRole("dialog").getByRole("region", { name: "Test run result", exact: true });
     await expect.poll(async () => {
       if (await result.count() === 0) return null;
@@ -74,8 +79,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
       // A rerun remounts this disclosure. Keep opening only the closed current result until its exact ID arrives.
       return await result.locator(".ad-test-run-technical code").evaluateAll(items => items[0]?.getAttribute("title") ?? null);
     }, { timeout: 30_000 }).toBe(initial.testRunId);
-    // Rerun history also contains earlier Completed labels; qualify the current result's heading alone.
-    await expect(result.locator(".ad-test-run-result-heading .ad-test-run-stage")).toHaveText("Completed", { timeout: 30_000 });
+    // Rerun history also contains earlier Completed labels; qualify the current result's summary alone.
+    await expect(result.locator(".ad-test-run-summary .ad-test-run-stage")).toHaveText("Completed", { timeout: 30_000 });
     return { request: { url: started.url(), body: started.request().postDataJSON() }, receipt, completed: execution };
   }
   const definitionIds = new Map<string, string>();
@@ -112,12 +117,15 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   const activityRoute = `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`;
   const saved = () => api<Draft>(`/design/activities/drafts/${created.draft.draftId}`);
   const note = async () => (await saved()).contract.inputs.find(member => member.referenceKey === "note")!;
-  const row = () => page.locator('[data-contract-row-kind="input"][data-contract-reference-key="note"]');
+  const row = (key = "note") => page.locator(`[data-contract-row-kind="input"][data-contract-reference-key="${key}"]`);
   // The Required checkbox lives in the input's editor, which inputs() opens; the row itself is a read-only summary.
   const required = () => page.locator('input[data-contract-field="isRequired"][aria-label="note required"]');
   const views = () => page.getByRole("tablist", { name: "Activity Definition authoring views" });
   async function activate(control: Locator, name: string) {
-    await expect(control).toBeEnabled(); await control.focus(); await expect(control).toBeFocused(); await page.keyboard.press("Enter");
+    await expect(control).toBeEnabled();
+    // The editor can still replace a control while its draft loads, which drops the focus.
+    await expect(async () => { await control.focus(); await expect(control).toBeFocused({ timeout: 1_000 }); }).toPass({ timeout: 15_000 });
+    await page.keyboard.press("Enter");
     keyboardActions.push(`Enter: ${name}`);
   }
   async function selectWithKeyboard(control: Locator, value: string) {
@@ -134,11 +142,11 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     }).toPass({ timeout: 15_000 });
     keyboardActions.push(`Type-ahead: ${value}`);
   }
-  async function inputs() {
+  async function inputs(key = "note", label = "Note") {
     await activate(views().getByRole("tab", { name: /^Inputs/ }), "Inputs tab");
-    const toggle = row().locator('[data-member-reference-key="note"]');
-    if (await toggle.getAttribute("aria-expanded") !== "true") await activate(toggle, "Expand Note");
-    await row().scrollIntoViewIfNeeded();
+    const toggle = row(key).locator(`[data-member-reference-key="${key}"]`);
+    if (await toggle.getAttribute("aria-expanded") !== "true") await activate(toggle, `Expand ${label}`);
+    await row(key).scrollIntoViewIfNeeded();
   }
   async function chooseDefault(value: string) {
     const control = page.getByRole("combobox", { name: "Default", exact: true });
@@ -249,11 +257,11 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
 
     // A type edit must persist and change the reopened test-drive contract.
-    const countRow = () => page.locator('[data-contract-row-kind="input"][data-contract-reference-key="count"]');
-    await countRow().locator('[data-contract-field="type.alias"]').selectOption("String");
+    const countType = () => page.locator('section[data-contract-kind="input"][data-contract-reference-key="count"] [data-contract-field="type.alias"]');
+    await inputs("count", "Count"); await countType().selectOption("String");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("String");
-    await page.reload(); await inputs();
-    await expect(countRow().locator('[data-contract-field="type.alias"]')).toHaveValue("String");
+    await page.reload(); await inputs("count", "Count");
+    await expect(countType()).toHaveValue("String");
     await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
     await selectWithKeyboard(dialog.getByRole("combobox", { name: "Note", exact: true }), "Null");
     const changedCount = dialog.getByRole("combobox", { name: "Count", exact: true });
@@ -272,7 +280,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(changedActivityRun.receipt.testRunId).not.toBe(nullableOmission.receipt.testRunId);
     proof.changedTypeRequest = changedActivityRun.request; proof.changedTypeCompletion = changedActivityRun;
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
-    await countRow().locator('[data-contract-field="type.alias"]').selectOption("Int32");
+    await countType().selectOption("Int32");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("Int32");
     await page.reload(); await inputs();
     await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
@@ -287,7 +295,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
         inputs: { note: { state: "Present", value: null }, count: { state: "Present", value: null } }
       });
     expect(invalidActivity).toMatchObject({ status: "ValidationRejected",
-      expiration: { evidenceRetained: false }, failure: { code: "activity.test-run.preparation-failed" } });
+      expiration: { evidenceRetained: false }, failure: { code: "activity.test-run.input-invalid" } });
     expect(invalidActivity.artifactId ?? null).toBeNull(); expect(invalidActivity.sourceReferenceId ?? null).toBeNull();
     expect(invalidActivity.commandDispatchStatus ?? null).toBeNull();
     const invalidReplay = await api<typeof invalidActivity>(`/publishing/activity-drafts/${created.draft.draftId}/test-runs/idempotency/${invalidActivityKey}`);
@@ -316,6 +324,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const workflowSaved = () => api<{ state: { inputs: { referenceKey: string; name: string; type: { alias: string } }[]; outputs: { referenceKey: string; name: string; type: { alias: string } }[] } }>(`/design/workflows/drafts/${workflow.draft.id}`);
     const workflowInputRow = (name: string) => page.locator(".wf-properties-table tbody tr").filter({ has: page.locator(`input[aria-label="Input name"][value="${name}"]`) });
     async function workflowTab(name: "Inputs" | "Outputs") {
+      // On a narrow screen a test run's results cover the editor until the author goes back to the canvas.
+      const canvas = page.getByRole("button", { name: "Back to canvas", exact: true });
+      await expect(workflowViews().or(canvas).first()).toBeVisible();
+      if (await workflowViews().count() === 0) await activate(canvas, "Back to the workflow canvas");
       await activate(workflowViews().getByRole("tab", { name, exact: true }), `Workflow ${name}`);
     }
     async function setWorkflowInputType(name: string, alias: string) {

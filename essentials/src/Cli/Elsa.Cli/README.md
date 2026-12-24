@@ -46,8 +46,8 @@ extracts into its install root, which no other command may do to directories it 
 | `persistence plan` | Reports the migrations each selected module would apply, `0 → head`, offline. |
 | `persistence script` | Writes flat `NN-<slug>.sql` files plus one `migration-plan.json`. |
 | `persistence script-check <dir>` | Regenerates that directory's artifact from its own plan and byte-compares. |
-| `persistence apply` | Runs each selected module's compiled migrations against a database, through `EfDatabaseMigrator`/`DbContext.Database.MigrateAsync`. On SQLite it waits for EF's migration lock no longer than the host's `Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter` (default 10 minutes), read from its `appsettings.json` and `--environment` overlay, and fails a lock older than that with the `DELETE` that clears it instead of hanging (a host configured only through its process environment is not visible here). The bound travels in the request, so a host whose persistence build predates that field gets that build's default bound, and the tool prints a one-line warning when it drops a configured one. |
-| `persistence validate` | Fails (exit 1) if any selected module has a pending migration against a database. Applies nothing. |
+| `persistence apply` | Runs each selected module's compiled migrations against a database, through `EfDatabaseMigrator`/`DbContext.Database.MigrateAsync`. On SQLite it waits for EF's migration lock no longer than the host's `Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter` (default 10 minutes), read from its `appsettings.json` and `--environment` overlay, and fails a lock older than that with the `DELETE` that clears it instead of hanging (a host configured only through its process environment is not visible here). The bound travels in the request, so a host whose persistence build predates that field gets that build's default bound, and the tool prints a one-line warning when it drops a configured one. A module that cannot use the database fails (exit 4) before its migrations run. |
+| `persistence validate` | Fails (exit 1) if any selected module has a pending migration against a database (`pending-migrations`), or cannot use the database, such as the workflow engine with a store of another version (`incompatible-store`). Applies nothing. |
 | `persistence post-migrate` | Runs selected modules' required post-migration actions against a database. |
 | `persistence hold` | Holds a schema family's finalization (`--family`, optionally `--version` and every later one), with a `--reason` and an `--operator` the record's history keeps. Writes the finalization record directly, creating it if no host has yet, so a hold can be placed before any gate-aware host runs, which a canary needs. A hold on a version already finalized is refused (exit 2): the rollback boundary has been crossed. |
 | `persistence release` | Releases a hold (`--family`, the same `--version` it was placed with, and `--operator`). The version finalizes at the next evaluation once every counted member reads it. |
@@ -348,6 +348,32 @@ Both exit 1.
 conditional statement to wrap a migration in — and a plain script would sit in the same directory looking
 identical to every other file while being unsafe to re-run.
 
+## PostgreSQL
+
+Run each file with `psql -X -v ON_ERROR_STOP=1 -f <file>`. Without `ON_ERROR_STOP`, `psql` prints an error and still exits 0, so a
+pipeline would report success.
+
+The file creates the module's migration history table inside its first transaction, so a failure there leaves nothing behind. Each
+migration has a transaction of its own: when a later one fails, the earlier ones stay.
+
+The `ActorFoundation` file first checks the database, and stops without changes when:
+
+- the history holds a migration the file does not know, such as one from a newer Elsa version; or
+- the version marker in `KernelStoreVersions` differs from what the latest applied migration wrote, or exists without a migration
+  history.
+
+It does not compare the tables themselves, so a missing index or column goes unnoticed.
+
+## SQL Server
+
+Run each file with `sqlcmd -I -b -i <file>`. Both flags matter:
+
+- Without `-b`, `sqlcmd` continues after an error and still exits 0, so a pipeline would report success for a partial change.
+- Without `-I`, `sqlcmd` turns `QUOTED_IDENTIFIER` off. Some `CREATE INDEX` statements then fail, also on a new database.
+
+A failure leaves the migration history table behind, and the migrations before it stay applied
+([#7149](https://github.com/elsa-workflows/elsa-foundation/issues/7149)).
+
 ## MySQL
 
 A MySQL `.sql` file carries one `elsa_migrate_<module-slug>` stored procedure, which it creates, calls and
@@ -365,4 +391,5 @@ consequences for whoever applies it:
   is a client directive that is never sent to the server; a raw ADO client has to consume it itself.
 
 The file carries no `START TRANSACTION`/`COMMIT`: MySQL commits implicitly on every DDL statement, so the
-pair EF emits would promise an atomicity the server cannot deliver.
+pair EF emits would promise an atomicity the server cannot deliver. After a failure, the statements before it stay applied. Do
+not run the client with `--force`: it then continues after an error and exits 0.

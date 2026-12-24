@@ -79,8 +79,8 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
         return new Run(KernelRunStates.From(view, run, executable?.Identity, tenant), run, executable, view);
     }
 
-    internal async ValueTask<Run?> GetPublishedActivityTestAsync(WorkflowTestScopeRecord scope, string artifactId,
-        string definitionId, string versionId, CancellationToken token)
+    internal async ValueTask<Run?> GetActivityTestAsync(WorkflowTestScopeRecord scope,
+        ActivityTestRunSource source, CancellationToken token)
     {
         var exact = scope.Scope;
         if (testRuns is not { Reads: { } isolated } || testScopes is null ||
@@ -93,9 +93,9 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
         var actor = new ActorRef(binding.ActorReference);
         var found = await isolated.GetAsync(actor, token);
         if (found.Run is not { View.Header.Parent: null, Run: { Model: NativeExecutionModel.ModelKey, TestStart: { } selected } } root ||
-            root.Run.Workflow != artifactId || root.Run.Definition != definitionId ||
-            selected.SourceKind != IPublishedActivityTestRunReader.SourceKind || selected.SourceId != versionId ||
-            selected.DefinitionVersionId != versionId || selected.ScopeId != exact.ScopeId ||
+            root.Run.Workflow != source.ArtifactId || root.Run.Definition != source.DefinitionId ||
+            !IPublishedActivityTestRunReader.IsActivitySource(source.Kind) || selected.SourceKind != source.Kind ||
+            selected.SourceId != source.SourceId || selected.DefinitionVersionId != source.VersionId || selected.ScopeId != exact.ScopeId ||
             selected.SourceReferenceId != exact.ScopeId || selected.Tenant != exact.TenantId ||
             selected.Partition != exact.Partition.Value || selected.ExpiresAt != exact.ExpiresAt)
             return null;
@@ -106,7 +106,7 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
         if (current is null || current.IsolatedActor != binding || !WorkflowTestScope.ContextEquals(current.Scope, exact))
             return null;
 
-        var executable = await executables.FindAsync(artifactId, token);
+        var executable = await executables.FindAsync(source.ArtifactId, token);
         return new Run(KernelRunStates.From(root.View, root.Run, executable?.Identity, runs.Tenant.Tenant),
             root.Run, executable, root.View, isolated);
     }
@@ -117,7 +117,7 @@ internal sealed class KernelRunReader(KernelRuns runs, IWorkflowExecutableStore 
             (test.Tenant ?? PersistenceScope.DefaultValue) != tenant ||
             test.Partition != (partitions?.Current.Value ?? WorkflowExecutionPartition.DefaultValue) ||
             test.ExpiresAt <= (clock ?? TimeProvider.System).GetUtcNow() &&
-                (header.Parent is not null || test.SourceKind != IPublishedActivityTestRunReader.SourceKind))
+                (header.Parent is not null || !IPublishedActivityTestRunReader.IsActivitySource(test.SourceKind)))
             return false;
         var stored = await testScopes.FindAsync(test.ScopeId, token);
         // The attached-birth transaction proved this stamp against the actual provider parent and the durable root binding.

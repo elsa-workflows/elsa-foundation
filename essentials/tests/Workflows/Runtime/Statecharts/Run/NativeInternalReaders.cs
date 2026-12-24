@@ -94,7 +94,7 @@ internal static class NativeInternalReaders
             case "missing": return node;
             case "type": control = Wf.Node<NativeGuardProbe>("internal"); break;
             case "external": control.External = true; break;
-            case "background": control.Background = true; break;
+            case "background": TestWf.AsBackground(control); break;
             case "child": control.Children.Add(Wf.Set("extra", "x", true)); break;
             case "connection": control.Connections.Add(new("a", "b")); break;
             case "capture": control.Captures["x"] = ""; break;

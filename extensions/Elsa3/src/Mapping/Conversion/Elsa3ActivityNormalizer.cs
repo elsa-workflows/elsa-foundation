@@ -58,7 +58,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
         CancellationToken cancellationToken)
     {
         var applyPolicies = options?.Value.ApplyElsa3NullPolicies ?? true;
-        var plan = new Elsa3ConversionPlan(request, clone) { ValuePolicies = new WorkflowValuePolicies(applyPolicies, applyPolicies) };
+        var plan = new Elsa3ConversionPlan(request, clone)
+        {
+            ValuePolicies = new WorkflowValuePolicies(applyPolicies, applyPolicies)
+        };
         plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Info,
             Elsa3ActivityDiagnosticCodes.NullPolicies, applyPolicies
                 ? "The converted workflow records DefaultOnNull and UndefinedAsNull."
@@ -138,15 +141,15 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
-    /// A workflow input or output on Elsa 3's Memory driver or a custom one converts to Elsa 4's default storage with a
-    /// behaviour warning (<see cref="Elsa3StorageDriverCorrections"/>), reusable workflow or not.
+    /// Reports a workflow input or output on Elsa 3's Memory driver or a custom one
+    /// (<see cref="Elsa3StorageDriverRefusals"/>), reusable workflow or not.
     /// </summary>
     private static void CheckArgumentStorageDrivers(Elsa3ConversionPlan plan, IList<Elsa3WorkflowArgumentDefinition>? arguments, string kind, string member)
     {
         for (var index = 0; index < (arguments?.Count ?? 0); index++)
-            if (Elsa3StorageDriverCorrections.Describe(kind, arguments![index].Name, arguments[index].StorageDriverType) is { } correction)
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Warning,
-                    correction.Code, correction.Message, correction.Guidance, $"$.{member}[{index}]", correction.Metadata));
+            if (Elsa3StorageDriverRefusals.Describe(kind, arguments![index].Name, arguments[index].StorageDriverType) is { } refusal)
+                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
+                    refusal.Code, refusal.Message, refusal.Guidance, $"$.{member}[{index}]", refusal.Metadata));
     }
 
     private void CheckWorkflowVariables(Elsa3ConversionPlan plan)
@@ -171,9 +174,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     $"$.variables[{index}]",
                     noticeMetadata));
             }
-            if (Elsa3StorageDriverCorrections.Describe("Variable", variables[index].Name, variables[index].StorageDriverTypeName) is { } correction)
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Warning,
-                    correction.Code, correction.Message, correction.Guidance, $"$.variables[{index}]", correction.Metadata));
+            if (Elsa3StorageDriverRefusals.Describe("Variable", variables[index].Name, variables[index].StorageDriverTypeName) is { } driverRefusal)
+                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
+                    driverRefusal.Code, driverRefusal.Message, driverRefusal.Guidance, $"$.variables[{index}]", driverRefusal.Metadata));
             if (TryMapVariable(plan, variables[index], path, out var mapped, out var refusal))
             {
                 plan.WorkflowVariables.Add(variables[index], mapped);
@@ -264,12 +267,12 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var nodePlan = new Elsa3NodePlan(node, jsonPath, parent);
         plan.Nodes[node] = nodePlan;
         node.AdditionalProperties ??= new Dictionary<string, JsonElement>();
-        // #6320: a typed literal with no value is a literal holding null, as Elsa 3 read it. Its own input slot is
-        // dropped with it, so the slot is not taken for a reference to a variable or to another activity's result.
+        // #6320: a typed literal with no value is a literal holding null, as Elsa 3 read it.
         // One with an escaped half of a character outside the Basic Multilingual Plane stays as written: Elsa 3 could not
         // load it, and the ForEach.Items check refuses it as written (on other activities, see #6679).
+        // #6682: Elsa 3 evaluated an expression without a script to null, so it is a literal holding null as well.
         foreach (var (name, value) in node.AdditionalProperties.ToArray())
-            if (Elsa3TypedValues.IsUnsetLiteral(value, node) && !HoldsEscapedHalfCharacter(value))
+            if (Elsa3TypedValues.IsBlankExpression(value) || Elsa3TypedValues.IsUnsetLiteral(value) && !HoldsEscapedHalfCharacter(value))
                 node.AdditionalProperties[name] = Elsa3TypedValues.AsUnset(value);
 
         if (level > MaxNodeJsonLevel)
@@ -350,6 +353,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var node = context.Node;
         var resolved = node.Resolved!;
         var entry = resolved.Entry;
+        ClearMemoryOnlyInputs(context);
         // An Elsa 3.0 export carries 'applicationProperties' (the earlier name of customProperties). Elsa 3 no longer
         // reads the member, so nothing in it has an effect there and it is left out here.
         var properties = context.Activity.AdditionalProperties
@@ -418,6 +422,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 "activities");
         }
 
+        CheckCommitStrategy(context);
+
         // Structure members stay for the rewrite strategy to consume.
         foreach (var (propertyName, value) in properties)
         {
@@ -426,6 +432,26 @@ internal sealed partial class Elsa3ActivityNormalizer(
         }
 
         context.Activity.AdditionalProperties = result;
+    }
+
+    /// <summary>
+    /// #6434: Elsa 3 made an input from its <c>expression</c> alone, so one with only a <c>memoryReference</c> loaded as
+    /// null. It converts as that null member (spec 267).
+    /// </summary>
+    private static void ClearMemoryOnlyInputs(Elsa3RewriteContext context)
+    {
+        foreach (var (name, value) in context.Activity.AdditionalProperties.ToArray())
+            if (Elsa3TypedValues.IsMemoryReferenceOnly(value) && IsInput(name))
+                context.Activity.AdditionalProperties[name] = JsonSerializer.SerializeToElement<object?>(null);
+
+        bool IsInput(string name)
+        {
+            var resolved = context.Node.Resolved!;
+            if (resolved.Entry is { } entry)
+                return entry.FindMember(name) is { Kind: Elsa3MemberKind.Input };
+            return resolved.FindOutput(name) is null && resolved.Inputs.Any(input =>
+                StringComparer.OrdinalIgnoreCase.Equals(input.Name, name) || StringComparer.OrdinalIgnoreCase.Equals(input.ReferenceKey, name));
+        }
     }
 
     private static void ApplyRule(
@@ -798,8 +824,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             if (code == BreakStopsAtParallel &&
                 !context.Ancestors().Any(ancestor => ancestor.Resolved?.ActivityTypeKey == ParallelTypeKey))
                 continue;
-            if (code == HttpOutcomeSingle && !HasFlowchartDoneConnection(context))
-                continue;
             if (code == WaitedChildCancelledWithParent && NeverWaits(context, entry))
                 continue;
             Warn(context, code, null);
@@ -891,20 +915,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             propertyName);
         return null;
     }
-
-    /// <summary>
-    /// Spec 1250 FR-018: only a non-flow SendHttpRequest connected from its Done port in a Flowchart behaves differently
-    /// for a non-2xx response; a flow node always has expected codes, and a Sequence continues whatever the outcome.
-    /// </summary>
-    private static bool HasFlowchartDoneConnection(Elsa3RewriteContext context) =>
-        StringComparer.Ordinal.Equals(context.Activity.Type, "Elsa.SendHttpRequest") &&
-        context.Node.Parent is { } parent &&
-        (parent.Connections ?? []).Any(connection =>
-            connection?.Source is { } source &&
-            (StringComparer.Ordinal.Equals(source.Activity, context.Activity.Id) ||
-             StringComparer.Ordinal.Equals(source.Activity, Elsa3ConversionDiagnostics.NodeId(context.Activity))) &&
-            // A connection without a source port leaves from Done, as graph conversion reads it.
-            (string.IsNullOrWhiteSpace(source.Port) || StringComparer.OrdinalIgnoreCase.Equals(source.Port, "Done")));
 
     private static void ApplyLostOutput(
         Elsa3RewriteContext context,
@@ -1121,10 +1131,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3ValueContract.DispatchTarget:
                 if (isLiteral)
                     return value;
-                // A blank script gives null in Elsa 3, which names no workflow: the activity faulted every time it ran.
-                if (IsBlankExpression(value))
-                    return Outside("has an empty expression, which names no workflow", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
-                // Bound, but to no script: only a memory reference captures it.
                 if (!Elsa3TypedValues.IsExpression(value))
                     return Outside("is neither a literal id nor an expression that gives one", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
                 context.Warning(DispatchTargetComputed, $"Input '{propertyName}' {ComputedTargetMessage}.", ComputedTargetGuidance, propertyName);
@@ -1172,8 +1178,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 return value;
             case Elsa3ValueContract.HttpResponseBody:
                 return CheckHttpResponseBody(context, propertyName, value, isLiteral, alias);
-            case Elsa3ValueContract.HttpResponseContentType:
-                return IsBlankExpression(value) ? null : value;
             default:
                 return value;
         }
@@ -1205,7 +1209,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         var contentType = context.Activity.AdditionalProperties
             .FirstOrDefault(property => property.Key.Equals("contentType", StringComparison.OrdinalIgnoreCase)).Value;
-        if (!Elsa3TypedValues.IsBound(contentType) || IsBlankExpression(contentType))
+        if (!Elsa3TypedValues.IsBound(contentType))
             return value;
         if (Elsa3TypedValues.TryGetLiteral(contentType, out var mediaType))
         {
@@ -1240,13 +1244,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
                type.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Whether the property is bound to a non-literal expression whose script is blank (Elsa 3 evaluates it to null).</summary>
-    private static bool IsBlankExpression(JsonElement value) =>
-        Elsa3TypedValues.IsExpression(value) &&
-        Elsa3TypedValues.TryGetExpression(value, out _, out var script) &&
-        script.ValueKind == JsonValueKind.String &&
-        string.IsNullOrWhiteSpace(script.GetString());
-
     private static bool IsJson(string? literal)
     {
         if (string.IsNullOrWhiteSpace(literal))
@@ -1265,15 +1262,15 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>
     /// Elsa 3 writes <c>{}</c> on save and sends no extra headers; Elsa 4 sends none when <c>Headers</c> is unbound, and
     /// cannot read the text <c>{}</c> as its header dictionary. A literal map is bound as an object, which publication
-    /// reads into the dictionary, and so is a static Object expression map. Any other expression is carried as it is: Elsa 4
-    /// reads a single string or an array per header at run time, as Elsa 3 did (#5803).
+    /// reads into the dictionary, and so is a static Object expression map. Any other expression gives the map at run time,
+    /// where Elsa 4 reads a single string or an array per header, as Elsa 3 did (#5803).
     /// </summary>
     private static JsonElement? CheckHttpHeaderMap(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
         var request = StringComparer.OrdinalIgnoreCase.Equals(propertyName, "requestHeaders");
         // An Object expression is a static JSON map, read like a literal one.
         if (!Elsa3TypedValues.TryGetLiteral(value, out var literal) && !TryGetObjectExpression(value, out literal))
-            return request ? CheckRequestHeaderExpression(context, propertyName, value) : value;
+            return CheckHeaderExpression(context, propertyName, value);
         if (Elsa3TypedValues.IsEmptyLiteral(literal))
             return null;
         // Spec 1250: a request header with one value stays one string, which Elsa 4 reads as one value; several stay an array.
@@ -1288,11 +1285,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
-    /// Spec 1250 FR-003: Elsa 3 converted a request-header expression's value to <c>HttpHeaders</c>, and a string value
+    /// Spec 1250 FR-003, #6343: Elsa 3 converted a header-map expression's value to <c>HttpHeaders</c>, and a string value
     /// that held a JSON map was read as that map. Elsa 4 reads a map only, so a JavaScript map is carried as a script that
     /// parses a string result, and a Liquid template (always text) is refused. Any other expression is carried.
     /// </summary>
-    private static JsonElement? CheckRequestHeaderExpression(Elsa3RewriteContext context, string propertyName, JsonElement value)
+    private static JsonElement? CheckHeaderExpression(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
         if (!Elsa3TypedValues.TryGetExpression(value, out var syntax, out var expression))
             return value;
@@ -1405,10 +1402,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     continue;
                 if (Elsa3VariableMapper.DescribeUnregisteredType(wellKnownTypeRegistry, variable) is { } notice)
                     context.Info(Elsa3ImportDiagnosticCodes.VariableTypeUnregistered, notice.Message, notice.Guidance, property, metadata: notice.Metadata);
-                if (Elsa3StorageDriverCorrections.Describe("Variable", variable.Name, variable.StorageDriverTypeName) is { } correction)
-                    context.Warning(correction.Code, correction.Message, correction.Guidance, property, metadata: correction.Metadata);
+                if (Elsa3StorageDriverRefusals.Describe("Variable", variable.Name, variable.StorageDriverTypeName) is { } driverRefusal)
+                    context.Error(driverRefusal.Code, driverRefusal.Message, driverRefusal.Guidance, property, metadata: driverRefusal.Metadata);
                 if (TryMapVariable(context.Plan, variable, $"{context.Node.JsonPath}{Elsa3ConversionDiagnostics.FormatProperty(property)}.value", out var mapped, out var refusal))
-                    context.Node.Variables.Add(mapped);
+                    context.Node.Variables.Add(new Elsa3ContainerVariable(variable, mapped));
                 else
                     context.Error(refusal!.Code, refusal.Message, refusal.Guidance, property);
             }
@@ -1603,10 +1600,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningGuidance = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [HttpOutcomeSingle] = "No action is needed when the workflow should go on only after a 2xx answer. To go on after every answer, as Elsa 3 did: in Elsa 3, replace this activity with Flow Send HTTP Request, " +
-            "with the same inputs and captures and one expected status code (200, for example), keep the connection from Done, and run the migration again; the Done connection then converts to a connection from every answer, matched or not. " +
-            "Before: Send HTTP Request 'AcmeSendOrder' with Done connected to 'AcmeLogAnswer'. After: Flow Send HTTP Request 'AcmeSendOrder' with expected status code 200 and Done connected to 'AcmeLogAnswer'. " +
-            "Check: in Elsa 3 the Done connection also ran after a connection failure and after a time-out; to keep that, connect 'Failed to connect' and 'Timeout' to the same activity as well.",
         [LogDestination] = "In the Elsa 4 host's logging configuration, send this step's category ('Process' when the step sets none) to the destinations the Elsa 3 default sinks wrote to, with the same minimum level. " +
             "Before: Elsa 3 LoggingFramework with default sink 'AcmeFile' at minimum level Information. After: the Elsa 4 host's logging writes category 'Process' at Information and above to the same file. " +
             "Check: log queries and dashboards that filter on WorkflowDefinitionId, WorkflowDefinitionVersionId or WorkflowDefinitionVersion. When one is needed, add it in Elsa 3 to the step's Attributes as a literal " +
@@ -1653,7 +1646,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningMessages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [HttpOutcomeSingle] = "Elsa 3 completed this request with Done whatever the response status, so its Done connection always ran; Elsa 4 selects Done for a 2xx response and Failed (or Timeout) otherwise.",
         [ForZeroStepFaults] = "When Step is 0, Elsa 4 fails this For. Elsa 3 repeated the first pass for ever, because the counter never moved.",
         [BreakStopsAtParallel] = "This Break is inside a branch of a Fork (a Parallel in Elsa 4). In Elsa 4 it ends that branch only: the other branches keep running, and a loop around the Fork goes on with its next pass. Elsa 3 ended the whole Fork and left the loop.",
         [ExecuteWorkflowDurable] = ExecuteWorkflowDurableMessage,

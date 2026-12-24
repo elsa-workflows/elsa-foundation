@@ -94,7 +94,7 @@ internal sealed partial class PostgresRootAdmission
             var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
             var receipt = await RootEventAdmission.DeliverPreparedWaitsAsync(db, scope.Tenant, operation, sourceDigest,
                 selected, allowNew, now, deduplicationWindow, attempt, Bind, token);
-            await transaction.CommitAsync(token);
+            await CommitAsync(db, transaction, token);
             attempt?.Committed();
             return receipt;
 

@@ -46,7 +46,7 @@ internal sealed record Elsa3PassRead(Elsa3PassReadKind Kind, string Name, string
 /// <item>A declared variable whose id is <c>{camelName}Variable</c> shares the block.</item>
 /// </list>
 /// The read binds to the loop only where the pass value wins on every run; where a variable of that name wins on every
-/// run, the read keeps today's handling; anything else is refused rather than guessed. The refusals for an inner loop and
+/// run, the read binds to that variable; anything else is refused rather than guessed. The refusals for an inner loop and
 /// an id clash come first, even where a nested variable of that name would win (refusal over guessing). Where the read
 /// would reach the pass value, a reusable activity anywhere in the owning loop's body is refused, as its contents are not
 /// visible here. A reusable workflow is converted without its callers: a calling loop's block above it is modelled behind
@@ -175,8 +175,7 @@ internal static class Elsa3LoopPassVariables
         var names = new List<string>();
         foreach (var scope in new[] { read }.Concat(Ancestors(plan, read)))
         {
-            if (IsContainer(scope))
-                names.AddRange(ContainerVariables(plan, scope).Select(variable => variable.Name));
+            names.AddRange(ContainerVariables(plan, scope).Select(variable => variable.Name));
             if (plan.Find(scope)?.Parent is { } loop && PassVariables(plan, loop) is { } passNames)
                 names.AddRange(passNames.Keys);
         }
@@ -358,7 +357,7 @@ internal static class Elsa3LoopPassVariables
     private static bool IsContainer(Elsa3Activity node) => ContainerTypes.Contains(node.Type);
 
     private static IEnumerable<(string Id, string Name)> ContainerVariables(Elsa3ConversionPlan plan, Elsa3Activity node) =>
-        plan.Find(node)?.Variables.Select(variable => (variable.ReferenceKey, variable.Name)) ?? [];
+        plan.Find(node)?.Variables.Select(variable => (variable.Definition.ReferenceKey, variable.Definition.Name)) ?? [];
 
     private static List<Elsa3Activity> Ancestors(Elsa3ConversionPlan plan, Elsa3Activity node)
     {

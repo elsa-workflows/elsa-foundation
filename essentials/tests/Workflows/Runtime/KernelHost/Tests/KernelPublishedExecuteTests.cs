@@ -58,6 +58,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
     private const string RuntimeDatabase = "KERNEL_EXECUTE_RUNTIME_POSTGRES";
     private const string RateLimitedSubject = "rate-limited-inline";
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
+    private const string WorkflowDraftSource = "workflow-draft-snapshot";
 
     private enum StandardExecuteCoverage { Combined, Admission, Recovery }
 
@@ -396,6 +397,9 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 await VerifyEphemeralTestAsync(pure, recordCompletion);
                 if (!recordCompletion)
                 {
+                    // An activity result needs a committed root, whatever mode the host or the executable asks for.
+                    await VerifyEphemeralTestAsync(pure, expectActor: true, IPublishedActivityTestRunReader.SourceKind);
+                    await VerifyEphemeralTestAsync(pure, expectActor: true, IPublishedActivityTestRunReader.DraftSourceKind);
                     await VerifyEphemeralCancellationBeforeOfferAsync(uncertain);
                     await VerifyEphemeralCancellationAsync(uncertain);
                     await VerifyEphemeralTestAsync(slow, expectActor: true);
@@ -1564,7 +1568,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal(before, await DurableRowCountAsync());
             }
 
-            async Task VerifyEphemeralTestAsync(WorkflowExecutable executable, bool expectActor)
+            async Task VerifyEphemeralTestAsync(WorkflowExecutable executable, bool expectActor, string sourceKind = WorkflowDraftSource)
             {
                 var isolated = app.Services.GetRequiredService<KernelTestRuns>().Reads;
                 var production = app.Services.GetRequiredService<KernelRuns>();
@@ -1572,7 +1576,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 await using var authoring = await scopes.CreateAsyncScopeAsync(Scope);
                 var author = authoring.ServiceProvider;
                 var scopeStore = author.GetRequiredService<IWorkflowTestScopeStore>();
-                var (test, source, receipt) = await SubmitReadyEphemeralTestAsync(author, executable);
+                var (test, source, receipt) = await SubmitReadyEphemeralTestAsync(author, executable, sourceKind);
                 Assert.True(receipt.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted, receipt.CommandDispatch.Reason);
                 Assert.Equal(source.SourceReferenceId, receipt.PinnedSource?.SourceReferenceId);
                 var durable = Assert.IsType<WorkflowTestScopeRecord>(await scopeStore.FindAsync(test.ScopeId, token));
@@ -1596,9 +1600,13 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Assert.True((await production.GetAsync(actor, token)).Missing);
                 Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(author, actor.Id, token));
                 var read = (await isolated.GetAsync(actor, token)).Run;
-                Assert.NotNull(read);
+                while (read is null) // A queued root is accepted before its first commit is readable.
+                {
+                    await Task.Delay(35, token);
+                    read = (await isolated.GetAsync(actor, token)).Run;
+                }
                 Assert.Equal(test.ScopeId, read.Value.Run.TestStart?.ScopeId);
-                Assert.True(read.Value.Run.Ephemeral);
+                Assert.Equal(!IPublishedActivityTestRunReader.IsActivitySource(sourceKind), read.Value.Run.Ephemeral);
             }
 
             async Task VerifyEphemeralCancellationBeforeOfferAsync(WorkflowExecutable executable)
@@ -1740,18 +1748,19 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             }
 
             async Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchResult Receipt)>
-                SubmitEphemeralTestAsync(IServiceProvider author, WorkflowExecutable executable, IReadOnlyDictionary<string, object?>? inputs = null)
+                SubmitEphemeralTestAsync(IServiceProvider author, WorkflowExecutable executable, IReadOnlyDictionary<string, object?>? inputs = null,
+                    string sourceKind = WorkflowDraftSource)
             {
-                var (test, source, start) = await PrepareEphemeralTestAsync(author, executable, inputs);
+                var (test, source, start) = await PrepareEphemeralTestAsync(author, executable, inputs, sourceKind: sourceKind);
                 var dispatcher = author.GetRequiredService<IWorkflowDirectTestRunDispatcher>();
                 return (test, source, await dispatcher.DispatchAsync(start, WorkflowExecutableReferenceScope.TestRun, cancellationToken: token));
             }
 
             async Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchResult Receipt)>
-                SubmitReadyEphemeralTestAsync(IServiceProvider author, WorkflowExecutable executable)
+                SubmitReadyEphemeralTestAsync(IServiceProvider author, WorkflowExecutable executable, string sourceKind = WorkflowDraftSource)
             {
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                var result = await SubmitEphemeralTestAsync(author, executable);
+                var result = await SubmitEphemeralTestAsync(author, executable, sourceKind: sourceKind);
                 while (result.Receipt.CommandDispatch.Metadata.GetValueOrDefault("elsa.kernel.start.persistence-outcome") == "Unavailable" &&
                     System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(8))
                 {
@@ -1761,20 +1770,20 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     await store.CloseAsync(new(result.Test.ScopeId, WorkflowTestScopeCloseReason.ExplicitTeardown, now), token);
                     await store.CompleteAsync(result.Test.ScopeId, now, token);
                     await Task.Delay(100, token);
-                    result = await SubmitEphemeralTestAsync(author, executable);
+                    result = await SubmitEphemeralTestAsync(author, executable, sourceKind: sourceKind);
                 }
                 return result;
             }
 
             async Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchRequest Request)>
                 PrepareEphemeralTestAsync(IServiceProvider author, WorkflowExecutable executable, IReadOnlyDictionary<string, object?>? inputs = null,
-                    JsonElement? httpStimulus = null)
+                    JsonElement? httpStimulus = null, string sourceKind = WorkflowDraftSource)
             {
                 var now = DateTimeOffset.UtcNow;
                 var selected = new WorkflowTestScope(Guid.NewGuid().ToString("N"), now.AddMinutes(30), Scope.Value, new(Scope.Value));
                 await author.GetRequiredService<IWorkflowTestScopeStore>().CreateAsync(selected, now, token);
                 var id = executable.Identity;
-                var reference = new WorkflowExecutableSourceReference(selected.ScopeId, id.ArtifactId, "workflow-draft-snapshot", "draft:witness",
+                var reference = new WorkflowExecutableSourceReference(selected.ScopeId, id.ArtifactId, sourceKind, "draft:witness",
                     id.ArtifactVersion, id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, null,
                     WorkflowExecutableReferenceScope.TestRun, ExpiresAt: selected.ExpiresAt, TenantId: selected.TenantId);
                 await author.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(reference, token);

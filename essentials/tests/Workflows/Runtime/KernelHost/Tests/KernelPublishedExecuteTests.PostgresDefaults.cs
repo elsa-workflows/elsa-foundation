@@ -114,12 +114,7 @@ public sealed partial class KernelPublishedExecuteTests
             await using (var scope = await owner.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
                 await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
             foreach (var database in new[] { engine, runtime })
-                await SharedPostgresDatabase.ExecuteAsync(database.ConnectionString, $"""
-                    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-                    GRANT USAGE ON SCHEMA public TO {user};
-                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {user};
-                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {user};
-                    """, token);
+                await database.GrantDataAccessAsync(user, token);
             string As(string connection) => new Npgsql.NpgsqlConnectionStringBuilder(connection) { Username = user, Password = password }.ToString();
 
             await using var app = await BuildAtomicHostAsync(oneDatabase ? null : As(engine.ConnectionString), As(runtime.ConnectionString), null, token,

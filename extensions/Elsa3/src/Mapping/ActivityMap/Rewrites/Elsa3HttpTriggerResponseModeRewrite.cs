@@ -99,7 +99,7 @@ internal sealed class Elsa3HttpTriggerResponseModeRewrite : IElsa3NodeRewrite
         if (definition.Variables.Any(variable => StringComparer.Ordinal.Equals(variable.Id, memoryId)))
             return memoryId;
 
-        if (context.Ancestors().Any(ancestor => ancestor.Variables.Any(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, memoryId))))
+        if (context.Ancestors().Any(ancestor => ancestor.Variables.Any(variable => StringComparer.Ordinal.Equals(variable.Definition.ReferenceKey, memoryId))))
         {
             context.Error(Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
                 $"Output '{property}' is captured into variable '{memoryId}', which is declared on a container activity (such as a Sequence or a Flowchart) and not on the workflow. The conversion rebuilds this output with an extra step after the endpoint, and that step can write only to a variable of the workflow itself.",
@@ -112,7 +112,6 @@ internal sealed class Elsa3HttpTriggerResponseModeRewrite : IElsa3NodeRewrite
         var synthesized = $"http.{Elsa3ConversionDiagnostics.NodeId(context.Activity)}.{suffix}";
         if (!definition.Variables.Any(variable => StringComparer.Ordinal.Equals(variable.Id, synthesized)))
             definition.Variables.Add(new Elsa3Variable { Id = synthesized, Name = synthesized, TypeName = "Object" });
-        context.Plan.MemoryAliases[memoryId] = synthesized;
         return synthesized;
     }
 

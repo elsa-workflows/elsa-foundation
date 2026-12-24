@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa3.Models;
 
 namespace Elsa3.Mapping.Services;
@@ -44,10 +45,16 @@ internal static class Elsa3WrappedResultReads
     internal static string SubStatus(string status) =>
         $"({status} === \"Completed\" ? \"Finished\" : {status} === \"Cancelled\" ? \"Cancelled\" : \"Faulted\")";
 
-    /// <summary>The whole Elsa 3 value, rebuilt with Elsa 3's keys.</summary>
+    /// <summary>
+    /// The whole Elsa 3 value, rebuilt with Elsa 3's keys. A getter on its class serves each member's lower-case spelling
+    /// (#6469), so a copy of the value reads it as Elsa 3 did while serialization and every key listing show only Elsa 3's keys.
+    /// </summary>
     internal static string WholeValue(string output, string instanceId, string status) =>
-        $"({{ WorkflowDefinitionVersionId: null, WorkflowInstanceId: {instanceId}, CorrelationId: null, Status: \"Finished\", " +
-        $"SubStatus: {SubStatus(status)}, Output: {output} }})";
+        $"(new (class {{ WorkflowDefinitionVersionId = null; WorkflowInstanceId = {instanceId}; CorrelationId = null; Status = \"Finished\"; " +
+        $"SubStatus = {SubStatus(status)}; Output = {output}; {LowerCaseSpellings} }}))";
+
+    private static readonly string LowerCaseSpellings = string.Join(" ",
+        Elsa3Members.Select(member => $"get {JsonNamingPolicy.CamelCase.ConvertName(member)}() {{ return this.{member}; }}"));
 
     private const string Holds = "which holds an Execute Workflow result. Elsa 4 captures the dispatch's Output into it";
 

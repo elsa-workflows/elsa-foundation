@@ -70,7 +70,7 @@ internal sealed partial class PostgresRootAdmission
         var result = db.UsesRootPublicEventStarts
             ? await RootEventAdmission.PublishHeldPublicAsync(db, request, key, payload, now, window, attempt, Bind, token)
             : await RootEventAdmission.PublishAsync(db, request, key, payload, now, window, attempt, token, Bind);
-        await transaction.CommitAsync(token);
+        await CommitAsync(db, transaction, token);
         if (result == HeldRootAdmission.Accepted) attempt?.Committed();
         return result;
 
@@ -208,7 +208,8 @@ internal sealed partial class PostgresRootAdmission
             KeepUntil = until.Value, ReplyTo = reply?.Address
         });
         await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        db.InboxWrites.Add(target.Partition);
+        await CommitAsync(db, transaction, cancellationToken);
         attempt?.Committed();
         return DirectResult.Accepted;
 
@@ -380,14 +381,5 @@ internal sealed partial class PostgresRootAdmission
         var authored = IsAuthoredEvent(wire);
         var published = IsPublicEvent(wire);
         return ReadDirectHeader(wire, reference, occurrence, authored, published, db.UsesRootKeyedStarts);
-    }
-
-    internal async Task<int> SweepDirectReceiptsAsync(CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await using var pinned = db.UsesRootParkOpening ? await EfStore.BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        var removed = await RootAdmissionStatements.For(db).SweepDirectReceiptsAsync(db, cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
-        return removed;
     }
 }

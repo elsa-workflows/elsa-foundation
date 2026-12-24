@@ -133,7 +133,7 @@ Check(InstanceRef.Spread("a_Invoice", 1024) != InstanceRef.Spread("a_invoice", 1
 Console.WriteLine("R4-M3 Native background job (existing NativeModel.cs 129, 185-195, 347-355)");
 var wf = Wf.Workflow("job", TestWf.Sequence("root",
     Wf.Set("s1", "svc", "alpha"),
-    TestWf.Parallel("p", null, Wf.Node<EffectEcho>("c", ("Service", Binding.Var("svc"))), Wf.Set("s2", "svc", "beta"))));
+    TestWf.Parallel("p", null, TestWf.AsBackground(Wf.Node<EffectEcho>("c", ("Service", Binding.Var("svc")))), Wf.Set("s2", "svc", "beta"))));
 var model = new NativeModel(new WorkflowRegistry().Add(wf));
 var input = NativeModel.Spec("job");
 var turn = DispatchProxy.Create<ITurn, Host>();
@@ -174,7 +174,6 @@ Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FA
 return failures == 0 ? 0 : 1;
 
 /// <summary>A background leaf that reports what it received: the activity code of a Background node, run by ExecuteJobAsync.</summary>
-[Background]
 public sealed class EffectEcho : Activity<string>
 {
     [Input] public string Service { get; set; } = "";

@@ -17,8 +17,7 @@ with the locked `Elsa.Workflows.Runtime.KernelHost.Tests.csproj`.
 ### `IWorkflowInstanceListService` *(API contract — `Elsa.Workflows.Runtime.Api.Http`; kernel implementation here)*
 - **Kind:** Replacement (one list serves a shell's runtime API).
 - **Implementation:** `KernelWorkflowInstanceListService`, scoped. It reads the host's bound tenant through
-  `KernelRuns`, maps each run to a `WorkflowExecutionState`, and uses the shared `WorkflowInstanceListProjection`
-  for filtering, paging and per-run authorization.
+  `KernelRuns`, newest first and one bounded page at a time, and applies the caller's authorization to each run.
 
 ### `IWorkflowInstanceDetailsService` *(API contract — `Elsa.Workflows.Runtime.Api.Http`; kernel implementation here)*
 - **Kind:** Replacement (one details service serves a shell's runtime API).
@@ -36,7 +35,7 @@ with the locked `Elsa.Workflows.Runtime.KernelHost.Tests.csproj`.
 
 - **Kind:** Replacement (one committed-result reader serves the shell).
 - **Signature:** [`ReadAsync`](../Core/Contracts/IPublishedActivityTestRunReader.cs) takes the bound Test Run scope and the
-  exact artifact, definition and version identities.
+  exact activity source: a published version, or a draft with the candidate version compiled from its saved revision.
 - **Implementation:** `KernelPublishedActivityTestRunReader`, scoped. It reads the exact bound activity Test Run and its
   terminal result through the existing kernel evidence reader, applying the Runtime inspection policy.
 - **Consumer:** Publishing's activity Test Run receipt projection. Replace the reader when the shell uses a different

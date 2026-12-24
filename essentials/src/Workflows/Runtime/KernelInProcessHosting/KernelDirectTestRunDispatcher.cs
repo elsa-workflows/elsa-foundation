@@ -76,9 +76,9 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         await WorkflowStartAdmission.EnforceStartPolicyAsync(request, executable.Identity, test.Partition, policy, cancellationToken);
 
         var provenance = WorkflowExecutableSourceProvenance.From(source);
-        // A published activity result needs an inspectable, committed root. Keep the existing
+        // An activity result needs an inspectable, committed root. Keep the existing
         // host choice for ordinary workflow Test Runs.
-        var mode = source.SourceKind == IPublishedActivityTestRunReader.SourceKind
+        var mode = IPublishedActivityTestRunReader.IsActivitySource(source.SourceKind)
             ? PersistenceMode.Balanced
             : KernelPersistenceMode.Resolve(services, executable);
         var inline = mode == PersistenceMode.Ephemeral;
@@ -98,9 +98,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         {
             // Fire once runs on the selected test root and creates no recurring schedule.
             var capabilities = serving.Capabilities with { Children = true, Schedules = true };
-            workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
-                requireTestRunChildren: true,
-                activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
+            workflow = NativeExecutableMapper.MapForRun(executable, capabilities, source.DefinitionId,
+                services.GetService<IActivityRegistry>(), requireTestRunChildren: true);
         }
         catch (NativeMappingRefusedException error)
         {
@@ -119,8 +118,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             catch (ArgumentException error) { return Refused(error.Message); }
             catch (JsonException) { return Refused("The selected request is not a valid Test Run stimulus."); }
         }
-        else if (request.TriggerNodeId is { } selectedTrigger && !IsModuleStart(executable, selectedTrigger, services) &&
-                 !NativeStartTriggers.DeliversLegacyEmptyStart(workflow, selectedTrigger))
+        else if (request.TriggerNodeId is { } selectedTrigger && !IsModuleStart(executable, selectedTrigger, services))
         {
             try
             {

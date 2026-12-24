@@ -17,6 +17,9 @@ public sealed class MigrationCommandLineTests
     [InlineData("workflows", "inventory", "export", "--out")]
     [InlineData("workflows", "assess", "export", "extra")]
     [InlineData("workflows", "assess", "export", "--source-time-zone", "Not/AZone")]
+    [InlineData("workflows", "assess", "export", "--source-http-timeout", "soon")]
+    // 100 days, not 100 seconds.
+    [InlineData("workflows", "assess", "export", "--source-http-timeout", "100")]
     public async Task Invalid_command_lines_refuse_with_the_arguments_reason(params string[] args)
     {
         var (exitCode, output, error) = await RunAsync(args);

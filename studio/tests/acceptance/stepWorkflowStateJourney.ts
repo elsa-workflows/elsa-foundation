@@ -208,8 +208,9 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   await expect(inspector().getByRole("region", { name: "Committed workflow changes", exact: true })).toHaveCount(0);
   await fullyVisibleText(inspector().getByRole("heading", { level: 4 }).first());
   await capture(page, info, "protected-state");
+  // The host refuses workflow state for the whole invocation as soon as one of its inputs is protected.
   const protectedIncident = inspector().getByRole("region", { name: "Activity incidents", exact: true })
-    .getByText("VF-STATE-003: Protected sources cannot flow into public identity fields or output names.", { exact: true });
+    .getByText("This invocation cannot use workflow state with protected inputs.", { exact: true });
   await fullyVisibleText(protectedIncident);
   await capture(page, info, "protected");
   await info.attach("state-contract.json", { body: JSON.stringify({ native: completed, imported: importedRun, protected: protectedRun }, null, 2), contentType: "application/json" });

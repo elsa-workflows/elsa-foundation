@@ -1,6 +1,3 @@
-using System.Buffers.Binary;
-using System.Security.Cryptography;
-
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Provider-neutral, bounded workflow-execution history query.</summary>
@@ -36,19 +33,12 @@ public sealed record WorkflowExecutionStatePage(
     bool HasNext,
     long TotalCount);
 
-/// <summary>Shared workflow-execution history ordering and filter semantics for store providers.</summary>
+/// <summary>The time and filter semantics of workflow-execution history.</summary>
 public static class WorkflowExecutionStateHistory
 {
     /// <summary>Effective timestamp used by the public run-history contract.</summary>
     public static DateTimeOffset SortTimestamp(WorkflowExecutionState state) =>
         state.UpdatedAt ?? state.CompletedAt ?? state.StartedAt ?? state.CreatedAt;
-
-    /// <summary>Compares states in history order: effective timestamp descending, execution ID ascending.</summary>
-    public static int Compare(WorkflowExecutionState left, WorkflowExecutionState right)
-    {
-        var timestamp = SortTimestamp(right).CompareTo(SortTimestamp(left));
-        return timestamp != 0 ? timestamp : StringComparer.Ordinal.Compare(left.WorkflowExecutionId, right.WorkflowExecutionId);
-    }
 
     /// <summary>Applies the provider-neutral filter semantics.</summary>
     public static bool Matches(WorkflowExecutionState state, WorkflowExecutionStatePageQuery query)
@@ -70,54 +60,5 @@ public static class WorkflowExecutionStateHistory
 
         var timestamp = SortTimestamp(state);
         return (query.From is not { } from || timestamp >= from) && (query.To is not { } to || timestamp <= to);
-    }
-
-    /// <summary>Returns a deterministic fingerprint over every filter that defines a result set.</summary>
-    public static string Scope(WorkflowExecutionStatePageQuery query)
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendString(hash, query.TenantId);
-        AppendString(hash, query.DefinitionId);
-        AppendInt32(hash, query.Status is { } status ? (int)status : null);
-        AppendInt32(hash, query.RunKind is { } runKind ? (int)runKind : null);
-        AppendInt64(hash, query.From?.UtcTicks);
-        AppendInt64(hash, query.To?.UtcTicks);
-        AppendString(hash, query.CorrelationId);
-        AppendString(hash, query.WorkflowExecutionId);
-        AppendString(hash, query.ArtifactId);
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private static void AppendString(IncrementalHash hash, string? value)
-    {
-        Span<byte> frame = stackalloc byte[sizeof(byte) + sizeof(int)];
-        frame[0] = value is null ? (byte)0 : (byte)1;
-        BinaryPrimitives.WriteInt32BigEndian(frame[sizeof(byte)..], value?.Length ?? 0);
-        hash.AppendData(frame);
-        if (value is null)
-            return;
-
-        Span<byte> codeUnit = stackalloc byte[sizeof(char)];
-        foreach (var character in value)
-        {
-            BinaryPrimitives.WriteUInt16BigEndian(codeUnit, character);
-            hash.AppendData(codeUnit);
-        }
-    }
-
-    private static void AppendInt32(IncrementalHash hash, int? value)
-    {
-        Span<byte> frame = stackalloc byte[sizeof(byte) + sizeof(int)];
-        frame[0] = value.HasValue ? (byte)1 : (byte)0;
-        BinaryPrimitives.WriteInt32BigEndian(frame[sizeof(byte)..], value ?? 0);
-        hash.AppendData(frame);
-    }
-
-    private static void AppendInt64(IncrementalHash hash, long? value)
-    {
-        Span<byte> frame = stackalloc byte[sizeof(byte) + sizeof(long)];
-        frame[0] = value.HasValue ? (byte)1 : (byte)0;
-        BinaryPrimitives.WriteInt64BigEndian(frame[sizeof(byte)..], value ?? 0);
-        hash.AppendData(frame);
     }
 }

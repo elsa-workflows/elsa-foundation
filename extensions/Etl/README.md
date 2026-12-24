@@ -274,9 +274,8 @@ Enable only the responsibilities a host needs:
 | Inspect, cancel or complete runs | `EtlRuntimeApi`, `EtlRuntimeEntityFrameworkCore`; Foundation Identity, API capabilities and host persistence scope; no compute worker required |
 | Author and inspect in Studio | `EtlStudio` with the ordinary Studio authenticated backend configuration; backend authoring/runtime capabilities must be available |
 
-The Workbench references the modules for discovery but does not enable ETL in its default shell. The reproducible
-[HTTP/browser fixtures](../../e2e-tests/etl/README.md) show opt-in configuration with isolated databases and file
-bindings. They use SQLite, the only engine qualified for both ETL stores; they are not production deployment templates.
+The Workbench references the modules for discovery but does not enable ETL in its default shell. SQLite is the only
+engine qualified for both ETL stores.
 Set API cursor signing keys consistently across replicas. Set tenant and persistence partition explicitly;
 `null` tenant is a distinct global scope, not an alias for `default`.
 

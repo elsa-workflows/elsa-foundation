@@ -405,6 +405,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
             workflowExecutions: new UnobservedTestRunStore(),
             versionPublications: publications,
             publishedResults: publishedRuntime,
+            inputValidator: publishedRuntime is null ? null : new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()),
             directTestRuns: publishedRuntime);
         return new(service, draft, new(draft.Id, draft.Revision, "placement-fails"), receipts, dispatcher, templates, sourceReferences, artifacts, clock,
             rootTemplate, draftStore, publishedVersion);

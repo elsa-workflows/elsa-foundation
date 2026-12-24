@@ -66,10 +66,11 @@ public sealed class InstalledCredentialAndBackgroundTests
             WriteLine("timeout", Literal("text", "timed out")))]);
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         using var output = new StringWriter();
+        var runner = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             ConsoleOutput = output,
-            RunRegisteredLeaf = new Hook(new RegisteredLeafInvocation(null), scope.ServiceProvider).ExecuteAsync
+            RunRegisteredLeaf = (call, token) => runner.RunAsync(scope.ServiceProvider, call, token, secretTenant: Tenant)
         });
 
         var first = await NativeTurn.StartAsync(model, workflow);
@@ -174,27 +175,49 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void The_registration_reads_the_background_trait_a_class_declares()
     {
-        var source = new LegacyActivitySource([new RuntimeActivityRegistration(typeof(CallPartner))], new ServiceCollection().BuildServiceProvider());
+        var services = new ServiceCollection().AddSingleton(new SecretLog());
+        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredPartner>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>().All);
 
-        var registration = Assert.Single(source.Activities());
-
-        Assert.Equal(new Declared.BackgroundPlacement("timeout", 5_000, "TimedOut"), registration.Descriptor.Background);
+        Assert.Equal(new Declared.BackgroundPlacement(null, 5_000, "TimedOut"), registration.Descriptor.Background);
         Assert.Null(registration.Unavailable);
         Assert.Contains(registration.Descriptor.Inputs, input => input is { Key: "apiKey", IsCredential: true });
     }
 
     [Fact]
-    public void A_timeout_input_named_by_its_property_is_read_as_that_inputs_key()
+    public void An_inherited_timeout_property_name_resolves_to_its_registered_input_key()
     {
-        var source = new LegacyActivitySource([new RuntimeActivityRegistration(typeof(TimeoutByProperty))], new ServiceCollection().BuildServiceProvider());
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<TimeoutByProperty>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>().All);
 
-        Assert.Equal("timeout", Assert.Single(source.Activities()).Descriptor.Background!.TimeoutInput);
+        Assert.Equal(new Declared.BackgroundPlacement("timeout", 1_000, null), registration.Descriptor.Background);
+    }
+
+    [Fact]
+    public void An_old_clr_registration_without_a_registered_callback_refuses_before_execution()
+    {
+        using var provider = new ServiceCollection().BuildServiceProvider();
+        var declaration = new RuntimeActivityRegistration(typeof(LegacyBackgroundWithoutCallback));
+        var registry = new Declared.ActivityRegistry(new LegacyActivitySource([declaration], provider).Activities());
+        var registration = Assert.Single(registry.All);
+        var definition = InstalledActivityTests.Installed("worker", alias: registration.Descriptor.Type);
+
+        Assert.Contains("register", registration.Unavailable, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(registration.Descriptor.Background);
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(definition),
+            KernelHostCapabilities.All, definition: null, activityRegistry: registry));
+        Assert.Contains("registered background callback", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void An_installed_activity_with_a_credential_input_is_no_longer_refused()
     {
-        var installed = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var installed = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         Assert.Null(installed.Refusal(Alias));
     }
@@ -261,7 +284,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton(log).AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
 
@@ -300,7 +323,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var resolver = new FakeResolver();
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log).BuildServiceProvider();
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
 
@@ -314,7 +337,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_secret_the_credential_input_cannot_hold_faults_without_quoting_it()
     {
         var (_, services, _, _) = Host();
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.NumericKey", typeof(NumericKey))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.NumericKey", typeof(NumericKey))));
 
         var transition = await runner.RunAsync(services, Call("ok") with { Activity = "Tests.Installed.NumericKey", Inputs = [] }, CancellationToken.None,
             secretTenant: Tenant);
@@ -328,7 +351,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var (_, services, resolver, _) = Host();
         resolver.Values["payments.api-secret"] = $"canary{Guid.NewGuid():N}";
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
         var call = new Native.NativeHostedCall("Tests.Installed.TwoKeys", [], "instance-1", "frame-1", "producer", 0, "effect-1")
         {
             Secrets = new Dictionary<string, Native.NativeSecretReference>
@@ -353,7 +376,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential()], alias: Alias)));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token, secretTenant: Tenant) });
 
         var first = await NativeTurn.StartAsync(model, workflow);
 
@@ -378,7 +401,7 @@ public sealed class InstalledCredentialAndBackgroundTests
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential(), Mode()], alias: Alias)), KernelHostCapabilities.All);
         workflow.Nodes["producer"].Inputs["mode"] = Native.Binding.Literal("fault");
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token, secretTenant: Tenant) });
 
         var done = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
@@ -388,15 +411,27 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     [Theory]
-    [InlineData(null, NativeTurn.DefaultNow + 5_000)]
-    [InlineData(2_000, NativeTurn.DefaultNow + 2_000)]
-    public async Task A_declared_placement_sets_the_jobs_deadline_from_its_timeout_input_or_default(int? timeout, long deadline)
+    [InlineData(null, 5_000)]
+    [InlineData("null", 5_000)]
+    [InlineData("2000", 2_000)]
+    [InlineData("\"2000\"", 2_000)]
+    [InlineData("\"00:00:02\"", 2_000)]
+    [InlineData("\"PT2S\"", 2_000)]
+    [InlineData("1", 1)]
+    [InlineData("86400000", 86_400_000)]
+    [InlineData("\"P1D\"", 86_400_000)]
+    [InlineData("86400001", 5_000)]
+    [InlineData("0", 5_000)]
+    [InlineData("true", 5_000)]
+    public async Task A_declared_placement_sets_the_jobs_deadline_from_its_timeout_input_or_default(string? timeoutJson, long milliseconds)
     {
-        var node = HostedBackground(timeout);
+        var node = HostedBackground(timeout: null);
+        if (timeoutJson is not null)
+            node.Inputs["timeout"] = Native.Binding.Literal(JsonNode.Parse(timeoutJson));
 
         var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
-        Assert.Equal(deadline, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
+        Assert.Equal(NativeTurn.DefaultNow + milliseconds, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
     }
 
     [Fact]
@@ -502,7 +537,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public async Task A_timeout_too_long_for_a_time_span_takes_the_declared_default()
     {
-        Assert.False(Native.ActivityTimeouts.TryParse(System.Text.Json.Nodes.JsonValue.Create("P1000000000D"), Native.ActivityTimeouts.MaxTimeout, out _));
+        Assert.False(BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonValue.Create("P1000000000D"), BoundedTimeout.OneDay, out _));
         var node = HostedBackground(timeout: null);
         node.Inputs["timeout"] = Native.Binding.Literal("P1000000000D");
 
@@ -517,7 +552,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [InlineData("0")]
     public void A_timeout_of_no_positive_milliseconds_is_refused_without_overflowing(string milliseconds)
     {
-        Assert.False(Native.ActivityTimeouts.TryParse(System.Text.Json.Nodes.JsonNode.Parse(milliseconds), Native.ActivityTimeouts.MaxTimeout, out var timeout));
+        Assert.False(BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonNode.Parse(milliseconds), BoundedTimeout.OneDay, out var timeout));
         Assert.Null(timeout);
     }
 
@@ -555,13 +590,13 @@ public sealed class InstalledCredentialAndBackgroundTests
             Secrets = new Dictionary<string, Native.NativeSecretReference> { ["apiKey"] = Reference }
         };
 
-    private static (RegisteredLeafInvocation Runner, IServiceProvider Services, FakeResolver Resolver, SecretLog Log) Host()
+    private static (FixtureClrLeafInvocation Runner, IServiceProvider Services, FakeResolver Resolver, SecretLog Log) Host()
     {
         var resolver = new FakeResolver();
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log)
             .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
-        return (new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner)))), services, resolver, log);
+        return (new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner)))), services, resolver, log);
     }
 
     private static ActivityInputContract Credential() =>
@@ -579,13 +614,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         new Declared.ActivityRegistry([LegacyActivitySource.Register(new Declared.ActivityRegistration(
             new Declared.ActivityDescriptor(Alias, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done", "Found"], [], null, false,
                 Declared.SideEffectProfile.External, false, false, background, new(Alias)),
-            _ => throw new InvalidOperationException("Not created while mapping.")), typeof(CallPartner), nativeTwin: null)]);
-
-    private sealed class Hook(RegisteredLeafInvocation runner, IServiceProvider services)
-    {
-        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
-            runner.RunAsync(services, call, cancellationToken, secretTenant: Tenant);
-    }
+            _ => throw new InvalidOperationException("Not created while mapping.")), typeof(CallPartner))]);
 
     public sealed class SecretLog
     {
@@ -607,16 +636,26 @@ public sealed class InstalledCredentialAndBackgroundTests
         }
     }
 
-    [Activity("Tests.Installed.TimeoutByProperty")]
-    [Version("1.0.0")]
     [Declared.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = 1_000)]
-    public sealed class TimeoutByProperty : Activity
+    public abstract class TimeoutDeclaration : Declared.Activity<string>
     {
-        [ActivityInput(Key = "timeout")]
+        [Declared.ActivityInput(Key = "timeout")]
         public string? Timeout { get; set; }
+    }
 
+    [Declared.Activity("Tests.TimeoutByProperty"), Declared.Version("1.0.0")]
+    public sealed class TimeoutByProperty : TimeoutDeclaration
+    {
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete("finished"));
+    }
+
+    [Activity("Tests.LegacyBackgroundWithoutCallback"), Version("1.0.0")]
+    [Declared.Background]
+    public sealed class LegacyBackgroundWithoutCallback : Activity
+    {
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            throw new InvalidOperationException("The unsupported callback must never run.");
     }
 
     public sealed class NumericKey : Activity
@@ -642,7 +681,6 @@ public sealed class InstalledCredentialAndBackgroundTests
 
     [Activity(Alias)]
     [Version("1.0.0")]
-    [Declared.Background(TimeoutInput = "timeout", DefaultTimeoutMilliseconds = 5_000, TimeoutOutcome = "TimedOut")]
     public sealed class CallPartner(SecretLog log) : Activity
     {
         [ActivityInput(Key = "apiKey", IsCredential = true)]

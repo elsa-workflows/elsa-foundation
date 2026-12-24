@@ -177,6 +177,22 @@ public sealed class Elsa3FileConversionTests
             Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DotNetMemberUsage);
     }
 
+    /// <summary>Elsa 3's Liquid knew no members of an uploaded file, so a read of one gave nothing; Elsa 4 gives the member.</summary>
+    [Theory]
+    [InlineData("{{ Variables.First.fileName }}", true)]
+    [InlineData("{% if Variables.First.length > 0 %}acme{% endif %}", true)]
+    [InlineData("{% if Variables.First %}acme{% endif %}", false)]
+    [InlineData("{{ Variables.Name.size }}", false)]
+    public async Task A_member_of_a_file_in_Liquid_converts_with_a_warning(string template, bool warned)
+    {
+        var result = await ConvertAsync(
+            Sequence("root", Endpoint(("file", Captured("first", "FormFile"))), Activity("node", "Elsa.WriteLine", ("text", Expression("Liquid", template)))),
+            new Elsa3Variable { Id = "first", Name = "First", TypeName = "FormFile" }, new Elsa3Variable { Id = "name", Name = "Name", TypeName = "String" });
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(warned ? 1 : 0, result.Diagnostics.Count(diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.LiquidFileMember));
+    }
+
     [Theory]
     [InlineData("bytesToString(bytesFromString('a'))")]
     [InlineData("bytesToBase64(bytesFromBase64('YQ=='))")]

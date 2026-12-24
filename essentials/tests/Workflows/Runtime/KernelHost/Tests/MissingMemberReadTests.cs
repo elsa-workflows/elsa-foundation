@@ -183,7 +183,9 @@ public sealed class MissingMemberReadTests
         Declared.ActivityServiceCollectionExtensions.AddActivityRegistry(services);       // the registry of the Event's keys, as the host adds it
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var installed = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities();
+        var installed = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()
+            .Concat(new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities())
+            .ToArray();
         var registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);
         var wait = Node("wait", Types.Event, [VariableMember("EventName", "v-order", "customerId"), Literal("CanStartWorkflow", false, "Boolean")]);
@@ -198,7 +200,7 @@ public sealed class MissingMemberReadTests
             SetOutput("output", "received", Result("value", "wait", "Result"))), Variable("v-order", "current"));
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["wait"].Type);
-        var invoker = new RegisteredLeafInvocation(null);
+        var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
@@ -256,7 +258,7 @@ public sealed class MissingMemberReadTests
         Native.Binding member = new Native.VariableBinding("input", "order") { Member = new("total") };
         if (inExpression) member = new Native.HostExpressionBinding("JavaScript", "total * 2", [new("total", member)]);
         var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed",
-            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Total", member)));
+            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.TestWf.Notify("body", Native.Binding.Literal("placed")), ("Total", member)));
 
         var turn = await NativeTurn.StartAsync(workflow, input: Input());
 
@@ -270,7 +272,7 @@ public sealed class MissingMemberReadTests
         // A default sees the inputs given before it.
         var boundary = new Native.GraphBoundary { Inputs = [new("Order"), new("Total", Default: new Native.VariableBinding("Order") { Member = new("total") })] };
         var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed", boundary,
-            Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Order", new Native.VariableBinding("input", "order"))));
+            Native.TestWf.Notify("body", Native.Binding.Literal("placed")), ("Order", new Native.VariableBinding("input", "order"))));
 
         var turn = await NativeTurn.StartAsync(workflow, input: Input());
 

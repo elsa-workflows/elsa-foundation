@@ -443,8 +443,6 @@ Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryUnavailableException.Runtim
 Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryUnavailableException.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryUnavailableException.Operation.get -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeCheckpointNames.NativeModelWorkStartRetired = "NativeModelWorkStartRetired" -> string!
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputConsumer
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputConsumer.BindStructureInputs(System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.ValueEnvelope!>! inputs) -> void
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationContext
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationContext.MaterializeAsync(string! inputKey, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.ValueEnvelope!>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationContext.Node.get -> Elsa.Workflows.Runtime.Core.Models.ExecutableNode!
@@ -9285,9 +9283,7 @@ static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionPartition.operator ==
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartCommandPayload.ToJsonValues(System.Collections.Generic.IReadOnlyDictionary<string!, object?>! values) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>!
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState? left, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState? left, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStateHistory.Compare(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! left, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! right) -> int
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStateHistory.Matches(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! state, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePageQuery! query) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStateHistory.Scope(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePageQuery! query) -> string!
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStateHistory.SortTimestamp(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! state) -> System.DateTimeOffset
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePage.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePage? left, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePage? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePage.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePage? left, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStatePage? right) -> bool
@@ -10248,7 +10244,6 @@ Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.Completed = 4 -> Elsa.Workf
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.CompletionPending = 3 -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.Open = 1 -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.Staged = 0 -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus
-const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.ActivityType = "Elsa.CreateUserTask" -> string!
 const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.BasicForms = "elsa.basic-forms/1" -> string!
 const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.ResumeTarget = "resume-target:user-task" -> string!
 const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.StimulusType = "Elsa.UserTask" -> string!
@@ -12731,7 +12726,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimePostCommitIntentDispatcher.CanReco
 static Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceFacts.PublicationObservation(Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryCapturePolicy! policy, Elsa.Workflows.Runtime.Core.Models.PostCommitDeliveryContext! source, string! receiptId, string! name, System.DateTimeOffset occurredAt, string! reasonCode) -> Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryObservation!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState.HasRetainedSourceScope(Elsa.Persistence.Core.Models.PersistenceScope! scope) -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowDeclaredInput.WorkflowDeclaredInput(string! name, Elsa.Primitives.Models.TypeReference! type, bool isRequired, System.Text.Json.JsonElement? defaultValue, bool isNullable) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowDeclaredInput.IsNullable.get -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowDeclaredInput.WorkflowDeclaredInput(string! name, Elsa.Primitives.Models.TypeReference! type, bool isRequired, System.Text.Json.JsonElement? defaultValue, bool isNullable, bool hasExplicitNullDefault) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowDeclaredInput.HasExplicitNullDefault.get -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartCommandPayload.HistoryCausation.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryCausation?
@@ -13056,12 +13050,12 @@ Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleOccurrenceS
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelScheduleOccurrenceStore.TryHandoffSelectedAttemptAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrence! origin, Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrence! successor, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity! material, string! continuity, System.DateTimeOffset attemptDeadline, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.DateTimeOffset>>! readScheduleClock, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleAttemptOutcome>
 
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry
-Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.RuntimeKernelEventEntry(string! Node, string! Name) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.RuntimeKernelEventEntry(string! Node, string! Key) -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Node.get -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Node.init -> void
-Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Name.get -> string!
-Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Name.init -> void
-Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Deconstruct(out string! Node, out string! Name) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Key.get -> string!
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Key.init -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Deconstruct(out string! Node, out string! Key) -> void
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventEntry.Equals(object? obj) -> bool
@@ -13119,7 +13113,6 @@ static Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublicat
 static Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication.operator !=(Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication? left, Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication? right) -> bool
 
 const Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication.ReservationType = "kernel-event-publication-v1" -> string!
-const Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication.EventNameMetadata = "event-name" -> string!
 static Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication.ReservationKey(string! slotId, string! node) -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelEventPublicationStore
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelEventPublicationStore.FindAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerScope! scope, string! slotId, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication?>
@@ -13132,6 +13125,7 @@ Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelEventPublicationSto
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeKernelEventPublicationStore.ReleaseDrainedAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication! publication, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventSource.Mode.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode?
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventSource.Mode.init -> void
+const Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication.PublishKeyMetadata = "publish-key" -> string!
 const Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication.ModeMetadata = "event-mode" -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublicationScanItem
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublicationScanItem.RuntimeKernelEventPublicationScanItem(long Ordinal, Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelEventPublication! Publication) -> void
@@ -13223,7 +13217,6 @@ const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.SavedStimulusSta
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.StandaloneIngressOrigin = "runtime.ingress.origin.v1" -> string!
 Elsa.Workflows.Runtime.Core.Models.ExecutableDecisionPinMetadata
 const Elsa.Workflows.Runtime.Core.Models.ExecutableDecisionPinMetadata.BehavioralKey = "decisions.artifact.v2" -> string!
-const Elsa.Workflows.Runtime.Core.Models.ExecutableDecisionPinMetadata.HistoricalKey = "decisions.artifact.v1" -> string!
 static Elsa.Workflows.Runtime.Core.Models.ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! metadata, string! selection) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ExecutableDecisionPinMetadata.Read(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! metadata) -> string?
 Elsa.Workflows.Runtime.Services.Executions.RuntimeExecutionOwnershipStateId
@@ -13255,7 +13248,7 @@ override Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.ToString(
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.operator !=(Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.operator ==(Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? right) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader
-Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ReadAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, string! artifactId, string! definitionId, string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence?>
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ReadAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence?>
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence!
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.PublishedActivityTestRunEvidence(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! Execution, string? OuterActivityExecutionId, System.Text.Json.JsonElement? Outputs, string? Outcome) -> void
@@ -13270,6 +13263,30 @@ Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outputs.g
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outputs.init -> void
 const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.SourceKind = "ActivityDefinitionVersionTestRun" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ExecutableScope = "activity-version-test-run" -> string!
+const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.DraftSourceKind = "ActivityDraftTestRun" -> string!
+const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.DraftExecutableScope = "activity-draft-test-run" -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ActivityTestRunSource(string! Kind, string! SourceId, string! ArtifactId, string! DefinitionId, string! VersionId) -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ArtifactId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Deconstruct(out string! Kind, out string! SourceId, out string! ArtifactId, out string! DefinitionId, out string! VersionId) -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.DefinitionId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.DefinitionId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Equals(Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? other) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Kind.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Kind.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.SourceId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.SourceId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.VersionId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.VersionId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.IsActivityScope(string? executableScope) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.IsActivitySource(string? sourceKind) -> bool
+override Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ToString() -> string!
+static Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.operator !=(Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? left, Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? right) -> bool
+static Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.operator ==(Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? left, Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? right) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowDirectTestRunDispatcher.WasCommittedRootRetiredAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Background.BackgroundEligibility
 Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityCriterion

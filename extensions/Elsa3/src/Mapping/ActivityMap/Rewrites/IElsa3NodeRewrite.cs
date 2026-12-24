@@ -84,10 +84,10 @@ internal sealed class Elsa3RewriteContext(
 
     /// <param name="property">The Elsa 3 property the diagnostic is about.</param>
     /// <param name="withinProperty">The path inside that property's value, such as <c>[1].condition</c>.</param>
-    public void Error(string code, string message, string guidance, string? property = null, string? withinProperty = null)
+    public void Error(string code, string message, string guidance, string? property = null, string? withinProperty = null, IReadOnlyDictionary<string, string>? metadata = null)
     {
         Node.Failed = true;
-        Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Error(Plan, Node, code, message, guidance, property, withinProperty));
+        Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Error(Plan, Node, code, message, guidance, property, withinProperty, metadata));
     }
 
     /// <inheritdoc cref="Error"/>
