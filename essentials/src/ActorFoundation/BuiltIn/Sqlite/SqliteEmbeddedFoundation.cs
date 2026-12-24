@@ -85,18 +85,18 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         throw new InvalidOperationException("Prepare the SQLite store before using it.");
 
     /// <summary>Creates the host service whose reply edge also serves <see cref="OpenIngressAsync"/>.</summary>
-    internal SqliteEmbeddedHostedService CreateHostedService(Contract.IActorType actor, Action<string> endProcess,
+    public SqliteEmbeddedHostedService CreateHostedService(Contract.IActorType actor, Action<string> endProcess,
         LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null) =>
         CreateHostedServiceWithRetention(actor, endProcess, null, options, fenceInBatch, logger);
 
     /// <summary>Creates a hosted owner that rechecks retention eligibility under the supplied host policy.</summary>
-    internal SqliteEmbeddedHostedService CreateHostedServiceWithRetention(Contract.IActorType actor, Action<string> endProcess,
+    public SqliteEmbeddedHostedService CreateHostedServiceWithRetention(Contract.IActorType actor, Action<string> endProcess,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow, LoopOptions? options = null, bool fenceInBatch = true,
         ILogger<SqliteEmbeddedHostedService>? logger = null) =>
         CreateHostedServiceCore(actor, endProcess, retentionWindow, options, fenceInBatch, logger, auxiliaryActor: null);
 
     /// <summary>Creates one owner for the primary actor and a distinct auxiliary actor on a qualified store.</summary>
-    internal SqliteEmbeddedHostedService CreateHostedServiceWithAuxiliaryActor(Contract.IActorType actor, Contract.IActorType auxiliaryActor,
+    public SqliteEmbeddedHostedService CreateHostedServiceWithAuxiliaryActor(Contract.IActorType actor, Contract.IActorType auxiliaryActor,
         Action<string> endProcess, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, LoopOptions? options = null,
         bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null)
     {
@@ -105,7 +105,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Creates an owner that protects every prepared child birth before committing its parent checkpoint.</summary>
-    internal SqliteEmbeddedHostedService CreateHostedServiceWithChildBirthProtection(Contract.IActorType actor,
+    public SqliteEmbeddedHostedService CreateHostedServiceWithChildBirthProtection(Contract.IActorType actor,
         ProtectChildBirthsAsync protectChildBirths, Action<string> endProcess,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, LoopOptions? options = null,
         bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null, Contract.IActorType? auxiliaryActor = null)
