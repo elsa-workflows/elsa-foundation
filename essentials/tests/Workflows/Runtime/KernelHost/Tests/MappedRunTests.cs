@@ -373,6 +373,17 @@ public sealed class MappedRunTests
         Assert.Contains("no portable expression handler", refusal.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_reusable_variables_initial_value_refuses_a_language_and_names_the_forms_it_takes()
+    {
+        var executable = ReusableExpressions("boundary-test", "default", "output", initialLanguage: "boundary-test");
+        var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = _ => true };
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable, capabilities));
+
+        Assert.Equal(("calculator", "local"), (refusal.Node, refusal.Input));
+        Assert.Contains("variable 'local' cannot use boundary-test on this host. Use a literal or an input.", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("invalid", "output", "input default 'computed-key'")]
     [InlineData("default", "invalid", "output 'sum'")]
@@ -410,7 +421,7 @@ public sealed class MappedRunTests
     }
 
     private static WorkflowExecutable ReusableExpressions(string language, string defaultSource, string outputSource, bool supplyNull = false,
-        string? outputLanguage = null, string defaultAlias = "Int32", string outputAlias = "Int32")
+        string? outputLanguage = null, string defaultAlias = "Int32", string outputAlias = "Int32", string? initialLanguage = null)
     {
         var type = new { alias = "Int32" };
         var descriptor = new
@@ -423,7 +434,7 @@ public sealed class MappedRunTests
             },
             variables = new[]
             {
-                new { referenceKey = "local-key", name = "local", type, initialValue = new { syntax = "Input", value = new { referenceKey = "seed-key" } } },
+                new { referenceKey = "local-key", name = "local", type, initialValue = new { syntax = initialLanguage ?? "Input", value = new { referenceKey = "seed-key" } } },
             },
             outputs = new[] { new { referenceKey = "sum", type = new { alias = outputAlias } } },
             outputMappings = new[]

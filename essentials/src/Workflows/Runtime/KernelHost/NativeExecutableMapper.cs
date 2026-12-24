@@ -1032,8 +1032,11 @@ public static partial class NativeExecutableMapper
                 VariableReference.TryParse(expression.Value, out var reference) && reference is not null &&
                 (reference.IsWorkflowScope || reference.DeclaringScopeId == LegacyGraphScopeId) && variables.TryGetValue(reference.ReferenceKey, out var name))
                 return new Native.VariableBinding(name);
-            // These are boundary references rather than portable source. Variable initializers keep their existing binding forms.
-            if (inputs is null || string.Equals(syntax, "Input", StringComparison.OrdinalIgnoreCase) ||
+            // A variable's initial value keeps its direct forms; only input defaults and output mappings run a language.
+            if (inputs is null)
+                throw NativeMappingRefusedException.Binding(node, member, $"The initial value of the reusable activity's variable '{member}' cannot use {syntax} on this host. Use a literal or an input.");
+            // These are boundary references rather than portable source.
+            if (string.Equals(syntax, "Input", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(syntax, "Variable", StringComparison.OrdinalIgnoreCase))
                 throw NativeMappingRefusedException.Binding(node, member, $"The reusable activity's {syntax} binding is unsupported or invalid here. Choose a valid binding for this member.");
 
