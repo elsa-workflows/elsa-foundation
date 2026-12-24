@@ -23,7 +23,7 @@ PERMISSIONS = {
 
 def profile_environment(root, name):
     env = {key: value for key, value in os.environ.items() if not key.lower().startswith(
-        ("studio__", "cshells__", "nuplane__", "themes__", "aspnetcore_", "qualification__"))}
+        ("studio__", "cshells__", "nuplane__", "aspnetcore_", "qualification__"))}
     env.update(PATH=str(root / (name + "-denied")) + os.pathsep + env["PATH"],
                NUGET_PACKAGES=str(root / (name + "-cache")),
                STUDIO_FRONTEND_DENIAL_AUDIT=str(root / (name + "-frontend-invocations.log")),
