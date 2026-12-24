@@ -20,8 +20,8 @@ internal static class EfPostgreSqlScript
     /// and psql continues with the next one after an error unless <c>ON_ERROR_STOP</c> is set.</param>
     public static string Rewrite(string module, string script, string historyScript, string? precondition)
     {
-        script = Lf(script);
-        var history = Lf(historyScript).TrimEnd('\n') + "\n";
+        script = EfToolingLineEndings.Lf(script);
+        var history = EfToolingLineEndings.Lf(historyScript).TrimEnd('\n') + "\n";
         if (!script.StartsWith(history, StringComparison.Ordinal))
         {
             throw EfToolingRefusal.Resolution(
@@ -29,7 +29,7 @@ internal static class EfPostgreSqlScript
                 $"'{module}' generated a PostgreSQL script that does not start with its migration history table, so no script was written.");
         }
 
-        var start = TransactionStart + "\n" + (precondition is null ? "" : Lf(precondition).TrimEnd('\n') + "\n\n");
+        var start = TransactionStart + "\n" + (precondition is null ? "" : EfToolingLineEndings.Lf(precondition).TrimEnd('\n') + "\n\n");
         var migrations = script[history.Length..].TrimStart('\n');
         var result = new StringBuilder(start).Append(history);
         if (migrations.StartsWith(TransactionStart, StringComparison.Ordinal))
@@ -40,6 +40,4 @@ internal static class EfPostgreSqlScript
         result.Append('\n');
         return result.Append(precondition is null ? migrations : migrations.Replace("\n" + TransactionStart, "\n" + start, StringComparison.Ordinal)).ToString();
     }
-
-    private static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 }

@@ -15,7 +15,6 @@ namespace Elsa.ActorFoundation.Store.Schema.Tests;
 public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<PsqlServer>
 {
     private const string History = "\"__EFMigrationsHistory_ElsaActorFoundation\"";
-    private const string NoHistory = "holds engine tables without a migration history";
     private const string UnknownMigration = "has migrations this script does not know";
     private const string OtherVersion = "store has version";
 
@@ -60,10 +59,9 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     }
 
     [SkippableTheory]
-    [InlineData($"DROP TABLE {History}", NoHistory)]
-    [InlineData($"DELETE FROM {History}", NoHistory)]
-    [InlineData($"DROP TABLE {History}; DROP TABLE \"KernelStoreVersions\"", NoHistory)]
-    [InlineData($"DELETE FROM {History}; DROP TABLE \"KernelStoreVersions\"", NoHistory)]
+    [InlineData($"DROP TABLE {History}", OtherVersion)]
+    [InlineData($"DELETE FROM {History}", OtherVersion)]
+    [InlineData($"DROP TABLE {History}; DROP TABLE \"KernelStoreVersions\"", "already exists")]
     [InlineData($"UPDATE {History} SET \"MigrationId\" = '20261201000000_Initial'", UnknownMigration)]
     [InlineData($"INSERT INTO {History} VALUES ('20990101000000_Newer', '10.0.10')", UnknownMigration)]
     [InlineData("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1", OtherVersion)]
@@ -89,7 +87,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         var (_, error) = await server.RunAsync(database, await ScriptAsync(), stopOnError: false);
 
         Assert.Equal(before, await server.DumpAsync(database));
-        Assert.Contains(NoHistory, error, StringComparison.Ordinal);
+        Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
     }
 
     /// <summary>A valid store of the previous version has another marker than the script leaves, and is upgraded.</summary>

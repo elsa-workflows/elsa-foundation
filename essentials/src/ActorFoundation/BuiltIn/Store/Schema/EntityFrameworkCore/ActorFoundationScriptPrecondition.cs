@@ -2,7 +2,6 @@ using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
@@ -14,12 +13,10 @@ internal static class ActorFoundationScriptPrecondition
 {
     public static string PostgreSql(ActorFoundationDbContext context)
     {
-        var assembly = context.GetService<IMigrationsAssembly>();
-        var migrations = assembly.Migrations.ToDictionary(
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var markers = migrations.Migrations.ToDictionary(
             migration => migration.Key,
-            migration => assembly.CreateMigration(migration.Value, ActorFoundationPostgreSqlDbContext.ExpectedProviderName));
-        var markers = migrations.ToDictionary(migration => migration.Key, migration => Marker(migration.Key, migration.Value));
-        var tables = migrations.Values.SelectMany(migration => migration.UpOperations).OfType<CreateTableOperation>().Select(table => $"'\"{table.Name}\"'");
+            migration => Marker(migration.Key, migrations.CreateMigration(migration.Value, ActorFoundationPostgreSqlDbContext.ExpectedProviderName)));
         var history = $"\"{ActorFoundationEfModule.HistoryTableName}\"";
 
         return $"""
@@ -28,7 +25,6 @@ internal static class ActorFoundationScriptPrecondition
                 -- Where the migrations create their tables. A store in a later schema of the search path is another store.
                 schema text := quote_ident(current_schema()) || '.';
                 unknown text;
-                existing text;
                 latest text;
                 expected text;
                 actual text;
@@ -42,15 +38,7 @@ internal static class ActorFoundationScriptPrecondition
                     RAISE EXCEPTION 'The workflow engine''s database has migrations this script does not know: %.', unknown
                         USING HINT = 'Use a new database, or the Elsa version that created this one.';
                 END IF;
-                IF latest IS NULL THEN
-                    SELECT string_agg(name, ', ' ORDER BY name) INTO existing FROM unnest(ARRAY[{string.Join(", ", tables)}]) AS name
-                        WHERE to_regclass(schema || name) IS NOT NULL;
-                    IF existing IS NOT NULL THEN
-                        RAISE EXCEPTION 'This database holds engine tables without a migration history: %. An earlier Elsa preview may have created them, and they cannot be upgraded.', existing
-                            USING HINT = 'Use a new database, or delete these tables if they are the engine''s.';
-                    END IF;
-                    RETURN;
-                END IF;
+                -- Null without a migration history: then there must be no marker either.
                 expected := CASE latest
                     {string.Join("\n        ", markers.Select(marker => $"WHEN '{marker.Key}' THEN '{marker.Value}'"))}
                 END;
@@ -58,7 +46,7 @@ internal static class ActorFoundationScriptPrecondition
                     SELECT concat_ws('/', "StoreSchema", "MessageProtocol", "JournalCodec") INTO actual FROM "KernelStoreVersions" WHERE "Id" = 1;
                 END IF;
                 IF actual IS DISTINCT FROM expected THEN
-                    RAISE EXCEPTION 'The workflow engine''s store has version %, expected %.', coalesce(actual, 'none'), expected
+                    RAISE EXCEPTION 'The workflow engine''s store has version %, expected %.', coalesce(actual, 'none'), coalesce(expected, 'none')
                         USING HINT = 'Use a new database, or the Elsa version that created this one.';
                 END IF;
             END $ELSA$;

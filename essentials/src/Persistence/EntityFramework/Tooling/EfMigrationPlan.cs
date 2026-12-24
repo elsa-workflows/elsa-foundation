@@ -60,11 +60,13 @@ public static class EfToolingLineEndings
     /// <summary>Normalizes <paramref name="content"/> to UTF-8 without a byte-order mark and LF-only line endings.</summary>
     public static byte[] Utf8Lf(string content)
     {
-        var normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var normalized = Lf(content);
         if (!normalized.EndsWith('\n'))
             normalized += "\n";
         return Utf8NoBom.GetBytes(normalized);
     }
+
+    internal static string Lf(string content) => content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 }
 
 /// <summary>
