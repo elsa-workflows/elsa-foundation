@@ -7,16 +7,15 @@ the plan job that calls it stays off the critical path. The generator's `test-ti
 against the project graph; this script trusts that check and only refuses JSON it cannot use.
 
 Usage:
-  test_tiers.py select --tier pr|full|push|nightly [--manifest <file>] [--base <sha> --head <sha>]
+  test_tiers.py select --tier pr|full|all [--manifest <file>] [--base <sha> --head <sha>]
                        [--event <github event>] [--github-output <file>] [--summary <file>]
   test_tiers.py check-docs [--root <dir>]
   test_tiers.py --self-test
 
 CLI tiers:
-  pr       PR shards. When `integrationLeavesPrTier` is false, these already include the integration tests.
-  full     Integration and EF container shards only.
-  push     PR shards plus separate integration shards when `integrationLeavesPrTier` is true.
-  nightly  The `push` tier plus EF container shards.
+  pr    PR shards.
+  full  Integration and EF container shards.
+  all   Both.
 
 With `--event pull_request`, tools/ci/affected_tests.py uses the diff to select affected test projects (#3787).
 Empty shards drop out, though one PR shard may be needed to build the solution. Other events keep every shard
