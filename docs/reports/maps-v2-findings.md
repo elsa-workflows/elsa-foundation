@@ -6,14 +6,14 @@ This is a point-in-time report from generated map facts. It is not a constitutio
 
 ## Summary
 
-- Domains in domain map: 40
+- Domains in domain map: 41
 - Source extension catalogs discovered: 117
 - Source extension catalogs indexed from root: 117
 - Discovered source catalogs not linked from root index: 0
 - Root-indexed catalogs missing on disk: 0
 - Runtime-to-design direct reference signals: 0
 - Design-to-runtime direct reference signals: 15
-- Bridge-like direct reference shapes: 29
+- Bridge-like direct reference shapes: 30
 
 ## Reference Signals
 
