@@ -49,7 +49,7 @@ public sealed partial class DispatchWorkflow
                 DispatchWorkflowDiagnostics.Faulted(receipt.IncidentIds, receipt.IncidentCount)),
             _ => null
         };
-        // Historical children can finish without a terminal receipt. Preserve absence in that case.
+        // A faulted child can lack a terminal receipt; the result then leaves the terminal out.
         var activityResult = terminal is null
             ? JsonSerializer.SerializeToElement(new { childWorkflowExecutionId = child.RunId, status = outcome, output })
             : JsonSerializer.SerializeToElement(new DispatchWorkflowActivityResult(child.RunId, outcome, output, terminal), SerializerOptions);

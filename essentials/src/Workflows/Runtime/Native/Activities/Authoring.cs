@@ -56,7 +56,7 @@ public abstract record Trigger;
 internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
     DateTimeOffset? MatchDeadline = null) : Trigger
 {
-    // The Native simulator also exercises pre-existing checkpoints with a second key on the same wait.
+    // Used only by the simulator fixtures, which put a second key on the same wait.
     internal string? CompatibilityKey { get; init; }
 }
 internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;

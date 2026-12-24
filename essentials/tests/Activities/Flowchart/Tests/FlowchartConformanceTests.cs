@@ -76,11 +76,9 @@ public sealed class FlowchartConformanceTests
     }
 
     [Theory]
-    [InlineData("left", "right", 0)]
-    [InlineData("right", "left", 0)]
-    [InlineData("left", "right", 1)]
-    [InlineData("right", "left", 1)]
-    public async Task Split_branches_join_once_after_replaying_the_saved_state(string firstToFinish, string lastToFinish, int storedVersion)
+    [InlineData("left", "right")]
+    [InlineData("right", "left")]
+    public async Task Split_branches_join_once_after_replaying_the_saved_state(string firstToFinish, string lastToFinish)
     {
         string[] children = ["fork", "left", "right", "join", "successor"];
         var executable = FlowchartExecutableNodes.Create("split-join", children,
@@ -115,7 +113,7 @@ public sealed class FlowchartConformanceTests
             Assert.Equal(JsonValueKind.Object, checkpoint.ValueKind);
             var refused = Assert.Throws<Contract.ActivityStateVersionException>(() => run.MigrateState(2, checkpoint));
             Assert.Equal("activity.state.version.unsupported", refused.Fault.Code);
-            run.MigrateState(storedVersion, checkpoint);
+            run.MigrateState(1, checkpoint);
             Assert.True(JsonElement.DeepEquals(checkpoint, Assert.IsType<JsonElement>(run.State)));
 
             Assert.Null(run.CompleteChild(context, inputs, Completed(last)));

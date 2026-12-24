@@ -1280,3 +1280,11 @@ static Elsa.Activities.ActivityVariableRead.operator !=(Elsa.Activities.Activity
 static Elsa.Activities.ActivityVariableRead.operator ==(Elsa.Activities.ActivityVariableRead left, Elsa.Activities.ActivityVariableRead right) -> bool
 ~override Elsa.Activities.ActivityVariableRead.Equals(object obj) -> bool
 ~override Elsa.Activities.ActivityVariableRead.ToString() -> string
+override Elsa.Activities.ActivityKeyNamespace.ToString() -> string!
+static Elsa.Activities.ActivityKeyNamespace.operator !=(Elsa.Activities.ActivityKeyNamespace? left, Elsa.Activities.ActivityKeyNamespace? right) -> bool
+static Elsa.Activities.ActivityKeyNamespace.operator ==(Elsa.Activities.ActivityKeyNamespace? left, Elsa.Activities.ActivityKeyNamespace? right) -> bool
+override Elsa.Activities.ActivityKeyNamespace.GetHashCode() -> int
+override Elsa.Activities.ActivityKeyNamespace.Equals(object? obj) -> bool
+Elsa.Activities.ActivityKeyNamespace.Equals(Elsa.Activities.ActivityKeyNamespace? other) -> bool
+Elsa.Activities.ActivityKeyNamespace.<Clone>$() -> Elsa.Activities.ActivityKeyNamespace!
+Elsa.Activities.ActivityKeyNamespace.Deconstruct(out string! Prefix, out bool AllowsTestDelivery, out bool TracksResumption) -> void

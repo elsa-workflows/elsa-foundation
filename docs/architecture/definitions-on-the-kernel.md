@@ -165,8 +165,7 @@ faults before the activity runs with `hosted.secret-unavailable` (the shell comp
 `hosted.secret-not-admitted` (a run of another tenant) or `hosted.secret-unresolved` (the store's failure code, never its
 text). A secret bound to any other input stays refused.
 To write a custom background activity (spec 1263), implement an `Elsa.Activities` leaf, mark the class with
-`[Background]`, and register it with `services.AddActivity<T>()`. For a preview extension using the Native marker
-or a legacy CLR callback, move the callback to the public activity contract and rebuild against the host's packages.
+`[Background]`, and register it with `services.AddActivity<T>()`.
 For registered catalog nodes, the installed declaration determines background placement. If the compiled node
 requests background placement and the declaration is missing, activation refuses the node before creating an
 activation reference.
@@ -301,7 +300,6 @@ section lists what is applied.
   guidance: read the whole value and select the member in an expression (#6692).
 - **Result projections.** For an installed activity, a compiled read uses the projection path pinned by the
   activity contract or declared by its registration. A graph boundary exposes its own outputs by reference key.
-  The simulator's older input and result shapes live in non-packable test support.
   Native keeps one result per node, so an iteration-scoped read (`ProducerScopeId`) reads the latest result.
 - **Conversions.** The kernel applies the conversion plan publication pins (spec 1228), with the values the designer's
   runtime gave, at three places: where an input binding is read, where an expression parameter is read, and where a

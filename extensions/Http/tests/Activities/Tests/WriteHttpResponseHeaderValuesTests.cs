@@ -43,12 +43,19 @@ public sealed class WriteHttpResponseHeaderValuesTests
     }
 
     [Theory]
-    [InlineData("""{"X-Demo":1}""")]
+    [InlineData("""{"X-Demo":120}""", "120")]
+    [InlineData("""{"X-Demo":1.50}""", "1.50")]
+    [InlineData("""{"X-Demo":true}""", "true")]
+    [InlineData("""{"X-Demo":false}""", "false")]
+    public void A_number_or_boolean_reads_as_its_json_text(string json, string expected) =>
+        Assert.Equal([expected], Read(json)["X-Demo"]);
+
+    [Theory]
     [InlineData("""{"X-Demo":[1]}""")]
     [InlineData("""{"X-Demo":{"a":"b"}}""")]
     [InlineData("""["X-Demo"]""")]
     [InlineData("\"X-Demo\"")]
-    public void Values_that_are_neither_a_string_nor_an_array_of_strings_are_refused(string json) =>
+    public void Values_that_are_neither_a_scalar_nor_an_array_of_strings_are_refused(string json) =>
         Assert.ThrowsAny<JsonException>(() => Read(json));
 
     [Fact]

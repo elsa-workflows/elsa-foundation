@@ -144,6 +144,19 @@ public sealed class SelectiveItemRetryTests
             await RefuseMalformedCheckpointAsync();
         }
         Assert.Equal(callsBeforeMalformed, called);
+        if (type == Types.Switch)
+        {
+            // A class that now reads its inputs in another order must not take a value saved for a different input.
+            malformedSource.InputEvaluation = malformedEvaluation with
+            {
+                Composite = malformedPass with { Prefix = [new(SwitchActivity.ConditionInputKey("repair"), true)] }
+            };
+            var beforeRetry = trace.Count;
+            var reordered = await waiting.DeliverMigratedAsync(Open(), workflow, malformed, Retry(malformedSource, "reordered"));
+            Assert.DoesNotContain(reordered.Native.Frames.Values, frame => frame.Node == "second");
+            Assert.Equal(["callback:second"], trace.Skip(beforeRetry).Where(entry => entry.EndsWith("second", StringComparison.Ordinal)));
+            Assert.Equal(callsBeforeMalformed, called);
+        }
 
         async Task RefuseMalformedCheckpointAsync()
         {
