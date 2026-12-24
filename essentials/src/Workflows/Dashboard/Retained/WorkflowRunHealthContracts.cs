@@ -18,14 +18,15 @@ public sealed record WorkflowRunHealthDataQuery(
 
 public sealed record WorkflowRunHealthBucketRange(int Index, DateTimeOffset From, DateTimeOffset To);
 
+/// <summary>Counts for one query. The incident counts are null when the source does not know them.</summary>
 public sealed record WorkflowRunHealthAggregate(
     int StartedCount,
     int SucceededCount,
     int FailedCount,
     int CancelledCount,
     int IncompleteCount,
-    int IncidentBearingRunCount,
-    int IncidentCount,
+    int? IncidentBearingRunCount,
+    int? IncidentCount,
     int RunningCount,
     IReadOnlyCollection<WorkflowRunHealthBucket> Buckets,
     IReadOnlyCollection<WorkflowFailureDefinitionSnapshot> HighestFailureDefinitions);
@@ -67,8 +68,8 @@ public sealed record WorkflowRunHealthBucket(
     int FailedCount,
     int CancelledCount,
     int IncompleteCount,
-    int IncidentBearingRunCount,
-    int IncidentCount);
+    int? IncidentBearingRunCount,
+    int? IncidentCount);
 
 public sealed record WorkflowFailureDefinitionSnapshot(
     string DefinitionId,
@@ -87,11 +88,11 @@ public sealed record WorkflowRunHealthSnapshot(
     int FailedCount,
     int CancelledCount,
     int IncompleteCount,
-    int IncidentBearingRunCount,
-    int IncidentCount,
+    int? IncidentBearingRunCount,
+    int? IncidentCount,
     int RunningCount,
     decimal FailurePercentage,
-    decimal IncidentBearingPercentage,
+    decimal? IncidentBearingPercentage,
     IReadOnlyCollection<WorkflowRunHealthBucket> Buckets,
     IReadOnlyCollection<WorkflowFailureDefinitionSnapshot> HighestFailureDefinitions,
     string? ErrorCode = null)
@@ -105,7 +106,7 @@ public sealed record WorkflowRunHealthSnapshot(
             query.TimeZone,
             query.Bucket,
             query.IncludeTestRuns,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, null, null, 0, 0, null,
             [],
             [],
             "WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE");

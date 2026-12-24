@@ -35,7 +35,7 @@ public sealed class WorkflowRunHealthService(
             aggregate.IncidentCount,
             aggregate.RunningCount,
             Percentage(aggregate.FailedCount, aggregate.StartedCount),
-            Percentage(aggregate.IncidentBearingRunCount, aggregate.StartedCount),
+            aggregate.IncidentBearingRunCount is { } incidentBearing ? Percentage(incidentBearing, aggregate.StartedCount) : null,
             aggregate.Buckets,
             aggregate.HighestFailureDefinitions);
     }

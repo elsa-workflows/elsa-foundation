@@ -108,7 +108,7 @@ public sealed class WorkflowRunHealthServiceTests
     [Fact]
     public async Task UnsupportedProviderIsExplicitlyUnavailable()
     {
-        var service = new WorkflowRunHealthService(new UnavailableWorkflowRunHealthDataSource(), new FakeTimeProvider(Now));
+        var service = new WorkflowRunHealthService(new RetainedWorkflowRunHealthDataSource(), new FakeTimeProvider(Now));
 
         var result = await service.QueryAsync(Query(Now, Now.AddHours(1)));
 
