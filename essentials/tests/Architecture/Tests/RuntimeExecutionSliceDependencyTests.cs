@@ -1,4 +1,10 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
+using CShells.Features;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Api.Authorization;
@@ -7,6 +13,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;
@@ -94,6 +101,177 @@ public sealed class RuntimeExecutionSliceDependencyTests
             type => legacy.Contains(type.Name) || type.Name.Contains("Http", StringComparison.OrdinalIgnoreCase));
         foreach (var assembly in assemblies)
             AssertNoReferences(assembly, "Elsa.Activities.Http", "Elsa.Http", "Elsa.Workflows.Runtime.Http");
+    }
+
+    [Fact]
+    public void ActorKernelHasNoDecisionActivityOrModuleDependency()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Kernel.Native.Transition),
+            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing), typeof(WorkflowsRuntimeKernelHostingFeature),
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
+        foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
+        {
+            AssertNoReferences(assembly, "Elsa.Decisions");
+            Assert.DoesNotContain(assembly.GetTypes(), type => type.Name is "EvaluateDecision" or
+                "INativeDecisions" or "IInvocationDecisionEvaluator" or "NativeDecisionRequest" or "NativeDecisionResult");
+        }
+    }
+
+    [Fact]
+    public void The_kernel_composes_no_JavaScript_evaluator_for_registered_activities()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing),
+            typeof(WorkflowsRuntimeKernelHostingFeature), typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
+        foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
+        {
+            AssertNoReferences(assembly, "Elsa.Expressions.JavaScript");
+            Assert.DoesNotContain(assembly.GetTypes(), type => type.Name is "JintNativeScripts" or "ScopedScripts" or "InvocationScripts");
+        }
+        AssertNoReferences(typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly, "Kernel.Native");
+    }
+
+    [Fact]
+    public void NativeKernelHasNoActivityTypeCatalog()
+    {
+        var native = typeof(Kernel.Native.NativeExecutionModel).Assembly;
+        Assert.DoesNotContain(native.GetTypes(), type => type.FullName is
+            "Kernel.Native.NativeActivityCatalog" or "Kernel.Native.NativeActivityUnsupportedException");
+    }
+
+    [Fact]
+    public void KernelMapperDoesNotShipPrototypeActivityShapeRules()
+    {
+        var kernel = typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly;
+        Assert.DoesNotContain(kernel.GetTypes(), type => type.FullName is
+            "Elsa.Workflows.Runtime.KernelHost.NativeActivityShape" or
+            "Elsa.Workflows.Runtime.KernelHost.InputRule" or
+            "Elsa.Workflows.Runtime.KernelHost.AbsentDefault" or
+            "Elsa.Workflows.Runtime.KernelHost.ResultProjection");
+        var bridge = kernel.GetType("Elsa.Workflows.Runtime.KernelHost.LegacyActivitySource+LegacyActivityBridge");
+        Assert.Null(bridge?.GetProperty("NativeTwin"));
+        Assert.Null(bridge?.GetProperty("PrototypeShape"));
+    }
+
+    [Fact]
+    public void KernelLeafInvocationDoesNotResolveImplementationsFromClrAliases()
+    {
+        var kernel = typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly;
+        var invocation = kernel.GetType("Elsa.Workflows.Runtime.KernelHost.RegisteredLeafInvocation", throwOnError: true)!;
+        Assert.Empty(Assert.Single(invocation.GetConstructors()).GetParameters());
+        Assert.Null(typeof(Elsa.Workflows.Runtime.KernelHost.KernelHostCapabilities).GetProperty("HostedActivities",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+    }
+
+    [Fact]
+    public void KernelMapperDoesNotNamePrototypeDispatchOrDecisionMetadata()
+    {
+        var values = ReadAssemblyStrings(typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly);
+        Assert.DoesNotContain("Elsa.DispatchWorkflow.PinnedTarget", values);
+        Assert.DoesNotContain("CancelChildOnParentCancellation", values);
+        Assert.DoesNotContain("Elsa.EvaluateDecision", values);
+        Assert.DoesNotContain("decisions.artifact.v1", values);
+        Assert.DoesNotContain("decisions.artifact.v2", values);
+    }
+
+    [Fact]
+    public void KernelPackagesDoNotNameRegisteredActivities()
+    {
+        Assembly[] engine =
+        [
+            typeof(WorkflowExecutable).Assembly,
+            typeof(Kernel.Native.Transition).Assembly,
+            typeof(Kernel.Native.NativeExecutionModel).Assembly,
+            typeof(Kernel.WorkflowActor.WorkflowActor).Assembly,
+            typeof(Kernel.Graph.FlowchartEngines).Assembly,
+            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing).Assembly,
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
+            typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
+            typeof(WorkflowsRuntimeKernelHostingFeature).Assembly,
+            typeof(Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature).Assembly,
+            typeof(Elsa.Workflows.Runtime.ActivationChannels.WorkflowsActivationChannelsFeature).Assembly,
+            typeof(Kernel.Durable.WorkerOptions).Assembly,
+            typeof(Kernel.EntityFramework.EfStore).Assembly,
+            typeof(Kernel.Runtime.PartitionRuntime).Assembly,
+            typeof(Kernel.Runtime.Hosting.RuntimeNode).Assembly,
+            typeof(Kernel.Foundation.Sqlite.SqliteEmbeddedFoundation).Assembly,
+            typeof(Kernel.Foundation.Postgres.PostgresPreviewFoundation).Assembly,
+            typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+            typeof(RuntimePreparedStandaloneEntityFrameworkCoreFeature).Assembly,
+            typeof(RuntimeDbContext).Assembly,
+            typeof(Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator).Assembly
+        ];
+        Assert.Equal(engine.Length, engine.Distinct().Count());
+        IShellFeature[] modules =
+        [
+            new Elsa.Activities.Bpmn.ActivitiesBpmnFeature(),
+            new Elsa.Activities.Compensation.ActivitiesCompensationFeature(),
+            new Elsa.Activities.ControlFlow.ActivitiesControlFlowFeature(),
+            new Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature(),
+            new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature(),
+            new Elsa.Activities.Graph.Runtime.GraphActivitiesRuntimeHostingFeature(),
+            new Elsa.Activities.Http.KernelActivitiesHttpFeature(),
+            new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature(),
+            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature(),
+            new Elsa.Activities.Scripting.ActivitiesScriptingFeature(),
+            new Elsa.Activities.Sequence.ActivitiesSequenceFeature(),
+            new Elsa.Decisions.Workflows.Actor.ActorDecisionsWorkflowsFeature(),
+            new Elsa.UserTasks.UserTasksRuntimeFeature()
+        ];
+        var services = new ServiceCollection();
+        foreach (var module in modules)
+            module.ConfigureServices(services);
+        new Elsa.Workflows.Runtime.KernelHost.WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var activityKeys = registry.All.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains(Elsa.UserTasks.CreateUserTask.ActivityType, activityKeys);
+
+        // Keep the original Event and scheduling coverage even if those modules leave this fixture.
+        activityKeys.UnionWith([
+            "Elsa.Event", "Elsa.Timer", "Elsa.Cron", "Elsa.Delay",
+            "Kernel.Native.Event", "Kernel.Native.Timer", "Kernel.Native.Cron", "Kernel.Native.Delay"
+        ]);
+
+        // Keep checking these CLR identities after the declarations leave the legacy registry.
+        activityKeys.UnionWith([
+            typeof(Elsa.Activities.Compensation.Activities.CompensationScope).FullName!,
+            typeof(Elsa.Activities.Compensation.Activities.Compensate).FullName!,
+            typeof(Elsa.Activities.Compensation.Activities.Confirm).FullName!
+        ]);
+
+        foreach (var declaration in scope.ServiceProvider.GetServices<RuntimeActivityRegistration>())
+            activityKeys.UnionWith(new[] { declaration.ActivityType.FullName, declaration.PersistedFrameType,
+                Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(declaration.ActivityType) }.OfType<string>());
+
+        var violations = engine.SelectMany(assembly =>
+            ReadAssemblyStrings(assembly).Intersect(activityKeys, StringComparer.Ordinal)
+                .Select(key => $"{assembly.GetName().Name}: {key}"));
+
+        Assert.Empty(violations);
+    }
+
+    private static IReadOnlyList<string> ReadAssemblyStrings(Assembly assembly)
+    {
+        using var stream = File.OpenRead(assembly.Location);
+        using var image = new PEReader(stream);
+        var metadata = image.GetMetadataReader();
+        var values = new List<string>();
+        if (metadata.GetHeapSize(HeapIndex.UserString) > 1)
+            for (var handle = MetadataTokens.UserStringHandle(1); !handle.IsNil; handle = metadata.GetNextHandle(handle))
+                values.Add(metadata.GetUserString(handle));
+
+        for (var row = 1; row <= metadata.GetTableRowCount(TableIndex.Constant); row++)
+        {
+            var constant = metadata.GetConstant(MetadataTokens.ConstantHandle(row));
+            if (constant.TypeCode == ConstantTypeCode.String)
+            {
+                var reader = metadata.GetBlobReader(constant.Value);
+                values.Add(reader.ReadUTF16(reader.Length));
+            }
+        }
+
+        return values;
     }
 
     [Fact]

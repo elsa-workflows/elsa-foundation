@@ -134,7 +134,7 @@ internal static class InlineRootPromotionChecks
                     TestWf.WriteLine("finish", "durable timer finished"))) { ExecutableSelection = "private-125-timer" };
                 var earlyTimers = new Workflow("inline-earlier-timer", TestWf.Parallel("both", null,
                     TestWf.Delay("first", 100), TestWf.Delay("earlier", 1_100))) { ExecutableSelection = "private-125-earlier-timer" };
-                var job = new Node("timed", typeof(CallService)) { JobTimeout = TimeSpan.FromSeconds(3) };
+                var job = TestWf.AsBackground(new Node("timed", typeof(CallService)) { JobTimeout = TimeSpan.FromSeconds(3) });
                 job.Inputs.Add("Service", "inline-service");
                 job.Inputs.Add("Milliseconds", 250);
                 var timedJob = new Workflow("inline-timed", TestWf.Sequence("run", TestWf.Delay("short", 50), job,
@@ -165,11 +165,11 @@ internal static class InlineRootPromotionChecks
                     TestWf.Sequence("right", TestWf.Delay("right-timer", 90), TestWf.WriteLine("right-output", "right after recovery")),
                     TestWf.Sequence("later", TestWf.Delay("later-timer", 1_200), TestWf.WriteLine("later-output", "later after recovery"))))
                     { ExecutableSelection = "private-125-ordered-park" };
-                var shortJob = new Node("short-job", typeof(PostgresRootTimedJobSettlement.ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) };
+                var shortJob = TestWf.AsBackground(new Node("short-job", typeof(PostgresRootTimedJobSettlement.ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
                 var catchTimeout = Wf.Node<PostgresRootTimedJobSettlement.CatchTimeout>("catch-timeout").With(shortJob);
                 var volatileJobWorkflow = new Workflow("inline-volatile-job", TestWf.Sequence("run", catchTimeout,
                     Wf.SetOutput("job-result", "result", Binding.Result("catch-timeout")))) { ExecutableSelection = "private-125-volatile-job" };
-                var mixedJob = new Node("mixed-job", typeof(CallService)) { JobTimeout = TimeSpan.FromMilliseconds(900) };
+                var mixedJob = TestWf.AsBackground(new Node("mixed-job", typeof(CallService)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
                 mixedJob.Inputs.Add("Milliseconds", 100);
                 var mixedMailbox = new Workflow("inline-mixed-mailbox", TestWf.Parallel("parallel", null, TestWf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };

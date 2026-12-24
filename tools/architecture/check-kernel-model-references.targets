@@ -8,7 +8,8 @@
         '%(ProjectReference.Filename)' != 'Elsa.ActorFoundation.Contracts' And '%(ProjectReference.Filename)' != 'Elsa.ActorFoundation.Model.Contracts' And
         ('$(AssemblyName)' != 'Kernel.Statecharts.Native' Or ('%(ProjectReference.Filename)' != 'Elsa.Workflows.Runtime.Native.Model' And '%(ProjectReference.Filename)' != 'Kernel.Statecharts')) And
         (('$(AssemblyName)' != 'Kernel.Native' And ('$(AssemblyName)' != 'Kernel.Statecharts.Native' Or '%(ProjectReference.DefiningProjectName)' != 'Microsoft.PackageDependencyResolution')) Or
-          ('%(ProjectReference.Filename)' != 'Elsa.Workflows.Runtime.Graph' And '%(ProjectReference.Filename)' != 'Elsa.Workflows.Runtime.Native.Activities'))" />
+          ('%(ProjectReference.Filename)' != 'Elsa.Workflows.Runtime.Graph' And '%(ProjectReference.Filename)' != 'Elsa.Workflows.Runtime.Native.Activities' And
+            '%(ProjectReference.Filename)' != 'Elsa.Primitives'))" />
     </ItemGroup>
     <Error Condition="'@(_UnexpectedKernelProject)' != ''" Text="Layer 3 may reference only the kernel contract projects. Unexpected project: @(_UnexpectedKernelProject)" />
   </Target>

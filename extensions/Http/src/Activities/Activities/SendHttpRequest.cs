@@ -130,9 +130,11 @@ public sealed partial class SendHttpRequest(
         if (requestBody is not null)
         {
             if (!MediaTypeHeaderValue.TryParse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim(), out mediaType))
-                return InvalidRequest(nameof(ContentType), "Use a valid media type.");
+                return ActivityTransition.Fault<SendHttpRequestResult>(new("http.request.invalid",
+                    InvalidRequestMessage(nameof(ContentType), "Use a valid media type.")));
             if (!TryResolveCharset(mediaType, out encoding))
-                return InvalidRequest(nameof(ContentType), "Use a charset this host encodes.");
+                return ActivityTransition.Fault<SendHttpRequestResult>(new("http.request.invalid",
+                    InvalidRequestMessage(nameof(ContentType), "Use a charset this host encodes.")));
         }
 
         var client = httpClientFactory.CreateClient(HttpActivityConstants.HttpClientName);
@@ -143,7 +145,7 @@ public sealed partial class SendHttpRequest(
 
         try
         {
-            using var first = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: false, context, timeoutCts.Token);
+            using var first = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: false, timeoutCts.Token);
             var canRetry = first.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable) && refreshable;
             if (canRetry && first.Content is not null)
                 await first.Content.LoadIntoBufferAsync(timeoutCts.Token);
@@ -152,7 +154,7 @@ public sealed partial class SendHttpRequest(
             if ((int)response.StatusCode == 401 && canRetry)
             {
                 response.Dispose();
-                using var retry = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: true, context, timeoutCts.Token);
+                using var retry = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: true, timeoutCts.Token);
                 response = await client.SendAsync(retry, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
             }
 
@@ -189,7 +191,6 @@ public sealed partial class SendHttpRequest(
         MediaTypeHeaderValue? mediaType,
         Encoding encoding,
         bool refreshCredentials,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), url);
@@ -201,7 +202,7 @@ public sealed partial class SendHttpRequest(
         }
         if (refreshCredentials)
             request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
-        await connectionApplicator.ApplyAsync(request, Connection, context, cancellationToken);
+        await connectionApplicator.ApplyAsync(request, Connection, cancellationToken);
         return request;
     }
 

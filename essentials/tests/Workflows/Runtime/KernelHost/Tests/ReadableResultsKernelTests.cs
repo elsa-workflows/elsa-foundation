@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -139,6 +140,31 @@ public sealed class ReadableResultsKernelTests
         }
     }
 
+    [Theory]
+    [InlineData(null, 60_000)]
+    [InlineData("PT2S", 2_000)]
+    public async Task Send_http_request_starts_the_registered_worker_with_the_declared_deadline(string? timeout, int milliseconds)
+    {
+        using var handler = new Answers(true);
+        using var services = HttpServices(handler);
+        var registration = Assert.Single(HttpSource(services).Activities());
+        Assert.Equal(new Elsa.Activities.BackgroundPlacement("Timeout", 60_000, "Timeout"), registration.Descriptor.Background);
+        Assert.IsAssignableFrom<Elsa.Activities.IActivity>(registration.Create(services));
+
+        var inputs = new List<RuntimeInputBinding> { Literal("Url", "https://partner.example/items/7", "Uri") };
+        if (timeout is not null)
+            inputs.Add(Literal("Timeout", timeout, "TimeSpan"));
+        var workflow = MapRegisteredHttp(Executable(SendHttp("send", [.. inputs])));
+        var model = HttpModel(workflow, services);
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Single(waiting.Jobs);
+        Assert.Equal(NativeTurn.DefaultNow + milliseconds, Assert.Single(waiting.Native.Waits).Value.Job!.Deadline);
+
+        var completed = await waiting.FinishJobsAsync(model);
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+    }
+
     [Fact]
     public async Task Send_http_request_that_times_out_reads_the_designers_no_response()
     {
@@ -188,12 +214,12 @@ public sealed class ReadableResultsKernelTests
         var call = new Native.NativeHostedCall(Types.SendHttpRequest, new JsonObject { ["Url"] = url, [input] = 42 },
             "run", "f1", "send", 0, "effect")
         {
-            CreateActivity = workflow.Nodes["send"].Hosted!.CreateActivity
+            ActivationRegistration = workflow.Nodes["send"].Hosted!.ActivationRegistration
         };
         using var handler = new Answers(true);
         using var services = HttpServices(handler);
 
-        var transition = await new RegisteredLeafInvocation(null).RunAsync(services, call, CancellationToken.None);
+        var transition = await new RegisteredLeafInvocation().RunAsync(services, call, CancellationToken.None);
 
         Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
         Assert.Equal("http.request.invalid", transition.Fault?.Code);
@@ -309,10 +335,9 @@ public sealed class ReadableResultsKernelTests
         var root = Sequence("root", [Node("script", Types.RunJavaScript, Inputs(Types.RunJavaScript)), .. Reads("script", "$result", "result")]);
         var result = value is null ? null : JsonNode.Parse(value);
 
-        using var services = ScriptFixtureServices();
+        using var services = ScriptFixtureServices(new Returns(result, returned: value is not null));
         var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services), new FixtureNativeOptions
         {
-            Scripts = new Returns(result, returned: value is not null),
             RunRegisteredLeaf = ScriptFixtureRunner(services)
         });
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -436,10 +461,10 @@ public sealed class ReadableResultsKernelTests
     private static void AssertJson(JsonNode? expected, JsonNode? actual) =>
         Assert.True(JsonNode.DeepEquals(expected, actual), $"expected {expected?.ToJsonString() ?? "null"}, read {actual?.ToJsonString() ?? "null"}");
 
-    private sealed class Returns(JsonNode? value, bool returned) : Native.INativeScripts
+    private sealed class Returns(JsonNode? value, bool returned) : IJavaScriptScriptEvaluator
     {
-        public ValueTask<Native.NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new Native.NativeScriptResult(value?.DeepClone()) { Returned = returned });
+        public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
+            ValueTask.FromResult(new JavaScriptScriptEvaluationResult(returned ? JsonSerializer.SerializeToElement(value) : null));
     }
 
     private static JsonNode? Find(JsonNode? node, Func<JsonNode, bool> match) => node switch

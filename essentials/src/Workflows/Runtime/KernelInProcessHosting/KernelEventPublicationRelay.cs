@@ -320,7 +320,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         if (material is null || material.Identity.ArtifactId != source.Executable.ArtifactId ||
             material.Identity.ArtifactHash != source.Executable.ArtifactHash)
             throw new InvalidDataException("The immutable Event executable is unavailable.");
-        var workflow = NativeExecutableMapper.Map(material, capabilities.Published, value.DefinitionId,
+        var workflow = NativeExecutableMapper.Map(material, capabilities, value.DefinitionId,
             activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
         return Compose(value, source, workflow, services);
     }
@@ -330,10 +330,10 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         if (workflow.ExecutableSelection is not { } selection)
             throw new InvalidDataException("The immutable Event executable selection is unavailable.");
         var legacyOnly = value.Entries.All(entry => entry.Key is null);
-        var legacyNodes = legacyOnly || value.Entries.Any(entry => entry.Key is null)
-            ? NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal)
+        var historicalStarts = legacyOnly || value.Entries.Any(entry => entry.Key is null)
+            ? KernelEventClaims.HistoricalStarts(workflow, services.GetServices<Elsa.Activities.ITriggerIndex>())
             : null;
-        if (legacyOnly && legacyNodes!.Count != value.Entries.Count)
+        if (legacyOnly && historicalStarts!.Count != value.Entries.Count)
             throw new InvalidDataException("The immutable Event executable does not match the registered start nodes.");
 
         var published = new WorkflowPublishedStart(source.ReferenceId, source.Kind, source.SourceId, source.SourceVersion,
@@ -357,7 +357,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
                 if (!moduleStarts.TryGetValue(entry.Node, out var start) || start.Key != key)
                     throw new InvalidDataException("The immutable Event executable does not match the registered Event key.");
             }
-            else if (legacyNodes is null || !legacyNodes.TryGetValue(entry.Node, out var node) || KernelEventClaims.Name(node) != entry.Name)
+            else if (historicalStarts?.GetValueOrDefault(entry.Node) != entry.Name)
                 throw new InvalidDataException("The immutable Event executable does not match the registered Event name.");
             return new EventStartRegistration(entry.Node, key, source.ActivationId, source.ReferenceId,
                 workflow.Id, selection, template)

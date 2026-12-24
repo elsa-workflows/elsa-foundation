@@ -3,9 +3,11 @@ extern alias ActivityContracts;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scheduling.Activities;
@@ -20,20 +22,48 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// retry idempotent, while the activity state and trigger registration are committed atomically by the
 /// runtime after this method returns.
 /// </remarks>
-[RefusesSecretBinding("Duration", SecretBindingRefusalReason.PersistedByActivity)]
+[RefusesSecretBinding(nameof(Duration), SecretBindingRefusalReason.PersistedByActivity)]
 [ActivityOutcome("Done")]
-[Activity("Elsa.Delay", Icon = "Hourglass")]
+[Activity(ActivityType, Icon = Icon)]
 [Contracts.WaitsOnTimerOnly]
+[Contracts.LegacyActivityCheckpoint(Delay.ActivityType, Contracts.ActivityKind.Waiting, null, "Kernel.Native.Delay", readsVersionZeroState: true)]
 public sealed class Delay(IDurableTimerScheduler? scheduler = null, TimeProvider? timeProvider = null) :
     StatefulActivity<ActivityUnit, DelayState, DurableTimerElapsed>, Contracts.IStatefulActivity
 {
     public const string TimerTriggerProviderId = "provider.durable-timer";
+    private const string ActivityType = "Elsa.Delay";
+    private const string Icon = "Hourglass";
     private const string ResumeTargetId = "resume-target:durable-timer";
 
     /// <summary>The relative duration to suspend for, measured from the initial attempt.</summary>
     [ActivityInput(Key = "Duration", DefaultValue = "00:00:00", DefaultSyntax = "Literal")]
     [Contracts.ActivityInput]
     public TimeSpan Duration { get; set; }
+
+    internal static Contracts.ActivityRegistration Register(IServiceProvider services)
+    {
+        var type = typeof(Delay);
+        var duration = TypeReferenceFactory.FromClrType(typeof(TimeSpan), TypeAliasConvention.CanonicalAlias);
+        var result = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
+        var input = new Contracts.ActivityInputDescriptor(nameof(Duration), duration.Alias, Required: false)
+        {
+            CollectionKind = duration.CollectionKind.ToString(),
+            DisplayName = nameof(Duration),
+            DefaultValue = JsonSerializer.SerializeToElement("00:00:00"),
+            DefaultSyntax = "Literal",
+            SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity
+        };
+        var descriptor = new Contracts.ActivityDescriptor(ActivityType, ActivityTypeMetadata.GetRegisteredVersion(type),
+            Contracts.ActivityKind.Waiting, [input], [], ["Done"], [], Structure: null, IsTrigger: false,
+            Contracts.SideEffectProfile.External, EffectFree: false, WaitsOnTimerOnly: true, Background: null,
+            new Contracts.ActivityPresentation(nameof(Delay), Icon: Icon))
+        {
+            Result = new Contracts.ActivityResultDescriptor(result.Alias, result.CollectionKind.ToString())
+        };
+        return new(type, descriptor, SchedulingRegistration.ReadCapabilities(services),
+            static selected => selected.Timers ? null : "Delay is unavailable on this host. Wait for an event or an HTTP request instead.",
+            static scope => new Delay(scope.GetService<IDurableTimerScheduler>(), scope.GetService<TimeProvider>()));
+    }
 
     int Contracts.IStatefulActivity.StateVersion => 1;
 

@@ -4,7 +4,7 @@ using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Kernel.Native;
 
-namespace Elsa.Workflows.Runtime.KernelHosting;
+namespace Elsa.Modularity.Tests.CorePreview;
 
 /// <summary>
 /// RunJavaScript's engine on the kernel host: the isolated Jint evaluator, with its time, statement and recursion
@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// <c>variables</c>, <c>getVariable</c>, <c>setVariable</c> and, where its node declares it, <c>workflowState</c>; their
 /// writes go to the step state, which the engine applies with the step's commit.
 /// </summary>
-public sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : INativeScripts
+internal sealed class JintNativeScripts(IJavaScriptScriptEvaluator evaluator) : INativeScripts
 {
     /// <inheritdoc />
     public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>

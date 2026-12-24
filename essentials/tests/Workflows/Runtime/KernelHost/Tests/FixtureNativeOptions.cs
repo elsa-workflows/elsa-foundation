@@ -15,15 +15,20 @@ internal static partial class Compiled
     {
         var declarations = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(declarations);
-        var primitives = new LegacyActivitySource(declarations.Select(item => item.ImplementationInstance).OfType<RuntimeActivityRegistration>()
-            .Where(item => !item.UseNativeTwin && item.ActivityType.Name is "WriteLine" or "WriteLines" or "Fault" or "Inline" or "Break"), PrimitiveServices);
-        return primitives.Activities().ToDictionary(item => item.Descriptor.Type, StringComparer.Ordinal);
+        using var provider = declarations.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var installed = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>();
+        var legacy = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>()
+            .Where(item => item.ActivityType == typeof(Elsa.Activities.Primitives.Activities.Fault)), PrimitiveServices);
+        return installed.Concat(legacy.Activities())
+            .Where(item => item.Descriptor.Type is Types.WriteLine or Types.WriteLines or Types.Fault or Types.Inline or Types.Break)
+            .ToDictionary(item => item.Descriptor.Type, StringComparer.Ordinal);
     }
 }
 
 internal sealed class FixtureNativeOptions : Native.NativeExecutionOptions
 {
-    private static readonly RegisteredLeafInvocation PrimitiveRunner = new(null);
+    private static readonly RegisteredLeafInvocation PrimitiveRunner = new();
     private Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? _other;
 
     public FixtureNativeOptions() => base.RunRegisteredLeaf = InvokeAsync;

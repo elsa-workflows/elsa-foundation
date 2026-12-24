@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -163,22 +164,22 @@ public sealed class NullPolicyKernelTests
 
     private static async Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false)
     {
-        using var services = ScriptFixtureServices();
+        using var services = ScriptFixtureServices(new NullScripts());
         var executable = WithValuePolicies(Executable(root,
             new RuntimeVariableDeclaration("retry-count", "RetryCount", new Elsa.Primitives.Models.ValueTypeDescriptor("Int32"), Durable, null),
             new RuntimeVariableDeclaration("customer-name", "CustomerName", new Elsa.Primitives.Models.ValueTypeDescriptor("String"), Durable, null)),
             new WorkflowValuePolicies(DefaultOnNull: defaultOnNull));
         return await NativeTurn.StartAsync(MapRegisteredScript(executable, services), new FixtureNativeOptions
         {
-            Scripts = new NullScripts(), RunRegisteredLeaf = ScriptFixtureRunner(services), UseStructuralJournal = structuralJournal
+            RunRegisteredLeaf = ScriptFixtureRunner(services), UseStructuralJournal = structuralJournal
         });
     }
 
     // A script engine whose every script gives null, as `return null;` does.
-    private sealed class NullScripts : Kernel.Native.INativeScripts
+    private sealed class NullScripts : IJavaScriptScriptEvaluator
     {
-        public ValueTask<Kernel.Native.NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new Kernel.Native.NativeScriptResult(null));
+        public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
+            ValueTask.FromResult(new JavaScriptScriptEvaluationResult(null));
     }
 
     private static string Message(NativeTurn turn) => (string?)(turn.Output as JsonObject)?["Message"] ?? turn.Output?.ToJsonString() ?? "";

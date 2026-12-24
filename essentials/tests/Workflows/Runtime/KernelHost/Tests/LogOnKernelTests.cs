@@ -13,19 +13,19 @@ using Native = Kernel.Native;
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 /// <summary>
-/// Log (spec 1254) on a kernel host. The kernel catalog does not refuse it, and the host runs the one .NET Log activity
-/// as an installed activity, which writes to the host's logging.
+/// Log (spec 1254) on a kernel host. The installed .NET Log activity writes to the host's logging.
 /// </summary>
 public sealed class LogOnKernelTests
 {
     private const string LogKey = LogEntries.LogKey;
 
     [Fact]
-    public void The_kernel_catalog_leaves_Log_to_the_host()
+    public void Log_requires_its_installed_registration()
     {
         Assert.Equal(LogKey, Elsa.Activities.Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(typeof(Log)));
-        Assert.DoesNotContain(LogKey, Native.NativeActivityCatalog.Supported.Keys);
-        Assert.False(Native.NativeActivityCatalog.IsBuiltIn(LogKey));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(Node("log", LogKey))));
+        Assert.Equal("log", refused.Node);
     }
 
     [Fact]
@@ -42,9 +42,18 @@ public sealed class LogOnKernelTests
             ["attributes"] = new JsonObject { ["AcmeTenant"] = "north" },
         }, "instance-1", "frame-1", "log", 0, "effect-1");
 
-        var transition = await LogEntries.Runner().RunAsync(LogEntries.Services(entries), call, CancellationToken.None);
+        using var services = LogEntries.Services(entries);
+        var declarations = new ServiceCollection();
+        new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(declarations);
+        var installed = new LegacyActivitySource(declarations.Select(declaration => declaration.ImplementationInstance)
+            .OfType<RuntimeActivityRegistration>(), services).Activities();
+        var log = Assert.Single(installed, registration => registration.Descriptor.Type == LogKey);
+        Assert.IsType<Log>(log.Create(services));
+        var transition = await new RegisteredLeafInvocation().RunAsync(services, call with { CreateActivity = log.Create },
+            CancellationToken.None);
 
-        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal((Native.TransitionKind.Complete, "Done"), (transition.Kind, transition.Outcome));
+        Assert.Empty(Assert.IsType<JsonObject>(transition.Result));
         var entry = Assert.Single(entries.All);
         Assert.Equal((LogLevel.Error, "Acme.Orders", "Acme order 42 failed"), (entry.Level, entry.Category, entry.Text));
         Assert.Equal("north", entry.Scope["AcmeTenant"]);
@@ -69,7 +78,7 @@ public sealed class LogOnKernelTests
         Assert.Equal((LogLevel.Information, Log.DefaultCategory, "Acme order shipped"), (entry.Level, entry.Category, entry.Text));
     }
 
-    private sealed class Hook(RegisteredLeafInvocation runner, IServiceProvider services)
+    private sealed class Hook(FixtureClrLeafInvocation runner, IServiceProvider services)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             runner.RunAsync(services, call, cancellationToken);

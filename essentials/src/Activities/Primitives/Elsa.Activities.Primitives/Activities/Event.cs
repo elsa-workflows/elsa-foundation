@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Contracts = ActivityContracts::Elsa.Activities;
 
@@ -39,12 +40,14 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(EventName), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity("Elsa.Event", Icon = "Bell")]
+[Activity(ActivityType, Icon = Icon)]
 [TriggerActivity]
+[Contracts.LegacyActivityCheckpoint(Event.ActivityType, Contracts.ActivityKind.Waiting, EventTriggerIndex.Namespace, "Kernel.Native.Event", readsVersionZeroState: true)]
 public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState, EventReceived>, Contracts.IStatefulActivity
 {
     /// <summary>The stable activity type key the trigger extractor's provider matches on.</summary>
     public const string ActivityType = "Elsa.Event";
+    private const string Icon = "Bell";
 
     /// <summary>The activity-local resume-target id of the mid-flow wait path.</summary>
     public const string ResumeTargetId = "resume-target:event";
@@ -80,6 +83,64 @@ public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState,
     [EditorBrowsable(EditorBrowsableState.Never)]
     [Contracts.ActivityInput(Key = nameof(ExpiresAt))]
     public JsonElement? RegisteredMatchDeadline { get; set; }
+
+    internal static Contracts.ActivityRegistration Register()
+    {
+        var type = typeof(Event);
+        var result = TypeReferenceFactory.FromClrType(typeof(EventResult), TypeAliasConvention.CanonicalAlias);
+        var inputs = new Contracts.ActivityInputDescriptor[]
+        {
+            Input<string>(nameof(EventName), required: true),
+            Input<string>(nameof(CorrelationId), nullable: true),
+            Input<bool>(nameof(CanStartWorkflow)) with
+            {
+                DisplayName = "Start new workflows",
+                Description = "Allow matching events to start new workflow instances. When off, this activity can still wait for events in an existing workflow.",
+                DefaultValue = JsonSerializer.SerializeToElement(true)
+            },
+            Input<DateTimeOffset?>(nameof(ExpiresAt), nullable: true) with
+            {
+                DisplayName = "Match deadline",
+                Description = "Optional deadline for matching this wait. Expiry does not wake, time out or cancel the activity.",
+                SecretBindingRefusal = null
+            }
+        };
+        var outputs = new Contracts.ActivityOutputDescriptor[]
+        {
+            Output<string>("Result", "eventName", nameof(EventResult.EventName), required: true, nullable: true),
+            Output<JsonElement?>("Payload", "payload", nameof(EventResult.Payload), required: false, nullable: true)
+        };
+        var descriptor = new Contracts.ActivityDescriptor(ActivityType, ActivityTypeMetadata.GetRegisteredVersion(type),
+            Contracts.ActivityKind.Waiting, inputs, outputs, [], [], Structure: null, IsTrigger: true, Contracts.SideEffectProfile.External,
+            EffectFree: false, WaitsOnTimerOnly: false, Background: null, new Contracts.ActivityPresentation(nameof(Event), Icon: Icon))
+        {
+            Result = new Contracts.ActivityResultDescriptor(result.Alias, result.CollectionKind.ToString())
+        };
+        return new(type, descriptor, static _ => new Event(), keyPrefix: EventTriggerIndex.Namespace);
+
+        static Contracts.ActivityInputDescriptor Input<T>(string key, bool required = false, bool nullable = false)
+        {
+            var reference = TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias);
+            return new(key, reference.Alias, required)
+            {
+                CollectionKind = reference.CollectionKind.ToString(),
+                DisplayName = key,
+                IsNullable = nullable,
+                SecretBindingRefusal = Contracts.SecretBindingRefusalReason.FixedAtPublish
+            };
+        }
+
+        static Contracts.ActivityOutputDescriptor Output<T>(string key, string path, string name, bool required, bool nullable = false)
+        {
+            var reference = TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias);
+            return new(key, reference.Alias, path, required)
+            {
+                CollectionKind = reference.CollectionKind.ToString(),
+                DisplayName = name,
+                IsNullable = nullable
+            };
+        }
+    }
 
     protected override ValueTask<ActivityTransition<EventResult, EventWaitState>> ExecuteAsync(
         ActivityStartContext<EventReceived> context)

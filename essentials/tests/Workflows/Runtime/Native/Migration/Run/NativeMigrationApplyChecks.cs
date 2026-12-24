@@ -73,7 +73,7 @@ internal static class NativeMigrationApplyChecks
                 Json.Write(new MigrationRequest("source", destination, plan)));
 
         static Workflow DefinitionWithJob(string id, TimeSpan timeout) => Wf.Workflow(id, TestWf.Sequence("sequence",
-            new Node("background", typeof(CallService)) { JobTimeout = timeout }));
+            TestWf.AsBackground(new Node("background", typeof(CallService)) { JobTimeout = timeout })));
     }
 
     private static async Task VerifyVersionHoldAsync(Action<bool, string> check)
