@@ -218,6 +218,7 @@ internal static class PostgresShippedFormatChecks
                 await restart.StopAsync(stop);
             }, extended: new(), stop);
         await CheckQueuedCreatorRecoveryAsync(Open, store, inBatch, stop);
+        await CheckLargeStartsAsync(Open, scope, foundation, stop);
         return 0;
 
         async Task<Contract.ActorRef> StartAsync(string workflow, string id) =>
@@ -905,8 +906,8 @@ internal static class PostgresShippedFormatChecks
 
     private static async Task CheckStartNamespaceReplacementAsync(Func<KernelDb> open, string connection, CancellationToken token)
     {
-        var cases = new[] { ("small start", 0, 1), ("large receipt claim", 9_000, 1), ("large creator continuation", 9_000, 2) };
-        foreach (var (name, size, write) in cases)
+        var cases = new[] { ("small start", 0, 1), ("large start's receipt read", 9_000, 1), ("large start's write", 9_000, 2) };
+        foreach (var (name, size, statement) in cases)
         {
             await using var observer = open();
             await CreateNamespaceSwapAsync(observer, token);
@@ -930,7 +931,7 @@ internal static class PostgresShippedFormatChecks
                     CREATE TRIGGER witness AFTER INSERT OR UPDATE ON pin_replacement."Messages"
                         FOR EACH ROW EXECUTE FUNCTION pin_replacement.record_start_write();
                     """, token);
-                var swap = new SwapBeforeStartWrite(observer, write);
+                var swap = new SwapBeforeStartStatement(observer, statement);
                 var settings = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
                     { SearchPath = "pin_swap" }.ConnectionString).AddInterceptors(swap).Options;
                 var admission = new PostgresRootAdmission(() => PostgresPreviewHosting.CreateShippedContext(settings),
@@ -952,12 +953,12 @@ internal static class PostgresShippedFormatChecks
                             AS "Value"
                         """).SingleAsync(token), $"the {name} refuses the post-pin replacement without writing there or retaining an earlier claim");
                 }
-                if (write == 2)
+                if (statement == 2)
                 {
                     var started = await admission.AdmitAsync("pin-swap", "start", spec, cancellationToken: token);
                     var replayed = await admission.AdmitAsync("pin-swap", "start", spec, cancellationToken: token);
                     Require(!started.Duplicate && replayed.Duplicate && started.Reference == replayed.Reference,
-                        "the guarded large startup claims, publishes and replays on its current pinned source");
+                        "the guarded large startup writes, publishes and replays on its current pinned source");
                 }
             }
             finally
@@ -967,14 +968,14 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
-    private sealed class SwapBeforeStartWrite(KernelDb observer, int atWrite) : DbCommandInterceptor
+    private sealed class SwapBeforeStartStatement(KernelDb observer, int at) : DbCommandInterceptor
     {
-        private int _writes;
+        private int _statements;
         internal bool Swapped { get; private set; }
 
         private async Task SwapIfSelectedAsync(DbCommand command, CancellationToken token)
         {
-            if (!command.CommandText.Contains("""INSERT INTO "FoundationRootReceipts" AS r""", StringComparison.Ordinal) || ++_writes != atWrite)
+            if (!command.CommandText.Contains("\"FoundationRootReceipts\"", StringComparison.Ordinal) || ++_statements != at)
                 return;
             await observer.Database.ExecuteSqlRawAsync(SwapNamespaceSql, token);
             Swapped = true;
@@ -1159,6 +1160,33 @@ internal static class PostgresShippedFormatChecks
 
     // The protocol 40 fixture and each other format refuse each other's marker, including protocol 41
     // which shares the checkpoint family. Each other protocol is installed in its own schema.
+    // The receipt of a start refers to its birth, whatever the size of the input, and a start too large to store leaves neither.
+    private static async Task CheckLargeStartsAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress, CancellationToken token)
+    {
+        async Task<Contract.Admission> StartAsync(string id, string input) => await ingress.SendAsync(scope,
+            new Contract.Target.Start(new(WorkflowActor.WorkflowActor.ActorType, "large", input)), id, Contract.Kinds.Start, cancellationToken: token);
+        async Task<(int Receipts, int Births, int Messages)> CountAsync()
+        {
+            await using var db = open();
+            return (await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "FoundationRootReceipts" """).SingleAsync(token),
+                await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "FoundationRootBirths" """).SingleAsync(token),
+                await db.Messages.CountAsync(token));
+        }
+
+        var input = new string('x', 64 * 1024);
+        // Within the limit as it is given, and six times as large once its zero characters are escaped.
+        var tooLarge = new string('\0', 3 * 1024 * 1024);
+        var before = await CountAsync();
+        var started = await StartAsync("large-start", input);
+        Require(started is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "a start with a large input is admitted");
+        Require(await StartAsync("large-start", input) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var again } && again == started.Actor &&
+            await StartAsync("large-start", tooLarge) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var oversized } && oversized == started.Actor,
+            "a repeat of a large start returns its root, also when the repeat itself is too large to store");
+        Require(await StartAsync("too-large", tooLarge) is { Outcome: Contract.AdmissionOutcome.Refused }, "a start too large to store is refused");
+        var after = await CountAsync();
+        Require(after == (before.Receipts + 1, before.Births + 1, before.Messages + 1), "only the admitted start left rows");
+    }
+
     private static async Task RefusalsAsync(string connection, DbContextOptions<KernelDb> shipped, CancellationToken stop)
     {
         foreach (var (name, schema, open) in new (string, string, Func<DbContextOptions<KernelDb>, KernelDb>)[]

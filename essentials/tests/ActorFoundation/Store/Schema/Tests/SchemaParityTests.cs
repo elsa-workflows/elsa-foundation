@@ -66,7 +66,7 @@ public sealed class SchemaParityTests
                     """check FoundationWorkflowTerminalOutputs octet_length("Output") <= 16752640"""
                 ], tables: 0);
             // EF has no foreign key that waits for the commit.
-            Assert.Equal(5, await SchemaDescription.SqliteDeferredReferencesAsync(one));
+            Assert.Equal(0, await SchemaDescription.SqliteDeferredReferencesAsync(one));
             Assert.Equal(0, await SchemaDescription.SqliteDeferredReferencesAsync(other));
             // Like the installer, the migrations order all text by its bytes.
             Assert.Empty(await SchemaDescription.SqliteLanguageOrderedAsync(one));
@@ -96,11 +96,8 @@ public sealed class SchemaParityTests
         await using var other = new NpgsqlConnection(migrated);
         await one.OpenAsync();
         await other.OpenAsync();
-        const string deferred = " DEFERRABLE INITIALLY DEFERRED";
         var expected = await SchemaDescription.OfPostgreSqlAsync(one);
-        // EF has no foreign key that waits for the commit. ADR 0102 names the two writes to reorder before these tables are used.
-        Assert.Equal(4, expected.Count(line => line.EndsWith(deferred, StringComparison.Ordinal)));
-        AssertSame(expected.Select(line => line.Replace(deferred, "", StringComparison.Ordinal)), await SchemaDescription.OfPostgreSqlAsync(other),
+        AssertSame(expected, await SchemaDescription.OfPostgreSqlAsync(other),
             onlyInstalled:
             [
                 // The version of one group of tables. Migrations record versions.

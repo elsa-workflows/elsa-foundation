@@ -76,7 +76,7 @@ internal sealed partial class PostgresRootAdmission
 
         // The preparation stays consumed only if the original receipt, birth, and creator transaction commits.
         var write = await RootAdmissionStatements.For(db).WriteStartAsync(db, pin, new(tenant, digest, stage.Reference, windowMs,
-            ClaimFirst: false, plan.Creator, stage.Fingerprint, Fits: true, plan.Header, plan.Payload, reply?.Address), token);
+            plan.Creator, stage.Fingerprint, plan.Header, plan.Payload, reply?.Address), token);
         if (!await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
         if (!write.Claimed)
         {

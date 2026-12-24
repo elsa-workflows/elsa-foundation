@@ -128,8 +128,7 @@ def shipped_markers(provider):
             name = value
         raise ValueError(f'Cannot derive shipped markers from EfStore.Versions.cs at {name}')
 
-    # Fresh Runtime hosts use the recovery profile. The older RootShipped
-    # declaration remains for explicitly requested preview-store upgrades.
+    # Runtime hosts use the recovery profile. RootShipped is the profile it extends.
     profile = 'RootFailedDeliveryRecovery' if 'RootFailedDeliveryRecovery' in source else 'RootShipped'
     protocol = number(r'\bStoreFormat ' + profile + r'\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
     selector = (r'db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'

@@ -97,8 +97,8 @@ internal sealed partial class PostgresRootAdmission
                 Interlocked.CompareExchange(ref _atomicStartSource, null, prepared);
                 throw new StoreFormatException("The shared PostgreSQL connection did not resolve the selected root store.");
             }
-            var write = await statements.WriteStartAsync(db, current, new(tenant, digest, reference, window, ClaimFirst: false,
-                creator, fingerprint, Fits: true, header, payload, null), ct);
+            var write = await statements.WriteStartAsync(db, current, new(tenant, digest, reference, window,
+                creator, fingerprint, header, payload, null), ct);
             if (write.Enqueued) return true;
             if (write.Claimed) throw new StoreFormatException("The shared transaction must write its accepted creator.");
             winner = await statements.ReadStartReceiptAsync(db, current, tenant, digest, liveOnly: false, ct);

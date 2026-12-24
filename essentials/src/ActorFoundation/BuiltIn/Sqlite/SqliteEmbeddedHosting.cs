@@ -76,28 +76,6 @@ public static partial class SqliteEmbeddedHosting
         return file.Path;
     }
 
-    internal static async Task<bool> UpgradeShippedFormatAsync(string path, RootPublicEventHost? publicEventHost,
-        CancellationToken token)
-    {
-        if (!File.Exists(path)) throw new InvalidOperationException("The previous shipped SQLite file does not exist.");
-        using var file = await AcquireRuntimeFileAsync(path, requests: null, token);
-        var upgradeConnection = new SqliteConnectionStringBuilder(file.ConnectionString) { Pooling = false }.ToString();
-        await using var upgrade = KernelDb.ForSqliteRootRuntime(HostingOptions(upgradeConnection), file.AdmissionDefinitions,
-            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost);
-        var changed = await EfStore.TryUpgradeReleasedSqliteShippedAsync(upgrade, token);
-        KernelDb Previous() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            StoreFormat.RootShippedBeforeUserTasks, publicEventHost);
-        var store = new EfStore(Previous, postgres: false);
-        if (!changed) changed = await store.UpgradeShippedRootFormatAsync(token);
-        var previous = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost), postgres: false);
-        changed |= await previous.UpgradeShippedAssignmentCaptureAsync(token);
-        await using var current = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            publicEventHost: publicEventHost);
-        await EfStore.InstallSqliteShippedAsync(current, partitions: 1, token);
-        return changed;
-    }
-
     // A fault or kill may leave work running. Its runtime lease remains held through process exit.
     private static readonly object FileGate = new();
     private static readonly Dictionary<string, ActiveFile> ActiveFiles = new(StringComparer.Ordinal);

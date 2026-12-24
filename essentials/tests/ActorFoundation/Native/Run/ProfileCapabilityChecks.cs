@@ -600,17 +600,6 @@ internal static class ProfileCapabilityChecks
             StoreDefinitionsRevision.Seed(pagedSqlite) is { StoreSchema: 2, MessageProtocol: 33 } && DefinitionsCodec(pagedSqlite),
             "private paged Events carry an independent protocol and exact physical dispatch definitions");
         mapped |= pagedPostgres.Capabilities;
-        using var previousShipped = KernelDb.ForPostgresRootShippedBeforeUserTasks(options);
-        using var beforeCapture = KernelDb.ForPostgresRootShippedBeforeAssignmentCapture(options, new("fixture", ProtectsStarts: false));
-        Check(previousShipped.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks &&
-            !RootProfiles.Formats.ContainsKey(previousShipped.RequiredFormat) &&
-            beforeCapture.Capabilities == (previousShipped.Capabilities | RootCapabilities.UserTaskWaits),
-            "protocol 39 adds user task waits to the earlier upgrade format");
-        Check(beforeCapture.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture &&
-            !RootProfiles.Formats.ContainsKey(beforeCapture.RequiredFormat) &&
-            sharedPostgres.Capabilities == (beforeCapture.Capabilities | RootCapabilities.AssignmentCapture) &&
-            RootProfiles.MissingPrerequisites(sharedPostgres.Capabilities) == RootCapabilities.None,
-            "assignment capture extends the shared shipped protocol and retains protocol 39 only for upgrade");
         foreach (var capability in Enum.GetValues<RootCapabilities>().Where(c => c != RootCapabilities.None))
             Check(mapped.HasFlag(capability), $"capability {capability} is carried by at least one format");
         // S3 r2: every shipped set is closed under the prerequisite map, and each prerequisite is one that every shipped

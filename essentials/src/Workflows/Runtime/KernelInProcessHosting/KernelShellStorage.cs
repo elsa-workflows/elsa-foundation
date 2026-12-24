@@ -152,8 +152,8 @@ internal abstract class KernelShellStorage
         "Atomic admission requires the Runtime store and the Actor Foundation to use the same database and connection string.";
 
     public static KernelShellStorage CreateBuiltIn(string provider, string? sqlitePath, string? postgresConnectionString,
-        BoundScope? publisherScope = null, bool upgradeActorStoreFormat = false) =>
-        Create(provider, sqlitePath, postgresConnectionString, Profile.Shipped, publisherScope, upgradeActorStoreFormat);
+        BoundScope? publisherScope = null) =>
+        Create(provider, sqlitePath, postgresConnectionString, Profile.Shipped, publisherScope);
 
     internal static KernelShellStorage CreateManagedSchedulesQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
         Create(provider, sqlitePath, postgresConnectionString, Profile.ManagedSchedules);
@@ -198,17 +198,17 @@ internal abstract class KernelShellStorage
         Create(provider, sqlitePath, postgresConnectionString, Profile.PreparedRequestWaits);
 
     private static KernelShellStorage Create(string provider, string? sqlitePath, string? postgresConnectionString, Profile profile,
-        BoundScope? publisherScope = null, bool upgradeActorStoreFormat = false)
+        BoundScope? publisherScope = null)
     {
         var node = $"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}";
         return provider?.Trim().ToLowerInvariant() switch
         {
             "sqlite" when !string.IsNullOrWhiteSpace(sqlitePath) && string.IsNullOrWhiteSpace(postgresConnectionString) =>
-                new Sqlite(node, Path.GetFullPath(sqlitePath), profile, publisherScope, upgradeActorStoreFormat),
+                new Sqlite(node, Path.GetFullPath(sqlitePath), profile, publisherScope),
             // Without a connection string of its own, the PostgreSQL kernel shares the Runtime store's (bound at start).
             "postgresql" when string.IsNullOrWhiteSpace(sqlitePath) =>
                 new Postgres(node, string.IsNullOrWhiteSpace(postgresConnectionString) ? null : postgresConnectionString, profile,
-                    publisherScope, upgradeActorStoreFormat),
+                    publisherScope),
             "sqlite" => throw new InvalidOperationException("Set SqlitePath to a dedicated local database file and leave PostgresConnectionString empty."),
             "postgresql" => throw new InvalidOperationException("Leave SqlitePath empty for the PostgreSQL kernel."),
             _ => throw new InvalidOperationException("Use SQLite or PostgreSQL for WorkflowsRuntimeKernelHosting's Provider.")
@@ -250,7 +250,7 @@ internal abstract class KernelShellStorage
         new(occurrence.Executable.DefinitionId, occurrence.ScheduleKey, new(occurrence.ScheduleReference),
             occurrence.ArmGeneration, occurrence.TimerDeliveryId, occurrence.Due.ToUnixTimeMilliseconds());
 
-    private sealed class Sqlite(string node, string path, Profile profile, BoundScope? publisherScope, bool upgradeActorStoreFormat) : KernelShellStorage
+    private sealed class Sqlite(string node, string path, Profile profile, BoundScope? publisherScope) : KernelShellStorage
     {
         private SqliteEmbeddedFoundation? _foundation = profile switch
         {
@@ -328,12 +328,11 @@ internal abstract class KernelShellStorage
                     Profile.PreparedRequestWaits => SqliteEmbeddedFoundation.ForPreparedWaitQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.RetainedRequestResponse => SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.HeldEphemeralRequest => SqliteEmbeddedFoundation.ForHeldEphemeralRequestQualification(path, node, WorkflowActor.ActorType, protectRootStart),
-                    Profile.Shipped when !upgradeActorStoreFormat => SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node,
+                    Profile.Shipped => SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node,
                         WorkflowActor.ActorType, protectRootStart, publisherScope),
                     _ => SqliteEmbeddedFoundation.WithRootStartProtection(path, node, WorkflowActor.ActorType, protectRootStart, publisherScope)
                 };
             }
-            if (upgradeActorStoreFormat) await Foundation.UpgradeShippedFormatAsync(token);
             await Foundation.InstallShippedAsync(token);
         }
 
@@ -385,16 +384,13 @@ internal abstract class KernelShellStorage
         private readonly string _node;
         private readonly Profile _profile;
         private readonly BoundScope? _publisherScope;
-        private readonly bool _upgradeActorStoreFormat;
-        private readonly bool __upgradeActorStoreFormat;
         private string? _connectionString;
 
-        public Postgres(string node, string? connectionString, Profile profile, BoundScope? publisherScope, bool upgradeActorStoreFormat)
+        public Postgres(string node, string? connectionString, Profile profile, BoundScope? publisherScope)
         {
             _node = node;
             _profile = profile;
             _publisherScope = publisherScope;
-            _upgradeActorStoreFormat = upgradeActorStoreFormat;
             // The same defaults every Elsa EF module applies, so a string shared with the Runtime store stays one string.
             _connectionString = connectionString is null ? null : EfPostgresConnectionDefaults.Apply(connectionString);
             _options = Options(_connectionString);
@@ -431,7 +427,7 @@ internal abstract class KernelShellStorage
         internal override string? AtomicAdmissionConnectionString => _connectionString;
         internal override bool SupportsAtomicAdmission => true;
 
-        internal override Task InstallBeforeMigrationsAsync(CancellationToken token) => _profile == Profile.Shipped && !_upgradeActorStoreFormat
+        internal override Task InstallBeforeMigrationsAsync(CancellationToken token) => _profile == Profile.Shipped
             ? PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
                 sharedDatabase: true, token)
             : Task.CompletedTask;
@@ -504,13 +500,10 @@ internal abstract class KernelShellStorage
                     await PostgresPreviewHosting.InstallManagedSchedulesQualificationAsync(_options, token);
                     break;
                 default:
-                    if (_upgradeActorStoreFormat)
-                        await PostgresPreviewHosting.UpgradeShippedFormatAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token);
-                    else
-                        // A store that shares the Runtime database installs beside the tables other modules (or host-owned
-                        // migrations such as OpenIddict's) created before the shell started (#6350).
-                        await PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
-                            sharedDatabase: SharesRuntimeConnection, token);
+                    // A store that shares the Runtime database installs beside the tables other modules (or host-owned
+                    // migrations such as OpenIddict's) created before the shell started (#6350).
+                    await PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
+                        sharedDatabase: SharesRuntimeConnection, token);
                     break;
             }
             if (TakesPreparedStarts)
@@ -641,7 +634,7 @@ internal abstract class KernelShellStorage
             Profile.PreparedRequestWaits => PostgresPreviewHosting.CreatePreparedWaitQualificationContext(_options, WorkflowActor.ActorType),
             Profile.RetainedRequestResponse => PostgresPreviewHosting.CreateRetainedResponseQualificationContext(_options, WorkflowActor.ActorType),
             Profile.HeldEphemeralRequest => PostgresPreviewHosting.CreateHeldEphemeralRequestQualificationContext(_options),
-            Profile.Shipped when !_upgradeActorStoreFormat => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(_options,
+            Profile.Shipped => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(_options,
                 WorkflowActor.ActorType, protectsStarts: true, _publisherScope),
             _ => PostgresPreviewHosting.CreateShippedContext(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope)
         };

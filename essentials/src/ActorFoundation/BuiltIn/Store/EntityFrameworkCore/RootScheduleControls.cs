@@ -99,7 +99,7 @@ internal static class RootScheduleControls
             "Revision" {revision} NOT NULL,
             "Kind" {text} NOT NULL,
             "Fingerprint" {text} NOT NULL,
-            "Reference" {text} REFERENCES "FoundationScheduleRoots" ("Reference") DEFERRABLE INITIALLY DEFERRED,
+            "Reference" {text} REFERENCES "FoundationScheduleRoots" ("Reference"),
             PRIMARY KEY ("Tenant", "Key")
             """;
     }
@@ -132,7 +132,7 @@ internal static class RootScheduleControls
                     AND (SELECT count(*) FROM pg_catalog.pg_constraint c WHERE c.conrelid = relation.oid AND c.convalidated AND (
                         (c.contype = 'p' AND c.conkey = ARRAY[1,2]::smallint[] AND NOT c.condeferrable)
                         OR (c.contype = 'f' AND c.conkey = ARRAY[8]::smallint[] AND c.confrelid = relation."Inventory"
-                            AND c.confkey = ARRAY[4]::smallint[] AND c.condeferrable AND c.condeferred))) = 2
+                            AND c.confkey = ARRAY[4]::smallint[] AND NOT c.condeferrable))) = 2
             ) AS "Value"
             """).SingleAsync(token);
         if (!valid) throw new StoreFormatException("The PostgreSQL schedule control definitions are incomplete.");
