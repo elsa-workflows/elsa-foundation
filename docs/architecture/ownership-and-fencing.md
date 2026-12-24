@@ -235,7 +235,13 @@ Prefer a connection string targeting one MySQL server. The store reads the crede
 If the host supplies an already open password-authenticated connection, it must have opened it with
 `Persist Security Info=true`. Otherwise Connector/NET hides the password and the store cannot open the separate
 session it needs to end a stalled transaction on time. That setting leaves credentials readable. Keep the connection
-string out of logs. The store restores the original idle and lock limits on a surviving host session.
+string out of logs. The store restores the original idle and lock limits on a surviving host session. If restoring
+those limits fails, it closes the affected connection and clears its pool to prevent the next borrower inheriting
+the short limits. The host should be prepared to reopen the connection. A cleanup failure does not undo a commit.
+
+When the store waits for its own pooled connection, caller cancellation or lease expiry ends the wait for the caller.
+The driver can finish opening the connection later. The store disposes that checkout without starting a transaction.
+The driver may still use resources until its connection timeout, so configure a finite timeout.
 
 Budget for both pools per process and distinct connection string. For example, with `Maximum Pool Size=100`, the
 application and the store can together hold 200 connections. Multiply by the number of processes and allow additional

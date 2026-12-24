@@ -59,7 +59,8 @@ public sealed partial class EfStore
         PinnedCommit? pinned = null, MySqlSessionAbort? abort = null)
     {
         var dialect = RequireDialect();
-        await using var db = create();
+        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+        var db = lifetime.Database;
         // Borrowed: another store owns the transaction and commits it. Pinned: this store opened and pinned it for the
         // batch's preparation reads, and this commit continues in it and commits it.
         var joined = borrowed ?? pinned?.Transaction;
@@ -467,7 +468,8 @@ public sealed partial class EfStore
     {
         if (partitions.Count == 0) return new([], 0);
         var ids = List(partitions.Distinct().Order());
-        await using var db = create();
+        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+        var db = lifetime.Database;
         await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         var begun = await BeginNodeTakeAsync(db, lease, cancellationToken);
         await using var transaction = begun.Transaction;

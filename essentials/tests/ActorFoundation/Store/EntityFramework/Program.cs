@@ -360,6 +360,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags, 
                 return Store(() => new KernelDb(options), FenceInBatch);
             });
         }
+        await using var busy = (Provided)await CreateAsync(2, new StoreSetup());
+        await PooledSessionChecks.RunBusyPool(busy.Admin, (text, seen) => Store(Factory(text, seen), FenceInBatch));
         await using var expiry = (Provided)await CreateAsync(1, new StoreSetup());
         await PooledSessionChecks.RunExpiry(expiry.Admin, (text, seen) => Store(Factory(text, seen), FenceInBatch));
         Console.WriteLine($"{failures} failed");

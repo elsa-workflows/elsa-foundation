@@ -20,7 +20,30 @@ internal sealed class MySqlSessionAbort : IDisposable
     private readonly CancellationTokenSource _deadline = new();
     private readonly CancellationTokenRegistration _onDeadline, _onCaller;
     private (int Session, string Connection)? _target;
-    private Task? _killing;
+    private Task? _killing, _pendingOpen;
+    private readonly TaskCompletionSource _openingCancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // Connector/NET can keep waiting for a pooled connection after cancellation. The opening operation
+    // must finish with its own context. No transaction or user code runs in the abandoned operation.
+    internal readonly struct Context(KernelDb db, MySqlSessionAbort? owner) : IAsyncDisposable
+    {
+        internal KernelDb Database => db;
+
+        public ValueTask DisposeAsync()
+        {
+            if (owner?._pendingOpen is not { } opening) return db.DisposeAsync();
+            _ = DisposeAfterOpenAsync(opening, db);
+            return ValueTask.CompletedTask;
+        }
+
+        private static async Task DisposeAfterOpenAsync(Task opening, KernelDb database)
+        {
+            try { await opening.ConfigureAwait(false); }
+            catch (Exception) { } // The caller already observed cancellation or expiry.
+            try { await database.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception) { } // A failed checkout may already have lost the connection.
+        }
+    }
     private bool _aborted, _commitSent;
 
     internal MySqlSessionAbort(TimeSpan budget, CancellationToken caller)
@@ -48,7 +71,19 @@ internal sealed class MySqlSessionAbort : IDisposable
         {
             Pooling = false, ConnectionTimeout = AttemptSeconds, DefaultCommandTimeout = AttemptSeconds
         };
-        await db.Database.OpenConnectionAsync(cancellationToken);
+        if (ownPool)
+        {
+            // The driver can wait synchronously for a slot. Only abandon a store-owned connection,
+            // never a connection object that the application can immediately reuse.
+            var opening = Task.Run(() => db.Database.OpenConnectionAsync(cancellationToken), cancellationToken);
+            if (await Task.WhenAny(opening, _openingCancelled.Task) != opening)
+            {
+                _pendingOpen = opening;
+                throw new OperationCanceledException("The call ended while waiting for a MySQL connection.");
+            }
+            await opening;
+        }
+        else await db.Database.OpenConnectionAsync(cancellationToken);
         bool ended;
         lock (_sync)
         {
@@ -109,6 +144,7 @@ internal sealed class MySqlSessionAbort : IDisposable
         lock (_sync)
         {
             _aborted = true;
+            _openingCancelled.TrySetResult();
             // The synchronous driver paths do honour their timeouts, so each attempt is bounded.
             if (_target is { } target) _killing ??= Task.Run(() => KillAsync(target.Session, target.Connection));
         }
@@ -146,11 +182,16 @@ internal sealed class MySqlSessionAbort : IDisposable
 
         public async ValueTask DisposeAsync()
         {
-            if (Limits is not null) await Limits.DisposeAsync();        // while the session is still covered
             Task? killing;
             lock (owner._sync) (owner._target, killing) = (null, owner._killing);
             if (killing is not null) await killing;
-            if (Limits is not null) await MySqlSessionLimits.CloseAsync(db);        // the host's connection
+            // Restoration can have to discard a live connection. Retire the target and join a pending
+            // cancellation first so neither the host nor the pool can receive a session still being ended.
+            if (Limits is not null)
+            {
+                await Limits.DisposeAsync();
+                await MySqlSessionLimits.CloseAsync(db);
+            }
         }
     }
 }

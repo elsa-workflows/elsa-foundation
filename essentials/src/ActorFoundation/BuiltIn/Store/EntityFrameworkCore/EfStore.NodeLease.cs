@@ -181,9 +181,10 @@ public sealed partial class EfStore
         {
             try
             {
-                await using var db = create();
-                deadline.CheckRenewalWindow();
                 using var abort = Engine is MySqlEngine ? new MySqlSessionAbort(Timeout.InfiniteTimeSpan, deadline.Token) : null;
+                await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+                var db = lifetime.Database;
+                deadline.CheckRenewalWindow();
                 await using var cover = abort is null ? null : await abort.CoverAsync(db, deadline.Token);
                 await using var transaction = await BeginReadCommittedAsync(db, deadline.Token);
                 if (abort is not null) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(lease), deadline.Token);
@@ -246,7 +247,8 @@ public sealed partial class EfStore
 
     private async ValueTask<Lease?> RetakeInOneTransactionAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
-        await using var db = create();
+        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+        var db = lifetime.Database;
         await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         var begun = await BeginNodeTakeAsync(db, lease, cancellationToken);
         await using var transaction = begun.Transaction;

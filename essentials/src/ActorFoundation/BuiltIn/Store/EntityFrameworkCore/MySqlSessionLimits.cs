@@ -58,16 +58,39 @@ internal sealed class MySqlSessionLimits : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        try
+        var connection = (MySqlConnection)_db.Database.GetDbConnection();
+        if (connection.State == ConnectionState.Open)
         {
-            var connection = (MySqlConnection)_db.Database.GetDbConnection();
-            if (connection.State == ConnectionState.Open)
+            try
             {
-                await using var command = new MySqlCommand(_limits, connection);
-                await command.ExecuteNonQueryAsync(CancellationToken.None);
+                // A projection has no owner watchdog. Only the synchronous driver read honours its timeout.
+                using var command = new MySqlCommand(_limits, connection) { CommandTimeout = 5 };
+                command.ExecuteNonQuery();
+            }
+            catch (Exception)
+            {
+                // The transaction has already ended. Keep its outcome, but never lend an unconfirmed session
+                // back to the host. Clear only the affected pool before returning this connection to it.
+                if (connection.State == ConnectionState.Open)
+                {
+                    try { MySqlConnection.ClearPool(connection); }
+                    catch (Exception)
+                    {
+                        // A normal Close alone can pool the altered session. Ask this connection to
+                        // end its own session before close if Connector/NET could not clear its pool.
+                        try
+                        {
+                            using var discard = new MySqlCommand(
+                                FormattableString.Invariant($"KILL CONNECTION {connection.ServerThread}"), connection) { CommandTimeout = 5 };
+                            discard.ExecuteNonQuery();
+                        }
+                        catch (Exception) { } // The server can close the socket before returning an answer.
+                    }
+                    try { connection.Close(); }
+                    catch (Exception) { }
+                }
             }
         }
-        catch (Exception) { }       // only on a broken session, which nobody uses again
         await CloseAsync(_db);
     }
 
