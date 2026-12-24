@@ -17,6 +17,29 @@ public sealed partial class EfStore
 
     bool IWorkerJobStore.SupportsWorkerScopeHints => postgres;
 
+    async ValueTask<int[]?> IWorkerJobStore.ReadSparseWorkerScopesAsync(string tenant, WorkerScan scan, CancellationToken token)
+    {
+        await using var db = create();
+        if (!db.UsesRootWorkerPickup || !db.Database.IsNpgsql())
+            throw new StoreFormatException("Worker scope hints require PostgreSQL's pickup qualification profile.");
+        await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        if (scan == WorkerScan.Queued) await RequirePostgresWorkerPickupIndexAsync(db, token);
+
+        // Bound raw index entries, including duplicates. Never deduplicate a tenant-sized result in SQL.
+        // On overflow the caller falls back to the existing partition batches.
+        var query = scan switch
+        {
+            WorkerScan.Queued => """SELECT "Partition" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {0} AND "Slot" IS NULL AND "ReceiptUntil" IS NULL LIMIT {1} /* sparse-queued */""",
+            // Every pending result holds a slot. Count even unreported grants against the raw limit,
+            // so this lookup uses the tenant-first slot index rather than scanning other tenants' results.
+            WorkerScan.Staged => """SELECT CASE WHEN "PendingResult" IS NOT NULL THEN "Partition" END AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {0} AND "Slot" IS NOT NULL ORDER BY "OriginPartition", "OriginActor", "OriginCreation", "Slot" LIMIT {1} /* sparse-staged */""",
+            WorkerScan.Assigned => """SELECT "OriginPartition" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {0} AND "Slot" IS NOT NULL LIMIT {1} /* sparse-assigned */""",
+            _ => throw new ArgumentOutOfRangeException(nameof(scan))
+        };
+        var scopes = await db.Database.SqlQueryRaw<int?>(query, tenant, QualifiedWorkerPickup.ScopeBatchSize + 1).ToArrayAsync(token);
+        return scopes.Length <= QualifiedWorkerPickup.ScopeBatchSize ? scopes.Where(x => x.HasValue).Select(x => x.GetValueOrDefault()).ToArray() : null;
+    }
+
     async Task<int[]> IWorkerJobStore.ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(scopes.Length, 1);
