@@ -50,14 +50,16 @@ public sealed class KernelShellStoreConfigurationTests
         Assert.Contains("SQLite, PostgreSQL, Custom", refused.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Two_providers_with_the_selected_name_are_refused()
+    [Theory]
+    [InlineData("custom")]
+    [InlineData("SQLite")]
+    public void Two_providers_with_one_name_are_refused(string selected)
     {
         var services = new ServiceCollection();
-        var feature = new WorkflowsRuntimeKernelInProcessHostingFeature { Provider = "custom" };
+        var feature = CreateFeature(selected, useWebHost: false);
         feature.ConfigureServices(services);
         services.AddSingleton<IEngineStoreProvider>(new CustomEngineStoreProvider("Custom", "first.db"));
-        services.AddSingleton<IEngineStoreProvider>(new CustomEngineStoreProvider("CUSTOM", "second.db"));
+        services.AddSingleton<IEngineStoreProvider>(new CustomEngineStoreProvider("CUSTOM ", "second.db"));
 
         Assert.Contains("More than one", Assert.Throws<InvalidOperationException>(() => feature.PostConfigureServices(services)).Message,
             StringComparison.Ordinal);

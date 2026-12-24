@@ -154,18 +154,6 @@ public sealed partial class EfStore
             throw new StoreFormatException("The installed playback projection is incomplete.");
     }
 
-    internal bool SupportsPlayback()
-    {
-        using var db = create();
-        return db.UsesRootPlayback;
-    }
-
-    internal bool SupportsDescendantPlayback()
-    {
-        using var db = create();
-        return db.UsesRootPlaybackDescendants;
-    }
-
     private sealed record PlaybackRoot(int Partition, string Actor, long RetainedAfter, long Latest, long? LastRecordedAt);
     private sealed record PlaybackOrdinal(long Ordinal);
     private sealed record PlaybackInvalid(long Sequence);

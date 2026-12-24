@@ -1342,8 +1342,7 @@ function getDiagnosticDestinations(navigation: StudioNavigationContribution[]) {
 
   return navigation.filter(item => {
     if (item.id === "diagnostics" || item.path === "/diagnostics") return false;
-    const isRuntimeEvidenceSettings = item.id === "workflows-runtime-diagnostics" && item.path === "/workflows/runtime-diagnostics";
-    return isRuntimeEvidenceSettings || isDiagnosticsDescendant(item);
+    return isDiagnosticsDescendant(item);
   });
 }
 
@@ -1357,19 +1356,15 @@ function describeDiagnosticDestination(item: StudioNavigationContribution) {
   if (item.id === "console" && item.path === "/diagnostics/console") {
     return "Inspect live console output.";
   }
-  if (item.id === "workflows-runtime-diagnostics" && item.path === "/workflows/runtime-diagnostics") {
-    return "Review runtime evidence capture policy settings.";
-  }
   return "Open this destination.";
 }
 
-type DiagnosticPreviewKind = "telemetry" | "logs" | "console" | "runtime-evidence" | "generic";
+type DiagnosticPreviewKind = "telemetry" | "logs" | "console" | "generic";
 
 function getDiagnosticPreviewKind(item: StudioNavigationContribution): DiagnosticPreviewKind {
   if (item.id === "open-telemetry" && item.path === "/diagnostics/open-telemetry") return "telemetry";
   if (item.id === "structured-logs" && item.path === "/diagnostics/structured-logs") return "logs";
   if (item.id === "console" && item.path === "/diagnostics/console") return "console";
-  if (item.id === "workflows-runtime-diagnostics" && item.path === "/workflows/runtime-diagnostics") return "runtime-evidence";
   return "generic";
 }
 
@@ -1424,18 +1419,6 @@ function DiagnosticPreview({ kind }: { kind: DiagnosticPreviewKind }) {
             <text className="diagnostics-preview-prompt" x="27" y="108">$</text>
             <rect className="diagnostics-preview-accent" x="43" y="100" width="126" height="6" rx="3" />
             <rect className="diagnostics-preview-muted" x="27" y="116" width="193" height="5" rx="2.5" />
-          </>
-        ) : null}
-        {kind === "runtime-evidence" ? (
-          <>
-            <rect className="diagnostics-preview-panel" x="14" y="40" width="292" height="88" rx="6" />
-            <path className="diagnostics-preview-accent-line" d="M53 59 74 67v18c0 12-9 20-21 25-12-5-21-13-21-25V67z" />
-            <path className="diagnostics-preview-check" d="m43 82 7 7 13-15" />
-            <rect className="diagnostics-preview-muted" x="91" y="56" width="94" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-accent" x="91" y="67" width="153" height="7" rx="3.5" />
-            <rect className="diagnostics-preview-muted" x="91" y="84" width="119" height="5" rx="2.5" />
-            <rect className="diagnostics-preview-soft" x="91" y="95" width="185" height="7" rx="3.5" />
-            <rect className="diagnostics-preview-muted" x="91" y="112" width="82" height="5" rx="2.5" />
           </>
         ) : null}
         {kind === "generic" ? (

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using Elsa.Primitives.Extensions;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Versioning;
 
@@ -32,7 +33,7 @@ internal static class ActivityClassDescriptor
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,
             type.IsDefined(typeof(EffectFreeAttribute)), type.IsDefined(typeof(WaitsOnTimerOnlyAttribute)),
             background is null ? null : new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome),
-            new ActivityPresentation(type.Name, Icon: declaration.Icon)
+            new ActivityPresentation(type.Name.Humanize(), Icon: declaration.Icon)
             {
                 IsDiscoverable = declaration.IsDiscoverable,
                 Palette = palette is null ? null : new(palette.ContainerModes, palette.SlotIds, palette.AncestorActivityTypes,
@@ -123,7 +124,7 @@ internal static class ActivityClassDescriptor
             IsNullable = new NullabilityInfoContext().Create(property).WriteState == NullabilityState.Nullable,
             OmitNullLiteral = input.OmitNullLiteral,
             SecretBindingRefusal = refusal?.Reason,
-            DisplayName = input.DisplayName ?? property.Name,
+            DisplayName = input.DisplayName ?? property.Name.Humanize(),
             Description = input.Description,
             Category = input.Category,
             Order = input.Order,
@@ -165,7 +166,7 @@ internal static class ActivityClassDescriptor
         {
             CollectionKind = reference.CollectionKind.ToString(),
             IsNullable = new NullabilityInfoContext().Create(property).ReadState == NullabilityState.Nullable,
-            DisplayName = output.DisplayName ?? property.Name,
+            DisplayName = output.DisplayName ?? property.Name.Humanize(),
             Description = output.Description
         };
     }

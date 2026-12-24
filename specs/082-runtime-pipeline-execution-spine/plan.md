@@ -2,7 +2,7 @@
 
 **Branch**: `claude/confident-grothendieck-c5bbe6` | **Date**: 2026-07-02 | **Spec**: [spec.md](spec.md)
 
-**Input**: [spec.md](spec.md); accepted decision [ADR 0029](../../docs/adr/0029-runtime-execution-flows-through-the-pipelines.md); sizing [pipeline wiring sizing](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-execution-pipeline-wiring-sizing.md).
+**Input**: [spec.md](spec.md); accepted decision [ADR 0029](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0029-runtime-execution-flows-through-the-pipelines.md); sizing [pipeline wiring sizing](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-execution-pipeline-wiring-sizing.md).
 
 ## Summary
 

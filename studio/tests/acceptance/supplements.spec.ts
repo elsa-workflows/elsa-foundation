@@ -231,8 +231,7 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   await capture(page, info, "touch-local-views");
 
   await tap(link("Settings"), "Settings entry");
-  // Settings controls are tapped and recorded, outside the changed shell targets' 44px rule. The stock host offers no
-  // Runtime diagnostics section (its runtime API omits that relation, #4704), so a Workflow authoring section stands in.
+  // Settings controls are tapped and recorded, outside the changed shell targets' 44px rule.
   await activateSettingsSection(page, "Activity availability", tap);
   await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
   await expect(link("Settings")).toHaveAttribute("aria-current", "page");
@@ -385,13 +384,6 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "identity-capabilities.json", { url: catalogUrl, method: "GET", status: catalog.status(), body: await catalog.text(),
     expectation: "identity/providers:read is absent from the actual session, so the protected provider catalog denies it" });
   expect(catalog.status(), "The identity-provider catalog denies the authenticated reader").toBe(403);
-  // The kernel host serves no runtime diagnostics settings yet; value capture settings belong to #5647. Studio offers a
-  // section only when the host advertises it. When this relation appears, restore the read-only Runtime diagnostics checks
-  // (disabled level controls and Save, "Current user can view settings but cannot change them.").
-  const runtime = discovered.body.capabilities.find(item => item.id === "elsa.api.runtime" && !item.status);
-  expect(runtime, "elsa.api.runtime is available in the actual capability document").toBeTruthy();
-  expect(runtime!.links.filter(link => link.rel === "runtime-diagnostics"),
-    "The kernel host advertises no runtime diagnostics; restore the read-only settings checks once it does (#5647)").toEqual([]);
 
   const sectionSelect = page.getByRole("combobox", { name: "Settings section", exact: true });
   await expect(sectionSelect).toBeVisible();
@@ -410,9 +402,6 @@ test("restricted principal settings access", async ({ page }, info) => {
     await activateSettingsSection(page, "Appearance");
     await expect(pane.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
   }
-  // A host without runtime diagnostics gets no section for it.
-  await expect(sectionSelect.locator("option", { hasText: "Runtime diagnostics" })).toHaveCount(0);
-  await capture(page, info, "restricted-no-runtime-diagnostics");
   await activateSettingsSection(page, "Appearance");
   await expect(sectionSelect.locator("option:checked")).toHaveText("Appearance");
   await capture(page, info, "restricted-keyboard-recovery");
@@ -626,8 +615,10 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
     ? { path: "/workflows/definitions", view: "Definitions", heading: page.getByRole("heading", { name: "Workflow definitions", exact: true }) }
     : { path: "/workflows/executables", view: "Executables", heading: page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true }) };
   const absent = design
-    ? { path: "/workflows/executables", view: "Executables", capability: "elsa.api.runtime", settings: "/settings/workflows-runtime-diagnostics", section: "Runtime diagnostics", settingsCapability: "elsa.api.runtime" }
-    : { path: "/workflows/definitions", view: "Definitions", capability: "elsa.api.workflow-design", settings: "/settings/workflows-activity-availability", section: "Activity availability", settingsCapability: "elsa.api.activity-design" };
+    ? { path: "/workflows/executables", view: "Executables", capability: "elsa.api.runtime" }
+    : { path: "/workflows/definitions", view: "Definitions", capability: "elsa.api.workflow-design" };
+  // The runtime plane owns no settings section, so only the runtime-only composition has one to miss.
+  const absentSettings = design ? null : { path: "/settings/workflows-activity-availability", section: "Activity availability", capability: "elsa.api.activity-design" };
   await signIn(page, available.path, admin.username, admin.password, available.heading);
   const discovered = await capabilities(page, backend);
   await attachJson(info, "subset-capabilities.json", discovered);
@@ -663,14 +654,17 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
   await unavailable.getByRole("button", { name: "Technical details", exact: true }).click();
   await expect(unavailable.getByText(`This backend does not support ${absent.capability}.`, { exact: true })).toBeVisible();
   await capture(page, info, `${plane}-${design ? "runtime" : "design"}-view-unavailable`);
-  await page.goto(absent.settings);
-  const sections = page.getByRole("navigation", { name: "Settings sections", exact: true });
-  await expect(sections.getByRole("link", { name: "Appearance", exact: true })).toBeVisible();
-  await expect(sections.getByRole("link", { name: absent.section, exact: true })).toHaveCount(0);
-  const settingsNotice = page.locator(".settings-pane .empty-state[role=status]").filter({ visible: true });
-  await expect(settingsNotice).toHaveText(new RegExp(`^(You don't have access to this section\\.|This backend does not support ${absent.settingsCapability.replace(/\./g, "\\.")}\\.)$`));
-  const settingsPresentation = (await settingsNotice.textContent()) ?? "";
-  await capture(page, info, `${plane}-${design ? "runtime" : "design"}-settings-unavailable`);
+  let settingsPresentation: string | undefined;
+  if (absentSettings) {
+    await page.goto(absentSettings.path);
+    const sections = page.getByRole("navigation", { name: "Settings sections", exact: true });
+    await expect(sections.getByRole("link", { name: "Appearance", exact: true })).toBeVisible();
+    await expect(sections.getByRole("link", { name: absentSettings.section, exact: true })).toHaveCount(0);
+    const settingsNotice = page.locator(".settings-pane .empty-state[role=status]").filter({ visible: true });
+    await expect(settingsNotice).toHaveText(new RegExp(`^(You don't have access to this section\\.|This backend does not support ${absentSettings.capability.replace(/\./g, "\\.")}\\.)$`));
+    settingsPresentation = (await settingsNotice.textContent()) ?? "";
+    await capture(page, info, `${plane}-design-settings-unavailable`);
+  }
   // Keyboard recovery returns to the plane this composition does serve.
   await keyboardTo(page, workflows);
   await page.keyboard.press("Enter");
@@ -678,7 +672,7 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
   await expect(available.heading).toBeVisible();
   if (design) await capture(page, info, "design-recovery");
   const observation: Record<string, unknown> = { plane, availableCapabilityIds: availableIds, defaultView: available.path, absentView: absent.path,
-    absentViewPresentation: viewPresentation, settingsBookmark: absent.settings, settingsPresentation, realBackendComposition: true };
+    absentViewPresentation: viewPresentation, settingsBookmark: absentSettings?.path, settingsPresentation, realBackendComposition: true };
   if (!design) {
     await expect(sidebar.getByRole("button", { name: "Integrations", exact: true })).toHaveCount(0);
     await capture(page, info, "runtime-integrations-absent");

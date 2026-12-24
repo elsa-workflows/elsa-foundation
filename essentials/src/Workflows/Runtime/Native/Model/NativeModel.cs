@@ -150,26 +150,19 @@ public class NativeExecutionOptions
     public Func<GraphOutputAssignment, JsonNode, bool>? ValidateGraphOutput { get; init; }
 
     /// <summary>
-    /// What a publishing host serves for the id a Dispatch Workflow names. A designer's Dispatch names a definition, and a
-    /// publishing host serves each definition as one artifact at a time, so it answers with the workflow id it serves now,
-    /// with none, or with several (<see cref="ServedDefinition"/>). It is read once per child start, and that one answer
-    /// decides the start:
-    /// <list type="bullet">
-    /// <item>one workflow: the child starts it;</item>
-    /// <item>several, none of them the default: the Dispatch faults with <c>dispatch.ambiguous</c>;</item>
-    /// <item>none: the child starts the workflow the id names if the registry holds it, and otherwise the Dispatch faults
-    /// with <c>dispatch.unpublished</c>. A child start never goes through <see cref="ResolveWorkflow"/>.</item>
-    /// </list>
-    /// Without it, the child starts the workflow the id names. It is read inside the turn, so a turn that runs again after a
-    /// lost commit may start a version published in between.
+    /// The workflow a child start reaches by the definition id it names, or why it may not start (<see cref="ServedDefinition"/>).
+    /// A publishing host sets it. It is read once per child start, inside the turn, so a turn that runs again after a lost commit
+    /// may start a version published in between. A child start whose target was pinned at publication does not read it.
+    /// Without it, the child starts the workflow the id names.
     /// </summary>
     public Func<string, ServedDefinition>? ServedWorkflow { get; init; }
 
-    /// <summary>Validates and normalizes the evaluated inputs of an exact compiled child, and resolves its mode, before staging its start.</summary>
-    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
-        PrepareTestRunChildStart { get; init; }
-    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
-        PreparePublishedChildStart { get; init; }
+    /// <summary>
+    /// Validates and normalizes the evaluated inputs of the exact child a step starts, and resolves its mode, before its start is
+    /// staged. The Boolean says whether the parent is a Test Run.
+    /// </summary>
+    internal Func<ChildSelection, JsonObject?, bool, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
+        PrepareChildStart { get; init; }
 
     /// <summary>
     /// The workflow for an id the registry does not hold, which the host loads (null when it has none). A publishing host's
@@ -181,31 +174,16 @@ public class NativeExecutionOptions
     public Func<string, CancellationToken, ValueTask<Workflow?>>? ResolveWorkflow { get; init; }
 }
 
-/// <summary>What a publishing host serves for a definition (<see cref="NativeExecutionOptions.ServedWorkflow"/>): one workflow, none, or several.</summary>
-public readonly record struct ServedDefinition
+/// <summary>What a publishing host answers for a definition (<see cref="NativeExecutionOptions.ServedWorkflow"/>): the workflow that serves it, or the fault of a step that names it.</summary>
+public sealed record ServedDefinition
 {
-    private ServedDefinition(string? workflow, bool several, Workflow? selected = null) =>
-        (Workflow, Several, Selected) = (workflow, several, selected);
+    private ServedDefinition(Workflow? workflow, ActivityFault? refusal) => (Workflow, Refusal) = (workflow, refusal);
 
-    /// <summary>The workflow that serves the definition, when one does.</summary>
-    public string? Workflow { get; }
+    public Workflow? Workflow { get; }
+    public ActivityFault? Refusal { get; }
 
-    internal Workflow? Selected { get; }
-
-    /// <summary>Whether several serve it and none is the one a Dispatch reaches first.</summary>
-    public bool Several { get; }
-
-    public static ServedDefinition None => default;
-    public static ServedDefinition SeveralServe => new(null, true);
-    public static ServedDefinition By(string workflow) => new(workflow ?? throw new ArgumentNullException(nameof(workflow)), false);
-
-    /// <summary>Captures the served workflow and its exact executable selection in one read.</summary>
-    public static ServedDefinition FromWorkflow(Workflow workflow) =>
-        new((workflow ?? throw new ArgumentNullException(nameof(workflow))).Id, false, workflow);
-
-    // Selection evidence travels with the answer. The public serving decision is still its workflow ID and ambiguity.
-    public bool Equals(ServedDefinition other) => Workflow == other.Workflow && Several == other.Several;
-    public override int GetHashCode() => HashCode.Combine(Workflow, Several);
+    public static ServedDefinition By(Workflow workflow) => new(workflow ?? throw new ArgumentNullException(nameof(workflow)), null);
+    public static ServedDefinition Refused(ActivityFault refusal) => new(null, refusal ?? throw new ArgumentNullException(nameof(refusal)));
 }
 
 // ---- the state: live frames, scheduled work, waits, variables, results ---------------------------------------------
@@ -1080,12 +1058,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         IReadOnlyDictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget> children)
     {
         var testRun = turn.TestScopeId is not null;
-        var preparePublished = options.PreparePublishedChildStart;
+        var prepare = options.PrepareChildStart;
+        if (prepare is null && !testRun) return (transition, null);
         List<Trigger>? triggers = null;
         List<Effect>? effects = null;
         foreach (var trigger in transition.Triggers ?? [])
         {
-            if (trigger is not ChildTrigger child || !testRun && (child.ReferenceInput is null || preparePublished is null))
+            if (trigger is not ChildTrigger child)
             {
                 (triggers ??= []).Add(trigger);
                 continue;
@@ -1097,7 +1076,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         foreach (var effect in transition.Effects ?? [])
         {
-            if (effect is not DispatchEffect { ReferenceInput: not null } detached || preparePublished is null)
+            if (effect is not DispatchEffect detached)
             {
                 (effects ??= []).Add(effect);
                 continue;
@@ -1109,19 +1088,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         return (transition with { Triggers = triggers, Effects = effects }, null);
 
-        async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> Prepare(
-            ChildWorkflowTarget target, JsonNode? input)
-        {
-            if (target.InputSelection is { } selection && input is null or JsonObject)
-            {
-                if (!testRun && preparePublished is not null)
-                    return await preparePublished(selection, input as JsonObject, cancellationToken);
-                if (testRun && options.PrepareTestRunChildStart is { } prepareTestRun)
-                    return await prepareTestRun(selection, input as JsonObject, cancellationToken);
-            }
-            return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
-                "The host could not validate the input object against an exact published child."));
-        }
+        ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> Prepare(ChildWorkflowTarget target, JsonNode? input) =>
+            prepare is not null && target.Selection is { } selection && input is null or JsonObject
+                ? prepare(selection, input as JsonObject, testRun, cancellationToken)
+                : ValueTask.FromResult<(JsonObject?, string?, ActivityFault?)>((null, null,
+                    new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
+                        "The host could not validate the input object against an exact published child.")));
     }
 
     // The four registered waits share this path, independent of the installed module.
@@ -1178,14 +1150,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
-    internal const string UnpublishedFaultCode = "dispatch.unpublished";
-    internal const string AmbiguousFaultCode = "dispatch.ambiguous";
-
     /// <summary>
-    /// The workflow each child start of <paramref name="t"/> starts, by the id its Dispatch names. A Dispatch names a
-    /// definition or a workflow, and the host says which workflow serves a definition (<see cref="NativeExecutionOptions.ServedWorkflow"/>),
-    /// read once per id here. On a publishing host, a Dispatch the host serves nothing for, and whose id the registry does not
-    /// hold, is refused with the fault returned, as is one several serve; nothing starts then.
+    /// The workflow each child start of <paramref name="t"/> starts: the one publication pinned for the input that names it, or
+    /// else the one the host serves for the definition now (<see cref="NativeExecutionOptions.ServedWorkflow"/>), read once per
+    /// name. A Test Run chooses the same way. When the host refuses a name, nothing starts and the fault is returned.
     /// </summary>
     private Dictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget>? ChildTargets(Frame frame, Transition t, out ActivityFault? refused)
     {
@@ -1198,55 +1166,27 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         var named = (t.Triggers ?? []).OfType<ChildTrigger>().Select(child => (Definition: child.Workflow, child.ReferenceInput))
             .Concat((t.Effects ?? []).OfType<DispatchEffect>().Select(dispatch => (Definition: dispatch.Workflow, dispatch.ReferenceInput)));
-        var node = _wf.Nodes[frame.Node];
-        foreach (var (id, reference) in named)
+        var pins = _wf.Nodes[frame.Node].WorkflowReferencePins;
+        foreach (var name in named)
         {
             targets ??= new();
-            var key = (id, reference);
-            if (targets.ContainsKey(key)) continue;
-            if (reference is not null && node.WorkflowReferencePins.TryGetValue(reference, out var exact) && exact.Definition == id)
-            {
-                targets[key] = turn.TestScopeId is not null ? new(exact.ArtifactId, TestRunChild: exact) :
-                    new(exact.ArtifactId) { PublishedPin = exact };
-                continue;
-            }
-            if (turn.TestScopeId is not null)
-            {
-                if (node.TestRunChild is not { } child || child.Definition != id.Trim())
-                {
-                    refused = new ActivityFault(UnpublishedFaultCode,
-                        $"Dispatch Workflow names definition '{id}', which has no exact child executable in this Test Run.");
-                    return null;
-                }
-                targets[key] = new(child.ArtifactId, TestRunChild: child);
-                continue;
-            }
-            if (options.ServedWorkflow is not { } served)
-            {
-                targets[key] = Registered(id);
-                continue;
-            }
-            var answer = served(id);
-            if (answer.Workflow is { } workflow)
-                targets[key] = answer.Selected is { } selected ? new(workflow, selected) : Registered(workflow);
-            else if (answer.Several)
-            {
-                refused = new ActivityFault(AmbiguousFaultCode,
-                    $"Definition '{id}' is published in several channels and none is 'default'. Publish it to the default channel.");
-                return null;
-            }
-            else if (registry.TryGet(id, out var registered)) targets[key] = new(id, registered);
+            if (targets.ContainsKey(name)) continue;
+            if (name.ReferenceInput is { } input && pins.TryGetValue(input, out var pin) && pin.Definition == name.Definition)
+                targets[name] = new(pin.ArtifactId, pin.Definition, pin.ExecutableSelection);
+            else if (options.ServedWorkflow is not { } serves)
+                targets[name] = registry.TryGet(name.Definition, out var registered) ? ChildWorkflowTarget.Of(registered) : new(name.Definition);
             else
             {
-                refused = new ActivityFault(UnpublishedFaultCode,
-                    $"Dispatch Workflow names definition '{id}', which is not published on this host. Publish it, then run the workflow again.");
-                return null;
+                var answer = serves(name.Definition);
+                if (answer.Workflow is not { } served)
+                {
+                    refused = answer.Refusal;
+                    return null;
+                }
+                targets[name] = ChildWorkflowTarget.Of(served);
             }
         }
         return targets;
-
-        ChildWorkflowTarget Registered(string workflow) =>
-            new(workflow, registry.TryGet(workflow, out var registered) ? registered : null);
     }
 
     private void Unregister(string id, WaitEntry wait, bool cancel)

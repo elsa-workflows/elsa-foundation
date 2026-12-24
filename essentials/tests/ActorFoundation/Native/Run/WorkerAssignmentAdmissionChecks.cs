@@ -732,7 +732,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     var target = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
                     await using var cursorDb = Open();
                     var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
-                    var selection = PostgresRootSelection.SealRunning(cursor, Tenant, target.Id);
+                    var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                     var terminate = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
                         new Contract.Target.Ref(target), "terminate-staged", Contract.Kinds.Terminate,
                         Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
@@ -1031,7 +1031,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 else
                 {
                     var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(read, token);
-                    var selection = PostgresRootSelection.SealRunning(cursor, Tenant, target.Id);
+                    var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                     admitted = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                         operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
                         : await sqlite.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
@@ -1254,7 +1254,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         SELECT "FoundationParkRevision" AS "Value" FROM "Instances" WHERE "Id" = {parent.Actor.Id}
                         """).SingleAsync(token);
                     var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(read, token);
-                    var selection = PostgresRootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
+                    var selection = RootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
                     var request = postgres
                         ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                             operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
@@ -1660,7 +1660,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var cursorDb = Open();
                 var cursor = postgres ? await pg.OpenJournalCursorAsync(token)
                     : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
-                var selection = PostgresRootSelection.SealRunning(cursor, Tenant, target.Id);
+                var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                 var admitted = postgres
                     ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                         "terminate-" + name, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
@@ -2408,7 +2408,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var cursorDb = Open();
                 var cursor = postgres ? await pg.OpenJournalCursorAsync(token)
                     : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
-                var selection = PostgresRootSelection.SealTerminal(cursor, Tenant, actor.Id, ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
+                var selection = RootSelection.SealTerminal(cursor, Tenant, actor.Id, ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
                 var deletion = postgres
                     ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(actor),
                         operation, Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)

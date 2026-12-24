@@ -492,8 +492,8 @@ the current core but are refused or behave differently on the kernel:
    - `Status` reads `Completed` for a child that completed, after the outcome; the Native model no longer passes the
      foundation's `Finished` on.
    - `ChildWorkflowExecutionId` is the child's run, with or without a wait.
-   - A start that fails (the definition is not published, or several channels serve it) still faults the activity on
-     the kernel (`dispatch.unpublished`, `dispatch.ambiguous`); it does not complete with `DispatchFailed`.
+   - A start that fails (the definition is not published, or several versions of it are) faults the activity on the
+     kernel (`dispatch.target-not-eligible`, spec 1255 FR-008); it does not complete with `DispatchFailed`.
 2. **Children on PostgreSQL, and `Children: true` on the Workbench Core Preview.** The #5794 description names this
    slice "PostgreSQL child workflows (Dispatch)". It is not filed yet. Until it lands, the Workbench refuses Dispatch at
    publish whenever the Core Preview publications are on.

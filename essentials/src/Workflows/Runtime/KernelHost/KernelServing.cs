@@ -1,5 +1,6 @@
 using Elsa.Activities;
 using Elsa.Persistence.Core.Models;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
@@ -34,7 +35,7 @@ public sealed record KernelServedSlot(string SlotId, string DefinitionId, string
 /// </summary>
 public sealed class KernelServing
 {
-    /// <summary>The slot a publication serves unless it names another: the one a Dispatch reaches first.</summary>
+    /// <summary>The slot a publication serves unless it names another.</summary>
     public const string DefaultSlotName = "default";
 
     private readonly IReadOnlyList<ITriggerIndex> _requestIndexes;
@@ -100,16 +101,22 @@ public sealed class KernelServing
     internal long Generation => Interlocked.Read(ref _generation);
 
     /// <summary>
-    /// What serves a definition now, for a Dispatch that names it (<see cref="NativeExecutionOptions.ServedWorkflow"/>): its
-    /// default slot's workflow, else the one slot's that serves it; none when no slot serves it; several when other slots do
-    /// and none is the default.
+    /// What serves a definition now, for a step that names it (<see cref="NativeExecutionOptions.ServedWorkflow"/>): the one
+    /// executable its slots serve, however many slots there are. A definition no slot serves, or whose slots serve different
+    /// executables, is refused, the default slot among them or not. Publication pins a fixed id by the same rule (spec 1255 FR-004).
     /// </summary>
     public ServedDefinition ServedWorkflow(string definition)
     {
-        var serving = _state.Slots.Values.Where(slot => slot.DefinitionId == definition).ToArray();
-        if (serving.Length == 0) return ServedDefinition.None;
-        var reached = serving.FirstOrDefault(slot => slot.SlotName == DefaultSlotName) ?? (serving.Length == 1 ? serving[0] : null);
-        return reached is null ? ServedDefinition.SeveralServe : ServedDefinition.FromWorkflow(reached.Workflow);
+        var serving = _state.Slots.Values.Where(slot => slot.DefinitionId == definition).Select(slot => slot.Workflow)
+            .DistinctBy(workflow => workflow.Id).ToArray();
+        return serving switch
+        {
+            [var workflow] => ServedDefinition.By(workflow),
+            [] => Refuse(WorkflowTargetFault.NotPublished(definition)),
+            _ => Refuse(WorkflowTargetFault.Ambiguous(definition))
+        };
+
+        static ServedDefinition Refuse(string message) => ServedDefinition.Refused(new(WorkflowTargetFault.Code, message));
     }
 
     internal bool IsHostWorkflow(string workflow, string definition) => FindHostWorkflow(workflow, definition) is not null;

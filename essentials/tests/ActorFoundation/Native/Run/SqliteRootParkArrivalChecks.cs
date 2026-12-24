@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using System.Reflection;
 using Kernel.Durable;
@@ -46,7 +47,7 @@ internal static partial class SqliteHostLifetimeChecks
             await store.EnableRootSelfSendsAsync(token);
             await store.EnableRootJobsAsync(token);
             await store.EnableRootChildrenAsync(token);
-            var reads = new GeneratedRootReads(store, cursor, 8, provider: "sqlite");
+            var reads = new RootReads(store, cursor, 8);
             var executor = new SqliteArrivalActor(fixture);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindSqliteWorkerNode(executor.Withholds)), executor,
                 store.RootSelfIssuer, rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
@@ -92,7 +93,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the arrival inbox uses its actor-scoped partial index with both kept reasons");
             var heldInput = await db.Messages.AsNoTracking().SingleAsync(row => row.Target == parked.Actor.Id && row.Kind == "held", token);
             Require(successor.Epoch > epoch && kept.State == parked.State && view.Park == oldView!.Park && executor.OrdinaryTurns == 0 &&
-                PostgresRootSelection.OpenPark(cursor, view.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, view.Park!.At) &&
+                RootSelection.OpenPark(cursor, view.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, view.Park!.At) &&
                 inbox.Items.Where(input => input.Id != "held-before-park").ToArray() is
                     [{ Id: "fail", State: Contract.DeliveryState.Consumed }, { Id: "arrival", State: Contract.DeliveryState.Arrived }] &&
                 heldInput is { Done: false, InboxScope: InboxKey.FoundationOccurrenceScope, KeepUntil: > 0 } && heldInput.ReplyTo == pending.Address &&
@@ -553,7 +554,7 @@ internal static partial class SqliteHostLifetimeChecks
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "a later arrival produces a second kept row");
                 var parked = await DriveAsync(owner, root, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
                 var previous = (await reads.GetAsync(scope, root, token))!;
-                var paging = new GeneratedRootReads(store, cursor, pageSize: 1, provider: "sqlite");
+                var paging = new RootReads(store, cursor, pageSize: 1);
                 var first = await paging.ReadParkInboxAsync(scope, root, previous.Selection!, cancellationToken: token);
                 Require(first is { Items: [{ Kind: "fail" }], Next: not null }, "the first page starts after the pending delayed delivery");
 
@@ -585,7 +586,7 @@ internal static partial class SqliteHostLifetimeChecks
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the first Park admits two arrivals in release order");
                 await DriveAsync(owner, root, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
-                var parkReads = new GeneratedRootReads(store, cursor, pageSize: 1, provider: "sqlite");
+                var parkReads = new RootReads(store, cursor, pageSize: 1);
                 var first = await parkReads.ReadParkInboxAsync(scope, root, selection, cancellationToken: token);
                 Require(first is { Items: [{ Kind: "fail", State: Contract.DeliveryState.Consumed }], Next: not null },
                     "the exact Park inbox starts with the consumed delivery");

@@ -119,12 +119,6 @@ public sealed partial class EfStore
             throw new StoreFormatException("The installed sequenced journal projection is incomplete.");
     }
 
-    internal bool SupportsSequencedJournal()
-    {
-        using var db = create();
-        return db.UsesRootSequencedJournal;
-    }
-
     internal sealed record SequencedJournalRow(long AsOf, bool SourceReady, long? RootRevision, int? History, long? FirstRevision, long? ExpectedFirstRevision,
         long? RetainedFromSequence, long? LatestSequence, long? LastRecordedAt, long? FirstSequence, long? LastSequence,
         long? Revision, long? RecordedAt, long? BodyBytes, string? Entries,

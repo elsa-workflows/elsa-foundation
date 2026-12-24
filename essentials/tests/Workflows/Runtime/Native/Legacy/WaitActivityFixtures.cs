@@ -114,6 +114,8 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
     IReadOnlyList<string> IPrototypeCaptureBehavior.PreserveAbsentCaptures => [nameof(DispatchResult.Output)];
 
     internal const string InvalidInputFaultCode = "dispatch.input.invalid";
+    /// <summary>The designer's input that names the child, under which publication pins it.</summary>
+    internal const string ReferenceInput = "WorkflowDefinitionId";
 
     [Input] public string Workflow { get; set; } = "";
     [Input] public JsonObject? Input { get; set; }
@@ -131,10 +133,11 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
         return new(WaitForCompletion
             // A waited child is the parent's own: cancelling the parent, or this activity, cancels it. Without a wait
             // the child is detached and nothing cancels it with its parent.
-            ? Suspend(new DispatchState(Workflow), new ChildTrigger(Workflow, Input, Mode) { CorrelationId = correlationId })
+            ? Suspend(new DispatchState(Workflow), new ChildTrigger(Workflow, Input, Mode) { ReferenceInput = ReferenceInput, CorrelationId = correlationId })
             // The model adds the child's id when the effect starts it.
             : Complete(new DispatchResult(null, DispatchResult.Dispatched), DispatchResult.Dispatched).With(new DispatchEffect(Workflow, Input, Mode)
             {
+                ReferenceInput = ReferenceInput,
                 CorrelationId = correlationId,
                 RunIdResultMember = nameof(DispatchResult.ChildWorkflowExecutionId)
             }));

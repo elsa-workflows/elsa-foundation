@@ -1229,34 +1229,6 @@ paths:
                       type: object
                       additionalProperties: true
 
-  /runtime/workflows/diagnostics/settings:
-    get:
-      tags: [Runtime]
-      operationId: getRuntimeDiagnosticsSettings
-      responses:
-        '200':
-          description: Runtime diagnostics settings
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RuntimeDiagnosticsSettings'
-    put:
-      tags: [Runtime]
-      operationId: saveRuntimeDiagnosticsSettings
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RuntimeDiagnosticsSettings'
-      responses:
-        '200':
-          description: Saved runtime diagnostics settings
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RuntimeDiagnosticsSettings'
-
 components:
   securitySchemes:
     bearerAuth:
@@ -2433,6 +2405,3 @@ components:
             checkpointCadence: { type: string, enum: [Immediate, Coalesced] }
             maxSegmentCheckpoints: { type: [integer, 'null'], minimum: 1 }
             inspectionGranularity: { type: string, enum: [activity-level, boundary-level] }
-    RuntimeDiagnosticsSettings:
-      type: object
-      additionalProperties: true

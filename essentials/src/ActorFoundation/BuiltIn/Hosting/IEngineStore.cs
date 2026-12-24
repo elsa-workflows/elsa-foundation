@@ -11,7 +11,7 @@ namespace Kernel.Foundation.Hosting;
 /// </summary>
 public interface IEngineStoreProvider
 {
-    /// <summary>The name that selects this provider. Case is ignored.</summary>
+    /// <summary>The name that selects this provider. Case and surrounding spaces are ignored.</summary>
     string Name { get; }
 
     /// <summary>Creates the store of one host. It does not connect yet.</summary>

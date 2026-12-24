@@ -7045,7 +7045,6 @@
         "essentials/src/Workflows/Runtime/Core/Models/RuntimeExecutionMaterial.cs"
       ],
       "goldenEvidence": [
-        "extensions/Bpmn/tests/Tests/BpmnServiceFaultPolicyTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/RuntimeModelMaterialTests.cs",
         "specs/1207-json-data-integrity-baseline/evidence/generate-model-material-hash-vectors.py",
         "specs/1207-json-data-integrity-baseline/evidence/model-material-hash-vectors.json"

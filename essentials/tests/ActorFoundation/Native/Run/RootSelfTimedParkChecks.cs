@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -46,7 +47,7 @@ internal static class RootSelfTimedParkChecks
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var reads = postgres ? await store.OpenPreviewRootReadsAsync(cancellationToken: token)
-                : new GeneratedRootReads(store, await SqliteRootAdmission.ReadSelectionCursorAsync(db, token), 8, "sqlite");
+                : new RootReads(store, await SqliteRootAdmission.ReadSelectionCursorAsync(db, token), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
             var root = postgres ? new Contract.ActorRef((await pg.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;
