@@ -182,11 +182,8 @@ propagation task, not an implied amendment in this decision.
 - [ADR 0066](0066-reusable-activity-publication-orders-writes-instead-of-one-transaction.md) remains
   accepted evidence for the current Groundwork topology. Reconcile its ordered-write/redrive model
   only after the EF cross-module transaction spike proves whether one transaction replaces it.
-- [ADR 0052](0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md) preserves
-  the provider-neutral checkpoint-atomic and at-least-once semantics; its Groundwork prototype
-  references require EF proof.
-- [ADR 0062](0062-execution-evidence-starts-in-memory-and-adds-groundwork-durability.md) names
-  Groundwork as the only durable Execution Evidence provider and requires a replacement decision.
+- [ADR 0052](0052-execution-evidence.md) preserves the provider-neutral checkpoint-atomic and
+  at-least-once semantics of Execution Evidence, with EF Core as its durable provider.
 - Groundwork-specific statements in Runtime, diagnostics, serialization, program-goal, spec, plan,
   and evidence artifacts remain truthful history until their owning issues reconcile them. The
   still-proposed [Runtime Execution Evidence PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/runtime-execution-evidence-prd.md) has

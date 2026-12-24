@@ -64,7 +64,7 @@ distributed storage and J-Test consumer conformance.
 - [Runtime Execution Seam](runtime-execution-seam.md)
 - [Diagnostics Observability Readiness](diagnostics-observability-readiness.md)
 - [ADR 0020: runtime checkpoint post-commit work](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md)
-- [Execution Evidence ADR series](../adr/0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md)
+- [ADR 0052: Execution Evidence](../adr/0052-execution-evidence.md)
 
 ## Current Roadmap Notes
 
