@@ -870,7 +870,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         var recorded = inspection["valueSnapshots"]!.AsArray().LastOrDefault(value =>
                 (string?)value!["subject"] == subject.ToString() && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
             ?? throw new Xunit.Sdk.XunitException($"Step '{step.ExecutableNodeId}' has no recorded {subject} '{name}': {inspection.ToJsonString()}");
-        return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload"))["payload"];
+        return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload?format=plain"))["payload"];
     }
 
     // ---- HTTP ----------------------------------------------------------------------------------------------------
