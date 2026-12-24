@@ -194,7 +194,7 @@ protocol) and the record branch (`IPublishState`, git) behind interfaces; the wo
 
 ```bash
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- plan \
-  --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/versions" [--bootstrap true|false] \
+  --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/versions" [--bootstrap true|false] [--candidate true|false] \
   [--force-advance <ids> --force-reason <text>] [--github-output <file>] [--summary <file>] [--remote origin]
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
   --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --plan-dir "$RUNNER_TEMP/versions" \
@@ -204,14 +204,12 @@ dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
 Both exit 0 when done, 1 when they refused or a publish failed, and 2 on invalid input. An empty `--force-advance`
 with an empty `--force-reason` means none, so the workflow passes its dispatch inputs as they are.
 
-On a push to `main` the pack job runs neither command until the same commit's CI push run has succeeded
-([`tools/ci/await_ci_result.py`](../ci/await_ci_result.py), #4002). A CI run that fails, or is cancelled by a newer
-push, fails the Packages run before anything is packed: nothing reaches the feed, `publish-state` is not written, and
-`docker.yml` admits no image build for the commit. The newer commit's own run then publishes every change the refused
-one would have (FR-020). Manual runs do not wait; the operator chose the commit. If no CI push run for the commit ever
-appears, the gate waits out its budget (85 minutes in the workflow) and fails; publish it with a manual run.
+The workflow runs nightly on `main` and by hand; a push to `main` does not start it. The nightly run packs what a publish
+would push, as a check, and publishes nothing. `docker.yml` builds images from the artifact of a nightly or manual run, so
+run Packages on the commit first. A run with `publish` or `bootstrap` refuses at once unless `Build & test` has passed on
+its commit (#4002).
 
-**`plan`**, the pack job's first publisher step (after the CI gate on a push), asks the remote whether `publish-state` exists (an unanswered question fails;
+**`plan`**, the pack job's first publisher step, asks the remote whether `publish-state` exists (an unanswered question fails;
 it is never taken for "no") and decides the run's mode:
 
 | Run | `publish-state` | Mode | Computed against | Pushes |
@@ -254,7 +252,7 @@ unsigned pre-cutover package with different bytes, use the [historical recovery 
 The next run must see the same inputs for those
 packages; if a later commit changed one of them before any run recorded it, the feed's copy no longer matches and
 the publish fails as a collision for [operator repair](#repair) (FR-019, #2083). A bootstrap that stops part way **after a successful write-back**
-leaves `publish-state` in place, and the next push to `main` publishes the remainder at their first versions.
+leaves `publish-state` in place, and the next publish from `main` publishes the remainder at their first versions.
 If an initial PUT was accepted but read-back or the first write-back failed while the remote record is absent, follow the [first-bootstrap recovery procedure](#verify-a-foundation-preview-package).
 
 The workflow serializes every run from `main`, from its plan to its write-back, on the concurrency group
@@ -265,6 +263,22 @@ package artifact or feed write; the release path does not pack or publish it.
 
 To rehearse against a scratch feed, run `plan`, pack as the workflow does, and `publish` with `--feed` at the scratch
 feed and `--remote` at a scratch repository, which then holds the record.
+
+## Release candidate
+
+A manual Packages run from a release branch with `candidate: true` packs the packages of a stable release at their
+final versions (spec 150 GA-001, GA-002). It holds what the server images ship: the packages the
+[profiles](../../docker/profiles) install, the Foundation host's project references and the packages it downloads by
+default. [`release-packages.txt`](release-packages.txt) adds the few that no image contains. Every first-party package
+these reference comes along, and all of Line A when one member is among them. Each one advances past its
+last published version and carries no prerelease label: `4.0.31-preview` becomes `4.0.32`. Every other package stays a
+preview and is left out. The versions follow `publish-state`'s tip, so a preview published afterwards makes the
+candidate stale; compare the `state_commit` in its `plan.json`.
+
+The run uploads the packages, their SBOMs and the plan, and publishes nothing. It is refused on `main`, because image
+builds and the publish job take runs from `main` only. Packing fails when a stable package depends on a prerelease one
+(NU5104). `publish` refuses versions without a prerelease label, so emptying `ElsaPrereleaseLabel` cannot start a
+stable release by accident. The order of a whole release is in [Releasing Elsa 4.0](../../docs/contributing/releasing.md).
 
 ## Repair
 

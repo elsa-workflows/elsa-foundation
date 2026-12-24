@@ -97,7 +97,7 @@ public static class EfMySqlIdempotentScript
 
         // EF builds its script with Environment.NewLine and this runs before EfToolingLineEndings.Utf8Lf
         // normalizes it, so the endings a Windows run produces are folded here rather than matched for.
-        var lines = script.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var lines = EfToolingLineEndings.Lf(script).Split('\n');
         var start = GuardedRegionStart(lines, module);
         if (start < 0)
             return script;
