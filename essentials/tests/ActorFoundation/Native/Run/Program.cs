@@ -19,8 +19,6 @@ if (args is ["playback-observations", var observationProvider and ("sqlite" or "
     return await PlaybackChecks.RunAsync(observationProvider == "postgres");
 if (args is ["terminal-output-encoding", var outputProvider and ("sqlite" or "postgres")])
     return await TerminalOutputEncodingChecks.RunAsync(outputProvider == "postgres");
-if (args is ["history-audit", var auditProvider and ("sqlite" or "postgres"), var auditStore, .. var auditWindow] && auditWindow.Length <= 2)
-    return await HistoryAudit.RunAsync(auditProvider == "postgres", auditStore, auditWindow);
 if (args is ["workbench-http-waits", var waitsProvider and ("sqlite" or "postgres"), var waitsWorkbench])
 {
     await Elsa.Workbench.Qualification.WorkbenchChecks.RunHttpWaitsAsync(waitsWorkbench, waitsProvider == "postgres");
@@ -439,7 +437,7 @@ if (args is ["memory", ..]) return await Memory.RunAsync(args.Length > 1 ? int.P
 Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-variants <mode> | join-replay-variants | cost sqlite | cost postgres <connection> | " +
     "shipped-write-budget <sqlite|postgres> <checked|in-batch> [--require-budget] | root-sequenced-journal <sqlite|postgres> <checked|in-batch> | " +
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
-    "history-audit <sqlite|postgres> <SQLite file or PostgreSQL connection> [from position] [to position] | playback-writer-parity <sqlite|postgres> | " +
+    "playback-writer-parity <sqlite|postgres> | " +
     "playback-observations <sqlite|postgres> | terminal-output-encoding <sqlite|postgres> | " +
     "workbench-http-waits <sqlite|postgres> <executable> | workbench-children <sqlite|postgres> <executable> | " +
     "workbench-assignment-capture <sqlite|postgres> <executable> | " +
