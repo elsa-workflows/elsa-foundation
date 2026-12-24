@@ -217,7 +217,6 @@ public sealed record ActivityContractTypeCapability(
     string Category,
     string DefaultEditor,
     IReadOnlySet<CollectionKind> SupportedCollectionKinds,
-    bool SupportsNull,
     bool SupportsDurability,
     IReadOnlySet<string> CompatibleStorageDriverKeys);
 

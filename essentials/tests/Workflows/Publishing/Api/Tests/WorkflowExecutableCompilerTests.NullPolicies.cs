@@ -37,13 +37,11 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Theory]
-    [InlineData("String", false, false, "Literal")]
-    [InlineData("Int32", false, true, "Literal")]
-    [InlineData("Int32", true, false, "Literal")]
-    [InlineData("String", false, false, "literal")]
-    [InlineData("Int32", false, true, "literal")]
-    [InlineData("Int32", true, false, "LITERAL")]
-    public async Task SetOutput_uses_the_declared_output_type_instead_of_the_authored_fallback(string alias, bool policy, bool refused, string syntax)
+    [InlineData("String", false, "Literal")]
+    [InlineData("Int32", false, "Literal")]
+    [InlineData("Int32", true, "LITERAL")]
+    [InlineData("DateTime", false, "literal")]
+    public async Task SetOutput_writes_null_to_an_output_of_any_type_and_uses_its_declared_type(string alias, bool policy, string syntax)
     {
         var root = new ActivityNode("set", "", [
             new("name", ArgumentValue.FromClr("count", syntax), null, null, null, null),
@@ -53,17 +51,45 @@ public sealed partial class WorkflowExecutableCompilerTests
         version.State = version.State! with { Outputs = [new("count", "count", new(alias), null, "Count", null, false)],
             StrategyOptions = new() { NullHandling = new() { DefaultOnNull = policy } } };
         var compiler = TestCompiler.Create(new FakeVersionStore(version), new FakeActivityVersionStore([]), _activityStructureService, TestWellKnownTypeRegistry.Create());
-        if (refused)
-        {
-            var error = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
-            Assert.Contains("VF-ACT-004", error.Message);
-        }
-        else
-        {
-            var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-            Assert.Equal(alias, executable.RootActivity.InputBindings["value"].TargetType.Alias);
-            Assert.Equal(ValuePresence.ExplicitNull, executable.RootActivity.InputBindings["value"].Literal!.Presence);
-        }
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+        Assert.Equal(alias, executable.RootActivity.InputBindings["value"].TargetType.Alias);
+        Assert.Equal(ValuePresence.ExplicitNull, executable.RootActivity.InputBindings["value"].Literal!.Presence);
+    }
+
+    /// <summary>#6466, ADR 0045 section 2: an authored member accepts null whatever its type, so none needs a declared default.</summary>
+    [Theory]
+    [InlineData("DateTime")]
+    [InlineData("DateTimeOffset")]
+    [InlineData("DateOnly")]
+    [InlineData("TimeOnly")]
+    [InlineData("TimeSpan")]
+    [InlineData("Guid")]
+    [InlineData("Int32")]
+    [InlineData("Boolean")]
+    [InlineData("String")]
+    public async Task An_optional_workflow_input_of_any_type_publishes_without_a_default(string alias)
+    {
+        var version = WorkflowVersion(Node("consumer", Text("first")), inputs: [WorkflowInput("expiresAt", new(alias), false)]);
+
+        var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        var input = Assert.Single(executable.InputContract!.Inputs);
+        Assert.False(input.DefaultValue.HasValue);
+    }
+
+    [Theory]
+    [InlineData("DateTime")]
+    [InlineData("Guid")]
+    [InlineData("Int32")]
+    [InlineData("Boolean")]
+    [InlineData("String")]
+    public async Task A_variable_of_any_type_publishes_without_a_default_and_gets_no_invented_value(string alias)
+    {
+        var version = WorkflowVersion(Node("consumer", Text("first")), variables: [new("expiresAt", "expiresAt", new(alias), null, null)]);
+
+        var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        Assert.Null(Assert.Single(executable.WorkflowVariables).InitialBinding);
     }
 
     [Fact]

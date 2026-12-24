@@ -246,7 +246,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var source = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var item = new Case("portable-null", "Int32", "variables.captured = null; return 1;", null, "0", "VF-ACT-004", ["VF-NULL-001"], Setter: true);
+        var item = new Case("portable-undefined", "Any", "return {order:{discount:undefined}};", "{\"order\":{}}", "{\"order\":{\"discount\":null}}");
         var convertedVersion = await ImportedVersion(source, item, enabled);
         var original = await source.RunAsync(await source.PublishWorkflowAsync(convertedVersion));
         var version = await source.ReadAsync(services => services.GetRequiredService<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore>().GetAsync(convertedVersion));
@@ -259,10 +259,11 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         var published = await destination.PublishWorkflowAsync(Elsa3ImportHost.Required(imported, "version", "id"));
         var replay = await destination.RunAsync(published);
         Assert.Equal(original.Workflow!.Status, replay.Workflow!.Status);
-        Assert.Equal(enabled ? WorkflowExecutionStatus.Completed : WorkflowExecutionStatus.Faulted, replay.Workflow.Status);
+        Assert.Equal(WorkflowExecutionStatus.Completed, replay.Workflow.Status);
         var left = original.Workflow.RootVariableFrame!.Values["captured"]; var right = replay.Workflow.RootVariableFrame!.Values["captured"];
         Assert.Equal(left.Presence, right.Presence);
-        if (enabled) Assert.Equal(0, right.InlineValue!.Value.GetInt32());
+        using var expected = JsonDocument.Parse(enabled ? item.On : item.Off!);
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, right.InlineValue!.Value), replay.Describe());
         Assert.Equal(await Diagnostics(source, original), await Diagnostics(destination, replay));
     }
 

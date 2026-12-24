@@ -315,7 +315,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     private sealed class DefaultContractCapabilities : IActivityContractCapabilityCatalog
     {
         public IReadOnlyCollection<ActivityContractTypeCapability> Types { get; } = [new("String", "String", "Test", "Test",
-            Enum.GetValues<CollectionKind>().ToHashSet(), true, true, new HashSet<string>(StringComparer.Ordinal) { "elsa.json" })];
+            Enum.GetValues<CollectionKind>().ToHashSet(), true, new HashSet<string>(StringComparer.Ordinal) { "elsa.json" })];
     }
 
     private sealed class DefaultPublications(params ActivityDefinitionVersionPublication[] values) : IActivityDefinitionVersionPublicationStore

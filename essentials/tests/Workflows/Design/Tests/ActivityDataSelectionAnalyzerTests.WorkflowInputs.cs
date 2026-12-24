@@ -20,16 +20,16 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
 {
     private static readonly InputDefinition RenamedInput = new("customer-ref", "customer", new("String"), null, "Customer", null, true);
 
-    [Fact]
-    public async Task Intrinsic_metadata_preserves_a_contributed_convention_alias_null_contract()
+    [Theory]
+    [InlineData("Int32")]
+    [InlineData("DateTime")]
+    [InlineData("contributed-enum")]
+    public async Task Intrinsic_value_target_accepts_null_whatever_the_variable_type(string alias)
     {
-        using var provider = Provider(services =>
-        {
-            new SerializationFeature().ConfigureServices(services);
-            services.AddSingleton<IVariableTypeDescriptorCatalog, NullableChoiceCatalog>();
-        });
-        provider.GetRequiredService<IWellKnownTypeRegistry>().RegisterType(typeof(MetadataChoice), "Acme.NullableChoice");
-        var type = new TypeReference(TypeAliasConvention.CanonicalAlias(typeof(MetadataChoice)));
+        // A variable accepts null whatever its type (ADR 0045 section 2); no type descriptor is consulted for it.
+        using var provider = Provider(services => new SerializationFeature().ConfigureServices(services));
+        provider.GetRequiredService<IWellKnownTypeRegistry>().RegisterType(typeof(MetadataChoice), "Acme.Choice");
+        var type = new TypeReference(alias == "contributed-enum" ? TypeAliasConvention.CanonicalAlias(typeof(MetadataChoice)) : alias);
         var intrinsic = Node("set") with { Intrinsic = new(AuthoredWorkflowIntrinsicKind.Set, type, new("choice")) };
         var document = Document(Sequence(intrinsic)) with { Variables = [new("choice", "Choice", type, null, null)] };
         var result = await Analyzer(provider).AnalyzeAsync(document, new("set", "value"));
@@ -38,13 +38,6 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     }
 
     private enum MetadataChoice { First = 1 }
-
-    private sealed class NullableChoiceCatalog : IVariableTypeDescriptorCatalog
-    {
-        public IEnumerable<TypeDescriptor> GetDescriptors() =>
-            [new("Acme.NullableChoice", typeof(MetadataChoice), "Choice", "Test", "select", new HashSet<CollectionKind>([CollectionKind.Single]), true, true, new HashSet<string> { "elsa.json" })];
-        public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
-    }
 
     [Fact]
     public async Task A_workflow_offers_the_request_read_of_an_input_by_its_name()

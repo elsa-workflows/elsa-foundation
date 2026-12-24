@@ -40,7 +40,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         var versionRequest = new StartActivityVersionTestRun(fixture.PublishedVersion!.DefinitionVersionId, "null-refusal", supplied);
         var response = published ? await fixture.Service.StartVersionAsync(versionRequest) : await fixture.Service.StartAsync(request);
         Assert.Equal("ValidationRejected", response.Status);
-        Assert.Equal("activity.test-run.preparation-failed", response.Failure?.Code);
+        Assert.Equal("activity.test-run.input-invalid", response.Failure?.Code);
         Assert.Null(response.ArtifactId);
         Assert.Null(response.SourceReferenceId);
         Assert.Null(response.CommandDispatchStatus);

@@ -384,7 +384,7 @@ public sealed partial class AgentPublicationTests
     private sealed class Capabilities : IActivityContractCapabilityCatalog
     {
         public IReadOnlyCollection<ActivityContractTypeCapability> Types => new[] { "String", "Guid", "System.Text.Json.JsonElement" }.Select(alias =>
-            new ActivityContractTypeCapability(alias, alias, "Primitives", "text", new HashSet<CollectionKind> { CollectionKind.Single }, true, true, new HashSet<string> { "elsa.json" })).ToArray();
+            new ActivityContractTypeCapability(alias, alias, "Primitives", "text", new HashSet<CollectionKind> { CollectionKind.Single }, true, new HashSet<string> { "elsa.json" })).ToArray();
     }
     private sealed class MetadataModel : IAgentModelCapabilitiesSource
     {

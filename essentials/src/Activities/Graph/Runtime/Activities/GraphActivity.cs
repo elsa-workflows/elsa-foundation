@@ -54,13 +54,6 @@ public sealed class GraphActivity(
     /// </summary>
     public const string EntryCompletedWithoutMappingFaultCode = "activity.graph.entry-completed-without-mapping";
 
-    private IRuntimeTypeNullability? _typeDescriptors;
-    internal GraphActivity WithTypeDescriptors(IRuntimeTypeNullability? descriptors)
-    {
-        _typeDescriptors = descriptors;
-        return this;
-    }
-
     private OutcomeSelection? _completeSelection;
     private OutcomeSelection? _mappedSelection;
     private readonly IPortableExpressionEvaluator? _portableExpressionEvaluator = portableExpressionEvaluator;
@@ -270,7 +263,7 @@ public sealed class GraphActivity(
                 evaluator,
                 capturedAt,
                 cancellationToken);
-        var initializedVariables = await scope.WithTypes(_wellKnownTypeRegistry, _typeDescriptors).InitializeVariablesAsync(
+        var initializedVariables = await scope.InitializeVariablesAsync(
             Descriptor.Variables,
             evaluator,
             capturedAt,
@@ -347,7 +340,7 @@ public sealed class GraphActivity(
             if (StringComparer.OrdinalIgnoreCase.Equals(expression.Syntax, "Literal") ||
                 StringComparer.OrdinalIgnoreCase.Equals(expression.Syntax, "Object"))
             {
-                return CoerceExpressionResult(expression.Value, expectedType, context, target, warnings);
+                return CoerceExpressionResult(expression.Value, expectedType, warnings);
             }
 
             if (StringComparer.OrdinalIgnoreCase.Equals(expression.Syntax, "Input"))
@@ -357,7 +350,7 @@ public sealed class GraphActivity(
                     ?? throw new InvalidOperationException($"Graph Input expression references undeclared input '{referenceKey}'.");
                 scope.RecordExpressionPolicy(target, scope.Inputs.Values.Where(row => row.Metadata.GetValueOrDefault(RuntimeMetadataKeys.BoundaryReferenceKey) == referenceKey));
                 var value = await ReadDeclaredInputAsync(scope, input, cancellationToken);
-                return CoerceExpressionResult(value, expectedType, context, target, warnings);
+                return CoerceExpressionResult(value, expectedType, warnings);
             }
 
             if (evaluatingOutputs && StringComparer.OrdinalIgnoreCase.Equals(expression.Syntax, "Variable"))
@@ -373,7 +366,7 @@ public sealed class GraphActivity(
                 var captured = await scope.ReadVariableAsync(reference.ReferenceKey, cancellationToken);
                 if (!captured.Exists)
                     throw new InvalidOperationException($"Graph variable '{reference.ReferenceKey}' has no captured value for this invocation.");
-                return CoerceExpressionResult(captured.Value, expectedType, context, target, warnings);
+                return CoerceExpressionResult(captured.Value, expectedType, warnings);
             }
 
             var portableEvaluator = _portableExpressionEvaluator
@@ -404,14 +397,9 @@ public sealed class GraphActivity(
                 if (!variableNames.Add(variable.Name))
                     throw new InvalidOperationException($"Graph variable name '{variable.Name}' is declared more than once and cannot be exposed through variables.");
 
-                // A declared variable with no value reads its supported type default, or null.
+                // A declared variable with no value reads null, whatever its type (ADR 0045 §2).
                 var captured = await scope.ReadVariableAsync(variable.ReferenceKey, cancellationToken);
-                var variableType = ReadType(variable.Type);
-                object? initial = null;
-                if (!NullPolicyDefaults.AcceptsNull(variableType.ToTypeReference(), _wellKnownTypeRegistry, _typeDescriptors) &&
-                    _wellKnownTypeRegistry?.TryGetTypeOrDefault(variableType.Alias, out var clrType) == true)
-                    NullPolicyDefaults.TryGetTypeDefault(clrType, out initial);
-                ambientVariables.Add(variable.Name, captured.Exists ? ToJsonElement(captured.Value) : JsonValueConversion.SerializeToElement(initial));
+                ambientVariables.Add(variable.Name, captured.Exists ? ToJsonElement(captured.Value) : JsonValueConversion.SerializeToElement<object?>(null));
             }
 
             scope.RecordExpressionPolicy(target, scope.Inputs.Values.Concat(scope.Variables.Values));
@@ -430,7 +418,7 @@ public sealed class GraphActivity(
                 ambientVariables.Count == 0 ? null : new GraphVariableReader(ambientVariables),
                 cancellationToken) { UndefinedAsNull = context.UndefinedAsNull, Warnings = warnings };
             var result = await portableEvaluator.EvaluateAsync(request);
-            return CoerceExpressionResult(result, expectedType, context, target, warnings);
+            return CoerceExpressionResult(result, expectedType, warnings);
         };
 
     private sealed class GraphEvaluationWarnings(IExecutionWarningSink sink, GraphActivityScope scope) : IExecutionWarningSink
@@ -449,17 +437,11 @@ public sealed class GraphActivity(
         if (captured.Exists) return captured.Value;
         if (Descriptor.RequiredInputReferenceKeys.Contains(input.ReferenceKey, StringComparer.Ordinal))
             throw new InvalidOperationException($"Required graph input '{input.ReferenceKey}' has no captured value.");
-        var type = ReadType(input.Type).ToTypeReference();
-        if (NullPolicyDefaults.AcceptsNull(type, _wellKnownTypeRegistry, _typeDescriptors)) return null;
-        object? initial;
-        if (type.CollectionKind == CollectionKind.Single &&
-            (_wellKnownTypeRegistry?.TryGetTypeOrDefault(type.Alias, out var clrType) == true
-                ? NullPolicyDefaults.TryGetTypeDefault(clrType, out initial)
-                : NullPolicyDefaults.TryGetTypeDefault(type.Alias, out initial))) return initial;
-        throw new InvalidOperationException($"VF-ACT-003: Graph input '{input.ReferenceKey}' requires a declared default.");
+        // An optional graph input left without a value is null, whatever its type (ADR 0045 §2).
+        return null;
     }
 
-    private object? CoerceExpressionResult(object? value, JsonElement expectedType, IActivityExecutionContext context, string target, IExecutionWarningSink? warnings)
+    private object? CoerceExpressionResult(object? value, JsonElement expectedType, IExecutionWarningSink? warnings)
     {
         var descriptor = ReadType(expectedType);
         var alias = descriptor.Alias;
@@ -476,14 +458,10 @@ public sealed class GraphActivity(
 
         var targetType = TypeReferenceFactory.Close(elementType, descriptor.CollectionKind);
         var json = ToJsonElement(value);
+        // Every target here is authored (a graph input default, a graph variable, a graph output), so it accepts
+        // null whatever its type (ADR 0045 §2).
         if (json.ValueKind == JsonValueKind.Null)
-        {
-            if (NullPolicyDefaults.AcceptsNull(descriptor.ToTypeReference(), registry, _typeDescriptors)) return null;
-            if (!context.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(targetType, out var typeDefault))
-                throw new InvalidOperationException($"VF-ACT-004: {target} returned null for non-nullable type '{alias}'.");
-            context.Warnings?.Report(new ExecutionWarning("VF-NULL-001", $"{target} of type '{alias}' used its type default because DefaultOnNull is enabled.", ExecutionWarningSeverity.Information));
-            return typeDefault;
-        }
+            return null;
 
         try
         {
