@@ -49,7 +49,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
         var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
             NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None));
 
         var state = new RegisteredNoteWorkflow().Compile();
@@ -77,7 +77,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
         var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
             NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), registry);
+        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), Options.Create(new ClrReconciliationOptions()), registry);
         var versions = (await source.Read(CancellationToken.None)).ToDictionary(entry => entry.ActivityTypeKey, StringComparer.Ordinal);
 
         var state = new StockActivityWorkflow().Compile();
@@ -157,7 +157,7 @@ public sealed class CodeFirstDynamicConformanceTests
 
         var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
             NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
         Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
         Assert.Equal(registration.Descriptor.Version, entry.Version);
@@ -239,7 +239,7 @@ public sealed class CodeFirstDynamicConformanceTests
 
         var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
             NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
         Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
         Assert.Equal(ActivityTypeMetadata.GetRegisteredVersion(type), entry.Version);
