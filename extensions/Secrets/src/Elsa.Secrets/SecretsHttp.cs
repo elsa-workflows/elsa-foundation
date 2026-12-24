@@ -1,10 +1,8 @@
-using Elsa.Secrets.Management.List;
 using System.Security.Claims;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Management.List;
 using Microsoft.AspNetCore.Http;
 using Microsoft.OpenApi;
 
@@ -15,13 +13,12 @@ internal static class SecretsHttp
 {
     internal const string SecretsRoute = "/secrets";
     internal const string SecretRoute = "/secrets/{name}";
-    private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
     internal static async Task<T?> ReadBodyAsync<T>(HttpContext context) where T : class
     {
         try
         {
-            var request = await JsonSerializer.DeserializeAsync<T>(context.Request.Body, JsonOptions, context.RequestAborted);
+            var request = await JsonSerializer.DeserializeAsync<T>(context.Request.Body, SecretsJsonContext.WireContext.Options, context.RequestAborted);
             if (request is not null)
                 return request;
         }
@@ -74,21 +71,7 @@ internal static class SecretsHttp
         context.Request.RouteValues.TryGetValue("name", out var value) && value is string name ? name : string.Empty;
 
     internal static IResult Json(object value, int statusCode = StatusCodes.Status200OK, string contentType = "application/json") =>
-        Results.Json(value, JsonOptions, contentType, statusCode);
-
-    private static JsonSerializerOptions CreateJsonOptions()
-    {
-        var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
-        Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
-        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
-
-        // These options are shared by every request, so they are frozen up front. Left mutable,
-        // Results.Json lazily assigns a resolver on first use, and that check-then-set races with
-        // concurrent serialization and throws InvalidOperationException.
-        options.TypeInfoResolver = new DefaultJsonTypeInfoResolver();
-        options.MakeReadOnly();
-        return options;
-    }
+        Results.Json(value, SecretsJsonContext.WireContext.Options, contentType, statusCode);
 
     internal static async Task ConfigureLegacyOpenApiAsync(
         OpenApiOperation operation,

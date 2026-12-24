@@ -59,15 +59,10 @@ internal static class SecretQueryBinding
 
     public static IResult Problem(QueryBindingError error) =>
         SecretsHttp.Json(
-            new
-            {
-                statusCode = StatusCodes.Status400BadRequest,
-                message = "One or more errors occurred!",
-                errors = new Dictionary<string, string[]>(StringComparer.Ordinal)
-                {
-                    [error.Name] = [error.Reason]
-                }
-            },
+            new InvalidSecretQuery(
+                StatusCodes.Status400BadRequest,
+                "One or more errors occurred!",
+                new Dictionary<string, string[]>(StringComparer.Ordinal) { [error.Name] = [error.Reason] }),
             StatusCodes.Status400BadRequest,
             "application/problem+json");
 
@@ -79,3 +74,5 @@ internal static class SecretQueryBinding
 }
 
 internal readonly record struct QueryBindingError(string Name, string Reason);
+
+internal sealed record InvalidSecretQuery(int StatusCode, string Message, Dictionary<string, string[]> Errors);
