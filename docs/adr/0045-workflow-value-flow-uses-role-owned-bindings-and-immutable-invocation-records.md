@@ -5,7 +5,7 @@ D-15): expressions no longer need to be deterministic. §2 amended (accepted 202
 D-11): null, omitted values and `undefined`. §6 amended (accepted 2026-11-12;
 decisions D-4 and D-14): activities select their outcomes explicitly, several per completion. §6 amendment
 proposed (2026-11-16, PR #4658): no multi-outcome declaration; every activity may select several outcomes. §2
-amendment proposed (2026-12-03): an authored member accepts null whatever its type.
+amended (accepted 2026-12-03): an authored member accepts null whatever its type.
 
 **Amendment accepted (2026-11-12, decision D-2).** The [execution contract](#d-2-execution-contract) below refines
 §3–§6. It is agreed and not yet implemented.
@@ -818,11 +818,11 @@ objectives remain requirements for the migration.
 | --- | --- | --- |
 | [Spec 006](../../specs/006-activity-construction-seam/spec.md), activity construction seam | Descriptor opacity, constructor registry, and DI activation | `InputArgument`/`OutputArgument` construction, wrapper binding, and workflow-value bags applied during construction |
 | [Spec 011](../../specs/011-runtime-value-binding-contract/spec.md), runtime value binding | Typed compiled bindings, deterministic resolution, and no history reads | Universal reference sources and concrete producer-execution identity in the executable; result lookup becomes structural and causal |
-| [Spec 207](../../specs/207-workflow-execution-slice/spec.md), workflow execution slice | Runtime invocation orchestration | The requirement that activity properties use `InputArgument<T>` |
+| [Spec 207](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/207-workflow-execution-slice/spec.md), workflow execution slice | Runtime invocation orchestration | The requirement that activity properties use `InputArgument<T>` |
 | [Spec 029](../../specs/029-runtime-activity-invocation-boundary/spec.md), invocation boundary | Materialization before invocation and Design-free execution | `RuntimeMaterializedActivityInput.Argument` and seeding values into execution-local memory |
-| [Specs 060](../../specs/060-runtime-activity-output-capture/spec.md) and [061](../../specs/061-runtime-activity-input-resolution/spec.md), output capture and input resolution | Durable availability, same-scope consumption, and deterministic failure | Independently writable output slots and execution-local memory references |
+| [Specs 060](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/060-runtime-activity-output-capture/spec.md) and [061](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/061-runtime-activity-input-resolution/spec.md), output capture and input resolution | Durable availability, same-scope consumption, and deterministic failure | Independently writable output slots and execution-local memory references |
 | [Spec 081](../../specs/081-typed-argument-model/spec.md), typed argument model | Alias-based `TypeReference`, collection shape, and shared type representation | Semantic unification of inputs, outputs, and variables; runtime `Variable<T>` is no longer memory-backed, and compiled metadata cannot fall back to assembly-qualified CLR names |
-| [Spec 083](../../specs/083-runtime-execution-expression-carrier/spec.md) and [ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md), expression carrier | Parameter-threaded evaluator infrastructure and no DI-registered live execution context | Ambient activity-output discovery, JavaScript variable write-back, mutable workflow-value APIs, and service location from the value context |
+| [Spec 083](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/083-runtime-execution-expression-carrier/spec.md) and [ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md), expression carrier | Parameter-threaded evaluator infrastructure and no DI-registered live execution context | Ambient activity-output discovery, JavaScript variable write-back, mutable workflow-value APIs, and service location from the value context |
 | [Spec 090](../../specs/090-activity-input-editor-options/spec.md), activity input editor options | Input editor and option metadata | Scanner examples and contracts that require `InputArgument<T>` properties |
 
 Spec 014's authored-definition-only Elsa 3 import boundary, ADR 0020's atomic checkpoint commit,

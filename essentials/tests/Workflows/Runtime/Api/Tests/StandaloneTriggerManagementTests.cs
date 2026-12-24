@@ -404,14 +404,8 @@ public sealed partial class StandaloneTriggerManagementTests
     }
     private sealed class Mapper : ITriggerInputMapper
     {
-        WorkflowExecutableInputValidation ITriggerInputMapper.ValidateMappings(WorkflowExecutableInputContract contract,
-            IReadOnlyList<TriggerInputMapping> mappings, WorkflowValuePolicies policies, TriggerInputSemantics semantics) => ValidateMappings(contract, mappings);
-        ValueTask<WorkflowExecutableInputValidation> ITriggerInputMapper.MapAsync(WorkflowExecutableInputContract contract,
-            IReadOnlyList<TriggerInputMapping> mappings, JsonElement source, WorkflowValuePolicies policies,
-            CancellationToken cancellationToken, TriggerInputSemantics semantics) => MapAsync(contract, mappings, source, cancellationToken);
-
-        public ValueTask<WorkflowExecutableInputValidation> MapAsync(WorkflowExecutableInputContract contract, IReadOnlyList<TriggerInputMapping> mappings, JsonElement source, CancellationToken cancellationToken = default) => ValueTask.FromResult(WorkflowExecutableInputValidation.Success([]));
-        public WorkflowExecutableInputValidation ValidateMappings(WorkflowExecutableInputContract contract, IReadOnlyList<TriggerInputMapping> mappings) => WorkflowExecutableInputValidation.Success([]);
+        public ValueTask<WorkflowExecutableInputValidation> MapAsync(WorkflowExecutableInputContract contract, IReadOnlyList<TriggerInputMapping> mappings, JsonElement source, TriggerInputSemantics semantics = TriggerInputSemantics.Native, CancellationToken cancellationToken = default) => ValueTask.FromResult(WorkflowExecutableInputValidation.Success([]));
+        public WorkflowExecutableInputValidation ValidateMappings(WorkflowExecutableInputContract contract, IReadOnlyList<TriggerInputMapping> mappings, TriggerInputSemantics semantics = TriggerInputSemantics.Native) => WorkflowExecutableInputValidation.Success([]);
     }
     private sealed class Publisher : IInlineEventPublisher
     {
@@ -432,7 +426,6 @@ public sealed partial class StandaloneTriggerManagementTests
         internal string ContractRevision = "contract-v1";
         internal WorkflowExecutableInputContract InputContract = new(1, []);
         internal string ModelKey = "native";
-        internal WorkflowValuePolicies ValuePolicies = WorkflowValuePolicies.Off;
         internal TriggerInputSemantics InputSemantics = TriggerInputSemantics.Native;
         internal Action? BeforeDescribe;
         public ValueTask<TriggerTargetDescription?> DescribeAsync(TriggerScope scope, string definitionId, string slotName, CancellationToken cancellationToken = default)
@@ -440,7 +433,7 @@ public sealed partial class StandaloneTriggerManagementTests
             BeforeDescribe?.Invoke();
             return ValueTask.FromResult<TriggerTargetDescription?>(new(definitionId, slotName, "Target", ModelKey, TriggerTargetState.Available,
                 InputContract, ContractRevision, "version-1", "1", "publication-1", 1, false, [])
-                { ValuePolicies = ValuePolicies, InputSemantics = InputSemantics });
+                { InputSemantics = InputSemantics });
         }
         public async ValueTask<TriggerTargetPage> ListAsync(TriggerScope scope, TriggerTargetQuery query, CancellationToken cancellationToken = default) =>
             new([(await DescribeAsync(scope, "definition-a", "default", cancellationToken))!], null);

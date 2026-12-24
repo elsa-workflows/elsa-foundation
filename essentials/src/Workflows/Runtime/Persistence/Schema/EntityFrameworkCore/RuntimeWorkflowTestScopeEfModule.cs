@@ -12,7 +12,6 @@ public static class RuntimeWorkflowTestScopeEfModule
     /// upcasts through.</summary>
     public static readonly EfSchemaChain Chain = EfSchemaChain.Of(typeof(RuntimeWorkflowTestScopeEfModule).Assembly, SchemaFamily);
     public const int IdentityMaximumLength = 128;
-    public const int TenantMaximumLength = 256;
     public const int IdentityProjectionMaximumLength = 450;
     public const int TenantProjectionMaximumLength = 684;
     public const int OrderKeyMaximumLength = 516;

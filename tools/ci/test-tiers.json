@@ -327,6 +327,18 @@
       "medianMinutes": 0.01
     },
     {
+      "project": "extensions/Hosting/tests/Tests/Elsa.Hosting.Tests.csproj",
+      "tier": "pr",
+      "trait": "child-process",
+      "medianMinutes": 0.5
+    },
+    {
+      "project": "extensions/Hosting/tests/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
+      "tier": "integration",
+      "trait": "testcontainers",
+      "medianMinutes": null
+    },
+    {
       "project": "essentials/tests/Locking/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
@@ -870,6 +882,7 @@
       {
         "name": "pr-2",
         "units": [
+          "extensions/Hosting/tests/Tests/Elsa.Hosting.Tests.csproj",
           "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
           "essentials/tests/Activities/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj",
           "essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
@@ -974,6 +987,7 @@
         "name": "ef-1",
         "suites": [
           "actor-foundation-schema",
+          "hosting",
           "cluster-membership",
           "migrations",
           "opentelemetry",
@@ -1123,6 +1137,11 @@
       "project": "essentials/tests/Persistence/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX",
       "retryOnFailure": false
+    },
+    {
+      "suite": "hosting",
+      "project": "extensions/Hosting/tests/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
+      "require": ""
     },
     {
       "suite": "locking-database",

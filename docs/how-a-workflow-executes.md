@@ -92,6 +92,10 @@ and publication provenance. For per-activity evidence, read
 `GET /runtime/workflows/instances/{workflowExecutionId}/history?name=ActivityCompleted` and follow
 the continuation cursor when present. The retained Runtime API projects those entries from the
 actor's committed journal. A completed step appears with its commit identity and sequence.
+To read one of these entries again, append `/events/{historyEventId}` to the history path.
+When a completion records selected outcomes, history includes their ordered JSON array in
+`metadata["history.outcomeNames"]` if the encoded array is at most 2,048 characters. An explicitly
+empty selection appears as `[]`. Read the activity execution details for the full recorded array.
 
 The published release smoke starts a workflow through the API, checks the executable and publication,
 waits for completion, then finds the committed `ActivityCompleted` and matching console output.
@@ -119,7 +123,7 @@ cover both providers.
 | Published start and exact source selection | [`KernelPublishedRunDispatcher`](../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelPublishedRunDispatcher.cs) |
 | Elsa workflow turn | [Workflow actor](../essentials/src/Workflows/Runtime/WorkflowActor/README.md) and [Native model](../essentials/src/Workflows/Runtime/Native/Model/README.md) |
 | Ownership and durable commits | [Built-in Actor Foundation packages](../essentials/src/ActorFoundation/README.md) |
-| Retained History | [`KernelRuntimeHistoryPageReader`](../essentials/src/Workflows/Runtime/KernelApi/KernelRuntimeHistoryPageReader.cs) |
+| Retained History | [`KernelRuntimeHistoryReader`](../essentials/src/Workflows/Runtime/KernelApi/KernelRuntimeHistoryReader.cs) |
 
 For workloads kept on the earlier runtime, see the
 [pinned Full compatibility deployment record](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7232199720)

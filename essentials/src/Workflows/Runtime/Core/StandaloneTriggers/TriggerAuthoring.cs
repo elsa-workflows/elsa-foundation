@@ -70,7 +70,6 @@ public sealed record TriggerTargetDescription(string DefinitionId, string SlotNa
     string? Version, string? PublicationId, long? SlotRevision, bool SupportsWorkflowOwnedHttpResponse,
     IReadOnlyList<TriggerFinding> Findings)
 {
-    public WorkflowValuePolicies ValuePolicies { get; init; } = WorkflowValuePolicies.Off;
     public TriggerInputSemantics InputSemantics { get; init; } = TriggerInputSemantics.Native;
 }
 

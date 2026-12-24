@@ -8,30 +8,26 @@ using Microsoft.Extensions.Logging;
 namespace Kernel.Foundation.Postgres;
 
 /// <summary>Keeps the engine's state in a PostgreSQL database that several hosts can use.</summary>
-/// <param name="connectionString">The engine's database, or null to use the Runtime store's connection.</param>
 /// <param name="migrate">Applies or checks the engine's migrations on a connection string.</param>
-public sealed class PostgresEngineStoreProvider(string? connectionString, Func<string, CancellationToken, Task> migrate) : IEngineStoreProvider
+public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, Task> migrate) : IEngineStoreProvider
 {
     /// <summary>The name that selects PostgreSQL.</summary>
     public const string ProviderName = "PostgreSQL";
 
     public string Name => ProviderName;
 
-    public IEngineStore Create(EngineStoreHost host) => new Store(connectionString, migrate, host);
+    public IEngineStore Create(EngineStoreHost host) => new Store(migrate, host);
 
     private sealed class Store : ITransactionSharingEngineStore
     {
         private readonly Func<string, CancellationToken, Task> _migrate;
         private readonly EngineStoreHost _host;
-        private DbContextOptions<KernelDb> _options;
+        // Until a connection is bound, contexts serve capability reads only and never connect.
+        private DbContextOptions<KernelDb> _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql().Options;
         private PostgresDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
 
-        public Store(string? connectionString, Func<string, CancellationToken, Task> migrate, EngineStoreHost host)
-        {
-            (ConnectionString, _migrate, _host) = (connectionString, migrate, host);
-            _options = Options(connectionString);
-        }
+        public Store(Func<string, CancellationToken, Task> migrate, EngineStoreHost host) => (_migrate, _host) = (migrate, host);
 
         public bool TakesSeveralHosts => true;
         public string? ConnectionString { get; private set; }
@@ -40,13 +36,8 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         {
             if (ConnectionString is not null) throw new InvalidOperationException("The PostgreSQL kernel store has a connection string already.");
             ConnectionString = connectionString;
-            _options = Options(connectionString);
+            _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
         }
-
-        // Before a shared connection is bound, contexts serve capability reads only and never connect.
-        private static DbContextOptions<KernelDb> Options(string? connectionString) => connectionString is null
-            ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql().Options
-            : new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
 
         private KernelDb OpenDatabase() =>
             PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, protectsStarts: true, _host.PublisherScope);

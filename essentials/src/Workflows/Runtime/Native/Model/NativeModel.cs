@@ -668,8 +668,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         switch (activity)
         {
             case IIntrinsic set:
-                if (!Admits(frame, set.Name, set.Value, out var written) || RefusesLostUpdate(frame, [set.Name])) return;
-                Assign(frame, set.Name, written);
+                if (RefusesLostUpdate(frame, [set.Name])) return;
+                Assign(frame, set.Name, set.Value);
                 Complete(frame, "Done", null);
                 break;
             case var other when Intrinsic(frame, other):
@@ -802,7 +802,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>
     /// Why saved recovery material can differ from the workflow's: the instance was saved by an earlier build, whose
-    /// material lacks what this build describes (an incident strategy, null contracts, capture conversions), or the
+    /// material lacks what this build describes (an incident strategy, capture conversions), or the
     /// workflow it runs changed. Before the first stable release no instance is carried across builds (ADR 0101 decision 4).
     /// </summary>
     private const string MaterialChanged = " The instance was saved by an earlier build of this host, or by an earlier version of its workflow, and its saved " +
@@ -1065,7 +1065,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         switch (t.Kind)
         {
-            case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
+            case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes, explicitNull: t.HasExplicitNullResult); break;
             case TransitionKind.Fault: Fail(frame, t.Fault!); break;
             case TransitionKind.Suspend:
                 frame.State = t.State;
@@ -1312,6 +1312,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
+        // This step exits its boundary without selecting a local branch. The boundary records its resolved names.
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
         var node = _wf.Nodes[boundary.Node];
         Guard(boundary, () => ((IExitBoundary)RestoreActivity(boundary, node)).OnExit(new CompositeContext(this, boundary, node), exit));
@@ -1319,7 +1320,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal const string CaptureConversionFaultCode = "capture.conversion.failed";
 
-    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
+    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false,
+        bool explicitNull = false)
     {
         RecordStarting();
         if (faulted)
@@ -1357,20 +1359,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
         }
-        // A capture's null contract is checked with its conversion, before anything is written (spec 1232, #6794).
         var captured = new List<(string Variable, JsonNode? Value)>();
         foreach (var (variable, path) in node.Captures)
         {
             if (MissingCapture(path)) continue;
-            if (!Admits(frame, variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone(), out var written))
-                return;
-            captured.Add((variable, written));
+            captured.Add((variable, parsed is not null && parsed.TryGetValue(variable, out var converted) ? converted : Values.Path(result, path)?.DeepClone()));
         }
         // A script step's writes are checked with its captures, before anything is written (spec 1264, ADR 0090 decision 6).
-        List<(string Variable, JsonNode? Value)>? scripted = null;
-        if (script is not null && (scripted = CheckScriptWrites(frame, script)) is null) return;
+        if (script is not null && RefusesScriptState(frame, script)) return;
         // Under Fault, a lost update refuses the whole step before any of its writes applies (spec 1221 FR-012, #6796).
-        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable).Concat(scripted?.Select(write => write.Variable) ?? []))) return;
+        if (RefusesLostUpdate(frame, captured.Select(write => write.Variable).Concat(script?.Writes.Select(write => write.Variable) ?? []))) return;
         if (script is not null && !ApplyScriptState(frame, script)) return;
         CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
@@ -1378,21 +1376,23 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         DisposeLexicalScopes(frame.Id);
         if (result is not null) _s.Results[frame.Node] = result;
         // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
-        foreach (var (variable, value) in scripted ?? []) Assign(frame, variable, value);
+        foreach (var (variable, value) in script?.Writes ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
-        NotifyParent(frame, outcome, result, outcomes);
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, outcomes ?? [outcome]);
+        NotifyParent(frame, outcome, result, outcomes, explicitNull: explicitNull);
     }
 
-    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
+    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false,
+        bool explicitNull = false)
     {
         if (frame.Parent is null)
         {
-            if (turn.TestScopeId is not null && _wf.ReturnGraphRootResult && frame.Node == _wf.Root.Id)
+            if (turn.TestScopeId is not null && _wf.ReturnRootResult && frame.Node == _wf.Root.Id)
             {
                 var tested = new JsonObject
                 {
-                    ["outputs"] = result?.DeepClone() ?? new JsonObject(),
+                    ["outputs"] = _wf.RootOutputPaths is { } paths ? RootOutputs(paths, result, explicitNull)
+                        : result?.DeepClone() ?? new JsonObject(),
                     // A root that faulted under ContinueWithIncidents ended with no outcome (ADR 0101 decision 3).
                     ["outcome"] = faulted ? null : JsonValue.Create(outcome)
                 };
@@ -1415,6 +1415,17 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         });
     }
 
+    // An output the activity did not produce is left out; one it produced as null stays null.
+    private static JsonObject RootOutputs(IReadOnlyDictionary<string, string> paths, JsonNode? result, bool explicitNull)
+    {
+        var outputs = new JsonObject();
+        if (result is null && !explicitNull) return outputs;
+        foreach (var (key, path) in paths.OrderBy(output => output.Key, StringComparer.Ordinal))
+            if (Values.TryPath(result, path, out var value))
+                outputs.Add(key, value?.DeepClone());
+        return outputs;
+    }
+
     /// <summary>A threshold join fired: record it once, complete the composite, cancel what still runs under it.</summary>
     internal void Join(Frame frame)
     {
@@ -1425,7 +1436,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Complete(frame, "Done", null);
             return;
         }
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);     // MUTATION: the parent hears of it, the frame and its branches live on
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, ["Done"]);     // MUTATION: the parent hears of it, the frame and its branches live on
         NotifyParent(frame, "Done", null);
     }
 
@@ -1511,6 +1522,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal bool Live(Frame frame) => _s.Frames.TryGetValue(frame.Id, out var live) && ReferenceEquals(live, frame) && frame.Incident is null;
 
     internal INativeHostedComposites? HostedComposites => options.HostedComposites;
+    internal bool DefaultOnNull => _wf.DefaultOnNull;
 
     internal IReadOnlyList<string> Running(string frame) =>
         [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
@@ -1658,7 +1670,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>The record of a DefaultOnNull substitution (spec 1232 FR-013, <c>VF-NULL-001</c>), as the designer's runtime words it.</summary>
     internal static NativeWarning NullDefaulted(string target) =>
-        new(NullContract.DefaultedCode, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
+        new(NullInputCodes.Defaulted, $"{target} used its type default because DefaultOnNull is enabled.", Information: true);
 
     private Frame? ParentOf(Frame frame) => frame.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null;
 
@@ -1685,25 +1697,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (scope.ContainsKey(name)) { Commit(frame, name, at + name, scope, value); return; }
         if (BodyScopeEntry(frame) is var (body, values)) Commit(frame, name, body + name, values, value);
         else Commit(frame, name, WorkflowLocation + name, _s.Variables, value);
-    }
-
-    /// <summary>
-    /// A write's null contract (spec 1232, #6794): a null written to a variable whose contract the node carries faults the node
-    /// with <c>VF-ACT-004</c>, or, where DefaultOnNull gave the contract a default, writes that.
-    /// </summary>
-    private bool Admits(Frame frame, string variable, JsonNode? value, out JsonNode? written)
-    {
-        written = value;
-        if (value is not null && value.GetValueKind() != System.Text.Json.JsonValueKind.Null ||
-            !_wf.Nodes[frame.Node].NullContracts.TryGetValue(variable, out var contract)) return true;
-        if (contract.Default is { } fallback)
-        {
-            written = fallback.DeepClone();
-            Warn(frame, NullDefaulted(contract.Target));
-            return true;
-        }
-        Fail(frame, new ActivityFault(NullContract.RefusedCode, $"{NullContract.RefusedCode}: {contract.Target} does not accept null."));
-        return false;
     }
 }
 
@@ -1752,8 +1745,11 @@ public sealed partial class CompositeContext
     internal JsonNode? Structure => Node.PreparedStructure ?? Node.Structure;
     /// <summary>The committed state as it is stored, or null before the first write.</summary>
     internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
-    /// <summary>This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.</summary>
-    internal JsonNode? Input(string key)
+    /// <summary>
+    /// This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.
+    /// <paramref name="admit"/> refuses or replaces the value as part of the read, so a refused one can be repaired and read again.
+    /// </summary>
+    internal JsonNode? Input(string key, Func<JsonNode?, JsonNode?>? admit = null)
     {
         if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
         // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
@@ -1761,10 +1757,17 @@ public sealed partial class CompositeContext
 
         JsonNode? Read()
         {
-            try { return Evaluate(binding); }
+            try
+            {
+                var value = Evaluate(binding);
+                return admit is null ? value : admit(value);
+            }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
         }
     }
+    /// <summary>Whether the workflow replaces a null that a target does not accept by its type's default (spec 1232).</summary>
+    internal bool DefaultOnNull => _burst.DefaultOnNull;
+    internal void WarnNullDefaulted(string target) => _burst.Warn(_frame, Burst.NullDefaulted(target));
     /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
     internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>

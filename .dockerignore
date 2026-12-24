@@ -58,7 +58,6 @@ server/apps/Elsa.Workbench.Host/.elsa/
 studio/src/apps/Elsa.Studio.Workbench.Host/packages/
 studio/src/apps/Elsa.Studio.Foundation.Host/packages/
 studio/.git/
-studio/.github/
 studio/.specify/
 studio/.claude/
 studio/specs/

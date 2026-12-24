@@ -551,7 +551,6 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
     // Admits privileged maintenance of one partition, as every runtime artifact store does.
     private string RequireScope() => access.Current.RequireScope(admitPrivileged: true).Value;
 
-    private string ScopeForRead() => RequireScope();
     private string ScopeForWrite(WorkflowExecutableSourceReference reference)
     {
         var scope = RequireScope();

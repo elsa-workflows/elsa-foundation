@@ -118,7 +118,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             await result.SaveAsync(new ActivityExecutionInspectionProjection(
                 frame.Id, actor.Id, frame.Node, node?.AuthoredActivityId ?? frame.Node, node?.ActivityType ?? "", node?.ActivityTypeVersion ?? "",
                 frame.Status, null, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt, null, null,
-                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, [], [], frame.Incidents ?? [], [], WorkflowStateMetadata(frame.WorkflowStateReceipt))
+                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, frame.OutcomeNames ?? [], [], frame.Incidents ?? [], [], WorkflowStateMetadata(frame.WorkflowStateReceipt))
             {
                 Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
             }, cancellationToken);
@@ -144,7 +144,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 }
                 return record is { Frame: { } frame } &&
                     ApplyFrame(record.Kind, frame, record.Node, record.Parent, DateTimeOffset.FromUnixTimeMilliseconds(record.At),
-                        NativeWorkflowStateReceipt.Read(record.WorkflowStateReceipt), ReadTime(record.StartedAt));
+                        NativeWorkflowStateReceipt.Read(record.WorkflowStateReceipt), ReadTime(record.StartedAt), record.OutcomeNames);
             }
             if (typedRevision || json.RootElement.ValueKind != JsonValueKind.String ||
                 json.RootElement.GetString() is not { Length: > 2 } text || text[1] != ':')
@@ -236,7 +236,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         }
 
         bool ApplyFrame(NativeJournalKind kind, string id, string? node, string? parent, DateTimeOffset time,
-            NativeWorkflowStateReceipt? receipt = null, DateTimeOffset? jobStartedAt = null)
+            NativeWorkflowStateReceipt? receipt = null, DateTimeOffset? jobStartedAt = null, IReadOnlyList<string>? outcomeNames = null)
         {
             if (kind == NativeJournalKind.Scheduled)
             {
@@ -274,6 +274,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 // A background activity waits in a queue first. The host that ran it may have a clock of its own.
                 StartedAt = jobStartedAt is { } ran && ran > frame.StartedAt ? (ran < time ? ran : time) : frame.StartedAt,
                 CompletedAt = time,
+                OutcomeNames = status == ActivityExecutionStatus.Completed ? outcomeNames : null,
                 WorkflowStateReceipt = status == ActivityExecutionStatus.Completed && frame.Parent == parent && receipt is { } accepted
                     ? new(FormattableString.Invariant($"{id}:attempt:{accepted.Attempt}"), time, "Completion", EffectKinds(accepted.Kinds))
                     : null
@@ -311,5 +312,5 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
     private sealed record JournalFrame(string Id, string Node, string? Parent, long Sequence, DateTimeOffset ScheduledAt, DateTimeOffset? StartedAt,
         ActivityExecutionStatus Status = ActivityExecutionStatus.Running, DateTimeOffset? CompletedAt = null,
         IReadOnlyList<ActivityExecutionIncidentSummary>? Incidents = null, IReadOnlyList<ExecutionWarning>? Warnings = null,
-        StepWorkflowStateEffectReceipt? WorkflowStateReceipt = null);
+        StepWorkflowStateEffectReceipt? WorkflowStateReceipt = null, IReadOnlyList<string>? OutcomeNames = null);
 }

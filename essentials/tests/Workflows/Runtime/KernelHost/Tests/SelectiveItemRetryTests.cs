@@ -45,8 +45,11 @@ public sealed class SelectiveItemRetryTests
     [InlineData(Types.Do, true, false, true)]
     [InlineData(Types.If, true, false, false)]
     [InlineData(Types.Switch, true, false, false)]
+    [InlineData(Types.If, true, true, true, true)]
+    [InlineData(Types.For, true, true, true, true)]
+    [InlineData(WhileAfterBody, true, true, true, true)]
     public async Task A_composite_binding_fault_retains_the_exact_item_and_never_replays_a_completed_body(
-        string type, bool failInputs, bool selective, bool continueWithIncidents)
+        string type, bool failInputs, bool selective, bool continueWithIncidents, bool failWithNull = false)
     {
         using var services = RegisteredParallelTests.Host.BuildServices(collection =>
             Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection));
@@ -60,7 +63,7 @@ public sealed class SelectiveItemRetryTests
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
         var trace = new List<string>();
-        var inputs = new CompositeBindingProbe(type, failInputs, trace);
+        var inputs = new CompositeBindingProbe(type, failInputs, failWithNull, trace);
         var called = new List<string>();
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
@@ -250,7 +253,7 @@ public sealed class SelectiveItemRetryTests
         }
     }
 
-    private sealed class CompositeBindingProbe(string activity, bool fail, List<string> trace) : Native.INativeExpressions, Native.INativeExpressionSession
+    private sealed class CompositeBindingProbe(string activity, bool fail, bool failWithNull, List<string> trace) : Native.INativeExpressions, Native.INativeExpressionSession
     {
         private readonly HashSet<string> _faulted = fail ? ["first", "second"] : [];
 
@@ -266,7 +269,7 @@ public sealed class SelectiveItemRetryTests
 
             var bodyCompleted = trace.Contains("body:" + expression.Text + "-body");
             if (_faulted.Contains(expression.Text) && (activity != WhileAfterBody || bodyCompleted))
-                throw new Native.NativeExpressionException("Input unavailable.");
+                return failWithNull ? null : throw new Native.NativeExpressionException("Input unavailable.");
             return activity switch
             {
                 Types.For => JsonValue.Create(0),

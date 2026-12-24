@@ -233,7 +233,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
         var input = Assert.Single(executable.InputContract!.Inputs);
-        Assert.True(input.IsNullable);
         Assert.False(input.IsRequired);
         Assert.Equal("hello", input.DefaultValue!.Value.GetString());
     }
@@ -1200,6 +1199,22 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.NotEqual(external.Identity.ArtifactId, replaySafe.Identity.ArtifactId);
         Assert.Equal(replaySafe.Identity.ArtifactHash, replaySafeRepeat.Identity.ArtifactHash);
         Assert.Equal(replaySafe.Identity.ArtifactId, replaySafeRepeat.Identity.ArtifactId);
+    }
+
+    [Fact]
+    public async Task A_whole_variable_that_never_fits_a_reusable_activity_input_refuses_publication()
+    {
+        // The workflow variable is an Int32 (spec 1228 FR-021a).
+        var compiler = PlacedReusableCompiler(
+            new WorkflowArgumentState("value", ArgumentValue.FromClr(new Elsa.Expressions.Core.Models.VariableReference("caller-result", "workflow"), "Variable"), null, null, null, null),
+            valueTypeAlias: "JsonObject");
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        var refusal = Assert.IsType<ValueConversionPublicationException>(exception.InnerException);
+        Assert.Equal(ValueConversionRejectionReason.JsonShapeMismatch, refusal.ReasonCode);
+        Assert.Equal(new ValueConversionBindingContext("use-greet", "value", ValueConversionBindingKind.Input), refusal.Binding);
     }
 
     [Fact]

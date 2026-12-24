@@ -147,7 +147,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         Volatile.Write(ref _publishedInlineStarts, new(inline, model));
         var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete,
-            (scope, run, token) => KernelRetentionWorker.WaitUntilDeletedAsync(Foundation.Reads, scope, run, token));
+            (scope, runs, token) => KernelRetentionWorker.WaitUntilDeletedAsync(Foundation.Reads, scope, runs, token));
         var worker = new KernelRetentionWorker(pass, tenant,
             token => retention.InitializeAsync(Foundation.RetentionPolicies, token),
             token => retention.RefreshAsync(Foundation.RetentionPolicies, token),
@@ -526,7 +526,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             return (null, null, new(unavailable, "The selected child executable does not carry an available input contract."));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
-        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs, executable.ValuePolicies);
+        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs);
         if (!result.IsValid)
             return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
                 string.Join(" ", result.Findings.Select(finding => finding.Message))));

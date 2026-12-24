@@ -160,7 +160,5 @@ static Elsa.Serialization.Core.JsonCanonicalForm.EqualsNodes(System.Text.Json.No
 static Elsa.Serialization.Core.JsonCanonicalForm.EqualsJson(string? left, string? right) -> bool
 static Elsa.Serialization.Core.JsonCanonicalForm.EqualsUtf8(System.ReadOnlyMemory<byte> left, System.ReadOnlyMemory<byte> right) -> bool
 
-Elsa.Serialization.Core.IRuntimeTypeNullability
-Elsa.Serialization.Core.IRuntimeTypeNullability.TryGetSupportsNull(string! alias, out bool supportsNull) -> bool
 Elsa.Serialization.Core.JsonShapeIgnoreAttribute
 Elsa.Serialization.Core.JsonShapeIgnoreAttribute.JsonShapeIgnoreAttribute() -> void

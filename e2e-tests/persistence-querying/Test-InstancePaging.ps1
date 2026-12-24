@@ -39,6 +39,8 @@ $seen = New-Object System.Collections.Generic.List[string]
 $pageSizesOk = $true
 $pages = 0
 $cursor = $null
+$cursors = New-Object System.Collections.Generic.HashSet[string]
+$deadline = (Get-Date).AddMinutes(1)
 do {
     $q = @{ artifactId = $pub.artifactId; take = $Take }
     if ($cursor) { $q.cursor = $cursor }
@@ -50,7 +52,10 @@ do {
     $cursor = $page.nextCursor
     $hasNext = [bool]$page.hasNext
     Write-Host ("  page {0}: {1} items, hasNext={2}" -f $pages, $items.Count, $hasNext)
-} while ($hasNext -and $cursor -and $pages -lt ($Count + 5))
+    # A page can be empty and still have a next one.
+    if ($hasNext -and -not $cursors.Add($cursor)) { throw "The cursor of page $pages came back a second time." }
+    if ((Get-Date) -gt $deadline) { throw "The pages did not end within a minute." }
+} while ($hasNext)
 
 $unique = @($seen | Select-Object -Unique)
 $noDupes = $unique.Count -eq $seen.Count

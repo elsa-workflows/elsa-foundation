@@ -135,8 +135,6 @@ def compiler_material(name, old=False):
         entry = dict(name=item['name'], typeAlias=item['type']['alias'], collectionKind=item['type']['collectionKind'],
                      isRequired=item['isRequired'], hasDefaultValue=item['defaultValue'] is not None,
                      defaultValue=item['defaultValue'])
-        if not item.get('isNullable', False):
-            entry['isNullable'] = False
         inputs.append(entry)
     return dict(schemaVersion=3 if inputs else 2, rootNodeId=snapshot['rootActivity']['executableNodeId'],
                 incidentStrategy=dict(alias='Fault', version='1'), nodes=sorted(nodes, key=lambda n:n['nodeId']),

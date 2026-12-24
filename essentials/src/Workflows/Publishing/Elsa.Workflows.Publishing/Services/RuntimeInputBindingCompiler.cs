@@ -45,11 +45,10 @@ public sealed class RuntimeInputBindingCompiler(
     internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
     internal IReadOnlySet<Contracts.ActivityRegistration>? DirectRegistrations { get; set; }
 
-    private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
     private bool DefersTemplateNullPolicy { get; init; }
     private RuntimeInputBindingCompiler ForNeutralTemplate() =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, WorkflowValuePolicies.Off, _installedActivities)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, WorkflowValuePolicies.Off, _installedActivities)
         {
             DefersTemplateNullPolicy = true,
             ConversionActivityType = ConversionActivityType,
@@ -67,10 +66,10 @@ public sealed class RuntimeInputBindingCompiler(
         foreach (var binding in bindings.Values.Where(binding => binding.Literal?.Presence == ValuePresence.ExplicitNull))
         {
             var type = binding.TargetType.ToTypeReference();
+            // A contract member carries its own nullability. Any other target is authored, so it accepts null (ADR 0045 §2).
             var nullable = contract?.Inputs.TryGetValue(binding.InputName, out var input) == true ? input.IsNullable
-                : source.IntrinsicKind is WorkflowIntrinsicKind.Set or WorkflowIntrinsicKind.SetOutput && binding.InputName == WorkflowIntrinsicInputKeys.Value
-                    ? AuthoredAllowsNull(type)
-                    : source.IntrinsicKind is null && AuthoredAllowsNull(type);
+                : source.IntrinsicKind is null || binding.InputName == WorkflowIntrinsicInputKeys.Value &&
+                    source.IntrinsicKind is WorkflowIntrinsicKind.Set or WorkflowIntrinsicKind.SetOutput;
             if (nullable) continue;
             var definition = new InputDefinition(binding.InputName, binding.InputName, type, null, binding.InputName, null, nullable);
             ValidateNull(definition, ResolveInputType(definition), null, source.AuthoredActivityId);
@@ -78,16 +77,15 @@ public sealed class RuntimeInputBindingCompiler(
     }
 
     private RuntimeInputBindingCompiler(IWellKnownTypeRegistry registry, ValueConversionPlanResolver resolver,
-        IVariableTypeDescriptorCatalog? descriptors, WorkflowValuePolicies policies,
+        WorkflowValuePolicies policies,
         RuntimeActivityRegistration[] installedActivities) : this(registry, resolver)
     {
-        _typeDescriptors = descriptors;
         _valuePolicies = policies;
         _installedActivities = installedActivities;
     }
 
     internal RuntimeInputBindingCompiler WithValuePolicies(WorkflowValuePolicies policies) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, policies, _installedActivities)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, policies, _installedActivities)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = ConversionActivityType,
@@ -97,22 +95,6 @@ public sealed class RuntimeInputBindingCompiler(
             InstalledRegistry = InstalledRegistry,
             DirectRegistrations = DirectRegistrations
         };
-
-    /// <summary>Uses the activated type descriptors for authored member nullability.</summary>
-    public RuntimeInputBindingCompiler(
-        IWellKnownTypeRegistry wellKnownTypeRegistry,
-        IVariableTypeDescriptorCatalog typeDescriptors,
-        ValueConversionPlanResolver? conversionPlanResolver,
-        IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
-        : this(wellKnownTypeRegistry, conversionPlanResolver, installedActivities)
-    {
-        _typeDescriptors = typeDescriptors;
-    }
-
-    internal bool AuthoredAllowsNull(TypeReference type)
-    {
-        return NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, _typeDescriptors);
-    }
 
     private const string LiteralExpressionType = "Literal";
     private const string ObjectExpressionType = "Object";
@@ -157,7 +139,7 @@ public sealed class RuntimeInputBindingCompiler(
 
     internal RuntimeInputBindingCompiler WithConversionBoundary(Type? activityType, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings,
         string nodeId, Contracts.ActivityRegistration? registration = null) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, _valuePolicies, _installedActivities)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _valuePolicies, _installedActivities)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = activityType,
@@ -309,18 +291,10 @@ public sealed class RuntimeInputBindingCompiler(
                     null,
                     variable.Name,
                     Category: null,
-                    IsNullable: AuthoredAllowsNull(variable.Type)),
+                    IsNullable: true),
                 ReadVariableDefault(variable.Type, variable.Default));
             if (initialBinding.Source != RuntimeInputBindingSource.Literal)
                 throw new ArgumentException($"Variable '{variable.ReferenceKey}' on activity node '{nodeId}' requires a persistable literal initial binding.");
-        }
-
-        if (initialBinding is null && !AuthoredAllowsNull(variable.Type))
-        {
-            if (!TryAuthoredDefault(variable.Type, out var defaultValue))
-                throw new ArgumentException($"VF-ACT-003: Variable '{variable.Name}' on '{nodeId}' requires a declared default.");
-            initialBinding = new RuntimeInputBinding(variable.ReferenceKey, type, policy, RuntimeInputBindingSource.Literal,
-                literal: ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(defaultValue, defaultValue!.GetType(), JsonBaseline.Options), policy));
         }
 
         return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding)
@@ -349,14 +323,6 @@ public sealed class RuntimeInputBindingCompiler(
         {
             return authored;
         }
-    }
-
-    internal bool TryAuthoredDefault(TypeReference type, out object? value)
-    {
-        value = null;
-        return type.CollectionKind == CollectionKind.Single &&
-               wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) &&
-               NullPolicyDefaults.TryGetTypeDefault(clrType, out value);
     }
 
     RuntimeInputBinding IActivityTemplateInputBindingCompiler.PinAssignmentSourceConversion(
@@ -767,7 +733,7 @@ public sealed class RuntimeInputBindingCompiler(
         contract.StorageDriverKey,
         contract.DisplayName ?? contract.Name,
         contract.Category,
-        AuthoredAllowsNull(contract.Type),
+        IsNullable: true,
         Description: contract.Description,
         Order: contract.Order,
         UiHint: contract.UiHint,
@@ -1506,10 +1472,24 @@ public sealed class RuntimeInputBindingCompiler(
             effectivePolicy: effectivePolicy,
             source: RuntimeInputBindingSource.Expression,
             expression: new RuntimeExpressionBinding(value.ExpressionType, expressionText, resultType),
-            metadata: BuildInputMetadata(inputDefinition));
+            metadata: BuildInputMetadata(inputDefinition),
+            conversionPlan: ShapeCheckPlan(nodeId, inputDefinition));
     }
 
-    private static RuntimeInputBinding CompilePortableExpressionInput(
+    /// <summary>
+    /// The plan that checks an expression's result against a <c>JsonObject</c> or <c>JsonArray</c> input at run time
+    /// (spec 1228 FR-021b); null for an input of any other type.
+    /// </summary>
+    private ValueConversionPlan? ShapeCheckPlan(string nodeId, InputDefinition inputDefinition)
+    {
+        var target = ToValueTypeDescriptor(inputDefinition);
+        return ValueConversionCompatibility.IsShapedJsonTarget(target)
+            ? resolvedConversionPlanResolver.Resolve(new ValueTypeDescriptor(TypeAliasConvention.AnyAlias), ValueRepresentation.StructuredValue,
+                target, binding: InputBindingContext(nodeId, inputDefinition))
+            : null;
+    }
+
+    private RuntimeInputBinding CompilePortableExpressionInput(
         string nodeId,
         InputDefinition inputDefinition,
         string authoredExpressionType,
@@ -1542,7 +1522,8 @@ public sealed class RuntimeInputBindingCompiler(
                 definition.Options,
                 definition.CapabilityProfile,
                 variableReadFallback: definition.VariableReadFallback),
-            metadata: BuildInputMetadata(inputDefinition));
+            metadata: BuildInputMetadata(inputDefinition),
+            conversionPlan: ShapeCheckPlan(nodeId, inputDefinition));
     }
 
     internal static bool TryReadPortableExpressionDefinition(object? value, out ExpressionDefinition definition)
