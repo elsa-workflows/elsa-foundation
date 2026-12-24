@@ -253,6 +253,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await expect(dialog.getByRole("combobox", { name: "Count", exact: true }).locator('option[value="Null"]')).toBeDisabled();
     await capture(page, info, "activity-test-inputs");
     const initialActivityRun = await runActivityTest(runTest, "Run activity test");
+    await captureAt(dialog.locator(".ad-test-run-summary"), "activity-test-result");
     proof.activityTestRequest = initialActivityRun.request; proof.activityTestCompletion = initialActivityRun;
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
 
