@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlProcessDeliveryJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Actual_worker_lost_during_result_delivery_reclaims_the_same_owed_payload_without_consumption()

@@ -21,7 +21,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class SessionHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Fact]
     public async Task Removing_and_recreating_one_qualified_link_cannot_revive_its_credentials_and_preserves_another_link_for_the_same_user()
@@ -47,27 +47,6 @@ public sealed partial class ExternalAuthenticationHttpTests
         var freshCallback = await host.StartAndAuthorize(fresh);
         using (var completed = await fresh.GetAsync(freshCallback)) Assert.Equal(HttpStatusCode.Found, completed.StatusCode);
         Assert.Equal(user, (await Session(fresh)).Subject); Assert.Equal(["reader"], (await Session(fresh)).Roles);
-    }
-
-    private static async Task LinkPartnerToSameUser(HttpHost host, string user)
-    {
-        await using var scope = host.Scope();
-        await scope.ServiceProvider.GetRequiredService<IExternalIdentityStore>().SaveAsync(new("default", "partner", "opaque-Subject", user,
-            host.Clock.GetUtcNow(), host.Clock.GetUtcNow(), ExternalIdentityLinkPolicy.Admin) { Issuer = host.Partner.Issuer });
-    }
-
-    private static async Task RemoveAndRecreateCompanyLink(HttpHost host, string user)
-    {
-        await using var scope = host.Scope(); var services = scope.ServiceProvider;
-        var key = new ExternalIdentityKey("default", "company", host.Company.Issuer, "opaque-Subject");
-        var store = services.GetRequiredService<IRevisionAwareExternalIdentityStore>();
-        var link = (await store.FindByKeyWithRevisionAsync(key))!;
-        var guard = (await services.GetRequiredService<IRevisionAwareUserStore>().FindRevisionGuardAsync("default", user))!;
-        Assert.Equal(ExternalIdentityRemovalStatus.Removed, (await store.RemoveWithRevisionAsync(key, guard, link.Revision)).Status);
-        await services.GetRequiredService<IExternalIdentityStore>().SaveAsync(link.Record);
-        var recreated = (await store.FindByKeyWithRevisionAsync(key))!;
-        Assert.NotEqual(link.Revision, recreated.Revision);
-        Assert.Equal(link.Record.LinkedAt, recreated.Record.LinkedAt);
     }
 
     [Fact]
@@ -367,12 +346,5 @@ public sealed partial class ExternalAuthenticationHttpTests
         Assert.Equal(id, (await Session(browser)).Subject);
         using var current = await Bearer(browser, (await Pair(browser)).AccessToken);
         Assert.Equal(HttpStatusCode.OK, current.StatusCode);
-    }
-
-    private static async Task AddLinkTarget(HttpHost host, string id)
-    {
-        await using var scope = host.Scope();
-        await scope.ServiceProvider.GetRequiredService<IUserStore>().SaveAsync(new(id, "default", id, null, id,
-            UserStatus.Active, ResourceOwnership.Foundation, new HashSet<string> { "reader" }, new HashSet<string>()));
     }
 }

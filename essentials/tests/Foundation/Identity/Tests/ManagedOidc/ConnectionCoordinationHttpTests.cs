@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class ConnectionCoordinationHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Fact]
     public async Task Managed_API_reports_read_only_when_the_host_cannot_coordinate_its_identity_store()

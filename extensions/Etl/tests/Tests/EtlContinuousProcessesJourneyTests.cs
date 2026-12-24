@@ -13,7 +13,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1192: continuous runs recover in real child worker processes over one runtime store.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlContinuousProcessesJourneyTests : EtlJourneyTestBase
 {
     [Theory]
     [InlineData("captured-page")]
