@@ -1,0 +1,47 @@
+import { expect, type Page, type TestInfo } from "@playwright/test";
+
+type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
+
+/** Nested folders in the workflow library: beside the table on a desktop, in the folder drawer on a phone. */
+export async function workflowFoldersJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
+  const base = process.env.ELSA_WORKBENCH_URL!;
+  async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
+    const response = await page.request.fetch(`${base}/design/workflows/${path}`, { method, data, timeout: 15_000 });
+    const text = await response.text();
+    expect(response.ok(), `${method} ${path}: ${response.status()} ${text}`).toBe(true);
+    return text ? JSON.parse(text) as T : undefined as T;
+  }
+  type Folder = { id: string; revision: number };
+  const suffix = `${info.project.name} ${Date.now()}`;
+  const parentName = `Finance ${suffix}`, childName = `Invoices ${suffix}`;
+  const parent = await api<Folder>("folders", "POST", { name: parentName });
+  const child = await api<Folder>("folders", "POST", { name: childName, parentId: parent.id });
+  registerCleanup(async () => {
+    for (const id of [child.id, parent.id]) {
+      const { folder } = await api<{ folder: Folder }>(`folders/${id}`);
+      await api(`folders/${id}?revision=${folder.revision}`, "DELETE");
+    }
+  });
+
+  await page.goto(`/workflows/definitions?folderId=${parent.id}`);
+  const phone = page.viewportSize()!.width < 700;
+  if (phone) await page.locator(".wf-folder-mobile-actions").getByRole("button", { name: "Folders", exact: true }).click();
+  const folders = phone
+    ? page.getByRole("dialog", { name: "Workflow folders", exact: true })
+    : page.getByRole("complementary", { name: "Workflow folders", exact: true });
+  const expand = folders.getByRole("button", { name: `Expand ${parentName}`, exact: true });
+  await expect(expand).toBeVisible();
+  await capture(page, info, "folders-collapsed");
+  await expand.click();
+  await expect(folders.locator(`[data-folder-id="${child.id}"]`)).toBeVisible();
+  // The expander and Recycle bin are Studio buttons in a list of plain rows, so neither may bring a button's fill.
+  await page.mouse.move(0, 0);
+  await expect(folders.getByRole("button", { name: `Collapse ${parentName}`, exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const recycleBin = folders.getByRole("button", { name: "Recycle bin", exact: true });
+  await expect(recycleBin).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await capture(page, info, "folders-expanded");
+  await recycleBin.click();
+  if (phone) await expect(folders).toBeHidden();
+  else await expect(recycleBin).toHaveAttribute("aria-current", "page");
+  await capture(page, info, "folders-recycle-bin");
+}
