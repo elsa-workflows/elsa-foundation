@@ -86,7 +86,8 @@ internal interface INativeTurn
     };
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);
     void SetChildNoticeMetadata(string metadata) { }
-    void RecordOutput(JsonNode output) { }
+    /// <summary>Replaces the output the run's own record keeps, without the values that must not be stored there.</summary>
+    void RecordOutput(JsonNode output);
     /// <summary>One of the instance's own labels (Set Correlation Id, Set Instance Name); null removes it.</summary>
     void SetLabel(string name, string? value);
     bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;
