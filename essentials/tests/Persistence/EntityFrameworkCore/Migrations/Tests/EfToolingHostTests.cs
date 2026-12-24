@@ -1193,10 +1193,16 @@ public sealed class EfToolingHostTests : IDisposable
         var needed = SyntheticEfModules.Build("Acme.Needed.Modules",
             new SyntheticModule("Acme.Iota", "AcmeIota", PostgreSql: typeof(object)),
             new SyntheticModule("Acme.Kappa", "AcmeKappa", SqlServer: typeof(object), DependsOn: ["Acme.Iota"]));
+        // An unrelated module with its own database is not the reason, so the refusal stays the same.
+        Assembly[] unrelated =
+        [
+            typeof(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext).Assembly,
+            SyntheticEfModules.BuildSelfConnectingFeature("Acme.UnrelatedSelfConnecting", "AcmeUnrelatedEngine", "Studio.Preferences")
+        ];
 
-        foreach (var fixture in new[] { alone, needed })
+        foreach (var closure in new Assembly[][] { [alone], [needed], [needed, .. unrelated] })
         {
-            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "SqlServer", Selection = new { Kind = "all" } }, [fixture]);
+            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "SqlServer", Selection = new { Kind = "all" } }, closure);
 
             AssertExit(EfToolingExitCode.ResolutionFailure, run);
             Assert.Equal("provider-unsupported-for-module", run.Response.GetProperty("error").GetProperty("code").GetString());

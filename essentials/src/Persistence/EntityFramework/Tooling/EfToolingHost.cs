@@ -496,15 +496,15 @@ public static class EfToolingHost
             .Where(entry => entry.Reason is not null).ToArray();
         var kept = modules.Except(skipped.Select(entry => entry.Module)).ToArray();
         if (skipped.Length == 0) return (modules, null);
-        if (kept.Length == 0 || kept.Any(module => module.DependsOn.Any(name =>
-                skipped.Any(entry => string.Equals(entry.Module.Name, name, StringComparison.OrdinalIgnoreCase)))))
-        {
-            // Without the provider, the run refuses on its own. A module with its own database would run on the wrong one.
-            string[] elsewhere = [.. skipped.Where(entry => connectThemselves.Contains(entry.Module.Name)).Select(entry => entry.Reason!)];
-            return elsewhere.Length == 0 ? (modules, null) : throw EfToolingRefusal.Resolution("module-connects-itself",
-                "The selection needs a module that must be run on its own.", elsewhere);
-        }
 
+        var needed = kept.Length == 0 ? skipped : [.. skipped.Where(entry =>
+            kept.Any(module => module.DependsOn.Contains(entry.Module.Name, StringComparer.OrdinalIgnoreCase)))];
+        // A module that has the provider was skipped for its own database, and would run on the wrong one here.
+        if (needed.Any(entry => entry.Module.ProviderContext(provider) is not null))
+            throw EfToolingRefusal.Resolution("module-connects-itself", "The selection needs a module that must be run on its own.",
+                [.. needed.Select(entry => entry.Reason!)]);
+        // Without the provider, the run refuses and names the modules.
+        if (needed.Length > 0) return (modules, null);
         return (kept, [.. skipped.Select(entry => entry.Reason!)]);
     }
 
