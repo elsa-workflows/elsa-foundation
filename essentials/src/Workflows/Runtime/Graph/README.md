@@ -46,6 +46,10 @@ or target keep their existing first-match resolution; the resolved edge is then 
 Untaken alternatives to a selected target use that live arrival's actual scope and iteration, including when
 a public policy routes different targets into different scopes. Other untaken targets keep the continuation partition.
 
+Unlike main, a loop may lead back into a node that other nodes lead into as well, and loops may nest. A way back begins
+the next pass at once; a join waits only for its other connections. The engine refuses a graph in which a join inside
+or behind a loop has a branch that does not pass the loop's head, because that branch arrives in another pass.
+
 ## The corpus
 
 The Graph suite runs the conformance corpus and join tests against this engine through `GraphHarness`, a
@@ -62,8 +66,7 @@ dotnet test essentials/tests/Workflows/Runtime/Graph/Tests -c Release
 ```
 
 What the port does not assert, because it belongs to Elsa's runtime: incident ids and activity execution statuses
-(main's fault-join and implicit-join tests), and the flowchart's fault count (main's ambiguous-loopback test; here
-the fault message and that nothing ran). The execution-id pools are main's, so each test still bounds how many
+(main's fault-join and implicit-join tests). The execution-id pools are main's, so each test still bounds how many
 children may run. Not ported: main's `FlowchartExecutionEngineTests`, `FlowchartTriggerStartTests`,
 `FlowchartExecutionStateGoldenTests`, `FlowchartStateGrowthTests`, `FlowchartRoutingTableDifferentialTests`,
 `FlowchartPolicyContractTests`, `FlowchartIterationKeyDerivationTests` and the activity, structure-conversion,
