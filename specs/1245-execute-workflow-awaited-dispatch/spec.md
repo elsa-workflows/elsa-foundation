@@ -430,12 +430,14 @@ faults.
   - A member read spelled with a lower-case first letter (`getV().output.X`) returns the same value as the upper-case
     spelling. Elsa 3 read `undefined` there once the parent had itself suspended and resumed between the capture and
     the read: the variable then held the stored JSON of the result, whose keys match case exactly (#6465).
-  - A script that copies the whole value and then reads a member with a lower-case first letter
-    (`const r = getV(); r.output`) reads `undefined`: the rebuilt object has Elsa 3's keys spelled exactly. Elsa 3 read
-    the member there while the variable held the result object.
   - A `.Status` read binds no node output, so publish cannot refuse it on a path where the node may not have run (after
     a branch that skips it). It reads `"Finished"` there, where Elsa 3 read `V`'s earlier value (added in the
     implementation, PR #5999).
+- **FR-010a** (added 2026-12-24, Sipke's decision of 2026-12-08 on #6469): the rebuilt whole value MUST also give each
+  member under its lower-case first letter, so `const r = getV(); r.output.X` and `const { output } = getV()` read what
+  Elsa 3 read. Those spellings MUST NOT appear in `toJson`, `JSON.stringify`, `Object.keys`, `Object.getOwnPropertyNames`,
+  `for…in`, spread or `Object.assign`. Members of the child's output keep their exact spelling. This replaces the
+  accepted difference FR-011 recorded for a copied value.
 - **FR-011a**: Spec 236's member map (`specs/236-elsa3-activity-map/member-map.md`) MUST be amended in place for the
   `DispatchWorkflow.Result`, `DispatchWorkflow outcome Done` and `ExecuteWorkflow → DispatchWorkflow` rows, and the
   null-member row for `ExecuteWorkflow.WaitForCompletion`, citing spec 1245, as spec 258 amended the Event row.

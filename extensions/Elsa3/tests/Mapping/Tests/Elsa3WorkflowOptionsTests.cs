@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa3.Activities.Design.Import.Services;
 using Elsa3.Mapping.Tests.Support;
 using Elsa3.Models;
@@ -57,6 +58,24 @@ public sealed class Elsa3WorkflowOptionsTests
         Assert.Equal(Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried, diagnostic.Code);
         Assert.Contains("set the converted workflow's persistence mode to Durable", diagnostic.Guidance);
         Assert.Null(result.Value!.State.StrategyOptions?.PersistenceMode);
+    }
+
+    /// <summary>Elsa 3 let a single activity name a commit strategy too (#6690).</summary>
+    [Theory]
+    [InlineData("Elsa.WriteLine")]
+    [InlineData("Elsa.Correlate")]
+    public async Task An_activitys_commit_strategy_converts_with_a_behaviour_warning(string type)
+    {
+        var step = Activity("step", type, (type == "Elsa.WriteLine" ? "text" : "correlationId", Literal("acme")));
+        step.CustomProperties = JsonSerializer.Deserialize<Elsa3ActivityCustomProperties>("""{"commitStrategyName":"Executed"}""", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", step)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried);
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.EndsWith("['customProperties.commitStrategyName']", diagnostic.Path, StringComparison.Ordinal);
+        Assert.Contains("persistence mode to Durable", diagnostic.Guidance);
     }
 
     [Theory]

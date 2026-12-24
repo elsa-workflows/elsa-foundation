@@ -1,45 +1,71 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa3.Mapping.Conversion;
 using Elsa3.Models;
+using Microsoft.Extensions.Options;
 using static Elsa3.Models.Elsa3ActivityDiagnosticCodes;
 
 namespace Elsa3.Mapping.ActivityMap.Rewrites;
 
 /// <summary>
-/// Spec 1250 FR-004 … FR-007: Send HTTP Request's <c>Authorization</c>. Elsa 3.6.3 (<c>SendHttpRequestBase.PrepareRequest</c>)
+/// What a Send HTTP Request needs beyond its member rules: the Elsa 3 host's time-out (#6341) and the authorization header.
+/// </summary>
+/// <remarks>
+/// <para>Elsa 3 took the time-out from the host's HTTP client, so the export does not hold it. Elsa 4 waits 60 seconds unless
+/// the activity says otherwise, so the host's own time-out is written on the activity, and an unknown one is refused.</para>
+/// <para>Spec 1250 FR-004 … FR-007: Send HTTP Request's <c>Authorization</c>. Elsa 3.6.3 (<c>SendHttpRequestBase.PrepareRequest</c>)
 /// set it as the <c>Authorization</c> header when it was not null or white space, and added the request headers after it.
 /// Elsa 4 removed the input (credentials belong to an http connection), but its request headers are sent without
 /// validation, so an <c>Authorization</c> entry there sends what Elsa 3 sent. A value computed at run time (JavaScript, or a
 /// workflow variable that can hold text) is folded into <c>RequestHeaders</c> as one JavaScript expression, with a warning
 /// to move the credential to a connection. A credential written into the definition (a literal, or a static Object value)
-/// is refused rather than carried forward, as are sources the fold cannot compose (Liquid).
-/// </summary>
-internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
+/// is refused rather than carried forward, as are sources the fold cannot compose (Liquid).</para>
+/// </remarks>
+internal sealed class Elsa3HttpRequestRewrite(IOptions<Elsa3ConversionOptions> options) : IElsa3NodeRewrite
 {
     private const string AuthorizationMember = "Authorization";
     private const string ValidationMember = "DisableAuthorizationHeaderValidation";
     private const string HeadersKey = "RequestHeaders";
+    private const string TimeoutKey = "Timeout";
 
     private const string ConnectionGuidance =
         "In Elsa 3, clear Authorization on this activity and run the migration again. Then, in Elsa 4, create an http connection that holds the credential for this endpoint and select it in the Connection input of the converted activity. Until that is done, the request goes out without the credential.";
 
-    public Elsa3NodeRewriteKind Kind => Elsa3NodeRewriteKind.HttpRequestAuthorization;
+    public Elsa3NodeRewriteKind Kind => Elsa3NodeRewriteKind.HttpRequest;
 
     public ValueTask ApplyAsync(Elsa3RewriteContext context, CancellationToken cancellationToken)
     {
+        SetTimeout(context);
+        SetAuthorization(context);
+        return ValueTask.CompletedTask;
+    }
+
+    private void SetTimeout(Elsa3RewriteContext context)
+    {
+        if (options.Value.SourceHttpTimeout is { } timeout)
+            context.SetProperty(TimeoutKey, Elsa3TypedValues.CreateLiteral("TimeSpan", timeout.ToString("c", CultureInfo.InvariantCulture)));
+        else
+            context.Error(HttpTimeoutUnknown,
+                "The conversion does not know how long the Elsa 3 server waited for the answer to this request: the server's HTTP client decided that, and the export does not hold it. Elsa 4 waits 60 seconds, so a slower answer could make the workflow go on from Timeout where it went on from Done in Elsa 3.",
+                "Find the timeout of the Elsa 3 server's HTTP client. It is 100 seconds, .NET's default, unless the server's own code or configuration sets another. Give it to the converter and run the migration again: " +
+                "with the migration CLI, add '--source-http-timeout 00:01:40'; in a host, set SourceHttpTimeout of the feature Elsa3Mapping to '00:01:40'.");
+    }
+
+    private static void SetAuthorization(Elsa3RewriteContext context)
+    {
         if (!context.TryGetProperty(AuthorizationMember, out var property, out var authorization) || IsUnset(authorization))
-            return ValueTask.CompletedTask;
+            return;
 
         if (Elsa3TypedValues.TryGetLiteral(authorization, out var literal))
         {
             if (string.IsNullOrWhiteSpace(literal))
-                return ValueTask.CompletedTask; // Elsa 3 added no header for a blank value.
+                return; // Elsa 3 added no header for a blank value.
             context.Error(HttpAuthorizationLiteral,
                 $"Input '{property}' holds a credential typed into the workflow as fixed text. Elsa 3 sent it as the Authorization header. Elsa 4 has no Authorization input, and the conversion does not copy a credential that is written in the workflow definition.",
                 ConnectionGuidance, property);
-            return ValueTask.CompletedTask;
+            return;
         }
 
         if (!TryAuthorizationScript(context, authorization, out var authorizationSource, out var reason))
@@ -48,7 +74,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
                 $"Input '{property}' {reason}, so the conversion cannot send it as the Authorization header as Elsa 3 did.",
                 ConnectionGuidance + " Or, in Elsa 3, compute the Authorization value with a JavaScript expression or read it from a String variable: the conversion then sends it as the Authorization header, as Elsa 3 did.",
                 property);
-            return ValueTask.CompletedTask;
+            return;
         }
 
         if (!TryHeadersSource(context, out var headersSource, out var headersReason))
@@ -59,7 +85,7 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
                 "Example of a fixed map: '{ \"X-Acme-Tenant\": \"acme-north\" }'. " +
                 "Or clear Authorization in Elsa 3 and keep the credential on an http connection in Elsa 4.",
                 property);
-            return ValueTask.CompletedTask;
+            return;
         }
 
         context.SetProperty(HeadersKey, Elsa3TypedValues.CreateExpression("HttpHeaders", "JavaScript", FoldedHeaders(headersSource, authorizationSource)));
@@ -72,7 +98,6 @@ internal sealed class Elsa3HttpRequestAuthorizationRewrite : IElsa3NodeRewrite
                 $"Elsa 3 validated input '{property}' as an Authorization header and faulted on an invalid value; Elsa 4 sends the value as it is.",
                 "No action is needed for a valid value such as 'Bearer <token>'.",
                 property);
-        return ValueTask.CompletedTask;
     }
 
     // A blank script or template evaluated to null or white space in Elsa 3, which added no header.

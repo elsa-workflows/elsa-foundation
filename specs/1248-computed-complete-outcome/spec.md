@@ -202,6 +202,10 @@ is accepted.
   `Done`. A computed Complete counts as reaching every declared outcome, so no declared outcome is dropped as unreached.
   The `done` collision and undeclared-outcome diagnostics apply to the declared outcomes and to literal Completes as
   today.
+- **FR-009a**: A converted computed Complete of a reusable workflow MUST report the warning
+  `ELS3-BEHAVIOUR-COMPUTED-OUTCOME-UNDECLARED`, naming the declared outcomes: Elsa 3 followed no connection for a value
+  that names none of them, and Elsa 4 faults (FR-004). The guidance is to return a declared outcome, or to declare one
+  for every other value (#6290).
 - **FR-010**: An Elsa 3 outcome expression in another language stays refused with `ELS3-ACTIVITY-UNSUPPORTED-MODE` and
   guidance to use JavaScript or literal outcomes. Literal-outcome conversions MUST stay byte-identical.
 - **FR-011**: The converter documentation (`extensions/Elsa3/src/Mapping/README.md`), the migration readiness reference

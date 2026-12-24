@@ -90,7 +90,9 @@ internal sealed class Elsa3SwitchValueSynthesisRewrite : IElsa3NodeRewrite
 
         var labels = new HashSet<string>(StringComparer.Ordinal);
         context.Node.SourceNames["cases"] = casesProperty;
-        var script = new StringBuilder("(function () {");
+        // An arrow function has no 'this' or 'arguments' of its own, so the expression rewriter still sees, and refuses, a
+        // condition's top-level use of either (#6435).
+        var script = new StringBuilder("(() => {");
         var guarded = new List<(string Property, string Condition)>();
         var failed = false;
         var index = 0;
