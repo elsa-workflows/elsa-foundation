@@ -60,6 +60,8 @@ public sealed class NativePrimitiveOwnerVerificationTests
 
     [Theory]
     [InlineData("side-effect", "primitive_contract_mismatch")]
+    [InlineData("accessesWorkflowState", "primitive_contract_mismatch")]
+    [InlineData("background", "primitive_contract_mismatch")]
     [InlineData("absent-literal", "primitive_literal_missing")]
     public async Task Actual_WriteLine_owner_refuses_a_different_frozen_contract_or_absent_required_literal(string change, string code)
     {
@@ -68,13 +70,23 @@ public sealed class NativePrimitiveOwnerVerificationTests
             var member = original.Members.Single(value => value.Key.Kind == ReleaseRuntimeCodecs.WorkflowKind);
             var decoded = f.Codec.DecodeWorkflow(original.GetPayload(member.Key));
             var child = decoded.Executable.RootActivity.ChildSlots.Single().Activities.Single(); var contract = child.ActivityContract!;
-            var alteredContract = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind, contract.DescriptorPayload,
-                contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation, SideEffectProfile.External, contract.SupportsBackgroundExecution);
+            var payload = JsonNode.Parse(contract.DescriptorPayload.GetRawText())!;
+            var changesPayload = change is "accessesWorkflowState" or "background";
+            if (changesPayload) payload[change] = change == "background" ? new JsonObject() : true;
+            var alteredContract = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
+                JsonSerializer.SerializeToElement(payload), contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation,
+                changesPayload ? contract.SideEffectProfile : SideEffectProfile.External, contract.SupportsBackgroundExecution);
             var document = JsonNode.Parse(original.GetPayload(member.Key).Span)!;
             var node = document["content"]!["executable"]!["rootActivity"]!["childSlots"]![0]!["activities"]![0]!;
             if (change == "side-effect")
             {
                 node["activityContract"]!.AsObject().Remove("sideEffectProfile"); // Default External is omitted by the actual wire contract.
+                node["activityContract"]!["schemaFingerprint"] = alteredContract.SchemaFingerprint;
+            }
+            else if (changesPayload)
+            {
+                node["descriptorPayload"] = payload.DeepClone();
+                node["activityContract"]!["descriptorPayload"] = payload.DeepClone();
                 node["activityContract"]!["schemaFingerprint"] = alteredContract.SchemaFingerprint;
             }
             else
@@ -87,6 +99,7 @@ public sealed class NativePrimitiveOwnerVerificationTests
             // First establish the controlled body is decodable; full artifact hash verification is independently mandatory.
             var changedNode = f.Codec.DecodeWorkflow(changed.GetPayload(member.Key)).Executable.RootActivity.ChildSlots.Single().Activities.Single();
             if (change == "side-effect") Assert.Equal(SideEffectProfile.External, changedNode.ActivityContract!.SideEffectProfile);
+            else if (changesPayload) Assert.True(changedNode.DescriptorPayload.TryGetProperty(change, out _));
             else Assert.Equal(Elsa.Workflows.Runtime.Core.Models.ValuePresence.Absent, changedNode.InputBindings["text"].Literal!.Presence);
             var inspector = f.ServicesOf<IReleaseOccurrenceInspector>().Single(value => value.Identity.Name == "elsa.primitive-release-profile");
             var result = await inspector.InspectAsync(new(member.Key, [], child.ExecutableNodeId, null,

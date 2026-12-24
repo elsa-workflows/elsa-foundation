@@ -87,6 +87,29 @@ public sealed class ActivityRegistryTests
     }
 
     [Fact]
+    public void A_service_refusal_holds_when_the_run_has_the_needed_capability()
+    {
+        var services = new ServiceCollection().AddActivity<Invoice>(activity =>
+        {
+            activity.UnavailableWhen(scope => scope.GetService<InvoiceSequence>() is null ? "Invoice sequence is missing." : null);
+            activity.UnavailableWithout(host => host.Timers, "Invoices need timers.");
+        });
+        Assert.Equal("Invoice sequence is missing.", UnavailableFor(timers: true));
+
+        services.AddScoped<InvoiceSequence>();
+        Assert.Null(UnavailableFor(timers: true));
+        Assert.Equal("Invoices need timers.", UnavailableFor(timers: false));
+
+        string? UnavailableFor(bool timers)
+        {
+            using var provider = services.BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            return Assert.Single(scope.ServiceProvider.GetRequiredService<IActivityRegistry>().All)
+                .UnavailableFor(new() { Timers = timers });
+        }
+    }
+
+    [Fact]
     public void Refuses_a_class_without_its_own_type_key()
     {
         var services = new ServiceCollection();

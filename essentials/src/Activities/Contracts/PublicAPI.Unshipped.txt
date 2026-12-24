@@ -1347,3 +1347,5 @@ static Elsa.Activities.ActivityUnit.operator ==(Elsa.Activities.ActivityUnit lef
 ~override Elsa.Activities.ActivityUnit.Equals(object obj) -> bool
 ~override Elsa.Activities.ActivityUnit.ToString() -> string
 Elsa.Activities.ActivityRegistration.ValueTypes.get -> System.Collections.Generic.IReadOnlyCollection<System.Type!>!
+Elsa.Activities.ActivityResultDescriptor.Element.get -> Elsa.Primitives.Models.TypeReference?
+Elsa.Activities.ActivityResultDescriptor.Element.init -> void

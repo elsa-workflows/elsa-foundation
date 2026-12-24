@@ -467,6 +467,23 @@ public sealed class ClassRegistrationPublicationTests
                 [typeof(Payload)], otherVersions: [catalog], installedRegistry: installed);
     }
 
+    [Fact]
+    public async Task A_registered_result_and_its_outputs_keep_a_nested_collection_type()
+    {
+        var executable = await SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("nested", typeof(NestedOutput).FullName!, [], []), [typeof(NestedOutput)]);
+
+        var contract = executable.RootActivity.ActivityContract!;
+        var rows = ValueTypeDescriptor.FromTypeReference(
+            TypeReferenceFactory.FromClrType(typeof(List<List<int>>), TypeAliasConvention.CanonicalAlias));
+        Assert.NotNull(rows.Element);
+        Assert.Equal(rows, contract.Result.Projections["Rows"].Type);
+
+        executable = await SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("nested", typeof(NestedResult).FullName!, [], []), [typeof(NestedResult)]);
+        Assert.Equal(rows, executable.RootActivity.ActivityContract!.Result.Type);
+    }
+
     [Theory]
     [InlineData(nameof(RenamedInput.Unannotated))]
     [InlineData("legacy-only")]
@@ -508,6 +525,22 @@ public sealed class ClassRegistrationPublicationTests
         [JsonConversion(MemberMappings = ["legacy_name=Name"], RefuseUnmatchedMembers = true)]
         public Payload? LegacyOnly { get; set; }
 
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed record NestedRows([property: Activities.Output] List<List<int>> Rows);
+
+    [Activities.Activity("Tests.NestedOutput")]
+    [Activities.Version("1.0.0")]
+    public sealed class NestedOutput : Activities.Activity<NestedRows>
+    {
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    [Activities.Activity("Tests.NestedResult")]
+    [Activities.Version("1.0.0")]
+    public sealed class NestedResult : Activities.Activity<List<List<int>>>
+    {
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }
 

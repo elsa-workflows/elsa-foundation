@@ -796,7 +796,7 @@ public sealed class ExecutableNodeCompiler(
             : throw new ArgumentException($"Activity version '{version.Id}' has a registered descriptor for {registered.Type} {registered.Version}.");
     }
 
-    private static TypeReference RegistryType(string alias, string? shape)
+    private static TypeReference RegistryType(string alias, string? shape, TypeReference? element)
     {
         if (string.IsNullOrWhiteSpace(alias))
             throw new ArgumentException("A registered result requires a type alias.");
@@ -804,7 +804,7 @@ public sealed class ExecutableNodeCompiler(
             return new(alias);
         if (!Enum.TryParse<CollectionKind>(shape, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
             throw new ArgumentException($"Registered result collection shape '{shape}' is invalid.");
-        return new(alias, kind);
+        return new(alias, kind, element);
     }
 
     private static Elsa.Activities.Runtime.Core.Models.ActivityContract? BuildActivityContract(
@@ -822,7 +822,7 @@ public sealed class ExecutableNodeCompiler(
     {
         var resultType = activityType is null || registered is not null ? null : FindTypedActivityResult(activityType);
         var resultReference = registered?.Result is { } result
-            ? RegistryType(result.Type, result.CollectionKind)
+            ? RegistryType(result.Type, result.CollectionKind, result.Element)
             : resultType is null ? null : TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
         if (resultReference is null)
             return null;
@@ -879,7 +879,7 @@ public sealed class ExecutableNodeCompiler(
 
         var projections = registered is not null
             ? registered.Outputs.Select(output => Projection(output.Key, output.Path ?? "$",
-                RegistryType(output.Type, output.CollectionKind), output.IsRequired, output.SourceRepresentation)).ToArray()
+                RegistryType(output.Type, output.CollectionKind, output.Element), output.IsRequired, output.SourceRepresentation)).ToArray()
             : resultType!.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Select(property => (Property: property, Attribute: property.GetCustomAttribute<OutputAttribute>(inherit: true)))
                 .Where(candidate => candidate.Attribute is not null)

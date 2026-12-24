@@ -43,7 +43,7 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
             if (contract.ActivityTypeKey != node.ActivityType || contract.ContractVersion != node.ActivityTypeVersion ||
                 contract.DescriptorKind != ActivityRegistry.CatalogConsumer || contract.Activation.DescriptorKind != contract.DescriptorKind ||
                 contract.Activation.Capability != site.Site.Discriminator || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(contract.DescriptorPayload, node.DescriptorPayload) ||
-                contract.SideEffectProfile != RuntimeSideEffectProfile.ReplaySafe ||
+                !DescribesPlainLeaf(contract.DescriptorPayload) || contract.SideEffectProfile != RuntimeSideEffectProfile.ReplaySafe ||
                 contract.Result.Type != new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit))) ||
                 !contract.Result.IsRequired || contract.Result.Projections.Count != 0 || !contract.Outcomes.ToHashSet(StringComparer.Ordinal).SetEquals(["Done"]) ||
                 contract.Inputs.Count != 1 || !contract.Inputs.TryGetValue(inputKey, out var input) ||
@@ -78,6 +78,11 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
 
         ReleaseOccurrenceFacts Failed(string code, ReleaseSemanticStatus status = ReleaseSemanticStatus.Invalid) => new(status, diagnostics: [new(code, site.Member, site.Origin, site.Input)]);
     }
+
+    // The runtime reads these two facts from the payload, so a stray one would verify here and be refused at start.
+    private static bool DescribesPlainLeaf(JsonElement payload) =>
+        !new[] { "accessesWorkflowState", "background" }.Any(name =>
+            payload.TryGetProperty(name, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.False));
 
     private static bool Text(JsonElement value, bool nullable) => value.ValueKind == JsonValueKind.Null ? nullable : value.ValueKind == JsonValueKind.String;
 

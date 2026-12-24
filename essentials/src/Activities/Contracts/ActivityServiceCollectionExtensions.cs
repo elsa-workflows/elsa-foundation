@@ -20,14 +20,18 @@ public static class ActivityServiceCollectionExtensions
         var beforeExecution = options.BeforeExecution;
         var usesInvocationIdentity = options.UsesInvocationIdentity;
         var usesInvocationVariables = options.UsesInvocationVariables;
-        services.AddScoped(provider => new ActivityRegistration(implementationType, descriptor,
-            scope => create(scope, null), availability?.Invoke(provider) ??
-                capabilityRefusal?.Invoke(provider.GetService<ActivityRuntimeCapabilities>() ?? new()), prefix)
+        services.AddScoped(provider =>
         {
-            CapabilityRefusal = capabilityRefusal,
-            BeforeExecution = beforeExecution,
-            UsesInvocationIdentity = usesInvocationIdentity,
-            UsesInvocationVariables = usesInvocationVariables
+            // A refusal by the host's services holds whatever capabilities a run selects.
+            var serviceRefusal = availability?.Invoke(provider);
+            return new ActivityRegistration(implementationType, descriptor, scope => create(scope, null),
+                serviceRefusal ?? capabilityRefusal?.Invoke(provider.GetService<ActivityRuntimeCapabilities>() ?? new()), prefix)
+            {
+                CapabilityRefusal = serviceRefusal is null ? capabilityRefusal : null,
+                BeforeExecution = beforeExecution,
+                UsesInvocationIdentity = usesInvocationIdentity,
+                UsesInvocationVariables = usesInvocationVariables
+            };
         });
         return services.AddActivityRegistry();
     }

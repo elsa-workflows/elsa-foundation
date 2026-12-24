@@ -87,7 +87,11 @@ public sealed record ActivityValueOutcomeDescriptor(string InputKey, string? Unm
 /// <summary>One outcome per case of a child slot, named after the case's label.</summary>
 public sealed record ActivityCaseOutcomeDescriptor(string Slot, string? ModeProperty = null, string? EveryMatchMode = null);
 
-public sealed record ActivityResultDescriptor(string Type, string? CollectionKind = null);
+public sealed record ActivityResultDescriptor(string Type, string? CollectionKind = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TypeReference? Element { get; init; }
+}
 
 /// <summary>The common description used by the toolbox, publication and execution.</summary>
 public sealed record ActivityDescriptor(

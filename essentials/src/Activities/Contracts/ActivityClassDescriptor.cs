@@ -213,7 +213,7 @@ internal static class ActivityClassDescriptor
     private static ActivityResultDescriptor ResultDescriptor(Type type)
     {
         var reference = TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias);
-        return new(reference.Alias, reference.CollectionKind.ToString());
+        return new(reference.Alias, reference.CollectionKind.ToString()) { Element = reference.Element };
     }
 
     private static ActivitySlotDescriptor ReadSlot(ActivityChildSlotAttribute slot) =>
