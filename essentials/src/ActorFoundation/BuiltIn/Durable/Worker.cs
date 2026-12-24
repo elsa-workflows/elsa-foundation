@@ -110,6 +110,9 @@ public sealed record WorkerOptions
     internal Action? AfterJobPublication { get; init; }
     /// <summary>Marks an in-memory result's partition due. The host supplies a nonblocking local scheduler hint.</summary>
     internal Action<int>? WakePublishedJob { get; init; }
+    /// <summary>Told after a landed commit which partitions got messages this Worker does not track. It is a best-effort
+    /// hint to their owners, runs inline and must not block.</summary>
+    internal Action<IEnumerable<int>>? WakeInboxes { get; init; }
     /// <summary>A store error a drain round retried (transient, unknown or an expired commit window), for the host to
     /// report: a drain that keeps failing so and then runs into its deadline shows its cause. It runs inline and must not block.</summary>
     internal Action<StoreException>? OnDrainStoreError { get; init; }
@@ -3599,6 +3602,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _backlog?.Landed(batch, _options.Monotonic());
             }
             if (journaled.Count > 0) _options.OnJournal?.Invoke(journaled);
+            if (result.InboxWrites.Count > 0) _options.WakeInboxes?.Invoke(result.InboxWrites);
             if (!LeaseUsable()) return Outcome.Lost; // a late acknowledgement cannot revive the old local deadline
             if (clearedJobs is not null)
             {

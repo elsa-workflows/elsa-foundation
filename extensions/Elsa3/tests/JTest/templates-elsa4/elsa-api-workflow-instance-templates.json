@@ -273,7 +273,7 @@
                                 ],
                                 "save": {
                                     "pageItems": "{{ $.this.body.items }}",
-                                    "serverTotal": "{{ $.this.body.totalCount }}"
+                                    "serverTotal": "{{ $.this.body.count }}"
                                 }
                             }
                         ]

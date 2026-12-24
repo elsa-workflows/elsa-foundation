@@ -117,6 +117,7 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<EventEntity>
     {
         b.ToTable("Events");
         b.HasKey(x => new { x.Key, x.Id });
+        b.HasIndex(x => x.KeepUntil, "IX_Events_KeepUntil");
     }
 }
 

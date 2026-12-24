@@ -48,7 +48,7 @@ internal static class Elsa3MigrationRun
             return Refused(request, inputRefusal);
 
         var selection = VersionSelection.Select(export!.Items, request.AllVersions);
-        var (composition, compositionRefusal) = await MigrationComposition.ComposeAsync(request.Command, wiring, cancellationToken, sourceTimeZone: request.SourceTimeZone);
+        var (composition, compositionRefusal) = await MigrationComposition.ComposeAsync(request.Command, wiring, cancellationToken, sourceTimeZone: request.SourceTimeZone, sourceHttpTimeout: request.SourceHttpTimeout);
         if (compositionRefusal is not null)
             return Refused(request, compositionRefusal);
 
@@ -126,7 +126,8 @@ internal static class Elsa3MigrationRun
             facts.SettingKeys,
             facts.PersistenceOverridden)
         {
-            ComputedTargets = MissingTargetDetector.ComputedTargets(converted)
+            ComputedTargets = MissingTargetDetector.ComputedTargets(converted),
+            SourceHttpTimeout = request.SourceHttpTimeout
         });
     }
 

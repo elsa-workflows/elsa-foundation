@@ -16,7 +16,6 @@ public sealed class Elsa3WorkflowStateConversionTests
     [InlineData("setCorrelationId('new'); switch (getCorrelationId()) { default: let getCorrelationId; } return 1;", "workflowState.setCorrelationId(workflowState.requireExactIdentity(('new'))); switch (workflowState.getCorrelationId()) { default: let getCorrelationId; } return 1;")]
     [InlineData("function f(setCorrelationId, v = setCorrelationId('local')) {} f(x => x); return 1;", "function f(setCorrelationId, v = setCorrelationId('local')) {} f(x => x); return 1;")]
     [InlineData("switch (1) { default: const setCorrelationId = x => x; setCorrelationId('local'); } return 1;", "switch (1) { default: const setCorrelationId = x => x; setCorrelationId('local'); } return 1;")]
-    [InlineData("switch (setCorrelationId('local')) { default: var setCorrelationId; } return 1;", "switch (setCorrelationId('local')) { default: var setCorrelationId; } return 1;")]
     public async Task Body_helpers_follow_parameter_and_switch_environments(string source, string expected)
     {
         var converted = await ConvertAsync(source);

@@ -45,7 +45,7 @@ internal sealed partial class PostgresRootAdmission
             await RootAdmissionStatements.For(db).LockKeysAsync(db, [candidate.Key!], token);
             changed = await RootPublicEventStarts.CatchUpAsync(db, candidate, Bind, token);
         }
-        await transaction.CommitAsync(token);
+        await CommitAsync(db, transaction, token);
         return changed;
 
         FormattableString Bind(FormattableString query) => RootAdmissionStatements.For(db).BindPublicEventStartSource(db, query, pin);
@@ -83,7 +83,7 @@ internal sealed partial class PostgresRootAdmission
         var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
         var result = await RootEventAdmission.PublishOutsideAsync(db, tenant, key, id, payload, now, retention, deduplicationWindow,
             attempt, Bind, token);
-        await transaction.CommitAsync(token);
+        await CommitAsync(db, transaction, token);
         if (result.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
         return result;
 

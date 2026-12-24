@@ -68,6 +68,13 @@ internal abstract class LiveEventStatements
     /// Enqueues one event delivery per message in the occurrence scope, kept until <paramref name="until"/>. The messages share
     /// one payload. <paramref name="source"/> names the placeholder <paramref name="bindSource"/> resolves.
     /// </summary>
-    internal abstract Task EnqueueAsync(KernelDb db, List<MessageEntity> messages, long until,
+    internal Task EnqueueAsync(KernelDb db, List<MessageEntity> messages, long until,
+        Func<FormattableString, FormattableString> bindSource, string source, CancellationToken token)
+    {
+        db.InboxWrites.UnionWith(messages.Select(message => message.Partition));
+        return InsertAsync(db, messages, until, bindSource, source, token);
+    }
+
+    private protected abstract Task InsertAsync(KernelDb db, List<MessageEntity> messages, long until,
         Func<FormattableString, FormattableString> bindSource, string source, CancellationToken token);
 }

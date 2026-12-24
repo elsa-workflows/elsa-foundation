@@ -29,18 +29,23 @@ internal static class MigrationCommandLine
         {
             Description = "The Elsa 3 server's IANA time zone, for example Europe/Amsterdam: Elsa 3 local date and time in scripts is converted in that zone instead of refused. Applies to this run's converter only."
         };
+        var sourceHttpTimeout = new Option<TimeSpan?>("--source-http-timeout")
+        {
+            Description = "How long the Elsa 3 server waited for the answer to an HTTP request, for example 00:01:40 (100 seconds, .NET's default). Without it, workflows that send HTTP requests are refused. Applies to this run's converter only."
+        };
 
         MigrationRequest? request = null;
         Command Subcommand(string name, MigrationCommand command, string description)
         {
-            var subcommand = new Command(name, description) { export, outPath, allVersions, sourceTimeZone };
+            var subcommand = new Command(name, description) { export, outPath, allVersions, sourceTimeZone, sourceHttpTimeout };
             subcommand.SetAction(parse => request = new MigrationRequest(
                 command,
                 parse.GetValue(export) ?? string.Empty,
                 parse.GetValue(outPath) ?? string.Empty,
                 parse.GetValue(allVersions),
                 ToolVersion(),
-                parse.GetValue(sourceTimeZone)));
+                parse.GetValue(sourceTimeZone),
+                parse.GetValue(sourceHttpTimeout)));
             return subcommand;
         }
 

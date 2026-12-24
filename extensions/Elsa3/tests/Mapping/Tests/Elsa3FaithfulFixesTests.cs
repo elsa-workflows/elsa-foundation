@@ -155,6 +155,44 @@ public sealed class Elsa3FaithfulFixesTests
         Assert.Contains("'X-Demo': 'elsa3'", Source(Input(Node(result.Value!.State, "respond"), "Headers")));
     }
 
+    // #6343: Elsa 3 read a JSON map from a string result; Elsa 4 reads a map only.
+    [Fact]
+    public async Task A_response_headers_script_that_returns_json_text_is_parsed()
+    {
+        var respond = Activity("respond", "Elsa.WriteHttpResponse",
+            ("content", Literal("ok")),
+            ("responseHeaders", Expression("JavaScript", "return JSON.stringify({ 'X-Demo': 'elsa3' });", "HttpHeaders")));
+
+        var state = await ConvertAsync(Sequence("root", respond));
+
+        Assert.Contains("JSON.parse($elsa3HeaderMap)", Source(Input(Node(state, "respond"), "Headers")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_Liquid_response_header_map_is_refused()
+    {
+        var respond = Activity("respond", "Elsa.WriteHttpResponse",
+            ("content", Literal("ok")),
+            ("responseHeaders", Expression("Liquid", "{\"X-Demo\":\"{{ Variables.A }}\"}", "HttpHeaders")));
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", respond)));
+
+        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.ValueOutsideContract, error.Code);
+        Assert.EndsWith(".responseHeaders", error.Path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_response_headers_literal_holding_null_is_no_headers()
+    {
+        // Elsa 3 failed on a member that is null itself, but sent no headers for a typed literal without a value.
+        var headers = JsonSerializer.SerializeToElement(new { typeName = "HttpHeaders", expression = new { type = "Literal" } });
+
+        var state = await ConvertAsync(Sequence("root", Activity("respond", "Elsa.WriteHttpResponse", ("content", Literal("ok")), ("responseHeaders", headers))));
+
+        Assert.DoesNotContain(Node(state, "respond").Inputs, input => input.ReferenceKey == "Headers");
+    }
+
     [Fact]
     public async Task A_response_headers_script_declared_as_a_string_is_still_refused()
     {
