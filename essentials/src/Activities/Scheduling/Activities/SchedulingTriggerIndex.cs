@@ -1,7 +1,4 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
-using ActivityContracts::Elsa.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Scheduling;
 

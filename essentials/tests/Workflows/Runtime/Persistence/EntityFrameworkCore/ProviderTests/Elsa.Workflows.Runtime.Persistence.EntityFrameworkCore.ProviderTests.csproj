@@ -44,7 +44,6 @@
     <Compile Include="..\Tests\KernelScheduleOccurrenceContract.ControlScan.cs" Link="KernelScheduleOccurrenceContract.ControlScan.cs" />
     <Compile Include="..\Tests\KernelEventPublicationScanContract.cs" Link="KernelEventPublicationScanContract.cs" />
     <Compile Include="..\Tests\RuntimeEventExecutableTestFixture.cs" Link="RuntimeEventExecutableTestFixture.cs" />
-    <Compile Include="../../../../../Activities/Testing/ClrActivityContractTestBuilder.cs" Link="ClrActivityContractTestBuilder.cs" />
     <!-- The crash-repair contract's concurrent calls through real root-write leases (#2274). -->
     <Compile Include="..\Tests\WorkflowActivationCrashRepairContract.ConcurrentCalls.cs" Link="WorkflowActivationCrashRepairContract.ConcurrentCalls.cs" />
   </ItemGroup>

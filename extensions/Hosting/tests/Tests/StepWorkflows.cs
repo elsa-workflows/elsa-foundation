@@ -7,7 +7,7 @@ public sealed record BasketLine(string Product, int Quantity);
 
 public sealed record Basket(Address To, int Discount, List<BasketLine> Lines);
 
-[Activity("Tests.PriceLine")]
+[Activity("Tests.PriceLine"), Version("2.1.0")]
 public sealed class PriceLine(IPriceList prices) : Activity<decimal>
 {
     [ActivityInput]

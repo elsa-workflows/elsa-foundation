@@ -116,8 +116,8 @@ public sealed class RecordableValuePlanTests
         var plain = Plan(Sequence("root", Approve()), Variable("v-out", "out"));
         Assert.Equal([new Native.RecordableValue("amount", "amount", Withheld: false)], plain.Steps["approve"].Inputs);
 
-        var secret = Plan(Sequence("root", Approve(), Connect(VariableRead("Password", "v-out"))), Variable("v-out", "out"));
-        Assert.Equal(["amount"], Withheld(secret.Steps["approve"].Inputs));
+        var supplies = Plan(Sequence("root", Approve(), Connect(VariableRead("Password", "v-out"))), Variable("v-out", "out"));
+        Assert.Equal(["amount"], Withheld(supplies.Steps["approve"].Inputs));
     }
 
     [Fact]

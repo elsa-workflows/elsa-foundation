@@ -1,28 +1,28 @@
 using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Activities.Design.Api.Tests;
 
 /// <summary>
 /// #1164: the authoring catalog exposes provenance per persisted entry — the version's persisted
-/// SourceKind/SourceId plus, for CLR-provided activities only, the shell feature id that provides the
-/// activity type. Non-CLR consumers keep source provenance with a null feature id; built-in
+/// SourceKind/SourceId plus, for registered activity classes only, the shell feature id that provides the
+/// class. Other rows keep source provenance with a null feature id; built-in
 /// engine-intrinsic entries carry no provenance at all.
 /// </summary>
 public sealed class ActivityAuthoringCatalogProvenanceTests
 {
-    private const string ClrConsumerKey = "elsa.clr-activity";
-    private const string ClrActivityTypeKey = "Acme.Activities.SendRequest";
+    private const string RegisteredActivityTypeKey = "Acme.SendRequest";
     private const string GraphActivityTypeKey = "acme.approvals.request";
 
     [Fact]
-    public async Task Persisted_clr_row_carries_source_provenance_and_the_providing_feature_id()
+    public async Task Persisted_registered_row_carries_source_provenance_and_the_providing_feature_id()
     {
         var view = await ListAsync(new RecordingResolver("ActivitiesAcme"));
 
-        var descriptor = Assert.Single(view.Activities, activity => activity.ActivityTypeKey == ClrActivityTypeKey);
+        var descriptor = Assert.Single(view.Activities, activity => activity.ActivityTypeKey == RegisteredActivityTypeKey);
         Assert.NotNull(descriptor.Provenance);
         Assert.Equal("CLR", descriptor.Provenance!.SourceKind);
         Assert.Equal("Acme.Activities.dll", descriptor.Provenance.SourceId);
@@ -30,7 +30,7 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
     }
 
     [Fact]
-    public async Task Persisted_non_clr_row_keeps_source_provenance_with_a_null_feature_id()
+    public async Task Persisted_graph_row_keeps_source_provenance_with_a_null_feature_id()
     {
         var resolver = new RecordingResolver("ActivitiesAcme");
 
@@ -41,8 +41,7 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
         Assert.Equal("Json", descriptor.Provenance!.SourceKind);
         Assert.Equal("catalog/approvals.json", descriptor.Provenance.SourceId);
         Assert.Null(descriptor.Provenance.FeatureId);
-        // The handler must gate resolution on the CLR consumer key rather than asking for every row.
-        Assert.Equal([ClrActivityTypeKey], resolver.ResolvedKeys);
+        Assert.Equal([typeof(SendRequest)], resolver.ResolvedTypes);
     }
 
     [Fact]
@@ -57,10 +56,10 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
 
     private static async Task<ActivityAuthoringCatalogView> ListAsync(IActivityFeatureAttributionResolver resolver)
     {
-        var clrDefinition = new ActivityDefinition
+        var registeredDefinition = new ActivityDefinition
         {
-            Id = "def-clr",
-            ActivityTypeKey = ClrActivityTypeKey,
+            Id = "def-registered",
+            ActivityTypeKey = RegisteredActivityTypeKey,
             Category = "Acme",
             DisplayName = "Send Request",
         };
@@ -71,10 +70,10 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
             Category = "Acme",
             DisplayName = "Approval Request",
         };
-        var clrVersion = new ActivityDefinitionVersion("1.0.0", clrDefinition.Id)
+        var registeredVersion = new ActivityDefinitionVersion("1.0.0", registeredDefinition.Id)
         {
-            Id = "ver-clr",
-            ConsumerKey = ClrConsumerKey,
+            Id = "ver-registered",
+            ConsumerKey = ActivityRegistry.CatalogConsumer,
             SourceKind = "CLR",
             SourceId = "Acme.Activities.dll",
         };
@@ -86,16 +85,25 @@ public sealed class ActivityAuthoringCatalogProvenanceTests
             SourceId = "catalog/approvals.json",
         };
 
-        return await CatalogReaderFixture.ListAsync([clrDefinition, graphDefinition], [clrVersion, graphVersion], resolver);
+        await using var module = new ServiceCollection().AddActivity<SendRequest>().BuildServiceProvider();
+        return await CatalogReaderFixture.ListAsync([registeredDefinition, graphDefinition], [registeredVersion, graphVersion], resolver,
+            activityRegistry: module.GetRequiredService<IActivityRegistry>());
+    }
+
+    [Activity(RegisteredActivityTypeKey)]
+    [Version("1.0.0")]
+    private sealed class SendRequest : Activity<ActivityUnit>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
     private sealed class RecordingResolver(string featureId) : IActivityFeatureAttributionResolver
     {
-        public List<string> ResolvedKeys { get; } = [];
+        public List<Type> ResolvedTypes { get; } = [];
 
-        public ValueTask<string?> ResolveProvidingFeatureAsync(string activityTypeKey, CancellationToken cancellationToken)
+        public ValueTask<string?> ResolveProvidingFeatureAsync(Type activityType, CancellationToken cancellationToken)
         {
-            ResolvedKeys.Add(activityTypeKey);
+            ResolvedTypes.Add(activityType);
             return ValueTask.FromResult<string?>(featureId);
         }
     }

@@ -7,15 +7,15 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Releases.Runtime;
 
-/// <summary>Portable public-contract schema and source-owned CLR descriptor data; no Design/compiler or class loading.</summary>
+/// <summary>Portable public-contract schema and registered activity descriptor data; no Design/compiler or class loading.</summary>
 internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache cache) : IReleaseOccurrenceInspector
 {
-    private const string ClrProvider = "elsa.clr-activity";
+    private const string RegisteredProvider = Elsa.Activities.ActivityRegistry.CatalogConsumer;
     public ReleaseSemanticAdapterIdentity Identity { get; } = new("elsa.runtime-catalog-release-profile", "1");
     public IReadOnlyCollection<ReleaseSiteKey> SupportedSites { get; } = Array.AsReadOnly(new[]
     {
         new ReleaseSiteKey(ReleaseRuntimeSiteKinds.PublicContract, "elsa.activity-contract", 1),
-        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.Provider, ClrProvider, 1)
+        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.Provider, RegisteredProvider, 1)
     });
 
     public ValueTask<ReleaseOccurrenceFacts> InspectAsync(ReleaseSemanticSite site, IReleaseContentReader content, CancellationToken cancellationToken = default)
@@ -114,15 +114,15 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
 
     private static ReleaseOccurrenceFacts Provider(ReleaseActivityVersion version, ExecutableActivityTemplate template)
     {
-        if (version.ProviderKey != ClrProvider || version.ProviderSchemaVersion != "1" || version.ResolutionKind != "AuthorableActivity")
-            throw Refuse("clr_provider_schema_unsupported");
-        Fields(version.ProviderPayload, "typeAlias"); var alias = Text(version.ProviderPayload, "typeAlias");
+        if (version.ProviderKey != RegisteredProvider || version.ProviderSchemaVersion != "1" || version.ResolutionKind != "AuthorableActivity")
+            throw Refuse("registered_provider_schema_unsupported");
+        var type = Text(version.ProviderPayload, "type");
         var root = template.Root;
-        if (root.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.ClrActivity || root.Descriptor.SchemaVersion != "1" ||
+        if (root.Descriptor.ConsumerKey != RegisteredProvider || root.Descriptor.SchemaVersion != "1" ||
             !Elsa.Serialization.Core.JsonCanonicalForm.Equals(version.ProviderPayload, root.Descriptor.Payload) || template.NodesById.Count != 1 ||
             root.ChildSlots.Count != 0 || root.Structure is not null || template.DirectDependencies.Count != 0 || template.ClosedTemplates.Count != 0 ||
-            root.ActivityContract?.Activation.Capability != alias)
-            throw Refuse("clr_provider_template_mismatch");
+            root.ActivityContract?.Activation.Capability != type)
+            throw Refuse("registered_provider_template_mismatch");
         // Literal reuse of the existing source-owned producer's fingerprint recipe, not a new hash algorithm.
         var fingerprint = ActivityTemplateHasher.ComputeCanonicalValueHash(new
         {
@@ -132,7 +132,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
             ConsumerSchemaVersion = root.Descriptor.SchemaVersion,
             descriptor = version.ProviderPayload
         });
-        if (fingerprint != version.CompilerFingerprint) throw Refuse("clr_provider_fingerprint_mismatch");
+        if (fingerprint != version.CompilerFingerprint) throw Refuse("registered_provider_fingerprint_mismatch");
         return new(ReleaseSemanticStatus.Verified);
     }
 
@@ -144,9 +144,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         var inputs = Items(contract, "inputs"); var outputs = Items(contract, "outputs"); var outcomes = Items(contract, "outcomes");
         Unique(inputs, "referenceKey"); Unique(outputs, "referenceKey"); Unique(outcomes, "referenceKey");
         var runtime = template.Root.ActivityContract ?? throw Refuse("public_contract_template_unsupported");
-        // CLR catalog keys and an activity's declared Runtime key are separate owner identities (e.g. DispatchWorkflow).
-        // Its provider/CLR owner sites validate the descriptor and actual type; never rekey either identity here.
-        if (version.ProviderKey != ClrProvider && runtime.ActivityTypeKey != version.ActivityTypeKey || runtime.Inputs.Count != inputs.Length || runtime.Result.Projections.Count != outputs.Length)
+        if (runtime.ActivityTypeKey != version.ActivityTypeKey || runtime.Inputs.Count != inputs.Length || runtime.Result.Projections.Count != outputs.Length)
             throw Refuse("public_contract_template_mismatch");
         var drivers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var input in inputs)
@@ -154,7 +152,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
             Fields(input, "referenceKey", "name", "type", "isRequired", "isNullable", "default", "storageDriverKey", "durability", "displayName", "description", "category", "order", "uiHint", "uiSpecifications");
             var key = Text(input, "referenceKey"); var type = Type(input.GetProperty("type")); Presentation(input); Durability(input); drivers.Add(Text(input, "storageDriverKey"));
             if (!runtime.Inputs.TryGetValue(key, out var actual) || actual.Name != Text(input, "name") || actual.Type != type ||
-                actual.IsRequired != Boolean(input, "isRequired") || version.ProviderKey == ClrProvider && actual.IsNullable != Boolean(input, "isNullable")) throw Refuse("public_input_template_mismatch");
+                actual.IsRequired != Boolean(input, "isRequired") || version.ProviderKey == RegisteredProvider && actual.IsNullable != Boolean(input, "isNullable")) throw Refuse("public_input_template_mismatch");
             var hasDefault = input.TryGetProperty("default", out var value) && value.ValueKind != JsonValueKind.Null;
             if (hasDefault)
             {
@@ -171,7 +169,7 @@ internal sealed class RuntimeCatalogReleaseInspector(RuntimeCapturedContentCache
         {
             Fields(output, "referenceKey", "name", "type", "isRequired", "isNullable", "storageDriverKey", "durability", "displayName", "description", "category", "order", "uiHint", "uiSpecifications", "sourceRepresentation");
             var key = Text(output, "referenceKey"); var type = Type(output.GetProperty("type")); Presentation(output); Durability(output); drivers.Add(Text(output, "storageDriverKey"));
-            _ = Text(output, "name"); if (version.ProviderKey == ClrProvider) _ = Boolean(output, "isNullable");
+            _ = Text(output, "name"); if (version.ProviderKey == RegisteredProvider) _ = Boolean(output, "isNullable");
             if (!runtime.Result.Projections.TryGetValue(key, out var actual) || actual.Type != type || actual.IsRequired != Boolean(output, "isRequired"))
                 throw Refuse("public_output_template_mismatch");
             ValueRepresentation? representation = null;

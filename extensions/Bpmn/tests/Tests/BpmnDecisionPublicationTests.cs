@@ -17,6 +17,7 @@ using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Activities.Bpmn.Tests;
@@ -55,7 +56,7 @@ public sealed class BpmnDecisionPublicationTests
         {
             Version(typeof(BpmnProcess)),
             Version(typeof(BpmnDecision), new InputDefinition("Outcome", "Outcome", new TypeReference("String"), null, "Outcome", null, IsNullable: true)),
-            Version(typeof(WriteLine), new InputDefinition("text", "Text", new TypeReference("String"), null, "Text", null, IsNullable: false))
+            RegisteredWriteLine()
         }.ToDictionary(version => version.Id);
         ActivityNode Leaf(string id, Type type, string inputKey, string value) => new(id, type.FullName!,
             [new ArgumentState(inputKey, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(value), "Literal"), null, null, null, null)], []);
@@ -86,6 +87,23 @@ public sealed class BpmnDecisionPublicationTests
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             DescriptorPayload = ClrConstruction.Payload(serializer, type),
             Inputs = inputs
+        };
+    }
+
+    private static ActivityDefinitionVersion RegisteredWriteLine()
+    {
+        using var module = new ServiceCollection().AddActivity<WriteLine>().BuildServiceProvider();
+        var descriptor = module.GetRequiredService<ActivityRegistration>().Descriptor;
+        return new(descriptor.Version, $"definition:{nameof(WriteLine)}")
+        {
+            Id = typeof(WriteLine).FullName!,
+            Definition = new ActivityDefinition { Id = $"definition:{nameof(WriteLine)}", ActivityTypeKey = descriptor.Type, Category = "BPMN" },
+            ProviderKey = ActivityRegistry.CatalogConsumer,
+            ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+            ConsumerKey = ActivityRegistry.CatalogConsumer,
+            ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+            DescriptorPayload = JsonSerializer.SerializeToElement(descriptor, Web),
+            Inputs = [new InputDefinition("text", "Text", new TypeReference("String"), null, "Text", null, IsNullable: false)]
         };
     }
 }

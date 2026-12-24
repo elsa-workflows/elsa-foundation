@@ -28,7 +28,6 @@ public sealed class DelayRegistrationBoundaryTests
         var delay = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Delay);
         var executable = DelayExecutable();
         Assert.Equal(composedTimers ? null : DelayUnavailable, delay.Unavailable);
-        Assert.Null(LegacyActivitySource.BridgeFor(delay));
         var registry = new KernelActivityRegistry(installed, []);
         if (composedTimers)
             Assert.NotNull(NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry).Root.Hosted);
@@ -64,32 +63,29 @@ public sealed class DelayRegistrationBoundaryTests
     }
 
     [Fact]
-    public void Direct_Delay_keeps_the_exact_legacy_descriptor_and_registration_identity()
+    public void Delay_registers_its_own_class_as_a_timer_wait()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
         var installed = Assert.Single(Installed(scope.ServiceProvider), registration => registration.Descriptor.Type == Types.Delay);
-        var old = Assert.Single(new LegacyActivitySource(
-            [new RuntimeActivityRegistration(typeof(DelayActivity))], scope.ServiceProvider).Activities());
-        Assert.Equal(JsonSerializer.Serialize(old.Descriptor), JsonSerializer.Serialize(installed.Descriptor));
-        Assert.Equal(old.KeyPrefix, installed.KeyPrefix);
-        Assert.Equal(old.BindingImplementationType, installed.BindingImplementationType);
+        Assert.Equal(Activities.ActivityKind.Waiting, installed.Descriptor.Kind);
+        Assert.True(installed.Descriptor.WaitsOnTimerOnly);
+        Assert.Null(installed.KeyPrefix);
+        Assert.Equal(typeof(DelayActivity), installed.BindingImplementationType);
         Assert.True(installed.FactoryBindsDeclaredImplementation);
         Assert.IsType<DelayActivity>(installed.Create(scope.ServiceProvider));
-        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(DelayActivity));
     }
 
     private static ServiceProvider Services(KernelHostCapabilities? capabilities = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IRuntimeActivityCapabilities>(capabilities ?? KernelHostCapabilities.All);
+        services.AddSingleton((capabilities ?? KernelHostCapabilities.All).ForActivities);
         new KernelActivitiesSchedulingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }
 
     private static IReadOnlyList<Activities.ActivityRegistration> Installed(IServiceProvider scope) =>
-        scope.GetServices<Activities.ActivityRegistration>()
-            .Concat(new LegacyActivitySource(scope.GetServices<RuntimeActivityRegistration>(), scope).Activities()).ToArray();
+        scope.GetServices<Activities.ActivityRegistration>().ToArray();
 
     private static WorkflowExecutable DelayExecutable() =>
         Executable(Node("delay", Types.Delay, [Literal("Duration", "00:00:02", "TimeSpan")]));

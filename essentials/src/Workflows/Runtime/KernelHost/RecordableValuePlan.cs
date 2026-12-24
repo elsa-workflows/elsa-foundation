@@ -1,5 +1,4 @@
 using Elsa.Activities;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -22,7 +21,12 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 internal sealed class RecordableValuePlan
 {
     private const string WholeResult = "";
-    private static readonly string NoResult = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias).Alias;
+    // An activity on the public contract and one on the earlier contract each have their own type for "no result".
+    private static readonly HashSet<string> NoResult =
+    [
+        TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.ActivityUnit)),
+        TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.Runtime.Core.Models.ActivityUnit))
+    ];
     private const string WorkflowInput = "input";
     private const string WorkflowOutput = "output";
     private const string CorrelationId = "@correlation-id";
@@ -110,7 +114,7 @@ internal sealed class RecordableValuePlan
             ? (result.Projections.Values.Select(projection => (projection.Key, ResultPath(projection.Path))), result.Type.Alias)
             : (descriptor?.Outputs.Select(output => (output.Key, ResultPath(output.Path))) ?? [], descriptor?.Result?.Type);
         // An activity can return one value without naming an output for it.
-        return outputs.Any() || type is null || type == NoResult ? outputs : [("result", WholeResult)];
+        return outputs.Any() || type is null || NoResult.Contains(type) ? outputs : [("result", WholeResult)];
     }
 
     private static string ResultPath(string? path) => path is null or "$" ? WholeResult : path;

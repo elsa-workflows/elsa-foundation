@@ -15,16 +15,23 @@ public static class ActivityServiceCollectionExtensions
         var options = new ActivityRegistrationOptions();
         configure?.Invoke(options);
         var availability = options.Availability;
+        var capabilityRefusal = options.CapabilityRefusal;
         var prefix = options.KeyPrefix;
         var beforeExecution = options.BeforeExecution;
         var usesInvocationIdentity = options.UsesInvocationIdentity;
         var usesInvocationVariables = options.UsesInvocationVariables;
-        services.AddScoped(provider => new ActivityRegistration(implementationType, descriptor,
-            scope => create(scope, null), availability?.Invoke(provider), prefix)
+        services.AddScoped(provider =>
         {
-            BeforeExecution = beforeExecution,
-            UsesInvocationIdentity = usesInvocationIdentity,
-            UsesInvocationVariables = usesInvocationVariables
+            // A refusal by the host's services holds whatever capabilities a run selects.
+            var serviceRefusal = availability?.Invoke(provider);
+            return new ActivityRegistration(implementationType, descriptor, scope => create(scope, null),
+                serviceRefusal ?? capabilityRefusal?.Invoke(provider.GetService<ActivityRuntimeCapabilities>() ?? new()), prefix)
+            {
+                CapabilityRefusal = serviceRefusal is null ? capabilityRefusal : null,
+                BeforeExecution = beforeExecution,
+                UsesInvocationIdentity = usesInvocationIdentity,
+                UsesInvocationVariables = usesInvocationVariables
+            };
         });
         return services.AddActivityRegistry();
     }
@@ -56,6 +63,7 @@ public static class ActivityServiceCollectionExtensions
 public sealed class ActivityRegistrationOptions
 {
     internal Func<IServiceProvider, string?>? Availability { get; private set; }
+    internal Func<ActivityRuntimeCapabilities, string?>? CapabilityRefusal { get; private set; }
     public string? KeyPrefix { get; set; }
     public ActivityPreExecutionCheck? BeforeExecution { get; set; }
     public bool UsesInvocationIdentity { get; set; }
@@ -75,10 +83,23 @@ public sealed class ActivityRegistrationOptions
         KeyPrefix = prefix;
     }
 
-    /// <summary>Returns the author-facing refusal reason, or null when the host can run the activity.</summary>
+    /// <summary>
+    /// Returns the author-facing refusal reason, or null when the host can run the activity. Of several checks, the first
+    /// that refuses gives the reason.
+    /// </summary>
     public void UnavailableWhen(Func<IServiceProvider, string?> availability)
     {
         ArgumentNullException.ThrowIfNull(availability);
-        Availability = availability;
+        var previous = Availability;
+        Availability = previous is null ? availability : provider => previous(provider) ?? availability(provider);
+    }
+
+    /// <summary>Refuses the activity with an author-facing reason on a host that lacks a capability. Several requirements add up.</summary>
+    public void UnavailableWithout(Func<ActivityRuntimeCapabilities, bool> capability, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(capability);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        var previous = CapabilityRefusal;
+        CapabilityRefusal = capabilities => previous?.Invoke(capabilities) ?? (capability(capabilities) ? null : reason);
     }
 }

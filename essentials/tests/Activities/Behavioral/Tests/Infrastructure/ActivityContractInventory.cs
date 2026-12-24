@@ -1,8 +1,6 @@
 
 namespace Elsa.Activities.Behavioral.Infrastructure;
 
-using Elsa.Activities.Runtime.Core.Contracts;
-
 /// <summary>The concrete activity types used by the side-effect profile contract test.</summary>
 public static class ActivityContractInventory
 {
@@ -27,7 +25,8 @@ public static class ActivityContractInventory
         .Select(anchor => anchor.Assembly)
         .Distinct()
         .SelectMany(assembly => assembly.GetTypes())
-        .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IActivity).IsAssignableFrom(type))
+        .Where(type => type is { IsClass: true, IsAbstract: false } &&
+            (typeof(IActivityImplementation).IsAssignableFrom(type) || typeof(Runtime.Core.Contracts.IActivity).IsAssignableFrom(type)))
         .OrderBy(type => type.FullName, StringComparer.Ordinal)
         .ToArray();
 }

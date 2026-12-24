@@ -119,17 +119,17 @@ internal sealed class RuntimePlacementReleaseInspector(IReleaseRuntimeSiteReader
                     var generated = "node-" + new ActivityInvocationOrigin(frame.Origin.Segments.Append(new(ActivityInvocationOriginSegmentKind.NestedPlacement, "node:" + original.ExecutableNodeId)).ToArray()).ComputePlacementNamespace();
                     if (node.ExecutableNodeId != generated && !(ReferenceEquals(node, frame.Root) && !ReferenceEquals(node, workflow.RootActivity) && frame.Origin.Segments.Count == 3 && node.ExecutableNodeId == frame.Origin.Segments[1].Id))
                         throw Refuse("placement_executable_node_id_mismatch");
-                    if (node.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity)
+                    if (node.Descriptor.ConsumerKey == Elsa.Activities.ActivityRegistry.CatalogConsumer)
                     {
-                        if (!node.Descriptor.Payload.TryGetProperty("typeAlias", out var alias) || !original.Descriptor.Payload.TryGetProperty("typeAlias", out var sourceAlias) || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(alias, sourceAlias))
-                            throw Refuse("placement_clr_alias_mismatch");
+                        if (!node.Descriptor.Payload.TryGetProperty("type", out var type) || !original.Descriptor.Payload.TryGetProperty("type", out var sourceType) || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(type, sourceType))
+                            throw Refuse("placement_registered_type_mismatch");
                         if (ReferenceEquals(node, frame.Root))
                             foreach (var field in new[] { "definitionId", "definitionVersionId", "version", "templateHash", "sourceReferenceId" })
                                 if (!node.Descriptor.Payload.TryGetProperty(field, out var value) || value.ValueKind != JsonValueKind.String || value.GetString() != node.Metadata["activity." + field])
-                                    throw Refuse("placement_clr_descriptor_mismatch");
+                                    throw Refuse("placement_registered_descriptor_mismatch");
                     }
                 }
-                // Current CLR-source and activity-graph producers place children as exact occurrence templates.
+                // Current registered-activity and activity-graph producers place children as exact occurrence templates.
                 // An unrelated provider with inline template children requires its own qualified extension.
                 if (frame.Template.NodesById.Values.Any(node => node.ChildSlots.Count != 0)) throw Refuse("inline_template_placement_unsupported");
                 var occurrences = new Dictionary<string, Frame>(StringComparer.Ordinal);

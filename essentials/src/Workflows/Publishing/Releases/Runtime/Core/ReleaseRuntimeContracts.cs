@@ -124,7 +124,7 @@ public static class ReleaseRuntimeCodecs
 public static class ReleaseRuntimeSiteKinds
 {
     public const string Descriptor = "runtime.descriptor";
-    public const string ClrActivity = "runtime.clr-activity";
+    public const string RegisteredActivity = "runtime.registered-activity";
     public const string Structure = "runtime.structure";
     public const string Metadata = "runtime.node-metadata";
     public const string Placement = "runtime.placement";

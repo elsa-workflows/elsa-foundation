@@ -11,26 +11,6 @@ Elsa.Activities.Primitives.Activation.ClrActivityConsumerCapability.ConsumerKey.
 Elsa.Activities.Primitives.Activation.ClrActivityConsumerCapability.SupportedSchemaVersions.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Elsa.Activities.Primitives.Activities.Break
 Elsa.Activities.Primitives.Activities.Break.Break() -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask
-Elsa.Activities.Primitives.Activities.CreateUserTask.Actions.get -> System.Collections.Generic.ICollection<string!>!
-Elsa.Activities.Primitives.Activities.CreateUserTask.Actions.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.AssigneeId.get -> string?
-Elsa.Activities.Primitives.Activities.CreateUserTask.AssigneeId.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.CreateUserTask(Elsa.Workflows.Runtime.Core.UserTasks.IUserTaskRuntime! tasks) -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.Description.get -> string?
-Elsa.Activities.Primitives.Activities.CreateUserTask.Description.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.FormId.get -> string?
-Elsa.Activities.Primitives.Activities.CreateUserTask.FormId.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.FormVersion.get -> string?
-Elsa.Activities.Primitives.Activities.CreateUserTask.FormVersion.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.GroupId.get -> string?
-Elsa.Activities.Primitives.Activities.CreateUserTask.GroupId.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.OptionalFormActions.get -> System.Collections.Generic.ICollection<string!>!
-Elsa.Activities.Primitives.Activities.CreateUserTask.OptionalFormActions.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.Prefill.get -> System.Text.Json.JsonElement
-Elsa.Activities.Primitives.Activities.CreateUserTask.Prefill.set -> void
-Elsa.Activities.Primitives.Activities.CreateUserTask.Title.get -> string!
-Elsa.Activities.Primitives.Activities.CreateUserTask.Title.set -> void
 Elsa.Activities.Primitives.Activities.Event
 Elsa.Activities.Primitives.Activities.Event.CanStartWorkflow.get -> bool
 Elsa.Activities.Primitives.Activities.Event.CanStartWorkflow.set -> void
@@ -39,8 +19,6 @@ Elsa.Activities.Primitives.Activities.Event.CorrelationId.set -> void
 Elsa.Activities.Primitives.Activities.Event.Event() -> void
 Elsa.Activities.Primitives.Activities.Event.EventName.get -> string!
 Elsa.Activities.Primitives.Activities.Event.EventName.set -> void
-Elsa.Activities.Primitives.Activities.Event.RegisteredMatchDeadline.get -> System.Text.Json.JsonElement?
-Elsa.Activities.Primitives.Activities.Event.RegisteredMatchDeadline.set -> void
 Elsa.Activities.Primitives.Activities.EventReceived
 Elsa.Activities.Primitives.Activities.EventReceived.<Clone>$() -> Elsa.Activities.Primitives.Activities.EventReceived!
 Elsa.Activities.Primitives.Activities.EventReceived.Deconstruct(out System.Text.Json.JsonElement? Payload) -> void
@@ -101,25 +79,7 @@ Elsa.Activities.Primitives.Activities.PublishEvent.IsLocalEvent.get -> bool
 Elsa.Activities.Primitives.Activities.PublishEvent.IsLocalEvent.set -> void
 Elsa.Activities.Primitives.Activities.PublishEvent.Payload.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Primitives.Activities.PublishEvent.Payload.set -> void
-Elsa.Activities.Primitives.Activities.PublishEvent.PublishEvent(Elsa.Workflows.Runtime.Core.Contracts.IPublishStimulusStager! stager) -> void
 Elsa.Activities.Primitives.Activities.PublishStimulusConstants
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.<Clone>$() -> Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload!
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.CorrelationId.get -> string?
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.CorrelationId.init -> void
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.Deconstruct(out string! StimulusType, out string! StimulusHash, out string! EventName, out string? CorrelationId, out System.Text.Json.JsonElement? Payload, out bool IsLocalEvent) -> void
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.Equals(Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload? other) -> bool
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.EventName.get -> string!
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.EventName.init -> void
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.IsLocalEvent.get -> bool
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.IsLocalEvent.init -> void
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.Payload.get -> System.Text.Json.JsonElement?
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.Payload.init -> void
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.PublishStimulusIntentPayload(string! StimulusType, string! StimulusHash, string! EventName, string? CorrelationId, System.Text.Json.JsonElement? Payload, bool IsLocalEvent = false) -> void
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.StimulusHash.get -> string!
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.StimulusHash.init -> void
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.StimulusType.get -> string!
-Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.StimulusType.init -> void
 Elsa.Activities.Primitives.Activities.ReadLine
 Elsa.Activities.Primitives.Activities.ReadLine.ReadLine() -> void
 Elsa.Activities.Primitives.Activities.ReadLineResult
@@ -127,15 +87,6 @@ Elsa.Activities.Primitives.Activities.ReadLineResult.<Clone>$() -> Elsa.Activiti
 Elsa.Activities.Primitives.Activities.ReadLineResult.Equals(Elsa.Activities.Primitives.Activities.ReadLineResult? other) -> bool
 Elsa.Activities.Primitives.Activities.ReadLineResult.Line.get -> string?
 Elsa.Activities.Primitives.Activities.ReadLineResult.ReadLineResult(string? line) -> void
-Elsa.Activities.Primitives.Activities.UserTaskWait
-Elsa.Activities.Primitives.Activities.UserTaskWait.<Clone>$() -> Elsa.Activities.Primitives.Activities.UserTaskWait!
-Elsa.Activities.Primitives.Activities.UserTaskWait.Deconstruct(out string! TenantId, out string! TaskId) -> void
-Elsa.Activities.Primitives.Activities.UserTaskWait.Equals(Elsa.Activities.Primitives.Activities.UserTaskWait? other) -> bool
-Elsa.Activities.Primitives.Activities.UserTaskWait.TaskId.get -> string!
-Elsa.Activities.Primitives.Activities.UserTaskWait.TaskId.init -> void
-Elsa.Activities.Primitives.Activities.UserTaskWait.TenantId.get -> string!
-Elsa.Activities.Primitives.Activities.UserTaskWait.TenantId.init -> void
-Elsa.Activities.Primitives.Activities.UserTaskWait.UserTaskWait(string! TenantId, string! TaskId) -> void
 Elsa.Activities.Primitives.Activities.WriteLine
 Elsa.Activities.Primitives.Activities.WriteLine.Text.get -> string?
 Elsa.Activities.Primitives.Activities.WriteLine.Text.set -> void
@@ -147,24 +98,12 @@ Elsa.Activities.Primitives.Activities.WriteLines.WriteLines() -> void
 Elsa.Activities.Primitives.ActivitiesPrimitivesFeature
 Elsa.Activities.Primitives.ActivitiesPrimitivesFeature.ActivitiesPrimitivesFeature() -> void
 Elsa.Activities.Primitives.ActivitiesPrimitivesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Activities.Primitives.Services.PublishStimulusExecutor
-Elsa.Activities.Primitives.Services.PublishStimulusExecutor.HandleAsync(Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitIntent! intent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Activities.Primitives.Services.PublishStimulusExecutor.PublishStimulusExecutor(Elsa.Workflows.Runtime.Core.Contracts.IStimulusRouter! stimulusRouter) -> void
-Elsa.Activities.Primitives.Services.PublishStimulusStagingBuffer
-Elsa.Activities.Primitives.Services.PublishStimulusStagingBuffer.PublishStimulusStagingBuffer() -> void
-Elsa.Activities.Primitives.Services.PublishStimulusStagingBuffer.PublishStimulusStagingBuffer(System.TimeProvider! timeProvider) -> void
-Elsa.Activities.Primitives.Services.PublishStimulusStagingBuffer.Reset(string! workflowExecutionId, string! activityExecutionId) -> void
-Elsa.Activities.Primitives.Services.PublishStimulusStagingBuffer.StagePublishStimulus(Elsa.Workflows.Runtime.Core.Models.PublishStimulusRequest! request) -> void
-Elsa.Activities.Primitives.Services.PublishStimulusStagingBuffer.TakePublishStimuli(string! workflowExecutionId, string! activityExecutionId) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitIntent!>!
-const Elsa.Activities.Primitives.Activities.CreateUserTask.ActivityType = "Elsa.CreateUserTask" -> string!
 const Elsa.Activities.Primitives.Activities.Event.ActivityType = "Elsa.Event" -> string!
-const Elsa.Activities.Primitives.Activities.Event.ResumeTargetId = "resume-target:event" -> string!
 const Elsa.Activities.Primitives.Activities.EventStimulus.StimulusType = "Event" -> string!
 const Elsa.Activities.Primitives.Activities.Fault.DefaultCode = "workflow.fault" -> string!
 const Elsa.Activities.Primitives.Activities.Fault.DefaultMessage = "The workflow faulted." -> string!
 const Elsa.Activities.Primitives.Activities.PublishEvent.ActivityType = "Elsa.PublishEvent" -> string!
 const Elsa.Activities.Primitives.Activities.PublishStimulusConstants.PublishStimulusIntentKind = "Elsa.Activities.Primitives.PublishStimulus" -> string!
-const Elsa.Activities.Primitives.Activities.PublishStimulusConstants.RequestedBy = "runtime.publish-event" -> string!
 const Elsa.Activities.Primitives.Activities.Log.DefaultCategory = "Process" -> string!
 const Elsa.Activities.Primitives.Activities.Log.WorkflowInstanceIdAttribute = "WorkflowInstanceId" -> string!
 override Elsa.Activities.Primitives.Activities.EventReceived.Equals(object? obj) -> bool
@@ -176,15 +115,9 @@ override Elsa.Activities.Primitives.Activities.EventResult.ToString() -> string!
 override Elsa.Activities.Primitives.Activities.EventWaitState.Equals(object? obj) -> bool
 override Elsa.Activities.Primitives.Activities.EventWaitState.GetHashCode() -> int
 override Elsa.Activities.Primitives.Activities.EventWaitState.ToString() -> string!
-override Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.Equals(object? obj) -> bool
-override Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.GetHashCode() -> int
-override Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.ToString() -> string!
 override Elsa.Activities.Primitives.Activities.ReadLineResult.Equals(object? obj) -> bool
 override Elsa.Activities.Primitives.Activities.ReadLineResult.GetHashCode() -> int
 override Elsa.Activities.Primitives.Activities.ReadLineResult.ToString() -> string!
-override Elsa.Activities.Primitives.Activities.UserTaskWait.Equals(object? obj) -> bool
-override Elsa.Activities.Primitives.Activities.UserTaskWait.GetHashCode() -> int
-override Elsa.Activities.Primitives.Activities.UserTaskWait.ToString() -> string!
 static Elsa.Activities.Primitives.Activities.EventReceived.operator !=(Elsa.Activities.Primitives.Activities.EventReceived? left, Elsa.Activities.Primitives.Activities.EventReceived? right) -> bool
 static Elsa.Activities.Primitives.Activities.EventReceived.operator ==(Elsa.Activities.Primitives.Activities.EventReceived? left, Elsa.Activities.Primitives.Activities.EventReceived? right) -> bool
 static Elsa.Activities.Primitives.Activities.EventResult.operator !=(Elsa.Activities.Primitives.Activities.EventResult? left, Elsa.Activities.Primitives.Activities.EventResult? right) -> bool
@@ -193,12 +126,8 @@ static Elsa.Activities.Primitives.Activities.EventStimulus.Describe(string! even
 static Elsa.Activities.Primitives.Activities.EventStimulus.Hash(string! eventName) -> string!
 static Elsa.Activities.Primitives.Activities.EventWaitState.operator !=(Elsa.Activities.Primitives.Activities.EventWaitState? left, Elsa.Activities.Primitives.Activities.EventWaitState? right) -> bool
 static Elsa.Activities.Primitives.Activities.EventWaitState.operator ==(Elsa.Activities.Primitives.Activities.EventWaitState? left, Elsa.Activities.Primitives.Activities.EventWaitState? right) -> bool
-static Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.operator !=(Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload? left, Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload? right) -> bool
-static Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload.operator ==(Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload? left, Elsa.Activities.Primitives.Activities.PublishStimulusIntentPayload? right) -> bool
 static Elsa.Activities.Primitives.Activities.ReadLineResult.operator !=(Elsa.Activities.Primitives.Activities.ReadLineResult? left, Elsa.Activities.Primitives.Activities.ReadLineResult? right) -> bool
 static Elsa.Activities.Primitives.Activities.ReadLineResult.operator ==(Elsa.Activities.Primitives.Activities.ReadLineResult? left, Elsa.Activities.Primitives.Activities.ReadLineResult? right) -> bool
-static Elsa.Activities.Primitives.Activities.UserTaskWait.operator !=(Elsa.Activities.Primitives.Activities.UserTaskWait? left, Elsa.Activities.Primitives.Activities.UserTaskWait? right) -> bool
-static Elsa.Activities.Primitives.Activities.UserTaskWait.operator ==(Elsa.Activities.Primitives.Activities.UserTaskWait? left, Elsa.Activities.Primitives.Activities.UserTaskWait? right) -> bool
 Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuthoringFeature.StandaloneEventTriggerAuthoringFeature() -> void
 Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuthoringFeature
 static Elsa.Activities.Primitives.StandaloneTriggers.EventIngressRegistrationExtensions.AddStandaloneEventIngress<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Primitives.Models.ValueTypeDescriptor! payloadSchema, string! sourceFamily = "Elsa.Event.External") -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
@@ -207,3 +136,4 @@ virtual Elsa.Activities.Primitives.StandaloneTriggers.StandaloneEventTriggerAuth
 
 Elsa.Activities.Primitives.Activities.Event.ExpiresAt.get -> System.DateTimeOffset?
 Elsa.Activities.Primitives.Activities.Event.ExpiresAt.set -> void
+Elsa.Activities.Primitives.Activities.PublishEvent.PublishEvent() -> void

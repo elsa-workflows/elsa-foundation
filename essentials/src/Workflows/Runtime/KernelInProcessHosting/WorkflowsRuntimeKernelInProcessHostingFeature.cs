@@ -241,6 +241,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(storage);
         services.AddSingleton(persistenceScope);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, RegisteredActivityCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync, storage.CanRetryDeliveryAsync));
         services.TryAddSingleton<Elsa.Activities.ActivityKeyRegistry>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowEvents>(sp =>
@@ -395,6 +396,14 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         public string ConsumerKey => WellKnownRuntimeActivityConsumers.Intrinsic;
 
         public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion, WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
+    }
+
+    // The kernel runs every activity a module registered; which ones are installed is the registry's to say.
+    private sealed class RegisteredActivityCapability : IRuntimeActivityConsumerCapability
+    {
+        public string ConsumerKey => Elsa.Activities.ActivityRegistry.CatalogConsumer;
+
+        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion];
     }
 
     private ValueRecordingLimits? ValueRecordingLimits()

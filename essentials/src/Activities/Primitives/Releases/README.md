@@ -1,8 +1,8 @@
 # Primitive release inspection
 
 Select `ActivitiesPrimitivesReleaseVerification` alongside the Runtime release profile and the primitive activity
-module. This optional owner accepts the bounded `WriteLine` CLR profile only; other primitive types remain
-Unsupported until independently qualified. It checks the frozen contract, atomic result, exact activation alias,
+module. This optional owner accepts the bounded `WriteLine` profile only; other primitive types remain
+Unsupported until independently qualified. It checks the frozen contract, atomic result, exact activation key,
 replay semantics and supported input shape without executing an activity or recompiling it.
 
 Cross-domain release inspection uses the Releases.Core exact-key strategy; see the

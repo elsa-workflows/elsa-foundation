@@ -1,11 +1,6 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -40,37 +35,12 @@ namespace Elsa.Activities.Primitives.Activities;
 // (found by the behavioural drive, #1119).
 // ReplaySafe: the body takes no inputs, performs no I/O, and returns a constant transition, so
 // re-running it on segment replay is indistinguishable from running it once.
-// ADR 0093 (spec 1230): meets C1-C10; C7/C8: a constant transition, no external effect.
-[BackgroundExecutionSafe]
 [ActivityOutcome(ActivityOutcomes.Break)]
-[SelectsOutcomeOnEveryCompletion]
-[Activity(TypeKey, Icon = Icon)]
+[Activity("Elsa.Break", Icon = "LogOut")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Break : Activity<ActivityUnit>, Registered.IActivity
+public sealed class Break : Activity<ActivityUnit>
 {
-    private const string TypeKey = "Elsa.Break";
-    private const string Icon = "LogOut";
-
-    internal static Registered.ActivityRegistration Register()
-    {
-        var implementation = typeof(Break);
-        var unit = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
-        var descriptor = new Registered.ActivityDescriptor(
-            TypeKey, ActivityTypeMetadata.GetRegisteredVersion(implementation), Registered.ActivityKind.Leaf,
-            [], [], [ActivityOutcomes.Break], [], Structure: null, IsTrigger: false,
-            Registered.SideEffectProfile.ReplaySafe, EffectFree: false, WaitsOnTimerOnly: false, Background: null,
-            new Registered.ActivityPresentation(nameof(Break), Icon: Icon))
-        {
-            Result = new Registered.ActivityResultDescriptor(unit.Alias, unit.CollectionKind.ToString())
-        };
-        return new Registered.ActivityRegistration(implementation, descriptor, static _ => new Break());
-    }
-
     /// <summary>Completes with the break outcome so the enclosing loop can stop.</summary>
-    protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value, ActivityOutcomes.Break));
-
-    ValueTask<Registered.ActivityTransition> Registered.IActivity.ExecuteAsync(Registered.ActivityExecutionContext context) =>
-        ValueTask.FromResult(new Registered.ActivityTransition(Registered.ActivityTransitionKind.Complete,
-            JsonSerializer.SerializeToElement(ActivityUnit.Value), ActivityOutcomes.Break));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(ActivityUnit.Value, ActivityOutcomes.Break));
 }
