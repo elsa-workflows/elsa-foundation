@@ -164,6 +164,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "essentials/src/Persistence/EntityFramework/Tooling/EfPersistenceResourceValidator.cs",
         "essentials/src/Persistence/EntityFramework/Tooling/EfPostgreSqlScript.cs",
         "essentials/src/Persistence/EntityFramework/Tooling/EfProviderAgreement.cs",
+        "essentials/src/Persistence/EntityFramework/Tooling/EfSqlServerScript.cs",
         "essentials/src/Persistence/EntityFramework/Tooling/EfToolingConfigurationContext.cs",
         "essentials/src/Persistence/EntityFramework/Tooling/EfToolingContextContract.cs",
         "essentials/src/Persistence/EntityFramework/Tooling/EfToolingContextOperation.cs",

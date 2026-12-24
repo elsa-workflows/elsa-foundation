@@ -15,7 +15,7 @@ namespace Elsa.Persistence.EntityFramework.Tooling;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Delete this type when MySQL Bug #121043 is fixed</b> — specifically, when the engine this build binds
+/// <b>Stop rewriting the guards when MySQL Bug #121043 is fixed</b> — specifically, when the engine this build binds
 /// emits its own <c>THEN</c> / <c>END IF</c>, and the routine they have to live in, rather than SQL Server's
 /// <c>BEGIN</c> / <c>END;</c>. Nothing here is a design choice worth keeping: it exists only because the
 /// generator upstream is wrong. That day arrives loudly rather than silently — <see cref="Rewrite"/> refuses
@@ -24,16 +24,16 @@ namespace Elsa.Persistence.EntityFramework.Tooling;
 /// longer needs it.
 /// </para>
 /// <para>
+/// MySQL also commits every schema change at once, so nothing can be undone after a failure (#7149). The procedure therefore looks
+/// for tables that are in the way before it changes anything. They come from a run that failed half-way, or belong to something else.
+/// </para>
+/// <para>
 /// The rewrite is a pure function of its arguments — no clock, no environment, no culture-sensitive
 /// formatting, LF only — because the artifact's per-file <c>sha256</c>, <c>script-check</c>'s byte
 /// comparison and the artifact's determinism guarantee all read what comes out of it.
 /// </para>
-/// <para>
-/// Public for the same reason <see cref="EfToolingLineEndings"/> and <see cref="EfToolingRedaction"/> are:
-/// the guarantee it makes is worth driving directly from a test, not only through the artifact it ends up in.
-/// </para>
 /// </remarks>
-public static class EfMySqlIdempotentScript
+internal static class EfMySqlIdempotentScript
 {
     /// <summary>
     /// The refusal code <c>script</c> reports when the generated MySQL text is not the shape this rewrite
@@ -56,6 +56,9 @@ public static class EfMySqlIdempotentScript
     private const string Indent = "    ";
     private const string ProcedurePrefix = "elsa_migrate_";
 
+    /// <summary>Named so that no column in a migration has the same name: inside a procedure, a variable hides a column.</summary>
+    private const string ConflictVariable = "elsa_table_in_the_way";
+
     /// <summary>MySQL's maximum identifier length, which the procedure name has to stay inside.</summary>
     private const int MaxIdentifierLength = 64;
 
@@ -72,37 +75,32 @@ public static class EfMySqlIdempotentScript
         "-- every DDL statement, so an explicit transaction here would promise an atomicity it cannot deliver."
     ];
 
-    /// <summary>
-    /// Returns <paramref name="script"/> in the form MySQL executes, or unchanged for every other provider.
-    /// </summary>
-    /// <remarks>
-    /// The provider gate is not a shortcut. SQL Server's idempotent script carries a top-level
-    /// <c>IF NOT EXISTS</c> / <c>BEGIN</c> / <c>END;</c> of its own — the very shape MySQL's generator copied
-    /// — and PostgreSQL's carries <c>START TRANSACTION;</c> and a <c>BEGIN</c> inside its <c>DO $EF$</c>
-    /// blocks. Rewriting either would produce a file that still looked plausible.
-    /// </remarks>
+    /// <summary>Returns <paramref name="script"/> in the form MySQL executes.</summary>
+    /// <param name="module">The module the script is for. It names the procedure.</param>
+    /// <param name="script">The script EF generated.</param>
+    /// <param name="historyTable">The name of the module's migration history table.</param>
+    /// <param name="historyScript">The part of <paramref name="script"/> that creates that table.</param>
+    /// <param name="migrations">Every migration of the module, in order.</param>
     /// <exception cref="Exception">
     /// An <c>EfToolingRefusal</c> carrying <see cref="UnrecognisedShapeCode"/> when the generated text is not
     /// the shape described above. Half-converted SQL is never returned: a refusal costs the artifact, which is
     /// recoverable, where a silently mis-converted one is not.
     /// </exception>
-    public static string Rewrite(string provider, string module, string script)
+    public static string Rewrite(
+        string module,
+        string script,
+        string historyTable,
+        string historyScript,
+        IReadOnlyList<EfMySqlMigration> migrations)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
-        ArgumentException.ThrowIfNullOrWhiteSpace(module);
-        ArgumentNullException.ThrowIfNull(script);
-
-        if (EfRelationalProviderBinding.Normalize(provider) != "mysql")
-            return script;
-
         // EF builds its script with Environment.NewLine and this runs before EfToolingLineEndings.Utf8Lf
         // normalizes it, so the endings a Windows run produces are folded here rather than matched for.
-        var lines = EfToolingLineEndings.Lf(script).Split('\n');
-        var start = GuardedRegionStart(lines, module);
-        if (start < 0)
-            return script;
+        script = EfToolingLineEndings.Lf(script);
+        historyScript = EfToolingLineEndings.Lf(historyScript).TrimEnd('\n') + "\n";
+        if (!script.StartsWith(historyScript, StringComparison.Ordinal))
+            throw Unrecognised(module, $"line 1: {script.Split('\n')[0]}");
 
-        var body = RewriteGuards(lines, start, module);
+        var body = RewriteGuards(script.Split('\n'), historyScript.Count(character => character == '\n'), module);
         // A script with no guard at all — a module with no migrations yet — carries nothing MySQL would
         // reject, so it is handed back exactly as generated rather than wrapped in an empty procedure.
         if (body.Count == 0)
@@ -110,15 +108,6 @@ public static class EfMySqlIdempotentScript
 
         var name = ProcedureName(module);
         var builder = new StringBuilder();
-
-        var preamble = start;
-        while (preamble > 0 && lines[preamble - 1].Length == 0)
-            preamble--;
-        for (var index = 0; index < preamble; index++)
-            builder.Append(lines[index]).Append('\n');
-        if (preamble > 0)
-            builder.Append('\n');
-
         foreach (var line in Header)
             builder.Append(line).Append('\n');
 
@@ -126,6 +115,8 @@ public static class EfMySqlIdempotentScript
         // one never ran, so the routine is still there. It is also the statement that puts ALTER ROUTINE on
         // the privilege list, because MySQL checks that before it checks whether the routine exists.
         builder.Append($"DROP PROCEDURE IF EXISTS `{name}`;\nDELIMITER {Delimiter}\nCREATE PROCEDURE `{name}`()\n{BlockOpen}\n");
+        foreach (var line in ConflictCheck(module, historyTable, migrations).Concat(historyScript.Split('\n')))
+            builder.Append(line.Length == 0 ? line : Indent + line).Append('\n');
         foreach (var line in body)
             builder.Append(line).Append('\n');
         builder.Append($"END {Delimiter}\nDELIMITER ;\nCALL `{name}`();\nDROP PROCEDURE `{name}`;\n");
@@ -133,24 +124,52 @@ public static class EfMySqlIdempotentScript
     }
 
     /// <summary>
-    /// The first line that belongs to the guarded region: EF's transaction statement, or the first guard.
-    /// Everything before it is the <c>CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory_*`</c> preamble, which
-    /// is already idempotent and already legal at the top level and is copied through untouched. Returns
-    /// <c>-1</c> when there is no guarded region at all, and refuses when the preamble carries block structure
-    /// this rewrite would have to place and cannot.
+    /// The statements that stop the procedure when a table exists that a migration still has to create. The history table may not
+    /// exist yet, and a query that names it would then fail.
     /// </summary>
-    private static int GuardedRegionStart(string[] lines, string module)
+    private static IEnumerable<string> ConflictCheck(string module, string historyTable, IReadOnlyList<EfMySqlMigration> migrations)
     {
-        for (var index = 0; index < lines.Length; index++)
+        var tables = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new List<string>();
+        foreach (var migration in migrations)
         {
-            var line = lines[index];
-            if (line == TransactionStart || line.StartsWith(GuardPrefix, StringComparison.Ordinal))
-                return index;
-            if (line is BlockOpen or BlockClose or TransactionCommit)
-                throw Unrecognised(module, $"line {index + 1}: {line}");
+            var created = migration.CreatedTables.Where(tables.Add).ToArray();
+            if (created.Length > 0)
+                pending.Add($"{NotApplied(migration.Guard)} AND table_name IN ({Literals(created)})");
         }
 
-        return -1;
+        if (pending.Count == 0)
+            return [];
+
+        const string select = $"SELECT MIN(table_name) INTO {ConflictVariable} FROM information_schema.tables WHERE table_schema = DATABASE()";
+        return
+        [
+            $"DECLARE {ConflictVariable} varchar(128);",
+            "",
+            "-- MySQL cannot undo a schema change, so look for tables that are in the way before the first one.",
+            $"IF EXISTS(SELECT * FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = {Literals([historyTable])}) THEN",
+            $"{Indent}{select} AND (",
+            .. pending.Select((condition, index) => $"{Indent}{Indent}{(index == 0 ? "" : "OR ")}{condition}"),
+            $"{Indent});",
+            "ELSE",
+            $"{Indent}{select}",
+            $"{Indent}{Indent}AND table_name IN ({Literals(tables)});",
+            "END IF;",
+            $"IF {ConflictVariable} IS NOT NULL THEN",
+            // MySQL allows 128 characters in a message. A table name takes at most 64.
+            $"{Indent}SET {ConflictVariable} = CONCAT('Nothing was changed. A table exists but has no migration: ', {ConflictVariable});",
+            $"{Indent}SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = {ConflictVariable};",
+            "END IF;",
+            ""
+        ];
+
+        string NotApplied(string guard)
+        {
+            var condition = EfToolingLineEndings.Lf(guard).Split('\n')[0];
+            return condition.StartsWith(GuardPrefix, StringComparison.Ordinal) ? condition["IF ".Length..] : throw Unrecognised(module, condition);
+        }
+
+        static string Literals(IEnumerable<string> names) => string.Join(", ", names.Select(name => $"'{name.Replace("'", "''", StringComparison.Ordinal)}'"));
     }
 
     /// <summary>
@@ -250,6 +269,11 @@ public static class EfMySqlIdempotentScript
             $"'{module}' generated MySQL that {nameof(EfMySqlIdempotentScript)} does not recognise, so no script was written. " +
             "It rewrites the top-level 'IF NOT EXISTS(...) / BEGIN / END;' MySql.EntityFrameworkCore emits " +
             "(MySQL Bug #121043) into a stored procedure, and refuses rather than emit half-converted SQL. " +
-            "If the engine now emits 'THEN'/'END IF' itself, that bug is fixed and this rewrite should be deleted.",
+            "If the engine now emits 'THEN'/'END IF' itself, that bug is fixed and the rewrite of the guards should be deleted.",
             [detail]);
 }
+
+/// <summary>What the MySQL script checks about one migration before it changes anything.</summary>
+/// <param name="Guard">EF's start of a block that runs only while the migration is not applied.</param>
+/// <param name="CreatedTables">The tables the migration creates.</param>
+internal sealed record EfMySqlMigration(string Guard, IReadOnlyList<string> CreatedTables);

@@ -435,8 +435,7 @@ public sealed class EfToolingHostTests : IDisposable
     /// appeared only in the determinism theories, so an artifact no MySQL server can execute stayed
     /// byte-stable, reproducible and unrunnable through four merged slices. Every guard has to sit inside one
     /// per-module stored procedure, because MySQL allows <c>IF … THEN</c> only inside a routine; the module's
-    /// own history table still guards each one, and is still created outside the procedure, where
-    /// <c>CREATE TABLE IF NOT EXISTS</c> is idempotent on its own.
+    /// own history table still guards each one, and is created inside the procedure too, after the check for tables in the way (#7149).
     /// </summary>
     [Fact]
     public async Task Script_hoists_every_mysql_guard_into_the_modules_own_stored_procedure()
@@ -494,19 +493,21 @@ public sealed class EfToolingHostTests : IDisposable
         Assert.DoesNotContain("elsa_migrate_", sql, StringComparison.Ordinal);
     }
 
-    /// <summary>EF creates the history table before its transaction, where a failed script would leave it behind (#6906).</summary>
+    /// <summary>EF creates the history table before its transaction, where a failed script would leave it behind (#6906, #7149).</summary>
     [Theory]
-    [InlineData(null)]
-    [InlineData("elsa")]
-    public async Task Script_creates_nothing_on_PostgreSql_before_its_transaction(string? schema)
+    [InlineData("PostgreSql", null, "START TRANSACTION;\n")]
+    [InlineData("PostgreSql", "elsa", "START TRANSACTION;\n")]
+    [InlineData("SqlServer", null, "BEGIN TRANSACTION;\n")]
+    [InlineData("SqlServer", "elsa", "BEGIN TRANSACTION;\n")]
+    public async Task Script_creates_nothing_before_its_transaction(string provider, string? schema, string transaction)
     {
         var output = Path.Combine(root, "transaction");
-        var run = await RunAsync(ScriptRequest("PostgreSql", ["Secrets"], output) with { Schema = schema });
+        var run = await RunAsync(ScriptRequest(provider, ["Secrets"], output) with { Schema = schema });
 
         Assert.Equal(EfToolingExitCode.Success, run.ExitCode);
         var sql = Encoding.UTF8.GetString(Artifact(output)["01-secrets.sql"]);
-        Assert.StartsWith("START TRANSACTION;\n", sql, StringComparison.Ordinal);
-        Assert.Contains("CREATE TABLE IF NOT EXISTS", sql, StringComparison.Ordinal);
+        var beforeTransaction = sql[..sql.IndexOf(transaction, StringComparison.Ordinal)];
+        Assert.DoesNotContain("CREATE", beforeTransaction, StringComparison.Ordinal);
     }
 
     /// <summary>
