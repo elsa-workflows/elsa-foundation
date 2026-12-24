@@ -32,6 +32,7 @@ internal static class RuntimeHttpApi
         api.MapEndpoint<Endpoints.ActivityExecutions.List.Endpoint>();
         api.MapEndpoint<Endpoints.ActivityExecutions.Get.Endpoint>();
         api.MapEndpoint<Endpoints.History.Page.Endpoint>();
+        api.MapEndpoint<Endpoints.History.Event.Endpoint>();
         api.MapEndpoint<Endpoints.History.Occurrences.Endpoint>();
     }
 }
