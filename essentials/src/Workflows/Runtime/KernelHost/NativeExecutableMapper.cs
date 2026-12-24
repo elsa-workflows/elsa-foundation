@@ -107,7 +107,7 @@ public static partial class NativeExecutableMapper
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
                     ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
-                        executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope
+                        IPublishedActivityTestRunReader.IsActivityScope(executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope"))
                 };
             }
             catch (Native.NativeDefinitionException invalid)

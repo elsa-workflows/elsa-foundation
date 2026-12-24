@@ -227,7 +227,7 @@ public sealed class ActivityDraftTestRunService(
                 [],
                 cancellationToken);
 
-        var candidateVersionId = $"activity-test-version-{StableHash($"{draft.Id}\u001f{draft.Revision}")}";
+        var candidateVersionId = CandidateVersionId(draft.Id, draft.Revision);
         var candidateVersion = $"draft-{draft.Revision}";
         var compilation = await compiler.CompileAsync(new(
             definition,
@@ -296,6 +296,12 @@ public sealed class ActivityDraftTestRunService(
                 exception.Diagnostics,
                 cancellationToken);
         }
+        var direct = DirectActivityRuns is not null;
+        if (direct && ValidateSuppliedValues(draft.State.Contract, request.Inputs, suppliedInputs,
+                new("ActivityDefinitionDraft", draft.Id, definition.Id)) is { Count: > 0 } invalidValues)
+            return await RejectValidationAsync(receipt, "activity.test-run.input-invalid",
+                invalidValues[0].Message, invalidValues, cancellationToken);
+
         ActivityTemplatePlacement placement;
         try
         {
@@ -333,6 +339,10 @@ public sealed class ActivityDraftTestRunService(
                 cancellationToken);
         }
 
+        if (direct && placement.Root.DescriptorType != WellKnownRuntimeActivityConsumers.GraphActivity)
+            return await RejectValidationAsync(receipt, "activity.test-run.draft-not-runnable",
+                "Only a graph activity can start a direct activity Test Run.", [], cancellationToken);
+
         var artifactHash = hasher.ComputeHash(placement.Root);
         var artifactId = hasher.CreateArtifactId("artifact-", artifactHash);
         var wrapperDefinitionId = $"activity-test-wrapper:{definition.Id}";
@@ -344,24 +354,25 @@ public sealed class ActivityDraftTestRunService(
             now,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["runtime.scope"] = "activity-draft-test-run",
+                ["runtime.scope"] = IPublishedActivityTestRunReader.DraftExecutableScope,
                 ["activity.templateHash"] = compilation.Template.TemplateHash
             },
             IncidentStrategyBuiltIns.FaultReference);
         var wrapperReference = new WorkflowExecutableSourceReference(
-            $"activity-test-source-ref-{StableHash(testRunId)}",
+            direct ? testRunId : $"activity-test-source-ref-{StableHash(testRunId)}",
             artifactId,
-            "ActivityDraftTestRun",
+            IPublishedActivityTestRunReader.DraftSourceKind,
             draft.Id,
             draft.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            wrapperDefinitionId,
-            wrapperVersionId,
+            direct ? definition.Id : wrapperDefinitionId,
+            direct ? candidateVersionId : wrapperVersionId,
             "draft",
-            now,
+            direct ? receipt.RequestedAt : now,
             null,
             WorkflowExecutableReferenceScope.TestRun,
             expiresAt,
             LayoutSidecar: placement.LayoutSidecar,
+            TenantId: direct ? receipt.TenantId : null,
             ActivityPresentation: placement.ActivityPresentation);
         return await PersistAndDispatchAsync(receipt, executable, wrapperReference, request.CorrelationId, cancellationToken);
     }
@@ -468,27 +479,10 @@ public sealed class ActivityDraftTestRunService(
         }
 
         var direct = DirectActivityRuns is not null;
-        if (direct && inputValidator is { } validator && request.Inputs is { Count: > 0 } inputs)
-        {
-            // Placement checks required/absent inputs with their compiled defaults. Here only validate
-            // supplied values: nullability and required presence are independent in an activity contract.
-            var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
-                version.Contract.Inputs.Select(x => new WorkflowDeclaredInput(x.ReferenceKey, x.Type, isRequired: false,
-                    isNullable: x.IsNullable)).ToArray());
-            var validated = validator.ValidateKnownInputs(inputContract, inputs
-                .Where(x => suppliedInputs.ContainsKey(x.Key))
-                .Select(x => new KeyValuePair<string, JsonElement>(x.Key, x.Value.Value!.Value)));
-            if (!validated.IsValid)
-            {
-                var subject = new ActivityDiagnosticSubject("ActivityDefinitionVersion", version.DefinitionVersionId,
-                    definition.Id, version.DefinitionVersionId);
-                var diagnostics = validated.Findings.Select(finding => new ActivityDiagnostic(
-                    finding.ReasonCode, ActivityDiagnosticSeverity.Error, finding.Message, subject,
-                    new ActivityDiagnosticLocation(ReferenceKey: finding.InputName))).ToArray();
-                return await RejectValidationAsync(receipt, "activity.test-run.input-invalid",
-                    diagnostics[0].Message, diagnostics, cancellationToken);
-            }
-        }
+        if (direct && ValidateSuppliedValues(version.Contract, request.Inputs, suppliedInputs,
+                new("ActivityDefinitionVersion", version.DefinitionVersionId, definition.Id, version.DefinitionVersionId)) is { Count: > 0 } invalidValues)
+            return await RejectValidationAsync(receipt, "activity.test-run.input-invalid",
+                invalidValues[0].Message, invalidValues, cancellationToken);
 
         var origin = new ActivityInvocationOrigin([
             new(ActivityInvocationOriginSegmentKind.WorkflowRoot,
@@ -557,6 +551,26 @@ public sealed class ActivityDraftTestRunService(
         return await PersistAndDispatchAsync(receipt, executable, wrapperReference, request.CorrelationId, cancellationToken);
     }
 
+    // Placement checks required/absent inputs with their compiled defaults. Here only validate
+    // supplied values: nullability and required presence are independent in an activity contract.
+    private IReadOnlyList<ActivityDiagnostic> ValidateSuppliedValues(ActivityContract contract,
+        IReadOnlyDictionary<string, ActivityDraftTestRunInput>? inputs,
+        IReadOnlyDictionary<string, RuntimeInputBinding> suppliedInputs,
+        ActivityDiagnosticSubject subject)
+    {
+        if (inputValidator is not { } validator || inputs is not { Count: > 0 })
+            return [];
+        var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
+            contract.Inputs.Select(x => new WorkflowDeclaredInput(x.ReferenceKey, x.Type, isRequired: false,
+                isNullable: x.IsNullable)).ToArray());
+        return validator.ValidateKnownInputs(inputContract, inputs
+                .Where(x => suppliedInputs.ContainsKey(x.Key))
+                .Select(x => new KeyValuePair<string, JsonElement>(x.Key, x.Value.Value!.Value)))
+            .Findings.Select(finding => new ActivityDiagnostic(
+                finding.ReasonCode, ActivityDiagnosticSeverity.Error, finding.Message, subject,
+                new ActivityDiagnosticLocation(ReferenceKey: finding.InputName))).ToArray();
+    }
+
     private async Task<ActivityDraftTestRunView> PersistAndDispatchAsync(
         ActivityDraftTestRunReceipt receipt,
         WorkflowExecutable executable,
@@ -622,7 +636,7 @@ public sealed class ActivityDraftTestRunService(
         string? correlationId,
         CancellationToken cancellationToken)
     {
-        if (DirectActivityRuns is not null && ReadActivityVersionReceiptId(receipt.DraftId) is not null)
+        if (DirectActivityRuns is not null)
         {
             if (receipt.ReceiptExpiresAt <= timeProvider.GetUtcNow())
                 throw Reject("activity.test-run.not-found", "The requested activity Test Run was not found.");
@@ -692,7 +706,7 @@ public sealed class ActivityDraftTestRunService(
             ["runtime.sourceReferenceId"] = receipt.SourceReferenceId
         };
         var sourceVersionId = ReadActivityVersionReceiptId(receipt.DraftId);
-        var direct = sourceVersionId is not null ? DirectActivityRuns : null;
+        var direct = DirectActivityRuns;
         if (sourceVersionId is null)
         {
             metadata["activity.draftId"] = receipt.DraftId;
@@ -853,7 +867,7 @@ public sealed class ActivityDraftTestRunService(
         var receipt = await testRuns.FindAsync(testRunId, cancellationToken)
                       ?? throw Reject("activity.test-run.not-found", "The requested activity Test Run was not found.");
         EnsureReceiptAuthorized(receipt);
-        if (DirectActivityRuns is { } direct && ReadActivityVersionReceiptId(receipt.DraftId) is not null)
+        if (DirectActivityRuns is { } direct)
             return await CancelDirectActivityRunAsync(receipt, direct, cancellationToken);
         var execution = workflowExecutions is null ? null : await workflowExecutions.FindAsync(receipt.WorkflowExecutionId, cancellationToken);
         var decision = await cancellationPolicy.EvaluateAsync(receipt, execution, cancellationToken);
@@ -968,7 +982,7 @@ public sealed class ActivityDraftTestRunService(
 
     private Task<ActivityDraftTestRunReceipt> UpdateDispatchAsync(ActivityDraftTestRunReceipt receipt,
         Func<ActivityDraftTestRunReceipt, ActivityDraftTestRunReceipt> update, CancellationToken cancellationToken) =>
-        DirectActivityRuns is not null && ReadActivityVersionReceiptId(receipt.DraftId) is not null
+        DirectActivityRuns is not null
             ? UpdateConditionallyAsync(receipt, x => x.Status is ActivityDraftTestRunReceiptStatus.Dispatching
                 or ActivityDraftTestRunReceiptStatus.DispatchAmbiguous or ActivityDraftTestRunReceiptStatus.DispatchDeferred,
                 update, cancellationToken)
@@ -993,7 +1007,7 @@ public sealed class ActivityDraftTestRunService(
     {
         var now = timeProvider.GetUtcNow();
         var versionId = ReadActivityVersionReceiptId(receipt.DraftId);
-        var direct = versionId is not null ? DirectActivityRuns : null;
+        var direct = DirectActivityRuns;
         if (direct is not null && receipt.ReceiptExpiresAt <= now)
             throw Reject("activity.test-run.not-found", "The requested activity Test Run was not found.");
 
@@ -1006,7 +1020,7 @@ public sealed class ActivityDraftTestRunService(
         {
             scope = await testScopeStore.FindAsync(receipt.TestRunId, cancellationToken);
             if (scope is not null)
-                evidence = await publishedResults!.ReadAsync(scope, artifactId, receipt.DefinitionId, versionId!, cancellationToken);
+                evidence = await publishedResults!.ReadAsync(scope, EvidenceSource(receipt, artifactId, versionId), cancellationToken);
         }
 
         var execution = direct is null && workflowExecutions is not null
@@ -1210,6 +1224,15 @@ public sealed class ActivityDraftTestRunService(
         .Select(x => x.Value is { } input
             ? (object)new { name = x.Key, state = input.State, hasValue = input.Value.HasValue, value = input.Value }
             : new { name = x.Key, nullInput = true });
+
+    private static string CandidateVersionId(string draftId, long revision) =>
+        $"activity-test-version-{StableHash($"{draftId}\u001f{revision}")}";
+
+    private static ActivityTestRunSource EvidenceSource(ActivityDraftTestRunReceipt receipt, string artifactId, string? versionId) =>
+        versionId is null
+            ? new(IPublishedActivityTestRunReader.DraftSourceKind, receipt.DraftId, artifactId, receipt.DefinitionId,
+                CandidateVersionId(receipt.DraftId, receipt.DraftRevision))
+            : new(IPublishedActivityTestRunReader.SourceKind, versionId, artifactId, receipt.DefinitionId, versionId);
 
     private static string ActivityVersionReceiptId(string versionId) =>
         string.Concat(ActivityVersionReceiptPrefix, versionId);

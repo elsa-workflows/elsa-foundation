@@ -76,9 +76,9 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         await WorkflowStartAdmission.EnforceStartPolicyAsync(request, executable.Identity, test.Partition, policy, cancellationToken);
 
         var provenance = WorkflowExecutableSourceProvenance.From(source);
-        // A published activity result needs an inspectable, committed root. Keep the existing
+        // An activity result needs an inspectable, committed root. Keep the existing
         // host choice for ordinary workflow Test Runs.
-        var mode = source.SourceKind == IPublishedActivityTestRunReader.SourceKind
+        var mode = IPublishedActivityTestRunReader.IsActivitySource(source.SourceKind)
             ? PersistenceMode.Balanced
             : KernelPersistenceMode.Resolve(services, executable);
         var inline = mode == PersistenceMode.Ephemeral;

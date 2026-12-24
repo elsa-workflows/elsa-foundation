@@ -18,8 +18,8 @@ internal sealed class KernelRunInspection(KernelRuns runs)
     {
         if (run.Header.Model != NativeExecutionModel.ModelKey) return default;
 
-        // A published activity's Test Run holds the activity's own variables, not the workflow's.
-        var executable = run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind ? null : run.Executable;
+        // An activity's Test Run holds the activity's own variables, not the workflow's.
+        var executable = IPublishedActivityTestRunReader.IsActivitySource(run.Header.TestStart?.SourceKind) ? null : run.Executable;
         if (executable is null && run.Header.Ephemeral) return default;
 
         try

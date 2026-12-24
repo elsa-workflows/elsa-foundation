@@ -222,7 +222,7 @@ export function ActivityDefinitionTestRunDialog({
     ? classifyActivityTestRun(currentRun, reconciledAfterAcceptance)
     : null;
 
-  const runFinished = stage !== null && (sourceVersion && currentRun?.resultStatus
+  const runFinished = stage !== null && (currentRun?.resultStatus
     ? currentRun.resultStatus !== "Pending"
     : isTerminalActivityTestRun(stage));
 
@@ -292,9 +292,12 @@ export function ActivityDefinitionTestRunDialog({
           });
       recordRun(view);
     } catch (error) {
-      if (sourceVersion && (error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError)) {
+      // Nothing was sent, so there is no receipt to look up.
+      if (error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError) {
         setDispatchPhase("idle");
-        setOperationError("Published-version Test Run is no longer available on this server. Restart Workbench with the current Foundation build and reload Studio. No Runtime execution was started.");
+        setOperationError(sourceVersion
+          ? "Published-version Test Run is no longer available on this server. Restart Workbench with the current Foundation build and reload Studio. No Runtime execution was started."
+          : "This server cannot run a draft. Publish the activity and test the published version instead. No Runtime execution was started.");
         return;
       }
       if (error instanceof StudioHttpError && error.status < 500) {
@@ -481,7 +484,8 @@ function ActivityTestRunEvidence({
 }) {
 
   const copy = stageCopy(stage, Boolean(sourceVersion));
-  const resultStatus = sourceVersion ? publishedResultForVersion(view, sourceVersion.versionId) : null;
+  // A draft receipt without a committed result falls back to the inspection evidence below.
+  const resultStatus = sourceVersion ? publishedResultForVersion(view, sourceVersion.versionId) : view.resultStatus ? committedResult(view) : null;
   const resultDescription = resultStatus && resultStatus !== "Available"
     ? publishedResultDescriptions[resultStatus]
     : null;
@@ -550,7 +554,7 @@ function ActivityTestRunEvidence({
           ) : null}
           {resultStatus === "Available" ? (
             <span className="ad-test-run-summary-fact" aria-label="Outcome"><span>Outcome</span><strong>{view.outcome}</strong></span>
-          ) : !sourceVersion && stage === "completed" ? (
+          ) : !sourceVersion && !resultStatus && stage === "completed" ? (
             <span className="ad-test-run-summary-fact" aria-label="Outcome">
               <span>Outcome</span>
               <strong>{inspectionStatus === "loading" ? "Loading…"
@@ -603,7 +607,7 @@ function ActivityTestRunEvidence({
               </div>}
           </section>
         ) : resultDescription ? <p className="ad-test-run-note">{resultDescription}</p> : null}
-        {!sourceVersion && stage === "completed" ? (
+        {!sourceVersion && !resultStatus && stage === "completed" ? (
           <section className="ad-test-run-result" aria-labelledby={`${resultTitleId}-outputs`}>
             <h3 id={`${resultTitleId}-outputs`}>Outputs</h3>
             {inspectionStatus === "loading" ? <p className="ad-test-run-note" role="status">Loading output evidence…</p>
@@ -744,7 +748,10 @@ const publishedResultDescriptions: Record<Exclude<PublishedActivityTestRunResult
 
 function publishedResultForVersion(view: ActivityDraftTestRunView, versionId: string): PublishedActivityTestRunResultStatus {
   // Published output and outcome travel together on the exact-version receipt, not the inspection API.
-  if (view.sourceVersionId !== versionId) return "Unavailable";
+  return view.sourceVersionId === versionId ? committedResult(view) : "Unavailable";
+}
+
+function committedResult(view: ActivityDraftTestRunView): PublishedActivityTestRunResultStatus {
   switch (view.resultStatus) {
     case "Available": return view.outputs && typeof view.outcome === "string" ? "Available" : "Unavailable";
     case "Pending":
