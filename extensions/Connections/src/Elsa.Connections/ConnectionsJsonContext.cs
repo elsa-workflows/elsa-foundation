@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Management.Update;
 using Elsa.Connections.Core.Types;
 using Elsa.Connections.Management.Descriptors;
 using Elsa.Connections.Management.List;

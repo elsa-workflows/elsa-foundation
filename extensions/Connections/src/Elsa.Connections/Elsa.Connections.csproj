@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Connections.Persistence.EntityFrameworkCore.Tests" />
     <InternalsVisibleTo Include="Elsa.Connections.Tests" />
     <InternalsVisibleTo Include="Elsa.Connections.Workflows" />
   </ItemGroup>
