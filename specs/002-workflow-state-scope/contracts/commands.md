@@ -2,7 +2,7 @@
 
 > Supersession note (2026-06-11): command effects that mutate workflow-level
 > `State.Activities` or `State.ActivityConnections` are superseded by
-> [070-workflow-root-activity-contract](../../070-workflow-root-activity-contract/spec.md).
+> [070-workflow-root-activity-contract](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/070-workflow-root-activity-contract/spec.md).
 > Draft mutation now operates over `WorkflowDefinitionState.RootActivity` and activity-owned
 > composition state.
 

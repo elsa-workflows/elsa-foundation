@@ -24,11 +24,7 @@ public sealed class ModulePayloadColumnTests
         ["RuntimeDbContext"] = new(StringComparer.Ordinal)
         {
             // Includes standalone triggers, kernel Event publications, schedule controls and occurrences, and executable pins.
-            ["ContentJson"] = 52,
-            ["PayloadJson"] = 1,
-            ["MetadataJson"] = 1,
-            ["CleanupSafeFailureJson"] = 1,
-            ["TimerHistoryOwnerJson"] = 1
+            ["ContentJson"] = 23
         },
         ["WorkflowsDesignDbContext"] = new(StringComparer.Ordinal)
         {

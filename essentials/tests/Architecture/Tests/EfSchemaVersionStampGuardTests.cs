@@ -44,7 +44,7 @@ public sealed class EfSchemaVersionStampGuardTests
     /// <summary>One table of each family stamped before #2119, whose stamp #2119 indexed.</summary>
     private static readonly string[] TablesStampedBeforeIssue2119 =
     [
-        "elsa_runtime_workflow_execution_state",
+        "elsa_runtime_workflow_executable",
         "elsa3_reusable_import_receipts",
         "elsa_publication_policies",
         "elsa_activity_publication_receipts"

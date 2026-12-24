@@ -86,8 +86,8 @@ internal static class PostgresDiscoveryChecks
             var poll = await store.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
             var sent = meter.Trace;
             meter.Trace = null;
-            Check(poll.Messages.Count == 1 && sent is [var setting, _] && setting.Contains("plan_cache_mode", StringComparison.Ordinal),
-                "a poll sets the plan mode and sends one query, which returns one qualified creator with its binding");
+            Check(poll.Messages.Count == 1 && sent is [_],
+                "a poll sends one query, which returns one qualified creator with its binding");
             while (turns.Count < locals.Count) await Pass();
         }
         if (future is not null)

@@ -91,7 +91,7 @@ An operator opens a run from a filtered or paged list and returns to the same qu
 ### Functional Requirements
 
 - **FR-001**: Runs MUST provide separate, composable choices for active-incident attention and Running lifecycle status.
-- **FR-002**: Incident health MUST remain distinct from execution lifecycle and preserve the definitions in [Spec 192, Workflow Incident Troubleshooting](../192-incident-troubleshooting/spec.md) and its [incident contract](../192-incident-troubleshooting/contracts/incident-troubleshooting.md).
+- **FR-002**: Incident health MUST remain distinct from execution lifecycle and preserve the definitions in [Spec 192, Workflow Incident Troubleshooting](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/192-incident-troubleshooting/spec.md) and its [incident contract](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/192-incident-troubleshooting/contracts/incident-troubleshooting.md).
 - **FR-003**: Operators MUST be able to find a workflow by its human-readable name and select the exact workflow when names are duplicated.
 - **FR-004**: Exact execution, artifact, and correlation identifiers and detailed date criteria MUST be available under More filters.
 - **FR-005**: Advanced criteria MUST be applied explicitly. Applied-filter chips MUST represent only active criteria, support removing one criterion without clearing the others, and provide a way to clear all criteria while preserving page size.
@@ -133,5 +133,5 @@ An operator opens a run from a filtered or paged list and returns to the same qu
 ## References
 
 - [Issue #3062](https://github.com/elsa-workflows/elsa-foundation/issues/3062)
-- [Spec 192: Workflow Incident Troubleshooting](../192-incident-troubleshooting/spec.md)
-- [Spec 192 incident contract](../192-incident-troubleshooting/contracts/incident-troubleshooting.md)
+- [Spec 192: Workflow Incident Troubleshooting](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/192-incident-troubleshooting/spec.md)
+- [Spec 192 incident contract](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/192-incident-troubleshooting/contracts/incident-troubleshooting.md)
