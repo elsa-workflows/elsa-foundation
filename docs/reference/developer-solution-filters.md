@@ -11,7 +11,7 @@ There are three views (#2577):
 
 | View | Use it for |
 |---|---|
-| `Elsa.Server.Core.slnf` | The required core with no extensions and no apps, and its container-free tests. CI's core-only job builds and tests exactly this. |
+| `Elsa.Server.Core.slnf` | The required core with no extensions and no apps, and its container-free tests. CI's nightly core-only job builds and tests exactly this. |
 | `Elsa.Server.slnx` (Full) | Everything. It is the solution itself, so it has no `.slnf` file. |
 | `Elsa.Server.Workbench.slnf` | Debugging the reference host without loading unrelated tests or samples as roots. |
 

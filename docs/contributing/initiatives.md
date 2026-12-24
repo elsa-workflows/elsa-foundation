@@ -599,7 +599,7 @@ moves its board row to implementation, recording the branch commit it starts fro
 
 The initiative branch therefore carries code once implementation starts. The coordinator's syncs keep merging `main`
 in, so the code keeps building against current `main`. After each sync the coordinator starts CI on the branch by
-hand (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`) and records the run on the board; a red run
+hand (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=all`) and records the run on the board; a red run
 is fixed on the branch before more implementation PRs merge.
 
 ### Landing

@@ -119,12 +119,12 @@ class WorkflowGuardTests(unittest.TestCase):
 
     def test_manual_resolver_selects_newest_exact_sha_eligible_run(self) -> None:
         runs = [
-            packages_run(100, "push", "2026-10-06T10:00:00Z"),
+            packages_run(100, "schedule", "2026-10-06T10:00:00Z"),
             packages_run(200, "release", "2026-10-07T10:00:00Z"),
             packages_run(150, "workflow_dispatch", "2026-10-06T12:00:00Z"),
-            packages_run(201, "push", "2026-10-07T11:00:00Z", head_sha="b" * 40),
-            packages_run(202, "push", "2026-10-07T12:00:00Z", conclusion="failure"),
-            packages_run(203, "push", "2026-10-07T13:00:00Z", head_branch="feature"),
+            packages_run(201, "schedule", "2026-10-07T11:00:00Z", head_sha="b" * 40),
+            packages_run(202, "schedule", "2026-10-07T12:00:00Z", conclusion="failure"),
+            packages_run(203, "schedule", "2026-10-07T13:00:00Z", head_branch="feature"),
         ]
         result = run_helper("resolve-packages-run", {"REQUESTED_COMMIT": SHA}, json.dumps(runs))
         self.assertEqual(0, result.returncode, result.stderr)
@@ -207,13 +207,11 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertIn(authority, preflight)
         self.assertLess(workflow.index("Preserve trusted image validators"), workflow.index("Checkout the verified source commit"))
 
-    def test_packages_push_validates_but_writers_require_manual_inputs(self) -> None:
+    def test_packages_nightly_validates_but_writers_require_manual_inputs(self) -> None:
         workflow = (SCRIPT.parents[2] / ".github/workflows/packages.yml").read_text()
-        self.assertIn("\n  push:\n    branches:\n      - 'main'", workflow)
+        self.assertNotIn("\n  push:", workflow.split("\njobs:\n", 1)[0])
         self.assertRegex(workflow, r"(?m)^      publish:\n(?:        .+\n)*?        type: boolean\n        default: false$")
         pack = workflow.split("\n  pack:\n", 1)[1].split("\n  attest:\n", 1)[0]
-        ci_gate = pack.split("if: ${{ github.event_name == 'push' }}", 1)[1].split("\n      - ", 1)[0]
-        self.assertIn('await_ci_result.py --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"', ci_gate)
         self.assertIn("actions/upload-artifact@", pack)
         self.assertIn("name: elsa-foundation-nuget-packages", pack)
 
@@ -268,8 +266,7 @@ class WorkflowGuardTests(unittest.TestCase):
         self.assertIn("if: ${{ github.event_name != 'release' }}", packages)
         self.assertIn("run: python3 tools/contributor-checkpoints/workflow_guards.py docker-admission", docker)
         self.assertFalse("pull_request:" in docker, "docker.yml must not build images on pull requests (#2751)")
-        self.assertIn("event=push&head_sha=$commit", docker)
-        self.assertIn("event=workflow_dispatch&head_sha=$commit", docker)
+        self.assertIn("status=success&head_sha=$commit", docker)
         self.assertIn("format('manual-{0}', github.run_id)", docker)
         self.assertIn("python3 tools/contributor-checkpoints/test_workflow_guards.py", ci)
 

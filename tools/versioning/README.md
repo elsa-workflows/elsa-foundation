@@ -204,14 +204,12 @@ dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
 Both exit 0 when done, 1 when they refused or a publish failed, and 2 on invalid input. An empty `--force-advance`
 with an empty `--force-reason` means none, so the workflow passes its dispatch inputs as they are.
 
-On a push to `main` the pack job runs neither command until the same commit's CI push run has succeeded
-([`tools/ci/await_ci_result.py`](../ci/await_ci_result.py), #4002). A CI run that fails, or is cancelled by a newer
-push, fails the Packages run before anything is packed: nothing reaches the feed, `publish-state` is not written, and
-`docker.yml` admits no image build for the commit. The newer commit's own run then publishes every change the refused
-one would have (FR-020). Manual runs do not wait; the operator chose the commit. If no CI push run for the commit ever
-appears, the gate waits out its budget (85 minutes in the workflow) and fails; publish it with a manual run.
+The workflow runs nightly on `main` and by hand; a push to `main` does not start it. The nightly run packs what a publish
+would push, as a check, and publishes nothing. `docker.yml` builds images from the artifact of a nightly or manual run, so
+run Packages on the commit first. A run with `publish` or `bootstrap` refuses at once unless `Build & test` has passed on
+its commit (#4002).
 
-**`plan`**, the pack job's first publisher step (after the CI gate on a push), asks the remote whether `publish-state` exists (an unanswered question fails;
+**`plan`**, the pack job's first publisher step, asks the remote whether `publish-state` exists (an unanswered question fails;
 it is never taken for "no") and decides the run's mode:
 
 | Run | `publish-state` | Mode | Computed against | Pushes |
@@ -254,7 +252,7 @@ unsigned pre-cutover package with different bytes, use the [historical recovery 
 The next run must see the same inputs for those
 packages; if a later commit changed one of them before any run recorded it, the feed's copy no longer matches and
 the publish fails as a collision for [operator repair](#repair) (FR-019, #2083). A bootstrap that stops part way **after a successful write-back**
-leaves `publish-state` in place, and the next push to `main` publishes the remainder at their first versions.
+leaves `publish-state` in place, and the next publish from `main` publishes the remainder at their first versions.
 If an initial PUT was accepted but read-back or the first write-back failed while the remote record is absent, follow the [first-bootstrap recovery procedure](#verify-a-foundation-preview-package).
 
 The workflow serializes every run from `main`, from its plan to its write-back, on the concurrency group
