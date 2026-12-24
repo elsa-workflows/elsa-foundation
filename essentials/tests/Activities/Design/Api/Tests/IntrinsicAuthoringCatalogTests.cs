@@ -177,6 +177,6 @@ public sealed class IntrinsicAuthoringCatalogTests
 
     private sealed class NullFeatureAttributionResolver : Contracts.IActivityFeatureAttributionResolver
     {
-        public ValueTask<string?> ResolveProvidingFeatureAsync(string activityTypeKey, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
+        public ValueTask<string?> ResolveProvidingFeatureAsync(Type activityType, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
     }
 }

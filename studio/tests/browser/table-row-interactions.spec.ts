@@ -114,12 +114,11 @@ for (const theme of ["light", "dark"]) {
     }
   });
 
-  for (const view of ["connections", "decisions", "questions", "dashboards"]) {
+  for (const view of ["decisions", "questions", "dashboards"]) {
     test(`${view} rows share feedback and activation in ${theme}`, async ({ page }, info) => {
       await page.goto(`/row-interactions.html?view=${view}&theme=${theme}`);
       const row = page.locator("[data-studio-row-interactive]").first();
-      const name = view === "connections" ? undefined : row.locator(".studio-row-link");
-      await feedback(page, row, name, info);
+      await feedback(page, row, row.locator(".studio-row-link"), info);
       const destination = page.getByRole("status", { name: "Opened destination" });
       for (const key of ["Enter", "Space"]) {
         await row.press(key);

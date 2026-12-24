@@ -18,7 +18,6 @@ internal sealed class GlobalClrActivityMaterialReader(
     IPersistenceOperationScopeFactory operationScopeFactory,
     TimeProvider? timeProvider = null) : IGlobalClrActivityMaterialReader
 {
-    private const string ClrProvider = "elsa.clr-activity";
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
     /// <summary>Resolves a published CLR version through the shell's reconciliation scope without changing either partition.</summary>
@@ -75,7 +74,7 @@ internal sealed class GlobalClrActivityMaterialReader(
 
     private static bool IsGlobalClrLeaf(ActivityDefinitionVersionPublication publication) =>
         publication is { TenantId: null, SourceDraftId: null, SourceVersionId: null, DirectDependencyCount: 0, ClosedTemplateCount: 0 }
-        && publication.Provider.ProviderKey == ClrProvider
+        && CodeActivityProviders.Contains(publication.Provider.ProviderKey)
         && publication.ResolveWorkflowResolutionKind() == ActivityDefinitionVersionResolutionKind.AuthorableActivity
         && publication.Lifecycle is ActivityDefinitionVersionLifecycle.Active or ActivityDefinitionVersionLifecycle.Retired;
 }

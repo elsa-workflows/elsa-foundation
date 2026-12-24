@@ -381,60 +381,33 @@ public sealed partial class ActivityTemplatePlacementTests
             exception.Message);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Installed_occurrence_preserves_the_explicit_secret_refusal_without_a_runtime_alias(bool historicalAlias)
+    [Fact]
+    public async Task Installed_occurrence_preserves_the_explicit_secret_refusal()
     {
         var input = Json("""[{"referenceKey":"Lines","value":{"value":{"name":"payments.api-key"},"expressionType":"Secret"}}]""");
-        var expected = SecretBindingDiagnostics.SecretBindingRefused("write", nameof(WriteLines.Lines), SecretBindingRefusalReason.EchoedToOutput).Message;
 
-        var aliasControl = await Assert.ThrowsAsync<ArgumentException>(() => PlaceInstalledWriteLines(input, registerAlias: true));
-        Assert.Equal(expected, aliasControl.Message);
+        var refusal = await Assert.ThrowsAsync<ArgumentException>(() => PlaceInstalledWriteLines(input));
 
-        var descriptorAlias = historicalAlias ? typeof(WriteLines).FullName : null;
-        var refusal = await Assert.ThrowsAsync<ArgumentException>(() => PlaceInstalledWriteLines(input, descriptorAlias: descriptorAlias));
-        Assert.Equal(expected, refusal.Message);
-    }
-
-    [Theory]
-    [InlineData("999.0.0", null)]
-    [InlineData(null, "Elsa.WriteLine")]
-    public async Task Installed_occurrence_does_not_borrow_an_ambient_alias_for_an_invalid_pin_or_a_foreign_type(
-        string? pin, string? descriptorAlias)
-    {
-        var input = Json("""[{"referenceKey":"Lines","value":{"value":{"name":"payments.api-key"},"expressionType":"Secret"}}]""");
-        var refusal = await Assert.ThrowsAsync<ArgumentException>(() =>
-            PlaceInstalledWriteLines(input, registerAlias: true, pin: pin, descriptorAlias: descriptorAlias));
-
-        Assert.Equal(SecretBindingDiagnostics.UnresolvedActivityTypeRefused("write", nameof(WriteLines.Lines)).Message, refusal.Message);
+        Assert.Equal(SecretBindingDiagnostics.SecretBindingRefused("write", nameof(WriteLines.Lines), SecretBindingRefusalReason.EchoedToOutput).Message,
+            refusal.Message);
     }
 
     [Theory]
     [InlineData("Literal", false)]
-    [InlineData("Object", true)]
+    [InlineData("Object", false)]
+    [InlineData("Literal", true)]
     public async Task Installed_occurrence_validates_through_the_member_converter_and_keeps_authored_JSON(
-        string expressionType, bool historicalAlias)
+        string expressionType, bool newerInstalled)
     {
         const string authored = """["first",3.10,true,null]""";
         var input = Json($$$"""[{"referenceKey":"Lines","value":{"value":{{{authored}}},"expressionType":"{{{expressionType}}}"}}]""");
 
-        var placement = await PlaceInstalledWriteLines(input, descriptorAlias: historicalAlias ? typeof(WriteLines).FullName : null);
+        var placement = await PlaceInstalledWriteLines(input, newerInstalled);
 
         var write = Assert.Single(placement.Root.DescendantsAndSelf(), node => node.ActivityType == "Elsa.WriteLines");
         var lines = write.InputBindings[nameof(WriteLines.Lines)];
         Assert.Equal(RuntimeInputBindingSource.Literal, lines.Source);
         Assert.Equal(authored, lines.Literal!.InlineValue!.Value.GetRawText());
-    }
-
-    [Fact]
-    public async Task Registry_source_class_does_not_opt_in_to_occurrence_member_conversion()
-    {
-        var input = Json("""[{"referenceKey":"Lines","value":{"value":[42],"expressionType":"Literal"}}]""");
-
-        var failure = await Assert.ThrowsAsync<ValueConversionPublicationException>(() => PlaceInstalledWriteLines(input, registryOnly: true));
-
-        Assert.Contains("VF-COER-001", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -448,47 +421,24 @@ public sealed partial class ActivityTemplatePlacementTests
         Assert.Contains("WriteLines takes a list of strings, numbers or Booleans.", failure.InnerException?.Message, StringComparison.Ordinal);
     }
 
-    private static async Task<ActivityTemplatePlacement> PlaceInstalledWriteLines(
-        JsonElement inputs, bool registerAlias = false, string? pin = null, string? descriptorAlias = null, bool registryOnly = false)
+    // With newerInstalled the template pins the shipped version and the host installs a compatible newer one.
+    private static async Task<ActivityTemplatePlacement> PlaceInstalledWriteLines(JsonElement inputs, bool newerInstalled = false)
     {
         const string key = "Elsa.WriteLines";
         var aliases = TestWellKnownTypeRegistry.Create();
-        if (registerAlias)
+        var version = SecretBindingCompilerFixture.ClrActivityVersion(typeof(WriteLines));
+        var registry = SecretBindingCompilerFixture.RegistryOf([typeof(WriteLines)]);
+        if (newerInstalled)
         {
-            aliases.RegisterType(typeof(WriteLines), key);
-            aliases.RegisterType(typeof(WriteLine), "Elsa.WriteLine");
+            var descriptor = Assert.Single(registry.All).Descriptor;
+            registry = new Registered.ActivityRegistry([new(typeof(WriteLines), descriptor with { Version = $"{descriptor.Version.Split('.')[0]}.99.0" },
+                _ => throw new InvalidOperationException("Placement cannot activate an activity."))]);
         }
-        var services = new ServiceCollection().AddLogging();
-        services.AddSingleton<IWellKnownTypeRegistry>(aliases);
-        new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        if (registryOnly)
-            services.AddScoped<Registered.IActivityRegistry>(provider => new Registered.ActivityRegistry([],
-                [new RegistryOnlyWriteLines(provider.GetServices<Registered.ActivityRegistration>().Single(item => item.Descriptor.Type == key))]));
-        new WorkflowsPublishingFeature().ConfigureServices(services);
-        using var root = services.BuildServiceProvider();
-        using var scope = root.CreateScope();
-        var provider = scope.ServiceProvider;
-        var registry = provider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
-        var registration = Assert.Single(registry.All, item => item.Descriptor.Type == key);
-        Assert.Same(typeof(WriteLines), registration.ImplementationType);
-        Assert.DoesNotContain(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(WriteLines));
 
-        var inputCompiler = provider.GetRequiredService<RuntimeInputBindingCompiler>();
+        var inputCompiler = new RuntimeInputBindingCompiler(aliases) { InstalledRegistry = registry };
         var structureService = new SequenceOccurrenceStructureService();
         var outputCompiler = new RuntimeOutputCaptureCompiler();
         var nodeCompiler = new ExecutableNodeCompiler(structureService, aliases, inputCompiler, outputCompiler) { InstalledRegistry = registry };
-        var fixture = SecretBindingCompilerFixture.ClrActivityVersion(typeof(WriteLines));
-        var version = new ActivityDefinitionVersion(pin ?? registration.Descriptor.Version, fixture.DefinitionId)
-        {
-            Id = fixture.Id,
-            Definition = new ActivityDefinition { Id = fixture.DefinitionId, ActivityTypeKey = key, Category = "Test" },
-            ProviderKey = fixture.ProviderKey,
-            ProviderSchemaVersion = fixture.ProviderSchemaVersion,
-            ConsumerKey = fixture.ConsumerKey,
-            ConsumerSchemaVersion = fixture.ConsumerSchemaVersion,
-            DescriptorPayload = JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(descriptorAlias ?? key)),
-            Inputs = fixture.Inputs
-        };
         var write = Template("template-write", "hash-write", nodeCompiler.CompileSourceOwnedRoot(version));
         var overlay = new ExecutableActivityTemplateOccurrenceOverlay("1", inputs, null);
         var graph = Template("template-graph", "hash-graph", Node("graph-root"),
@@ -504,12 +454,6 @@ public sealed partial class ActivityTemplatePlacementTests
         return await placer.PlaceAsync(new(graphPublication, graph, references[0],
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]), graphPublication.ActivityTypeKey,
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>()));
-    }
-
-    private sealed class RegistryOnlyWriteLines(Registered.ActivityRegistration direct) : Registered.IActivitySource
-    {
-        public IEnumerable<Registered.ActivityRegistration> Activities() =>
-            [new(typeof(WriteLines), direct.Descriptor, _ => throw new InvalidOperationException("Placement cannot activate an activity."))];
     }
 
     [Fact]

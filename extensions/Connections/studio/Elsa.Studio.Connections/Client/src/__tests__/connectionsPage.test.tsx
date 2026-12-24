@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatStudioDateParts, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ConnectionsPage } from "../ConnectionsPage";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "../connectionTypes";
 
@@ -15,19 +15,6 @@ afterEach(() => {
 });
 
 describe("Connections page", () => {
-  it("renders Last tested with the shared date and time layout", async () => {
-    const { context } = endpointContext();
-    const { host } = renderPage(context);
-
-    await waitFor(() => connectionRow(host) !== null);
-    const timestamp = host.querySelector<HTMLTimeElement>(".connections-date .studio-timestamp");
-    const parts = formatStudioDateParts(new Date(connection.lastTestedAt!));
-
-    expect(timestamp?.dateTime).toBe(connection.lastTestedAt);
-    expect(timestamp?.querySelector(".studio-timestamp-date")?.textContent).toBe(parts.date);
-    expect(timestamp?.querySelector(".studio-timestamp-time")?.textContent).toBe(parts.time);
-  });
-
   it("keeps details closed until requested and restores focus after Escape", async () => {
     const { context } = endpointContext();
     const { host } = renderPage(context);
@@ -60,11 +47,11 @@ describe("Connections page", () => {
     await waitFor(() => host.textContent?.includes("No connections yet") === true);
     changeSearch(host, "missing-service");
 
-    await waitFor(() => host.textContent?.includes("No matching connections") === true);
-    expect(host.textContent).toContain("Try a different name or clear your search.");
+    await waitFor(() => host.textContent?.includes("No connections match your search") === true);
+    expect(host.textContent).toContain("Try a different name.");
     click(button(host, "Clear search"));
     await waitFor(() => host.textContent?.includes("No connections yet") === true);
-    expect(host.textContent).not.toContain("No matching connections");
+    expect(host.textContent).not.toContain("No connections match your search");
   });
 
   it("keeps the accepted search after creating a connection outside its results", async () => {
@@ -176,9 +163,10 @@ describe("Connections page", () => {
     changeSearch(host, "customer");
     await waitFor(() => host.textContent?.includes("Connections could not be loaded") === true);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Connections could not be loaded");
+    expect(connectionRow(host)).not.toBeNull();
 
-    click(button(host, "Retry"));
-    await waitFor(() => connectionRow(host) !== null);
+    click(button(host, "Try again"));
+    await waitFor(() => host.querySelector('[role="alert"]') === null);
     expect(listQueries).toEqual(["", "customer", "customer"]);
   });
 
@@ -221,6 +209,33 @@ describe("Connections page", () => {
     expect(host.querySelector('.studio-alert-dismissible [role="alert"]')?.textContent).toContain("Authorization has expired.");
     expect(host.querySelector('.studio-alert-dismissible [role="status"]')).toBeNull();
     expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
+  it.each(["Revoke", "Delete"] as const)("shows the result of %s when the refresh after it fails", async action => {
+    let accepted = false;
+    const accept = async () => { accepted = true; };
+    const { context } = endpointContext({
+      postJson: accept,
+      deleteJson: accept,
+      getJson: async url => {
+        if (accepted) throw new Error("temporary network failure");
+        return url.startsWith("/connections?") ? { items: [connection] } : descriptors;
+      }
+    });
+    const { host } = renderPage(context, createDialogs({ confirm: async () => true }));
+
+    await waitFor(() => connectionRow(host) !== null);
+    connectionRow(host)!.focus();
+    click(connectionRow(host)!);
+    click(button(host, action));
+    await waitFor(() => host.textContent?.includes("Connections could not be loaded") === true);
+
+    expect(host.textContent).not.toContain("Ready");
+    if (action === "Revoke") expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Revoked");
+    else {
+      expect(connectionRow(host)).toBeNull();
+      await waitFor(() => document.activeElement === host.querySelector('input[type="search"]'));
+    }
   });
 
   it.each(["Revoke", "Delete"] as const)("does not %s a connection when confirmation is cancelled", async action => {

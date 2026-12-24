@@ -1,11 +1,6 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -29,43 +24,16 @@ namespace Elsa.Activities.Primitives.Activities;
 // not re-evaluated when the invocation is retried or recovered, so a re-run returns the same value even though the
 // expression may read the clock or randomness (spec 1223 FR-020, FR-031). Secret bindings are refused above.
 [RefusesSecretBinding(nameof(Expression), SecretBindingRefusalReason.EchoedToOutput)]
-[Activity(TypeKey, Icon = Icon)]
+[Activity("Elsa.Inline", Icon = "Braces")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Inline : Activity<object?>, Registered.IActivity
+public sealed class Inline : Activity<object?>
 {
-    private const string TypeKey = "Elsa.Inline";
-    private const string Icon = "Braces";
-
-    internal static Registered.ActivityRegistration Register()
-    {
-        var type = typeof(Inline);
-        var value = TypeReferenceFactory.FromClrType(typeof(object), TypeAliasConvention.CanonicalAlias);
-        var input = new Registered.ActivityInputDescriptor(nameof(Expression), value.Alias, Required: false)
-        {
-            CollectionKind = value.CollectionKind.ToString(), IsNullable = true, DisplayName = nameof(Expression),
-            SecretBindingRefusal = Registered.SecretBindingRefusalReason.EchoedToOutput
-        };
-        var descriptor = new Registered.ActivityDescriptor(TypeKey, ActivityTypeMetadata.GetRegisteredVersion(type),
-            Registered.ActivityKind.Leaf, [input], [], ["Done"], [], Structure: null, IsTrigger: false,
-            Registered.SideEffectProfile.ReplaySafe, EffectFree: false, WaitsOnTimerOnly: false, Background: null,
-            new Registered.ActivityPresentation(nameof(Inline), Icon: Icon))
-        {
-            Result = new Registered.ActivityResultDescriptor(value.Alias, value.CollectionKind.ToString())
-        };
-        return new Registered.ActivityRegistration(type, descriptor, static _ => new Inline());
-    }
-
     /// <summary>The already-materialized inline expression/code value.</summary>
     [ActivityInput(Key = nameof(Expression))]
-    [Registered.ActivityInput(Key = nameof(Expression))]
     public object? Expression { get; set; }
 
     /// <summary>Completes with the expression value already materialized by the input-binding pipeline.</summary>
-    protected override ValueTask<ActivityTransition<object?>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete(Expression));
-
-    ValueTask<Registered.ActivityTransition> Registered.IActivity.ExecuteAsync(Registered.ActivityExecutionContext context) =>
-        ValueTask.FromResult(new Registered.ActivityTransition(Registered.ActivityTransitionKind.Complete,
-            JsonSerializer.SerializeToElement(Expression, JsonBaseline.Options)));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(Expression));
 }

@@ -1,8 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Primitives;
-using Elsa.Activities.Primitives.Services;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -21,12 +19,12 @@ public sealed class PublishEventRegistrationTests
     {
         using var provider = Services().BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var legacy = Legacy(scope.ServiceProvider);
-        var descriptor = legacy.Descriptor;
+        var registered = Registered(scope.ServiceProvider);
+        var descriptor = registered.Descriptor;
         var executable = Executable(Node("send", Types.PublishEvent, [Literal("EventName", null, "String")]));
         var exact = new Activities.ActivityRegistration(typeof(Publisher), descriptor, NoActivation);
 
-        Assert.Contains("EventName", Map(executable, legacy).Root.Hosted!.RequiredNullRefusals.Keys);
+        Assert.Contains("EventName", Map(executable, registered).Root.Hosted!.RequiredNullRefusals.Keys);
         Assert.Contains("EventName", Map(executable, exact).Root.Hosted!.RequiredNullRefusals.Keys);
         Assert.Empty(Map(executable, new(descriptor, NoActivation)).Root.Hosted!.RequiredNullRefusals);
         Assert.Empty(Map(executable, new(typeof(Publisher), descriptor, NoActivation, hasOpaqueFactory: true))
@@ -57,44 +55,27 @@ public sealed class PublishEventRegistrationTests
     }
 
     [Fact]
-    public async Task PublishEvent_refuses_null_before_the_callback_and_publishes_from_its_scope()
+    public async Task PublishEvent_refuses_null_before_the_callback_and_publishes_under_its_key()
     {
-        IServiceProvider? resolvedFrom = null;
-        var services = Services();
-        services.AddScoped<IPublishStimulusStager>(scope =>
-        {
-            resolvedFrom = scope;
-            return scope.GetRequiredService<PublishStimulusStagingBuffer>();
-        });
-        using var provider = services.BuildServiceProvider();
+        using var provider = Services().BuildServiceProvider();
         using var registryScope = provider.CreateScope();
-        var registration = Assert.Single(registryScope.ServiceProvider.GetServices<Activities.ActivityRegistration>(),
-            item => item.Descriptor.Type == Types.PublishEvent);
-        var previous = Legacy(registryScope.ServiceProvider);
-        Assert.Null(LegacyActivitySource.BridgeFor(registration));
+        var registration = Registered(registryScope.ServiceProvider);
         Assert.Equal(typeof(Publisher), registration.BindingImplementationType);
-        Assert.Equal(previous.KeyPrefix, registration.KeyPrefix);
-        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
-        var duplicate = Assert.Throws<ArgumentException>(() => new Activities.ActivityRegistry([registration, previous]));
-        Assert.Contains("registered more than once", duplicate.Message, StringComparison.Ordinal);
+        Assert.Equal("event", registration.KeyPrefix);
 
         var valid = Executable(Node("send", Types.PublishEvent, [Literal("EventName", "paid", "String")]));
         var invalid = WithValuePolicies(Executable(Node("send", Types.PublishEvent, [Literal("EventName", null, "String")])),
             new WorkflowValuePolicies(DefaultOnNull: true));
         var validWorkflow = Map(valid, registration);
         var invalidWorkflow = Map(invalid, registration);
-        Assert.Null(resolvedFrom);
         var called = 0;
-        IServiceProvider? invocation = null;
         var invoker = new RegisteredLeafInvocation();
         var options = new Native.NativeExecutionOptions
         {
             RunRegisteredLeaf = (call, token) =>
             {
                 called++;
-                var scope = provider.CreateAsyncScope();
-                invocation = scope.ServiceProvider;
-                return invoker.RunInScopeAsync(scope, call, token, appliesConnections: false);
+                return invoker.RunInScopeAsync(provider.CreateAsyncScope(), call, token, appliesConnections: false);
             }
         };
 
@@ -107,8 +88,6 @@ public sealed class PublishEventRegistrationTests
         Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
         Assert.Equal("event:paid", Assert.Single(completed.Published).Key);
         Assert.Equal(1, called);
-        Assert.NotNull(invocation);
-        Assert.Same(invocation, resolvedFrom);
     }
 
     private static ServiceCollection Services()
@@ -119,8 +98,8 @@ public sealed class PublishEventRegistrationTests
         return services;
     }
 
-    private static Activities.ActivityRegistration Legacy(IServiceProvider provider) =>
-        Assert.Single(new LegacyActivitySource([new(typeof(Publisher)) { KeyPrefix = "event" }], provider).Activities());
+    private static Activities.ActivityRegistration Registered(IServiceProvider provider) =>
+        Assert.Single(provider.GetServices<Activities.ActivityRegistration>(), item => item.Descriptor.Type == Types.PublishEvent);
 
     private static Native.Workflow Map(WorkflowExecutable executable, Activities.ActivityRegistration registration) =>
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,

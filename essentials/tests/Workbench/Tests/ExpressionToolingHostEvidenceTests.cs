@@ -75,11 +75,11 @@ public sealed class ExpressionToolingHostEvidenceTests
         var writeLine = await ReadActivityVersionAsync(client, WriteLineTypeKey);
         var sequence = await ReadActivityVersionAsync(client, SequenceTypeKey);
         var output = Assert.Single(readLine.ContractOutputs);
-        Assert.Equal("Line", output.Name);
+        Assert.Equal("Result", output.Name);
         Assert.Equal("String", output.Type);
         var textInput = Assert.Single(writeLine.ContractInputs);
         Assert.Equal("text", textInput.ReferenceKey);
-        Assert.Equal("Text", textInput.Name);
+        Assert.Equal("text", textInput.Name);
         Assert.Equal("String", textInput.Type);
 
         using var definitionResponse = await client.PostAsJsonAsync("/design/workflows/definitions", new

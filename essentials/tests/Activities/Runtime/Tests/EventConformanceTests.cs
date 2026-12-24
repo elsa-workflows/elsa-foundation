@@ -51,23 +51,13 @@ public sealed class EventConformanceTests
         Assert.Null(completed.Waits);
     });
 
-    [Fact]
-    public Task Event_refuses_an_invalid_match_deadline_before_waiting() => Check(async run =>
-    {
-        var faulted = await run.ExecuteAsync(Context);
-        Assert.Equal(Contract.ActivityTransitionKind.Fault, faulted.Kind);
-        Assert.Equal("event.deadline-invalid", faulted.Fault?.Code);
-        Assert.Null(faulted.Waits);
-    }, invalidDeadline: true);
-
-    private static async Task Check(Func<Kit.ActivityScenarioRun<EventActivity>, Task> scenario, bool invalidDeadline = false)
+    private static async Task Check(Func<Kit.ActivityScenarioRun<EventActivity>, Task> scenario)
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(),
-            item => item.ImplementationType == typeof(EventActivity));
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(), item => item.ImplementationType == typeof(EventActivity));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<EventActivity>(
             () => (EventActivity)registration.Create(scope.ServiceProvider), scenario, (activity, _) =>
             {
@@ -75,7 +65,6 @@ public sealed class EventConformanceTests
                 activity.CorrelationId = "order-7";
                 activity.CanStartWorkflow = false;
                 activity.ExpiresAt = Deadline;
-                if (invalidDeadline) activity.RegisteredMatchDeadline = JsonSerializer.SerializeToElement("invalid");
             }));
     }
 }

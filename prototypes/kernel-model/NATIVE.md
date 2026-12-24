@@ -197,9 +197,9 @@ The simulation's checks read them.
 
 | Leak in Elsa 4 | Here | Evidence |
 |---|---|---|
-| Delay writes a timer through `IDurableTimerScheduler` | `TimerTrigger`: a message to self with a due time | run (smoke; sim) |
+| Delay wrote a timer row itself | `TimerTrigger`: a message to self with a due time | run (smoke; sim) |
 | DispatchWorkflow reads three stores and stages a dispatch record and a post-commit intent | With wait: `ChildTrigger`, the kernel's `Start` and its `child-finished`. Without: `DispatchEffect`, a `Send` with a start spec | run |
-| PublishEvent stages through `IPublishStimulusStager` | `PublishEffect`: the kernel's publish, through `ITurn.Publish` (**kernel change N1**) | run |
+| PublishEvent staged its own delivery record | `PublishEffect`: the kernel's publish, through `ITurn.Publish` (**kernel change N1**) | run |
 | Parallel counts branch states through `IActivityExecutionStateStore.ListAllByParentAsync` | Counts its own branches in its private state | run |
 | Slow work: `AgentModelTurn`'s journal and lease renewer, background placement | `[Background]` leaf: `ITurn.StartJob`; its inputs are materialized in the turn, it runs as a background job, its result is a `job-finished` | run |
 | The structural context's `SchedulerWorkItem`, `ActivityExecutionState`, staged requests | `CompositeContext`: schedule, complete, join, fault, cancel, own state | run |

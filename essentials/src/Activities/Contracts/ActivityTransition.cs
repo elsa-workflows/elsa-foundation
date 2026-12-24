@@ -12,6 +12,12 @@ public enum ActivityTransitionKind
     Cancel
 }
 
+/// <summary>The result of an activity that produces no value.</summary>
+public readonly record struct ActivityUnit
+{
+    public static ActivityUnit Value { get; } = new();
+}
+
 /// <summary>A named fault and its author-facing message.</summary>
 public sealed record ActivityFault
 {

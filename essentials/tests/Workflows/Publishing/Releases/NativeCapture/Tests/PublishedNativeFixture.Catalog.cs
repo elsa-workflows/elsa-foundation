@@ -1,6 +1,8 @@
 using Xunit;
+using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using System.Text.Json;
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Services;
@@ -38,6 +40,7 @@ using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Workflows.Publishing.Releases.NativeCapture.Tests;
 
@@ -67,40 +70,28 @@ internal sealed partial class PublishedNativeFixture
         public ValueTask<ExecutableActivityTemplate?> FindByHashAsync(string hash, CancellationToken token = default) => actual.FindByHashAsync(hash, token);
         public ValueTask<RuntimeStorePage<ExecutableActivityTemplate>> ListPageAsync(RuntimeStorePageRequest request, CancellationToken token = default) => actual.ListPageAsync(request, token);
     }
-    public async Task<string> PublishClrCatalog(bool currentScannerInputs = false)
+    public async Task<string> PublishWriteLineCatalog(bool acceptsNull = true)
     {
-        const string id = "actual-clr-version"; var types = Service<IWellKnownTypeRegistry>(); types.RegisterType(typeof(WriteLine), WriteLineKey);
-        var serializer = Service<IPayloadSerializer>(); var structures = Service<IActivityStructureService>();
-        var input = new RuntimeInputBindingCompiler(types);
+        const string id = "actual-write-line-version"; var types = Service<IWellKnownTypeRegistry>();
+        await using var module = new ServiceCollection().AddActivity<WriteLine>().BuildServiceProvider();
+        var row = Assert.Single(await new ClrActivityReconciliationSource(
+            new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance),
+            Options.Create(new ClrReconciliationOptions()), module.GetRequiredService<IActivityRegistry>()).Read(CancellationToken.None));
         var output = new RuntimeOutputCaptureCompiler();
-        var nodes = new ExecutableNodeCompiler(structures, types, input, output);
+        var nodes = new ExecutableNodeCompiler(Service<IActivityStructureService>(), types, new RuntimeInputBindingCompiler(types), output);
         var publications = Service<IActivityDefinitionVersionPublicationStore>();
         var command = new EfSourceActivityPublicationCommand(new EfExecutableActivityTemplateStore(Runtime, new Accessor(), new Cursor()), References, publications, new Accessor());
-        var definition = new ActivityDefinition { Id = "actual-clr-definition", ActivityTypeKey = "fixture.ReadableCatalogName", Category = "Tests" };
-        var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
+        var definition = new ActivityDefinition { Id = "actual-write-line-definition", ActivityTypeKey = row.ActivityTypeKey, Category = "Tests" };
+        var version = new ActivityDefinitionVersion(row.Version, definition.Id)
         {
-            Id = id, Definition = definition, ProviderKey = "elsa.clr-activity", ProviderSchemaVersion = "1", ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ConsumerSchemaVersion = "1", DescriptorPayload = serializer.SerializeToElement(new ClrActivityDescriptor(WriteLineKey)),
-            SourceKind = "ClrActivityType", SourceId = WriteLineKey, Hash = "source-owned-content-fingerprint",
-            Inputs = [new("text", nameof(WriteLine.Text), new("String"), null, "Text", null, IsNullable: false, IsRequired: true)],
-            DesignFacets = [new("elsa.outcomes", "1", JsonSerializer.SerializeToElement(new { ports = new[] { new { referenceKey = "Done", name = "Done", type = "outcome" } } }))]
+            Id = id, Definition = definition, ProviderKey = row.ProviderKey, ProviderSchemaVersion = row.ProviderSchemaVersion, ConsumerKey = row.ConsumerKey,
+            ConsumerSchemaVersion = row.ConsumerSchemaVersion, DescriptorPayload = Service<IPayloadSerializer>().SerializeToElement(row.Descriptor),
+            SourceKind = "CLR", SourceId = row.ActivityTypeKey, Hash = "source-owned-content-fingerprint",
+            Inputs = row.Inputs.Select(input => input with { IsNullable = acceptsNull && input.IsNullable }).ToArray(), Outputs = row.Outputs, DesignFacets = row.DesignFacets
         };
-        if (currentScannerInputs)
-        {
-            var folder = Directory.CreateTempSubdirectory("s2-current-clr-scan-");
-            try
-            {
-                File.Copy(typeof(WriteLine).Assembly.Location, Path.Join(folder.FullName, Path.GetFileName(typeof(WriteLine).Assembly.Location)));
-                var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance);
-                var scanned = Assert.Single(scanner.Scan(folder.FullName), item => item.ActivityTypeKey == WriteLineKey);
-                Assert.True(Assert.Single(scanned.Inputs, input => input.ReferenceKey == "text").IsNullable);
-                version.Inputs = scanned.Inputs;
-            }
-            finally { folder.Delete(recursive: true); }
-        }
         var result = await new SourceOwnedActivityVersionPublisher(command, publications, nodes, TimeProvider.System,
             NullLogger<SourceOwnedActivityVersionPublisher>.Instance).PublishAsync(definition, version);
-        if (!result.IsPublished) throw new InvalidOperationException("The real source-owned CLR publication did not succeed.");
+        if (!result.IsPublished) throw new InvalidOperationException("The real source-owned WriteLine publication did not succeed.");
         return id;
     }
     public async Task<string> PublishReusableGraph(string childVersion, string schema = "1")
@@ -152,7 +143,7 @@ internal sealed partial class PublishedNativeFixture
     /// <summary>
     /// Publishes Graph content a reconciliation source owns through the actual source-owned publication bridge: the actual
     /// Graph provider and template compiler resolve its one child, and the EF source commit stores it. The child is the
-    /// CLR WriteLine (which gets its text) or another composite version.
+    /// WriteLine (which gets its text) or another composite version.
     /// </summary>
     public async Task<Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult> PublishSourceOwnedGraph(
         string versionId, string activityTypeKey, string childVersion, bool childIsWriteLine)
@@ -206,14 +197,14 @@ internal sealed partial class PublishedNativeFixture
         // The reusable public contract has no inputs or outputs; its actual Graph child is independently resolved.
         public IReadOnlyCollection<ActivityContractTypeCapability> Types => [];
     }
-    public async Task SeedClrWorkflow(string catalogVersion)
+    public async Task SeedWorkflow(string catalogVersion)
     {
         var db = Service<WorkflowsDesignDbContext>(); var serializer = Service<IPayloadSerializer>();
-        db.Definitions.Add(new() { Id = "actual-clr-workflow", Name = "Actual CLR workflow", TenantId = Partition.Value });
+        db.Definitions.Add(new() { Id = "actual-workflow", Name = "Actual workflow", TenantId = Partition.Value });
         var node = new ActivityNode("reusable", catalogVersion, [], []);
         var state = new WorkflowDefinitionState([], node, [], [], null); var raw = serializer.SerializeToElement(state).GetRawText();
-        db.Versions.Add(new("actual-clr-workflow", "1.0.0", raw) { Id = "actual-clr-workflow-version", TenantId = Partition.Value });
-        await db.SaveChangesAsync(); db.ChangeTracker.Clear(); OriginalSources.Add("actual-clr-workflow-version", raw);
+        db.Versions.Add(new("actual-workflow", "1.0.0", raw) { Id = "actual-workflow-version", TenantId = Partition.Value });
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear(); OriginalSources.Add("actual-workflow-version", raw);
     }
     public sealed class CatalogPolicy : INativeReleaseCatalogCaptureAuthorization
     {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Activities;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Versioning;
@@ -150,15 +151,12 @@ internal sealed class RuntimeInspection(ReleaseMemberKey member, RuntimeCaptured
         foreach (var node in nodes)
         {
             token.ThrowIfCancellationRequested(); var origin = NodeOrigin(node);
-            if (node.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity)
+            if (node.Descriptor.ConsumerKey == ActivityRegistry.CatalogConsumer)
             {
-                var fields = new[] { "typeAlias", "definitionId", "definitionVersionId", "version", "templateHash", "sourceReferenceId" };
                 if (node.Descriptor.SchemaVersion != "1" || node.Descriptor.Payload.ValueKind != JsonValueKind.Object ||
-                    node.Descriptor.Payload.EnumerateObject().Any(property => !fields.Contains(property.Name, StringComparer.Ordinal)) ||
-                    node.Descriptor.Payload.EnumerateObject().Count() != 1 && (node.Descriptor.Payload.EnumerateObject().Count() != fields.Length || !node.Metadata.ContainsKey("activity.templateHash")) ||
-                    !node.Descriptor.Payload.TryGetProperty("typeAlias", out var alias) || alias.ValueKind != JsonValueKind.String)
-                    Unsupported("clr_descriptor_unsupported");
-                else { Type(alias.GetString()!); Site(node, origin, null, ReleaseRuntimeSiteKinds.ClrActivity, alias.GetString()!); }
+                    !node.Descriptor.Payload.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String)
+                    Unsupported("registered_descriptor_unsupported");
+                else Site(node, origin, null, ReleaseRuntimeSiteKinds.RegisteredActivity, type.GetString()!);
             }
             else if (!Intrinsic(node)) Site(node, origin, null, ReleaseRuntimeSiteKinds.Descriptor, node.Descriptor.ConsumerKey);
             if (node.Structure is { } structure) Site(node, origin, null, ReleaseRuntimeSiteKinds.Structure, structure.Kind);

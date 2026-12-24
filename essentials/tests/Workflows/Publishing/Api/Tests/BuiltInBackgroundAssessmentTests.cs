@@ -28,7 +28,7 @@ public sealed class BuiltInBackgroundAssessmentTests
 {
     private static readonly Type[] Marked =
     [
-        typeof(Break), typeof(Fault), typeof(WriteLine), typeof(WriteLines), typeof(BpmnDecision)
+        typeof(BpmnDecision)
     ];
 
     public static TheoryData<Type> MarkedActivities => new(Marked);
@@ -45,13 +45,13 @@ public sealed class BuiltInBackgroundAssessmentTests
 
     [Theory]
     [InlineData(typeof(SequenceActivity), "VF-BG-001 (C1):")]
-    [InlineData(typeof(Inline), "VF-BG-001 (C3):")]
+    [InlineData(typeof(Inline), "does not declare [Background]")]
     [InlineData(typeof(RunJavaScript), "VF-BG-001 (C9)")] // its body reads and writes variables by name over its session (IStepVariableSessionConsumer, spec 1222 Phase 8)
     [InlineData(typeof(WriteHttpResponse), "does not declare BackgroundExecutionSafe")]
     [InlineData(typeof(SendHttpRequest), "does not declare BackgroundExecutionSafe")]
-    [InlineData(typeof(ReadLine), "does not declare BackgroundExecutionSafe")]
-    [InlineData(typeof(PublishEvent), "does not declare BackgroundExecutionSafe")]
-    [InlineData(typeof(TimerActivity), "does not declare BackgroundExecutionSafe")]
+    [InlineData(typeof(ReadLine), "does not declare [Background]")]
+    [InlineData(typeof(PublishEvent), "does not declare [Background]")]
+    [InlineData(typeof(TimerActivity), "does not declare [Background]")]
     public async Task An_unmarked_built_in_is_refused_naming_why(Type activityType, string expected)
     {
         var refusal = await Assert.ThrowsAnyAsync<Exception>(() => SecretBindingCompilerFixture.CompileAsync(
@@ -91,7 +91,8 @@ public sealed class BuiltInBackgroundAssessmentTests
 
     private static WorkflowArgumentState[] RequiredInputs(Type activityType) => activityType.Name switch
     {
-        nameof(WriteLine) => [Literal("text", "hello")],
+        nameof(PublishEvent) => [Literal(nameof(PublishEvent.EventName), "Approved")],
+        "Timer" => [Literal(nameof(TimerActivity.Interval), "00:01:00")],
         nameof(RunJavaScript) => [Literal("script", "return 1;")],
         _ => []
     };

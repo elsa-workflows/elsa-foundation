@@ -6,15 +6,15 @@ namespace Elsa.Workflows.Publishing.Releases.NativeCapture.Tests;
 
 /// <summary>
 /// Spec 1239: Graph composites a reconciliation source owns publish when they use other activity versions, through the
-/// actual source-owned bridge, Graph provider, template compiler and EF source commit. S uses the CLR WriteLine, T uses S.
+/// actual source-owned bridge, Graph provider, template compiler and EF source commit. S uses the WriteLine, T uses S.
 /// </summary>
 public sealed class SourceOwnedGraphDependencyTests
 {
     [Fact]
-    public async Task Source_owned_composites_that_use_clr_and_composite_versions_publish_with_edges_and_projection()
+    public async Task Source_owned_composites_that_use_class_and_composite_versions_publish_with_edges_and_projection()
     {
         await using var f = await PublishedNativeFixture.Create();
-        var writeLine = await f.PublishClrCatalog();
+        var writeLine = await f.PublishWriteLineCatalog();
 
         var s = await f.PublishSourceOwnedGraph("source-s", "Migrated.S", writeLine, childIsWriteLine: true);
         var t = await f.PublishSourceOwnedGraph("source-t", "Migrated.T", "source-s", childIsWriteLine: false);
@@ -40,7 +40,7 @@ public sealed class SourceOwnedGraphDependencyTests
     {
         // The order a reconciliation pass with T listed before S tries them in: T, S, then T again in a retry round.
         await using var f = await PublishedNativeFixture.Create();
-        var writeLine = await f.PublishClrCatalog();
+        var writeLine = await f.PublishWriteLineCatalog();
 
         var early = await f.PublishSourceOwnedGraph("source-t", "Migrated.T", "source-s", childIsWriteLine: false);
         var s = await f.PublishSourceOwnedGraph("source-s", "Migrated.S", writeLine, childIsWriteLine: true);
@@ -75,7 +75,7 @@ public sealed class SourceOwnedGraphDependencyTests
     public async Task Publishing_an_already_published_source_owned_composite_again_writes_no_new_edges()
     {
         await using var f = await PublishedNativeFixture.Create();
-        var writeLine = await f.PublishClrCatalog();
+        var writeLine = await f.PublishWriteLineCatalog();
 
         var first = await f.PublishSourceOwnedGraph("source-s", "Migrated.S", writeLine, childIsWriteLine: true);
         var again = await f.PublishSourceOwnedGraph("source-s", "Migrated.S", writeLine, childIsWriteLine: true);

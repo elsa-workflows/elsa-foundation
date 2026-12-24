@@ -28,6 +28,9 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// <summary>The keys of this host's storage drivers. Elsa's own two are on every host, whether named here or not.</summary>
     public IReadOnlySet<string> StorageDrivers { get; init; } = new HashSet<string>();
 
+    /// <summary>The part of these capabilities that decides which activities the host can run.</summary>
+    internal Elsa.Activities.ActivityRuntimeCapabilities ForActivities => new(Schedules, Timers, Children, RequestEndpoints);
+
     /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
     internal Func<string, bool>? SupportsExpressionLanguage { get; init; }
 

@@ -29,9 +29,7 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0064 | [Flowchart Infers Joins From Propagated Dead Paths](0064-flowchart-infers-joins-from-propagated-dead-paths.md) | Proposed |
 | 0066 | [Reusable-Activity Publication Orders Its Writes Instead of Requiring One Transaction](0066-reusable-activity-publication-orders-writes-instead-of-one-transaction.md) | Accepted |
 | 0067 | [Package versioning uses two version lines with a computed patch digit](0067-package-versioning-uses-two-lines-with-computed-patch.md) | Proposed |
-| 0068 | [First-party REST APIs use ASP.NET Core Minimal APIs](0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md) | Accepted |
-| 0070 | [REST API contracts ship in one assembly per domain](0070-rest-api-contracts-ship-in-one-assembly-per-domain.md) | Proposed |
-| 0071 | [First-party REST APIs use endpoint classes over Minimal APIs](0071-first-party-rest-apis-use-endpoint-classes.md) | Accepted |
+| 0068 | [First-party REST APIs use ASP.NET Core Minimal APIs through endpoint classes](0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md) (absorbs 0070, 0071) | Accepted |
 | 0073 | [EF Core is the only first-party persistence family](0073-ef-core-is-the-only-first-party-persistence-family.md) | Accepted |
 | 0074 | [First-party EF stores retry in bounded application loops, not EF's retrying execution strategy](0074-first-party-ef-stores-retry-in-bounded-application-loops.md) | Accepted |
 | 0075 | [Oracle is not a supported first-party EF Core engine](0075-oracle-is-not-a-supported-ef-core-engine.md) | Accepted |

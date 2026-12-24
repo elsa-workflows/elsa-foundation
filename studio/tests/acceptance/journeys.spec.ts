@@ -349,7 +349,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(page.getByRole("table", { name: "Activity Definitions", exact: true }).or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
   await capture(page, info, "library-initial");
   await page.goto("/security/connections");
-  await expect(page.getByRole("region", { name: "Connections management", exact: true }).getByRole("heading", { name: "Connections", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connections", exact: true }).getByRole("heading", { name: "Connections", exact: true })).toBeVisible();
   // A fresh run starts with no connections; later projects use the same disposable store and exercise search recovery.
   const search = page.getByRole("searchbox", { name: /search connections/i });
   await expect(search).toBeVisible();
@@ -360,7 +360,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(search).toHaveValue("");
   // An empty store shows the collection's empty state with its own New connection action. desktop-light runs first on the
   // fresh store, so it must show it; a project that runs after one that created a connection shows the table.
-  const connectionsEmpty = page.getByRole("region", { name: "Connections management", exact: true }).getByRole("status")
+  const connectionsEmpty = page.getByRole("region", { name: "Connections", exact: true }).getByRole("status")
     .filter({ has: page.getByRole("heading", { name: "No connections yet", exact: true }) });
   await expectConnectionsSettled(page);
   await capture(page, info, "connections-list");

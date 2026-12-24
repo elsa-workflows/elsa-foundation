@@ -315,7 +315,7 @@ public sealed class ActivityAuthoringCatalogTests
 
     private sealed class NoFeatureAttribution : IActivityFeatureAttributionResolver
     {
-        public ValueTask<string?> ResolveProvidingFeatureAsync(string activityTypeKey, CancellationToken cancellationToken) =>
+        public ValueTask<string?> ResolveProvidingFeatureAsync(Type activityType, CancellationToken cancellationToken) =>
             ValueTask.FromResult<string?>(null);
     }
 

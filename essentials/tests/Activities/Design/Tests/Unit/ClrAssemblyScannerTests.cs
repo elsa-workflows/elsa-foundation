@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
@@ -721,11 +720,11 @@ public sealed class ClrAssemblyScannerTests
     }
 
     [Fact]
-    public void ApplicationOutputFolder_DiscoversPrimitiveActivities()
+    public void ApplicationOutputFolder_DiscoversShippedActivities()
     {
         var models = CreateScanner().Scan(AppContext.BaseDirectory);
 
-        Assert.Contains(models, m => m.ActivityTypeKey == "Elsa.WriteLine");
+        Assert.Contains(models, m => m.ActivityTypeKey == "Elsa.Sequence");
     }
 
     [Fact]
@@ -804,11 +803,10 @@ public sealed class ClrAssemblyScannerTests
         Assert.Contains("BaseOutcome", portNames);
     }
 
-    [Theory]
-    [InlineData(typeof(Inline))]
-    [InlineData(typeof(Elsa.Activities.Graph.Runtime.Activities.Complete))]
-    public void NativeBlockCompletionProof_UsesExplicitProductionOutcomeMetadata(Type activityType)
+    [Fact]
+    public void NativeBlockCompletionProof_UsesExplicitProductionOutcomeMetadata()
     {
+        var activityType = typeof(Elsa.Activities.Graph.Runtime.Activities.Complete);
         using var folder = TempAssemblyFolder.WithCopyOf(activityType.Assembly);
         var model = Assert.Single(CreateScanner().Scan(folder.Path), item => item.ActivityTypeKey == CatalogKey(activityType));
         var facet = Assert.Single(model.DesignFacets, item => item.Kind == "elsa.outcomes");
@@ -910,11 +908,10 @@ public sealed class ClrAssemblyScannerTests
         // Spec 1228 schema2 and the S-9 descriptor baseline are pinned by independent literal catalog projections.
         // Regenerated in place before first stable (2026-12-09) for declarations made on purpose after the pin:
         // HttpEndpoint's upload inputs and File/Files outputs (spec 1247) and its RouteValues input, SendHttpRequest's
-        // header element type (spec 1250), and the nullable Text of WriteLine and Method of SendHttpRequest.
+        // header element type (spec 1250), and the nullable Method of SendHttpRequest.
         // Regenerated in place (2026-12-11, spec 1256): the kernel's defaults on HttpEndpoint's Start new workflows and
         // Supported methods and SendHttpRequest's Timeout, and SendHttpRequest's ResponseTooLarge outcome.
         { typeof(HttpEndpoint), CatalogHash(typeof(HttpEndpoint)) },
-        { typeof(WriteLine), CatalogHash(typeof(WriteLine)) },
         { typeof(ParallelActivity), CatalogHash(typeof(ParallelActivity)) },
         { typeof(SendHttpRequest), CatalogHash(typeof(SendHttpRequest)) }
     };

@@ -21,6 +21,7 @@
 .studio-status-chip {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   justify-content: center;
   min-height: 20px;
   border: 1px solid var(--studio-border);

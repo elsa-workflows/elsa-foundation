@@ -11,8 +11,10 @@ internal static class InstalledActivityVersion
 {
     public static string IdOf(Type activity)
     {
-        var typeKey = activity.GetCustomAttribute<ActivityContracts::Elsa.Activities.ActivityAttribute>()?.Type
-            ?? ActivityTypeMetadata.GetDeclaredActivityType(activity)
+        if (activity.GetCustomAttribute<ActivityContracts::Elsa.Activities.ActivityAttribute>() is { } registered)
+            return ActivityCatalogStableIds.VersionId(registered.Type, ActivityContracts::Elsa.Activities.VersionAttribute.Of(activity))!;
+
+        var typeKey = ActivityTypeMetadata.GetDeclaredActivityType(activity)
             ?? throw new ArgumentException($"'{activity}' is not an activity: it has no [Activity] attribute with a type key.");
         return ActivityCatalogStableIds.VersionId(typeKey, ActivityTypeMetadata.GetRegisteredVersion(activity))!;
     }

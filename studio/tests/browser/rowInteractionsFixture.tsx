@@ -5,7 +5,6 @@ import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/s
 import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { DecisionsPage } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionsPage";
 import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
-import { ConnectionList } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionList";
 import { OpenTelemetryPage, register as registerTelemetry } from "../../../extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client/src/module";
 import "../../../extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client/src/styles.css";
 import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
@@ -36,7 +35,7 @@ function Fixture() {
   const [destination, navigate] = useState("");
   return <AnonymousAuthProvider><ThemeProvider><main style={{ padding: 24 }}>
     <output aria-label="Opened destination">{destination}</output>
-    {view === "traces" ? <OpenTelemetryPage /> : view === "connections" ? <section className="connections-shell"><ConnectionList items={[{ tenantId: "row-review", name: "customer-api", displayName: "Customer API", typeName: "http", authScheme: "bearer", settings: {}, secretFieldNames: [], owner: "tenant", managedBy: "", status: "Ready", createdAt: "2026-11-18T10:00:00Z", tags: [] }]} descriptors={null} loading={false} error={false} searched={false} onRetry={() => {}} onClear={() => {}} onOpen={navigate} /></section> : view === "decisions" ? <DecisionsPage api={api} navigate={navigate} /> : <NamedDashboardsRoute api={api} kind={view === "questions" ? "question" : "dashboard"} view="list" navigate={navigate} />}
+    {view === "traces" ? <OpenTelemetryPage /> : view === "decisions" ? <DecisionsPage api={api} navigate={navigate} /> : <NamedDashboardsRoute api={api} kind={view === "questions" ? "question" : "dashboard"} view="list" navigate={navigate} />}
   </main></ThemeProvider></AnonymousAuthProvider>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Security.Cryptography;
 using System.Reflection;
@@ -18,6 +20,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -564,7 +567,7 @@ public sealed class ActivityTemplatePlacer(
             // is given there refuses every read and write of outputs and identity. A structural node keeps the full refusal.
             var structural = placedStructure is not null || childSlots.Any(slot => slot.Activities.Count > 0);
             if ((frame.InClosedScope || closedScopeId is not null || structural || current.Node.ExecutionPlacement == ActivityExecutionPlacement.Background) &&
-                ExecutableNodeCompiler.DeclaresRegisteredWorkflowState(current.Node.Descriptor))
+                RegistryActivityDescriptorReader.Read(current.Node.Descriptor)?.AccessesWorkflowState == true)
                 throw Rejected(current.Node.AuthoredActivityId, "VF-STATE-002", "Workflow outputs and identity require an inline leaf outside a closed reusable graph.");
             if ((frame.InClosedScope || closedScopeId is not null || structural) &&
                 activityContract?.AccessesWorkflowState == true &&
@@ -940,12 +943,12 @@ public sealed class ActivityTemplatePlacer(
         var missing = frame.Publication.Contract.Inputs.Where(input => !supplied.ContainsKey(input.ReferenceKey)).ToArray();
         if (missing.Length == 0) return supplied;
         var completed = new Dictionary<string, RuntimeInputBinding>(supplied, StringComparer.Ordinal);
-        if (templateRoot.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity)
+        if (templateRoot.Descriptor.ConsumerKey is WellKnownRuntimeActivityConsumers.ClrActivity or Contracts.ActivityRegistry.CatalogConsumer)
         {
             var pinned = templateRoot.ActivityContract
-                ?? throw new InvalidOperationException("A CLR template root requires its pinned input contract.");
+                ?? throw new InvalidOperationException("A class-backed template root requires its pinned input contract.");
             var contracts = missing.Select(input => pinned.Inputs.TryGetValue(input.ReferenceKey, out var contract)
-                ? contract : throw new InvalidOperationException("The public CLR input has no pinned input contract."));
+                ? contract : throw new InvalidOperationException("The public input has no pinned input contract."));
             foreach (var binding in inputBindingCompiler.CompileAll(templateRoot.AuthoredActivityId, contracts, []))
                 completed.Add(binding.Key, binding.Value);
         }
