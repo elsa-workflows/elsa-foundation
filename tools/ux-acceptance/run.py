@@ -101,7 +101,7 @@ CAPTURES = {
     'recorded activity playback ordinal seeking': ['reference', 'playback-seek-older-repeat', 'playback-seek-pending', 'playback-seek-latest', 'playback-seek-failed', 'playback-seek-retried'],
     'recorded activity playback live bounds and waits': ['reference', 'playback-live-waiting', 'playback-live-frozen', 'playback-live-refreshed', 'playback-live-recorded-wait'],
     'recorded activity playback coverage and access': ['reference', 'playback-access-metadata-only', 'playback-access-pending', 'playback-access-revoked', 'playback-coverage-invalidated', 'playback-coverage-retained', 'playback-coverage-pin-unavailable', 'playback-coverage-disabled', 'playback-coverage-uncaptured', 'playback-coverage-unsupported'],
-    'variable lifecycle warnings and refusals': ['reference', 'lost-update-warning', 'fault-refusal', 'run-lost-update-badge', 'write-history-lost-updates', 'commit-journal', 'compare-refused', 'diagnostics-variable-writes'],
+    'variable lifecycle warnings and refusals': ['reference', 'lost-update-warning', 'warning-current-value', 'fault-refusal', 'refusal-current-value'],
     'nested workflow folders and the Recycle bin': ['reference', 'folders-collapsed', 'folders-expanded', 'folders-recycle-bin'],
     'variable rename updates script reads and lists the rest': ['reference', 'rename-notice', 'rename-notice-short', 'rename-notice-short-end', 'flagged-reference', 'validation-collapsed', 'validation-expanded', 'validation-input-focused'],
     'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
