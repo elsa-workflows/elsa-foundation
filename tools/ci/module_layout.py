@@ -77,13 +77,12 @@ class Layout:
 
     def implementations(self, name: str) -> list[str]:
         """The file of each concrete production type that implements the interface, directly or through a base type."""
-        found, names = {}, [name]
+        found, names = set(), [name]
         while names:
-            for type_name, (path, concrete) in self.subtypes.get(names.pop(), {}).items():
-                if type_name not in found:
-                    found[type_name] = (path, concrete)
-                    names.append(type_name)
-        return [path for path, concrete in found.values() if concrete]
+            new = self.subtypes.get(names.pop(), set()) - found
+            found |= new
+            names += [type_name for type_name, _, _ in new]
+        return [path for _, path, concrete in found if concrete]
 
     def earns_its_place(self, name: str, path: str) -> bool:
         """A choice of implementations, a port that another project implements, or a documented extension point."""
@@ -94,8 +93,8 @@ class Layout:
                 or re.search(rf"\b{name}\b", self.catalogs) is not None)
 
 
-def subtypes(sources: dict[str, str]) -> dict[str, dict[str, tuple[str, bool]]]:
-    """For each base type name, the types that name it as a base: their file, and whether they are concrete."""
+def subtypes(sources: dict[str, str]) -> dict[str, set[tuple[str, str, bool]]]:
+    """For each base type name, the types that name it as a base: their name and file, and whether they are concrete."""
     found = {}
     for path, source in sources.items():
         for declaration in TYPE.finditer(source):
@@ -103,7 +102,7 @@ def subtypes(sources: dict[str, str]) -> dict[str, dict[str, tuple[str, bool]]]:
             concrete = not declaration["abstract"] and declaration["kind"] != "interface"
             for base in re.findall(r"\w+", bases) if colon else ():
                 if base != declaration["name"]:
-                    found.setdefault(base, {})[declaration["name"]] = (path, concrete)
+                    found.setdefault(base, set()).add((declaration["name"], path, concrete))
     return found
 
 

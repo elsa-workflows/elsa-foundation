@@ -101,6 +101,10 @@ class InterfaceTests(unittest.TestCase):
                 **source("Orders/Air.cs", "class Air : IShipper\n{\n}")}
         self.assertEqual([], problems(head))
 
+    def test_implementations_with_the_same_name_both_count(self):
+        self.assertEqual([], problems({**self.contract, **source("Sea/Shipper.cs", "class Shipper : IShipper;"),
+                                       **source("Air/Shipper.cs", "class Shipper : IShipper;")}))
+
     def test_an_extension_point_passes(self):
         self.assertEqual([], problems({**self.contract, f"{SAMPLE}EXTENSION_POINTS.md": "Implement `IShipper`."}))
 
