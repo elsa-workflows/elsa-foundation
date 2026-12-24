@@ -192,8 +192,14 @@ internal sealed partial class Burst
     {
         var at = ResultLocation + node.Id + "/";
         if (node.ResultStorage.TryGetValue("", out var whole)) yield return new(at, whole, _s.Results, node.Id);
-        else if (_s.Results.GetValueOrDefault(node.Id) is JsonObject result)
-            foreach (var (member, storage) in node.ResultStorage) yield return new(at + member, storage, result, member);
+        else
+            foreach (var (path, storage) in node.ResultStorage)
+            {
+                // A reusable activity's output is one member, whatever its key looks like.
+                var dot = node.Graph is null ? path.LastIndexOf('.') : -1;
+                if (Values.Path(_s.Results.GetValueOrDefault(node.Id), dot < 0 ? null : path[..dot]) is JsonObject holder)
+                    yield return new(at + path, storage, holder, path[(dot + 1)..]);
+            }
     }
 
     private IEnumerable<Place> GraphPlaces(Frame frame, GraphBoundary graph, JsonObject state)

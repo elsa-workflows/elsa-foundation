@@ -531,14 +531,28 @@ public static partial class NativeExecutableMapper
         };
 
         /// <summary>
-        /// Keeps a member of a node's result, or with "" all of it, where the variable or output it becomes keeps its value, so
-        /// that the state holds no second copy. Where two disagree, memory-only wins.
+        /// Keeps the part of a node's result at <paramref name="path"/>, or with "" all of it, where the variable or output it
+        /// becomes keeps its value, so that the state holds no second copy. Of two parts where one holds the other, the outer
+        /// one is kept, and memory-only wins.
         /// </summary>
-        private static void KeepResult(Native.Node node, string member, Native.NativeValueStorage? storage)
+        private static void KeepResult(Native.Node node, string path, Native.NativeValueStorage? storage)
         {
             if (storage is null) return;
-            node.ResultStorage[member] = node.ResultStorage.TryGetValue(member, out var other) ? Stricter(other, storage) : storage;
-            if (node.ResultStorage.TryGetValue("", out var whole)) node.ResultStorage[""] = node.ResultStorage.Values.Aggregate(whole, Stricter);
+            var kept = node.ResultStorage;
+            if (kept.Keys.FirstOrDefault(other => Holds(other, path)) is { } outer)
+            {
+                kept[outer] = Stricter(kept[outer], storage);
+                return;
+            }
+            foreach (var inner in kept.Keys.Where(other => Holds(path, other)).ToArray())
+            {
+                storage = Stricter(storage, kept[inner]);
+                kept.Remove(inner);
+            }
+            kept[path] = storage;
+
+            bool Holds(string outer, string inner) =>
+                outer == "" || outer == inner || node.Graph is null && inner.StartsWith(outer + ".", StringComparison.Ordinal);
 
             static Native.NativeValueStorage Stricter(Native.NativeValueStorage one, Native.NativeValueStorage other) =>
                 other == Native.NativeValueStorage.Memory ? other : one;
@@ -1391,11 +1405,10 @@ public static partial class NativeExecutableMapper
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
                 var path = ResultPath(id, capture.OutputName, null, id, capture.OutputName).Path;
-                var member = path.Split('.', 2)[0];
                 node.Captures[variable] = path;
                 if (scope.Graph is null && executable.WorkflowVariables.FirstOrDefault(declaration => NativeName(declaration.Name) == variable) is { } captured)
-                    KeepResult(node, member, StorageOf(captured.StorageDriverKey));
-                else KeepResult(node, member, scope.Graph?.VariableStorage[variable]);
+                    KeepResult(node, path, StorageOf(captured.StorageDriverKey));
+                else KeepResult(node, path, scope.Graph?.VariableStorage[variable]);
                 // The last capture into a variable is the one that writes it, and its plan the one that applies.
                 if (conversion is not null) node.CaptureConversions[variable] = conversion;
                 else node.CaptureConversions.Remove(variable);

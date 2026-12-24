@@ -193,8 +193,8 @@ public sealed class Node(string id, Type type)
     /// </summary>
     public Dictionary<string, Conversion> CaptureConversions { get; } = new(StringComparer.Ordinal);
     /// <summary>
-    /// The members of this node's result ("" is the whole result) that the state does not keep, because a variable that
-    /// captures one or the output that declares one keeps its value elsewhere.
+    /// The parts of this node's result, by path ("" is the whole result), that the state does not keep, because a variable that
+    /// captures one or the output that declares one keeps its value elsewhere. No part holds another.
     /// </summary>
     public Dictionary<string, NativeValueStorage> ResultStorage { get; } = new(StringComparer.Ordinal);
     /// <summary>The named child slot this node fills in its parent, where the parent has slots (If: Then, Else).</summary>

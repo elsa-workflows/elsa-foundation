@@ -1,6 +1,8 @@
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
+using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -87,6 +89,40 @@ public sealed class MemoryOnlyValueTests
             StoredVariable(Memory, "card", "Card", null));
 
         Assert.Equal(["between", "whole"], run.Lines);
+    }
+
+    [Theory]
+    [InlineData(Memory)]
+    [InlineData(RememberingStorageDriver.Key)]
+    public async Task A_captured_part_of_a_result_leaves_the_rest_of_the_result_readable_after_a_wait(string storage)
+    {
+        const string canary = "canary-7141";
+        var run = await BurstRun.StartAsync(Modes.Balanced, new() { Drivers = [new RememberingStorageDriver()] }, Sequence("root",
+                Customer(new { contact = new { name = canary, email = "ada@acme.test" } }, [Capture("Name", "Name")]),
+                Wait(),
+                WriteLine("email", Result("text", "customer", "Email"))),
+            StoredVariable(storage, "name", "Name", null, "String"));
+
+        await run.ResumeWaitAsync(restarts: true);
+
+        Assert.Equal(["ada@acme.test"], run.Lines);
+        Assert.All(run.Checkpoints, checkpoint => Assert.DoesNotContain(canary, checkpoint, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Address")]
+    [InlineData("Name")]
+    public async Task A_captured_part_of_another_captured_part_stays_out_of_every_checkpoint(string part)
+    {
+        const string canary = "canary-7141";
+        var run = await BurstRun.StartAsync(Modes.Balanced, new() { Drivers = [new RememberingStorageDriver()] }, Sequence("root",
+                Customer(new { contact = new { name = canary, address = canary } }, [Capture("Contact", "Contact"), Capture(part, part)]),
+                WriteLine("same-burst", Result("text", "customer", part)),
+                Wait()),
+            StoredVariable(Memory, "part", part, null, "String"), StoredVariable(RememberingStorageDriver.Key, "contact", "Contact"));
+
+        Assert.Equal([canary], run.Lines);
+        Assert.All(run.Checkpoints, checkpoint => Assert.DoesNotContain(canary, checkpoint, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -206,6 +242,25 @@ public sealed class MemoryOnlyValueTests
         object[]? outputMappings = null) =>
         Node("reusable", "Acme.Reusable", supplied is null ? [] : [supplied], slots: [Slot("activity-graph", body)], descriptorType: "elsa.graph-activity",
             descriptor: new { entryNodeId = "body", inputs, outputs, outputMappings });
+
+    /// <summary>An installed activity that produces <paramref name="result"/> and declares outputs inside its contact.</summary>
+    private static ExecutableNode Customer(object result, RuntimeOutputCapture[] captures)
+    {
+        var produce = Node("customer", Types.Inline, [Literal("Expression", result)]);
+        var contract = produce.ActivityContract!;
+        var text = new ValueTypeDescriptor("String");
+        return new(produce.ExecutableNodeId, produce.AuthoredActivityId, produce.ActivityType, produce.ActivityTypeVersion,
+            produce.DescriptorType, produce.DescriptorPayload, produce.InputBindings, produce.Metadata,
+            activityContract: new(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind, contract.DescriptorPayload, [],
+                new(contract.Result.Type, isRequired: false, ActivityValuePolicy.Default,
+                [
+                    new("Contact", "contact", new("Object"), false, ActivityValuePolicy.Default),
+                    new("Name", "contact.name", text, false, ActivityValuePolicy.Default),
+                    new("Address", "contact.address", text, false, ActivityValuePolicy.Default),
+                    new("Email", "contact.email", text, false, ActivityValuePolicy.Default)
+                ]), contract.Outcomes, contract.Activation, contract.SideEffectProfile),
+            outputCaptures: captures.ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));
+    }
 
     private static object Input(string key, string? script = null) => new
     {
