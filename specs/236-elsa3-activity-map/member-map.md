@@ -99,7 +99,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Activity.member | Elsa 4 | Rule | JTest |
 |---|---|---|---|
 | WriteLine.Text | `text` | R1; unset or empty → R2 `""` (Elsa 3 writes an empty line; spec 248, amended 2026-10-19) | 39 |
-| ReadLine.Result | `Result` | R1 | 0 |
+| ReadLine | — | R6; `Elsa.ReadLine` is registered, but no 4.0 host can run it | 0 |
 | Log.Message / Level / Category | `message` / `level` / `category` | R1 + R2 (emit `""`, `"Information"`, `"Process"` when unset; a null Level emits `"Trace"`, as Elsa 3 ran; a null Message is refused, because Elsa 3 faults on it). Spec 1254. Every converted Log carries W `LOG-DESTINATION` | 0 |
 | Log.Arguments | `arguments` | R5 (JSON only); bound → W `LOG-ARGUMENTS-BY-NAME` (spec 1254 FR-017) | 0 |
 | Log.Attributes | `attributes` | R1 | 0 |
@@ -143,9 +143,9 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | .Url, .Method, .StatusCode, .ResponseHeaders, .ExpectedStatusCodes (flow) | same | R1 (Method `PATCH`/`OPTIONS` → R6; a computed Url declared `Uri`, `String` or untyped declares the Elsa 4 type, #6424) | 0 |
 | .Content | `Content` (string) | R5 (string `typeName` or literal string) | 0 |
 | .ContentType | default `text/plain` | **Maintainer decision (2026-10-13), a deliberate behaviour change:** when `Content` is bound and `ContentType` is unset, emit `application/json`. Elsa 3 sent no body in that case (`SendHttpRequestBase.cs:271-278` attaches content only when a content type is set); the maintainer judged that the intended behaviour. No diagnostic. When neither is bound, ContentType stays unbound | 0 |
-| .Authorization | credential (secret reference only) | R5: any literal or expression → unconvertible, guidance "move to a secret" | 0 |
-| .DisableAuthorizationHeaderValidation | — (Elsa 4 behaves as `true`) | R3 against `true`: absent or `false` → **W**; `true` removed | 0 |
-| .RequestHeaders | `IDictionary<string,string>` | R5 (one value per header) | 0 |
+| .Authorization | — (an http connection holds the credential) | R5: any value that is not blank → unconvertible, guidance to use an http connection; null or blank converts (#6339) | 0 |
+| .DisableAuthorizationHeaderValidation | — | Dropped without a diagnostic: no Authorization is carried (#6339) | 0 |
+| .RequestHeaders | same (one or several values per header, spec 1250) | R5; a fixed map that names Authorization, X-Api-Key, Cookie or Proxy-Authorization → unconvertible (#6339) | 0 |
 | .EnableResiliency | — | R3 (default false) | 0 |
 | .ParsedContent | `ResponseBody` (raw string) | Captured → unconvertible ("member semantics changed") | 0 |
 | .Result (HttpResponseMessage) | — | R4 | 0 |

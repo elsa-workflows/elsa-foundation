@@ -4,10 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ShellFrame } from "../app/App";
 import { ThemeProvider } from "../app/components/ThemeProvider";
-import { StudioTabPanel, StudioTabs, type StudioTabItem } from "../app/ui/layout/Tabs";
-import { StudioAlert } from "../app/ui/feedback/FeedbackStates";
-import { StudioDataGrid } from "../app/ui/data-grid/DataGrid";
-import { StudioPageHeader, StudioResultState } from "../app/ui/layout/Page";
+import { StudioAlert, StudioDataGrid, StudioPageHeader, StudioResultState, type StudioTabItem, StudioTabPanel, StudioTabs } from "@elsa-workflows/studio-ui";
 
 let container: HTMLDivElement;
 let root: Root;

@@ -1,5 +1,4 @@
-import { StudioShellBreadcrumbTarget } from "@elsa-workflows/studio-ui";
-import { TechnicalDetails, StudioAlert, StudioButton, StudioIconButton, StudioPageHeader, StudioResultState } from "./ui";
+import { registerBuiltInSettingEditors, SkeletonRows, StudioAlert, StudioButton, StudioIconButton, StudioPageHeader, StudioResultState, StudioShellBreadcrumbTarget, StudioTabPanel, StudioTabs, tabElementIds, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { getStudioBranding } from "./runtime";
 import React, { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -62,15 +61,12 @@ import { QueryProvider } from "./providers/QueryProvider";
 import { useStudioManifest } from "./hooks/useStudioManifest";
 import { getHealthErrorMessage } from "./hooks/useHostHealth";
 import { dialogs } from "./dialogs";
-import { DialogHost } from "./ui/dialog/DialogHost";
-import { NotificationCenter } from "./ui/feedback/NotificationCenter";
-import { ToastHost } from "./ui/feedback/ToastHost";
+import { DialogHost } from "./feedback/DialogHost";
+import { NotificationCenter } from "./feedback/NotificationCenter";
+import { ToastHost } from "./feedback/ToastHost";
 import { notificationController, notificationStorage } from "./notifications";
 import { readToastDurationPreference, saveToastDurationPreference, type ToastDurationPreference } from "./toastDurationPreference";
 import { useNotificationScope } from "./useNotificationScope";
-import { SkeletonRows } from "./ui/feedback/FeedbackStates";
-import { registerBuiltInSettingEditors } from "./ui/shared";
-import { StudioTabs, StudioTabPanel, tabElementIds } from "./ui/layout/Tabs";
 import { ModuleManagementPage } from "./modules/ModuleManagementPage";
 import { PackageFeedsPage } from "./modules/PackageFeedsPage";
 import { ThemeBuilderPage } from "./modules/ThemeBuilderPage";
@@ -121,7 +117,7 @@ import { useWorkspaceShortcuts } from "./workspace/useWorkspaceShortcuts";
 import { locationPathname, resolveTabTitle, type WorkspaceTab } from "./workspace/model";
 
 const DevDisclosurePage = import.meta.env.DEV
-  ? lazy(() => import("./ui/disclosure/DisclosureFixturePage").then(module => ({ default: module.DisclosureFixturePage })))
+  ? lazy(() => import("./DisclosureFixturePage").then(module => ({ default: module.DisclosureFixturePage })))
   : null;
 const SettingsRoute = lazy(() => import("./settings/SettingsRoute").then(module => ({ default: module.SettingsRoute })));
 

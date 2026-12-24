@@ -179,8 +179,8 @@ because the calculator refuses an import whose path it cannot resolve statically
   it is the commit the working tree holds.
 
 Without the file, a pack is a dev pack: every package under `src/` is `<its line's major.minor>.0-dev`, which sorts
-below every computed version, and carries no fingerprint. Its assemblies keep the SDK's default version, so a dev
-build's activity versions and assembly-qualified names are what they were before package versions were computed.
+below every computed version, and carries no fingerprint. Its assemblies carry that version too, so the activity
+versions of a source build run on every published host of the same line (ADR 0101 section 1).
 Projects outside `src/` are left as their own properties have them. Nothing else may set `PackageVersion`, nor, with
 the file, `Version`; the build fails when something did, except that without the file a global `/p:Version` becomes
 the package version, so a local pack can still name one. `packages.yml` passes none (FR-005).

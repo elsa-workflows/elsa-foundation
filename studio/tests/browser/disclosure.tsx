@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { applyThemeStyleVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import { DisclosureFixturePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/disclosure/DisclosureFixturePage";
+import { DisclosureFixturePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/DisclosureFixturePage";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 
 const searchParams = new URLSearchParams(window.location.search);

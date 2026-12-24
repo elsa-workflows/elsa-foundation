@@ -174,7 +174,7 @@ public sealed class MappingDecisionBindingsTests
 
     private static ExecutableNode Decision(RuntimeInputBinding[] inputs, IReadOnlyDictionary<string, string> metadata)
     {
-        const string version = "1.0.0";
+        var version = VersionOf(DecisionType);
         var kind = typeof(ClrActivityDescriptor).FullName!;
         var payload = JsonSerializer.SerializeToElement(new { typeAlias = DecisionType });
         var result = new ActivityResultContract(new(TypeAliasConvention.CanonicalAlias(typeof(DecisionEvaluation))),

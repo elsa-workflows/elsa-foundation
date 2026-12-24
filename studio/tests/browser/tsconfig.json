@@ -13,7 +13,7 @@
     "typeRoots": ["./typings", "../../node_modules/@types"],
     "paths": {
       "@elsa-workflows/studio-sdk": ["src/essentials/Elsa.Studio.Hosting/Client/src/sdk/index.ts"],
-      "@elsa-workflows/studio-ui": ["src/essentials/Elsa.Studio.Hosting/StudioUi/src/index.ts"],
+      "@elsa-workflows/studio-ui": ["ui/src/index.ts"],
       "@xyflow/react": ["src/essentials/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react"]
     }
   },

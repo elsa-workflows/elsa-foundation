@@ -53,8 +53,9 @@ internal static class SecretBindingCompilerFixture
         string id,
         string consumerKey,
         JsonElement descriptorPayload,
-        IReadOnlyCollection<InputDefinition> inputs) =>
-        new("1.0.0", $"{id}-definition")
+        IReadOnlyCollection<InputDefinition> inputs,
+        string version = "1.0.0") =>
+        new(version, $"{id}-definition")
         {
             Id = id,
             Definition = new ActivityDefinition { Id = $"{id}-definition", ActivityTypeKey = id, Category = "Test" },
@@ -132,7 +133,8 @@ internal static class SecretBindingCompilerFixture
             () => CompileAsync(root, activityTypes, otherVersions, variables));
 
     /// <summary>The catalog version the CLR scanner would reconcile for <paramref name="activityType"/>.</summary>
-    public static ActivityDefinitionVersion ClrActivityVersion(Type activityType, bool includeDeclaredInputDefaults = false) =>
+    public static ActivityDefinitionVersion ClrActivityVersion(Type activityType, bool includeDeclaredInputDefaults = false,
+        string version = "1.0.0") =>
         IsRegistered(activityType) ? RegisteredActivityVersion(activityType) : ActivityVersion(
             activityType.FullName!,
             WellKnownRuntimeActivityConsumers.ClrActivity,
@@ -158,7 +160,8 @@ internal static class SecretBindingCompilerFixture
                     VariableAccess: VariableReferenceTypes.TryGet(candidate.Property.PropertyType, out var access, out _)
                         ? access == ActivityVariableAccess.ReadWrite ? InputVariableAccess.ReadWrite : InputVariableAccess.Read
                         : null))
-                .ToArray());
+                .ToArray(),
+            version);
 
     /// <summary>A registry holding exactly <paramref name="activityTypes"/>, each registered as a module registers it.</summary>
     public static Elsa.Activities.IActivityRegistry RegistryOf(IEnumerable<Type> activityTypes)

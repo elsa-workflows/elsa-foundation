@@ -1,10 +1,9 @@
 import { useStudioTimeZone } from "../../sdk/timeZone";
 import { formatStudioDate } from "../../sdk/timeZone";
-import { StudioIconButton, StudioPageHeader, StudioButton } from "../ui";
+import { EmptyState, SkeletonRows, StatusChip, StudioAlert, StudioButton, StudioDataGrid, StudioIconButton, StudioPageHeader, StudioTabPanel, StudioTabs, StudioToolbar, StudioToolbarGroup } from "@elsa-workflows/studio-ui";
 import React, { useMemo, useRef, useState, useId } from "react";
 import { Boxes, CloudUpload, RefreshCcw, Trash2 } from "lucide-react";
 import { defaultStudioHostId, type ElsaStudioModuleApi } from "../../sdk";
-import { EmptyState, SkeletonRows, StatusChip, StudioAlert, StudioDataGrid, StudioTabs, StudioTabPanel, StudioToolbar, StudioToolbarGroup } from "../ui";
 import {
   deleteDropFolderPackage,
   formatFileSize,

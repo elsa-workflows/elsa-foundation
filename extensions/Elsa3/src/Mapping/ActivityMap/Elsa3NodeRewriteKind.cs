@@ -30,7 +30,7 @@ public enum Elsa3NodeRewriteKind
     /// <summary>BulkDispatchWorkflows: the generated Dispatch child, the branches and the wait (spec 1242).</summary>
     BulkDispatchChild,
 
-    /// <summary>SendHttpRequest: the Elsa 3 host's time-out (#6341), and a computed Authorization folded into the request headers (spec 1250).</summary>
+    /// <summary>SendHttpRequest: the Elsa 3 host's time-out (#6341), and its credentials, refused in favour of an http connection (#6339).</summary>
     HttpRequest,
 
     /// <summary>Event: the wait matches the run's own correlation id.</summary>

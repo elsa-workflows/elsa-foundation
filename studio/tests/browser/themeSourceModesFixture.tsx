@@ -4,9 +4,9 @@ import { createHttpClient, createNotificationController, type ElsaStudioModuleAp
 import { ThemeProvider, useTheme } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { ThemeSwitcher } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeSwitcher";
 import { ThemeBuilderPage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/modules/ThemeBuilderPage";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css";
+import "../../ui/src/components.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/settings.css";
 import { AppearancePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/AppearancePage";
 
