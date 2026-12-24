@@ -821,11 +821,9 @@
     "pr": [
       {
         "name": "pr-1",
-        "qualifiedBuildRootsSha256": "080fc7bebab702dfab11b69a562d77a91f53921bcbf13fc0d62e6ed8a6d3dec5",
         "units": [
           "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
           "essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
-          "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
           "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
           "essentials/tests/Foundation/Identity/Tests/Elsa.Foundation.Identity.Tests.csproj",
           "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj",
@@ -870,7 +868,6 @@
       {
         "name": "pr-2",
         "units": [
-          "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
           "essentials/tests/Activities/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj",
           "essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
           "essentials/tests/Activities/Design/Tests/Elsa.Activities.Design.Tests.csproj",
@@ -944,6 +941,13 @@
           "extensions/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj",
           "extensions/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj",
           "extensions/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj"
+        ]
+      },
+      {
+        "name": "pr-4",
+        "units": [
+          "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
+          "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj"
         ]
       }
     ],
