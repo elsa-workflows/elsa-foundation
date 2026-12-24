@@ -14,7 +14,7 @@ One NuGet package per connector contains `IActivity` types. Foundation CLR recon
 6. **Service connections** are `Elsa.Connections`: `[ActivityConnection]`, `ConnectionReference`, `SensitiveValue`, `ConnectionUnavailable`, and the `http` type (api-key, basic, bearer). This SDK does not ship those types. Administration uses `ConnectionsPermissions` (`connections:manage`, `connections:bind-secret`, `connections:test`); this package adds no extra right. Host named credentials (`Elsa:Credentials:<name>`, #2810) are also not this package.
 7. **Authenticated HTTP client.** HTTP connectors take `IHttpClientFactory` and `IHttpConnectionApplicator` and call `ApplyConnectionAsync` on the outbound `HttpRequestMessage` before send. `AddElsaIntegrationsRuntime` registers the named `Elsa.Activities.Http` client (`HttpActivityConstants.HttpClientName`) with `RemoveAllLoggers` + `HttpActivityClientLogger`, and the unbound applicator when Connections is not composed. It does not add an auth handler on that client. `AddConnectionsWorkflows()` replaces the applicator and already owns the named client's redirect handler.
 8. **Design/runtime split.** Connection-type descriptors and the connection catalog live on Connections. This package has no design-time connection schema for the runtime to load.
-9. **Loading.** Activities only. This package registers no `IShellFeature`, hosted service, or EF context. Packages are intended to be collectible; collectible loading is unproven (ADR 0070/0071).
+9. **Loading.** Activities only. This package registers no `IShellFeature`, hosted service, or EF context. Packages are intended to be collectible; collectible loading is unproven (ADR 0068).
 10. **No shims.** Elsa 4 only. No Elsa 3 compatibility layer.
 
 ## Usage

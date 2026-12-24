@@ -20,11 +20,11 @@ public sealed class NativePlacementVerificationTests
             Assert.Equal(ReleaseSemanticStatus.Verified, facts.Status);
             var inspector = f.ServicesOf<IReleaseOccurrenceInspector>().Single(value => value.Identity.Name == "elsa.runtime-placement-release-profile");
             var sites = facts.Sites.Where(site => inspector.SupportedSites.Contains(site.Site)).ToArray();
-            Assert.Equal(18, sites.Length); // Graph and CLR boundary: eight metadata fields and one placement site each.
+            Assert.Equal(18, sites.Length); // Graph and WriteLine boundary: eight metadata fields and one placement site each.
             foreach (var site in sites) Assert.Equal(ReleaseSemanticStatus.Verified, (await inspector.InspectAsync(site, reader)).Status);
-            // Graph provider, Graph descriptor, and actual CLR capability owners remain mandatory independent sites.
+            // Graph provider, Graph descriptor, and WriteLine owners remain mandatory independent sites.
             Assert.Contains(facts.Sites, site => site.Site.SiteKind == ReleaseRuntimeSiteKinds.Descriptor);
-            Assert.Contains(facts.Sites, site => site.Site.SiteKind == ReleaseRuntimeSiteKinds.ClrActivity);
+            Assert.Contains(facts.Sites, site => site.Site.SiteKind == ReleaseRuntimeSiteKinds.RegisteredActivity);
         });
     }
 
@@ -32,7 +32,7 @@ public sealed class NativePlacementVerificationTests
     [InlineData("namespace", "placement_namespace_mismatch")]
     [InlineData("catalog", "placement_catalog_association_mismatch")]
     [InlineData("source-reference", "placement_catalog_association_mismatch")]
-    [InlineData("clr-alias", "placement_clr_alias_mismatch")]
+    [InlineData("registered-type", "placement_registered_type_mismatch")]
     [InlineData("orphan", "orphan_placement_origin")]
     [InlineData("missing-child", "placement_dependency_frame_mismatch")]
     [InlineData("producer-origin", "placement_workflow_origin_mismatch")]
@@ -53,7 +53,7 @@ public sealed class NativePlacementVerificationTests
                 case "source-reference":
                     root["metadata"]!["activity.sourceReferenceId"] = "other";
                     SetDescriptor(root, "sourceReferenceId", "other"); break;
-                case "clr-alias": SetDescriptor(child, "typeAlias", "other"); break;
+                case "registered-type": SetDescriptor(child, "type", "other"); break;
                 case "orphan": child["metadata"]!.AsObject().Remove("activity.templateHash"); break;
                 case "missing-child": root["childSlots"]![0]!["activities"] = new JsonArray(); break;
                 case "orphan-prefix":
@@ -97,10 +97,10 @@ public sealed class NativePlacementVerificationTests
 
     private static async Task WithCaptured(Func<PublishedNativeFixture, IReleaseContentReader, ReleaseContentMember, Task> check)
     {
-        await using var f = await PublishedNativeFixture.Create(); var child = await f.PublishClrCatalog(); var graph = await f.PublishReusableGraph(child);
-        await f.SeedClrWorkflow(graph); await f.Publish("actual-clr-workflow-version");
+        await using var f = await PublishedNativeFixture.Create(); var child = await f.PublishWriteLineCatalog(); var graph = await f.PublishReusableGraph(child);
+        await f.SeedWorkflow(graph); await f.Publish("actual-workflow-version");
         await f.Source().ExecuteAsync([new(Elsa.Workflows.Publishing.Core.Contracts.NativeReleaseCaptureSelections.WorkflowDefinitionVersion,
-            "actual-clr-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
+            "actual-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
         {
             var member = Assert.Single(root.Content.Members.Where(value => value.Key.Kind == ReleaseRuntimeCodecs.WorkflowKind));
             await f.CatalogSource().ExecuteAsync([member], root.Content, new(), async (catalog, inner) =>

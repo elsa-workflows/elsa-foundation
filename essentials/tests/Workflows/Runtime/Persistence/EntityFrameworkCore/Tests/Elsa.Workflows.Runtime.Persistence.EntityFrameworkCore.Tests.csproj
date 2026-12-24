@@ -60,7 +60,6 @@
     <Compile Include="..\..\..\..\..\Persistence\EntityFramework\Tests\EfSchemaVersionSkewTestSupport.cs" Link="EfSchemaVersionSkewTestSupport.cs" />
     <!-- Stages a finalization by a newer build. -->
     <Compile Include="..\..\..\..\..\Persistence\EntityFramework\Tests\EfSchemaFinalizationTestSupport.cs" Link="EfSchemaFinalizationTestSupport.cs" />
-    <Compile Include="../../../../../Activities/Testing/ClrActivityContractTestBuilder.cs" Link="ClrActivityContractTestBuilder.cs" />
     <!-- #2230: the base of every activation-switch double, shared rather than copied. -->
     <Compile Include="..\..\..\Tests\Fixtures\ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
   </ItemGroup>

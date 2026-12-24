@@ -194,7 +194,7 @@ public sealed class ClrReconciliationTests
         var options = Options.Create(new ClrReconciliationOptions { SourceId = "test-registry" });
         var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance);
         var registry = new ActivityRegistry([], [new TestActivitySource(descriptor)]);
-        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), options, activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(scanner, options, activityRegistry: registry);
         var store = new InMemoryReconcilerHarness.CatalogStore();
         var reconciler = InMemoryReconcilerHarness.BuildReconciler(store, source);
 
@@ -228,7 +228,7 @@ public sealed class ClrReconciliationTests
             SourceId = "existing-clr-catalog",
             RegisteredClrVersions = new() { [moved.Type] = moved.Version }
         });
-        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), options, activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(scanner, options, activityRegistry: registry);
 
         var versions = (await source.Read(CancellationToken.None)).ToArray();
         Assert.Equal("existing-clr-catalog", source.SourceId);
@@ -265,7 +265,7 @@ public sealed class ClrReconciliationTests
     {
         var options = Options.Create(new ClrReconciliationOptions { FolderPath = folderPath });
         var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance);
-        return new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), options);
+        return new ClrActivityReconciliationSource(scanner, options);
     }
 
     private static InMemoryReconcilerHarness.InMemorySource StubSource(string version) =>

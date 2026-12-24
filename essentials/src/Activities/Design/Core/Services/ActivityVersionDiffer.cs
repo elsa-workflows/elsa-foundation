@@ -31,11 +31,11 @@ public sealed class ActivityVersionDiffer : IActivityVersionDiffer
                 ActivityVersionBump.Major,
                 "The public activity contract schema changed."));
 
-        var compareClrNullability = request.FromProvider.ProviderKey == "elsa.clr-activity" || request.ToProvider.ProviderKey == "elsa.clr-activity";
+        var compareNullability = CodeActivityProviders.Contains(request.FromProvider.ProviderKey) || CodeActivityProviders.Contains(request.ToProvider.ProviderKey);
         CompareMembers(request.FromContract.Inputs, request.ToContract.Inputs, "Input", changes,
-            (before, after, kind, result) => CompareInput(before, after, kind, result, compareClrNullability), AddedInput, RemovedMember);
+            (before, after, kind, result) => CompareInput(before, after, kind, result, compareNullability), AddedInput, RemovedMember);
         CompareMembers(request.FromContract.Outputs, request.ToContract.Outputs, "Output", changes,
-            (before, after, kind, result) => CompareOutput(before, after, kind, result, compareClrNullability), AddedOutput, RemovedMember);
+            (before, after, kind, result) => CompareOutput(before, after, kind, result, compareNullability), AddedOutput, RemovedMember);
         CompareMembers(request.FromContract.Outcomes, request.ToContract.Outcomes, "Outcome", changes, CompareOutcome, AddedOutcome, RemovedMember);
         CompareProvider(request.FromProvider, request.ToProvider, changes);
         CompareImplementation(request, changes);
@@ -137,10 +137,10 @@ public sealed class ActivityVersionDiffer : IActivityVersionDiffer
         ActivityInputContract before,
         ActivityInputContract after,
         string memberKind,
-        IDictionary<string, ActivityVersionChange> changes, bool compareClrNullability)
+        IDictionary<string, ActivityVersionChange> changes, bool compareNullability)
     {
         CompareCommon(before, after, memberKind, changes);
-        if (compareClrNullability) CompareNullability(before, after, memberKind, changes);
+        if (compareNullability) CompareNullability(before, after, memberKind, changes);
         if (before.IsRequired != after.IsRequired)
         {
             var breaking = after.IsRequired;
@@ -158,10 +158,10 @@ public sealed class ActivityVersionDiffer : IActivityVersionDiffer
         ActivityOutputContract before,
         ActivityOutputContract after,
         string memberKind,
-        IDictionary<string, ActivityVersionChange> changes, bool compareClrNullability)
+        IDictionary<string, ActivityVersionChange> changes, bool compareNullability)
     {
         CompareCommon(before, after, memberKind, changes);
-        if (compareClrNullability) CompareNullability(before, after, memberKind, changes);
+        if (compareNullability) CompareNullability(before, after, memberKind, changes);
         if (before.SourceRepresentation != after.SourceRepresentation)
             Add(changes, MemberChange(after, memberKind, "SourceRepresentationChanged", Project(before), Project(after), ActivityVersionChangeImpact.Breaking, ActivityVersionBump.Major,
                 $"Output '{after.ReferenceKey}' changed source representation."));

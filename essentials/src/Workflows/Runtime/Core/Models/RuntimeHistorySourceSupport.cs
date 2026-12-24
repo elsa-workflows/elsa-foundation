@@ -12,10 +12,4 @@ public sealed class RuntimeHistorySourceSupport
     }
     public IReadOnlyList<RuntimeHistorySourceFactKind> Kinds { get; }
     public bool TimerOwner { get; }
-    public string? SourceIntentKind { get; private init; }
-    public static RuntimeHistorySourceSupport ForSourceOwner(string intentKind, IReadOnlyList<RuntimeHistorySourceFactKind> kinds)
-    {
-        RuntimePostCommitIntent.ValidateKind(intentKind, nameof(intentKind));
-        return new(kinds) { SourceIntentKind = intentKind };
-    }
 }

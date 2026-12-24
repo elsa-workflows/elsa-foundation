@@ -9,8 +9,7 @@
   <ItemGroup>
     <PackageReference Include="CShells.Abstractions" />
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Primitives\Primitives\Elsa.Primitives.csproj" />
-    <ProjectReference Include="..\..\..\..\..\..\essentials\src\Activities\Design\Core\Elsa.Activities.Design.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\..\..\essentials\src\Activities\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\essentials\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Expressions\Core\Elsa.Expressions.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Expressions\JavaScript\Core\Elsa.Expressions.JavaScript.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Workflows\Publishing\Core\Elsa.Workflows.Publishing.Core.csproj" />

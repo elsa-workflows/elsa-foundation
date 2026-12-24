@@ -18,9 +18,9 @@ public sealed class RuntimeCatalogNullabilityEvidenceTests
     [InlineData(true, true, false, ReleaseSemanticStatus.Invalid)]
     [InlineData(false, false, true, ReleaseSemanticStatus.Invalid)]
     public async Task Public_contract_nullable_metadata_follows_its_owner_without_weakening_type_checks(
-        bool clr, bool omitNullableFlag, bool wrongType, ReleaseSemanticStatus expected)
+        bool registered, bool omitNullableFlag, bool wrongType, ReleaseSemanticStatus expected)
     {
-        var fixture = NullabilityFixture(clr, omitNullableFlag, wrongType);
+        var fixture = NullabilityFixture(registered, omitNullableFlag, wrongType);
         var member = fixture.Content.Add(fixture.Content.Codec.EncodeActivityVersion(fixture.Version));
         var facts = await fixture.Content.Verify(member);
         Assert.Equal(ReleaseSemanticStatus.Verified, facts.Status);
@@ -28,21 +28,21 @@ public sealed class RuntimeCatalogNullabilityEvidenceTests
         var site = Assert.Single(facts.Sites, value => value.Site.SiteKind == ReleaseRuntimeSiteKinds.PublicContract);
         var answer = await new RuntimeCatalogReleaseInspector(fixture.Content.Cache).InspectAsync(site, fixture.Content);
         Assert.Equal(expected, answer.Status);
-        if (wrongType || clr && !omitNullableFlag)
+        if (wrongType || registered && !omitNullableFlag)
             Assert.Contains(answer.Diagnostics, diagnostic => diagnostic.Code == "public_input_template_mismatch");
     }
 
     private static (RuntimeReleaseFixture Content, ReleaseActivityVersion Version) NullabilityFixture(
-        bool clr, bool omitNullableFlag, bool wrongType)
+        bool registered, bool omitNullableFlag, bool wrongType)
     {
-        var providerKey = clr ? "elsa.clr-activity" : "fixture.authored-provider";
-        const string alias = "fixture.Activity";
-        var payload = RuntimeReleaseFixture.Json("{\"typeAlias\":\"fixture.Activity\"}");
-        var runtime = new ActivityContract(clr ? "fixture.RuntimeKey" : "fixture.CatalogKey", "1", "clr", payload,
+        var providerKey = registered ? Elsa.Activities.ActivityRegistry.CatalogConsumer : "fixture.authored-provider";
+        const string type = "fixture.Activity";
+        var payload = RuntimeReleaseFixture.Json("{\"type\":\"fixture.Activity\"}");
+        var runtime = new ActivityContract("fixture.CatalogKey", "1", providerKey, payload,
             [new ActivityInputContract("value", "Value", new("String"), false, true, false, null, ActivityValuePolicy.Default)],
-            new(new("Object"), false, ActivityValuePolicy.Default, []), ["Done"], new("clr", alias));
-        var root = new ExecutableNode("node", "node", alias, "1",
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new(new("Object"), false, ActivityValuePolicy.Default, []), ["Done"], new(providerKey, type));
+        var root = new ExecutableNode("node", "node", type, "1",
+            new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: runtime);
         var fingerprint = ActivityTemplateHasher.ComputeCanonicalValueHash(new
         {
@@ -78,7 +78,7 @@ public sealed class RuntimeCatalogNullabilityEvidenceTests
         var evidence = new ReleaseActivityPublicationEvidence(true, null, " " + contractJson + " ", " " + providerJson + " ", metadata);
         var version = new ReleaseActivityVersion(RuntimeReleaseFixture.Scope, "definition", "version", "1.0.0",
             "fixture.CatalogKey", "AuthorableActivity", RuntimeReleaseFixture.Json(contractJson), providerKey, "1", payload,
-            fingerprint, template.TemplateId, template.TemplateHash, "original-reference", "ClrActivityType", alias, evidence);
+            fingerprint, template.TemplateId, template.TemplateHash, "original-reference", "CLR", type, evidence);
         var content = new RuntimeReleaseFixture();
         content.Add(content.Codec.EncodeTemplate(new(RuntimeReleaseFixture.Scope, template)));
         return (content, version);

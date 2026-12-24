@@ -97,6 +97,7 @@ public sealed class JsonConversionContract
     /// <remarks>A stable root can carry collectible runtime types in object slots. Its cached contract
     /// must not retain the serializer's discovered metadata for those types.</remarks>
     public JsonSerializerOptions Options => new Operation().GetOptions(this);
+    internal bool HasMemberConverter => memberConverter is not null;
     /// <summary>Gets whether unmatched members refuse conversion.</summary>
     public bool RefuseUnmatchedMembers { get; }
 

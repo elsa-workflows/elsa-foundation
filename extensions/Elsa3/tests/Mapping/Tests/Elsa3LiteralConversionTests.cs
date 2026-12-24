@@ -211,6 +211,23 @@ public sealed class Elsa3LiteralConversionTests
     }
 
     [Fact]
+    public async Task The_input_of_a_registered_activity_converts_by_its_own_JSON_contract()
+    {
+        static void Register(IServiceCollection services) =>
+            Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<RegisteredJsonOrderActivity>(services);
+        var typed = Parse("{\"typeName\":\"" + typeof(JsonImportOrder).FullName + "\",\"expression\":{\"type\":\"Object\",\"value\":{\"ORDER_ID\":\"one\"}}}");
+        await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(Register), configure: Register);
+        provider.GetRequiredService<IWellKnownTypeRegistry>().RegisterType(typeof(JsonImportOrder), TypeAliasConvention.CanonicalAlias(typeof(JsonImportOrder)));
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await scope.ServiceProvider.GetRequiredService<IElsa3DefinitionConverter>()
+            .ConvertAsync(new(ConversionServices.Definition(Activity("root", "Acme.RegisteredJsonOrder", ("order", typed)))));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("one", Assert.IsType<JsonElement>(Input(Node(result.Value!.State, "root"), "order").Value.Value).GetProperty("order_id").GetString());
+    }
+
+    [Fact]
     public void Unknown_members_of_typed_variable_defaults_are_retained_and_reported()
     {
         var registry = ConversionServices.TypeRegistry(); registry.RegisterType(typeof(JsonImportOrder), TypeAliasConvention.CanonicalAlias(typeof(JsonImportOrder)));
@@ -397,4 +414,14 @@ public sealed class JsonOrderImportActivity : ReplacingTestActivity
     [ActivityInput] public DateTime? At { get; set; }
     [ActivityInput] public DateTimeOffset? Offset { get; set; }
     [ActivityInput] public DateOnly? Day { get; set; }
+}
+
+[Elsa.Activities.Activity("Acme.RegisteredJsonOrder"), Elsa.Activities.Version("1.0.0")]
+public sealed class RegisteredJsonOrderActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
+{
+    [Elsa.Activities.ActivityInput(Key = "order"), JsonConversion(MemberMappings = ["order_id=Id"])]
+    public JsonImportOrder? Payload { get; set; }
+
+    protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+        throw new NotSupportedException();
 }
