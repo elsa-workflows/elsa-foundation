@@ -12,10 +12,12 @@ namespace Elsa3.Mapping.Conversion;
 /// Converts one Elsa 3 flowchart's connections into the Elsa 4 Flowchart's <c>connections</c> and <c>startNodeId</c>
 /// (spec 239, research R-4 to R-8). Runs after every node is normalized, so each child's Elsa 4 outcomes are known.
 /// FlowFork, FlowJoin and Start leave no node (G-2): a fork becomes fan-out connections, a join the implicit join of
-/// what follows it, Start the start node. A shape Elsa 4 cannot express exactly is reported with a stable code (G-1);
+/// what follows it, Start the start node. The exception is a join that goes on with the first of several waiting
+/// branches: it becomes a Parallel that holds them (<see cref="Elsa3FirstBranchWins"/>).
+/// A shape Elsa 4 cannot express exactly is reported with a stable code (G-1);
 /// a connection Elsa 3 never follows is removed with a warning (G-7). Nothing throws for input.
 /// </summary>
-internal static class Elsa3FlowchartGraphBuilder
+internal static partial class Elsa3FlowchartGraphBuilder
 {
     public const string FlowchartActivityTypeKey = "Elsa.Flowchart";
     public const string ActivitiesSlot = "Flowchart.Activities";
@@ -37,7 +39,8 @@ internal static class Elsa3FlowchartGraphBuilder
         StringComparer.Ordinal.Equals(node?.Resolved?.ActivityTypeKey, FlowchartActivityTypeKey);
 
     /// <summary>Builds the graph of <paramref name="flowchart"/>; on any error nothing is written and the errors are reported.</summary>
-    public static void Build(Elsa3ConversionPlan plan, Elsa3NodePlan flowchart) => new Graph(plan, flowchart).Build();
+    public static ValueTask BuildAsync(Elsa3ConversionPlan plan, Elsa3NodePlan flowchart, Elsa3ActivityResolver resolver, CancellationToken cancellationToken) =>
+        new Graph(plan, flowchart).BuildAsync(resolver, cancellationToken);
 
     private sealed record Edge(int Index, Elsa3Activity Source, string Port, Elsa3Activity Target)
     {
@@ -45,9 +48,7 @@ internal static class Elsa3FlowchartGraphBuilder
         public IReadOnlyList<string> Elsa4Ports { get; set; } = [];
     }
 
-    private enum JoinMode { WaitAll, WaitAllActive, WaitAny }
-
-    private sealed class Graph(Elsa3ConversionPlan plan, Elsa3NodePlan flowchart)
+    private sealed partial class Graph(Elsa3ConversionPlan plan, Elsa3NodePlan flowchart)
     {
         private readonly List<Elsa3Activity> _children = flowchart.Slots
             .Where(slot => StringComparer.Ordinal.Equals(slot.SlotName, ActivitiesSlot) && slot.Child is not null)
@@ -55,7 +56,7 @@ internal static class Elsa3FlowchartGraphBuilder
             .ToList();
         private bool _failed;
 
-        public void Build()
+        public async ValueTask BuildAsync(Elsa3ActivityResolver resolver, CancellationToken cancellationToken)
         {
             var edges = CollectEdges();
             ChainFollowers(edges);
@@ -68,7 +69,12 @@ internal static class Elsa3FlowchartGraphBuilder
 
             var start = StartCandidate(inbound);
             var forward = RemoveLoops(edges, start);
-            CheckJoins(forward);
+            var races = CheckJoins(edges, forward, start);
+            if (_failed)
+                return;
+
+            foreach (var (join, branches) in races)
+                await ReplaceJoinAsync(join, branches, edges, resolver, cancellationToken);
             if (_failed)
                 return;
 
@@ -348,7 +354,7 @@ internal static class Elsa3FlowchartGraphBuilder
                             : $"Its outcomes come from input '{valueOutcomes.SourceInputKey}', which does not name '{edge.Port}', so Elsa 3 never fired this connection either."),
                         items.Count == 0
                             ? $"Name '{edge.Port}' in '{valueOutcomes.SourceInputKey}' (or resolve that input's diagnostic), or remove the connection, before converting."
-                            : int.TryParse(edge.Port, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+                            : int.TryParse(edge.Port, NumberStyles.None, CultureInfo.InvariantCulture, out _)
                                 ? $"Add '{edge.Port}' to '{valueOutcomes.SourceInputKey}' so the activity can complete with it, or remove the connection, before converting."
                                 : "Remove the connection, or reconnect it from an outcome the activity has, before converting.");
                     continue;
@@ -504,8 +510,7 @@ internal static class Elsa3FlowchartGraphBuilder
 
         /// <summary>
         /// Classifies back edges by a depth-first walk from the entry points (the start candidate, then every other child
-        /// with no inbound connection). Elsa 4 accepts a loop only back to the start node when that is its only inbound
-        /// connection (R-8); any other loop is reported. Returns the forward edges.
+        /// with no inbound connection), and refuses the loops both engines do not run alike. Returns the forward edges.
         /// </summary>
         private List<Edge> RemoveLoops(List<Edge> edges, Elsa3Activity? start)
         {
@@ -519,17 +524,81 @@ internal static class Elsa3FlowchartGraphBuilder
             foreach (var entry in entries)
                 Walk(entry, edges, state, back);
 
+            var forward = edges.Where(edge => !back.Contains(edge)).ToList();
             foreach (var edge in back)
+                CheckLoop(edge, back, forward);
+            return forward;
+        }
+
+        /// <summary>
+        /// A loopback runs its target again at once in both engines, and a join counts only its other connections. Refused:
+        /// a loop into a construct that leads to several activities; two loopbacks one completion follows, which Elsa 3 ran
+        /// twice; and a join a branch reaches around the loop, whose arrivals no longer match up after the first pass.
+        /// Constructs become connections, so a loopback counts from and to the activities behind them.
+        /// </summary>
+        private void CheckLoop(Edge loopback, HashSet<Edge> back, List<Edge> forward)
+        {
+            var head = loopback.Target;
+            var targets = Targets(loopback, forward);
+            if (targets.Count != 1)
+                EdgeError(GraphLoopUnsupported, loopback,
+                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}' ({head.Type}), which does not lead to exactly one activity. Elsa 4 has no activity there to loop back to.",
+                    "In Elsa 3, put one activity where the loop starts and connect the loop to it, and run the migration again.");
+            else if (back.Any(other => other.Index < loopback.Index && Targets(other, forward).SetEquals(targets) &&
+                                       Origins(other, forward).Any(first => Origins(loopback, forward).Any(second => FollowedTogether(first, second)))))
+                EdgeError(GraphLoopUnsupported, loopback,
+                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}', as another connection does that is followed at the same time. Elsa 3 then ran '{NodeId(head)}' twice; Elsa 4 runs it once.",
+                    "In Elsa 3, keep only one of the connections, and run the migration again.");
+            else if (JoinReachedAround(head, forward) is { } join)
+                EdgeError(GraphLoopUnsupported, loopback,
+                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}', and '{NodeId(join)}' has a connection from that loop and one from a path that does not pass '{NodeId(head)}'. The two no longer match up once the loop repeats: Elsa 3 did not run '{NodeId(join)}' then.",
+                    $"In Elsa 3, give the path that does not pass '{NodeId(head)}' its own copy of '{NodeId(join)}' and what follows it, or use a While, For or ForEach activity for the loop. Then run the migration again.");
+        }
+
+        /// <summary>The activities <paramref name="edge"/> leads to, through any constructs.</summary>
+        private HashSet<Elsa3Activity> Targets(Edge edge, List<Edge> forward)
+        {
+            var reached = Reach(edge.Target, node => Construct(node) is null ? [] : forward.Where(next => ReferenceEquals(next.Source, node)).Select(next => next.Target));
+            reached.RemoveWhere(node => Construct(node) is not null);
+            return reached;
+        }
+
+        /// <summary>The connections that leave an activity and lead, through any constructs, into <paramref name="edge"/>, or the connection itself.</summary>
+        private IEnumerable<Edge> Origins(Edge edge, List<Edge> forward) =>
+            Construct(edge.Source) is null ? [edge] : forward.Where(previous => ReferenceEquals(previous.Target, edge.Source)).SelectMany(previous => Origins(previous, forward));
+
+        /// <summary>Whether one completion can follow both connections: they share an Elsa 4 port, or leave a switch that can match several cases.</summary>
+        private static bool FollowedTogether(Edge first, Edge second) =>
+            ReferenceEquals(first.Source, second.Source) &&
+            (StringComparer.Ordinal.Equals(first.Source.Type, FlowSwitchType) ||
+             first.Elsa4Ports.Intersect(second.Elsa4Ports, StringComparer.Ordinal).Any());
+
+        /// <summary>The first join inside or behind the loop at <paramref name="head"/> that a path reaches without passing the head; Elsa 4 refuses such a graph.</summary>
+        private Elsa3Activity? JoinReachedAround(Elsa3Activity head, List<Edge> forward)
+        {
+            if (!forward.Any(edge => ReferenceEquals(edge.Target, head)))
+                return null;
+
+            var behind = Reach(head, node => forward.Where(edge => ReferenceEquals(edge.Source, node)).Select(edge => edge.Target));
+            return _children.FirstOrDefault(node =>
+                !ReferenceEquals(node, head) && behind.Contains(node) &&
+                forward.Count(edge => ReferenceEquals(edge.Target, node)) > 1 &&
+                Reach(node, current => ReferenceEquals(current, head) ? [] : forward.Where(edge => ReferenceEquals(edge.Target, current)).Select(edge => edge.Source))
+                    .Any(ancestor => !ReferenceEquals(ancestor, head) && !forward.Any(edge => ReferenceEquals(edge.Target, ancestor))));
+        }
+
+        /// <summary>Every activity <paramref name="next"/> leads to from <paramref name="from"/>, which is included.</summary>
+        private static HashSet<Elsa3Activity> Reach(Elsa3Activity from, Func<Elsa3Activity, IEnumerable<Elsa3Activity>> next)
+        {
+            var reached = new HashSet<Elsa3Activity>(ReferenceEqualityComparer.Instance) { from };
+            var pending = new Queue<Elsa3Activity>([from]);
+            while (pending.TryDequeue(out var node))
             {
-                var inbound = edges.Count(candidate => ReferenceEquals(candidate.Target, edge.Target));
-                var supported = ReferenceEquals(edge.Target, start) && Construct(edge.Target) is null && inbound == 1;
-                if (!supported)
-                    EdgeError(GraphLoopUnsupported, edge,
-                        $"Connection {edge.Index} from '{NodeId(edge.Source)}' loops back to '{NodeId(edge.Target)}'. An Elsa 4 flowchart loops only back to its start node, and only when nothing else leads into it.",
-                        "Use a While, For or ForEach activity for the loop before converting.");
+                foreach (var following in next(node).Where(reached.Add))
+                    pending.Enqueue(following);
             }
 
-            return edges.Where(edge => !back.Contains(edge)).ToList();
+            return reached;
         }
 
         private static void Walk(Elsa3Activity entry, List<Edge> edges, Dictionary<Elsa3Activity, int> state, HashSet<Edge> back)
@@ -565,170 +634,7 @@ internal static class Elsa3FlowchartGraphBuilder
             }
         }
 
-        // ── Stage 5: joins (G-4, G-5, R-6) ───────────────────────────────────────────────────────────────────────
-
-        private void CheckJoins(List<Edge> forward)
-        {
-            foreach (var join in _children.Where(child => Construct(child) == Elsa3GraphConstructKind.Join))
-            {
-                var joinPlan = plan.Find(join)!;
-                var inbound = forward.Where(edge => ReferenceEquals(edge.Target, join)).ToArray();
-                var mode = ReadJoinMode(joinPlan);
-                if (mode is null)
-                {
-                    JoinError(joinPlan, $"Join '{NodeId(join)}' has a mode that is not one of the fixed values WaitAll, WaitAllActive or WaitAny: an expression gives it, or its text is none of the three. The conversion needs to know the mode to convert the join.",
-                        "In Elsa 3, set the join's mode to WaitAll, WaitAllActive or WaitAny as a fixed value, and run the migration again.");
-                    continue;
-                }
-
-                switch (mode)
-                {
-                    case JoinMode.WaitAny when ConcurrentPair(forward, join, inbound):
-                        JoinError(joinPlan,
-                            $"Join '{NodeId(join)}' waits for any branch, but its branches can run at the same time. Elsa 3 continues on the first and cancels the others; Elsa 4 has no join that cancels.",
-                            "Use WaitAll or WaitAllActive, or remove the parallel branches, before converting.");
-                        break;
-                    case JoinMode.WaitAll when !AllBranchesRun(forward, join, inbound):
-                        JoinError(joinPlan,
-                            $"Join '{NodeId(join)}' waits for all branches, but not every branch provably runs. Elsa 3 skips the join when one does not; Elsa 4 continues with the branches that ran.",
-                            "Use WaitAllActive, or make every branch into the join unconditional, before converting.");
-                        break;
-                }
-            }
-        }
-
-        private void JoinError(Elsa3NodePlan joinPlan, string message, string guidance) =>
-            Error(GraphJoinUnsupported, joinPlan.JsonPath, joinPlan.Node, message, guidance);
-
-        /// <summary>The join's mode (Elsa 3 default WaitAny); null when an expression sets it.</summary>
-        private static JoinMode? ReadJoinMode(Elsa3NodePlan join)
-        {
-            if (join.GraphConstructSetting is not { } setting || !Elsa3TypedValues.IsBound(setting))
-                return JoinMode.WaitAny;
-            if (!Elsa3TypedValues.TryGetLiteral(setting, out var literal) || literal is null)
-                return null;
-            if (Enum.TryParse<JoinMode>(literal.Trim(), ignoreCase: true, out var named) && Enum.IsDefined(named) && !int.TryParse(literal, out _))
-                return named;
-            // Elsa 3 FlowJoinMode: WaitAll = 0, WaitAllActive = 1, WaitAny = 2.
-            return int.TryParse(literal.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number is >= 0 and <= 2
-                ? (JoinMode)number
-                : null;
-        }
-
-        /// <summary>
-        /// Fan-out groups: connections one completion follows together. A fork's branches, or two or more connections
-        /// on the same port of one node. Different ports of a node are alternatives, not fan-out.
-        /// </summary>
-        private IEnumerable<Edge[]> FanOutGroups(List<Edge> forward) =>
-            forward
-                .GroupBy(edge => (edge.Source, Port: Construct(edge.Source) == Elsa3GraphConstructKind.Fork ? string.Empty : edge.Port))
-                .Select(group => group.ToArray())
-                .Where(group => group.Length > 1);
-
-        /// <summary>Whether two inbound connections of <paramref name="join"/> can be live at the same time (conservative).</summary>
-        private bool ConcurrentPair(List<Edge> forward, Elsa3Activity join, IReadOnlyList<Edge> inbound)
-        {
-            if (inbound.Count < 2)
-                return false;
-            foreach (var group in FanOutGroups(forward))
-            {
-                var reachedBy = group.Select(lane => InboundReachedBy(forward, lane, join, inbound)).ToArray();
-                for (var first = 0; first < reachedBy.Length; first++)
-                for (var second = first + 1; second < reachedBy.Length; second++)
-                {
-                    if (reachedBy[first].Any(a => reachedBy[second].Any(b => !ReferenceEquals(a, b))))
-                        return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>The inbound connections of <paramref name="join"/> reachable through <paramref name="lane"/> without passing the join.</summary>
-        private static HashSet<Edge> InboundReachedBy(List<Edge> forward, Edge lane, Elsa3Activity join, IReadOnlyList<Edge> inbound)
-        {
-            var reached = new HashSet<Edge>(ReferenceEqualityComparer.Instance);
-            if (ReferenceEquals(lane.Target, join))
-            {
-                reached.Add(lane);
-                return reached;
-            }
-
-            var seen = new HashSet<Elsa3Activity>(ReferenceEqualityComparer.Instance) { lane.Target };
-            var pending = new Queue<Elsa3Activity>([lane.Target]);
-            while (pending.TryDequeue(out var node))
-            {
-                foreach (var edge in forward.Where(edge => ReferenceEquals(edge.Source, node)))
-                {
-                    if (ReferenceEquals(edge.Target, join))
-                    {
-                        if (inbound.Contains(edge))
-                            reached.Add(edge);
-                        continue;
-                    }
-
-                    if (seen.Add(edge.Target))
-                        pending.Enqueue(edge.Target);
-                }
-            }
-
-            return reached;
-        }
-
-        /// <summary>
-        /// Whether every inbound connection of a WaitAll join provably runs: one fan-out group reaches each inbound
-        /// connection through its own lane of unconditional nodes, each with exactly one outgoing connection that covers
-        /// every outcome the node can complete with.
-        /// </summary>
-        private bool AllBranchesRun(List<Edge> forward, Elsa3Activity join, IReadOnlyList<Edge> inbound)
-        {
-            // One inbound connection: Elsa 3 runs the join exactly when it is followed, as Elsa 4 does.
-            if (inbound.Count < 2)
-                return true;
-            foreach (var group in FanOutGroups(forward))
-            {
-                var reached = new List<Edge>();
-                foreach (var lane in group)
-                {
-                    if (FollowUnconditional(forward, lane, join) is not { } edge)
-                    {
-                        reached.Clear();
-                        break;
-                    }
-
-                    reached.Add(edge);
-                }
-
-                if (reached.Count == inbound.Count &&
-                    reached.Distinct(ReferenceEqualityComparer.Instance).Count() == inbound.Count &&
-                    inbound.All(edge => reached.Contains(edge)))
-                    return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>The inbound connection of <paramref name="join"/> a lane surely reaches, or null when a node on the way may not continue.</summary>
-        private Edge? FollowUnconditional(List<Edge> forward, Edge lane, Elsa3Activity join)
-        {
-            var edge = lane;
-            var seen = new HashSet<Elsa3Activity>(ReferenceEqualityComparer.Instance);
-            while (!ReferenceEquals(edge.Target, join))
-            {
-                var node = edge.Target;
-                if (!seen.Add(node) || Construct(node) is not null || plan.Find(node) is not { Resolved: not null } nodePlan)
-                    return null;
-                var outgoing = forward.Where(candidate => ReferenceEquals(candidate.Source, node)).ToArray();
-                if (outgoing.Length != 1 || !StringComparer.Ordinal.Equals(outgoing[0].Port, Done))
-                    return null;
-                if (EmittedOutcomes(nodePlan) is not { } emitted ||
-                    !emitted.Where(outcome => !StringComparer.Ordinal.Equals(outcome, Break)).All(outcome => outgoing[0].Elsa4Ports.Contains(outcome, StringComparer.Ordinal)))
-                    return null;
-                edge = outgoing[0];
-            }
-
-            return edge;
-        }
+        // Stage 5, the joins, is in Elsa3FlowchartGraphBuilder.Joins.cs.
 
         // ── Stage 6: collapse constructs (R-5) ───────────────────────────────────────────────────────────────────
 
@@ -785,13 +691,9 @@ internal static class Elsa3FlowchartGraphBuilder
         /// </summary>
         private void CheckStartTriggers(List<Elsa4Edge> edges, Elsa3Activity? start)
         {
-            foreach (var child in _children.Where(child => child.CustomProperties?.CanStartWorkflow == true && !ReferenceEquals(child, start)))
+            foreach (var child in _children.Where(child => StartsRuns(child) && !ReferenceEquals(child, start)))
             {
-                // A non-trigger never fires, so its flag only took part in choosing the start node. An unresolved node
-                // already refuses the definition with its own finding (#6312).
-                if (Construct(child) is not null || plan.Find(child)?.Resolved is null ||
-                    Elsa3ActivityNormalizer.IsNonTrigger(plan.Find(child)) ||
-                    !edges.Any(edge => ReferenceEquals(edge.Target, child)))
+                if (!edges.Any(edge => ReferenceEquals(edge.Target, child)))
                     continue;
 
                 Error(GraphStartTriggerMisplaced, plan.Find(child)!.JsonPath, child,
@@ -799,6 +701,14 @@ internal static class Elsa3FlowchartGraphBuilder
                     "Move the trigger to an entry position with no incoming connection, or make it a mid-flow wait (clear 'Can start workflow'), before converting.");
             }
         }
+
+        /// <summary>
+        /// Whether <paramref name="node"/> is a trigger that can start the workflow. A non-trigger never fires, so its flag
+        /// only took part in choosing the start node; an unresolved node already refuses the definition (#6312).
+        /// </summary>
+        private bool StartsRuns(Elsa3Activity node) =>
+            node.CustomProperties?.CanStartWorkflow == true && Construct(node) is null &&
+            plan.Find(node) is { Resolved: not null } nodePlan && !Elsa3ActivityNormalizer.IsNonTrigger(nodePlan);
 
         // ── Stage 7: write the structure fields, remove the constructs ──────────────────────────────────────────
 
