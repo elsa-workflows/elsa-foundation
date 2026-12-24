@@ -55,8 +55,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output)
 {
-    private const string FoundationDatabase = "KERNEL_EXECUTE_FOUNDATION_POSTGRES";
-    private const string RuntimeDatabase = "KERNEL_EXECUTE_RUNTIME_POSTGRES";
     private const string RateLimitedSubject = "rate-limited-inline";
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
 
@@ -100,32 +98,28 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
 
     private static Task PostgreSqlHeldEphemeralAsync(bool recordCompletion)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(true, directTests: true, recordEphemeralTestCompletion: recordCompletion, heldEphemeralTests: true);
     }
 
     [SkippableFact]
     public Task PostgreSql_ephemeral_test_runs_attach_the_exact_compiled_child()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(true, directTests: true, recordEphemeralTestCompletion: false, attachedTests: true);
     }
 
     [SkippableFact]
     public Task PostgreSql_standard_execute_admits_published_native_and_flowchart()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(true);
     }
 
     [SkippableFact]
     public Task PostgreSql_direct_test_runs_use_an_isolated_prepared_root()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(true, directTests: true);
     }
 
@@ -137,8 +131,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
 
     private static Task PostgreSqlEphemeralTestAsync(bool recordCompletion)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(true, directTests: true, recordEphemeralTestCompletion: recordCompletion);
     }
 
@@ -148,8 +141,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
     [SkippableFact]
     public Task PostgreSql_shipped_ephemeral_execute_reports_volatile_completion_and_committed_promotion()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(true, inline: true);
     }
 
@@ -160,19 +152,10 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         var budget = TimeSpan.FromSeconds(60);
         using var deadline = new CancellationTokenSource(budget);
         timing?.Start(budget);
-        DirectoryInfo? directory = null;
         try
         {
-            directory = postgres ? null : Directory.CreateDirectory(
-                Path.Combine(Directory.GetCurrentDirectory(), $"kernel-published-execute-{Guid.NewGuid():N}"));
-            var foundation = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase) : null;
-            var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)! : new SqliteConnectionStringBuilder
-            {
-                DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false
-            }.ToString();
-            if (postgres) Assert.NotEqual(new Npgsql.NpgsqlConnectionStringBuilder(foundation).Database,
-                new Npgsql.NpgsqlConnectionStringBuilder(runtime).Database);
-            await RunAsync(postgres ? "PostgreSql" : "Sqlite", directory?.FullName, foundation, runtime, directTests, inline,
+            await using var stores = await KernelTestStores.CreateAsync(postgres, deadline.Token);
+            await RunAsync(stores.Provider, Path.GetDirectoryName(stores.FoundationPath), stores.Foundation, stores.Runtime, directTests, inline,
                 recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, reducedHistoryOnly, deadline.Token, timing, coverage);
         }
         catch
@@ -181,7 +164,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             timing?.WriteFailure();
             throw;
         }
-        finally { directory?.Delete(recursive: true); }
     }
 
     private static async Task RunAsync(string provider, string? directory, string? foundation, string runtime, bool directTests, bool inline,

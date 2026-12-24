@@ -26,14 +26,12 @@ using Elsa.Workflows.Runtime.Scheduling;
 using Elsa.Workflows.Runtime.Scheduling.Options;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Kernel.Foundation.Hosting;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using Xunit;
 using Contract = Kernel.Foundation.Contracts;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -50,9 +48,7 @@ public sealed partial class KernelStandalonePreparedStartTests
     [SkippableFact]
     public Task PostgreSql_neutral_runtime_admits_and_drains_only_prepared_standalone_sources()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunNeutralAsync(true);
     }
 
@@ -60,16 +56,12 @@ public sealed partial class KernelStandalonePreparedStartTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-standalone-neutral");
-        try
+        await using (var stores = await KernelTestStores.CreateAsync(postgres, token))
         {
-            var provider = postgres ? "PostgreSql" : "Sqlite";
-            var path = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
-            var foundation = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase)! : null;
-            var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)!
-                : new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
-            if (postgres)
-                Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundation).Database, new NpgsqlConnectionStringBuilder(runtime).Database);
+            var provider = stores.Provider;
+            var path = stores.FoundationPath;
+            var foundation = stores.Foundation;
+            var runtime = stores.Runtime;
             var clock = new TestClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
             var model = ExecutableOf("standalone-neutral-native", Definition, SetOutput("set-result", "result", Literal("value", "runner-free")));
             var material = new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt,
@@ -462,7 +454,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 };
             }
         }
-        finally { directory?.Delete(recursive: true); }
 
         static async Task RunScheduledSweepAsync(IRecurringTask pump, CancellationToken token)
         {

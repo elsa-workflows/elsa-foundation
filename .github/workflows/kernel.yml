@@ -396,7 +396,7 @@ jobs:
       # Several host processes share the background jobs of one PostgreSQL database: spread, lost connection, kill, restart (#6993).
       - name: Background jobs in a cluster
         env:
-          KERNEL_EXECUTE_SHARED_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
+          KERNEL_HOST_TEST_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
         run: |
           tests=../../essentials/tests/Workflows/Runtime/KernelHost/Tests
           dotnet restore "$tests" --locked-mode
