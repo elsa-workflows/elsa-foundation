@@ -31,6 +31,7 @@ public sealed partial class EfStore
 
             await RequireInstalledStoreVersionsAsync(db, FormatLock.None, token);
             if (db.Database.IsNpgsql()) await RequirePostgresWorkerPickupIndexesAsync(db, token);
+            if (db.Database.IsSqlite()) await RequireSqliteWorkerPickupIndexesAsync(db, token);
             var create = !await db.Partitions.AnyAsync(token);
             if (create)
             {
