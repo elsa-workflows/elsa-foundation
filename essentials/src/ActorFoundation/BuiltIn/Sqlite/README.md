@@ -1,6 +1,6 @@
 # Elsa.ActorFoundation.BuiltIn.Sqlite
 
-A host readies the store that Elsa ships with `SqliteEmbeddedHosting.PrepareStoreAsync`, which runs the EF migrations while it holds the file. `SqliteEmbeddedFoundation.PrepareStoreAsync` does the same and binds the composition to the file. That foundation instance supplies the shipped owner, ingress with held replies, and committed reads. The qualification-format `SqliteEmbeddedHostedService` constructor remains available.
+A host readies the store that Elsa ships with `PrepareStoreAsync` on its `SqliteEmbeddedFoundation`. It runs the EF migrations while it holds the file, and binds the composition to that file. The same foundation instance supplies the owner, ingress with held replies, and committed reads. `SqliteEmbeddedHosting.PrepareStoreAsync` readies the file only, without binding a foundation.
 
 Workbench uses PostgreSQL by default in the Core Preview. To run the shipped preview on SQLite, configure these Workbench settings and use an existing directory with a dedicated database filename.
 
@@ -17,6 +17,4 @@ Every hosting connection runs WAL with `synchronous = FULL`, so an acknowledged 
 
 This composition uses the owned writer in either fence mode.
 
-The shipped profile takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow
-history. Use `SqliteEmbeddedHosting.TakesSelfSends`, `TakesTimers`, `TakesChildren`, and `TakesSequencedJournal` when
-configuring a model.
+The store takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow history.

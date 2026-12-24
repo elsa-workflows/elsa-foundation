@@ -27,6 +27,8 @@ public static partial class SqliteEmbeddedHosting
         Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(migrate);
+        if (publisherScope is { IsHostIsolated: true })
+            throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
         return InstallShippedFileAsync(databasePath, cancellationToken, qualificationFormat: null,
             new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant }, migrate);
     }

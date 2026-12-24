@@ -17,7 +17,7 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
   with a timeout and the root's status. The node answers through `PostgresPreviewFoundation.Requests`, in the order it
   sends, so a turn's response reaches its caller before the turn's end.
 
-- `PostgresPreviewHosting.CreateShippedContext` selects the shipped format: the format 17 operator chain, Native jobs
+- `PostgresPreviewHosting.CreateShippedContext` selects a format that only tests use: the format 17 operator chain, Native jobs
   with timed settlement, direct held replies, Park opening, inspection, arrivals and one-page Recover.
   `InstallPreviewRootSchemaAsync` also installs workflow history. The node takes `requests` for held replies.
   `PostgresPreviewHosting.CreateRequests` makes them before the store is opened, and the host hands the same requests to
@@ -28,10 +28,10 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
   and still accepts a selected Terminate.
 - `PostgresPreviewHosting.PrepareStoreAsync` readies the store that Elsa ships, after `ActorFoundationMigrations` created or
   validated its tables. It writes the starting rows of a new store, or checks that an existing one belongs to this host.
-  The tables may share a database with other modules.
-- The shipped format takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow
-  history. Hosts read the selected profile through `TakesSelfSends`, `TakesTimers`, `TakesChildren`, and `TakesSequencedJournal`.
-  Timer and Cron start triggers require a schedule-actor host.
+  Open this store with `PostgresPreviewHosting.CreateShippedContext`: pass that context to `StartAsync` and
+  `OpenFoundationAsync`. The tables may share a database with other modules.
+- The store takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow
+  history. Timer and Cron start triggers require a schedule-actor host.
 
 The shipped store's tables come from the EF migrations of the `ActorFoundation` module, and its marker holds one format
 number, `StoreFormat.RootFailedDeliveryRecovery`. A host refuses a store with another number or with pending migrations.

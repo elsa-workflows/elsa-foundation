@@ -27,11 +27,4 @@ public sealed class UsesEfModuleAttribute(string module) : Attribute
 {
     /// <summary>The canonical <see cref="EfModuleAttribute.Name"/> of the module this feature depends on.</summary>
     public string Module { get; } = module;
-
-    /// <summary>
-    /// The feature finds this module's database through settings of its own rather than the standard connection settings. The
-    /// feature-activation guard cannot tell which database that is, so it leaves the module to the feature's own start, which
-    /// applies the same migrate policy.
-    /// </summary>
-    public bool ConnectsItself { get; init; }
 }

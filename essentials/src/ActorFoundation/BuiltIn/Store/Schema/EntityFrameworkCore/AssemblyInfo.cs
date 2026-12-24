@@ -10,7 +10,8 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
     HistoryModule = ActorFoundationEfModule.HistoryModuleName,
     Sqlite = typeof(ActorFoundationSqliteDbContext),
     PostgreSql = typeof(ActorFoundationPostgreSqlDbContext),
-    DisplayName = "Actor Foundation")]
+    DisplayName = "Actor Foundation",
+    ConnectsItself = true)]
 
 // Mirrors the [EfModule] name above into elsa-package.json's extensions.efModules; EfModuleDescriptorTests guards that
 // the two never drift apart.
