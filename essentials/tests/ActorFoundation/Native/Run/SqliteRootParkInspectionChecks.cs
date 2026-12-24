@@ -52,7 +52,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await owner.StartAsync(token);
                 await WaitForRootAsync(raw, scope.Tenant, actor, 1, token);
                 Require(await reads.GetAsync(scope, actor, token) is { Header.Status: Contract.ActorStatus.Running, Park: null, Selection: { } running } &&
-                    PostgresRootSelection.MatchesRunning(cursor, running, scope.Tenant, actor.Id),
+                    RootSelection.MatchesRunning(cursor, running, scope.Tenant, actor.Id),
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
                 var observation = new ParkReadObservation();
@@ -74,7 +74,7 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(earlier is { Item: { Status: InstanceStatus.Running, ParkAt: null } } && earlier.Value.AsOf < park.Park!.At,
                     "a read that pins its clock before a concurrent Park returns the earlier snapshot and time");
                 Require(park is { Header: { Status: Contract.ActorStatus.Faulted, Fault: ContinuationFault, EndedAt: null }, Park.At: > 0, Selection: not null } &&
-                    park.AsOf >= park.Park.At && PostgresRootSelection.OpenPark(cursor, park.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, park.Park.At),
+                    park.AsOf >= park.Park.At && RootSelection.OpenPark(cursor, park.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, park.Park.At),
                     "the SQLite point read returns the durable fault and exact Park selection");
                 Require(await reads.GetAsync(other, actor, token) is null &&
                     await reads.InboxAsync(other, actor, cancellationToken: token) is { Items.Count: 0, Next: null, AsOf: > 0 },

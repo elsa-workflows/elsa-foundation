@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text.Json.Nodes;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Postgres;
@@ -29,7 +30,7 @@ internal static class PostgresRootOperatorChecks
         {
             await ProductStore.PrepareAsync(Open, ct);
         }
-        var journal = new PostgresRootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
+        var journal = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
         var blue = EmbeddedTenant.Bind("blue");
         var basic = new PostgresPreviewFoundation(admission, journal, WorkflowActor.WorkflowActor.ActorType);
         var operatorApi = new PostgresPreviewFoundation(admission, journal, WorkflowActor.WorkflowActor.ActorType,

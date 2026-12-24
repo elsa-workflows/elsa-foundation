@@ -113,7 +113,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             SelfSends = serving.Capabilities.SelfSends,
             MaxOutstandingJobs = 1,
             AssignmentBackedJobAdmission = Foundation.AssignmentBackedJobAdmission,
-            UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
+            UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads,
             ServedWorkflow = serving.ServedWorkflow,
             PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync

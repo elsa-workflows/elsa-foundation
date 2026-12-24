@@ -65,7 +65,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await firstActor.FaultEntered.Task.WaitAsync(token);
                 continuationInput = await initialDb.Messages.AsNoTracking().SingleAsync(row => row.Target == running.Actor.Id &&
                     row.InboxScope == InboxKey.FoundationOccurrenceScope && row.ReplyTo != null && !row.Done, token);
-                var selection = PostgresRootSelection.SealRunning(cursor, scope.Tenant, continuation.Id);
+                var selection = RootSelection.SealRunning(cursor, scope.Tenant, continuation.Id);
                 var command = Json.Write(new Contract.OperatorCommand(selection, ExpectedTarget: continuation));
                 var pendingOperator = ingress.RequestAsync(scope, target, "terminate", Contract.Kinds.Terminate, command,
                     null, new(null, due), token).AsTask();
@@ -84,7 +84,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "a throwing continuation replies after the Park keeps its prior state and job generation");
                 var operatorRoot = await ImageAsync(faultingOperator, 1, owner);
                 var terminate = Json.Write(new Contract.OperatorCommand(
-                    PostgresRootSelection.SealRunning(cursor, scope.Tenant, faultingOperator.Id), ExpectedTarget: faultingOperator));
+                    RootSelection.SealRunning(cursor, scope.Tenant, faultingOperator.Id), ExpectedTarget: faultingOperator));
                 Require(await ingress.RequestAsync(scope, new Contract.Target.Ref(faultingOperator), "faulting-terminate", Contract.Kinds.Terminate,
                     terminate, null, new(null, await requests.ReadClockAsync(token) + 15_000), token) is { Error: "parked", Status: null },
                     "the throwing held Terminate receives its own committed refusal after the Park opens");

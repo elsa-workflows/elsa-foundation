@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -2664,7 +2665,7 @@ internal static class PostgresRootParkedOperatorChecks
         internal bool StoodDown => _owner is Worker { Owns: false };
         internal EfStore Cold { get; private set; } = null!;
         internal PostgresRootAdmission Admission { get; private set; } = null!;
-        private PostgresRootReads _reads = null!;
+        private RootReads _reads = null!;
         private FoundationReadCursor _cursor = null!;
         internal Dictionary<Contract.ActorRef, string> Selections { get; } = [];
         private readonly Dictionary<Contract.ActorRef, EfStore.RootImage> _running = [];
@@ -2677,7 +2678,7 @@ internal static class PostgresRootParkedOperatorChecks
             Admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
             await ProductStore.PrepareAsync(open, stop, PartitionCount);
             _cursor = await Admission.OpenJournalCursorAsync(stop);
-            _reads = new PostgresRootReads(Cold, _cursor, 12);
+            _reads = new RootReads(Cold, _cursor, 12);
             _ingress = await Cold.OpenSelectedRootIngressAsync(Probe.Type, TimeSpan.FromHours(1), (scope, _) => ReferenceEquals(scope, tenant), stop);
         }
 
@@ -2831,14 +2832,14 @@ internal static class PostgresRootParkedOperatorChecks
                 """, stop) != 1) throw new InvalidOperationException("The attempt-limit fixture changed no row.");
         }
 
-        internal string SealPark(Contract.ActorRef root, long revision, long at) => PostgresRootSelection.SealPark(_cursor, tenant.Tenant, root.Id, revision, at);
+        internal string SealPark(Contract.ActorRef root, long revision, long at) => RootSelection.SealPark(_cursor, tenant.Tenant, root.Id, revision, at);
 
         // The parked root's view seals the selection of its Park: the opening revision and the Park time.
         internal async Task<string> ParkSelectionAsync(Contract.ActorRef root, long revision)
         {
             var at = await ParkAtAsync(await ImageAsync(root));
             var selection = (await _reads.GetAsync(tenant, root, stop))?.Selection;
-            Check(at is { } parkAt && PostgresRootSelection.OpenPark(_cursor, selection, tenant.Tenant, root.Id) == new FoundationParkMark(revision, parkAt),
+            Check(at is { } parkAt && RootSelection.OpenPark(_cursor, selection, tenant.Tenant, root.Id) == new FoundationParkMark(revision, parkAt),
                 $"the view of the parked root {_names[root.Id]} seals its Park selection at revision {revision}");
             return selection!;
         }
@@ -2857,7 +2858,7 @@ internal static class PostgresRootParkedOperatorChecks
                     image.State == (state ?? _running[root].State) && await ParkAtAsync(image) is null &&
                     image.TerminalAt is > 0 && listed is { Status: InstanceStatus.Cancelled, ParkAt: null, ParkFault: null } &&
                     listed.EndedAt == image.TerminalAt && listed.TerminalRevision == image.Revision &&
-                    PostgresRootSelection.OpenTerminal(_cursor, selection, tenant.Tenant, root.Id) == new FoundationTerminalStamp(image.Revision, image.TerminalAt.Value),
+                    RootSelection.OpenTerminal(_cursor, selection, tenant.Tenant, root.Id) == new FoundationTerminalStamp(image.Revision, image.TerminalAt.Value),
                 $"{operation} ends the parked root Cancelled with its terminal mark, clears {cleared} kept rows and its Park mark");
         }
 
@@ -2875,7 +2876,7 @@ internal static class PostgresRootParkedOperatorChecks
                     image.State == (state ?? _running[root].State) && await ParkAtAsync(image) is null && image.TerminalAt is > 0 &&
                     listed is { Status: InstanceStatus.Faulted, ParkAt: null, ParkFault: null } &&
                     listed.EndedAt == image.TerminalAt && listed.TerminalRevision == image.Revision &&
-                    PostgresRootSelection.OpenTerminal(_cursor, selection, tenant.Tenant, root.Id) == new FoundationTerminalStamp(image.Revision, image.TerminalAt.Value),
+                    RootSelection.OpenTerminal(_cursor, selection, tenant.Tenant, root.Id) == new FoundationTerminalStamp(image.Revision, image.TerminalAt.Value),
                 $"{operation} resolves the protected Park as a discard: Faulted{(suspended ? " and suspended" : "")} under a new terminal mark, {cleared} kept rows cleared");
         }
 
@@ -2898,9 +2899,9 @@ internal static class PostgresRootParkedOperatorChecks
         internal ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.ActorRef root) =>
             _reads.TailAsync(tenant, root, cancellationToken: stop);
         internal bool OpensPark(Contract.ActorRef root, string? selection, FoundationParkMark? expected = null) =>
-            PostgresRootSelection.OpenPark(_cursor, selection, tenant.Tenant, root.Id) is { } mark && (expected is null || mark == expected);
+            RootSelection.OpenPark(_cursor, selection, tenant.Tenant, root.Id) is { } mark && (expected is null || mark == expected);
         internal bool OpensTerminal(Contract.ActorRef root, string? selection) =>
-            PostgresRootSelection.OpenTerminal(_cursor, selection, tenant.Tenant, root.Id) is not null;
+            RootSelection.OpenTerminal(_cursor, selection, tenant.Tenant, root.Id) is not null;
 
         internal sealed record ClearingRow(string? Clearing, long? Cleared);
         // The root's open clearing: the Terminate's operation and the rows cleared so far.

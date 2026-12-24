@@ -854,7 +854,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 if (otherSelection is null)
                 {
                     timing?.Mark($"{phase}/assignment-fixture");
-                    if (reads is Contract.IActorAssignmentCapture { SupportsAssignmentCapture: true })
+                    if (reads is Contract.IActorAssignmentCapture)
                         await SeedAssignmentReadFixtureAsync(actor, bound);
                     await VerifyTenantReadIsolationAsync(http, reads, bound, actor, executable.Identity.DefinitionId, token, timing);
                 }
