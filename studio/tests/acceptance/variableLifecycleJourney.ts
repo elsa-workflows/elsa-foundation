@@ -15,7 +15,7 @@ const cleanupRequestTimeout = 15_000;
  * the run view, with the value `count` ends up with. The lost-update mode is not authored in the designer: the Fault run
  * sets it on the node through the design API, as an engineer would.
  * The kernel keeps no write history and no overwritten value, so the write history, the commit journal, the comparison
- * of runs and the opt-in to written values are not shown here until #6826 brings them.
+ * of runs, the opt-in to written values and the run's lost-update count are not shown here until #6826 brings them.
  */
 export async function variableLifecycleJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
@@ -169,14 +169,12 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
   const warnings = inspector().getByTestId("execution-warnings");
   await expect(warnings.getByRole("listitem")).toHaveCount(1, { timeout: 30_000 });
   await expect(warnings).toContainText("Warning · variable.lost-update");
-  await expect(warnings).toContainText("'count' was written on version 0");
-  await expect(warnings).toContainText("replaced with version 1 before this write. This write applied over it (the last write wins).");
+  await expect(warnings).toContainText("'count' was written on version 0, which another step ('set-count') replaced with version 1 before this write. This write applied over it (the last write wins).");
   const facts = warnings.locator("dl");
-  await expect(facts).toContainText("Variablecount");
   await expect(facts).toContainText("BaseVersion0");
   await expect(facts).toContainText("CurrentVersion1");
-  await expect(facts).toContainText("wait-for-total");
-  await expect(facts).toContainText("set-count");
+  await expect(facts).toContainText("OverwrittenWriterset-count");
+  await expect(facts).toContainText("VariablecountWriterwait-for-total");
   await warnings.scrollIntoViewIfNeeded();
   await capture(page, info, "lost-update-warning");
   await expectCount("42", "warning-current-value");
@@ -186,7 +184,7 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
   await openActivity(refusal.runId, refusal.step);
   const incidents = inspector().getByRole("region", { name: "Activity incidents", exact: true });
   await expect(incidents).toContainText("variable.lost-update", { timeout: 30_000 });
-  await expect(incidents).toContainText("'count' was read on version 0");
+  await expect(incidents).toContainText("'count' was read on version 0, which another step ('set-count') replaced with version 1 before this step wrote it.");
   await expect(incidents).toContainText("so it faulted and none of its writes applied");
   await expect(inspector().getByTestId("execution-warnings")).toHaveCount(0);
   await incidents.scrollIntoViewIfNeeded();
