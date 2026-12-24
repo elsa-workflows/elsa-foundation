@@ -758,7 +758,7 @@ public sealed class KernelRunListTests
         }
     }
 
-    private static Reads JournalReads(ActorView view, JournalEntry[] entries) => new(view)
+    private static SequencedReads JournalReads(ActorView view, JournalEntry[] entries) => new(view)
     {
         Journal = new Dictionary<string, JournalEntry[]> { [view.Header.Ref.Id] = entries },
         Sequence = entries.GroupBy(entry => entry.Revision)
