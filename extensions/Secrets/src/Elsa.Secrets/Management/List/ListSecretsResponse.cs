@@ -1,6 +1,7 @@
+using Elsa.Secrets.Core;
 using Elsa.Primitives.Persistence;
 
-namespace Elsa.Secrets.Core.Management;
+namespace Elsa.Secrets.Management.List;
 
 public sealed class ListSecretsResponse
 {

@@ -1,4 +1,4 @@
-namespace Elsa.Secrets.Core.Management;
+namespace Elsa.Secrets.Management.List;
 
 public sealed class SecretPickerRequest
 {

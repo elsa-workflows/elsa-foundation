@@ -11,6 +11,6 @@ public sealed class SecretExpressionDescriptor : IExpressionDescriptor
     public ExpressionEditingMode EditingMode => ExpressionEditingMode.Reference;
     public IDictionary<string, object> Properties { get; } = new Dictionary<string, object>
     {
-        ["UIHint"] = SecretInputUIHints.SecretPicker
+        ["UIHint"] = "secret-picker"
     };
 }

@@ -1,4 +1,3 @@
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
