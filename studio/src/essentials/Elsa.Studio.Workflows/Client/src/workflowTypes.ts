@@ -543,6 +543,7 @@ export interface WorkflowOutput {
   displayName: string;
   description: string;
   category: string;
+  storageDriverType: string | null;
   [key: string]: unknown;
 }
 

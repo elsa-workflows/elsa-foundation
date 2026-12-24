@@ -5,6 +5,7 @@ import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { listVariableTypeDescriptors } from "./api/expressions";
 import { getActivityAuthoringCapabilities } from "./api/activityDesign";
+import { storageDriverLabel } from "./activityContractAuthoring";
 import { isJsonTypeName } from "./jsonType";
 import type { ActivityAuthoringCapabilities } from "./activityDefinitionTypes";
 import { IncidentStrategySection } from "./IncidentStrategySection";
@@ -98,7 +99,7 @@ export function useDescriptorOptions(context: StudioEndpointContext): Descriptor
     const capabilities = storage?.context === context ? storage.capabilities : undefined;
     const activated = new Set(capabilities?.storageDriverKeys ?? []);
     const byAlias = new Map((capabilities?.types ?? []).map(type => [type.alias,
-      type.supportsDurability ? [...new Set(type.compatibleStorageDriverKeys.filter(key => activated.has(key)))].sort().map(key => ({ value: key, label: key })) : []
+      type.supportsDurability ? [...new Set(type.compatibleStorageDriverKeys.filter(key => activated.has(key)))].sort().map(key => ({ value: key, label: storageDriverLabel(key) })) : []
     ]));
     return (alias: string) => byAlias.get(alias) ?? [];
   }, [context, storage]);
@@ -672,13 +673,12 @@ function RequiredCell({ checked, ariaLabel, onChange }: {
 // no default, and inputs alone carry the `isRequired` flag.
 interface ArgumentColumns {
   default: boolean;
-  storage: boolean;
   workflowInputDefault?: boolean;
   required?: boolean;
 }
 
-// One row editor for all three collections. They share Name / Type / Collection-kind; Variables and
-// Inputs add a type-aware Default and a Storage picker; Outputs are minimal (produced, not consumed).
+// One row editor for all three collections. They share Name / Type / Collection-kind / Storage;
+// Variables and Inputs add a type-aware Default; Outputs are minimal (produced, not consumed).
 function ArgumentsEditor({
   items, typeOptions, storageOptions, storageOptionsStatus, editorForAlias,
   namePrefix, nameKeys, title, addLabel, emptyLabel,
@@ -724,7 +724,7 @@ function ArgumentsEditor({
     patch
   });
 
-  const headers = ["Name", "Type", "Collection", ...(columns.default ? ["Default"] : []), ...(columns.storage ? ["Storage"] : []), ...(columns.required ? ["Required"] : [])];
+  const headers = ["Name", "Type", "Collection", ...(columns.default ? ["Default"] : []), "Storage", ...(columns.required ? ["Required"] : [])];
   const noun = namePrefix.toLowerCase();
 
   return (
@@ -816,19 +816,17 @@ function ArgumentsEditor({
                 )}
               </td>
             ) : null}
-            {columns.storage ? (
-              <td data-label="Storage">
-                <PickerCell
-                  ariaLabel={`${namePrefix} storage driver`}
-                  value={readStringField(item, storageDriverKeys)}
-                  options={rowStorageOptions}
-                  placeholder={storageOptionsStatus === "loading" ? "Loading storage…" : storageOptionsStatus === "unavailable" ? "Storage unavailable" : rowStorageOptions?.length === 0 ? "No compatible storage" : "Select storage"}
-                  disabled={storageOptionsStatus === "loading" || storageOptionsStatus === "unavailable" || rowStorageOptions?.length === 0}
-                  allowEmpty
-                  onChange={value => update(index, { storageDriverType: value || null })}
-                />
-              </td>
-            ) : null}
+            <td data-label="Storage">
+              <PickerCell
+                ariaLabel={`${namePrefix} storage driver`}
+                value={readStringField(item, storageDriverKeys)}
+                options={rowStorageOptions}
+                placeholder={storageOptionsStatus === "loading" ? "Loading storage…" : storageOptionsStatus === "unavailable" ? "Storage unavailable" : rowStorageOptions?.length === 0 ? "No compatible storage" : "Default"}
+                disabled={storageOptionsStatus === "loading" || storageOptionsStatus === "unavailable" || rowStorageOptions?.length === 0}
+                allowEmpty
+                onChange={value => update(index, { storageDriverType: value || null })}
+              />
+            </td>
             {columns.required ? (
               <td data-label="Required">
                 <RequiredCell
@@ -876,13 +874,9 @@ export function VariablesEditor({ items, typeOptions, storageOptions, storageOpt
       title={title}
       addLabel={addLabel}
       emptyLabel={emptyLabel}
-      create={(name, alias) => {
-        const variable = createVariable({ name, alias });
-        const available = storageChoices(storageOptions, readArgumentType(variable).alias);
-        return available?.length === 1 ? { ...variable, storageDriverType: available[0].value } : variable;
-      }}
+      create={(name, alias) => createVariable({ name, alias })}
       patch={(existing, next) => updateVariable(existing as VariableDefinition, next)}
-      columns={{ default: true, storage: true }}
+      columns={{ default: true }}
       warnings={warnings}
       onChange={onChange}
     />
@@ -911,16 +905,17 @@ function InputsEditor({ items, typeOptions, storageOptions, storageOptionsStatus
       emptyLabel="No inputs defined."
       create={(name, alias) => createInput({ name, alias })}
       patch={(existing, next) => updateInput(existing as WorkflowInput, next)}
-      columns={{ default: true, storage: true, workflowInputDefault: true, required: true }}
+      columns={{ default: true, workflowInputDefault: true, required: true }}
       onChange={onChange}
     />
   );
 }
 
-function OutputsEditor({ items, typeOptions, storageOptions, editorForAlias, onChange }: {
+function OutputsEditor({ items, typeOptions, storageOptions, storageOptionsStatus, editorForAlias, onChange }: {
   items: Record<string, unknown>[];
   typeOptions: PickerOption[] | null;
   storageOptions: StorageOptions;
+  storageOptionsStatus?: StorageOptionsStatus;
   editorForAlias: EditorForAlias;
   onChange(next: unknown[]): void;
 }) {
@@ -929,6 +924,7 @@ function OutputsEditor({ items, typeOptions, storageOptions, editorForAlias, onC
       items={items}
       typeOptions={typeOptions}
       storageOptions={storageOptions}
+      storageOptionsStatus={storageOptionsStatus}
       editorForAlias={editorForAlias}
       namePrefix="Output"
       nameKeys={argumentNameKeys}
@@ -937,7 +933,7 @@ function OutputsEditor({ items, typeOptions, storageOptions, editorForAlias, onC
       emptyLabel="No outputs defined."
       create={(name, alias) => createOutput({ name, alias })}
       patch={(existing, next) => updateOutput(existing as WorkflowOutput, next)}
-      columns={{ default: false, storage: false }}
+      columns={{ default: false }}
       onChange={onChange}
     />
   );
@@ -1112,6 +1108,7 @@ export function WorkflowDataView({ section, draft, context, onStateChange }: {
         items={toRecords(draft.state.outputs)}
         typeOptions={typeOptions}
         storageOptions={storageOptions}
+        storageOptionsStatus={storageOptionsStatus}
         editorForAlias={editorForAlias}
         onChange={next => onStateChange(state => ({ ...state, outputs: next }))}
       />}

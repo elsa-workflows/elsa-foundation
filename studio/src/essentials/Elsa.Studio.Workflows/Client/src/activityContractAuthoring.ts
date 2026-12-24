@@ -26,6 +26,20 @@ export function activatedStorageDrivers(
   return type.compatibleStorageDriverKeys.filter(driver => activated.has(driver));
 }
 
+/** The storage of a new member: the workflow's own state, unless the host cannot keep the type there. */
+export function defaultStorageDriver(
+  type: ActivityContractTypeCapability | undefined,
+  capabilities: ActivityAuthoringCapabilities | undefined
+) {
+  const drivers = activatedStorageDrivers(type, capabilities);
+  return drivers.includes("elsa.json") ? "elsa.json" : drivers[0] ?? "";
+}
+
+/** How a storage choice reads: Elsa's own two in words, a host's driver by its key. */
+export function storageDriverLabel(driver: string) {
+  return driver === "elsa.json" ? "Workflow state" : driver === "elsa.memory" ? "Memory only, until the workflow waits" : driver;
+}
+
 export function findContractType(
   capabilities: ActivityAuthoringCapabilities | undefined,
   alias: string
@@ -150,7 +164,7 @@ export function selectTypeForMember<T extends ActivityInputContract | ActivityOu
     : type.supportedCollectionKinds[0] ?? "Single";
   const storageDriverKey = drivers.includes(member.storageDriverKey)
     ? member.storageDriverKey
-    : drivers[0] ?? "";
+    : defaultStorageDriver(type, capabilities);
   return {
     ...member,
     type: { ...member.type, alias: type.alias, collectionKind, supportsNull: undefined },
@@ -164,13 +178,12 @@ function initialTypeSelection(capabilities: ActivityAuthoringCapabilities) {
   // default new members to Boolean); fall back to the first authorable type when String is unavailable.
   const type = authorable.find(candidate => candidate.alias.toLowerCase() === "string") ?? authorable[0];
   if (!type) return null;
-  const drivers = activatedStorageDrivers(type, capabilities);
   return {
     type,
     // Prefer a Single (scalar) collection kind over the first advertised kind (which would otherwise
     // default new members to Array).
     collectionKind: type.supportedCollectionKinds.includes("Single") ? "Single" : type.supportedCollectionKinds[0],
-    storageDriverKey: drivers[0]
+    storageDriverKey: defaultStorageDriver(type, capabilities)
   };
 }
 

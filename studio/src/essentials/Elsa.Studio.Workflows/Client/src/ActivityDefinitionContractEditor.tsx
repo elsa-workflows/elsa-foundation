@@ -23,7 +23,8 @@ import {
   isContractTypeSelectionAuthorable,
   parseLiteralDefault,
   selectTypeForMember,
-  serializeDefaultValue
+  serializeDefaultValue,
+  storageDriverLabel
 } from "./activityContractAuthoring";
 import { useDialogFocus } from "./workflow-editor/useDialogFocus";
 import { WorkflowPropertyRemoveCell, WorkflowPropertySection } from "./WorkflowPropertiesView";
@@ -542,9 +543,9 @@ function StorageCell<T extends ValueContractMember>({ member, type, capabilities
 }) {
   const drivers = activatedStorageDrivers(type, capabilities);
   const available = drivers.includes(member.storageDriverKey);
-  const control = <select aria-label="Storage provider" data-contract-field="storageDriverKey" title={drivers.length === 0 ? "No compatible storage driver is active." : drivers.length === 1 ? "Only one compatible storage driver is active." : "Choose where this value is stored durably."} value={member.storageDriverKey} onChange={event => onChange({ ...member, storageDriverKey: event.target.value })} disabled={readOnly || drivers.length === 0}>
-    {!available ? <option value={member.storageDriverKey} disabled>{member.storageDriverKey || "No driver"} · unavailable</option> : null}
-    {drivers.map(driver => <option key={driver} value={driver}>{driver}</option>)}
+  const control = <select aria-label="Storage provider" data-contract-field="storageDriverKey" title={drivers.length === 0 ? "No compatible storage driver is active." : drivers.length === 1 ? "Only one compatible storage driver is active." : "Choose where this value is kept."} value={member.storageDriverKey} onChange={event => onChange({ ...member, storageDriverKey: event.target.value })} disabled={readOnly || drivers.length === 0}>
+    {!available ? <option value={member.storageDriverKey} disabled>{member.storageDriverKey ? storageDriverLabel(member.storageDriverKey) : "No driver"} · unavailable</option> : null}
+    {drivers.map(driver => <option key={driver} value={driver}>{storageDriverLabel(driver)}</option>)}
   </select>;
   return field ? <StudioField label="Storage provider">{control}</StudioField> : control;
 }

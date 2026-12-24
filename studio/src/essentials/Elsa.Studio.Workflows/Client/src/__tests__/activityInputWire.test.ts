@@ -610,7 +610,7 @@ describe("argument collection wire adapter", () => {
     const state: WorkflowDefinitionState = {
       variables: [{ referenceKey: "v1", name: "Items", type: { alias: "String", collectionKind: "List" }, storageDriverType: "Elsa.Memory.MemoryStorageDriver", default: null }],
       inputs: [{ name: "Tags", type: { alias: "String", collectionKind: "HashSet" }, displayName: "Tags", storageDriverType: null }],
-      outputs: [{ name: "Result", type: { alias: "Boolean", collectionKind: "Single" }, displayName: "Result" }]
+      outputs: [{ name: "Result", type: { alias: "Boolean", collectionKind: "Single" }, displayName: "Result", storageDriverType: "elsa.memory" }]
     };
 
     const wire = canonicalizeStateForWire(state);
@@ -622,9 +622,7 @@ describe("argument collection wire adapter", () => {
       storageDriverType: "Elsa.Memory.MemoryStorageDriver"
     });
     expect(wire.inputs![0]).toMatchObject({ name: "Tags", type: { alias: "String", collectionKind: "HashSet" }, storageDriverType: null });
-    expect(wire.outputs![0]).toMatchObject({ name: "Result", type: { alias: "Boolean", collectionKind: "Single" } });
-    // Outputs are minimal — no storage driver.
-    expect("storageDriverType" in (wire.outputs![0] as object)).toBe(false);
+    expect(wire.outputs![0]).toMatchObject({ name: "Result", type: { alias: "Boolean", collectionKind: "Single" }, storageDriverType: "elsa.memory" });
   });
 
   it("backfills a referenceKey, preserves workflow input defaults, and drops unsupported legacy fields", () => {

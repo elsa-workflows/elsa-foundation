@@ -46,9 +46,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
-using Native = Kernel.Native;
-
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 

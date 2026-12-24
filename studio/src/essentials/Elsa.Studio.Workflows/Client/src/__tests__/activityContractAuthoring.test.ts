@@ -62,6 +62,16 @@ describe("Activity contract authoring model", () => {
     });
   });
 
+  it("keeps new members in the workflow's own state when the host also offers other storage", () => {
+    const capabilities = authoringCapabilities();
+    capabilities.storageDriverKeys = ["Acme.BlobStorageDriver", "elsa.json", "elsa.memory"];
+    capabilities.types[0] = { ...capabilities.types[0], compatibleStorageDriverKeys: capabilities.storageDriverKeys };
+
+    const output = createOutputContract("Result", emptyContract(), capabilities)!;
+    expect(output.storageDriverKey).toBe("elsa.json");
+    expect(selectTypeForMember({ ...output, storageDriverKey: "elsa.archived" }, capabilities.types[0], capabilities).storageDriverKey).toBe("elsa.json");
+  });
+
   it("falls back to the first authorable type when no String type is advertised", () => {
     const capabilities = authoringCapabilities();
     capabilities.types = [{
