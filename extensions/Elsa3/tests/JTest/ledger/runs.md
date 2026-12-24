@@ -68,6 +68,7 @@ One row per run, newest last; a failed run is never removed (spec 1235 FR-021, d
 | 63 | Elsa 4, migration host | ff33a23e | kernel host | `environments/elsa4.json` | 2.0.4 | Full run, unchanged suites and templates, fresh host | 8/40 suites, 85/169 cases | 27 published, 4 of them skipped by the host | First run on the kernel in this ledger. Most failures were templates reading the removed API (W11). |
 | 64 | Elsa 4, migration host | ff33a23e + the unmerged recorded values change (#5647) + W11 to W14 | kernel host | `environments/elsa4.json` | 2.0.4 | Full run in parallel groups; recording switched on, and a space as the text of every empty Write Line | 24/40 suites | as run 63, none skipped | Diagnostic, not a result: shows what remains once values are recorded and a Write Line without text runs. |
 | 65 | Elsa 4, migration host | 5de4d936 + W11 to W14 | kernel host | `environments/elsa4.json` | 2.0.4 | Full run with `run-elsa4.ps1` | 11/40 suites | 27 published, 4 of them skipped by the host | The current result; causes per suite in `suites.md`. |
+| 66 | Elsa 3 | 7eac7de6 (tag 3.6.3) | `Elsa.Server.Web` published from the tag, run without Docker | `environments/elsa3.json` | 2.0.4 | `import-and-publish-workflows.json` on the run set (35/35), then the 40 suites with W11 to W15, fresh server | 39/40 suites | - | `headers` passes since W10. `bulk-dispatch-…-on-completed-callbacks`, which has not changed, read the callback steps before they ran in `waitForCompletion_true` (2/3); it passed 3/3 in two reruns on the same server. |
 
 ## Notes
 
