@@ -230,6 +230,12 @@ internal static partial class ContractActorWorkload
 
     private static async Task CheckFamilyPredecessor(int partitions, Flaw flaws, bool pendingBirth)
     {
+        // A spread child gets a random partition. The check needs one that no other actor's owner holds already.
+        while (!await TryCheckFamilyPredecessor(partitions, flaws, pendingBirth)) { }
+    }
+
+    private static async Task<bool> TryCheckFamilyPredecessor(int partitions, Flaw flaws, bool pendingBirth)
+    {
         await using var schedule = new WithdrawalSchedule(partitions, flaws, hold: false, (_, _) => { });
         var root = await schedule.Begin("root");
         var extra = await schedule.Begin("extra");
@@ -239,6 +245,7 @@ internal static partial class ContractActorWorkload
         await driver.Start([(scope, root), (scope, extra)]);
         await schedule.Pass();
         var child = schedule.Child ?? throw new InvalidOperationException("the root did not issue a child");
+        if (driver.SharesPartition(scope, child, root, extra, work)) return false;
         var moved = await driver.StartElsewhere(pendingBirth ? [(scope, work)] : [(scope, work), (scope, child)]);
         Require(moved == (pendingBirth ? 1 : 2), "the fixture needs the child's real scope on the job's second owner");
         await schedule.Pass();
@@ -267,6 +274,7 @@ internal static partial class ContractActorWorkload
         Require(terminal?.Header is { Status: Contract.ActorStatus.Cancelled, Parent: var parent } && parent == root &&
             (await schedule.Journal(child)).SequenceEqual([new("born"), new("ordinary", "2"), new("terminate", "2")]),
             "the child creator, ordinary input and terminate did not run in order before job retry");
+        return true;
     }
 
     private static async Task CheckStoreTrialCount(bool landed)

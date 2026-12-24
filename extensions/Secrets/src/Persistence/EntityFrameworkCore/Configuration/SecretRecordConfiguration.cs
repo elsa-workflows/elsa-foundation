@@ -1,4 +1,4 @@
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;

@@ -1,5 +1,5 @@
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Services;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Naming;
 using Elsa.Secrets.Tests.Support;
 using Xunit;
 

@@ -180,7 +180,7 @@ public sealed class MappingRefusalTests
         AssertBinding(xml, "reader", "text");
         Assert.Contains("This host applies no elsa.xml@1 conversion from String to AcmeOrder: this host does not know the conversion. Remove the conversion, or read a value of the input's type.", xml.Message, StringComparison.Ordinal);
         AssertBinding(typed, "reader", "text");
-        Assert.Contains("This host applies no elsa.json@1 conversion from Any to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        Assert.Contains("This host applies no elsa.json@1 conversion from Any to AcmeOrder: this host reads JSON into Any, JsonObject, JsonArray, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
         AssertBinding(list, "reader", "text");
         Assert.Contains("This host applies no elsa.json@1 conversion from Any to List of String:", list.Message, StringComparison.Ordinal);
         AssertBinding(whole, "reader", "text");
@@ -225,8 +225,10 @@ public sealed class MappingRefusalTests
     }
 
     [Fact]
-    public void An_expression_language_other_than_javascript_or_liquid_is_refused() =>
-        AssertBinding(Refused(Reading(Expression("text", "CSharp", "1", "String"))), "reader", "text");
+    public void An_expression_language_without_an_installed_handler_is_refused() =>
+        AssertBinding(Assert.Throws<NativeMappingRefusedException>(() =>
+            MapPrototype(Executable(Reading(Expression("text", "CSharp", "1", "String"))),
+                KernelHostCapabilities.All with { SupportsExpressionLanguage = _ => false })), "reader", "text");
 
     [Fact]
     public void An_input_the_kernel_does_not_model_is_refused_unless_native_behaves_as_it_says()
@@ -328,7 +330,7 @@ public sealed class MappingRefusalTests
             Variable("v-s", "status"))));
 
         AssertBinding(typed, "send", "ResponseBody");
-        Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
+        Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, JsonArray, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
         AssertBinding(formatted, "send", "ResponseBody");
         Assert.Contains("This host applies no CanonicalAny conversion from String to Any: formatted content is converted by a profile only.", formatted.Message, StringComparison.Ordinal);
     }

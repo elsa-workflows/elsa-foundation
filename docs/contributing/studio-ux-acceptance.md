@@ -48,9 +48,9 @@ gh workflow run studio-ux-focused.yml --ref main \
   -f journeys='disable BPMN block commands without an available process version'
 ```
 
-Use `gh workflow run ci.yml --ref <PR-branch> -f suite=studio-ux` for the full composed suite or `suite=studio` for the broader Studio checks. You can also share an archive of task-specific local proof with the source report, screenshots, accessibility snapshots and traces.
+Use `gh workflow run nightly.yml --ref <PR-branch> -f suite=studio-ux` for the full composed suite or `suite=studio` for the broader Studio checks. You can also share an archive of task-specific local proof with the source report, screenshots, accessibility snapshots and traces.
 
-The existing required **Build & test** aggregates selected Studio frontend, isolated browser, .NET and composed UX checks. A failed or skipped selected check fails that aggregate before the documentation-only fast path. Unrelated PRs retain the existing fast path. This uses the existing required context and read-only CI token, with no administrator ruleset or credential change.
+The required **Build & test** covers only the Studio frontend checks. The browser, .NET and composed UX suites run nightly and on demand, so start the one your change needs before merging.
 
 ## Independent UX acceptance review
 

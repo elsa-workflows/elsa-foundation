@@ -77,7 +77,7 @@ connection: node id = the Elsa 3 source node, JSON path = `{flowchart path}.conn
 | Edge leaves `Complete`, `End`, `Break`, or a fork port outside its branches | removed, `DEAD-CONNECTION-REMOVED` |
 | FlowFork branches by JavaScript | `UNSUPPORTED-MODE` |
 | Construct outside a flowchart | `UNSUPPORTED-MODE` |
-| `WaitAny` with concurrent inbound edges; `WaitAll` not provably all-live; mode by expression | `GRAPH-JOIN-UNSUPPORTED` |
-| Back edge not to a single-inbound start node, or into a construct | `GRAPH-LOOP-UNSUPPORTED` |
+| `WaitAny` with concurrent inbound edges outside the two shapes of G-4; `WaitAll` not provably all-live; mode by expression | `GRAPH-JOIN-UNSUPPORTED` |
+| Loop with a join a path reaches around it, two back edges one completion follows, or back edge into a construct without exactly one target | `GRAPH-LOOP-UNSUPPORTED` |
 | Start/fork at the start with several targets | `GRAPH-START-AMBIGUOUS` |
 | `End` outside the root flowchart | `UNSUPPORTED-MODE` |

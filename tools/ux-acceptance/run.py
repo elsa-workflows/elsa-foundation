@@ -57,7 +57,7 @@ CAPTURES = {
     'review and apply an exact activity version change': ['reference', 'version-change-available', 'version-change-review', 'version-change-evidence', 'version-change-evidence-end', 'version-change-all', 'version-change-applied', 'version-change-reopened'],
     'exact published activity Test Run shows committed results': ['reference', 'published-version-selection', 'published-run-inputs', 'published-run-result', 'published-run-rerun-details', 'published-run-inspection'],
     'activity definition identity survives reopening': ['reference', 'activity-created', 'activity-more-actions', 'activity-reloaded', 'activity-reopened', 'input-invalid-name', 'input-empty-string-default', 'input-installed-hint', 'input-null-default', 'input-compact-list', 'input-reopened'] + [f'activity-tabs-{view}' for view in ('designer', 'inputs', 'outputs', 'outcomes', 'variables')],
-    'Switch MatchAny case activities survive authoring publication and execution': ['reference', 'mode-history', 'invalid-label', 'match-any-authored', 'match-any-reopened', 'match-first', 'no-match', 'default', 'read-only'],
+    'Switch MatchAny case activities survive authoring publication and execution': ['reference', 'mode-history', 'invalid-label', 'match-any-authored', 'match-any-reopened', 'match-first', 'match-any-empty-authored', 'recorded-outcomes', 'no-match', 'default', 'read-only'],
     'tabbed Secrets authoring and metadata': ['reference', 'secret-section', 'first-invalid-field', 'storage-section', 'details-section', 'persisted-list', 'persisted-metadata', 'metadata-390', 'storage-390', 'configuration-reference', 'configuration-metadata'],
     'business decisions authoring and explanations': ['reference', 'decisions-list', 'decisions-search', 'decision-create', 'decision-table', 'decision-case-editor', 'decision-case-expectation', 'decision-cases', 'decision-regression', 'decision-published', 'decision-explanation', 'decision-clone', 'decision-conflict', 'decision-history', 'decisions-no-matches', 'decision-imported', 'decision-table-320', 'decision-table-320-scrolled', 'decision-picker', 'decision-picker-new-tab', 'decision-picker-saved-tab', 'decision-picker-selected-toast', 'decision-picker-returned', 'decision-saved-toast'],
     'feature filtering and settings dialogs': ['reference', 'features-server-no-matches', 'features-server-populated', 'features-studio-no-matches', 'features-studio-populated', 'feature-settings-dialog', 'feature-impact-dialog'],
@@ -141,8 +141,8 @@ MEMBER_JOURNEYS = {'choose nested activity data', 'choose declared and scoped ac
 EXPRESSION_JOURNEYS = {'insert JavaScript activity data', 'insert Liquid activity data'}
 MINIMAL_ONLY_JOURNEYS = {'preserve expression data without optional modules'}
 DATA_JOURNEYS = MEMBER_JOURNEYS | COPY_JOURNEYS | {'choose data for activity outputs'} | EXPRESSION_JOURNEYS | MINIMAL_ONLY_JOURNEYS
-# Journeys that need the fixture's proof variable types (a Customer type that admits lists).
-PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript'}
+# Journeys that need the fixture's proof variable types (a Customer type that admits lists) or its Observe Text activity.
+PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript', 'Double activity output binds to text', 'repair scoped JavaScript references'}
 # Journeys that need the fixture's installed activities and nothing else: the host hides the one it does not run.
 INSTALLED_ACTIVITY_JOURNEYS = {'hide installed activities the kernel host cannot run'}
 COMPOSITIONS = {'normal', 'minimal', 'member-reads-off'}
