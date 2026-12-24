@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -103,7 +104,7 @@ public sealed class ExplicitOutcomesKernelTests
         try
         {
             var foundation = new SqliteEmbeddedFoundation(Path.Combine(directory.FullName, "actor.db"), "outcome-capture", WorkflowActor.ActorType);
-            await foundation.InstallShippedAsync(token);
+            await foundation.PrepareStoreAsync((connection, stop) => ActorFoundationMigrations.ApplySqliteAsync(connection, new(), stop), token);
             await using var owner = foundation.CreateHostedService(new WorkflowActor([model]), reason => throw new InvalidOperationException(reason));
             await owner.StartAsync(token);
             var reads = foundation.CreateReads();
