@@ -136,6 +136,28 @@ public sealed partial class EfStore
             throw new StoreFormatException("The installed SQLite store definitions differ from this build. Recreate or migrate the database.");
     }
 
+    // The migrations create these indexes in every store. The context that prepares a store has no worker tenant, so this does not
+    // depend on whether the host will run workers.
+    internal static async Task RequireSqliteWorkerPickupIndexesAsync(KernelDb db, CancellationToken token)
+    {
+        var installed = await ReadSqliteDefinitionsAsync(db, token);
+        foreach (var index in SqliteAssignmentIndexes.Concat(SqlitePickupIndexes))
+            if (!installed.Contains(index))
+                throw WorkerIndexRefusal(index.Name);
+    }
+
+    private static readonly SqliteDefinition[] SqliteAssignmentIndexes =
+    [
+        Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true),
+        Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns)
+    ];
+
+    private static readonly SqliteDefinition[] SqlitePickupIndexes =
+    [
+        Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns),
+        Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns)
+    ];
+
     private const string SqliteConnectionPolicy = """
         (SELECT foreign_keys FROM pragma_foreign_keys) = 1
             AND (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
@@ -308,13 +330,9 @@ public sealed partial class EfStore
         if (db.UsesRootWorkerAssignments)
         {
             yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true));
-            yield return Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true);
-            yield return Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns);
+            foreach (var index in SqliteAssignmentIndexes) yield return index;
             if (db.UsesRootWorkerPickup)
-            {
-                yield return Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns);
-                yield return Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns);
-            }
+                foreach (var index in SqlitePickupIndexes) yield return index;
         }
         yield return Table("FoundationRootIssuer", """
             "Singleton" INTEGER NOT NULL PRIMARY KEY CHECK ("Singleton" = 1),

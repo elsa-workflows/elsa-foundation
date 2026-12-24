@@ -41,7 +41,11 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
 
     internal override Task BindOwnerModeAsync(KernelDb db, string expected, Func<FormattableString, FormattableString>? bindSource,
         CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync(BindOwnerSource($"""
+        db.Database.ExecuteSqlInterpolatedAsync(BindOwnerSource(db.UsesMigrations ? (FormattableString)$"""
+            WITH source AS MATERIALIZED (/*schedule-source*/)
+            UPDATE /*direct*/"FoundationScheduleOwnerMode" SET "ScheduleActor" = {expected}, "WorkerTenant" = {db.WorkerTenant}
+            WHERE "Singleton" = 1 AND "ScheduleActor" IS NULL AND "WorkerTenant" IS NULL AND EXISTS (SELECT 1 FROM source WHERE "SourceReady")
+            """ : $"""
             WITH source AS MATERIALIZED (/*schedule-source*/)
             UPDATE /*direct*/"FoundationScheduleOwnerMode" SET "ScheduleActor" = {expected}
             WHERE "Singleton" = 1 AND "ScheduleActor" IS NULL AND EXISTS (SELECT 1 FROM source WHERE "SourceReady")
@@ -49,9 +53,13 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
 
     internal override Task<OwnerMode> ReadOwnerModeAsync(KernelDb db, Func<FormattableString, FormattableString>? bindSource,
         CancellationToken token) =>
-        db.Database.SqlQuery<OwnerMode>(BindOwnerSource($"""
+        db.Database.SqlQuery<OwnerMode>(BindOwnerSource(db.UsesMigrations ? (FormattableString)$"""
             WITH source AS MATERIALIZED (/*schedule-source*/)
-            SELECT source."SourceReady", mode."Singleton", mode."ScheduleActor"
+            SELECT source."SourceReady", mode."Singleton", mode."ScheduleActor", mode."WorkerTenant"
+            FROM source LEFT JOIN /*direct*/"FoundationScheduleOwnerMode" mode ON source."SourceReady" AND mode."Singleton" = 1
+            """ : $"""
+            WITH source AS MATERIALIZED (/*schedule-source*/)
+            SELECT source."SourceReady", mode."Singleton", mode."ScheduleActor", CAST(NULL AS TEXT) AS "WorkerTenant"
             FROM source LEFT JOIN /*direct*/"FoundationScheduleOwnerMode" mode ON source."SourceReady" AND mode."Singleton" = 1
             """, bindSource)).SingleAsync(token);
 
