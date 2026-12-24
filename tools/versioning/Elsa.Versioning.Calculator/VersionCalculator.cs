@@ -110,12 +110,16 @@ public static class VersionCalculator
     /// each advanced past its last published version, so none keeps a preview version. Line A moves as one, so a
     /// candidate holding one member holds them all. Every other package is left out of the result.
     /// </summary>
+    /// <param name="rootPackageIds">Packages the release must hold.</param>
+    /// <param name="installedPackageIds">Packages an image downloads as published. One the commit no longer builds is left out.</param>
     /// <exception cref="InvalidOperationException">The commit has no packable project for one of <paramref name="rootPackageIds"/>.</exception>
-    public static VersionComputation ComputeCandidate(GitRepository git, string revision, PublishedVersions record, IReadOnlyList<string> rootPackageIds)
+    public static VersionComputation ComputeCandidate(GitRepository git, string revision, PublishedVersions record,
+        IReadOnlyList<string> rootPackageIds, IReadOnlyList<string> installedPackageIds)
     {
         using var objects = new ObjectCache(git);
         var built = new CommitSnapshot(objects, git.ResolveCommit(revision), DatasetSource.Auto);
-        var roots = new ForcedAdvance(rootPackageIds, "release candidate");
+        var roots = new ForcedAdvance(
+            rootPackageIds.Union(installedPackageIds.Where(built.Map.Packable.ContainsKey), StringComparer.OrdinalIgnoreCase), "release candidate");
         RequireForcedPackagesExist(built, roots);
 
         var selected = roots.PackageIds
