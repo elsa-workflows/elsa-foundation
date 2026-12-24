@@ -43,7 +43,7 @@ public sealed partial class HttpEndpoint : Contracts.IStatefulActivity
         Contracts.ActivityExecutionContext context, JsonElement state) => ValueTask.FromResult<Contracts.ActivityTransition?>(null);
 
     JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state) =>
-        fromVersion is 0 or 1 ? state : throw new Contracts.ActivityStateVersionException(fromVersion, 1);
+        throw new Contracts.ActivityStateVersionException(fromVersion, 1);
 
     internal static Contracts.ActivityTransition CompleteRequest(JsonElement? payload)
     {

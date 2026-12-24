@@ -67,13 +67,12 @@ internal static class DirectSendChecks
 
         await using (var db = create())
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationDirectReceipts" SET "Until" = 0 WHERE "Reference" = {reference}
-                """);
+            Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM "FoundationDirectReceipts" WHERE "Reference" = {reference}
+                """) == 2, "each admitted operation left one receipt");
         }
-        Check(await cold.SweepDirectReceiptsAsync() == 2 &&
-              await cold.AdmitDirectAsync(tenant, reference, "first", "input", "new occurrence", due: 2_000_000_000_000) == true,
-            "receipt expiry permits a new occurrence while the original remains pending");
+        Check(await cold.AdmitDirectAsync(tenant, reference, "first", "input", "new occurrence", due: 2_000_000_000_000) == true,
+            "a deleted receipt permits a new occurrence while the original remains pending");
         var after = await cold.ReadPendingDirectAsync(tenant, reference);
         Check(after.Count == 3 && after[0] == before[0] && after[1] == before[1] &&
               after[2] is { Id: "first", Payload: "new occurrence", Due: 2_000_000_000_000 } &&

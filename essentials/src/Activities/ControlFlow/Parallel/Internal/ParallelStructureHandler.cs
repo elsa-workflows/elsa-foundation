@@ -46,8 +46,8 @@ internal sealed class ParallelStructureHandler : IActivityStructureHandler
             ? ActivityChildTimeRelation.FirstBeforeSecond
             : ActivityChildTimeRelation.Unordered;
 
-    // A threshold below the runnable branch count completes the join while the other branches keep running: Parallel
-    // does not cancel them, and their writes commit after its successor has started.
+    // Keep the completion declaration conservative when the join can finish before every branch completes.
+    // The registered join cancels remaining branches, including work that has been scheduled but has not started.
     public bool? CompletesAfterItsChildren(ActivityNode activity)
     {
         var structure = ReadAuthoredStructure(activity);

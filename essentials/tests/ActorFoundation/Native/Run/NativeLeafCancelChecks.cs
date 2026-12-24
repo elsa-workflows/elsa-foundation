@@ -27,7 +27,7 @@ internal static class NativeLeafCancelChecks
             TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-go"), Wf.Node<CancelStep>("cancel"),
                 Wf.SetOutput("after", "after", "ran")))))
         .Add(Wf.Workflow(WithJob, TestWf.Parallel("branches", null,
-            new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) },
+            TestWf.AsBackground(new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
             TestWf.Delay("timer", 600_000),
             TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), Wf.Node<CancelStep>("cancel")))))
         .Add(Wf.Workflow(JobSameTurn, TestWf.Parallel("branches", null, TimedJob("job"), Wf.Node<CancelStep>("cancel"))))
@@ -142,7 +142,7 @@ internal static class NativeLeafCancelChecks
         return revision;
     }
 
-    private static Node TimedJob(string id) => new(id, typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) };
+    private static Node TimedJob(string id) => TestWf.AsBackground(new Node(id, typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) });
 
     private static async Task<Contract.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
         CancellationToken token)
@@ -218,7 +218,6 @@ internal static class NativeLeafCancelChecks
         }
     }
 
-    [Background]
     public sealed class HeldJob : Activity<string>
     {
         protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)

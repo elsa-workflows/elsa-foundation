@@ -227,7 +227,8 @@ internal sealed partial class PostgresRootAdmission
                 park is not null ? windows.ParkMs : null, thenDelete, retentionDelete, replyAddress, failed?.Proof);
             if (await statements.EnqueueOperatorAsync(db, new(id, actor.Partition, address.Id, kind, header, due ?? 0, until.Value, replyAddress),
                     retentionMarker, token) != 1) return null;
-            await tx.CommitAsync(token);
+            db.InboxWrites.Add(actor.Partition);
+            await CommitAsync(db, tx, token);
             attempt?.Committed();
             return new(reference, false);
         }
@@ -394,13 +395,5 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, token);
         return await RootAdmissionStatements.For(db).ReadRootStatusAsync(db, tenant, reference, token);
-    }
-
-    internal async Task<int> SweepOperatorReceiptsAsync(CancellationToken token)
-    {
-        await using var db = create();
-        if (!db.UsesRootOperatorProtocol) return 0;
-        await EfStore.RequireStoreVersionsAsync(db, token);
-        return await RootAdmissionStatements.For(db).SweepOperatorReceiptsAsync(db, token);
     }
 }

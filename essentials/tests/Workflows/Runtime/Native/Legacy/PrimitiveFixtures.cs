@@ -1,3 +1,4 @@
+using Elsa.Primitives.Models;
 using System.Text.Json.Nodes;
 
 namespace Kernel.Native;
@@ -79,4 +80,42 @@ public sealed class Inline : Activity<JsonNode?>
     [Input] public JsonNode? Expression { get; set; }
 
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete(Expression));
+}
+
+/// <summary>A side effect that is not safe to replay: a call to a partner that is not idempotent. The host performs it.</summary>
+[External]
+public sealed class SendNotification : Activity
+{
+    [Input] public string? Message { get; set; }
+    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete());
+}
+
+/// <summary>Slow external work. Background: it runs as the kernel's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
+public sealed class CallService : Activity<string>
+{
+    [Input] public string Service { get; set; } = "";
+    [Input] public long Milliseconds { get; set; }
+
+    protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    {
+        if (Milliseconds > 0) await Task.Delay(TimeSpan.FromMilliseconds(Milliseconds), context.CancellationToken);
+        return Complete($"answer of {Service}");
+    }
+}
+
+public static partial class TestWf
+{
+    public static Node Notify(string id, Binding message) => Wf.Node<SendNotification>(id, ("Message", message));
+    public static Node Call(string id, Binding service, long milliseconds = 0) =>
+        AsBackground(Wf.Node<CallService>(id, ("Service", service), ("Milliseconds", milliseconds)));
+
+    public static Node AsBackground(Node node, string? timeoutInput = null, long defaultTimeoutMilliseconds = 0, string? timeoutOutcome = null)
+    {
+        node.BackgroundPlacement = new(timeoutInput, defaultTimeoutMilliseconds, timeoutOutcome);
+        return node;
+    }
+
+    /// <summary>The timeout rule the kernel host gives the model.</summary>
+    public static TimeSpan? ReadTimeout(JsonNode value) =>
+        BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null;
 }

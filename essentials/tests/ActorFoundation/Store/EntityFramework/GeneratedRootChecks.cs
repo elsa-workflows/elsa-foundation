@@ -80,12 +80,11 @@ internal static class GeneratedRootChecks
         var fresh = replacements.Single(r => !r.Duplicate);
         Check(replacements.All(r => r.Reference == fresh.Reference) && fresh.Reference != reference && await admission.ResolveAsync(tenant, reference) == birth,
             "unswept expired receipt admits a new life and preserves the first exact reference");
-        await Expire(fresh.Reference);
-        Check(await next.SweepReceiptsAsync() == 1 && await next.ResolveAsync(tenant, fresh.Reference) is not null,
-            "sweeping expired receipts preserves their birth bindings");
+        await db.Database.ExecuteSqlAsync($"""DELETE FROM "FoundationRootReceipts" WHERE "Reference" = {fresh.Reference}""");
+        Check(await next.ResolveAsync(tenant, fresh.Reference) is not null, "deleting a receipt preserves its birth binding");
         var afterSweep = await admission.AdmitAsync(tenant, operation, spec);
         Check(!afterSweep.Duplicate && afterSweep.Reference != fresh.Reference && !firstClient.CreationIdentityAvailable,
-            "admission after sweep returns a new life, with the Worker capability still gated");
+            "admission after the receipt is deleted returns a new life, with the Worker capability still gated");
 
         foreach (var input in new string?[] { null, "", "one\0two", "one\ud800two", new string('"', 1024 * 1024) })
         {

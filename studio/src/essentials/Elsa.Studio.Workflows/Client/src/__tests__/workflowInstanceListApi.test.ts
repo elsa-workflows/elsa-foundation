@@ -41,15 +41,13 @@ describe("workflow instance list client", () => {
       items: [instance("execution-1")],
       nextCursor: "next",
       hasNext: true,
-      count: 1,
-      totalCount: 3
+      count: 1
     });
 
     await expect(listWorkflowInstances(pageContext, { take: 1 })).resolves.toMatchObject({
       nextCursor: "next",
       hasNext: true,
-      count: 1,
-      totalCount: 3
+      count: 1
     });
     expect(pageContext.http.getJson).toHaveBeenLastCalledWith("/runtime/workflows/instances/page?take=1");
   });
@@ -57,8 +55,7 @@ describe("workflow instance list client", () => {
   it("uses only the advertised health-filter relation when a health filter is selected", async () => {
     const pageContext = context(async url => url === "/capabilities" ? pagedCapabilities : {
       items: [instance("execution-1")],
-      count: 1,
-      totalCount: 1
+      count: 1
     });
 
     await expect(listWorkflowInstances(pageContext, { incidentHealth: "active", take: 10 })).resolves.toMatchObject({
@@ -83,8 +80,7 @@ describe("workflow instance list client", () => {
 
     await expect(listWorkflowInstances(legacyContext)).resolves.toMatchObject({
       items: [{ workflowExecutionId: "legacy" }],
-      hasNext: false,
-      totalCount: 1
+      hasNext: false
     });
     expect(legacyContext.http.getJson).toHaveBeenLastCalledWith("/runtime/workflows/instances");
   });

@@ -142,7 +142,7 @@ describe("workflow run history", () => {
       if (url === "/capabilities") return capabilities;
       if (url.includes("cursor=next-cursor")) return forwardOnlyPage("execution-2", "after-page-2");
       if (url.includes("cursor=after-page-2")) return forwardOnlyPage("execution-3");
-      return forwardOnlyPage("execution-1", "next-cursor", 42);
+      return forwardOnlyPage("execution-1", "next-cursor");
     });
     const navigate = vi.fn((path: string) => window.history.pushState({}, "", path));
     const container = render(context(getJson), navigate);
@@ -193,12 +193,30 @@ describe("workflow run history", () => {
     expect(container.textContent).not.toMatch(/0 activities|0 incidents|Healthy/);
   });
 
+  it("goes on past a page on which the server found no match yet", async () => {
+    window.history.replaceState({}, "", "/workflows/instances?artifactId=artifact-1&pageSize=10");
+    const getJson = vi.fn(async (url: string) => {
+      if (url === "/capabilities") return capabilities;
+      if (url.includes("cursor=third")) return page("execution-3");
+      if (url.includes("cursor=second")) return page("", { items: [], count: 0, nextCursor: "third", hasNext: true });
+      return page("", { items: [], count: 0, nextCursor: "second", hasNext: true });
+    });
+    const container = render(context(getJson), vi.fn((path: string) => window.history.pushState({}, "", path)));
+
+    await waitFor(() => expect(container.textContent).toContain("No matching runs on this page"));
+    click(button(container, "Next workflow run page"));
+    await waitFor(() => expect(window.location.search).toContain("cursor=second"));
+    await waitFor(() => expect(button(container, "Next workflow run page").hasAttribute("disabled")).toBe(false));
+    click(button(container, "Next workflow run page"));
+    await waitFor(() => expect(container.textContent).toContain("execution-3"));
+  });
+
   it("restores filters from the URL and navigates cursor pages without rendering retained history", async () => {
     window.history.replaceState({}, "", "/workflows/instances?definitionId=definition-1&artifactId=artifact-1&pageSize=10");
     const getJson = vi.fn(async (url: string) => {
       if (url === "/capabilities") return capabilities;
       if (url.includes("cursor=next-cursor")) return page("execution-2", { previousCursor: "previous-cursor", hasPrevious: true });
-      return page("execution-1", { nextCursor: "next-cursor", hasNext: true, totalCount: 42 });
+      return page("execution-1", { nextCursor: "next-cursor", hasNext: true });
     });
     const navigate = vi.fn((path: string) => window.history.pushState({}, "", path));
     const container = render(context(getJson), navigate);
@@ -207,7 +225,7 @@ describe("workflow run history", () => {
     expect(input(container, "Workflow").value).toBe("definition-1");
     expect(button(container, "Copy Workflow definition ID")).toBeTruthy();
     expect(input(container, "Workflow run executable").value).toBe("artifact-1");
-    expect(container.textContent).toContain("Showing 1 of 42 matching runs");
+    expect(container.textContent).toContain("Showing 1 workflow run");
     expect(container.querySelector(".wf-run-health-indicator .wf-visually-hidden")?.textContent).toBe("Current health unavailable");
     expect(getJson).toHaveBeenCalledWith(
       "/runtime/workflows/instances/page?definitionId=definition-1&artifactId=artifact-1&take=10");
@@ -394,7 +412,7 @@ describe("workflow run history", () => {
 
     await waitFor(() => expect(container.querySelector("[role='status'][aria-label='Loading workflow runs']")).toBeTruthy());
     await waitFor(() => expect(resolvePage).toBeTypeOf("function"));
-    resolvePage!({ items: [], count: 0, totalCount: 0, hasNext: false, hasPrevious: false });
+    resolvePage!({ items: [], count: 0, hasNext: false, hasPrevious: false });
     await waitFor(() => expect(container.textContent).toContain("No workflow runs yet"));
     expect(container.textContent).toContain("End of results");
 
@@ -542,7 +560,7 @@ describe("workflow run history", () => {
     let remaining = { ...initial, items: initial.items.map(row => ({ ...row, canManage: true })) };
     const getJson = vi.fn(async (url: string) => url === "/capabilities" ? deletionCapabilities : remaining);
     const deleteJson = vi.fn(async () => {
-      remaining = { ...remaining, items: [], count: 0, totalCount: 0 };
+      remaining = { ...remaining, items: [], count: 0 };
       return { workflowExecutionId: "last-run", status: "Deleted" };
     });
     const container = render(context(getJson, deleteJson), vi.fn());
@@ -699,9 +717,9 @@ describe("workflow run history", () => {
         nextPageLoads++;
         return nextPageLoads === 1
           ? page("execution-2")
-          : page("execution-2", { items: [], count: 0, totalCount: 1 });
+          : page("execution-2", { items: [], count: 0 });
       }
-      return page("execution-1", { nextCursor: "next-cursor", hasNext: true, totalCount: 2 });
+      return page("execution-1", { nextCursor: "next-cursor", hasNext: true });
     });
     const deleteJson = vi.fn(async () => ({ workflowExecutionId: "execution-2", status: "Deleted" }));
     const navigate = vi.fn((path: string) => window.history.pushState({}, "", path));
@@ -804,20 +822,19 @@ function page(workflowExecutionId: string, overrides: Record<string, unknown> = 
     hasPrevious: false,
     hasNext: false,
     count: 1,
-    totalCount: 1,
     ...overrides
   };
 }
 
-function forwardOnlyPage(workflowExecutionId: string, nextCursor: string | null = null, totalCount = 1) {
+function forwardOnlyPage(workflowExecutionId: string, nextCursor: string | null = null) {
   const items = page(workflowExecutionId).items;
-  return { items, nextCursor, hasNext: Boolean(nextCursor), count: items.length, totalCount };
+  return { items, nextCursor, hasNext: Boolean(nextCursor), count: items.length };
 }
 
 function pageWithRuns(...workflowExecutionIds: string[]) {
   const template = page(workflowExecutionIds[0] ?? "execution-1").items[0];
   const items = workflowExecutionIds.map(workflowExecutionId => ({ ...template, workflowExecutionId }));
-  return page(workflowExecutionIds[0] ?? "execution-1", { items, count: items.length, totalCount: items.length });
+  return page(workflowExecutionIds[0] ?? "execution-1", { items, count: items.length });
 }
 
 const capabilities = {

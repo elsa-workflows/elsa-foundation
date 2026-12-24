@@ -48,7 +48,7 @@ internal sealed partial class PostgresRootAdmission
         }
         await RootAdmissionStatements.For(db).LockCallerKeyAsync(db, tenant + "/" + FoundationRootCreator.OperationDigest(target.CallerKey), token);
         var result = await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.Partitions, caller, Fence, CanReceiveAsync, attempt, token);
-        await transaction.CommitAsync(token);
+        await CommitAsync(db, transaction, token);
         if (result?.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
         return result;
 

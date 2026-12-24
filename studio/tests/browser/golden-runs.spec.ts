@@ -9,24 +9,24 @@ test("primary triage filters active health across pages and composes with Runnin
   await expect(page.getByRole("button", { name: "Needs attention", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(inspectRun(page, "run-01")).toBeVisible();
   await expect(inspectRun(page, "run-10")).toBeVisible();
-  await expect(page.getByText("Showing 10 of 11 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 10 workflow runs")).toBeVisible();
   await expect(page.getByText("1 active · 1 blocking · Needs intervention")).toBeVisible();
   await expect(page.getByText("1 active · Non-blocking").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Next workflow run page" }).click();
   await expect(inspectRun(page, "run-12")).toBeVisible();
-  await expect(page.getByText("Showing 1 of 11 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 1 workflow run")).toBeVisible();
   await expect(inspectRun(page, "run-13")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Clear filters" }).click();
   await page.getByRole("button", { name: "Running" }).click();
-  await expect(page.getByText("Showing 10 of 11 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 10 workflow runs")).toBeVisible();
   await expect(inspectRun(page, "run-11")).toHaveCount(0);
   await page.getByRole("button", { name: "Next workflow run page" }).click();
   await expect(inspectRun(page, "run-11")).toBeVisible();
   await expect(runRow(page, "run-11").getByText("No active incidents", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Needs attention", exact: true }).click();
-  await expect(page.getByText("Showing 10 of 10 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 10 workflow runs")).toBeVisible();
   await expect(inspectRun(page, "run-10")).toBeVisible();
   await expect(inspectRun(page, "run-12")).toHaveCount(0);
 });
@@ -130,13 +130,13 @@ test("workflow choice, advanced drafts, applied chips, selection and exact copy 
   await expect(page.getByText(`Execution ID: ${executionId}`)).toBeVisible();
 
   await page.getByRole("button", { name: "Remove Execution ID filter" }).click();
-  await expect(page.getByText("Showing 14 of 14 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 14 workflow runs")).toBeVisible();
   await openMoreFilters(page);
   await page.getByLabel("Correlation").fill("corr-08");
   await page.getByLabel("From").fill("2026-10-20T00:00");
   await page.getByLabel("To").fill("2026-10-20T23:59");
   await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page.getByText("Showing 1 of 1 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 1 workflow run")).toBeVisible();
   await expect(inspectRun(page, "run-08")).toBeVisible();
   const dateRequest = (await readRunRequests(page))
     .map(path => new URL(path, "http://golden-runs.fixture"))
@@ -144,9 +144,9 @@ test("workflow choice, advanced drafts, applied chips, selection and exact copy 
   expect(dateRequest?.searchParams.get("from")).toBeTruthy();
   expect(dateRequest?.searchParams.get("to")).toBeTruthy();
   await page.getByRole("button", { name: "Remove Correlation filter" }).click();
-  await expect(page.getByText("Showing 14 of 14 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 14 workflow runs")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByText("Showing 14 of 14 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 14 workflow runs")).toBeVisible();
 
   const selectableRow = runRow(page, executionId);
   await selectableRow.getByRole("checkbox", { name: `Select workflow run ${executionId}` }).check();
@@ -169,7 +169,7 @@ test("workflow choice, advanced drafts, applied chips, selection and exact copy 
   await workflowSearch.press("ArrowDown");
   await workflowSearch.press("Enter");
   await expect(page).toHaveURL(/definitionId=billing-definition-legacy/);
-  await expect(page.getByText("Showing 6 of 6 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 6 workflow runs")).toBeVisible();
   await expect(page.getByLabel("Workflow definition ID: billing-definition-legacy")).toBeVisible();
   await expectPrimaryFiltersAligned(page);
   await expect(page.locator(".wf-run-deletion-toolbar")).toHaveCount(0);
@@ -179,7 +179,7 @@ test("detail restores the filtered second page through Runs and browser Back", a
   await openRuns(page);
   await page.getByLabel("Workflow run page size").selectOption("10");
   await page.getByRole("button", { name: "Needs attention" }).click();
-  await expect(page.getByText("Showing 10 of 11 matching runs")).toBeVisible();
+  await expect(page.getByText("Showing 10 workflow runs")).toBeVisible();
   await page.getByRole("button", { name: "Next workflow run page" }).click();
   await expect(inspectRun(page, "run-12")).toBeVisible();
   await inspectRun(page, "run-12").click();

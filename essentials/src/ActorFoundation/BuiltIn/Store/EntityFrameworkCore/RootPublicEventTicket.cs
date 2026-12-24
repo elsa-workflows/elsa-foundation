@@ -91,6 +91,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
         if (DeadLettered) throw BadTicket();
         var written = await EventDispatchStatements.For(db).EnqueueTicketAsync(db, this, Header(Initial), bind, token);
         if (written != 1) throw BadTicket();
+        db.InboxWrites.Add(Target.Partition);
     }
 
     internal async Task<bool> DeadLetterAuthoredAsync(KernelDb db, long sequence, int attempts, bool fromPark,

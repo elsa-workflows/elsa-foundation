@@ -73,8 +73,7 @@ internal sealed class DecisionWorkflowResources(IServiceProvider services)
     {
         foreach (var node in executable.Nodes)
         {
-            var hasPin = node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.BehavioralKey) ||
-                         node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.HistoricalKey);
+            var hasPin = node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.BehavioralKey);
             if (node.ActivityType != EvaluateDecision.ActivityType && !hasPin) continue;
             if (node.ActivityType != EvaluateDecision.ActivityType || ExecutableDecisionPinMetadata.Read(node.Metadata) is not { } serialized)
                 throw Missing();

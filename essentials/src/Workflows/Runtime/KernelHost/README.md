@@ -103,9 +103,6 @@ hold that correlation id, as on the old core, and starts no run. Event starts li
 ([spec 1259](../../../../../specs/1259-kernel-event-inputs/spec.md)). An event from outside a workflow (the event
 ingress or the operator resume) carries no correlation id, so it reaches every Event wait of its name.
 
-The registered Flowchart wraps historical live checkpoints in a versioned envelope on their next callback. A rollback to a
-binary that predates the envelope requires the stopped pre-upgrade store backup.
-
 ## Serving
 
 - Activations, deactivations and serving checks run one at a time on a host, so each one checks its routes and

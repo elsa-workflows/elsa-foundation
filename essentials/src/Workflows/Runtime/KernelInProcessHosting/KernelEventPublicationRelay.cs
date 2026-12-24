@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// <summary>Reconciles committed Runtime publication generations and their provider-selected starts.</summary>
 internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, TriggerScope scope, BoundScope actors,
     KernelHostCapabilities capabilities, Func<IEventStartAdmissions> bind, TimeProvider clock, ILogger<KernelEventPublicationRelay> logger,
-    bool retainsReceipts = false, bool orderedScan = false, bool adoptExisting = false)
+    bool retainsReceipts = false, bool orderedScan = false)
     : IKernelEventPublicationRegistration
 {
     private const int RuntimePageSize = 16;
@@ -44,7 +44,6 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
     }
 
     public bool SupportsDurableMode => retainsReceipts;
-    public bool AdoptsExistingPublications => adoptExisting;
 
     public void Validate(KernelServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
         IReadOnlyList<WorkflowTriggerBinding> claims)
@@ -58,10 +57,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         var value = new RuntimeKernelEventPublication(new(scope.Persistence, reference.TenantId), plan.SlotId, served.SlotName,
             identity.DefinitionId, revision, source,
             claims.Select(claim => new RuntimeKernelEventEntry(claim.ExecutableNodeId,
-                claim.Metadata[RuntimeKernelEventPublication.EventNameMetadata])
-            {
-                Key = claim.Metadata.GetValueOrDefault(RuntimeKernelEventPublication.PublishKeyMetadata)
-            }).ToArray());
+                claim.Metadata[RuntimeKernelEventPublication.PublishKeyMetadata])).ToArray());
         KernelScheduleAuthority.RequireBoundScope(value.Scope, actors);
         using var validation = scopes.CreateScope();
         EventStartRegistration.ValidatePublication(value.SlotId, Compose(value, source, workflow, validation.ServiceProvider));
@@ -319,7 +315,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         if (material is null || material.Identity.ArtifactId != source.Executable.ArtifactId ||
             material.Identity.ArtifactHash != source.Executable.ArtifactHash)
             throw new InvalidDataException("The immutable Event executable is unavailable.");
-        var workflow = NativeExecutableMapper.Map(material, capabilities.Published, value.DefinitionId,
+        var workflow = NativeExecutableMapper.Map(material, capabilities, value.DefinitionId,
             activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
         return Compose(value, source, workflow, services);
     }
@@ -328,37 +324,20 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
     {
         if (workflow.ExecutableSelection is not { } selection)
             throw new InvalidDataException("The immutable Event executable selection is unavailable.");
-        var legacyOnly = value.Entries.All(entry => entry.Key is null);
-        var legacyNodes = legacyOnly || value.Entries.Any(entry => entry.Key is null)
-            ? NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal)
-            : null;
-        if (legacyOnly && legacyNodes!.Count != value.Entries.Count)
-            throw new InvalidDataException("The immutable Event executable does not match the registered start nodes.");
-
         var published = new WorkflowPublishedStart(source.ReferenceId, source.Kind, source.SourceId, source.SourceVersion,
             source.Executable.DefinitionVersionId, source.Executable.ArtifactVersion, source.ActivationId, value.SlotId,
             value.SlotName, value.Revision, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source))), null);
         var template = WorkflowActor.Start(NativeExecutionModel.Start(workflow), published) with { Input = null };
-        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? moduleStarts = null;
+        if (value.Entries.Count == 0) return [];
+        var (starts, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(
+            services.GetServices<Elsa.Activities.ITriggerIndex>(), workflow, []);
+        if (refusal is not null)
+            throw new InvalidDataException("The installed trigger index refused the retained publish starts.");
         return value.Entries.Select(entry =>
         {
-            var key = KernelEventClaims.PublishedKey(entry);
-            if (entry.Key is not null)
-            {
-                if (moduleStarts is null)
-                {
-                    var (starts, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(
-                        services.GetServices<Elsa.Activities.ITriggerIndex>(), workflow, []);
-                    if (refusal is not null)
-                        throw new InvalidDataException("The installed trigger index refused the retained publish starts.");
-                    moduleStarts = starts;
-                }
-                if (!moduleStarts.TryGetValue(entry.Node, out var start) || start.Key != key)
-                    throw new InvalidDataException("The immutable Event executable does not match the registered Event key.");
-            }
-            else if (legacyNodes is null || !legacyNodes.TryGetValue(entry.Node, out var node) || KernelEventClaims.Name(node) != entry.Name)
-                throw new InvalidDataException("The immutable Event executable does not match the registered Event name.");
-            return new EventStartRegistration(entry.Node, key, source.ActivationId, source.ReferenceId,
+            if (!starts.TryGetValue(entry.Node, out var start) || start.Key != entry.Key)
+                throw new InvalidDataException("The immutable Event executable does not match the registered Event key.");
+            return new EventStartRegistration(entry.Node, entry.Key, source.ActivationId, source.ReferenceId,
                 workflow.Id, selection, template)
             {
                 Mode = source.Mode switch

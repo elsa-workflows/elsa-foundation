@@ -6,26 +6,36 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
-    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true) =>
+    internal const string FixtureDelayUnavailable =
+        "Delay doesn't run on this host yet. Remove it, or wait for an event or an HTTP request instead.";
+
+    internal const string FixtureDispatchUnavailable =
+        "Dispatch Workflow doesn't run on this host yet. Remove it, or start the other workflow from an HTTP endpoint or an event.";
+
+    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true)
+    {
+        new Elsa.Activities.Scripting.ActivitiesScriptingFeature().ConfigureServices(services);
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
         {
             using var scope = provider.CreateScope();
             var serving = provider.GetService<KernelServing>();
             if (projectPrototypeRequests) serving?.WithPrototypeHttp();
             var capabilities = serving?.Capabilities ?? KernelHostCapabilities.All;
-            var installedSchedules = scope.ServiceProvider.GetServices<Activities.IActivitySource>().OfType<LegacyActivitySource>()
-                .SelectMany(source => source.Activities())
+            var installedSchedules = scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()
+                .Concat(scope.ServiceProvider.GetServices<Activities.IActivitySource>().OfType<LegacyActivitySource>()
+                    .SelectMany(source => source.Activities()))
                 .Where(registration => serving?.OwnsRecurringTrigger(registration.Descriptor.Type) == true);
-            var installed = ScriptSource(scope.ServiceProvider).Activities().Concat(installedSchedules).ToArray();
+            Activities.ActivityRegistration[] installed = [ScriptRegistration(scope.ServiceProvider), .. installedSchedules];
             return FixtureActivityRegistry(capabilities, additional: installed);
         });
+    }
 
     public static Activities.IActivityRegistry FixtureActivityRegistry(KernelHostCapabilities capabilities,
         IEnumerable<Activities.IActivitySource>? sources = null, IEnumerable<Activities.ActivityRegistration>? additional = null)
     {
         var extra = (additional ?? []).ToArray();
         var installed = extra.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
-        var registrations = Kernel.Native.NativeActivityCatalog.Supported.Concat(Kernel.Native.PrototypeCompositeCatalog.Supported)
+        var registrations = Kernel.Native.PrototypeCompositeCatalog.Supported
             .Concat(PrototypeExecutableMapper.WaitingActivities)
             .Concat(TestSupport.PrototypeHttpMapping.Supported)
             .Where(pair => !installed.Contains(pair.Key))
@@ -37,11 +47,15 @@ internal static partial class Compiled
             _ => throw new InvalidOperationException("The native bridge executes the fixture activity."), pair.Key switch
             {
                 "Elsa.Timer" or "Elsa.Cron" when !capabilities.Schedules => KernelHostCapabilities.SchedulesUnavailable,
-                "Elsa.Delay" when !capabilities.Timers => KernelHostCapabilities.DelayUnavailable,
-                "Elsa.DispatchWorkflow" when !capabilities.Children => KernelHostCapabilities.DispatchUnavailable,
+                "Elsa.Delay" when !capabilities.Timers => FixtureDelayUnavailable,
+                "Elsa.DispatchWorkflow" when !capabilities.Children => FixtureDispatchUnavailable,
                 "Elsa.HttpEndpoint" when !capabilities.RequestEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value));
-        return new Activities.ActivityRegistry(registrations.Concat(PrimitiveRegistrations.Values).Concat(extra), sources);
+        // A composed host can already supply the same primitive. Keep its actual registrations intact.
+        var primitives = PrimitiveRegistrations.Values.Where(fixture => !extra.Any(item =>
+            item.Descriptor.Type == fixture.Descriptor.Type && item.Descriptor.Version == fixture.Descriptor.Version &&
+            item.ImplementationType == fixture.ImplementationType));
+        return new Activities.ActivityRegistry(registrations.Concat(primitives).Concat(extra), sources);
     }
 }
