@@ -39,7 +39,7 @@ public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, OrderResult
 {
     protected override void Build(IWorkflowBuilder<OrderRequest, OrderResult> workflow)
     {
-        var order = workflow.Sequence.PriceOrder(
+        var order = workflow.PriceOrder(
             orderId: workflow.From(request => request.OrderId),
             quantity: workflow.From(request => request.Quantity),
             couponCode: workflow.From(request => request.CouponCode));
@@ -51,7 +51,7 @@ public sealed class WaitingWorkflow : WorkflowDefinition<OrderRequest, string>
 {
     protected override void Build(IWorkflowBuilder<OrderRequest, string> workflow)
     {
-        workflow.Sequence.Event(eventName: "payment-received");
+        workflow.Event(eventName: "payment-received");
         workflow.Return(workflow.From(request => request.OrderId));
     }
 }

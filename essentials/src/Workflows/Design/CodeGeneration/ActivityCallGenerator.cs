@@ -93,6 +93,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         System.Threading.CancellationToken cancellationToken)
     {
         if (type is { TypeKind: TypeKind.Class, IsAbstract: false, DeclaredAccessibility: Accessibility.Public, ContainingType: null } &&
+            !HasChildren(type) &&
             ReadActivity(type) is { } activity)
             activities.Add(activity);
 
@@ -102,6 +103,11 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
             CollectActivity(nestedType, activities, cancellationToken);
         }
     }
+
+    /// <summary>An activity that runs other activities, such as If, has a hand-written method, because the attributes cannot say how its children are written.</summary>
+    private static bool HasChildren(INamedTypeSymbol type) =>
+        FindTypeAttribute(type, RegisteredNamespace + ".ActivityChildSlotAttribute") is not null ||
+        FindTypeAttribute(type, LegacyAttributeNamespace + ".ActivityChildSlotAttribute") is not null;
 
     private static ActivityMetadata? ReadActivity(INamedTypeSymbol type)
     {
@@ -457,11 +463,17 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         source.Append("        this global::Elsa.Workflows.Design.Core.Authoring.ISequenceBuilder ").Append(sequence).AppendLine(",");
         foreach (var input in inputs)
         {
+            // An input that takes null accepts both a string and a string? value. Only an unannotated type argument allows that.
+            var acceptsNull = input.Type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.Annotated };
+            if (acceptsNull)
+                source.AppendLine("#nullable disable annotations");
             source.Append("        global::Elsa.Workflows.Design.Core.Authoring.ActivityArgument<")
                 .Append(DisplayType(input.Type)).Append("> ").Append(input.Name);
             if (!input.IsRequired)
                 source.Append(" = default");
             source.AppendLine(",");
+            if (acceptsNull)
+                source.AppendLine("#nullable restore annotations");
         }
         source.AppendLine("        string? nodeId = null)");
         source.AppendLine("    {");
@@ -573,8 +585,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
 
     private static IOrderedEnumerable<InputMetadata> OrderInputs(IEnumerable<InputMetadata> inputs) => inputs
         .OrderByDescending(input => input.IsRequired)
-        .ThenBy(input => input.Order)
-        .ThenBy(input => input.Name, StringComparer.Ordinal);
+        .ThenBy(input => input.Order);
 
     private static string MetadataName(INamedTypeSymbol type) =>
         type.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);

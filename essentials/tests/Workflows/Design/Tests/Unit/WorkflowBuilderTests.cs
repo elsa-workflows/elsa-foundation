@@ -1,6 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa.Activities.ControlFlow;
-using Elsa.Activities.If.Authoring;
 using Elsa.Activities.If.Models;
 using Elsa.Activities.Sequence;
 using Elsa.Expressions.Core.Models;
@@ -66,29 +66,32 @@ public sealed class WorkflowBuilderTests
     }
 
     [Fact]
-    public void Generated_direct_request_reads_lower_like_named_whole_members()
+    public void A_request_property_is_read_whole_and_a_nested_one_by_its_json_path()
     {
-        var workflow = new RequestReadWorkflow();
-        var node = Assert.Single(Children(workflow.Compile()));
-        var inputs = node.Inputs.ToDictionary(input => input.ReferenceKey);
+        var node = Assert.Single(Children(new RequestReadWorkflow().Compile()));
+        var inputs = node.Inputs.ToDictionary(input => input.ReferenceKey, input => input.Value);
 
-        Assert.Equal("is-enabled", workflow.Direct!.MemberKey);
-        Assert.Equal("IsEnabled", workflow.Direct.Path);
-        Assert.Equal(inputs["named"].Value.Value!.Value.GetRawText(), inputs["generated"].Value.Value!.Value.GetRawText());
+        Assert.Equal("WorkflowRequest", inputs["direct"].ExpressionType);
+        Assert.Equal("""{"memberKey":"is-enabled"}""", inputs["direct"].Value!.Value.GetRawText());
+        Assert.Equal("WorkflowRequestMember", inputs["nested"].ExpressionType);
+        Assert.Equal("""{"memberKey":"details","memberPath":["isEnabled"]}""", inputs["nested"].Value!.Value.GetRawText());
+        Assert.Equal("""{"memberKey":"details","memberPath":["renamed"]}""", inputs["renamed"].Value!.Value.GetRawText());
+    }
 
-        AssertRead("generated", "is-enabled", null);
-        AssertRead("named", "is-enabled", null);
-        AssertRead("nested", "details", "Details.IsEnabled");
-        AssertRead("explicit", "is-enabled", "IsEnabled");
-        AssertRead("explicit-nested", "details", "Details.IsEnabled");
+    [Fact]
+    public void An_expression_refuses_a_nested_request_property_as_an_argument()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new NestedArgumentWorkflow().Compile());
 
-        void AssertRead(string inputKey, string memberKey, string? path)
-        {
-            var value = inputs[inputKey].Value;
-            Assert.Equal("WorkflowRequest", value.ExpressionType);
-            Assert.Equal(memberKey, value.Value!.Value.GetProperty("memberKey").GetString());
-            Assert.Equal(path, value.Value.Value.GetProperty("path").GetString());
-        }
+        Assert.Contains("Pass the whole 'details'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Return_refuses_a_value_of_another_type()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new WrongReturnWorkflow().Compile());
+
+        Assert.Contains("returns 'System.String', not 'System.Int32'", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -100,7 +103,7 @@ public sealed class WorkflowBuilderTests
 
         var exception = Assert.Throws<ArgumentException>(() => workflow.Compile());
 
-        Assert.Contains("direct request member path", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Select a property of the request", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -398,22 +401,26 @@ public sealed class WorkflowBuilderTests
         public static bool StaticFlag => true;
     }
 
-    private sealed record RequestDetails(bool IsEnabled);
+    private sealed record RequestDetails(bool IsEnabled, [property: JsonPropertyName("renamed")] bool Other = false);
 
     private sealed class RequestReadWorkflow : WorkflowDefinition<RequestFields, Result>
     {
-        public WorkflowRequestRead<bool>? Direct { get; private set; }
-
-        protected override void Build(IWorkflowBuilder<RequestFields, Result> workflow)
-        {
-            Direct = workflow.From(request => request.IsEnabled);
+        protected override void Build(IWorkflowBuilder<RequestFields, Result> workflow) =>
             workflow.Add<Probe, string>("test/probe@1", inputs => inputs
-                .From("generated", Direct)
-                .From("named", workflow.Request.Member<bool>("is-enabled"))
+                .From("direct", workflow.From(request => request.IsEnabled))
                 .From("nested", workflow.From(request => request.Details.IsEnabled))
-                .From("explicit", workflow.Request.Member<bool>("is-enabled", "IsEnabled"))
-                .From("explicit-nested", workflow.Request.Member<bool>("details", "Details.IsEnabled")));
-        }
+                .From("renamed", workflow.From(request => request.Details.Other)));
+    }
+
+    private sealed class NestedArgumentWorkflow : WorkflowDefinition<RequestFields, bool>
+    {
+        protected override void Build(IWorkflowBuilder<RequestFields, bool> workflow) =>
+            workflow.Return(workflow.Expression<bool>("JavaScript", "args.enabled", ("enabled", workflow.From(request => request.Details.IsEnabled))));
+    }
+
+    private sealed class WrongReturnWorkflow : WorkflowDefinition<RequestFields, string>
+    {
+        protected override void Build(IWorkflowBuilder<RequestFields, string> workflow) => workflow.Return(workflow.Value(1));
     }
 
     private sealed class InvalidRequestReadWorkflow(bool staticMember) : WorkflowDefinition<RequestFields, Result>
@@ -447,7 +454,6 @@ public sealed class WorkflowBuilderTests
     private sealed class StructuredWorkflow : WorkflowDefinition<StructuredRequest, string>
     {
         public ActivityCall<string>? Before { get; private set; }
-        public ActivityCall<object?>? Decision { get; private set; }
         public ActivityCall<string>? After { get; private set; }
         public Variable<int>? ThenVariable { get; private set; }
         public ActivityCall<string>? ThenFirst { get; private set; }
@@ -456,7 +462,7 @@ public sealed class WorkflowBuilderTests
         protected override void Build(IWorkflowBuilder<StructuredRequest, string> workflow)
         {
             Before = workflow.Sequence.Add<Probe, string>("test/probe@1", nodeId: "before");
-            Decision = workflow.If(
+            workflow.If(
                 workflow.From(request => request.Enabled),
                 then: branch =>
                 {
@@ -524,7 +530,6 @@ public sealed class WorkflowBuilderTests
         {
             var root = workflow.Variable("memo", "root");
             workflow.AddStructured<IfActivity, object?>(
-                "elsa.if@1",
                 structure =>
                 {
                     var outer = structure.Sequence("then", branch =>

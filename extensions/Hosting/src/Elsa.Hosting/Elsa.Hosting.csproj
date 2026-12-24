@@ -18,6 +18,7 @@
     <ProjectReference Include="../../../../essentials/src/Events/Elsa.Events/Elsa.Events.csproj" />
     <ProjectReference Include="../../../../essentials/src/Expressions/Elsa.Expressions/Elsa.Expressions.csproj" />
     <ProjectReference Include="../../../../essentials/src/Expressions/JavaScript/Jint/Elsa.Expressions.JavaScript.Jint.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj" />
     <ProjectReference Include="../../../../essentials/src/Locking/Database/Elsa.Locking.Database.csproj" />
     <ProjectReference Include="../../../../essentials/src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj" />
     <ProjectReference Include="../../../../essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj" />
@@ -27,7 +28,7 @@
     <ProjectReference Include="../../../../essentials/src/Workflows/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
     <ProjectReference Include="../../../../essentials/src/Workflows/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
   </ItemGroup>
-  <!-- The package brings the generator that gives a workflow class a method per activity, such as Sequence.WriteLine(...). -->
+  <!-- The package brings the generator that gives a workflow class a method per activity, such as WriteLine(...). -->
   <ItemGroup>
     <ProjectReference Include="../../../../essentials/src/Workflows/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
                       ReferenceOutputAssembly="false" PrivateAssets="all" />

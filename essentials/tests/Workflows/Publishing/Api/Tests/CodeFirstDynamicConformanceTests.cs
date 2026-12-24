@@ -36,6 +36,8 @@ public sealed class CodeFirstDynamicConformanceTests
 {
     private const string ProducerVersionId = "actver_L_fnSHOvU1fBt1DIPoBkEOI3idvorapeGRYQMbhDXkE";
     private const string ConsumerVersionId = "actver_Y5CcEH_PHxAHMVlKY8akaR3uJhPUUhRg30v4Rtppyk0";
+    private static readonly string SequenceVersionId = ActivityCatalogStableIds.VersionId(
+        "Elsa.Sequence", ActivityTypeMetadata.GetRegisteredVersion(typeof(Elsa.Activities.Sequence.Activities.Sequence)))!;
     private const string MemberVersionId = "member-scoped@1";
     private static readonly DateTimeOffset CompiledAt = new(2026, 7, 16, 12, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -422,13 +424,13 @@ public sealed class CodeFirstDynamicConformanceTests
     {
         var root = new ActivityNode(
             "root",
-            "elsa.sequence@1",
+            SequenceVersionId,
             Inputs: [],
             Outputs: [],
             new ActivityNodeStructure(
                 "elsa.sequence.structure",
                 "1.0.0",
-                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new SequenceAuthoredStructure(activities, variables))));
+                Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new SequenceAuthoredStructure(activities, []))));
         return new WorkflowDefinitionState(variables, root, [], [], null);
     }
 
@@ -448,7 +450,7 @@ public sealed class CodeFirstDynamicConformanceTests
 
     private static IReadOnlyCollection<ActivityDefinitionVersion> ActivityVersions() =>
     [
-        ActivityVersion("elsa.sequence@1", "Elsa.Sequence", []),
+        ActivityVersion(SequenceVersionId, "Elsa.Sequence", []),
         ActivityVersion(ProducerVersionId, typeof(GeneratedProducerActivity).FullName!, []),
         ActivityVersion(MemberVersionId, typeof(MemberScopedActivity).FullName!,
             [InputDefinition("payload-custom", TypeAliasConvention.CanonicalAlias(typeof(MemberScopedLiteral)))]),
@@ -488,7 +490,7 @@ public sealed class CodeFirstDynamicConformanceTests
                 id switch
                 {
                     // Producer/consumer catalog keys already carry the generated CLR type's full name.
-                    "elsa.sequence@1" => TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.Sequence.Activities.Sequence)),
+                    _ when id == SequenceVersionId => TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.Sequence.Activities.Sequence)),
                     _ => activityTypeKey
                 })),
             Inputs = inputs
@@ -570,13 +572,12 @@ public sealed class CodeFirstDynamicConformanceTests
                 url: new Uri("https://example.invalid/"), method: "GET", nodeId: "request");
             ActivityResultSource<int?> status = request.Outputs.StatusCode;
             ActivityResultSource<string> body = request.Outputs.ResponseBody;
-            var branch = workflow.Sequence.Switch(value: body, nodeId: "switch");
+            workflow.Switch(body, new() { ["ready"] = ready => ready.WriteLine(text: "matched") }, nodeId: "switch");
 
             Assert.Equal("request", request.Node.NodeId);
             Assert.Equal(("request", "$result"), (request.Result.ProducerNodeId, request.Result.ProjectionKey));
             Assert.Equal(("request", "StatusCode"), (status.ProducerNodeId, status.ProjectionKey));
             Assert.Equal(("request", "Timeout"), (request.Outcomes.Timeout.Node.NodeId, request.Outcomes.Timeout.OutcomeKey));
-            Assert.Equal(("switch", "Default"), (branch.Outcomes.Default.Node.NodeId, branch.Outcomes.Default.OutcomeKey));
         }
     }
 

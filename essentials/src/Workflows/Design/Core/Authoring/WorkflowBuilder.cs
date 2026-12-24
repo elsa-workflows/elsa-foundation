@@ -2,6 +2,7 @@ extern alias ActivityContracts;
 
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Reflection;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -12,36 +13,68 @@ using RegisteredActivityInputAttribute = ActivityContracts::Elsa.Activities.Acti
 
 namespace Elsa.Workflows.Design.Core.Authoring;
 
+/// <summary>
+/// Describes a workflow in C#. The calls add steps, they do not run them: values are read when the workflow runs, with
+/// <see cref="From{T}"/>, <see cref="Expression{T}"/>, a variable, or the result of an earlier activity.
+/// </summary>
 public interface IWorkflowBuilder<TRequest, TResult> : ISequenceBuilder
 {
     WorkflowRequestSource<TRequest> Request { get; }
     ISequenceBuilder Sequence { get; }
+
+    /// <summary>Reads a property of the request, such as <c>order => order.Customer.City</c>.</summary>
     WorkflowRequestRead<T> From<T>(System.Linq.Expressions.Expression<Func<TRequest, T>> member);
+
+    /// <summary>A value that is fixed when the workflow is published.</summary>
     WorkflowValue<T> Value<T>(T? literal);
-    ExpressionSource<T> Expression<T>(string language, string source);
+
+    /// <summary>
+    /// A value computed when the workflow runs. A JavaScript expression reads a variable as <c>variables.Name</c>, and an argument
+    /// as <c>args.name</c>: <c>Expression&lt;bool&gt;("JavaScript", "args.quantity &gt; 10", ("quantity", workflow.From(order => order.Quantity)))</c>.
+    /// </summary>
+    ExpressionSource<T> Expression<T>(string language, string source, params (string Name, IWorkflowValue Value)[] arguments);
+
+    /// <summary>Ends the workflow with this result.</summary>
     void Return(WorkflowValue<TResult> result);
 }
 
+/// <summary>Adds steps that run one after the other: in the workflow itself, in a branch, or in the body of a loop.</summary>
 public interface ISequenceBuilder
 {
     string ScopeId { get; }
+
+    /// <summary>Declares a variable for this sequence and the sequences inside it. In a loop body it starts again on each pass.</summary>
     Variable<T> Variable<T>(string name, T? initialValue = default);
+
     void Set<T>(Variable<T> variable, WorkflowValue<T> value);
     void Merge<T>(Variable<T> variable, WorkflowValue<T> mergedValue);
     void Reduce<T>(Variable<T> variable, WorkflowValue<T> reducedValue);
+
+    /// <summary>Ties the run to something in your app, such as an order number, so that events can find it.</summary>
     void SetCorrelationId(WorkflowValue<string> correlationId);
+
+    /// <summary>Names the run, for people who look at the list of runs.</summary>
     void SetInstanceName(WorkflowValue<string> instanceName);
+
+    /// <summary>Sets a named output besides the workflow's result.</summary>
     void SetOutput<T>(string outputKey, WorkflowValue<T> value);
+
+    /// <summary>Ends the workflow without a result.</summary>
     void Finish(string outcomeKey = "Done");
+
+    /// <summary>Ends the workflow with this result, also from within a branch or a loop.</summary>
     void Return<T>(WorkflowValue<T> result);
+
     void Control(string outcomeKey);
+
+    /// <summary>Adds an activity by its version id. Workflow classes use the generated method of the activity instead, such as <c>WriteLine(...)</c>.</summary>
     ActivityCall<TResult> Add<TActivity, TResult>(
         string activityVersionId,
         Action<IActivityInputBuilder<TActivity>>? inputs = null,
         string? nodeId = null);
 
+    /// <summary>Adds an activity that runs other activities. An activity such as If offers its own method on top of this.</summary>
     ActivityCall<TResult> AddStructured<TActivity, TResult>(
-        string activityVersionId,
         Func<IActivityStructureBuilder, ActivityNodeStructure> structure,
         Action<IActivityInputBuilder<TActivity>>? inputs = null,
         string? nodeId = null);
@@ -59,20 +92,22 @@ public interface IActivityStructureBuilder
     ActivityNode Sequence(
         string regionKey,
         Action<ISequenceBuilder> build,
-        string? nodeId = null,
-        string activityVersionId = "elsa.sequence@1");
+        string? nodeId = null);
+
+    /// <summary>Reads a variable that the activity itself gives each pass of <paramref name="slot"/>, such as the current item of a loop.</summary>
+    WorkflowValue<T> Variable<T>(string name, ISequenceBuilder slot);
 }
 
 public interface IActivityInputBuilder<TActivity>
 {
     IActivityInputBuilder<TActivity> Set<T>(string inputKey, ActivityArgument<T> argument);
-    IActivityInputBuilder<TActivity> From<T>(string inputKey, WorkflowValue<T> source);
+    IActivityInputBuilder<TActivity> From<T>(string inputKey, IWorkflowValue<T> source);
     IActivityInputBuilder<TActivity> Value<T>(string inputKey, T? literal);
 }
 
 public sealed class WorkflowRequestSource<TRequest>
 {
-    public WorkflowRequestRead<T> Member<T>(string memberKey, string? path = null) => new(memberKey, path);
+    public WorkflowRequestRead<T> Member<T>(string memberKey) => new(memberKey, []);
 }
 
 public sealed class Variable<T>
@@ -126,15 +161,12 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     {
         ArgumentNullException.ThrowIfNull(member);
         var path = ReadMemberPath(member.Body);
-        var memberKey = StableKey.From(path.Split('.')[0]);
-        var directMember = member.Body is System.Linq.Expressions.MemberExpression access &&
-            ReferenceEquals(access.Expression, member.Parameters[0]);
-        return new WorkflowRequestRead<T>(memberKey, path, lowerAsWholeMember: directMember);
+        return new WorkflowRequestRead<T>(StableKey.From(path[0].Name), path.Skip(1).Select(JsonName).ToArray());
     }
 
     public WorkflowValue<T> Value<T>(T? literal) => new LiteralWorkflowValue<T>(literal);
 
-    public ExpressionSource<T> Expression<T>(string language, string source) => new(language, source);
+    public ExpressionSource<T> Expression<T>(string language, string source, params (string Name, IWorkflowValue Value)[] arguments) => new(language, source, arguments);
 
     public void Set<T>(Variable<T> variable, WorkflowValue<T> value)
         => _root.Set(variable, value);
@@ -166,10 +198,9 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         string? nodeId = null) => _root.Add<TActivity, TActivityResult>(activityVersionId, inputs, nodeId);
 
     public ActivityCall<TActivityResult> AddStructured<TActivity, TActivityResult>(
-        string activityVersionId,
         Func<IActivityStructureBuilder, ActivityNodeStructure> structure,
         Action<IActivityInputBuilder<TActivity>>? inputs = null,
-        string? nodeId = null) => _root.AddStructured<TActivity, TActivityResult>(activityVersionId, structure, inputs, nodeId);
+        string? nodeId = null) => _root.AddStructured<TActivity, TActivityResult>(structure, inputs, nodeId);
 
     public void Return(WorkflowValue<TResult> result)
         => _root.Return(result);
@@ -179,10 +210,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
 
     internal WorkflowDefinitionState BuildState()
     {
-        // The current publisher projects workflow variables from the root Sequence structure while
-        // WorkflowDefinitionState also owns the declarations at document scope. Keep the mirrored
-        // authored representation until the publisher consumes the document-level declarations.
-        var root = _root.Lower("elsa.sequence@1");
+        var root = _root.Lower();
         return new WorkflowDefinitionState(_root.Variables.ToArray(), root, WorkflowRequestInputs.Declare(typeof(TRequest)), _returnsResult ? [ResultOutput()] : [], null);
     }
 
@@ -221,19 +249,25 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         return nodeId;
     }
 
-    private static string ReadMemberPath(System.Linq.Expressions.Expression expression)
+    private static MemberInfo[] ReadMemberPath(System.Linq.Expressions.Expression expression)
     {
-        var members = new Stack<string>();
+        var members = new Stack<MemberInfo>();
         while (expression is System.Linq.Expressions.MemberExpression member)
         {
-            members.Push(member.Member.Name);
+            members.Push(member.Member);
             expression = member.Expression!;
         }
 
         if (expression is not System.Linq.Expressions.ParameterExpression || members.Count == 0)
-            throw new ArgumentException("A workflow request source must be a direct request member path.");
-        return string.Join('.', members);
+            throw new ArgumentException("Select a property of the request, such as order => order.Customer.City. Use an expression to compute a value.");
+        return members.ToArray();
     }
+
+    /// <summary>The name a nested property has in the stored request, which is JSON.</summary>
+    private static string JsonName(MemberInfo member) =>
+        member.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
+        ?? Elsa.Serialization.Core.JsonBaseline.Options.PropertyNamingPolicy?.ConvertName(member.Name)
+        ?? member.Name;
 
     private sealed class SequenceBuilder(
         WorkflowBuilder<TRequest, TResult> owner,
@@ -287,7 +321,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(outputKey);
             ArgumentNullException.ThrowIfNull(value);
-            EnsureVisible(value.Scope);
+            EnsureVisible(value);
             AddIntrinsic(
                 WorkflowIntrinsicAuthoringIds.SetOutput,
                 new AuthoredWorkflowIntrinsic(
@@ -311,6 +345,8 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         public void Return<T>(WorkflowValue<T> result)
         {
             ArgumentNullException.ThrowIfNull(result);
+            if (!typeof(TResult).IsAssignableFrom(typeof(T)))
+                throw new ArgumentException($"The workflow returns '{typeof(TResult)}', not '{typeof(T)}'.", nameof(result));
             // The engine has no Return step: a return is the workflow's result output, and then the end.
             owner._returnsResult = true;
             SetOutput(ICodeFirstWorkflow.ResultOutputName, result);
@@ -332,21 +368,22 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
             string? nodeId = null) => AddCore<TActivity, TActivityResult>(activityVersionId, null, inputs, nodeId);
 
         public ActivityCall<TActivityResult> AddStructured<TActivity, TActivityResult>(
-            string activityVersionId,
             Func<IActivityStructureBuilder, ActivityNodeStructure> structure,
             Action<IActivityInputBuilder<TActivity>>? inputs = null,
             string? nodeId = null)
         {
             ArgumentNullException.ThrowIfNull(structure);
-            return AddCore<TActivity, TActivityResult>(activityVersionId, structure, inputs, nodeId);
+            return AddCore<TActivity, TActivityResult>(InstalledActivityVersion.IdOf(typeof(TActivity)), structure, inputs, nodeId);
         }
 
-        public ActivityNode Lower(string activityVersionId)
+        public ActivityNode Lower()
         {
-            var payload = JsonValueConversion.SerializeToElement(new { activities = _activities, variables = _variables });
+            // The workflow declares the root's variables. A second declaration here would be a different variable with the same name.
+            IReadOnlyList<VariableDefinition> variables = isWorkflowRoot ? [] : _variables;
+            var payload = JsonValueConversion.SerializeToElement(new { activities = _activities, variables });
             return new ActivityNode(
                 nodeId,
-                activityVersionId,
+                InstalledActivityVersion.SequenceId,
                 Inputs: [],
                 Outputs: [],
                 new ActivityNodeStructure("elsa.sequence.structure", "1.0.0", payload));
@@ -389,8 +426,8 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         {
             ArgumentNullException.ThrowIfNull(variable);
             ArgumentNullException.ThrowIfNull(value);
-            EnsureVisible(variable.Value.Scope);
-            EnsureVisible(value.Scope);
+            EnsureVisible(variable.Value);
+            EnsureVisible(value);
             var id = kind switch
             {
                 AuthoredWorkflowIntrinsicKind.Set => WorkflowIntrinsicAuthoringIds.Set,
@@ -410,7 +447,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         private void AddValueEffectIntrinsic<T>(AuthoredWorkflowIntrinsicKind kind, WorkflowValue<T> value)
         {
             ArgumentNullException.ThrowIfNull(value);
-            EnsureVisible(value.Scope);
+            EnsureVisible(value);
             var id = kind switch
             {
                 AuthoredWorkflowIntrinsicKind.SetCorrelationId => WorkflowIntrinsicAuthoringIds.SetCorrelationId,
@@ -434,14 +471,14 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
             _activities.Add(new ActivityNode(nodeId, activityVersionId, inputs, []) { Intrinsic = intrinsic });
         }
 
-        private void EnsureVisible(WorkflowValueScope source)
+        private void EnsureVisible(IWorkflowValue value)
         {
-            if (source.Kind == WorkflowValueScopeKind.Unscoped || source.ScopeId is null || ContainsScope(source.ScopeId))
-                return;
-
-            var code = source.Kind == WorkflowValueScopeKind.Variable ? "VF-AUTH-003" : "VF-AUTH-004";
-            var noun = source.Kind == WorkflowValueScopeKind.Variable ? "Variable" : "Activity result";
-            throw new InvalidOperationException($"{code}: {noun} declared in scope '{source.ScopeId}' is not visible from scope '{ScopeId}'.");
+            foreach (var source in value.Scopes.Where(source => !ContainsScope(source.ScopeId)))
+            {
+                var code = source.Kind == WorkflowValueScopeKind.Variable ? "VF-AUTH-003" : "VF-AUTH-004";
+                var noun = source.Kind == WorkflowValueScopeKind.Variable ? "Variable" : "Activity result";
+                throw new InvalidOperationException($"{code}: {noun} declared in scope '{source.ScopeId}' is not visible from scope '{ScopeId}'.");
+            }
         }
 
         private sealed class ActivityInputBuilder<TActivity>(SequenceBuilder sequence) : IActivityInputBuilder<TActivity>
@@ -454,20 +491,36 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
                 if (argument.Kind == ActivityArgumentKind.Omitted)
                     return this;
                 if (argument.Kind == ActivityArgumentKind.Source)
-                    sequence.EnsureVisible(argument.Source!.Scope);
+                    sequence.EnsureVisible(argument.Source!);
+                return Add(inputKey, argument.Lower(inputKey, FindInput(inputKey)), argument.Conversion);
+            }
+
+            public IActivityInputBuilder<TActivity> From<T>(string inputKey, IWorkflowValue<T> source)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(inputKey);
+                ArgumentNullException.ThrowIfNull(source);
+                sequence.EnsureVisible(source);
+                return Add(inputKey, source.Lower(FindInput(inputKey)));
+            }
+
+            private static PropertyInfo? FindInput(string inputKey)
+            {
                 var properties = typeof(TActivity).GetProperties(BindingFlags.Public | BindingFlags.Instance);
-                var member = properties.FirstOrDefault(property =>
+                return properties.FirstOrDefault(property =>
                     property.SetMethod is { IsPublic: true } &&
                     property.GetCustomAttribute<RegisteredActivityInputAttribute>(inherit: true) is { } registered &&
                     (registered.Key ?? property.Name) == inputKey)
                     ?? properties.FirstOrDefault(property =>
                         property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } legacy &&
                         (legacy.Key ?? property.Name) == inputKey);
-                _inputs[inputKey] = new ArgumentState(inputKey, argument.Lower(inputKey, member), null, null, null, null, argument.Conversion);
+            }
+
+            private ActivityInputBuilder<TActivity> Add(string inputKey, ArgumentValue value, AuthoredValueConversionRequest? conversion = null)
+            {
+                _inputs[inputKey] = new ArgumentState(inputKey, value, null, null, null, null, conversion);
                 return this;
             }
 
-            public IActivityInputBuilder<TActivity> From<T>(string inputKey, WorkflowValue<T> source) => Set(inputKey, ActivityArgument.From(source));
             public IActivityInputBuilder<TActivity> Value<T>(string inputKey, T? literal) => Set(inputKey, ActivityArgument.Value(literal));
 
             public IReadOnlyCollection<ArgumentState> Build() => _inputs.Values.OrderBy(input => input.ReferenceKey, StringComparer.Ordinal).ToArray();
@@ -485,18 +538,19 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         public ActivityNode Sequence(
             string regionKey,
             Action<ISequenceBuilder> build,
-            string? requestedNodeId = null,
-            string activityVersionId = "elsa.sequence@1")
+            string? requestedNodeId = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(regionKey);
             ArgumentNullException.ThrowIfNull(build);
-            ArgumentException.ThrowIfNullOrWhiteSpace(activityVersionId);
             var regionNodeId = owner.AllocateRegionNodeId(nodeId, regionKey, requestedNodeId);
             var regionScopeId = $"{parent.ScopeId}/{nodeId}:{StableKey.From(regionKey)}";
             var region = new SequenceBuilder(owner, regionScopeId, regionNodeId, parent);
             build(region);
-            return region.Lower(activityVersionId);
+            return region.Lower();
         }
+
+        public WorkflowValue<T> Variable<T>(string name, ISequenceBuilder slot) =>
+            new VariableRead<T>(new VariableReference(name, nodeId), slot.ScopeId);
     }
 }
 

@@ -2,6 +2,7 @@ using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Tasks.Core;
 using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -36,7 +37,16 @@ internal sealed class PublishWorkflows(
 
     private async Task PublishAsync(Type type, CancellationToken cancellationToken)
     {
-        var executable = await CompileAsync(type, cancellationToken);
+        WorkflowExecutable executable;
+        try
+        {
+            executable = await CompileAsync(type, cancellationToken);
+        }
+        catch (WorkflowExecutableCompilationException exception)
+        {
+            throw new InvalidOperationException($"Workflow '{type}' could not be published: {Reason(exception)}", exception);
+        }
+
         await executables.SaveAsync(executable, cancellationToken);
         for (var attempt = 1; ; attempt++)
         {
@@ -48,6 +58,13 @@ internal sealed class PublishWorkflows(
                 throw new InvalidOperationException($"Workflow '{type}' could not be published: {result.Diagnostic}");
         }
     }
+
+    private static string Reason(WorkflowExecutableCompilationException exception) => exception.InnerException switch
+    {
+        ActivityDataSelectionRejectedException refused => string.Join(" ", refused.Findings.Select(finding => $"{finding.Path}: {finding.Message}")),
+        { } cause => cause.Message,
+        null => exception.Message
+    };
 
     private async Task<WorkflowExecutable> CompileAsync(Type type, CancellationToken cancellationToken)
     {
