@@ -21,16 +21,33 @@ namespace Elsa.Workflows.Design.Tests.Unit;
 public sealed class WorkflowBuilderTests
 {
     [Fact]
-    public void Definition_builds_once_per_version_and_sequence_preserves_call_order()
+    public void Sequence_preserves_call_order_and_two_compilations_are_equal()
     {
-        var definition = new TestWorkflow();
+        var first = new TestWorkflow().Compile();
+        var second = new TestWorkflow().Compile();
 
-        var first = definition.Compile("version-1");
-        var second = definition.Compile("version-1");
+        Assert.Equal(["write-1", "write-2", "intrinsic-3", "intrinsic-4"], Children(first).Select(node => node.NodeId));
+        Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(second));
+    }
 
-        Assert.Same(first, second);
-        Assert.Equal(1, definition.BuildCount);
-        Assert.Equal(["write-1", "write-2", "intrinsic-3"], Children(first).Select(node => node.NodeId));
+    [Fact]
+    public void Request_properties_are_the_workflow_inputs()
+    {
+        var inputs = new OrderWorkflow().Compile().Inputs;
+
+        Assert.Equal(
+            [("order-id", "OrderId", "String", true), ("quantity", "Quantity", "Int32", true), ("coupon-code", "CouponCode", "String", false)],
+            inputs.Select(input => (input.Name, input.DisplayName, input.Type.Alias, input.IsRequired)));
+        Assert.Equal(
+            new Dictionary<string, object?> { ["order-id"] = "A-1", ["quantity"] = 2, ["coupon-code"] = null },
+            WorkflowRequestInputs.Read(new OrderRequest("A-1", 2, null)));
+    }
+
+    private sealed record OrderRequest(string OrderId, int Quantity, string? CouponCode);
+
+    private sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, string>
+    {
+        protected override void Build(IWorkflowBuilder<OrderRequest, string> workflow) => workflow.Return(workflow.From(order => order.OrderId));
     }
 
     [Fact]
@@ -272,14 +289,15 @@ public sealed class WorkflowBuilderTests
         var state = new IntrinsicWorkflow().Compile();
         var children = Children(state).ToArray();
 
-        Assert.Equal(5, children.Length);
+        Assert.Equal(6, children.Length);
         Assert.Equal(
             [
                 AuthoredWorkflowIntrinsicKind.Set,
                 AuthoredWorkflowIntrinsicKind.Merge,
                 AuthoredWorkflowIntrinsicKind.Reduce,
                 AuthoredWorkflowIntrinsicKind.Control,
-                AuthoredWorkflowIntrinsicKind.Return
+                AuthoredWorkflowIntrinsicKind.SetOutput,
+                AuthoredWorkflowIntrinsicKind.Finish
             ],
             children.Select(node => node.Intrinsic!.Kind));
 
@@ -296,7 +314,10 @@ public sealed class WorkflowBuilderTests
         var outcome = Assert.IsType<JsonElement>(Assert.Single(children[3].Inputs).Value.Value);
         Assert.Equal("Approved", outcome.GetString());
         Assert.Equal("String", children[4].Intrinsic!.ValueType!.Alias);
-        Assert.Equal("value", Assert.Single(children[4].Inputs).ReferenceKey);
+        Assert.Equal(["name", "value"], children[4].Inputs.Select(input => input.ReferenceKey).Order(StringComparer.Ordinal));
+        var result = Assert.Single(state.Outputs);
+        Assert.Equal("result", result.Name);
+        Assert.Equal("String", result.Type.Alias);
         var json = JsonSerializer.Serialize(state);
         Assert.DoesNotContain("ActivityArgument", json, StringComparison.Ordinal);
         var roundTripped = JsonSerializer.Deserialize<WorkflowDefinitionState>(json)!;
@@ -350,11 +371,8 @@ public sealed class WorkflowBuilderTests
 
     private sealed class TestWorkflow : WorkflowDefinition<Request, Result>
     {
-        public int BuildCount { get; private set; }
-
         protected override void Build(IWorkflowBuilder<Request, Result> workflow)
         {
-            BuildCount++;
             workflow.Sequence.Add<Write, string>("test/write@1", nodeId: "write-1");
             workflow.Sequence.Add<Write, string>("test/write@1", nodeId: "write-2");
             workflow.Return(workflow.Value(new Result("done")));
