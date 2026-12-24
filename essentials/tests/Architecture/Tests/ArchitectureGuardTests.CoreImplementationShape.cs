@@ -68,10 +68,11 @@ public sealed partial class ArchitectureGuardTests
         ],
         ["Elsa.Workflows.Design.Core"] =
         [
-            "Elsa.Workflows.Design.Core.Authoring.WorkflowBuilder`2",
-            "Elsa.Workflows.Design.Core.Authoring.WorkflowBuilder`2+ActivityStructureBuilder",
-            "Elsa.Workflows.Design.Core.Authoring.WorkflowBuilder`2+SequenceBuilder",
-            "Elsa.Workflows.Design.Core.Authoring.WorkflowBuilder`2+SequenceBuilder+ActivityInputBuilder`1",
+            "Elsa.Workflows.WorkflowBuilder`1",
+            "Elsa.Workflows.WorkflowBuilder`2",
+            "Elsa.Workflows.WorkflowBuilder`1+ActivityStructureBuilder",
+            "Elsa.Workflows.WorkflowBuilder`1+SequenceBuilder",
+            "Elsa.Workflows.WorkflowBuilder`1+SequenceBuilder+ActivityInputBuilder`1",
             "Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService",
             "Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService",
             "Elsa.Workflows.Design.Core.Services.ScopedVariableReferenceRemapper",

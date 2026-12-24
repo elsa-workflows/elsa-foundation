@@ -13,9 +13,6 @@ namespace Elsa.Hosting;
 /// <summary>The activity classes installed in this app, as the versions the workflow compiler looks up.</summary>
 internal sealed class InstalledActivities(ClrActivityReconciliationSource installed) : IActivityDefinitionVersionStore, IActivityDefinitionLookup
 {
-    /// <summary>The id a workflow written in C# gives its sequences, because the builder does not know which Sequence is installed.</summary>
-    private const string AuthoredSequenceId = "elsa.sequence@1";
-
     private IReadOnlyDictionary<string, ActivityDefinitionVersion>? _versions;
 
     public Task<ActivityDefinitionVersion> GetAsync(string versionId, CancellationToken cancellationToken = default) =>
@@ -40,7 +37,7 @@ internal sealed class InstalledActivities(ClrActivityReconciliationSource instal
     }
 
     public async Task<IReadOnlyList<ActivityDefinitionVersion>> ListAsync(CancellationToken cancellationToken = default) =>
-        (await ReadAsync(cancellationToken)).Values.Distinct().ToArray();
+        (await ReadAsync(cancellationToken)).Values.ToArray();
 
     public async Task<IActivityDefinitionVersion> GetVersion(string versionId, CancellationToken cancellationToken = default) =>
         await GetWithDefinitionAsync(versionId, cancellationToken);
@@ -65,10 +62,7 @@ internal sealed class InstalledActivities(ClrActivityReconciliationSource instal
     {
         if (_versions is { } read)
             return read;
-        var versions = (await installed.Read(cancellationToken)).Select(ToVersion)
-            .ToDictionary(version => version.Id, StringComparer.Ordinal);
-        versions[AuthoredSequenceId] = versions.Values.Single(version => version.Definition!.ActivityTypeKey == "Elsa.Sequence");
-        return _versions = versions;
+        return _versions = (await installed.Read(cancellationToken)).Select(ToVersion).ToDictionary(version => version.Id, StringComparer.Ordinal);
     }
 
     private static ActivityDefinitionVersion ToVersion(ActivityVersionReconciliationModel activity)

@@ -1,7 +1,9 @@
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Tasks.Core;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
+using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -17,6 +19,7 @@ namespace Elsa.Hosting;
 internal sealed class PublishWorkflows(
     EmbeddedWorkflows workflows,
     IServiceProvider services,
+    InstalledActivities activities,
     IWellKnownTypeRegistry types,
     IWorkflowExecutableCompiler compiler,
     IWorkflowExecutableStore executables,
@@ -36,7 +39,16 @@ internal sealed class PublishWorkflows(
 
     private async Task PublishAsync(Type type, CancellationToken cancellationToken)
     {
-        var executable = await CompileAsync(type, cancellationToken);
+        WorkflowExecutable executable;
+        try
+        {
+            executable = await CompileAsync(type, cancellationToken);
+        }
+        catch (WorkflowExecutableCompilationException exception)
+        {
+            throw new InvalidOperationException($"Workflow '{type}' could not be published: {Reason(exception)}", exception);
+        }
+
         await executables.SaveAsync(executable, cancellationToken);
         for (var attempt = 1; ; attempt++)
         {
@@ -49,11 +61,19 @@ internal sealed class PublishWorkflows(
         }
     }
 
+    private static string Reason(WorkflowExecutableCompilationException exception) => exception.InnerException switch
+    {
+        ActivityDataSelectionRejectedException refused => string.Join(" ", refused.Findings.Select(finding => $"{finding.Path}: {finding.Message}")),
+        { } cause => cause.Message,
+        null => exception.Message
+    };
+
     private async Task<WorkflowExecutable> CompileAsync(Type type, CancellationToken cancellationToken)
     {
         var id = EmbeddedWorkflows.DefinitionId(type);
         var workflow = (ICodeFirstWorkflow)ActivatorUtilities.CreateInstance(services, type);
         RegisterTypes(workflow.RequestType);
+        var sequence = (await activities.ListByDefinitionAsync(ActivityCatalogStableIds.DefinitionId("Elsa.Sequence")!, cancellationToken)).Single();
         var now = time.GetUtcNow();
         return await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             VersionId: id,
@@ -63,7 +83,7 @@ internal sealed class PublishWorkflows(
             ExpiresAt: null,
             ArtifactIdPrefix: "artifact-")
         {
-            Source = new WorkflowExecutableCompileSource(id, id, Version, workflow.Compile(), Source.Kind, id, Version)
+            Source = new WorkflowExecutableCompileSource(id, id, Version, workflow.Compile(sequence.Id), Source.Kind, id, Version)
         }, cancellationToken);
     }
 
