@@ -75,6 +75,14 @@ export async function variableRenameJourney(page: Page, info: TestInfo, capture:
   await expect(notice).toContainText("Renamed 'order' to 'purchase'. 1 script read was updated; 1 reference needs your attention.");
   await expect(notice).toContainText("reads variables by a computed name and could read 'order'");
   await capture(page, info, "rename-notice");
+  // A small phone leaves the editor little height; the notice and its actions must still be reachable.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 640 });
+  await capture(page, info, "rename-notice-short");
+  await expect(notice.getByRole("button", { name: "Dismiss", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(notice.getByRole("button", { name: "Write Line · Text, go to input", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(notice).toBeInViewport({ ratio: 0.99 });
+  await page.setViewportSize(viewport);
 
   await notice.getByRole("button", { name: "Write Line · Text, go to input", exact: true }).click();
   await expect(designerTab).toHaveAttribute("aria-selected", "true");
