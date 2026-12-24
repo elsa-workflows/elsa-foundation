@@ -192,8 +192,8 @@ public sealed class Elsa3VariableStartingValueTests
     [Fact]
     public void A_custom_driver_with_the_same_type_name_is_not_the_Elsa_3_default()
     {
-        Assert.Equal(Elsa3StorageDriverCorrections.DriverKind.Custom, Elsa3StorageDriverCorrections.Classify("Acme.WorkflowInstanceStorageDriver, Acme"));
-        Assert.Equal(Elsa3StorageDriverCorrections.DriverKind.WorkflowInstance, Elsa3StorageDriverCorrections.Classify("WorkflowInstanceStorageDriver"));
+        Assert.Equal(Elsa3StorageDriverRefusals.DriverKind.Custom, Elsa3StorageDriverRefusals.Classify("Acme.WorkflowInstanceStorageDriver, Acme"));
+        Assert.Equal(Elsa3StorageDriverRefusals.DriverKind.WorkflowInstance, Elsa3StorageDriverRefusals.Classify("WorkflowInstanceStorageDriver"));
     }
 
     public static TheoryData<string, string, string, string> Refusals => new()

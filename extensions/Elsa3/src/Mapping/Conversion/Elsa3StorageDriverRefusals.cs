@@ -7,7 +7,7 @@ namespace Elsa3.Mapping.Conversion;
 /// A storage-driver refusal: what the migrator must change in Elsa 3 about a member that Elsa 4 cannot store as Elsa 3 did.
 /// <paramref name="Metadata"/> names the member and the Elsa 3 driver type, so a report never has to parse the message.
 /// </summary>
-internal sealed record Elsa3StorageDriverCorrection(string Code, string Message, string Guidance, IReadOnlyDictionary<string, string> Metadata);
+internal sealed record Elsa3StorageDriverRefusal(string Code, string Message, string Guidance, IReadOnlyDictionary<string, string> Metadata);
 
 /// <summary>
 /// Converts Elsa 3 storage drivers to Elsa 4's default storage (<c>elsa.json</c>, stored with the workflow instance), on
@@ -16,9 +16,9 @@ internal sealed record Elsa3StorageDriverCorrection(string Code, string Message,
 /// the instance and the Memory driver never persisted it. Elsa 4 persists every such member with the instance, so both are
 /// refused. The storage-driver migration guide walks through the choices.
 /// </summary>
-internal static class Elsa3StorageDriverCorrections
+internal static class Elsa3StorageDriverRefusals
 {
-    /// <summary>The migration guide a storage-driver correction points to.</summary>
+    /// <summary>The migration guide a storage-driver refusal points to.</summary>
     public const string Guide = "docs/migration/elsa3-storage-drivers.md";
 
     /// <summary>The metadata key holding the Elsa 3 driver type (trimmed, assembly-qualified as exported).</summary>
@@ -65,7 +65,7 @@ internal static class Elsa3StorageDriverCorrections
     /// <paramref name="memberName"/> on <paramref name="storageDriverTypeName"/>; <c>null</c> when the driver kept the
     /// value with the workflow instance.
     /// </summary>
-    internal static Elsa3StorageDriverCorrection? Describe(string memberKind, string memberName, string? storageDriverTypeName)
+    internal static Elsa3StorageDriverRefusal? Describe(string memberKind, string memberName, string? storageDriverTypeName)
     {
         var kind = Classify(storageDriverTypeName);
         if (kind == DriverKind.WorkflowInstance)

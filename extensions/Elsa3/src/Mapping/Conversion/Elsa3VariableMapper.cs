@@ -112,8 +112,8 @@ internal static class Elsa3VariableMapper
         var shape = Resolve(wellKnownTypeRegistry, typeName, source.IsArray);
         // Elsa 3 read a blank starting value as none, whatever the variable's type (#6703).
         var hasStart = !string.IsNullOrWhiteSpace(source.Value);
-        // A driver that converts becomes Elsa 4's default storage (elsa.json); the normalizer reports a custom driver and
-        // refuses the Memory driver (Elsa3StorageDriverCorrections).
+        // A driver that converts becomes Elsa 4's default storage (elsa.json); the normalizer refuses the others
+        // (Elsa3StorageDriverRefusals).
         variable = new VariableDefinition(source.Id, source.Name, shape.Type, StorageDriverType: null, Default: null);
         refusal = null;
 

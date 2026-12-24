@@ -19,10 +19,10 @@
     "blockedByDependency": 1,
     "notConverted": 1,
     "byCategory": {
-      "mustFix": 32,
-      "reconsider": 1,
+      "mustFix": 33,
+      "reconsider": 0,
       "takeIntoAccount": 38,
-      "mustFixNotBlocked": 31
+      "mustFixNotBlocked": 32
     },
     "byBucket": {
       "convertAsIs": 16,
@@ -1116,15 +1116,16 @@
           "routine": true
         },
         {
-          "code": "ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED",
-          "severity": "warning",
-          "category": "reconsider",
+          "code": "ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED",
+          "severity": "error",
+          "category": "mustFix",
+          "remedy": "build-component",
           "componentKind": "storage-driver",
           "componentName": "Acme.Storage.BlobStorageDriver, Acme.Storage",
           "stage": "conversion",
           "path": "$.variables[0]",
-          "message": "Variable \u0027AuditTrail\u0027 used the custom Elsa 3 storage driver \u0027Acme.Storage.BlobStorageDriver, Acme.Storage\u0027, which kept its value outside the workflow instance. The converter does not carry storage drivers over: the variable converts to Elsa 4\u0027s default storage (elsa.json), so its value is now stored with the workflow instance.",
-          "guidance": "Decide whether the value may live in the workflow instance. If it must stay in the driver\u0027s storage (such as a blob store), plan an Elsa 4 solution for that need before the workflow runs in production. docs/migration/elsa3-storage-drivers.md walks through the choices."
+          "message": "Variable \u0027AuditTrail\u0027 uses the custom Elsa 3 storage driver \u0027Acme.Storage.BlobStorageDriver, Acme.Storage\u0027, which kept its value outside the workflow instance. Elsa 4 persists every variable with the workflow instance.",
+          "guidance": "Decide whether the value may live in the workflow instance, change the workflow in Elsa 3, and run the migration again. If it may, select the Workflow Instance storage driver for the variable. If it must stay in the driver\u0027s storage (such as a blob store), keep only a reference to it in the variable, and read and write the value with activities. docs/migration/elsa3-storage-drivers.md walks through the choices."
         },
         {
           "code": "ELS3-MEMORY-STORAGE-UNSUPPORTED",

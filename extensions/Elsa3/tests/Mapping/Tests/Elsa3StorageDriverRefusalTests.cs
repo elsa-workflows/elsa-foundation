@@ -14,7 +14,7 @@ namespace Elsa3.Mapping.Tests;
 /// Elsa 4 cannot do for these members, so both are refused. The metadata names the member and the Elsa 3 driver type, so the migration
 /// report never parses the message.
 /// </summary>
-public sealed class Elsa3StorageDriverCorrectionTests
+public sealed class Elsa3StorageDriverRefusalTests
 {
     private const string InstanceDriver = "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core";
     private const string ObsoleteWorkflowDriver = "Elsa.Workflows.Services.WorkflowStorageDriver, Elsa.Workflows.Core";
@@ -36,7 +36,7 @@ public sealed class Elsa3StorageDriverCorrectionTests
     [InlineData(CustomDriver, "Custom")]
     [InlineData("Acme.MemoryStorageDriver, Acme", "Custom")]
     public void Drivers_are_classified_by_their_type_name(string? driver, string kind) =>
-        Assert.Equal(kind, Elsa3StorageDriverCorrections.Classify(driver).ToString());
+        Assert.Equal(kind, Elsa3StorageDriverRefusals.Classify(driver).ToString());
 
     [Theory]
     [InlineData(Member.Variable, false, InstanceDriver)]
@@ -86,7 +86,7 @@ public sealed class Elsa3StorageDriverCorrectionTests
         Assert.Equal(driver, refusal.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName]);
         Assert.Contains($"{member} 'report' {message}", refusal.Message);
         Assert.Contains("select the Workflow Instance storage driver", refusal.Guidance);
-        Assert.Contains(Elsa3StorageDriverCorrections.Guide, refusal.Guidance);
+        Assert.Contains(Elsa3StorageDriverRefusals.Guide, refusal.Guidance);
     }
 
     [Theory]

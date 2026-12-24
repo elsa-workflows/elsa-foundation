@@ -143,14 +143,14 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     /// <summary>
     /// Reports a workflow input or output on Elsa 3's Memory driver or a custom one
-    /// (<see cref="Elsa3StorageDriverCorrections"/>), reusable workflow or not.
+    /// (<see cref="Elsa3StorageDriverRefusals"/>), reusable workflow or not.
     /// </summary>
     private static void CheckArgumentStorageDrivers(Elsa3ConversionPlan plan, IList<Elsa3WorkflowArgumentDefinition>? arguments, string kind, string member)
     {
         for (var index = 0; index < (arguments?.Count ?? 0); index++)
-            if (Elsa3StorageDriverCorrections.Describe(kind, arguments![index].Name, arguments[index].StorageDriverType) is { } correction)
+            if (Elsa3StorageDriverRefusals.Describe(kind, arguments![index].Name, arguments[index].StorageDriverType) is { } refusal)
                 plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-                    correction.Code, correction.Message, correction.Guidance, $"$.{member}[{index}]", correction.Metadata));
+                    refusal.Code, refusal.Message, refusal.Guidance, $"$.{member}[{index}]", refusal.Metadata));
     }
 
     private void CheckWorkflowVariables(Elsa3ConversionPlan plan)
@@ -175,9 +175,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     $"$.variables[{index}]",
                     noticeMetadata));
             }
-            if (Elsa3StorageDriverCorrections.Describe("Variable", variables[index].Name, variables[index].StorageDriverTypeName) is { } correction)
+            if (Elsa3StorageDriverRefusals.Describe("Variable", variables[index].Name, variables[index].StorageDriverTypeName) is { } driverRefusal)
                 plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-                    correction.Code, correction.Message, correction.Guidance, $"$.variables[{index}]", correction.Metadata));
+                    driverRefusal.Code, driverRefusal.Message, driverRefusal.Guidance, $"$.variables[{index}]", driverRefusal.Metadata));
             if (TryMapVariable(plan, variables[index], path, out var mapped, out var refusal))
             {
                 plan.WorkflowVariables.Add(variables[index], mapped);
@@ -1407,8 +1407,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     continue;
                 if (Elsa3VariableMapper.DescribeUnregisteredType(wellKnownTypeRegistry, variable) is { } notice)
                     context.Info(Elsa3ImportDiagnosticCodes.VariableTypeUnregistered, notice.Message, notice.Guidance, property, metadata: notice.Metadata);
-                if (Elsa3StorageDriverCorrections.Describe("Variable", variable.Name, variable.StorageDriverTypeName) is { } correction)
-                    context.Error(correction.Code, correction.Message, correction.Guidance, property, metadata: correction.Metadata);
+                if (Elsa3StorageDriverRefusals.Describe("Variable", variable.Name, variable.StorageDriverTypeName) is { } driverRefusal)
+                    context.Error(driverRefusal.Code, driverRefusal.Message, driverRefusal.Guidance, property, metadata: driverRefusal.Metadata);
                 if (TryMapVariable(context.Plan, variable, $"{context.Node.JsonPath}{Elsa3ConversionDiagnostics.FormatProperty(property)}.value", out var mapped, out var refusal))
                     context.Node.Variables.Add(new Elsa3ContainerVariable(variable, mapped));
                 else
