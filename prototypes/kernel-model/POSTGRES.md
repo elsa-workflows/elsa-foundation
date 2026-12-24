@@ -239,7 +239,7 @@ unqualified.** So the byte saving is shown, the WAL saving is inferred, and the 
 
 ### Same-database value comparison
 
-The `pg-root-value-volume` qualification ran the PostgreSQL `pad=` comparison for decision 10 on the same-database
+The `pg-root-value-volume` qualification, since removed with its store format, ran the PostgreSQL `pad=` comparison for decision 10 on the same-database
 writer. Each arm uses a fresh database on a dedicated disposable PostgreSQL 17.12 server in Docker, with 8 KiB blocks,
 full-page writes and autovacuum enabled, WAL compression off, and default table settings. A single local owner runs
 one partition with the owned SQL writer, the in-batch fence and Full history. Both paths use qualification protocol 8.
