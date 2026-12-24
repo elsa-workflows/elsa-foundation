@@ -350,11 +350,12 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await expect(page.getByRole("alert").filter({ hasText: "Topic is required" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Topic", exact: true })).toHaveValue("null");
     await activate(page.getByRole("button", { name: "Send null for Count", exact: true }), "Send null for Int32");
-    await capture(page, info, "workflow-test-inputs");
+    await captureAt(page.getByRole("textbox", { name: "Count", exact: true }), "workflow-test-inputs");
     await activate(page.getByRole("button", { name: "Send null for Payload", exact: true }), "Send null for Any");
     await expect(page.getByRole("textbox", { name: "Payload", exact: true })).toHaveValue("null");
     await activate(page.getByRole("button", { name: "Send null for Flag", exact: true }), "Send null for Boolean");
-    await capture(page, info, "workflow-type-matrix");
+    await expect(page.getByRole("textbox", { name: "Flag", exact: true })).toHaveValue("null");
+    await captureAt(page.getByRole("textbox", { name: "Flag", exact: true }), "workflow-type-matrix");
     proof.workflowTest = await runWorkflowTest({ topic: null, count: null, payload: null, flag: null });
 
     await activate(page.getByRole("button", { name: "Return to editing", exact: true }), "Return to workflow editing");
