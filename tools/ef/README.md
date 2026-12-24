@@ -18,7 +18,7 @@ bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initi
 bash tools/ef/generate-module-migrations.sh --runtime-incremental MigrationName # retain Runtime history
 bash tools/ef/generate-module-migrations.sh --design-incremental MigrationName # retain Design history
 bash tools/ef/module-migrate.sh pending                        # CI-safe: fails on an unmigrated model change
-bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module
+bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module except the engine
 bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CONNECTION
 bash tools/ef/module-migrate.sh script PostgreSql db/migrations  # reviewable SQL, no database needed
 bash tools/ef/module-migrate.sh script-check db/migrations       # CI-safe: fails on edited/stale SQL

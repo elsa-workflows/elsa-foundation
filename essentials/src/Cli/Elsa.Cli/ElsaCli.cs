@@ -438,7 +438,7 @@ internal static class ElsaCli
         Description = "Canonical module names, comma-separated or repeated."
     };
 
-    private static Option<bool> AllOption() => new("--all") { Description = "Every module this host declares." };
+    private static Option<bool> AllOption() => new("--all") { Description = "Every module this host declares, except one that connects itself, such as the engine: name it with --modules." };
 
     private static Option<string> ProviderOption() => new("--provider")
     {
