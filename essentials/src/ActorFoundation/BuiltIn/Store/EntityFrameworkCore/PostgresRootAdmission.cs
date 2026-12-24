@@ -252,7 +252,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
     private async Task<Receipt?> AdmitCoreAsync(string tenant, string operation, StartSpec spec, long? due,
         TimeSpan? keepFor, DirectReply? reply, CancellationToken cancellationToken)
     {
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var window = ReceiptWindow(deduplicationWindow, keepFor);
 
         var digest = FoundationRootCreator.OperationDigest(operation);
