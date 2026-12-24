@@ -107,6 +107,7 @@ CAPTURES = {
     'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
     'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
     'Log step authored in Studio writes to the host log': ['reference', 'log-step-authored', 'log-step-run', 'log-step-entry'],
+    'choose memory-only storage': ['reference', 'memory-only-variable', 'memory-only-output', 'memory-only-run-output', 'memory-only-run-variable'],
     'run error names the step as authored': ['reference', 'published-run-incident', 'test-run-inputs', 'test-run-incident'],
     'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
@@ -193,6 +194,7 @@ ADDITIONAL_ARTIFACTS = {
     'durable timer history and bookmark resumption': {'timer-history-oracle.json'},
     'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
     'Log step authored in Studio writes to the host log': {'log-step.json'},
+    'choose memory-only storage': {'memory-only-storage.json'},
     'run error names the step as authored': {'run-error-step-names.json'},
     'recorded activity playback transport': {'playback-transport-oracle.json'},
     'recorded activity playback ordinal seeking': {'playback-seeking-oracle.json'},
