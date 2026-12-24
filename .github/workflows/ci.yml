@@ -2588,7 +2588,8 @@ jobs:
         run: |
           failed=()
           for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake \
-              worker-grant-renewal worker-completion-staging worker-discovery-boundaries worker-receipt-cleanup qualified-parked-worker-result qualified-job-cascade; do
+              worker-grant-renewal worker-completion-staging worker-discovery-boundaries worker-receipt-cleanup \
+              qualified-parked-worker-result qualified-job-cascade migrated-worker-pair; do
             for fence in checked in-batch; do
               case "$check" in
                 worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
