@@ -1,7 +1,7 @@
 # Implementation Plan: Runtime Start Command Scheduling
 
 > Supersession note (2026-06-11): start-node scheduling is superseded by
-> [070-workflow-root-activity-contract](../070-workflow-root-activity-contract/spec.md). Runtime
+> [070-workflow-root-activity-contract](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/070-workflow-root-activity-contract/spec.md). Runtime
 > start scheduling now targets the executable root activity.
 
 **Branch**: `codex/runtime-start-command-scheduling` | **Date**: 2026-06-11 | **Spec**: [spec.md](./spec.md)

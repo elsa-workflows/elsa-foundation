@@ -2,7 +2,7 @@
 
 > Supersession note (2026-06-11): workflow-level `Activities` + `ActivityConnections`
 > data-model entries are superseded by
-> [070-workflow-root-activity-contract](../070-workflow-root-activity-contract/spec.md).
+> [070-workflow-root-activity-contract](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/070-workflow-root-activity-contract/spec.md).
 
 > **Supersession note (2026-07-05):** all `WorkflowDefinitionDraftValidation` entries below (entity §2.4, read contract §2.7, the Draft's validation-sibling relationship, the FR-023 rebuild step) are superseded — the entity, its EF config, and `IWorkflowDefinitionDraftValidation` are deleted; validation errors are derived state, recomputed in-lock, not persisted (spec.md FR-021/FR-023). The Draft's only surviving sibling is `WorkflowDefinitionDraftLayout`. Likewise, per-diff mutation-event *publication* is retired (declarations stand); the diff engine is unregistered from DI. Reinstatable when an event-sourcing / cached-error consumer exists.
 

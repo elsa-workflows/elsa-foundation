@@ -15,7 +15,7 @@ below about the wrapper are history. *(2026-11-29, Joey: no wrappers; running an
 
 **Builds on**: spec [236](../236-elsa3-activity-map/spec.md) (#2706, merged as #2805, 4b902aaa2), spec
 [239](../239-elsa3-flowchart-connections/spec.md) (#2705, merged as #2857, b0aea33a6), spec
-[238](../238-flowchart-trigger-start/spec.md) (merged as #2856, 6b3ad8c3d) and the `IElsa3NodeConverter` contract
+[238](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/238-flowchart-trigger-start/spec.md) (merged as #2856, 6b3ad8c3d) and the `IElsa3NodeConverter` contract
 (#2845). Completes 236's deferred compile proof. Spec 236's SC-006 (a caller receives a reusable's output) moves to
 the follow-up spec for engine intrinsics in graph activities (D-7).
 

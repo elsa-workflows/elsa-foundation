@@ -343,7 +343,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
     {
         try
         {
-            var (row, record) = await EfRuntimeCheckpointTestScopeParticipantStaging.RequireOpenAsync(context, expected.Scope,
+            var (row, record) = await EfWorkflowTestScopeGuard.RequireOpenAsync(context, expected.Scope,
                 clock.GetUtcNow(), scope, token);
             if (record.InlineStart is not (null or WorkflowTestRunInlineState.Pending)) return false;
             if (expected.Attached)

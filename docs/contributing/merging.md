@@ -19,7 +19,7 @@ Every PR carries this evidence. It is what a reviewer checks, not permission to 
 - The generated-maps check passes: `dotnet run --project tools/maps/Elsa.Maps.Generator -- check`, which compares the committed solution filters. The documentation maps and the dependency map are not committed, so no PR regenerates them. See [Generated maps](generated-maps.md).
 - A PR whose every changed path is documentation, specs or agent files (`docs/**`, `specs/**`, `.specify/**`, `.agents/**`, `.claude/**`, `tools/initiatives/**` (standalone initiative gate scripts; the retired-persistence-family guard over `tools/` then runs only on a direct push to `main` and nightly), root `*.md` other than `EXTENSION_POINTS.md`) gets a fast `Build & test` and `Full tier`: the Python guards and the catalog link check, with no .NET build. Build and test inputs among those paths, such as `specs/*/contracts/**` and MSBuild or analyzer config files, still get the full run, as do pushes to `main` that did not come through the merge queue, the nightly schedule and manual runs.
 - When a `ProjectReference` changed, `dotnet restore Elsa.Server.slnx --locked-mode` passes.
-- A PR that finishes a spec sets its `**Status**:` to `Implemented` (or `Superseded`/`Abandoned`) in the same PR, per the [transition rule](../reference/spec-lifecycle.md#transition-rule). There is no follow-up status PR.
+- A PR that finishes a spec deletes the spec folder in the same PR, per the [transition rule](../reference/spec-lifecycle.md#transition-rule).
 - A diff review is done, and a revert or mutation bite-proof shows red then green wherever a behavioral change is claimed.
 - The evidence is posted as a PR comment, because that comment is the notification of record.
 
