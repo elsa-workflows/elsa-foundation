@@ -1,6 +1,6 @@
 using Kernel.Foundation.Contracts;
 
-namespace Kernel.EntityFramework;
+namespace Kernel.Foundation.Hosting;
 
 /// <summary>The durable publication that an installed host can transfer to standalone Event ingress.</summary>
 /// <remarks><c>EventName</c> is the exact actor correlation key within the bound tenant.</remarks>

@@ -1,5 +1,4 @@
 using System.Data;
-using System.Data.Common;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -13,10 +12,10 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
 {
     async ValueTask<bool> IAtomicPublishedExecutablePins.TryAdmitProtectedAsync(
         IReadOnlyList<(IReadOnlyCollection<RuntimeKernelExecutablePin> Pins, AtomicPublishedExecutableAuthority Authority)> publications,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit, CancellationToken budget, CancellationToken caller)
+        Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> admit, Func<bool>? canCommit, CancellationToken budget, CancellationToken caller)
     {
         ArgumentNullException.ThrowIfNull(publications);
-        ArgumentNullException.ThrowIfNull(admit);
+        var write = Opened(admit);
         if (publications.Count == 0) throw new ArgumentException("At least one publication is admitted.", nameof(publications));
         var scope = Bind();
         var births = new HashSet<string>(StringComparer.Ordinal);
@@ -72,7 +71,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
                 foreach (var artifact in artifacts)
                     if (!await EfRuntimeKernelExecutableProtections.IsOpenAsync(context, scope.Value, artifact, shareLock: true, budget))
                         return false;
-                if (!await engine.WriteSharedAdmissionAsync(context, transaction, admit, budget)) return false;
+                if (!await engine.WriteSharedAdmissionAsync(context, transaction, write, budget)) return false;
                 if (sources.Any(source => !source.IsLive(clock.GetUtcNow())) || canCommit?.Invoke() == false) return false;
                 budget.ThrowIfCancellationRequested();
                 await transaction.CommitAsync(caller);

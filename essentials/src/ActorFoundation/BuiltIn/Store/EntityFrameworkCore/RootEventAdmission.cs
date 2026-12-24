@@ -123,7 +123,7 @@ internal static partial class RootEventAdmission
             }
             if (occurrence is not null)
             {
-                if (!FitsRetainedEventPayload(publication.Payload))
+                if (!FoundationMetadataLimits.FitsRetainedEventPayload(publication.Payload))
                     throw new RootPublicEventStarts.FanoutExceeded("The retained event exceeds the root delivery envelope limit.");
                 var captured = await RootPublicEventStarts.CaptureAsync(db, publication.FoundationTenant!, publication.Key, publication.Id,
                     occurrence, publication.Payload, FoundationMetadataLimits.MaxTurnSends - count, FoundationMetadataLimits.MessageContentBytes - bytes,

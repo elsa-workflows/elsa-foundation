@@ -1,8 +1,6 @@
-using System.Data.Common;
 using System.Text;
 using System.Text.Json.Serialization;
 using Kernel.Durable;
-using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Hosting;
@@ -20,13 +18,13 @@ public sealed record PendingRootStart(string Tenant, ActorRef Actor, string Type
 public delegate ValueTask<bool> ProtectRootStartAsync(PendingRootStart start, CancellationToken cancellationToken);
 
 /// <summary>
-/// Protects the selected executable and admits its root on the protector's own PostgreSQL transaction. The protector
+/// Protects the selected executable and admits its root on the protector's own transaction. The protector
 /// calls <paramref name="admit"/> with that transaction after it holds its publication locks. A false result, from
 /// <paramref name="admit"/> or from the protector, means nothing was committed. <paramref name="budget"/> bounds the work
 /// before COMMIT, and COMMIT observes <paramref name="caller"/>. An exception means the outcome is not known.
 /// </summary>
 public delegate ValueTask<bool> ProtectAndAdmitRootStartAsync(PendingRootStart start,
-    Func<DbTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken budget, CancellationToken caller);
+    Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> admit, CancellationToken budget, CancellationToken caller);
 
 /// <summary>Admits a protected workflow root on an installed provider bound to one tenant and actor type.</summary>
 public interface IProtectedRootStarts
@@ -133,7 +131,7 @@ public sealed record PreparedWaitDelivery(string Key, string? Payload, string? R
     public static bool FitsEnvelope(IReadOnlyList<PreparedWaitDelivery> deliveries) =>
         deliveries.Count is >= 1 and <= MaxKeys &&
         deliveries.All(delivery => delivery is { Key: not null } && FoundationMetadataLimits.FitsLiveWaitName(delivery.Key) &&
-            (delivery.Payload is not { } payload || RootAdmissionWire.FitsRetainedEventPayload(payload)) &&
+            (delivery.Payload is not { } payload || FoundationMetadataLimits.FitsRetainedEventPayload(payload)) &&
             (delivery.RequiredWaitSuffix is null || delivery.RequiredWaitSuffix.Length > 0 &&
                 FoundationMetadataLimits.FitsLiveWaitName(delivery.RequiredWaitSuffix)) &&
             (delivery.AlternateWaitSuffix is null || delivery.RequiredWaitSuffix is not null &&
