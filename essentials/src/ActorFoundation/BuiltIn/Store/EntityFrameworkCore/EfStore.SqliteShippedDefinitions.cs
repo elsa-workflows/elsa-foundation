@@ -458,7 +458,7 @@ public sealed partial class EfStore
         {
             yield return Index("IX_FoundationRootInbox_RecordedJobResult", "Messages", RecordedJobResultIndex);
             yield return Index("IX_FoundationRootInbox_LiveJob", "Messages", LiveRootJobIndex);
-            foreach (var guard in SqliteParkLiveJobGuards(db)) yield return guard;
+            foreach (var definition in SqliteProtectedTimedJobs()) yield return definition;
         }
         if (db.UsesRootParkRecovery)
         {
@@ -485,7 +485,6 @@ public sealed partial class EfStore
         yield return Index("IX_FoundationActorList_Parked", "FoundationActorList", """
             ("Tenant", "Reference") WHERE "ParkAt" IS NOT NULL
             """);
-        foreach (var guard in SqliteFirstRootGuards(db)) yield return guard;
         // Where the writer keeps the list and history (EfStore.RootListWriter.cs), no trigger on Instances projects them.
         if (!WritesRootList(db))
             foreach (var projector in SqliteRootProjectors()) yield return projector;
@@ -509,7 +508,8 @@ public sealed partial class EfStore
             yield return Table(RootEventAdmission.PreparedWaitReceiptTable, RootEventAdmission.PreparedWaitReceiptColumns(sqlite: true));
         if (db.UsesFailedDeliveryRecovery)
             yield return Table(SkippedParkEventTable, SkippedParkEventColumns(sqlite: true));
-        foreach (var outcome in SqliteRootOutcomes(db)) yield return outcome;
+        yield return Index("IX_FoundationRootJournal_Outcome", "Journal",
+            RenderSqliteOutcomePrefixes($"""("Instance", "Partition", "Revision") WHERE {RootOutcomeEntry}"""));
     }
 
     private static SqliteDefinition Table(string name, string columns) =>

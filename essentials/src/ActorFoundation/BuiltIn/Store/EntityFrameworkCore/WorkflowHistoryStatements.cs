@@ -92,20 +92,22 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
             ), readiness AS (
                 -- A renamed source can still serve its projection until a canonical source replaces it.
                 SELECT EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_trigger source
-                    JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                    JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                        AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                    WHERE relation.relnamespace = (SELECT relnamespace FROM pg_catalog.pg_class
+                    SELECT 1 FROM pg_catalog.pg_class relation
+                    WHERE relation.relkind = 'r' AND relation.relnamespace = (SELECT relnamespace FROM pg_catalog.pg_class
                             WHERE oid = to_regclass('"FoundationWorkflowHistory"'))
-                        AND (to_regclass('"Instances"') IS NULL OR source.tgrelid = to_regclass('"Instances"'))
-                        AND source.tgname::text = ANY({triggers}) AND source.tgenabled IN ('O', 'A')
+                        AND (CASE WHEN to_regclass('"Instances"') IS NOT NULL THEN relation.oid = to_regclass('"Instances"')
+                            ELSE {triggers.Length} = 0 OR relation.relhastriggers END)
+                        AND {triggers.Length} = (
+                            SELECT count(*) FROM pg_catalog.pg_trigger source
+                            JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
+                                AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
+                            WHERE source.tgrelid = relation.oid
+                                AND source.tgname::text = ANY({triggers}) AND source.tgenabled IN ('O', 'A'))
                         AND (NOT {bound} OR 3 = (
                             SELECT count(*) FROM pg_catalog.pg_class dependency
                             WHERE dependency.relnamespace = relation.relnamespace AND dependency.oid IN (
                                 to_regclass('"FoundationActorList"'), to_regclass('"KernelStoreVersions"'),
                                 to_regclass('"FoundationWorkflowHistoryFormat"'))))
-                    GROUP BY source.tgrelid HAVING count(*) = {triggers.Length}
                 ) AS "TriggerEnabled"
             ), page AS (
                 SELECT l."Reference", l."Status", l."Header", h."UpdatedAt"

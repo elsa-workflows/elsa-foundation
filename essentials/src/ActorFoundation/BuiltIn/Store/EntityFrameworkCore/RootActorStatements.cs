@@ -96,17 +96,18 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
         string Parameter(int offset) => FormattableString.Invariant($"{{{args.Length + offset}}}");
         var readiness = $$"""
             EXISTS (
-                SELECT 1 FROM pg_catalog.pg_trigger source
-                JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                    AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                WHERE source.tgrelid = to_regclass('"Instances"')
-                    AND source.tgname::text = ANY({{Parameter(0)}}) AND source.tgenabled IN ('O', 'A')
+                SELECT 1 FROM pg_catalog.pg_class relation
+                WHERE relation.oid = to_regclass('"Instances"')
+                    AND {{Parameter(2)}} = (
+                        SELECT count(*) FROM pg_catalog.pg_trigger source
+                        JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
+                            AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
+                        WHERE source.tgrelid = relation.oid
+                            AND source.tgname::text = ANY({{Parameter(0)}}) AND source.tgenabled IN ('O', 'A'))
                     AND (NOT {{Parameter(1)}} OR 2 = (
                         SELECT count(*) FROM pg_catalog.pg_class dependency
                         WHERE dependency.relnamespace = relation.relnamespace AND dependency.oid IN (
                             to_regclass('"FoundationActorList"'), to_regclass('"KernelStoreVersions"'))))
-                GROUP BY source.tgrelid HAVING count(*) = {{Parameter(2)}}
             )
             """;
         var sql = query.Format

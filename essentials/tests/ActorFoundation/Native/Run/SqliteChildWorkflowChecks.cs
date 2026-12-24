@@ -249,11 +249,11 @@ internal static class SqliteChildWorkflowChecks
                 SELECT count(*) AS "Value" FROM "FoundationRootChildCascades" WHERE "Reference" = {bulkParent.Id}
                 """).SingleAsync(token) == 0, "the persisted second cascade page reaches its last live child and closes the ledger");
 
-            var guardParent = await StartAsync("parent", "registry-guard");
-            var (_, guardChild) = await ChildAsync(guardParent);
-            var guardRunning = await WaitAsync(guardChild, row => row.Status == InstanceStatus.Running);
-            await SendAsync(guardParent, "end-with-child", Fixture.Finish);
-            var guardEnded = await WaitAsync(guardParent, row => row is { Status: InstanceStatus.Finished, Children: not null });
+            var endedParent = await StartAsync("parent", "ended-with-child");
+            var (_, heldChild) = await ChildAsync(endedParent);
+            await WaitAsync(heldChild, row => row.Status == InstanceStatus.Running);
+            await SendAsync(endedParent, "end-with-child", Fixture.Finish);
+            await WaitAsync(endedParent, row => row is { Status: InstanceStatus.Finished, Children: not null });
             if (protection is not null)
             {
                 var detachedParent = await StartAsync("detached-parent", "detached-parent");
@@ -269,10 +269,9 @@ internal static class SqliteChildWorkflowChecks
             var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
             var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions,
                 shipped ? null : StoreFormat.SqliteRootChildrenQualification), postgres: false, fenceInBatch: fenceInBatch);
-            await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, guardChild.Id,
-                guardParent.Id, Check, token);
+            await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
+                endedParent.Id, Check, token);
             await successor.StopAsync(token);
-            await CheckRegistryGuardAsync(guardParent, guardRunning, guardEnded);
 
             var mismatched = shipped
                 ? SqliteEmbeddedFoundation.ForChildQualification(path, "other-format", model.Type)
@@ -323,53 +322,6 @@ internal static class SqliteChildWorkflowChecks
             async Task<EfStore.RootImage> WaitAsync(Contract.ActorRef target, Func<EfStore.RootImage, bool> ready) =>
                 (await EventuallyAsync(successor, () => store.ReadFirstRootAsync(tenant.Tenant, target.Id, token),
                     row => row is not null && ready(row)))!;
-
-            async Task CheckRegistryGuardAsync(Contract.ActorRef parent, EfStore.RootImage child, EfStore.RootImage ended)
-            {
-                await using var witness = await db.Database.BeginTransactionAsync(token);
-                var terminalRevision = child.Revision + 1;
-                Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = {terminalRevision},
-                        "FoundationWriteRevision" = {terminalRevision}, "FoundationTerminalAt" = 1,
-                        "FoundationTerminalRevision" = {terminalRevision}
-                    WHERE "Id" = {child.Actor.Id}
-                    """, token) == 1, "the negative witness names the exact child's terminal checkpoint");
-                var handle = CreationProtocol.TerminalNoticeId(child.Actor.Id, child.Actor.Creation, terminalRevision);
-                var key = parent.Id + "/child/notice/" + handle;
-                var body = new FoundationChildNotice(child.Actor.Id, InstanceStatus.Finished, null, child.Actor.Creation, Final: true);
-                (string Id, object Payload)[] invalid =
-                [
-                    (key + "0", DurableKeyJson.Write(body)),
-                    (key, DurableKeyJson.Write(body with { Final = false })),
-                    (key, body)
-                ];
-                foreach (var (id, payload) in invalid)
-                {
-                    await witness.CreateSavepointAsync("notice", token);
-                    var wire = "!kernel-child-notice/1:" + DurableKeyJson.Write(new { Id = handle, Payload = payload, Final = true });
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id","Target","Partition","InboxScope","Kind","Due","Start","Sender","Done","Seen",
-                            "Attempts","Trial","JobGeneration","Seq")
-                        VALUES ({id}, {ended.Actor.Id}, {new InstanceRef(ended.Actor.Id).Partition}, {InboxKey.FoundationOccurrenceScope},
-                            {Kinds.ChildFinished}, 0, {wire}, {child.Actor.Id}, false, 0, 0, 0, 0,
-                            (SELECT coalesce(max("Seq"),0) + 1 FROM "Messages"))
-                        """, token);
-                    var rejected = false;
-                    try
-                    {
-                        await db.Database.ExecuteSqlInterpolatedAsync($"""
-                            UPDATE "Instances" SET "Children" = NULL WHERE "Id" = {ended.Actor.Id}
-                            """, token);
-                    }
-                    catch (SqliteException error) when (error.SqliteErrorCode == 19 &&
-                        error.Message.Contains("Qualified actor checkpoint requires a qualified update", StringComparison.Ordinal)) { rejected = true; }
-                    await witness.RollbackToSavepointAsync("notice", token);
-                    await witness.ReleaseSavepointAsync("notice", token);
-                    if (!rejected) throw new InvalidOperationException("An invalid final child occurrence could shrink the terminal registry.");
-                }
-                await witness.RollbackAsync(token);
-                Check(true, "the guard refuses wrong occurrence identity, non-final content and an object in place of the encoded payload");
-            }
 
             async Task<T> EventuallyAsync<T>(SqliteEmbeddedHostedService owner, Func<Task<T>> read, Func<T, bool> match)
             {

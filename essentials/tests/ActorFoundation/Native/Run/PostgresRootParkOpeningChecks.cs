@@ -905,64 +905,22 @@ internal static class PostgresRootParkOpeningChecks
                 try { await Refused(ownerStore, batch, "a Park mark moved after the poll refuses the recover at bind", token); }
                 finally { await Bypass($"""UPDATE "Instances" SET "FoundationParkAt" = "FoundationParkAt" - 1 WHERE "Id" = {turn.Instance}""", token); }
 
-                // Raw writes against the checkpoint and journal triggers, each rolled back.
-                const string recovered = """{"Outcome":"recovered","Operation":"probe","Restored":0,"Cleared":0,"AlreadyRearmed":0}""";
-                const string refused = """{"Outcome":"refused","Operation":"probe","Reason":"selection"}""";
-                FormattableString Transition(int step) => $"""
-                    UPDATE "Instances" SET "Revision" = "Revision" + 1, "FoundationWriteRevision" = "Revision" + 1, "Status" = 0, "Fault" = NULL,
-                        "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL, "FoundationParkGeneration" = "FoundationParkGeneration" + {step}
-                    WHERE "Id" = {turn.Instance}
-                    """;
-                FormattableString Continue(string instance, int stateStep = 0) => $"""
-                    UPDATE "Instances" SET "Revision" = "Revision" + 1, "FoundationWriteRevision" = "Revision" + 1,
-                        "StateVersion" = "StateVersion" + {stateStep} WHERE "Id" = {instance}
-                    """;
-                var running = (await store.ReadFirstRootAsync(tenant.Tenant, sibling.Id, token))!;
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(1), token),
-                    "a raw recover write with its recovered entry passes the triggers (rolled back)");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(0), token),
-                    "the checkpoint trigger refuses Faulted to Running with the release generation unchanged");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, null, Transition(1), token),
-                    "the checkpoint trigger refuses a recover write with no recovered entry");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Continue(turn.Instance), token),
-                    "the checkpoint trigger refuses a recovered entry with a Park-continue write");
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(1), token, then: recovered),
-                    "two recovered entries with the recover write pass the triggers (rolled back)");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(1), token, then: refused),
-                    "the checkpoint trigger refuses a refused entry beside a recovered entry with the recover write");
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, refused, Continue(turn.Instance), token),
-                    "a refused entry with only the revision moved passes the triggers (rolled back)");
-                // No commit-time check here: only the journal's insert trigger can refuse this probe.
-                Check(!await TriggerProbe(running.Actor.Id, running.Revision, recovered, null, token, immediate: false),
-                    "the journal trigger refuses a recovered entry on a Running root");
-                Check(await TriggerProbe(running.Actor.Id, running.Revision, refused, Continue(running.Actor.Id), token) &&
-                    !await TriggerProbe(running.Actor.Id, running.Revision, refused,
-                        Continue(running.Actor.Id, stateStep: 1), token),
-                    "a refused entry on a Running root passes with the row unchanged and is refused with a changed row");
-                // Each column the refused-row rule compares beyond the older set: the change alone passes, beside a refused entry it is refused.
-                foreach (var (column, change) in new (string, string)[]
+                // The recover commits only with the outcome entry of its own command.
+                foreach (var (entry, other) in new (string?, string)[]
                 {
-                    ("Model", "\"Model\" = \"Model\" || 'x'"), ("Definition", "\"Definition\" = \"Definition\" || 'x'"),
-                    ("NextJobGeneration", "\"NextJobGeneration\" = coalesce(\"NextJobGeneration\", 0) + 1"),
-                    ("CustomHandles", "\"CustomHandles\" = coalesce(\"CustomHandles\", '') || 'x'")
+                    ("""{"Outcome":"recovered","Operation":"probe","Restored":0,"Cleared":0,"AlreadyRearmed":0}""", "another command's recovered entry"),
+                    ("""{"Outcome":"refused","Operation":"probe","Reason":"selection"}""", "a refused entry"),
+                    ("[]", "an ordinary entry"), (null, "no entry")
                 })
-                {
-                    var write = FormattableStringFactory.Create(
-                        "UPDATE \"Instances\" SET \"Revision\" = \"Revision\" + 1, \"FoundationWriteRevision\" = \"Revision\" + 1, " + change +
-                        " WHERE \"Id\" = {0}", running.Actor.Id);
-                    Check(await TriggerProbe(running.Actor.Id, running.Revision, null, write, token) &&
-                        !await TriggerProbe(running.Actor.Id, running.Revision, refused, write, token),
-                        $"a refused entry on a Running root is refused when {column} changes");
-                }
-                // A lone outcome entry passes the insert trigger but is refused at commit, so the next write at that revision still lands.
-                Check(!await LoneEntryCommits(turn.Instance, checkpoint.Revision, recovered, token) &&
-                    !await LoneEntryCommits(turn.Instance, checkpoint.Revision, refused, token) &&
-                    !await LoneEntryCommits(running.Actor.Id, running.Revision, refused, token),
-                    "a lone recovered or refused entry with no checkpoint write is refused at commit");
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, refused, Continue(turn.Instance), token) &&
-                    await TriggerProbe(running.Actor.Id, running.Revision, refused, Continue(running.Actor.Id), token) &&
-                    (await store.ReadJournalOfAsync(0, running.Actor.Id, 0, token)).All(entry => entry.Revision <= running.Revision),
-                    "after a refused lone entry the parked and Running roots stay writable at the next revision");
+                    try
+                    {
+                        await ownerStore.CommitAsync(batch with
+                        {
+                            Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Journal = entry } : item)]
+                        }, token);
+                        Check(false, $"the recover with {other} is refused");
+                    }
+                    catch (NotSupportedException) { Check(true, $"the recover with {other} is refused"); }
 
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) && unchanged is { Status: InstanceStatus.Faulted, Fault: fault } &&
@@ -1061,7 +1019,7 @@ internal static class PostgresRootParkOpeningChecks
 #pragma warning restore EF1003
         }
 
-        // The checkpoint writer trigger refuses direct edits, so the control edits the stored mark in its own transaction.
+        // The control edits the stored mark in its own transaction.
         async Task StoredMarkRefused(EfStore ownerStore, CommitBatch batch, string instance, ParkMark mark, FormattableString change,
             string message, CancellationToken token)
         {
@@ -1079,60 +1037,9 @@ internal static class PostgresRootParkOpeningChecks
         {
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(token);
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_require_root_checkpoint_writer""", token);
             if (await db.Database.ExecuteSqlInterpolatedAsync(change, token) != 1)
                 throw new InvalidOperationException("The control did not change exactly the root row.");
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_require_root_checkpoint_writer""", token);
             await transaction.CommitAsync(token);
-        }
-
-        // One or two raw journal entries at the next revision, then one write, in a transaction that is always rolled back
-        // after its deferred checks run. True when all pass the triggers; false when a trigger refuses any.
-        async Task<bool> TriggerProbe(string instance, long revision, string? entries, FormattableString? write, CancellationToken token,
-            string? then = null, bool immediate = true)
-        {
-            await using var db = Open();
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
-            try
-            {
-                foreach (var entry in new[] { entries, then }.OfType<string>())
-                    await InsertEntry(db, instance, revision, entry, token);
-                if (write is not null && await db.Database.ExecuteSqlInterpolatedAsync(write, token) != 1)
-                    throw new InvalidOperationException("The trigger probe did not write exactly the root row.");
-                if (immediate) await db.Database.ExecuteSqlRawAsync("SET CONSTRAINTS ALL IMMEDIATE", token);
-                return true;
-            }
-            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)?.SqlState == "23514")
-            {
-                return false;
-            }
-            finally
-            {
-                await transaction.RollbackAsync(CancellationToken.None);
-            }
-        }
-
-        static Task InsertEntry(KernelDb db, string instance, long revision, string entries, CancellationToken token) =>
-            db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                SELECT 0, coalesce(max("Position"), 0) + 1, {instance}, {revision + 1}, {entries} FROM "Journal" WHERE "Partition" = 0
-                """, token);
-
-        // One raw journal entry at the next revision with no checkpoint write, committed. True when the commit lands.
-        async Task<bool> LoneEntryCommits(string instance, long revision, string entries, CancellationToken token)
-        {
-            await using var db = Open();
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
-            try
-            {
-                await InsertEntry(db, instance, revision, entries, token);
-                await transaction.CommitAsync(token);
-                return true;
-            }
-            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)?.SqlState == "23514")
-            {
-                return false;
-            }
         }
 
         async Task<ParkMark> ReadParkMark(string id)

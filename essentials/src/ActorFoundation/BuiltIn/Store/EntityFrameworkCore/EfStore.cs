@@ -946,6 +946,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             db.AliasGuards.Add(turn.Row!.Id,turn.Instance);
             if(turn.Expected is null)db.InsertAliasGuards.Add(turn.Row.Id);
         }
+        RequireOrdinaryJournals(db, batch, root);
         db.Database.AutoSavepointsEnabled = false;      // ENGINES.md E4: SAVEPOINT and RELEASE were two more round trips per commit on PostgreSQL
         await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
@@ -999,12 +1000,15 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         // Fewer rows than turns: one is missing, or two turns name one row in spellings that this database treats as equal. The
         // second of those would replace what the first one writes, which nothing here has checked.
         var oneRowEach = stored.Count == replaced.Count;
+        var changed = !KeepsTenantRuns(db) ? [] : batch.Turns.Where(turn => turn.Expected is not null).Select(turn => turn.Row?.Id ?? turn.Instance).ToList();
+        var tenants = changed.Count == 0 ? [] : (await db.Instances.FromSqlRaw("""SELECT * FROM "Instances" WHERE "FoundationReference" IS NOT NULL""")
+            .Where(i => changed.Contains(i.Id)).Select(i => i.Id).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
         var (position, sent) = (batch.Position, new List<MessageEntity>());
         foreach (var turn in batch.Turns)
         {
             // An ended instance: its row at the expected revision, in the batch, so a revision that does not match is a
             // count that does not match (not landed), as for an update. Its journal rows go after the batch, below.
-            if (turn.Delete && turn.Row is not { Retired: true }) db.Attach(new InstanceEntity { Id = turn.Instance, Revision = turn.Expected!.Value }).State = EntityState.Deleted;
+            if (turn.Delete && turn.Row is not { Retired: true }) db.Attach(new InstanceEntity { Id = turn.Instance, Revision = tenants.Contains(turn.Instance) ? long.MinValue : turn.Expected!.Value }).State = EntityState.Deleted;
             if (turn.Row is { } row)
             {
                 var entity = new InstanceEntity
@@ -1022,7 +1026,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                     StoredProgress? old = !oneRowEach ? null : stored.TryGetValue(row.Id, out var read) ? read
                         : await db.Instances.AsNoTracking().Where(i => i.Id == row.Id)
                             .Select(i => (StoredProgress?)new StoredProgress(i.Revision, i.Retired, i.Status, i.NextJobGeneration)).SingleOrDefaultAsync(cancellationToken);
-                    var refused = old is not { } prior || prior.Revision == expected && !Replaces(prior, row);
+                    var refused = old is not { } prior || prior.Revision == expected && !Replaces(prior, row) || tenants.Contains(row.Id);
                     entry.Property(i => i.Revision).OriginalValue = refused ? long.MinValue : expected;
                 }
             }
@@ -1462,6 +1466,21 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     }
 
     internal readonly record struct StoredProgress(long Revision, bool Retired, InstanceStatus Status, long? NextJobGeneration);
+
+    /// <summary>
+    /// Whether the store holds tenants' runs. Their checkpoint writer alone changes such a run: an ordinary turn that updates or
+    /// deletes one is a count that does not match, and an ordinary journal entry needs the row write that proves its revision.
+    /// The default format can hold generated roots of the preview installation too; it is a qualification profile and has no such rule.
+    /// The SQL Server and MySQL definitions have no tenant column yet.
+    /// </summary>
+    internal static bool KeepsTenantRuns(KernelDb db) => db.RequiredFormat != StoreFormat.Current &&
+        db.RequiredFormat != StoreFormat.SqlServerMySqlDefinitionsQualification;
+
+    private static void RequireOrdinaryJournals(KernelDb db, CommitBatch batch, QualifiedRootCheckpoint? root)
+    {
+        if (root is null && KeepsTenantRuns(db) && batch.Turns.Any(turn => turn is { Journal: not null, Row: null, Delete: false }))
+            throw new StoreException(Failure.Definite, "A journal entry requires the checkpoint write at its revision.");
+    }
 
     /// <summary>Whether <paramref name="row"/> may replace the stored row; the owned commit states it in its WHERE (RowGroups.Allowed).</summary>
     internal static bool Replaces(StoredProgress stored, InstanceRow row) => !stored.Retired && (row.Retired

@@ -156,55 +156,6 @@ public sealed partial class EfStore
                 """ + " " + scoped + """ AND "ReceiptUntil" IS NULL) AS "Value" """, args[..4])).SingleAsync(token);
     }
 
-    // A terminal Park may leave work only in the exact next job-first page. The protected suffix records
-    // the authenticated Park members, so the journal guard can check both identity and physical protection.
-    private static string ProtectedParkCascadeSuffix(KernelDb db)
-    {
-        var postgres = db.Database.IsNpgsql();
-        var members = postgres
-            ? """jsonb_array_elements(CAST(c."Jobs" ->> 'ParkedSuffix' AS jsonb)) WITH ORDINALITY AS j(value, ordinal)"""
-            : """json_each(json_extract(c."Jobs", '$.ParkedSuffix')) AS j""";
-        var entries = postgres
-            ? """jsonb_array_elements(c."Jobs" -> 'Entries') WITH ORDINALITY AS e(value, ordinal)"""
-            : """json_each(c."Jobs", '$.Entries') AS e""";
-        var length = postgres ? """jsonb_array_length(c."Jobs" -> 'Entries')""" : """json_array_length(c."Jobs", '$.Entries')""";
-        var ordinal = postgres ? "ordinal" : "key";
-        var belongs = $"""m."Target" = i."Id" AND m."Partition" = i."Partition" AND m."InboxScope" = {RootTimedJobScope}""";
-        var exact = $"""{IsLiveRootJob("m.")} AND {ValidLiveRootJob("m.")} AND {ReferencesLiveJob("m", sameActor: true)}""";
-        var matches = $"""
-            m."JobGeneration" = {MemberGeneration(postgres)} AND (
-                (m."Kind" = '{Kinds.Job}' AND m."Due" = 0 AND m."Id" = j.value ->> 'Ticket') OR
-                (m."Kind" = '{Kinds.JobDeadline}' AND m."Due" > 0 AND m."Id" = j.value ->> 'Deadline') OR
-                (m."Kind" = '{Kinds.JobFinished}' AND m."Due" = 0 AND m."Id" = j.value ->> 'Result'))
-            """;
-        return $"""
-            EXISTS (SELECT 1 FROM "FoundationRootChildCascades" c
-                WHERE c."Reference" = i."FoundationReference" AND c."Revision" = i."FoundationTerminalRevision"
-                    AND c."Cursor" = {CascadeProtocol.PageLimit} AND {length} > c."Cursor"
-                    AND (SELECT count(*) FROM {members}) = {length} - c."Cursor"
-                    AND EXISTS (SELECT 1 FROM "Messages" ctl
-                        WHERE ctl."Id" = c."Reference" || '/child/cascade/' || CAST(c."Revision" AS text) || '.' || CAST(c."Cursor" AS text)
-                            AND ctl."Partition" = i."Partition" AND ctl."Target" = i."Id" AND ctl."Sender" = i."Id"
-                            AND ctl."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND ctl."Kind" = '{Kinds.Cascade}'
-                            AND ctl."Start" = '{RootChildCascadeWire}' AND ctl."Due" = 0 AND ctl."JobGeneration" = 0
-                            AND ctl."EventMatch" IS NULL AND ctl."Payload" IS NULL AND ctl."ReplyTo" IS NULL
-                            AND ctl."KeepUntil" IS NULL AND NOT ctl."Done")
-                    AND NOT EXISTS (SELECT 1 FROM {members}
-                        WHERE NOT EXISTS (SELECT 1 FROM {entries}
-                                WHERE e.{ordinal} = c."Cursor" + j.{ordinal}
-                                    AND e.value ->> 'Generation' = j.value ->> 'Generation')
-                            OR (SELECT ((count(*) = 1 AND max(CASE WHEN m."Kind" = '{Kinds.JobFinished}' THEN 1 ELSE 0 END) = 1)
-                                OR (count(*) = 2 AND max(CASE WHEN m."Kind" = '{Kinds.JobDeadline}' THEN m."Seq" END)
-                                    < max(CASE WHEN m."Kind" = '{Kinds.Job}' THEN m."Seq" END)))
-                                FROM "Messages" m WHERE {belongs} AND {exact} AND ({matches})) IS NOT TRUE)
-                    AND NOT EXISTS (SELECT 1 FROM "Messages" m WHERE {belongs}
-                        AND NOT EXISTS (SELECT 1 FROM {members} WHERE {exact} AND ({matches})))
-                    AND NOT EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" p WHERE p."Actor" = i."Id"
-                        AND NOT EXISTS (SELECT 1 FROM "Messages" m WHERE {belongs}
-                            AND m."Id" = p."Id" AND m."InboxScope" = p."InboxScope")))
-            """;
-    }
-
     internal const string SqliteWorkerChildCascadeColumns = """
         "Reference" TEXT NOT NULL PRIMARY KEY REFERENCES "FoundationRootBirths" ("Reference"),
         "Revision" INTEGER NOT NULL CHECK ("Revision" > 0),

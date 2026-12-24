@@ -88,8 +88,7 @@ internal static class PostgresRootThenDeleteChecks
 
         await CheckWireFraming(removable);
         await VerifyRollback(removable, RollbackFault.SuppressMarker);
-        await VerifyRollback(removable, RollbackFault.RetainWireBeforeGuard);
-        await VerifyRollback(removable, RollbackFault.RetainWireAfterGuard);
+        await VerifyRollback(removable, RollbackFault.RetainWire);
         await VerifyRollback(removable, RollbackFault.ChangeTerminalTime);
         EfStore.RootImage endedBeforeDelivery;
         EfStore.RootImage finishedBeforeAdmission;
@@ -209,35 +208,19 @@ internal static class PostgresRootThenDeleteChecks
                         END
                         $fn$;
                         """, stop);
-                    // PostgreSQL runs same-event triggers by name. Also exercise retention after the checkpoint guard.
                     await db.Database.ExecuteSqlRawAsync(fault switch
                     {
-                        RollbackFault.RetainWireBeforeGuard => """
+                        RollbackFault.RetainWire => """
                             CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
                             FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('wire');
                             """,
-                        RollbackFault.RetainWireAfterGuard => """
-                            CREATE TRIGGER z_fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
-                            FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('wire');
-                            """,
                         _ => """
-                            CREATE TRIGGER z_fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
+                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
                             FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('time');
                             """
                     }, stop);
                 }
-                var stopped = false;
-                try
-                {
-                    var result = await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop);
-                    stopped = fault != RollbackFault.RetainWireBeforeGuard && !result.Landed;
-                }
-                catch (StoreException error) when (fault == RollbackFault.RetainWireBeforeGuard && error.Failure == Failure.Definite &&
-                    error.InnerException?.GetBaseException() is PostgresException
-                        { SqlState: PostgresErrorCodes.CheckViolation, MessageText: "Qualified actor checkpoint requires a qualified update" })
-                {
-                    stopped = true;
-                }
+                var stopped = !(await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop)).Landed;
                 var after = await cold.ReadFirstRootAsync(tenant.Tenant, remove.Id, stop);
                 Check(stopped && after is { Status: InstanceStatus.Running, TerminalRevision: null, TerminalAt: null } &&
                     after.Revision == current.Revision && after.State == current.State &&
@@ -255,7 +238,6 @@ internal static class PostgresRootThenDeleteChecks
                     DROP TRIGGER IF EXISTS fixture_skip_termination_marker ON "Journal";
                     DROP FUNCTION IF EXISTS fixture_skip_termination_marker();
                     DROP TRIGGER IF EXISTS fixture_change_retirement_marker ON "Instances";
-                    DROP TRIGGER IF EXISTS z_fixture_change_retirement_marker ON "Instances";
                     DROP FUNCTION IF EXISTS fixture_change_retirement_marker();
                     """, cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
@@ -300,7 +282,7 @@ internal static class PostgresRootThenDeleteChecks
             """).SingleAsync(stop);
     }
 
-    private enum RollbackFault { SuppressMarker, RetainWireBeforeGuard, RetainWireAfterGuard, ChangeTerminalTime }
+    private enum RollbackFault { SuppressMarker, RetainWire, ChangeTerminalTime }
 
     private sealed record PhysicalMarker(string State, int? WireBytes, string? Header, bool Retired, InstanceStatus Status, long Revision, long? TerminalRevision, long? TerminalAt);
 

@@ -208,12 +208,14 @@ if (args is ["pg-root-terminal-envelope", "owned", var pgTerminalFence and ("che
 if (args is ["sqlite-root-ingress"]) return await SqliteRootIngressChecks.RunAsync();
 if (args is ["root-self-timed-union", var unionProvider and ("postgres" or "sqlite"), var unionFence and ("checked" or "in-batch")])
     return await RootSelfTimedUnionChecks.RunAsync(unionProvider == "postgres", unionFence == "in-batch");
+if (args is ["tenant-run-rules", var ruleProvider and ("postgres" or "sqlite"), var ruleFence and ("checked" or "in-batch")])
+    return await TenantRunRuleChecks.RunAsync(ruleProvider == "postgres", ruleFence == "in-batch");
 if (args is ["root-timed-job-overlap", var overlapProvider and ("postgres" or "sqlite"),
     var overlapFence and ("checked" or "in-batch"), var overlapCase and ("single" or "overlap" or "same-turn" or "legacy-single" or "legacy-overlap" or "timeout" or "drop-first" or "drop-tail" or "terminal")])
     return await RootTimedJobOverlapChecks.RunAsync(overlapProvider == "postgres", overlapFence == "in-batch", overlapCase);
 if (args is ["parked-timed-provider-guards", var providerGuard and ("postgres" or "sqlite"), var providerFence and ("checked" or "in-batch")])
     return await StockParkWorkerChecks.RunProviderGuardsAsync(providerGuard == "postgres", providerFence == "in-batch");
-if (args is ["qualified-job-cascade", var pagedJobs, var pagedChildren, var pagedEnd and ("operator" or "authored"), var pagedCut and ("normal" or "before" or "after" or "missing" or "miskeyed" or "retained" or "expired" or "park-attached" or "park-attached-rollback" or "park-attached-receipt" or "park-attached-stale-ledger" or "park-attached-wrong-ledger" or "park-attached-missing-ledger" or "park-attached-wrong-control" or "park-attached-missing-control" or "park-attached-missing-protection"), var pagedFence and ("checked" or "in-batch")])
+if (args is ["qualified-job-cascade", var pagedJobs, var pagedChildren, var pagedEnd and ("operator" or "authored"), var pagedCut and ("normal" or "before" or "after" or "missing" or "miskeyed" or "retained" or "expired" or "park-attached" or "park-attached-rollback" or "park-attached-receipt"), var pagedFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") is not null,
         pagedFence == "in-batch", cascadeJobs: int.Parse(pagedJobs), cascadeChildren: int.Parse(pagedChildren),
         authoredCascade: pagedEnd == "authored", cascadeCut: pagedCut);

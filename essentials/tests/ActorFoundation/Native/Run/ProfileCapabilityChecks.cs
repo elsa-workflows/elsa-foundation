@@ -503,8 +503,6 @@ internal static class ProfileCapabilityChecks
             StoreDefinitionsRevision.Seed(privateActivationPostgres) is { StoreSchema: 1, MessageProtocol: 26 } && DefinitionsCodec(privateActivationPostgres) &&
             StoreDefinitionsRevision.Seed(privateActivationSqlite) is { StoreSchema: 2, MessageProtocol: 29 } && DefinitionsCodec(privateActivationSqlite),
             "the combined qualification profile retains its distinct store marker and exact DDL revisions");
-        Check(EfStore.RenderPostgresFirstRootGuards(sharedPostgres) == EfStore.RenderPostgresFirstRootGuards(privateActivationPostgres),
-            "the PostgreSQL shipped profile preserves the shared first-install root guards");
         using var publicEventsPostgres = KernelDb.ForPostgresRootPublicEventStartsQualification(options);
         using var publicEventsSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
             StoreFormat.RootPublicEventStartsQualification);

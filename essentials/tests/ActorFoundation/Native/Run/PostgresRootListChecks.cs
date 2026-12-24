@@ -228,9 +228,6 @@ internal static class PostgresRootListChecks
             DROP FUNCTION fixture_list_shadow.kernel_project_root_actor_list();
             DROP SCHEMA fixture_list_shadow;
             """, ct);
-        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_require_root_checkpoint_writer""", ct);
-        await RequireUnavailable("disabled checkpoint guard", () => api.ListAsync(blue, query, cancellationToken: ct).AsTask());
-        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_require_root_checkpoint_writer""", ct);
         Check(await api.GetAsync(blue, completed, ct) is { Header.Status: ActorStatus.Finished } &&
             (await api.ListAsync(blue, query, ready.Next, ct)).Items.Count == 2,
             "point and list resume with the trusted source restored and no intervening checkpoint writes");
