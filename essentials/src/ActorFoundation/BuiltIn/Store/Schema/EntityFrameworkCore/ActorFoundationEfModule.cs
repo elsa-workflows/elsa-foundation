@@ -12,7 +12,7 @@ public static class ActorFoundationEfModule
     /// The version of what the engine writes. An application refuses a store with another version, so that it never misreads newer data.
     /// A change here is a migration.
     /// </summary>
-    internal const int StoreSchema = 3, MessageProtocol = 42, JournalCodec = 1;
+    internal const int StoreSchema = 3, MessageProtocol = 160, JournalCodec = 1;
 
     public static string HistoryTableName => EfMigrationsHistory.TableName(HistoryModuleName);
 }

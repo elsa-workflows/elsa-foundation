@@ -99,6 +99,7 @@ internal sealed class RootResponseEntity
 /// <summary>How far ending an actor's children has progressed.</summary>
 internal sealed class ChildCascadeEntity
 {
+    public string? Jobs { get; set; }
     public string Reference { get; set; } = "";
     public long Revision { get; set; }
     public int Cursor { get; set; }

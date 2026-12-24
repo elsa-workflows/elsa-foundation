@@ -15,7 +15,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// <summary>Spec1232 SC004: independently authored native and Elsa3 documents through real import/publication/runtime.</summary>
 public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper output)
 {
-    [Theory(Skip = "#6764: the cases write through the variables root ('variables.captured = null'), which the kernel's RunJavaScript does not give its program (spec 1222 FR-033, javascript.failed), and read the variable's value, which the kernel's run read does not return.")]
+    [Theory(Skip = "#6801: the expectations predate the kernel's null rules (spec 1232). A consumed undefined result reads null instead of faulting with VF-UNDEF-001, and a sparse array records no VF-UNDEF-003 warning.")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Equal_pinned_policies_produce_equal_values_refusals_and_diagnostics(bool enabled)
@@ -125,7 +125,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         Assert.Equal(await Diagnostics(host, native), await Diagnostics(host, converted));
     }
 
-    [Theory(Skip = "#6764: the kernel's run read returns no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the absence of 'captured' cannot be read.")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Unbound_no_return_and_complete_undefined_produce_no_assignment_in_both_documents(bool enabled)
@@ -136,12 +136,12 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         var version = Elsa3ImportHost.Required(Assert.Single(catalog["items"]!.AsArray(), item => (string?)item?["definition"]?["activityTypeKey"] == "Elsa.RunJavaScript"), "definition", "headVersionId");
         foreach (var body in new[] { "const observed = 1;", "return complete(undefined, []);" })
         {
-            var item = new Case("unbound-" + (body.StartsWith("const", StringComparison.Ordinal) ? "no-return" : "complete"), "Any", body, "null", "null", Unbound: true, ImportBody: body.Contains("complete", StringComparison.Ordinal) ? "return undefined;" : null, EditConvertedBody: body.Contains("complete", StringComparison.Ordinal));
+            var item = new Case("unbound-" + (body.StartsWith("const", StringComparison.Ordinal) ? "no-return" : "complete"), "String", body, "null", "null", Unbound: true, ImportBody: body.Contains("complete", StringComparison.Ordinal) ? "return undefined;" : null, EditConvertedBody: body.Contains("complete", StringComparison.Ordinal));
             var native = await Native(host, version, item, enabled); var imported = await Imported(host, item, enabled);
             foreach (var run in new[] { native, imported })
             {
                 Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
-                Assert.Equal(ValuePresence.Absent, run.Workflow.RootVariableFrame!.Values["captured"].Presence);
+                Assert.Equal("kept", run.Workflow.RootVariableFrame!.Values["captured"].InlineValue?.GetString());
             }
             Assert.Equal(await Diagnostics(host, native), await Diagnostics(host, imported));
         }
@@ -175,7 +175,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         }
     }
 
-    [Theory(Skip = "#6764: the kernel's activity inspection carries no input value snapshots (valueSnapshots of 'subject' is empty), so the materialized input cannot be read.")]
+    [Theory(Skip = "#6764: the kernel host records no step inputs, so inspection has no value to read.")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Expression_and_statement_completion_input_boundaries_match_for_native_and_converted_workflows(bool enabled)
@@ -229,7 +229,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
                 else
                 {
                     Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
-                    var value = await InputAsync(host, subject, member);
+                    var value = await host.ReadStepValueAsync(subject, ActivityExecutionInspectionValueSubject.ActivityInput, member);
                     if (alias == "String") Assert.Null(value);
                     else if (alias == "Boolean") Assert.False(value!.GetValue<bool>());
                     else Assert.Equal(0, value!.GetValue<int>());
@@ -240,8 +240,8 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     }
 
     [Theory]
-    [InlineData(false, Skip = "#6764: the kernel's run read returns no workflow variable values (RunState.Workflow.RootVariableFrame is null), so 'captured' cannot be read.")]
-    [InlineData(true, Skip = "#6764: the script writes through the variables root ('variables.captured = null'), which the kernel's RunJavaScript does not give its program (spec 1222 FR-033), so the run faults where Completed is expected; its value read needs #6764 too.")]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Exported_definition_keeps_its_policies_after_native_import_on_a_converter_free_host(bool enabled)
     {
         await using var source = await Elsa3ImportHost.StartAsync(configureServices: services =>
@@ -279,15 +279,6 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         return warnings;
     }
 
-    /// <summary>The input value the activity execution's inspection captured for <paramref name="inputKey"/>.</summary>
-    private static async Task<JsonNode?> InputAsync(Elsa3ImportHost host, ActivityExecutionInspectionSummaryProjection state, string inputKey)
-    {
-        var detail = await Inspection(host, state);
-        var snapshot = detail["valueSnapshots"]?.AsArray().LastOrDefault(value => (string?)value?["inputKey"] == inputKey)
-            ?? throw new Xunit.Sdk.XunitException($"Activity '{state.ExecutableNodeId}' has no '{inputKey}' input snapshot: {detail.ToJsonString()}");
-        return snapshot["snapshot"];
-    }
-
     private static Task<JsonNode> Inspection(Elsa3ImportHost host, ActivityExecutionInspectionSummaryProjection state) => host.GetJsonAsync(
         $"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(state.ActivityExecutionId)}");
 
@@ -309,6 +300,8 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         var state = JsonNode.Parse("""{"variables":[{"referenceKey":"captured","name":"captured","type":{"alias":"Any","collectionKind":"Single"}}],"inputs":[],"outputs":[],"rootActivity":{"nodeId":"script","inputs":[],"outputs":[]},"strategyOptions":{"nullHandling":{}}}""")!;
         state["variables"]![0]!["type"]!["alias"] = item.Alias == "Any" ? TypeAliasConvention.AnyAlias : item.Alias;
+        // A value the variable already holds shows whether the script's step wrote it.
+        if (item.Unbound) state["variables"]![0]!["default"] = JsonNode.Parse("""{"expressionType":"Literal","value":"kept"}""");
         state["rootActivity"]!["activityVersionId"] = scriptVersion;
         state["rootActivity"]!["inputs"] = new JsonArray(new JsonObject { ["referenceKey"] = "script", ["value"] = new JsonObject { ["expressionType"] = "Literal", ["value"] = item.Body } });
         if (!item.Setter && !item.Unbound) state["rootActivity"]!["outputs"] = JsonNode.Parse("""[{"referenceKey":"result","value":{"expressionType":"Variable","value":{"referenceKey":"captured","declaringScopeId":"workflow"}}}]""");
@@ -327,6 +320,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         var id = "s2-parity-" + item.Name + '-' + enabled;
         source["id"] = id + "-v1"; source["definitionId"] = id; source["name"] = id;
         source["variables"] = new JsonArray(new JsonObject { ["id"] = "captured", ["name"] = "captured", ["typeName"] = item.Alias == "Any" ? "Object" : item.Alias });
+        if (item.Unbound) source["variables"]![0]!["value"] = "kept";
         var script = new JsonObject { ["id"] = "script", ["nodeId"] = "script", ["type"] = "Elsa.RunJavaScript", ["version"] = 1,
             ["script"] = new JsonObject { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = item.ImportBody ?? (item.Setter ? item.Body.Replace("variables.captured = undefined", "setVariable('captured', undefined)", StringComparison.Ordinal).Replace("variables.captured = null", "setVariable('captured', null)", StringComparison.Ordinal) : item.Body) } } };
         if (!item.Setter && !item.Unbound) script["result"] = JsonNode.Parse("""{"typeName":"Object","memoryReference":{"id":"captured"}}""");

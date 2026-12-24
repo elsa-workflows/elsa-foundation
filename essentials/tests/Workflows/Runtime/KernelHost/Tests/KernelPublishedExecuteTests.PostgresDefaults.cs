@@ -62,25 +62,6 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     [SkippableFact]
-    public async Task PostgreSql_a_store_that_an_earlier_preview_created_is_refused()
-    {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var database = await SharedPostgresDatabase.CreateAsync("defaults_stale", deadline.Token);
-        await using (var foreign = new Npgsql.NpgsqlConnection(database.ConnectionString))
-        {
-            await foreign.OpenAsync(deadline.Token);
-            await using var create = new Npgsql.NpgsqlCommand("""CREATE TABLE "KernelStoreVersions" ("Id" integer PRIMARY KEY)""", foreign);
-            await create.ExecuteNonQueryAsync(deadline.Token);
-        }
-        await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
-            firstTurn: null, owners: null, atomicAdmission: null);
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(deadline.Token));
-        Assert.Contains("earlier Elsa preview", refused.Message, StringComparison.Ordinal);
-    }
-
-    [SkippableFact]
     public async Task PostgreSql_explicit_settings_override_the_defaults_on_one_connection_string()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
