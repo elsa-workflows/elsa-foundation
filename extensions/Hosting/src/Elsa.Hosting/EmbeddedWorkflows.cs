@@ -1,5 +1,5 @@
 using Elsa.Activities;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Hosting;

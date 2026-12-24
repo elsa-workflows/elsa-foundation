@@ -4,7 +4,7 @@ This reference records the classic workflow engine. The composition and worker i
 
 Status: native proof validated in [#2914](https://github.com/elsa-workflows/elsa-foundation/issues/2914), [spec 241](../../specs/241-native-durable-offload/spec.md), implemented in [PR #2915](https://github.com/elsa-workflows/elsa-foundation/pull/2915). The spec's [quickstart](../../specs/241-native-durable-offload/quickstart.md) records exact acceptance results and limits. Deployment is outside this proof.
 
-Background placement runs an eligible native leaf body outside its workflow's serialized coordinator. Sequence and Flowchart keep their existing composition semantics. A workflow actor still owns orchestration and checkpoint writes; independently leased workers execute bodies and record terminal receipts. See [ADR 0031](../adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) for that boundary.
+Background placement runs an eligible native leaf body outside its workflow's serialized coordinator. Sequence and Flowchart keep their existing composition semantics. A workflow actor still owns orchestration and checkpoint writes; independently leased workers execute bodies and record terminal receipts. See [ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) for that boundary.
 
 ## Compose hosts
 

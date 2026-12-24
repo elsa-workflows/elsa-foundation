@@ -2135,6 +2135,7 @@
           "Elsa.Activities.Sequence": "[4.0.0-dev, )",
           "Elsa.Events": "[4.0.0-dev, )",
           "Elsa.Expressions": "[4.0.0-dev, )",
+          "Elsa.Expressions.JavaScript": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Jint": "[4.0.0-dev, )",
           "Elsa.Locking.Database": "[4.0.0-dev, )",
           "Elsa.Locking.FileSystem": "[4.0.0-dev, )",

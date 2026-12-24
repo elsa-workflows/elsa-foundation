@@ -285,7 +285,7 @@ Recovery and operator actions are kept apart:
 - **Re-execute** is an operator action that creates a new invocation: a new `InvocationId`, inputs materialized again
   from current committed state, and a new input read set, as Set, Merge and Reduce successors already do. Its external
   effects repeat on purpose. A reschedule through the alterations API
-  ([ADR 0049](0049-runtime-alterations-use-snapshotted-atomic-jobs.md)), including one midway in the workflow, is a
+  ([ADR 0049](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md)), including one midway in the workflow, is a
   re-execution (D-2: "a re-run is a new execution with new values").
 - **Accept recorded completion** is an operator action for a step whose body succeeded but whose commit conflicted
   (a lost-update fault). It does not run the body again. It revalidates the current state, scope, contracts and
@@ -410,7 +410,7 @@ overwritten value.
 
 This is the data source for variable write history in inspection, the commit-ordered journal and instance
 comparison, and the runtime trace of overwrites, that is, spec S-6. It is not the persistence journal
-proposed in [ADR 0084](0084-runtime-commit-journal.md), which is about commit cost.
+proposed in [ADR 0084](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0084-runtime-commit-journal.md), which is about commit cost.
 
 The history may be derived from checkpoint commits rather than written as extra rows, provided it preserves every
 intermediate write, including 0 → 1 → 0 within one buffered segment. Deriving history from only the final folded state

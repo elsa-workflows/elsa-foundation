@@ -1508,6 +1508,8 @@ public static partial class NativeExecutableMapper
                 var nearest = scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, key));
                 if (nearest.Node == declaringScope) return IterationVariable(loop, declaringScope, key);
                 var inside = scope.Loops.Any(enclosing => enclosing.Node == declaringScope);
+                // An installed loop keeps its values under its own node's name, so a loop inside it does not hide them.
+                if (inside && loop == typeof(Native.HostedComposite) && Declares(declaringScope, loop, key)) return IterationVariable(loop, declaringScope, key);
                 if (inside && !Declares(declaringScope, loop, key))
                 {
                     // A false written in Object syntax: publication declares the index, Native's loop hides it (spec 1256).

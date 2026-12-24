@@ -45,7 +45,7 @@ internal sealed class ActivityDataSelectionAnalyzer(
 
         if (target is null)
         {
-            context.WholeVisibility = variableResolver.Resolve(document.Variables, document.RootActivity, context.MaxDepth);
+            context.WholeVisibility = variableResolver.Resolve(document.Variables, document.RootActivity, context.MaxDepth, includeIterationScopes: true);
             if (query is not null)
                 findings.Add(new("$workflow", "ActivityData/InvalidQuery", "A source query requires a consuming input."));
             foreach (var node in graph.Nodes)

@@ -242,8 +242,8 @@
     {
       "alias": "Elsa.CreateUserTask",
       "activityTypeKey": "Elsa.CreateUserTask",
-      "version": "2.0.1",
-      "category": null,
+      "version": "2.0.2",
+      "category": "User Tasks",
       "executionType": "Action",
       "inputs": [
         {

@@ -16,7 +16,7 @@ Decision of record: [ADR 0078](../../docs/adr/0078-workflow-executions-are-virtu
 in particular the rejection of "Durable membership on every host, even alone"; Consequences). It is accepted with
 these decisions through B0 ([#2096](https://github.com/elsa-workflows/elsa-foundation/issues/2096), PR #2118). The
 boundary it is bounded by is
-[ADR 0031](../../docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md): durable
+[ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md): durable
 state is the truth, and in-process memory is only a cache. The rules this spec applies are the
 [framework constitution](../../.specify/memory/constitution-framework.md)'s §2.1 (three-layer separation), §2.6.2
 (replacement contracts) and §2.20 (provider module decomposition), and ADRs
