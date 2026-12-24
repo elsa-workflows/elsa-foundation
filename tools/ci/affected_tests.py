@@ -18,8 +18,8 @@ that whole tree as shared before checking for Markdown, so even a module README 
 We can skip this rule only when the entire diff consists of existing .cs files we can trace to one PR or integration
 test project under essentials/tests/ (#7055). Other readers and dependents still count.
 
-We can miss a dependency if a test builds a path from variables. With no merge queue, the failure may first show
-up after merge. A push to main runs all PR-tier shards without the PR diff filter. CI runs integration and EF
+We can miss a dependency if a test builds a path from variables. The merge queue catches it before it lands: a queue
+entry, like a push to main, runs all PR-tier shards without the PR diff filter. CI runs integration and EF
 container suites nightly or when requested manually.
 
 Usage:
