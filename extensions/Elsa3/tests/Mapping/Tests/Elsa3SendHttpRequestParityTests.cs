@@ -86,59 +86,46 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.Contains("$elsa3HeaderMap.trim() === '' ? {} : JSON.parse($elsa3HeaderMap)", Elsa3ActivityNormalizer.HeaderMapScript("return '';"));
     }
 
-    [Fact]
-    public async Task A_script_authorization_is_folded_into_the_request_headers_with_a_warning()
+    /// <summary>
+    /// #6339, as decided there: the runtime refuses a raw Authorization header, so an Authorization a script computes is
+    /// refused at conversion, with the Connection to use instead, and is not folded into the request headers.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_script_authorization_is_refused_with_connection_guidance(bool scriptHeaders, bool validationDisabled)
     {
-        var result = await ConvertAsync(
-            ("requestHeaders", Literal("""{"X-Acme-Tenant":"north"}""", "HttpHeaders")),
-            ("authorization", Expression("JavaScript", "return 'Bearer ' + 'acme-token';")));
+        List<(string, JsonElement)> inputs =
+        [
+            ("requestHeaders", scriptHeaders
+                ? Expression("JavaScript", "return { 'X-Acme-Tenant': 'north' };", "HttpHeaders")
+                : Literal("""{"X-Acme-Tenant":"north"}""", "HttpHeaders")),
+            ("authorization", Expression("JavaScript", "return 'Bearer ' + 'acme-token';"))
+        ];
+        if (validationDisabled) inputs.Add(("disableAuthorizationHeaderValidation", Literal("true", "Boolean")));
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var source = Source(Input(Call(result), "RequestHeaders"));
-        Assert.Contains("'Bearer ' + 'acme-token'", source);
-        Assert.Contains("\"X-Acme-Tenant\":\"north\"", source);
-        Assert.Contains("$elsa3RequestHeaders['Authorization'] = String($elsa3Authorization)", source);
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
-        // Elsa 3 validated the header (validation left on).
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
-    }
-
-    [Fact]
-    public async Task A_folded_authorization_whose_validation_was_off_raises_no_validation_warning()
-    {
-        var result = await ConvertAsync(
-            ("authorization", Expression("JavaScript", "'Bearer ' + 'acme-token'")),
-            ("disableAuthorizationHeaderValidation", Literal("true", "Boolean")));
-
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains("return 'Bearer ' + 'acme-token'", Source(Input(Call(result), "RequestHeaders")));
-        Assert.DoesNotContain(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated);
-    }
-
-    [Fact]
-    public async Task A_script_header_map_and_a_script_authorization_fold_into_one_script()
-    {
-        var result = await ConvertAsync(
-            ("requestHeaders", Expression("JavaScript", "return { 'X-Acme-Tenant': 'north' };", "HttpHeaders")),
-            ("authorization", Expression("JavaScript", "return 'Bearer acme-token';")));
-
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var source = Source(Input(Call(result), "RequestHeaders"));
-        Assert.Contains("'X-Acme-Tenant': 'north'", source);
-        Assert.Contains("'Bearer acme-token'", source);
+        AssertComputedAuthorizationRefused(await ConvertAsync([.. inputs]));
     }
 
     [Theory]
     [InlineData("String")]
     [InlineData("Object")]
-    public async Task An_authorization_read_from_a_text_variable_is_folded(string variableType)
+    public async Task An_authorization_read_from_a_text_variable_is_refused_with_connection_guidance(string variableType)
     {
         var variables = new[] { new Elsa3Variable { Id = "token-id", Name = "AcmeToken", TypeName = variableType } };
-        var result = await ConvertAsync(variables, ("authorization", Expression("Variable", "token-id")));
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection);
-        Assert.Contains("AcmeToken", Source(Input(Call(result), "RequestHeaders")));
+        AssertComputedAuthorizationRefused(await ConvertAsync(variables, ("authorization", Expression("Variable", "token-id"))));
+    }
+
+    private static void AssertComputedAuthorizationRefused(Elsa3MigrationResult<Elsa3ConvertedDefinition> result)
+    {
+        Assert.False(result.Succeeded, Describe(result.Diagnostics));
+        var error = Assert.Single(result.Diagnostics, d => d.IsError);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection, error.Code);
+        Assert.EndsWith(".authorization", error.Path);
+        Assert.Contains("select it in the Connection input of the converted activity", error.Guidance);
+        Assert.DoesNotContain("acme-token", error.Message + error.Guidance);
     }
 
     [Fact]
@@ -190,24 +177,12 @@ public sealed class Elsa3SendHttpRequestParityTests
     [Theory]
     [InlineData("Liquid", "Bearer {{ Variables.AcmeToken }}")]
     [InlineData("Object", "\"Bearer acme\"")]
-    public async Task An_authorization_the_fold_cannot_compose_is_refused(string syntax, string value)
+    public async Task An_authorization_the_conversion_cannot_read_is_refused(string syntax, string value)
     {
         var result = await ConvertAsync(("authorization", Expression(syntax, value)));
 
         Assert.False(result.Succeeded);
         Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract && d.Path!.EndsWith(".authorization", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_variable_header_map_beside_a_script_authorization_is_refused()
-    {
-        var variables = new[] { new Elsa3Variable { Id = "headers-id", Name = "AcmeHeaders", TypeName = "Object" } };
-        var headers = JsonSerializer.SerializeToElement(new { typeName = "HttpHeaders", expression = new { type = "Variable", value = new { id = "headers-id", name = "AcmeHeaders" } } });
-        var result = await ConvertAsync(variables, ("requestHeaders", headers), ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
-
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("RequestHeaders", error.Message);
     }
 
     [Theory]
@@ -430,18 +405,6 @@ public sealed class Elsa3SendHttpRequestParityTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(Call(result).Inputs, input => input.ReferenceKey == "RequestHeaders");
-    }
-
-    [Fact]
-    public async Task A_literal_header_map_naming_Authorization_beside_a_script_authorization_is_refused()
-    {
-        var result = await ConvertAsync(
-            ("requestHeaders", Literal("""{"authorization":"Basic acme"}""", "HttpHeaders")),
-            ("authorization", Expression("JavaScript", "return 'Bearer acme';")));
-
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("names an Authorization header of its own", error.Message);
     }
 
     [Fact]

@@ -753,12 +753,34 @@ public sealed class KernelCoordinatorTests
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
         await host.ActivateAsync(Orders("orders@2"), "orders-2");
-        await host.ActivateAsync(ExecutableOf("orders-preview@1", "orders", HttpWorkflow("orders-preview", "preview")), "orders-preview", slot: "preview");
 
         Assert.Equal("orders@2", host.Serving.ServedWorkflow("orders").Workflow);
         Assert.Null(host.Serving.ServedWorkflow("unknown").Workflow);
         var options = new FixtureNativeOptions { ServedWorkflow = host.Serving.ServedWorkflow };
         Assert.Equal("orders@2", options.ServedWorkflow!("orders").Workflow);
+    }
+
+    // #6761, spec 1255 FR-005: the default channel does not decide between two live versions.
+    [Fact]
+    public async Task A_definition_served_by_two_versions_serves_several_even_when_one_is_the_default()
+    {
+        using var host = new Host();
+        await host.ActivateAsync(ExecutableOf("reports@1", "reports", HttpWorkflow("reports-1", "stable")), "reports-1");
+        await host.ActivateAsync(ExecutableOf("reports@2", "reports", HttpWorkflow("reports-2", "preview")), "reports-2", slot: "preview");
+
+        Assert.Equal(Native.ServedDefinition.SeveralServe, host.Serving.ServedWorkflow("reports"));
+    }
+
+    // #6761: the channels hold one executable, so there is nothing to choose between.
+    [Fact]
+    public async Task A_definition_two_channels_serve_from_one_version_serves_that_version()
+    {
+        using var host = new Host();
+        var reports = ExecutableOf("reports@1", "reports", WriteLine("write", Literal("text", "report")));
+        await host.ActivateAsync(reports, "reports-a", slot: "a");
+        await host.ActivateAsync(reports, "reports-b", slot: "b");
+
+        Assert.Equal("reports@1", host.Serving.ServedWorkflow("reports").Workflow);
     }
 
     [Fact]
