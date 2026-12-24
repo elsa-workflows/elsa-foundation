@@ -82,7 +82,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
                              .OrderBy(pair => pair.target.DefinitionId, StringComparer.Ordinal).ThenBy(pair => pair.target.SlotName, StringComparer.Ordinal))
                     await FenceTargetAsync(pair.request, pair.target, ct);
                 foreach (var recipient in recipients.OrderBy(recipient => recipient.StartIdentity.WorkflowExecutionId, StringComparer.Ordinal))
-                    await FenceRecipientAsync(source.Scope.Persistence, recipient, ct);
+                    await FenceRecipientAsync(recipient, ct);
                 foreach (var request in candidates.Where(request => request.Candidate.SubscriptionDelivery!.Recipients.Count > 0))
                     StageSource(request);
                 context.AuthoredEventCohorts.Add(new()

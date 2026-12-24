@@ -649,21 +649,7 @@ Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationRuntimeCheck
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationRuntimeCheckpointStateBuilder.WorkflowAlterationRuntimeCheckpointStateBuilder(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! workflowExecution) -> void
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationRuntimeCheckpointStateBuilder.WorkflowDispatchCancellations.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowDispatchCancellationRequest!>!
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationRuntimeCheckpointStateBuilder.WorkflowExecution.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState!
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.BookmarkStateStoreBackend(string! name, Microsoft.Extensions.DependencyInjection.ServiceDescriptor! stateDescriptor, Microsoft.Extensions.DependencyInjection.ServiceDescriptor! indexDescriptor, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? removeOwnedArtifacts = null, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>? auxiliaryDescriptors = null) -> void
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.EnsureOwnsRegisteredAuxiliaryContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.EnsureOwnsRegisteredContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
-Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.RemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Runtime.Core.Contracts.BookmarkStimulusIndexPagingExtensions
-Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.DurableTimerStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? removeOwnedArtifacts = null) -> void
-Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
 Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest
 Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest!
 Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest.Deconstruct(out string! WorkflowExecutionId, out string! OwnerKey, out string! StorageProfile, out Elsa.Primitives.Models.ValueTypeDescriptor! Type, out System.Text.Json.JsonElement Payload, out Elsa.Workflows.Runtime.Core.Models.ValueProtectionPolicy! Policy) -> void
@@ -1273,11 +1259,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeAdmissionStore.SettleInl
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeAdmissionStore.BeginHeldInlineStartAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! scope, System.Guid attemptId, System.Func<System.DateTimeOffset>! readClock, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeAdmissionStore.SettleHeldInlineStartAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! scope, System.Guid attemptId, Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState? outcome, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeAdmissionStore.AssertOpenAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! scope, System.DateTimeOffset observedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeCleaner
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeCleaner.CloseAsync(string! scopeId, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseReason reason, System.DateTimeOffset requestedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult!>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeCleaner.SweepAsync(System.DateTimeOffset observedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeCleanupStore
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeCleanupStore.CleanupAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! scope, System.DateTimeOffset requestedAt, int pageSize, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitIntent!>! cancellationIntents, string? continuationToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult!>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeStore
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeStore.CloseAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseResult!>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeStore.CompleteAsync(string! scopeId, System.DateTimeOffset completedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord!>
@@ -1319,13 +1300,6 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPrepara
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation.Equals(Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation? other) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation.RuntimeActivityCompletionCheckpointPreparation(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeStateChange<Elsa.Workflows.Runtime.Core.Models.DurableValueState!>!>! durableValueChanges, Elsa.Activities.Runtime.Core.Models.ActivityTransition! transition) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation.Transition.get -> Elsa.Activities.Runtime.Core.Models.ActivityTransition!
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.RemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.RuntimeActivityExecutionStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? removeOwnedArtifacts = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.Name.get -> string!
@@ -1341,14 +1315,6 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeCheckpointCommitStoreBackend.Runtim
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeDefaultRegistrationAttribute
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeDefaultRegistrationAttribute.RuntimeDefaultRegistrationAttribute() -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeFaultCapturePolicyExtensions
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateContractAttribute
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateContractAttribute.RuntimeOperationalStateContractAttribute() -> void
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.RuntimeOperationalStateStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? remove = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStorePagingExtensions
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePersistenceModeResolverReplacementContractAttribute
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePersistenceModeResolverReplacementContractAttribute.RuntimePersistenceModeResolverReplacementContractAttribute() -> void
@@ -1377,24 +1343,12 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeSharedProjectionStateTransition
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSharedProjectionStateTransition.RuntimeSharedProjectionStateTransition(System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>! withdrawSharedUnit) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeSharedProjectionStateTransition.WithdrawIfBothEfSelected(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeStateStorePagingExtensions
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
-Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.RuntimeWorkflowAlterationStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? remove = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.Name.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
 Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.RuntimeWorkflowDispatchStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? removeOwnedArtifacts = null) -> void
-Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
-Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.SchedulerWorkQueueStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? removeOwnedArtifacts = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend.EnsureOwnsRegisteredContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend.Name.get -> string!
@@ -1418,20 +1372,8 @@ Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.Inner.get -> Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore!
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStoreDecorator.WorkflowExecutableStoreDecorator(Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore! inner) -> void
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStorePagingExtensions
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.EnsureOwnsRegisteredContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.WorkflowExecutionStateStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? removeOwnedArtifacts = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStorePagingExtensions
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowRuntimeMiddlewareDelegate
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.PrepareRemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>?
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.WorkflowSchedulerPoisonStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? removeOwnedArtifacts = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerWorkQueuePagingExtensions
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestScopeStoreBackend
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestScopeStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
@@ -7074,16 +7016,6 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.Partition.get -> Elsa.Workf
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.ScopeId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.TenantId.get -> string?
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.WorkflowTestScope(string! scopeId, System.DateTimeOffset expiresAt, string? tenantId, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionPartition! partition) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.CancellationQueued.get -> int
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.CancelledBeforeAdmission.get -> int
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.ContinuationToken.get -> string?
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.Inspected.get -> int
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.RemainingLive.get -> int
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.TerminalUnchanged.get -> int
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.WorkflowTestScopeCleanupResult(int inspected, int cancelledBeforeAdmission, int cancellationQueued, int terminalUnchanged, int remainingLive, string? continuationToken = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseDisposition
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseDisposition.Accepted = 0 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseDisposition
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseDisposition.AlreadyClosed = 2 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseDisposition
@@ -7458,7 +7390,6 @@ const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.TriggerNodeId = 
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.VariableName = "runtime.variableName" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.WithheldKind = "runtime.withheldKind" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.WorkflowDispatchId = "runtime.workflowDispatchId" -> string!
-const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.WorkflowExecutionDeletionTombstone = "runtime.workflowExecutionDeletionTombstone" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.WorkflowExecutionOrigin = "runtime.workflowExecutionOrigin" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.WorkflowHasBackgroundActivityWork = "runtime.hasBackgroundActivityWork" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.WorkflowStartedAt = "runtime.workflowStartedAt" -> string!
@@ -7470,34 +7401,19 @@ const Elsa.Workflows.Runtime.Core.Constants.RuntimeWorkflowPipelineSlots.PostCom
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeWorkflowPipelineSlots.Scheduling = "Scheduling" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.TriggerNodeMetadata.ExecutionTypeKey = "executionType" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.TriggerNodeMetadata.TriggerExecutionType = "Trigger" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RecurringTriggerScheduleStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RecurringTriggerScheduleStoreBackend.InMemory = "in-memory" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimeCheckpointCommitStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimeCheckpointCommitStoreBackend.InMemory = "in-memory" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimePostCommitOutboxStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimePostCommitOutboxStoreBackend.InMemory = "in-memory" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.InMemory = "in-memory" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend.InMemory = "in-memory" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStorePagingExtensions.MaximumPageSize = 500 -> int
-const Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestScopeStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestScopeStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.WorkflowTriggerBindingStoreBackend.EntityFramework = "entity-framework" -> string!
@@ -8339,9 +8255,6 @@ override Elsa.Workflows.Runtime.Core.Models.WorkflowRuntimePipelineContext.ToStr
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest.ToString() -> string!
@@ -8421,21 +8334,8 @@ static Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheck
 static Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteResult.operator ==(Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteResult? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteResult? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationHandlerContribution.operator !=(Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationHandlerContribution? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationHandlerContribution? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationHandlerContribution.operator ==(Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationHandlerContribution? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationHandlerContribution? right) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.EnsureKnown(string! name) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.EnsureRuntimeDefaultsOwnRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.HasRegisteredContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend! backend) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.RemoveDefaultStateStore(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.RemoveDefaultStimulusIndex(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.TryRegisterDefaultStateStore(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStateStoreBackend.TryRegisterDefaultStimulusIndex(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStimulusIndexPagingExtensions.ListAllByStimulusAsync(this Elsa.Workflows.Runtime.Core.Contracts.IBookmarkStimulusIndex! index, string! stimulusType, string! stimulusHash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.BookmarkState!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.BookmarkStimulusIndexPagingExtensions.ListAllByStimulusTypeAsync(this Elsa.Workflows.Runtime.Core.Contracts.IBookmarkStimulusIndex! index, string! stimulusType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.BookmarkState!>!>
-static Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.CaptureTimerSurfaceRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
-static Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.DurableTimerStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest.operator !=(Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest? left, Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest.operator ==(Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest? left, Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.RecurringTriggerScheduleStoreBackend.CaptureDefaultRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
@@ -8444,11 +8344,6 @@ static Elsa.Workflows.Runtime.Core.Contracts.RecurringTriggerScheduleStoreBacken
 static Elsa.Workflows.Runtime.Core.Contracts.RecurringTriggerScheduleStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.RecurringTriggerScheduleStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation.operator !=(Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation? left, Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation.operator ==(Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation? left, Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation? right) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.CaptureSurfaceRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.HasRegisteredContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityExecutionStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.CaptureArtifactSurfaceRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.EnsureNoUnownedArtifactRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeArtifactStoreBackend?
@@ -8457,9 +8352,6 @@ static Elsa.Workflows.Runtime.Core.Contracts.RuntimeCheckpointCommitStoreBackend
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeCheckpointCommitStoreBackend.IsRuntimeDefault(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeCheckpointCommitStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.RuntimeCheckpointCommitStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeFaultCapturePolicyExtensions.CaptureInner(this Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultCapturePolicy! policy, System.Exception! exception) -> Elsa.Workflows.Runtime.Core.Models.RuntimeFaultInfo?
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStateStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStorePagingExtensions.ListAllAsync(this Elsa.Workflows.Runtime.Core.Contracts.IDurableTimerStore! store, string! workflowExecutionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.DurableTimer!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStorePagingExtensions.ListAllAsync(this Elsa.Workflows.Runtime.Core.Contracts.IExecutionLivenessStateStore! store, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ExecutionLivenessState!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeOperationalStorePagingExtensions.ListAllAsync(this Elsa.Workflows.Runtime.Core.Contracts.IExecutionLivenessStateStore! store, string! workflowExecutionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ExecutionLivenessState!>!>
@@ -8478,18 +8370,11 @@ static Elsa.Workflows.Runtime.Core.Contracts.RuntimeSharedProjectionStateTransit
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeSharedProjectionStateTransition.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.RuntimeSharedProjectionStateTransition! transition) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeStateStorePagingExtensions.ListAllBookmarkStatesAsync(this Elsa.Workflows.Runtime.Core.Contracts.IBookmarkStateStore! store, string! workflowExecutionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.BookmarkState!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeStateStorePagingExtensions.ListAllDurableValueStatesAsync(this Elsa.Workflows.Runtime.Core.Contracts.IDurableValueStateStore! store, string! workflowExecutionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.DurableValueState!>!>
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowAlterationStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.CaptureContractRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.EnsureRuntimeDefaultsOwnRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! registrations) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend?
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.IsRuntimeDefault(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.RuntimeWorkflowDispatchStoreBackend! backend) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.CaptureQueueSurfaceRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
-static Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.SchedulerWorkQueueStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend?
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationAuthorityBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowDispatchRetentionSweepResult.operator !=(Elsa.Workflows.Runtime.Core.Contracts.WorkflowDispatchRetentionSweepResult? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowDispatchRetentionSweepResult? right) -> bool
@@ -8499,13 +8384,7 @@ static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStorePagingExtens
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStorePagingExtensions.ListAllAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore! store, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStorePagingExtensions.ListAllByArtifactAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceReader! store, string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStorePagingExtensions.ListAllByDefinitionVersionAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceReader! store, string! definitionVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>!>
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutionStateStorePagingExtensions.ListAllAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutionStateStore! store, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState!>!>
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.CaptureSurfaceRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend?
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerPoisonStoreBackend! backend) -> void
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerWorkQueuePagingExtensions.ListAllAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowSchedulerWorkQueue! queue, Elsa.Workflows.Runtime.Core.Models.RuntimeSchedulerWorkQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeSchedulerWorkItem!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowSchedulerWorkQueuePagingExtensions.ListAllAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowSchedulerWorkQueue! queue, string! workflowExecutionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeSchedulerWorkItem!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestScopeStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
@@ -9222,8 +9101,6 @@ static Elsa.Workflows.Runtime.Core.Models.WorkflowRuntimePipelineContext.operato
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.ContextEquals(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCleanupResult? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseRequest? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseResult.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseResult? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeCloseResult? right) -> bool

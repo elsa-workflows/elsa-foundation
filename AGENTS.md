@@ -115,9 +115,3 @@ New work moves toward this rule: constitution for gates and governance, glossary
 [org-agents]: https://github.com/elsa-workflows/.github/blob/main/AGENTS.md
 [org-agents-ibl]: https://github.com/elsa-workflows/.github/blob/main/AGENTS.md#issue-bus-lite
 [org-agents-review]: https://github.com/elsa-workflows/.github/blob/main/AGENTS.md#review-and-merge-rules
-
-<!-- SPECKIT START -->
-For additional context about technologies, project structure, shell commands, contracts, and
-validation scenarios for the active work unit, read
-`specs/1005-studio-ux-qualification/plan.md`.
-<!-- SPECKIT END -->

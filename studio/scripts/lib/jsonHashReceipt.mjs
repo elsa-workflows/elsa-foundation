@@ -12,12 +12,6 @@ const classifications = new Set(["random_identity", "random_nonce", "json_serial
 export const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const slash = path => path.split(sep).join("/");
 const ordinal = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-const textHash = (file, exact = false) => {
-  const bytes = readFileSync(file);
-  const semanticText = /\.[cm]?[jt]sx?$|\.html?$|[\\/](?:package|tsconfig[^\\/]*)\.json$|[\\/]pnpm-(?:lock|workspace)\.yaml$|[\\/]\.npmrc$/.test(file);
-  const value = !exact && semanticText ? new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/\r\n/g, "\n") : bytes;
-  return createHash("sha256").update(value).digest("hex");
-};
 const beneath = (root, file) => { const path = relative(root, file); return path !== ".." && !path.startsWith(".." + sep) && !isAbsolute(path); };
 const reviewRegisterPath = "studio/scripts/baselines/json-hash-review.json";
 const goldenTextExtensions = new Set([".cs", ".json", ".jsonc", ".py", ".md", ".txt", ".ts", ".tsx", ".js", ".jsx",
@@ -128,36 +122,10 @@ export function shippingTypeScriptSources(repoRoot) {
   return { clients: clients.sort(), rootNames: files.sort() };
 }
 
-export function sourceDocument(repoRoot, file, exact = false) {
-  file = resolve(file);
-  if (file.split(sep).includes("node_modules")) {
-    const parts = file.split(sep), index = parts.lastIndexOf("node_modules");
-    const boundary = parts.slice(0, index + (parts[index + 1].startsWith("@") ? 3 : 2)).join(sep);
-    const scopes = [];
-    let folder = dirname(file);
-    while (folder !== dirname(folder)) {
-      const manifest = join(folder, "package.json");
-      if (existsSync(manifest)) {
-        const pkg = JSON.parse(readFileSync(manifest, "utf8"));
-        if (pkg.name && pkg.version)
-          return { path: `package:${pkg.name}@${pkg.version}/${slash(relative(folder, file))}`, sha256: textHash(file, exact), packageSha256: textHash(manifest),
-            scopes: scopes.map(scope => ({ path: slash(relative(folder, scope)), sha256: textHash(scope) })) };
-        scopes.push(manifest);
-      }
-      if (folder === boundary) break;
-      folder = dirname(folder);
-    }
-    throw new Error("External hash contract has no owning package: " + file);
-  }
-  if (!beneath(repoRoot, file) || !beneath(realpathSync(repoRoot), realpathSync(file))) throw new Error("Hash source escaped the checkout: " + file);
-  return { path: slash(relative(repoRoot, file)), sha256: textHash(file, exact), ...(exact ? { exactBytes: true } : {}) };
-}
-
 export function ownerSites(references) {
   const counts = new Map();
   return references.map(({ role, kind, target }) => {
-    // A dependency can be restored at a different workspace depth. Its exact bytes,
-    // package identity and lockfile remain authenticated by the source receipt.
+    // A dependency can be restored at a different workspace depth.
     target = target.replace(/^.*node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(typescript\/lib\/[^:]+)::/, "$1::");
     const key = JSON.stringify({ role, kind, target });
     const occurrence = (counts.get(key) ?? 0) + 1;
@@ -166,20 +134,15 @@ export function ownerSites(references) {
   }).sort((a, b) => ordinal(JSON.stringify(a), JSON.stringify(b)));
 }
 
-export function createJsonHashReceipt({ repoRoot, rootNames, sourceFiles, references, moduleEdges, errors, settings = [], physicalFiles = [], authorities = authoritySources }) {
+function authorityDocument(repoRoot, path) {
+  const file = join(repoRoot, path);
+  if (!existsSync(file)) throw new Error("Missing exact hash implementation/barrel source: " + path);
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(file)).replace(/\r\n/g, "\n");
+  return { path, sha256: createHash("sha256").update(text).digest("hex") };
+}
+
+export function createJsonHashReceipt({ repoRoot, rootNames, references, moduleEdges, errors, authorities = authoritySources }) {
   if (errors.length) throw new Error("Incomplete TypeScript hash analysis: " + JSON.stringify(errors));
-  const documents = new Map();
-  const physical = new Set(physicalFiles.map(file => resolve(file)));
-  for (const file of new Set([...rootNames, ...sourceFiles, ...settings, ...physical])) {
-    const document = sourceDocument(repoRoot, file, physical.has(resolve(file)));
-    const previous = documents.get(document.path);
-    if (previous && JSON.stringify(previous) !== JSON.stringify(document)) throw new Error("Ambiguous hash contract source: " + document.path);
-    documents.set(document.path, document);
-  }
-  const sources = [...documents.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  for (const authority of authorities) {
-    if (!documents.has(authority)) throw new Error("Missing exact hash implementation/barrel source: " + authority);
-  }
   const groups = new Map();
   for (const reference of references) {
     const owner = reference.file + "::" + reference.owner;
@@ -187,15 +150,15 @@ export function createJsonHashReceipt({ repoRoot, rootNames, sourceFiles, refere
     groups.get(owner).push(reference);
   }
   const owners = [...groups].map(([identity, rows]) => ({ identity, sites: ownerSites(rows) })).sort((a, b) => a.identity < b.identity ? -1 : a.identity > b.identity ? 1 : 0);
-  return { formatVersion: 1, sourceSignature: digest(sources), rootSignature: digest(rootNames.map(file => slash(relative(repoRoot, file))).sort()),
-    authoritySignature: digest(authorities.map(path => documents.get(path))),
+  return { formatVersion: 1, rootSignature: digest(rootNames.map(file => slash(relative(repoRoot, file))).sort()),
+    authoritySignature: digest(authorities.map(path => authorityDocument(repoRoot, path))),
     moduleSignature: digest(moduleEdges.map(edge => ({ ...edge, target: ownerSites([{ target: edge.target }])[0].target })).sort((a, b) => ordinal(JSON.stringify(a), JSON.stringify(b)))),
-    sourceCount: sources.length, rootCount: rootNames.length, owners, sources };
+    owners };
 }
 
 export function validateJsonHashReview(receipt, register, repoRoot) {
   const findings = [];
-  for (const name of ["formatVersion", "sourceSignature", "rootSignature", "authoritySignature", "moduleSignature"])
+  for (const name of ["formatVersion", "rootSignature", "authoritySignature", "moduleSignature"])
     if (receipt[name] !== register[name]) findings.push("Changed TypeScript hash receipt: " + name);
   const reviewed = new Map();
   for (const owner of register.owners ?? []) {
