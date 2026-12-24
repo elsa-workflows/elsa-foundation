@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Versions.Export;
 [Get("/design/activities/versions/{versionId}/export")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityCatalogExporter exporter) : ApiEndpoint<ExportReusableActivityVersion, JsonElement>
+public sealed class Endpoint(ActivityCatalogExporter exporter) : ApiEndpoint<ExportReusableActivityVersion, JsonElement>
 {
     public override void Configure(ApiEndpointOptions options)
     {

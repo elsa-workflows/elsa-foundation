@@ -1,10 +1,12 @@
-using System.Text.Json;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Handlers;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
 using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Persistence.Core.Entities;
+using Elsa.Activities.Design.Persistence.Core.Stores;
+using Elsa.Activities.Design.Tests.Fixtures;
 using Elsa.Primitives.Exceptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,13 +28,15 @@ internal abstract class ActivitiesDesignDomainSeamsBase :
     IActivityForkService,
     IActivityContractProposalService,
     IActivityDependencyReader,
-    IActivityCatalogExporter,
+    IActivityDefinitionVersionPublicationStore,
     IActivityUpgradeOperations,
     IActivityAvailabilityOperations,
     IActivityAuthoringCapabilitiesReader,
     IActivityAuthoringCatalogReader,
     IRecommendedActivityDefinitionReader
 {
+    private readonly ReusableActivityLibrary _library = new();
+
     protected abstract Task OnRequestAsync(object request, CancellationToken cancellationToken);
     protected abstract Task OnCommandAsync(object command, CancellationToken cancellationToken);
 
@@ -85,11 +89,19 @@ internal abstract class ActivitiesDesignDomainSeamsBase :
     public Task<ReusableActivityDraftView> ApplyAsync(ApplyReusableActivityContractProposal command, CancellationToken cancellationToken) => CommandAsync<ReusableActivityDraftView>(command, cancellationToken);
 
     public Task<ActivityDependencyPageView> ReadAsync(GetActivityDependencies request, CancellationToken cancellationToken) => RequestAsync<ActivityDependencyPageView>(request, cancellationToken);
-    public async Task<JsonElement> ExportAsync(ExportReusableActivityVersion request, CancellationToken cancellationToken)
+
+    /// <summary>The first thing an export does is to look for the version; the rest of it runs for real.</summary>
+    async Task<ActivityDefinitionVersionPublication?> IActivityDefinitionVersionPublicationStore.FindAsync(string definitionVersionId, CancellationToken cancellationToken)
     {
-        await OnRequestAsync(request, cancellationToken);
-        return JsonSerializer.SerializeToElement(Array.Empty<object>());
+        await OnRequestAsync(new ExportReusableActivityVersion(definitionVersionId), cancellationToken);
+        _library.Add(definitionVersionId);
+        return await ((IActivityDefinitionVersionPublicationStore)_library.Stores).FindAsync(definitionVersionId, cancellationToken);
     }
+
+    Task<IReadOnlyList<ActivityDefinitionVersionPublication>> IActivityDefinitionVersionPublicationStore.ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public ActivityCatalogExporter Exporter() => _library.Exporter(this);
 
     public Task<ActivityUpgradePlanView> CreatePlanAsync(CreateActivityUpgradePlan command, CancellationToken cancellationToken) => CommandAsync<ActivityUpgradePlanView>(command, cancellationToken);
     public Task<ActivityUpgradePlanView> GetPlanAsync(GetActivityUpgradePlan request, CancellationToken cancellationToken) => RequestAsync<ActivityUpgradePlanView>(request, cancellationToken);
@@ -198,7 +210,7 @@ internal static class ActivitiesDesignDomainSeamRegistrations
         services.AddSingleton<IActivityForkService>(provider => provider.GetRequiredService<TSeams>());
         services.AddSingleton<IActivityContractProposalService>(provider => provider.GetRequiredService<TSeams>());
         services.AddSingleton<IActivityDependencyReader>(provider => provider.GetRequiredService<TSeams>());
-        services.AddSingleton<IActivityCatalogExporter>(provider => provider.GetRequiredService<TSeams>());
+        services.AddSingleton(provider => provider.GetRequiredService<TSeams>().Exporter());
         services.AddSingleton<IActivityUpgradeOperations>(provider => provider.GetRequiredService<TSeams>());
         services.AddSingleton<IActivityAvailabilityOperations>(provider => provider.GetRequiredService<TSeams>());
         services.AddSingleton<IActivityAuthoringCapabilitiesReader>(provider => provider.GetRequiredService<TSeams>());

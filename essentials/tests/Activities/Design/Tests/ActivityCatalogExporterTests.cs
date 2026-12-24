@@ -2,17 +2,12 @@ using System.Text.Json;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
-using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Reconciliation.Json.Services;
 using Elsa.Activities.Design.Tests.Fixtures;
 using Elsa.Primitives.Diagnostics;
-using Elsa.Primitives.Models;
-using Elsa.Serialization.Core;
-using Elsa.Serialization.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -21,9 +16,7 @@ namespace Elsa.Activities.Design.Tests;
 /// <summary>What Studio downloads is what a host's JSON activity catalog reads.</summary>
 public sealed class ActivityCatalogExporterTests
 {
-    private static readonly IPayloadSerializer Serializer = SerializationServices.PayloadSerializer();
-
-    private readonly Library _library = new();
+    private readonly ReusableActivityLibrary _library = new();
 
     [Fact]
     public async Task An_exported_version_is_read_back_by_the_JSON_catalog_with_its_published_content()
@@ -112,103 +105,16 @@ public sealed class ActivityCatalogExporterTests
     /// <summary>Exports, saves the response as a file, and reads the file as a host does.</summary>
     private async Task<IReadOnlyList<ActivityVersionReconciliationModel>> ExportAndReadAsync(string versionId, bool canReadPayload = true)
     {
-        IActivityCatalogExporter exporter = new ActivityCatalogExporter(
-            _library.Stores, _library, _library.Stores, _library.Stores, new Caller(canReadPayload), Serializer);
-        var exported = await exporter.ExportAsync(new ExportReusableActivityVersion(versionId), CancellationToken.None);
+        var exported = await _library.Exporter(_library.Stores, canReadPayload).ExportAsync(new ExportReusableActivityVersion(versionId), CancellationToken.None);
         var file = Path.GetTempFileName();
         try
         {
             await File.WriteAllTextAsync(file, exported.GetRawText());
-            return new JsonActivityCatalogReader(Serializer, NullLogger<JsonActivityCatalogReader>.Instance).Read(file, CancellationToken.None);
+            return new JsonActivityCatalogReader(ReusableActivityLibrary.Serializer, NullLogger<JsonActivityCatalogReader>.Instance).Read(file, CancellationToken.None);
         }
         finally
         {
             File.Delete(file);
         }
-    }
-
-    private sealed class Library : IActivityDefinitionVersionStore
-    {
-        private readonly Dictionary<string, ActivityDefinitionVersion> _versions = new(StringComparer.Ordinal);
-
-        public InMemoryReusableActivityStores Stores { get; } = new();
-
-        public void Add(
-            string name,
-            string? tenantId = "tenant-a",
-            ActivityDefinitionVersionResolutionKind resolution = ActivityDefinitionVersionResolutionKind.ReusableTemplateBoundary,
-            ActivityDefinitionVersionLifecycle lifecycle = ActivityDefinitionVersionLifecycle.Active)
-        {
-            var definition = new ActivityDefinition
-            {
-                Id = $"definition-{name}",
-                TenantId = tenantId,
-                ActivityTypeKey = $"elsa.user.{name}",
-                DisplayName = $"{name} name",
-                Category = "Greetings",
-                Description = $"{name} description"
-            };
-            Stores.SeedDefinition(definition);
-            Stores.SeedPublication(new()
-            {
-                Id = $"publication-{name}",
-                TenantId = tenantId,
-                DefinitionVersionId = name,
-                DefinitionId = definition.Id,
-                ActivityTypeKey = definition.ActivityTypeKey,
-                Version = "1.0.0",
-                ResolutionKind = resolution,
-                Contract = new("1", [], [], []),
-                Provider = new("elsa.activity-graph", "1", JsonSerializer.SerializeToElement(new { graph = name })),
-                TemplateId = $"template-{name}",
-                TemplateHash = $"sha256-{name}",
-                SourceReferenceId = $"source-{name}",
-                ProviderFingerprint = "provider/1",
-                DirectDependencyCount = 0,
-                ClosedTemplateCount = 1,
-                RuntimeRequirements = [],
-                Lifecycle = lifecycle
-            }, new() { Id = $"layout-{name}", TenantId = tenantId, DefinitionVersionId = name });
-            _versions[name] = new("1.0.0", definition.Id)
-            {
-                Id = name,
-                TenantId = tenantId,
-                ProviderKey = "elsa.activity-graph",
-                ProviderSchemaVersion = "1",
-                ConsumerKey = "graph-consumer",
-                ConsumerSchemaVersion = "2",
-                DescriptorPayload = JsonSerializer.SerializeToElement(new { compiled = true }),
-                Inputs = [new("name", "Name", new TypeReference("String"), "acme.driver", "Name", null, false)],
-                DesignFacets = [new("elsa.outcomes", "1", JsonSerializer.SerializeToElement(new { ports = new[] { new { name = "Done" } } }))]
-            };
-        }
-
-        public void Use(string owner, string dependency) => Stores.SeedDependency(new()
-        {
-            Id = $"edge-{owner}-{dependency}",
-            TenantId = "tenant-a",
-            OwnerVersionId = owner,
-            OwnerTemplateHash = $"sha256-{owner}",
-            DependencyVersionId = dependency,
-            DependencyTemplateHash = $"sha256-{dependency}",
-            OccurrenceId = dependency
-        });
-
-        public Task<ActivityDefinitionVersion> GetAsync(string versionId, CancellationToken cancellationToken = default) => Task.FromResult(_versions[versionId]);
-        public Task<ActivityDefinitionVersion> GetWithDefinitionAsync(string versionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<ActivityDefinitionVersion?> FindByDefinitionAndSortKeyAsync(string definitionId, string semVerSortKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ActivityDefinitionVersion>> ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ActivityDefinitionVersion>> ListByDefinitionIdsAsync(IEnumerable<string> definitionIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ActivityDefinitionVersion>> ListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class Caller(bool canReadPayload) : IActivityAuthoringContextAsync
-    {
-        public string? TenantId => "tenant-a";
-        public string ActorId => "author";
-        public ValueTask<string> GetAuthorizationProfileAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult("profile");
-        public ValueTask<bool> CanAuthorProviderAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
-        public ValueTask<bool> CanReadProviderPayloadAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(canReadPayload);
-        public ValueTask<bool> CanManageActivityDefinitionsAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
     }
 }

@@ -13,23 +13,18 @@ using Elsa.Serialization.Core;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>Writes a published activity version as a JSON activity catalog that another host loads.</summary>
-public interface IActivityCatalogExporter
-{
-    /// <summary>
-    /// The version and every reusable activity version it uses, each after the ones it uses. Activities that come from a
-    /// package are left out: the other host installs the package.
-    /// </summary>
-    Task<JsonElement> ExportAsync(ExportReusableActivityVersion request, CancellationToken cancellationToken);
-}
-
 public sealed class ActivityCatalogExporter(
     IActivityDefinitionStore definitionStore,
     IActivityDefinitionVersionStore versionStore,
     IActivityDefinitionVersionPublicationStore publicationStore,
     IActivityDirectDependencyStore dependencyStore,
     IActivityAuthoringContextAsync context,
-    IPayloadSerializer serializer) : IActivityCatalogExporter
+    IPayloadSerializer serializer)
 {
+    /// <summary>
+    /// The version and every reusable activity version it uses, each after the ones it uses. Activities that come from a
+    /// package are left out: the other host installs the package.
+    /// </summary>
     public async Task<JsonElement> ExportAsync(ExportReusableActivityVersion request, CancellationToken cancellationToken)
     {
         var root = await publicationStore.FindAsync(request.VersionId, cancellationToken);
