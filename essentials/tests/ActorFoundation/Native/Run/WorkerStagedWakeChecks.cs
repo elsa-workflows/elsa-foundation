@@ -69,7 +69,9 @@ internal static partial class WorkerStagedWakeChecks
 
     private sealed class LostStageReply : IOException;
 
-    private sealed class Store : IWorkerJobStore
+    private sealed class Store(
+        Func<int, ActiveWorkerCursor?, int, CancellationToken, Task<ExpiredWorkerGrantPage>>? readExpiry = null,
+        Func<int, CancellationToken, Task<int>>? sweepReceipts = null) : IWorkerJobStore
     {
         private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new(new Dictionary<WorkerJobIdentity, byte>
         {
@@ -86,7 +88,7 @@ internal static partial class WorkerStagedWakeChecks
         internal TaskCompletionSource ResultsApplied { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal ConcurrentQueue<int> Pages { get; } = new();
         internal ConcurrentQueue<(WorkerJobIdentity Job, int Scans)> Applications { get; } = new();
-        public bool SupportsWorkerScopeHints => true;
+        public bool SupportsWorkerScopeHints => readExpiry is null;
         public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value, SupportsTimers: true);
 
         internal void StageRemote() => _staged.TryAdd(Remote, Grant(Remote, "remote-worker"));
@@ -149,13 +151,15 @@ internal static partial class WorkerStagedWakeChecks
             return Task.FromResult(WorkerResultDisposition.Accepted);
         }
 
-        public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) => Task.FromResult(0);
+        public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) =>
+            sweepReceipts?.Invoke(limit, token) ?? Task.FromResult(0);
         public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => ValueTask.FromResult(10_000L);
         public Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
             WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) => throw Unexpected();
         public Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token) => throw Unexpected();
         public Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int partition,
-            ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
+            ActiveWorkerCursor? after, int limit, CancellationToken token) =>
+            readExpiry?.Invoke(partition, after, limit, token) ?? Task.FromResult(new ExpiredWorkerGrantPage([], null));
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
 
         private static WorkerJobGrant Grant(WorkerJobIdentity job, string worker) =>
