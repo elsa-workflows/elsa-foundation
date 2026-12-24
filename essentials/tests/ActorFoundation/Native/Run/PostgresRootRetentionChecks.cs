@@ -161,7 +161,7 @@ internal static class PostgresRootRetentionChecks
             Contract.ActorRetentionPolicyChangeOutcome.Applied, "the third tenant then keeps finished runs longer");
         await using (var owner = await Own("retention-successor"))
         {
-            Check(((Worker)owner).Epoch > originalEpoch, "a new fenced owner evaluates the current policy");
+            Check(((Worker)owner).Epoch > originalEpoch, "a new fenced owner takes the partition with the deletions pending");
             while (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop) is not null ||
                    await admission.ReadDueRootOperatorAsync(extended.Tenant, policyExtended.Id, stop) is not null ||
                    await admission.ReadDueRootOperatorAsync(blue.Tenant, later.Id, stop) is not null ||

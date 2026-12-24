@@ -82,7 +82,9 @@ internal static class PostgresDiscoveryChecks
                 "a fixed owner can poll the independent ready creator ahead of the pending root's direct input");
             meter.Reset(); meter.Trace = [];
             var poll = await store.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
-            Check(poll.Messages.Count == 1 && meter.Trace is [var setting, _] && setting.Contains("plan_cache_mode", StringComparison.Ordinal),
+            var sent = meter.Trace;
+            meter.Trace = null;
+            Check(poll.Messages.Count == 1 && sent is [var setting, _] && setting.Contains("plan_cache_mode", StringComparison.Ordinal),
                 "a poll sets the plan mode and sends one query, which returns one qualified creator with its binding");
             while (turns.Count < locals.Count) await Pass();
         }

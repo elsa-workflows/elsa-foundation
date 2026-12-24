@@ -97,7 +97,13 @@ internal static class PostgresRootSelfChecks
         row = (await cold.LoadAsync([actor], stop)).Single();
         Check(row.Revision == 2 && (await cold.CommitAsync(Batch() with { Seen = [key] }, stop)).Landed,
             "qualified owner can mark the unchanged input");
-        Check((await cold.CommitAsync(Batch(new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null)), stop)).Landed,
+        var consume = new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null);
+        var refusedValue = false;
+        try { await cold.CommitAsync(Batch(consume with { FoundationValues = [new("outside the state"u8)] }), stop); }
+        catch (NotSupportedException) { refusedValue = true; }
+        Check(refusedValue && (await cold.LoadAsync([actor], stop)).Single().Revision == 2,
+            "a turn that keeps a value outside its state is refused and writes nothing");
+        Check((await cold.CommitAsync(Batch(consume), stop)).Landed,
             "qualified owner consumes the exact input with the next silent checkpoint");
 
         const string eventPayload = "Body\nYQ==";

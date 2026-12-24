@@ -2536,7 +2536,8 @@ jobs:
         run: |
           failed=()
           for check in "pg-root-state-family owned FENCE" "pg-shipped-history FENCE" "pg-root-park owned FENCE arrivals" "pg-root-park owned FENCE recovery" \
-              "pg-root-parked-operators owned FENCE" "tenant-run-rules postgres FENCE"; do
+              "pg-root-parked-operators owned FENCE" "tenant-run-rules postgres FENCE" "pg-root-retention owned FENCE" \
+              "pg-root-retirement owned FENCE" "pg-root-timer owned FENCE" "pg-discover-roots birth 0 FENCE"; do
             for fence in checked in-batch; do
               read -ra arguments <<<"${check/FENCE/$fence}"
               db="root_$(tr -c 'a-z0-9\n' '_' <<<"${arguments[*]}")"
