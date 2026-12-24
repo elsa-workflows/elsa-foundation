@@ -41,7 +41,8 @@ public sealed class SwitchWorkflow : BasketWorkflow
         new()
         {
             ["Ghent"] = ghent => ghent.Return(workflow.Value("by bike")),
-            ["Paris"] = paris => paris.Return(workflow.Value("by train"))
+            ["Paris"] = paris => paris.Return(workflow.Value("by train")),
+            [""] = empty => empty.Return(workflow.Value("no address"))
         },
         other => other.Return(workflow.Value("by post")));
 }

@@ -132,7 +132,7 @@ public sealed class ActivityCall<TResult>
     public ActivityResultSource<T> Output<T>(string projectionKey) => new(_nodeId, projectionKey, _scopeId);
 }
 
-internal sealed class WorkflowBuilder<TRequest, TResult>() : WorkflowBuilder<TRequest>(typeof(TResult)), IWorkflowBuilder<TRequest, TResult>
+internal sealed class WorkflowBuilder<TRequest, TResult>(string sequenceVersionId) : WorkflowBuilder<TRequest>(typeof(TResult), sequenceVersionId), IWorkflowBuilder<TRequest, TResult>
 {
     public void Return(WorkflowValue<TResult> result) => Return<TResult>(result);
 }
@@ -142,13 +142,16 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
     private readonly HashSet<string> _nodeIds = new(StringComparer.Ordinal) { "root" };
     private readonly SequenceBuilder _root;
     private readonly Type? _resultType;
+    private readonly string _sequenceVersionId;
     private int _nodeOrdinal;
     private bool _returnsResult;
 
     /// <param name="resultType">What the workflow promises to return, or null when it returns nothing.</param>
-    public WorkflowBuilder(Type? resultType)
+    /// <param name="sequenceVersionId">See <see cref="ICodeFirstWorkflow.Compile"/>.</param>
+    public WorkflowBuilder(Type? resultType, string sequenceVersionId)
     {
         _resultType = resultType;
+        _sequenceVersionId = sequenceVersionId;
         _root = new SequenceBuilder(this, "root", "root", null, isWorkflowRoot: true);
     }
 
@@ -377,7 +380,7 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
             var payload = JsonValueConversion.SerializeToElement(new { activities = _activities, variables });
             return new ActivityNode(
                 nodeId,
-                InstalledActivityVersion.SequenceId,
+                owner._sequenceVersionId,
                 Inputs: [],
                 Outputs: [],
                 new ActivityNodeStructure("elsa.sequence.structure", "1.0.0", payload));

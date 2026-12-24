@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Tasks.Core;
@@ -18,6 +19,7 @@ namespace Elsa.Hosting;
 internal sealed class PublishWorkflows(
     EmbeddedWorkflows workflows,
     IServiceProvider services,
+    InstalledActivities activities,
     IWellKnownTypeRegistry types,
     IWorkflowExecutableCompiler compiler,
     IWorkflowExecutableStore executables,
@@ -71,6 +73,7 @@ internal sealed class PublishWorkflows(
         var id = EmbeddedWorkflows.DefinitionId(type);
         var workflow = (ICodeFirstWorkflow)ActivatorUtilities.CreateInstance(services, type);
         RegisterTypes(workflow.RequestType);
+        var sequence = (await activities.ListByDefinitionAsync(ActivityCatalogStableIds.DefinitionId("Elsa.Sequence")!, cancellationToken)).Single();
         var now = time.GetUtcNow();
         return await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             VersionId: id,
@@ -80,7 +83,7 @@ internal sealed class PublishWorkflows(
             ExpiresAt: null,
             ArtifactIdPrefix: "artifact-")
         {
-            Source = new WorkflowExecutableCompileSource(id, id, Version, workflow.Compile(), Source.Kind, id, Version)
+            Source = new WorkflowExecutableCompileSource(id, id, Version, workflow.Compile(sequence.Id), Source.Kind, id, Version)
         }, cancellationToken);
     }
 

@@ -21,6 +21,9 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
     public Task Switch_runs_the_default_when_no_case_matches() => ReturnsAsync<SwitchWorkflow>("by post", Basket with { To = new Address("Rome") });
 
     [Fact]
+    public Task Switch_can_match_an_empty_value() => ReturnsAsync<SwitchWorkflow>("no address", Basket with { To = new Address("") });
+
+    [Fact]
     public Task While_reads_what_its_body_changed() => ReturnsAsync<WhileWorkflow>("counted to 3");
 
     [Fact]

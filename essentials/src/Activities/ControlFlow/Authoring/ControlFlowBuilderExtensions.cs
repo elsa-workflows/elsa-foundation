@@ -44,7 +44,11 @@ public static class ControlFlowBuilderExtensions
         string? nodeId = null) =>
         Add<SwitchActivity>(sequence, SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion,
             slots => new SwitchAuthoredStructure(
-                cases.Select((item, index) => new SwitchAuthoredCase(item.Key, slots.Sequence($"case-{index + 1}", item.Value)) { CaseId = item.Key }).ToArray(),
+                cases.Select((item, index) =>
+                {
+                    var name = $"case-{index + 1}";
+                    return new SwitchAuthoredCase(item.Key, slots.Sequence(name, item.Value)) { CaseId = name };
+                }).ToArray(),
                 @default is null ? null : slots.Sequence("default", @default)),
             inputs => inputs.From(nameof(SwitchActivity.Value), value), nodeId);
 

@@ -185,6 +185,8 @@ public sealed class WorkflowBuilderTests
         Assert.Equal("Condition", Assert.Single(decision.Inputs).ReferenceKey);
         var conditional = decision.Structure!.Payload.Deserialize<IfAuthoredStructure>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.Equal("decision-then", conditional.Then!.NodeId);
+        Assert.All([state.RootActivity!, conditional.Then, conditional.Else!],
+            sequence => Assert.Equal(WorkflowBuilderTestExtensions.SequenceVersionId, sequence.ActivityVersionId));
         Assert.Equal("decision-else", conditional.Else!.NodeId);
 
         var thenChildren = Children(conditional.Then).ToArray();
@@ -584,5 +586,7 @@ public sealed class WorkflowBuilderTests
 
 internal static class WorkflowBuilderTestExtensions
 {
-    public static WorkflowDefinitionState Compile(this ICodeFirstWorkflow workflow) => workflow.Compile();
+    public const string SequenceVersionId = "test/sequence@1";
+
+    public static WorkflowDefinitionState Compile(this ICodeFirstWorkflow workflow) => workflow.Compile(SequenceVersionId);
 }

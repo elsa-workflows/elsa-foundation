@@ -16,11 +16,4 @@ internal static class InstalledActivityVersion
             ?? throw new ArgumentException($"'{activity}' is not an activity: it has no [Activity] attribute with a type key.");
         return ActivityCatalogStableIds.VersionId(typeKey, ActivityTypeMetadata.GetRegisteredVersion(activity))!;
     }
-
-    /// <summary>
-    /// The sequence that a workflow, a branch and a loop body consist of. This project cannot refer to its class, but the two are
-    /// released together, under one version.
-    /// </summary>
-    public static string SequenceId { get; } = ActivityCatalogStableIds.VersionId(
-        "Elsa.Sequence", ActivityTypeMetadata.GetRegisteredVersion(typeof(InstalledActivityVersion)))!;
 }

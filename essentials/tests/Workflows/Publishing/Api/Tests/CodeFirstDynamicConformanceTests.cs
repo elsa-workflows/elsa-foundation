@@ -350,7 +350,7 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Contains("cannot be converted to alias 'Int32'", codeFirst.Message, StringComparison.Ordinal);
     }
 
-    private static WorkflowDefinitionState Compile(ICodeFirstWorkflow workflow) => workflow.Compile();
+    private static WorkflowDefinitionState Compile(ICodeFirstWorkflow workflow) => workflow.Compile(SequenceVersionId);
 
     private static async Task<WorkflowExecutable> CompileAsync(WorkflowDefinitionState state,
         List<ActivityDefinitionVersion>? activityVersions = null, Elsa.Activities.IActivityRegistry? installedRegistry = null)

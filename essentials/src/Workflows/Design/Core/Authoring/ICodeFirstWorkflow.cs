@@ -12,5 +12,9 @@ public interface ICodeFirstWorkflow
     Type RequestType { get; }
 
     /// <summary>Builds the workflow's authored state.</summary>
-    WorkflowDefinitionState Compile();
+    /// <param name="sequenceVersionId">
+    /// The catalog id of the installed Sequence activity, which the workflow, its branches and its loop bodies consist of. The host
+    /// looks it up, because the package of Sequence has a version of its own.
+    /// </param>
+    WorkflowDefinitionState Compile(string sequenceVersionId);
 }

@@ -12,9 +12,9 @@ public abstract class WorkflowDefinition<TRequest, TResult> : ICodeFirstWorkflow
 
     Type ICodeFirstWorkflow.RequestType => typeof(TRequest);
 
-    WorkflowDefinitionState ICodeFirstWorkflow.Compile()
+    WorkflowDefinitionState ICodeFirstWorkflow.Compile(string sequenceVersionId)
     {
-        var builder = new WorkflowBuilder<TRequest, TResult>();
+        var builder = new WorkflowBuilder<TRequest, TResult>(sequenceVersionId);
         Build(builder);
         return builder.BuildState();
     }
@@ -28,9 +28,9 @@ public abstract class WorkflowDefinition<TRequest> : ICodeFirstWorkflow
 
     Type ICodeFirstWorkflow.RequestType => typeof(TRequest);
 
-    WorkflowDefinitionState ICodeFirstWorkflow.Compile()
+    WorkflowDefinitionState ICodeFirstWorkflow.Compile(string sequenceVersionId)
     {
-        var builder = new WorkflowBuilder<TRequest>(resultType: null);
+        var builder = new WorkflowBuilder<TRequest>(resultType: null, sequenceVersionId);
         Build(builder);
         return builder.BuildState();
     }
