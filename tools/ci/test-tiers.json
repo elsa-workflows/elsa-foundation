@@ -712,7 +712,7 @@
       "project": "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
-      "medianMinutes": 2.5
+      "medianMinutes": 1.83
     },
     {
       "project": "extensions/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
