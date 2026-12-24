@@ -5,6 +5,8 @@ internal interface IWorkerJobStore
 {
     Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token);
     bool SupportsWorkerScopeHints { get; }
+    // Null means unknown or over budget. A complete answer is useful only for the current sweep.
+    ValueTask<int[]?> ReadSparseWorkerScopesAsync(string tenant, WorkerScan scan, CancellationToken token) => new((int[]?)null);
     Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token);
     Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
     Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token);

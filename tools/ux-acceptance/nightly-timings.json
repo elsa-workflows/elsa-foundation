@@ -48,11 +48,13 @@
     "native BPMN reusable blocks retain authoring boundaries": {"maxTraceSeconds": 5.736, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "native block validation errors and retry": {"maxTraceSeconds": 120.636, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "native dashboard questions and sharing": {"maxTraceSeconds": 5.443, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "nested workflow folders and the Recycle bin": {"maxTraceSeconds": 5.286, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "open the user task inbox and publish a reusable form": {"maxTraceSeconds": 120.484, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "phone authoring and settings content priority": {"maxTraceSeconds": 16.407, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "preserve external activity references on copy": {"maxTraceSeconds": 10.38, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "publication blockers explain how to correct agent settings": {"maxTraceSeconds": 120.89, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},
     "repair scoped JavaScript references": {"maxTraceSeconds": 120.657, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "review and apply an exact activity version change": {"maxTraceSeconds": 9.733, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "run error names the step as authored": {"maxTraceSeconds": 10.207, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "save template toast": {"maxTraceSeconds": 9.981, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10},
     "saved dashboard period comparison and membership": {"maxTraceSeconds": 3.221, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
@@ -62,6 +64,7 @@
     "structured logs readability and recovery": {"maxTraceSeconds": 8.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "structured logs table accessibility": {"maxTraceSeconds": 5.978, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "tabbed Secrets authoring and metadata": {"maxTraceSeconds": 120.925, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "variable rename updates script reads and lists the rest": {"maxTraceSeconds": 10.051, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "workflow template metadata defaults": {"maxTraceSeconds": 17.023, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "workflow toolbar retains publication and draft status": {"maxTraceSeconds": 8.564, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 10}
   }

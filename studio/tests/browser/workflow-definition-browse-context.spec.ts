@@ -124,8 +124,13 @@ test("Recycle bin clears browse scope and remains usable in the collapsed sideba
   await page.goto(browseUrl);
   await expect(page.getByText("First page renewal", { exact: true })).toBeVisible();
 
+  // It sits in a list of plain rows: no fill at rest, and the rows' own fill once selected.
+  const bin = page.getByRole("button", { name: "Recycle bin" });
+  await expect(bin).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.getByRole("button", { name: "Recycle bin" }).click();
   await expect(page.getByRole("heading", { name: "Recycle bin" })).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(bin).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.getByText("Deleted workflow", { exact: true })).toBeVisible();
   const binUrl = new URL(page.url());
   expect(binUrl.searchParams.get("state")).toBe("deleted");

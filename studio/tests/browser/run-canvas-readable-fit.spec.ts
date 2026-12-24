@@ -4,12 +4,12 @@ import { expect, test, type Locator } from "@playwright/test";
 // (>= 10px). When the whole graph cannot fit legibly, it shows a readable part around the focus
 // activity instead, and the Fit View control still gives the full overview.
 // #4196: on a short phone-width pane the zoom controls must not cover an activity card either.
-// "narrow-short" shrinks the window until the run canvas pane is as short as the composed journey's
-// (about 245px at 360px wide), where the old vertical controls stack covered the first card's left edge.
+// "narrow-short" shrinks the window until the run canvas pane is as short as the run workbench allows
+// (its minimum height is 400px). readOnlyMinimap.test.ts holds the shorter 245px pane that #4196 reported.
 const viewports: { name: string; width: number; height: number; paneHeight?: number }[] = [
   { name: "desktop", width: 1440, height: 1000 },
   { name: "narrow", width: 360, height: 900 },
-  { name: "narrow-short", width: 360, height: 900, paneHeight: 245 }
+  { name: "narrow-short", width: 360, height: 900, paneHeight: 400 }
 ];
 const outcomes = ["Approve", "Reject", "Unmatched"];
 
