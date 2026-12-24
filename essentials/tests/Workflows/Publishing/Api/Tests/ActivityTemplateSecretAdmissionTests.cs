@@ -85,8 +85,6 @@ public sealed class ActivityTemplateSecretAdmissionTests
         var bindingCompiler = new RuntimeInputBindingCompiler(typeRegistry);
         var structures = new LeafStructureService();
         var provider = new GraphActivityProvider(structures, new ActivityContractAuthoringValidator(new EmptyCapabilities()));
-        var descriptorPayload = JsonSerializer.SerializeToElement(
-            new ClrActivityDescriptor(TypeAliasConvention.CanonicalAlias(activityType)), Elsa.Serialization.Core.JsonBaseline.Options);
         var runtimeInputs = activityVersion.Inputs.Select(definition => new RuntimeActivityInputContract(
             definition.ReferenceKey,
             definition.Name,
@@ -101,7 +99,7 @@ public sealed class ActivityTemplateSecretAdmissionTests
             activityTypeKey,
             RuntimeActivityDescriptor.InitialSchemaVersion,
             activityType.Name,
-            descriptorPayload,
+            activityVersion.DescriptorPayload,
             runtimeInputs,
             new ActivityResultContract(new ValueTypeDescriptor("Object"), isRequired: true, ActivityValuePolicy.Default, projections: []),
             [ActivityOutcomes.Done],
@@ -111,7 +109,7 @@ public sealed class ActivityTemplateSecretAdmissionTests
             "exact-root",
             activityTypeKey,
             activityVersion.Version,
-            new(WellKnownRuntimeActivityConsumers.ClrActivity, RuntimeActivityDescriptor.InitialSchemaVersion, descriptorPayload),
+            new(activityVersion.ConsumerKey, RuntimeActivityDescriptor.InitialSchemaVersion, activityVersion.DescriptorPayload),
             new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
             new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal),

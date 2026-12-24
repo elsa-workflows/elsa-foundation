@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
@@ -12,7 +13,8 @@ public sealed class RuntimeRequirementChecker(
     IEnumerable<IRuntimeActivityConsumerCapability> activityConsumers,
     IRuntimeDurableValueStorageDriverRegistry storageDrivers,
     IWellKnownTypeRegistry typeRegistry,
-    IPayloadSerializer payloadSerializer) : IRuntimeRequirementChecker
+    IPayloadSerializer payloadSerializer,
+    IActivityRegistry? activityRegistry = null) : IRuntimeRequirementChecker
 {
     private const string ClrConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity;
 
@@ -24,7 +26,7 @@ public sealed class RuntimeRequirementChecker(
             subject.ArtifactId,
             CheckConsumers(subject.RuntimeRequirements),
             CheckStorageDrivers(subject.StorageDriverRequirements),
-            CheckActivityTypes(subject.Nodes));
+            [.. CheckActivityTypes(subject.Nodes), .. CheckRegisteredActivities(subject.Nodes)]);
     }
 
     private IReadOnlyList<RuntimeRequirementStatusEntry> CheckConsumers(
@@ -114,6 +116,19 @@ public sealed class RuntimeRequirementChecker(
 
         return entries;
     }
+
+    private IEnumerable<ActivityTypeStatusEntry> CheckRegisteredActivities(IReadOnlyCollection<ExecutableNode> nodes) =>
+        nodes
+            .Where(node => node.IntrinsicKind is null && node.DescriptorType == ActivityRegistry.CatalogConsumer)
+            .GroupBy(node => (node.ActivityType, node.ActivityTypeVersion))
+            .OrderBy(group => group.Key.ActivityType, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.ActivityTypeVersion, StringComparer.Ordinal)
+            .Select(group => new ActivityTypeStatusEntry(
+                group.Key.ActivityType,
+                group.Select(node => node.ExecutableNodeId).Order(StringComparer.Ordinal).ToArray(),
+                activityRegistry?.Find(group.Key.ActivityType, group.Key.ActivityTypeVersion) is null
+                    ? RuntimeRequirementStatus.MissingActivityType
+                    : RuntimeRequirementStatus.Available));
 
     private bool TryReadTypeAlias(System.Text.Json.JsonElement payload, out string alias)
     {

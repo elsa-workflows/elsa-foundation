@@ -51,5 +51,6 @@ internal sealed class FixtureClrLeafInvocation(IWellKnownTypeRegistry types)
     }
 
     private Type? Resolve(string alias) => types.TryGetTypeOrDefault(alias, out var type) &&
-        typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false } ? type : null;
+        (typeof(IActivity).IsAssignableFrom(type) || typeof(Declared.IActivityImplementation).IsAssignableFrom(type)) &&
+        type is { IsAbstract: false, IsInterface: false } ? type : null;
 }

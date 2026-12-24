@@ -23,7 +23,7 @@ public sealed class EventTestDriveTests : IDisposable
     public void Dispose() => _provider.Dispose();
 
     [Fact]
-    public async Task WaitDriver_MatchesTheNodeScopedResumeTarget()
+    public async Task WaitDriver_MatchesOnlyEventWaits()
     {
         var driver = Assert.Single(_provider.GetServices<ITestRunWaitDriver>());
         var trigger = TestRunTriggerFixture.Create("Elsa.Event", "EventName", "ApprovalReceived");
@@ -33,7 +33,7 @@ public sealed class EventTestDriveTests : IDisposable
         var context = new TestRunWaitContext(trigger.Executable, trigger.Node, wait);
 
         Assert.True(driver.Supports(context));
-        Assert.False(driver.Supports(context with { Wait = wait with { ResumeTargetId = "another-node:resume-target:event" } }));
+        Assert.False(driver.Supports(context with { Wait = wait with { StimulusType = "Http" } }));
         var payload = JsonSerializer.SerializeToElement(new { payload = new { approved = true } });
         Assert.True(driver.Validate(context, "event", payload).IsValid);
         var stimulus = await driver.PrepareAsync(new(context, "event", payload));

@@ -97,7 +97,7 @@ public sealed class UserTaskOutcomePublicationTests
             }
         });
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
-        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), options, activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(scanner, options, activityRegistry: registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == CreateUserTask.ActivityType);
         Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ProviderKey);
         Assert.Equal("elsa.activity-registry", entry.ConsumerKey);

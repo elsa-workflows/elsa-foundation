@@ -46,7 +46,7 @@ public sealed class RuntimeCatalogEvidenceTests
     [InlineData("deep-ui", ReleaseSemanticStatus.Verified)]
     [InlineData("contract-extra", ReleaseSemanticStatus.Unsupported)]
     [InlineData("contract-schema", ReleaseSemanticStatus.Unsupported)]
-    [InlineData("provider-alias", ReleaseSemanticStatus.Invalid)]
+    [InlineData("provider-type", ReleaseSemanticStatus.Invalid)]
     [InlineData("provider-fingerprint", ReleaseSemanticStatus.Invalid)]
     [InlineData("original-provider", ReleaseSemanticStatus.Invalid)]
     [InlineData("original-contract", ReleaseSemanticStatus.Invalid)]
@@ -115,12 +115,12 @@ public sealed class RuntimeCatalogEvidenceTests
 
     private static (RuntimeReleaseFixture Content, ReleaseActivityVersion Version) Create(string change = "valid")
     {
-        const string providerKey = "elsa.clr-activity"; const string alias = "fixture.Activity";
-        var payload = RuntimeReleaseFixture.Json("{\"typeAlias\":\"fixture.Activity\"}");
+        const string providerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer; const string type = "fixture.Activity";
+        var payload = RuntimeReleaseFixture.Json("{\"type\":\"fixture.Activity\"}");
         var runtimeInputs = change == "deep-ui" ? new[] { new ActivityInputContract("value", "Value", new("String"), false, false, false, null, ActivityValuePolicy.Default) } : [];
-        var runtime = new ActivityContract("fixture.RuntimeKey", "1", "clr", payload, runtimeInputs,
-            new(new("Object"), false, ActivityValuePolicy.Default, []), ["Done"], new("clr", alias));
-        var root = new ExecutableNode("node", "node", alias, "1", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+        var runtime = new ActivityContract(type, "1", providerKey, payload, runtimeInputs,
+            new(new("Object"), false, ActivityValuePolicy.Default, []), ["Done"], new(providerKey, type));
+        var root = new ExecutableNode("node", "node", type, "1", new RuntimeActivityDescriptor(providerKey, "1", payload),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: runtime);
         var fingerprint = ActivityTemplateHasher.ComputeCanonicalValueHash(new
         { ProviderKey = providerKey, ProviderSchemaVersion = "1", ConsumerKey = root.Descriptor.ConsumerKey, ConsumerSchemaVersion = root.Descriptor.SchemaVersion, descriptor = payload });
@@ -142,7 +142,7 @@ public sealed class RuntimeCatalogEvidenceTests
         }
         if (change == "contract-extra") contract["future"] = new JsonObject();
         if (change == "contract-schema") contract["contractSchemaVersion"] = "future";
-        var typedProvider = change == "provider-alias" ? RuntimeReleaseFixture.Json("{\"typeAlias\":\"other.Activity\"}") : payload;
+        var typedProvider = change == "provider-type" ? RuntimeReleaseFixture.Json("{\"type\":\"other.Activity\"}") : payload;
         var providerJson = JsonSerializer.Serialize(new { providerKey, schemaVersion = "1", payload = typedProvider });
         var originalProvider = change == "original-provider" ? providerJson.Replace("fixture.Activity", "other.Activity") : providerJson;
         var originalContract = change == "original-contract" ? contract.ToJsonString(new JsonSerializerOptions { MaxDepth = 128 }).Replace("Done", "Other") : contract.ToJsonString(new JsonSerializerOptions { MaxDepth = 128 });
@@ -158,9 +158,9 @@ public sealed class RuntimeCatalogEvidenceTests
         if (change == "requirements") metadata["runtimeRequirementsJson"] = "[]";
         if (change == "measurements") metadata["resourceMeasurementsJson"] = metadata["resourceMeasurementsJson"]!.GetValue<string>().Replace("\"localNodeCount\":1", "\"localNodeCount\":-1");
         var evidence = new ReleaseActivityPublicationEvidence(change != "unknown-owner", null, " " + originalContract + " ", " " + originalProvider + " ", RuntimeReleaseFixture.Json(metadata.ToJsonString()));
-        var value = new ReleaseActivityVersion(RuntimeReleaseFixture.Scope, "definition", "version", "1.0.0", "fixture.CatalogKey", "AuthorableActivity",
+        var value = new ReleaseActivityVersion(RuntimeReleaseFixture.Scope, "definition", "version", "1.0.0", type, "AuthorableActivity",
             DeepJson(contract.ToJsonString(new JsonSerializerOptions { MaxDepth = 128 })), providerKey, "1", typedProvider, fingerprint, template.TemplateId, template.TemplateHash,
-            "original-reference", "ClrActivityType", alias, evidence);
+            "original-reference", "CLR", type, evidence);
         var content = new RuntimeReleaseFixture(); content.Add(content.Codec.EncodeTemplate(new(RuntimeReleaseFixture.Scope, template))); return (content, value);
     }
 }

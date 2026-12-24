@@ -17,7 +17,7 @@ public sealed class RecurringRegistrationTests
     [Theory]
     [InlineData(Types.Timer, "Interval", "PT5S", "interval")]
     [InlineData("Elsa.Cron", "Expression", "*/2 * * * * *", "expression")]
-    public async Task The_direct_registration_matches_the_bridge_and_can_retry_its_frame(
+    public async Task The_registration_runs_as_a_leaf_and_can_retry_its_frame(
         string type, string input, string literal, string result)
     {
         using var provider = Services(KernelHostCapabilities.All);
@@ -25,25 +25,18 @@ public sealed class RecurringRegistrationTests
         var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
         var installed = Assert.Single(registry.All, item => item.Descriptor.Type == type);
         var exactType = type == Types.Timer ? typeof(TimerActivity) : typeof(CronActivity);
-        var legacy = Assert.Single(new LegacyActivitySource(
-            [new RuntimeActivityRegistration(exactType)],
-            scope.ServiceProvider).Activities());
-        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(installed.Descriptor));
         Assert.Null(installed.KeyPrefix);
         Assert.Equal(exactType, installed.BindingImplementationType);
         Assert.True(installed.FactoryBindsDeclaredImplementation);
-        Assert.Null(LegacyActivitySource.BridgeFor(installed));
-        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == exactType);
         var executable = Executable(Node("trigger", type, [Literal(input, literal, "String")]));
-        var previous = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
-            activityRegistry: new Activities.ActivityRegistry([legacy]));
-        previous.InterventionRequested = true;
-        var oldHost = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(previous), new Native.NativeExecutionOptions
+        var held = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        held.InterventionRequested = true;
+        var faulting = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(held), new Native.NativeExecutionOptions
         {
             RunRegisteredLeaf = static (_, _) => ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Fault,
-                Fault: new Native.ActivityFault("recurrence.probe", "Hold the existing leaf frame.")))
+                Fault: new Native.ActivityFault("recurrence.probe", "Hold the leaf frame.")))
         });
-        var committed = await NativeTurn.StartAsync(oldHost, previous);
+        var committed = await NativeTurn.StartAsync(faulting, held);
         Assert.Equal(Contract.ActorStatus.Running, committed.Status);
         var frame = Assert.Single(committed.Native.Frames.Values);
         Assert.Equal(literal, frame.RecoveryInputs![input]!.GetValue<string>());
@@ -82,7 +75,7 @@ public sealed class RecurringRegistrationTests
     private static ServiceProvider Services(KernelHostCapabilities capabilities)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IRuntimeActivityCapabilities>(capabilities);
+        services.AddSingleton(capabilities.ForActivities);
         new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         new KernelActivitiesSchedulingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();

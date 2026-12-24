@@ -110,6 +110,33 @@ public sealed class ActivityIoTypeRegistrationTests
     }
 
     [Fact]
+    public async Task RegisteredActivity_TypesItTakesAndReturns_ResolveToRealClrType()
+    {
+        await using var module = new ServiceCollection().AddActivity<RouteParcel>().BuildServiceProvider();
+        await using var shell = module.CreateAsyncScope();
+        var registry = SeedPrimitives(SerializationServices.TypeRegistry());
+        await CreateTask(registry, baseAssemblies: () => [], shellServices: shell.ServiceProvider).ExecuteAsync(CancellationToken.None);
+
+        foreach (var type in new[] { typeof(Parcel), typeof(ParcelPriority), typeof(ParcelRoute), typeof(Depot) })
+            Assert.Equal(type, registry.GetTypeOrDefault(TypeAliasConvention.CanonicalAlias(type)));
+    }
+
+    private sealed record Parcel(string Id);
+    private enum ParcelPriority { Normal, Express }
+    private sealed record Depot(string Name);
+    private sealed record ParcelRoute([property: Output] IReadOnlyList<Depot> Stops);
+
+    [Activity("Tests.RouteParcel"), Version("1.0.0")]
+    private sealed class RouteParcel : Activity<ParcelRoute>
+    {
+        [ActivityInput] public IReadOnlyList<Parcel> Parcels { get; set; } = [];
+        [ActivityInput] public ParcelPriority? Priority { get; set; }
+
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new NotSupportedException();
+    }
+
+    [Fact]
     public async Task RegistrationPass_IsIdempotent()
     {
         var registry = SeedPrimitives(SerializationServices.TypeRegistry());
