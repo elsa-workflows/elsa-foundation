@@ -340,11 +340,11 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     case-insensitively, as in Elsa 3, and the declared output's exact name is written. An undeclared name is
     `ELS3-ACTIVITY-REUSABLE-UNDECLARED-OUTPUT`. `SetVariable` sets the reusable's own variable (scope `workflow`), and
     `Correlate` and `SetName` act on the calling workflow, as in Elsa 3.
-  - When the body's root is a structure that completes with Done (a flowchart, sequence, parallel or loop; not If or
-    Switch, which select their own outcomes), collection import wraps it in a Sequence that starts with one
-    visible Set Output of null per declared output whose type accepts null, so an output that only some paths set reads
-    as null in the caller, as in Elsa 3 (a later Set Output replaces it). The boundary's `Done` then maps from that
-    Sequence's completion. An output with no null (a Boolean) stays absent when unset.
+  - Collection import wraps the body's root in a Sequence that starts with one visible Set Output of null per declared
+    output whose type accepts null, so an output that only some paths set reads as null in the caller, as in Elsa 3 (a
+    later Set Output replaces it). A root without a `Done` of its own (an If, a Switch) is wrapped even without such an
+    output, since the caller gets `Done` when it ends (#6300). The boundary's `Done` then maps from that Sequence's
+    completion. An output with no null (a Boolean) stays absent when unset.
   - `Complete` becomes the graph `Complete` activity, at any depth, with the outcome's reference key (`Done` →
     `done`, other names verbatim). `End` does the same with `done`, but only in the workflow's root flowchart: Elsa 3
     `End` ends only its enclosing flowchart, so elsewhere it is `ELS3-ACTIVITY-UNSUPPORTED-MODE`.

@@ -11,7 +11,8 @@ namespace Elsa3.Mapping.Conversion;
 /// </summary>
 /// <param name="State">The converted workflow state.</param>
 /// <param name="BoundaryOutcomes">The reusable activity's contract outcomes, in ordinal reference-key order.</param>
-/// <param name="OutcomeMappings">The graph's outcome mappings: for a reusable workflow exactly <c>done → done</c>.</param>
+/// <param name="OutcomeMappings">The graph's outcome mappings: for a reusable workflow the root's Done to the boundary's, or
+/// none where the root may complete without a Done. Collection import then gives the body a root that has one.</param>
 public sealed record Elsa3ConvertedDefinition(
     WorkflowDefinitionState State,
     IReadOnlyList<ActivityOutcomeContract> BoundaryOutcomes,
