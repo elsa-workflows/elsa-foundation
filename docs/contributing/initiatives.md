@@ -266,7 +266,7 @@ drafter reconciles it.
 **Agreement (ADRs and specs).** Both kinds of PR stay drafts until the following steps are complete:
 1. Once review has settled the text, the **author** commits the final record: `Status: accepted (<date>)` for an ADR,
    or `**Status**: Approved` for an initial spec approval. Later spec changes retain the appropriate
-   [lifecycle status](../reference/spec-lifecycle.md), including `Implemented` when delivery finishes. An approving
+   [lifecycle status](../reference/spec-lifecycle.md). An approving
    coordinator asks the author to make this edit instead of committing to the PR. A status line alone is not agreement.
 2. Every human approver in the approval plan agrees with the **direction the final text records**. Agreement may be
    recorded in any form: a meeting read-back processed by the coordinator, a comment, a reconciliation row, or a
@@ -594,8 +594,8 @@ moves its board row to implementation, recording the branch commit it starts fro
   above.
 - An implementation that finds an agreed ADR or spec does not work in code follows *Provisional specs*: the finding
   goes back to the document's PR as an amendment, and the implementation waits for it.
-- When the spec's tasks are done, its `**Status**` becomes `Implemented` in the last implementation PR, and the board
-  row records the merge commit.
+- When the spec's tasks are done, the last implementation PR deletes the spec folder, per the
+  [transition rule](../reference/spec-lifecycle.md#transition-rule), and the board row records the merge commit.
 
 The initiative branch therefore carries code once implementation starts. The coordinator's syncs keep merging `main`
 in, so the code keeps building against current `main`. After each sync the coordinator starts CI on the branch by

@@ -190,7 +190,10 @@ public sealed class ExecutableNodeCompiler(
             });
 
         if (placedBoundary)
-            return placed!;
+        {
+            RequireFittingReads(activity.NodeId, placed!.InputBindings, projection, workflowVariables, workflowInputs);
+            return placed;
+        }
 
         if (activity.Intrinsic is not null)
             return CompileIntrinsicNode(activity, projection, activityRows, placedActivities, workflowVariables, workflowInputs);
@@ -225,6 +228,7 @@ public sealed class ExecutableNodeCompiler(
             clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey,
             out var bodyReadPlan,
             out var bodyWritePlan);
+        RequireFittingReads(activity.NodeId, inputBindings, projection, workflowVariables, workflowInputs);
         var childSlots = CompileChildSlots(activityType, activity.NodeId, projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs);
         var executionType = clrActivityType is not null && ActivityTypeMetadata.IsTrigger(clrActivityType)
             ? TriggerNodeMetadata.TriggerExecutionType
@@ -682,6 +686,7 @@ public sealed class ExecutableNodeCompiler(
         bindings = new Dictionary<string, RuntimeInputBinding>(
             PinScriptReads(activity.NodeId, bindings, projection, scriptBodyInputKey: null, out _, out _),
             StringComparer.Ordinal);
+        RequireFittingReads(activity.NodeId, bindings, projection, workflowVariables, workflowInputs);
         if (intrinsic.Variable is not null)
         {
             var key = WorkflowIntrinsicInputKeys.Value;
@@ -729,6 +734,27 @@ public sealed class ExecutableNodeCompiler(
             intrinsicVariable: variable);
     }
 
+    /// <summary>
+    /// Refuses a whole-variable or workflow-input read whose declared type can never have the JSON shape its input needs
+    /// (spec 1228 FR-021a). These bindings pin no conversion plan, so no plan refuses them.
+    /// </summary>
+    private void RequireFittingReads(
+        string nodeId,
+        IReadOnlyDictionary<string, RuntimeInputBinding> bindings,
+        ActivityTreeProjection projection,
+        IReadOnlyCollection<VariableDefinition> workflowVariables,
+        IReadOnlyCollection<InputDefinition> workflowInputs)
+    {
+        foreach (var binding in bindings.Values)
+        {
+            if (DeclaredReadType(binding, projection, workflowVariables, workflowInputs) is not { } declared)
+                continue;
+            var source = ValueTypeDescriptor.FromTypeReference(declared);
+            _conversionPlanResolver.RequireFittingShape(source, ValueRepresentationDefaults.Infer(source), binding.TargetType,
+                new ValueConversionBindingContext(nodeId, binding.InputKey, ValueConversionBindingKind.Input));
+        }
+    }
+
     private RuntimeInputBinding PinIntrinsicSourceConversion(
         string nodeId,
         RuntimeInputBinding binding,
@@ -736,19 +762,39 @@ public sealed class ExecutableNodeCompiler(
         IReadOnlyCollection<VariableDefinition> workflowVariables,
         IReadOnlyCollection<InputDefinition> workflowInputs)
     {
-        TypeReference? sourceType = binding.Source switch
-        {
-            RuntimeInputBindingSource.VariableRead => ResolveIntrinsicVariableType(nodeId,
-                new VariableReference(binding.Variable!.VariableKey, binding.Variable.DeclaringScopeId), projection, workflowVariables),
-            RuntimeInputBindingSource.WorkflowRequest when string.IsNullOrWhiteSpace(binding.WorkflowRequest!.Path) =>
-                workflowInputs.SingleOrDefault(input => StringComparer.Ordinal.Equals(input.Name, binding.WorkflowRequest.MemberKey))?.Type,
-            _ => null
-        };
+        var sourceType = DeclaredReadType(binding, projection, workflowVariables, workflowInputs);
+        if (sourceType is null && binding.Source == RuntimeInputBindingSource.VariableRead)
+            throw UndeclaredIntrinsicVariable(nodeId, ToVariableReference(binding));
         return inputBindingCompiler.PinAssignmentSourceConversion(nodeId, binding, sourceType, _conversionPlanResolver);
     }
 
+    /// <summary>The declared type of the whole variable or workflow input a binding reads; null for any other binding.</summary>
+    private TypeReference? DeclaredReadType(
+        RuntimeInputBinding binding,
+        ActivityTreeProjection projection,
+        IReadOnlyCollection<VariableDefinition> workflowVariables,
+        IReadOnlyCollection<InputDefinition> workflowInputs) => binding.Source switch
+    {
+        RuntimeInputBindingSource.VariableRead => FindVariableType(ToVariableReference(binding), projection, workflowVariables),
+        RuntimeInputBindingSource.WorkflowRequest when string.IsNullOrWhiteSpace(binding.WorkflowRequest!.Path) =>
+            workflowInputs.SingleOrDefault(input => StringComparer.Ordinal.Equals(input.Name, binding.WorkflowRequest.MemberKey))?.Type,
+        _ => null
+    };
+
+    private static VariableReference ToVariableReference(RuntimeInputBinding binding) =>
+        new(binding.Variable!.VariableKey, binding.Variable.DeclaringScopeId);
+
     private TypeReference ResolveIntrinsicVariableType(
         string nodeId,
+        VariableReference target,
+        ActivityTreeProjection projection,
+        IReadOnlyCollection<VariableDefinition> workflowVariables) =>
+        FindVariableType(target, projection, workflowVariables) ?? throw UndeclaredIntrinsicVariable(nodeId, target);
+
+    private static ArgumentException UndeclaredIntrinsicVariable(string nodeId, VariableReference target) =>
+        new($"Workflow intrinsic node '{nodeId}' targets undeclared variable '{target.ReferenceKey}' in scope '{target.DeclaringScopeId}'.");
+
+    private TypeReference? FindVariableType(
         VariableReference target,
         ActivityTreeProjection projection,
         IReadOnlyCollection<VariableDefinition> workflowVariables)
@@ -762,8 +808,7 @@ public sealed class ExecutableNodeCompiler(
             declarations = owner is null ? [] : activityStructureService.ProjectScopedVariables(owner);
         }
 
-        return declarations.SingleOrDefault(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, target.ReferenceKey))?.Type
-            ?? throw new ArgumentException($"Workflow intrinsic node '{nodeId}' targets undeclared variable '{target.ReferenceKey}' in scope '{target.DeclaringScopeId}'.");
+        return declarations.SingleOrDefault(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, target.ReferenceKey))?.Type;
     }
 
     /// <summary>

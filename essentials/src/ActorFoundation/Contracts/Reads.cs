@@ -29,7 +29,7 @@ public sealed record ActorView(ActorHeader Header, string? Selection, ParkView? 
 
 /// <summary>
 /// The filters and order of an actor list. The list keeps one time for each actor, in Unix milliseconds: when it ended, or,
-/// while it runs, when it started. <paramref name="From"/> and <paramref name="To"/> are inclusive bounds on that time.
+/// while it runs, when the list first saw it. <paramref name="From"/> and <paramref name="To"/> are inclusive bounds on that time.
 /// </summary>
 public sealed record ActorQuery(
     string? Type = null,

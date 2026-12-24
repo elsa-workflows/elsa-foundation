@@ -31,11 +31,10 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
 9. Run **Packages** on that branch with `candidate: true`
    ([what it does](../../tools/versioning/README.md#release-candidate)), and **Studio Packages** with target `none`,
    which builds Studio at `4.0.0`. Both sign what they built and publish nothing.
-10. Build the matched Server and Studio images from those two runs
-    ([#6619](https://github.com/elsa-workflows/elsa-foundation/issues/6619)). *To build: the image workflows accept only
-    package runs from `main`. A candidate run must push nothing and upload an artifact named `release-images`: one
-    multi-platform OCI archive per image, SBOM and provenance included, and `images.json`, a list of
-    `{"repository", "tags", "archive", "digest"}` with every base image before the images built on it.*
+10. Run **Release images** on the branch with those two run ids. It builds the Essentials Server and Studio, and the two
+    Foundation images under them, from those packages, and smokes the pair offline on AMD64 and ARM64. It pushes nothing:
+    its `release-images` artifact holds one multi-platform OCI archive per image, SBOM and provenance included, and
+    `images.json` with each image's repository, tags and digest.
 11. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
     database. A fix means starting again at step 8.
 

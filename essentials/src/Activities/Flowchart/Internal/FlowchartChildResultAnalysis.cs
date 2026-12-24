@@ -29,7 +29,7 @@ internal sealed class FlowchartChildResultAnalysis(
 
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _inboundSources =
         inboundSources ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-    private readonly IReadOnlySet<string> _nonWaitingJoins = nonWaitingJoins ?? new HashSet<string>(StringComparer.Ordinal);
+    private HashSet<string>? _nonWaitingJoins;
 
     public ActivityChildResultFacts Assess(string producer, string consumer)
     {
@@ -137,7 +137,7 @@ internal sealed class FlowchartChildResultAnalysis(
     // A non-waiting join between the two that another arrival can reach without the earlier child lets the later
     // child run while the earlier one is still in flight.
     private bool OrderedThroughJoins(string earlier, string later) =>
-        _nonWaitingJoins.Concat(_raceJoins)
+        NonWaitingJoins().Concat(_raceJoins)
             .Where(join => !StringComparer.Ordinal.Equals(join, earlier))
             .Where(join => ReachesWithinPass(earlier, join) && (StringComparer.Ordinal.Equals(join, later) || ReachesWithinPass(join, later)))
             .All(join => Dominates(earlier, join) || !OtherArrivalCanOverlap(join, earlier));
@@ -154,7 +154,7 @@ internal sealed class FlowchartChildResultAnalysis(
     // that are neither ordered nor exclusive. Every node reachable from such a join runs once per join run.
     private bool SelfOverlaps(string node) =>
         ForkCycleRuns().ContainsKey(node) ||
-        _nonWaitingJoins.Any(join =>
+        NonWaitingJoins().Any(join =>
             (StringComparer.Ordinal.Equals(join, node) || IsReachable(join, node)) && ArrivalsCanOverlap(join));
 
     private bool ArrivalsCanOverlap(string join)
@@ -195,8 +195,20 @@ internal sealed class FlowchartChildResultAnalysis(
 
     private IEnumerable<string> InboundOf(string node) => _inboundSources.GetValueOrDefault(node, []);
 
+    // A way back into a loop head begins the next pass and is not joined with the ways into the loop.
+    private bool LoopsBack(string source, string node) => Dominates(node, source);
+
+    private IEnumerable<string> JoinedInboundOf(string node) => InboundOf(node).Where(source => !LoopsBack(source, node));
+
+    // The nodes that run once per arrival: the merges, and a loop head with several ways back.
+    private HashSet<string> NonWaitingJoins() =>
+        _nonWaitingJoins ??= nodeIds
+            .Where(node => InboundOf(node).Distinct(StringComparer.Ordinal).Count(source => LoopsBack(source, node)) > 1)
+            .Concat(nonWaitingJoins ?? new HashSet<string>())
+            .ToHashSet(StringComparer.Ordinal);
+
     private bool IsWaitingJoin(string node) =>
-        InboundOf(node).Distinct(StringComparer.Ordinal).Count() > 1 && !_nonWaitingJoins.Contains(node) && !_raceJoins.Contains(node);
+        JoinedInboundOf(node).Distinct(StringComparer.Ordinal).Count() > 1 && !NonWaitingJoins().Contains(node) && !_raceJoins.Contains(node);
 
     // The join's arrivals that a branch reaches before running the join again.
     private HashSet<string> ArrivalsReachedBy(string fork, string branch, string join, ICollection<string> sources)
@@ -219,7 +231,7 @@ internal sealed class FlowchartChildResultAnalysis(
         {
             if (sources.Contains(node))
                 reached.Add(node);
-            if (holdsAtWaitingJoins && IsWaitingJoin(node) && !InboundOf(node).All(source => StringComparer.Ordinal.Equals(source, fork) || withoutJoin.Contains(source)))
+            if (holdsAtWaitingJoins && IsWaitingJoin(node) && !JoinedInboundOf(node).All(source => StringComparer.Ordinal.Equals(source, fork) || withoutJoin.Contains(source)))
                 continue;
             foreach (var next in SuccessorsOf(node))
                 if (!StringComparer.Ordinal.Equals(next, join) && visited.Add(next))
