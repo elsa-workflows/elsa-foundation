@@ -162,6 +162,11 @@ where `ELSA_EF_CONNECTION` reaches the same database file. Under `Validate`, a c
 exits as it starts with `EfPendingMigrationsException: EF module 'DataProtection.Keys' has pending migrations`, naming
 that command (see [`docs/docker.md`](../../docs/docker.md#data-protection-keys)).
 
+The workflow engine keeps its tables in its own database, `/app/data/elsa-workbench-actors.db` here, and needs a run of its own:
+`dotnet elsa persistence apply --host "<host directory>" --modules ActorFoundation --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION`,
+where `ELSA_ENGINE_CONNECTION` reaches that file. Leave `--schema` out: the engine uses the default schema of its connection.
+`--all` and `--from-host` leave the engine out and say so. Without this step the host refuses to start.
+
 ### Pointing Studio at the server backend
 
 Four environment variables wire the two containers together (double-underscore = config nesting):

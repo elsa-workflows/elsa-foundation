@@ -77,6 +77,17 @@ public sealed class MigratedStoreTests : IDisposable
         Assert.Contains("earlier Elsa preview", refused.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Sqlite_refuses_an_isolated_publisher_scope_before_it_opens_the_file()
+    {
+        var path = Path.Combine(folder.FullName, "isolated.db");
+
+        await Assert.ThrowsAsync<ArgumentException>("publisherScope", () => SqliteEmbeddedHosting.PrepareStoreAsync(path, ActorType,
+            protectsStarts: true, EmbeddedTenant.Isolate(Tenant, "test-run"), (_, _) => Task.CompletedTask));
+
+        Assert.False(File.Exists(path));
+    }
+
     [SkippableFact]
     public async Task PostgreSql_lets_several_hosts_start_on_an_empty_database_at_once()
     {
