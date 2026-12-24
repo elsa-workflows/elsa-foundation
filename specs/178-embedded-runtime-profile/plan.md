@@ -2,7 +2,7 @@
 
 **Branch**: `codex/2052-embedded-runtime-profile` | **Date**: 2026-09-25 | **Spec**: [spec.md](spec.md)
 
-**Input**: [Story #2052](https://github.com/elsa-workflows/elsa-foundation/issues/2052) and the [activation-mapping spike](../../docs/reports/runtime-composition/activation-mapping-boundary.md).
+**Input**: [Story #2052](https://github.com/elsa-workflows/elsa-foundation/issues/2052) and the [activation-mapping spike](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/activation-mapping-boundary.md).
 
 ## Summary
 

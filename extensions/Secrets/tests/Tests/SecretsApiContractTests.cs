@@ -1,8 +1,7 @@
 using CShells.AspNetCore.Features;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Compatibility.Testing.Manifests;
-using Elsa.Secrets.Api.Features;
-using Elsa.Secrets.Core.Permissions;
+using Elsa.Secrets.Core;
 using Elsa.Secrets.Tests.Support;
 using Elsa.Testing;
 using Microsoft.AspNetCore.Builder;

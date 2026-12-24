@@ -92,4 +92,4 @@ include phase, attempt count, deadline, next eligible time and last recorded sta
 continuation, request identity, body, effect identity or binding handle is included. Recorded claim expiry does
 not prove physical execution stopped. Owed HTTP acknowledgements and JSONL publications are distinct from
 accepted progress; accepted effect counts count settled route bodies, not attempts or physical executions.
-See the [inspection checkpoint](../evidence/connector-inspection-checkpoint.md) for provider and validation limits.
+See the [inspection checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/connector-inspection-checkpoint.md) for provider and validation limits.

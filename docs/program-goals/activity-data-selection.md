@@ -6,7 +6,7 @@
 - **Steward:** Sipke. Codex coordinates delivery through M5 under the owner's 5 November continuation;
   executable ownership is recorded by a valid claim per leaf.
 - **Program:** [#3882](https://github.com/elsa-workflows/elsa-foundation/issues/3882).
-- **Delivery plan:** [Activity Data Selection](../plans/activity-data-selection.md).
+- **Delivery plan:** [Activity Data Selection](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md).
 
 ## Purpose
 
@@ -64,7 +64,7 @@ The owner instructed **"Set a goal to deliver all milestones"** on 5 November, r
 [#3882](https://github.com/elsa-workflows/elsa-foundation/issues/3882#issuecomment-6667218844).
 The active delivery objective includes M1–M5, review/merge and resulting-main qualification within the
 existing scope. M0 merged and its initial resulting main qualified. The
-[M1 research report](../reports/activity-data-selection-m1.md) merged: supporting persisted runtime
+[M1 research report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/activity-data-selection-m1.md) merged: supporting persisted runtime
 controls work, while the requested no-expression UI journey fails at identified binding/source seams.
 M1 [closed as bounded research](https://github.com/elsa-workflows/elsa-foundation/issues/3884#issuecomment-6670165196)
 after backend/full and Studio qualification passed at post-report descendant `e8476790`. Its

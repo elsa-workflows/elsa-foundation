@@ -6,7 +6,7 @@
 
 **Status**: Implemented — [PR #2315](https://github.com/elsa-workflows/elsa-foundation/pull/2315) merged as `b435c4acd4993017d2fc65883fd52c4d441e576f`; [resulting-main qualification](https://github.com/elsa-workflows/elsa-foundation/issues/2308#issuecomment-5958186720) passed. T028 closed through [PR #2325](https://github.com/elsa-workflows/elsa-foundation/pull/2325), with [final main qualification and claim release](https://github.com/elsa-workflows/elsa-foundation/issues/2308#issuecomment-5959522498). Worker profile publication is a separate outcome.
 
-**Input**: [Program #1959](https://github.com/elsa-workflows/elsa-foundation/issues/1959), [profiles epic #1961](https://github.com/elsa-workflows/elsa-foundation/issues/1961), [specification task #2304](https://github.com/elsa-workflows/elsa-foundation/issues/2304), and the [Worker identity no-go](../../docs/reports/runtime-composition/worker-http-identity-boundary.md). This specification enables the missing authentication boundary; it does not publish a Worker profile or certify an external identity-provider deployment.
+**Input**: [Program #1959](https://github.com/elsa-workflows/elsa-foundation/issues/1959), [profiles epic #1961](https://github.com/elsa-workflows/elsa-foundation/issues/1961), [specification task #2304](https://github.com/elsa-workflows/elsa-foundation/issues/2304), and the [Worker identity no-go](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/worker-http-identity-boundary.md). This specification enables the missing authentication boundary; it does not publish a Worker profile or certify an external identity-provider deployment.
 
 ## User Scenarios & Testing
 

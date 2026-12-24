@@ -1,4 +1,4 @@
-using Elsa.Secrets.Core.Contracts;
+using Elsa.Secrets.Core.Persistence;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;

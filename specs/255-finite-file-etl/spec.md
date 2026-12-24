@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-20
 
-**Status**: Implemented — delivered in #3111; resulting-main verification and #3109 closeout complete ([evidence](evidence/post-merge-verification.md)).
+**Status**: Implemented — delivered in #3111; resulting-main verification and #3109 closeout complete ([evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/255-finite-file-etl/evidence/post-merge-verification.md)).
 
 **Input**: User description: Deliver the first finite CSV-to-JSONL ETL journey in #3109: Studio authoring and publishing, native workflow invocation, bounded partitioned work, durable recovery, and run inspection.
 

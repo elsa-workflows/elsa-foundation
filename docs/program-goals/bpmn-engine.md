@@ -51,7 +51,7 @@ are built as general Elsa modules that Flowchart can use too.
 [PR #3335](https://github.com/elsa-workflows/elsa-foundation/pull/3335), adoption
 [PR #3338](https://github.com/elsa-workflows/elsa-foundation/pull/3338) and accepted
 [ADR0063](../adr/0063-bpmn-moves-to-a-host-agnostic-library.md). Adoption main438001406 has
-[actual upgraded-host/Studio and exact-main check evidence](../../specs/1006-bpmn-library-adoption/evidence/resulting-main-qualification.md).
+[actual upgraded-host/Studio and exact-main check evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1006-bpmn-library-adoption/evidence/resulting-main-qualification.md).
 Foundation consumes released0.5.0 semantics and removes the duplicate engine with compatibility
 and deletion guards. Broader BPMN import/production objectives below remain open.
 
@@ -81,7 +81,7 @@ and does not close the remaining import or production objectives.
 ## Linked surfaces
 
 - Gap analysis and roadmap: https://claude.ai/artifact/7mh6yzenWfMvt8smFCnHL6
-- Earlier program record: [docs/plans/bpmn-phase2-events-tier.md](../plans/bpmn-phase2-events-tier.md)
+- Earlier program record: [docs/plans/bpmn-phase2-events-tier.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/bpmn-phase2-events-tier.md)
   (Phases 1 to 3).
 - [ADR 0063](../adr/0063-bpmn-moves-to-a-host-agnostic-library.md) and the `valence-works/bpmn` repository.
 

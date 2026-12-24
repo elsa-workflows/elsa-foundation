@@ -1,6 +1,6 @@
 # Package identity and acceptance host
 
-The four-module direct package checkpoint is implemented and exercised; see [evidence](../evidence/package-checkpoint.md). This contract also retains the planned six-module, recovery and upgrade acceptance that remains open. It supplements [persistence](persistence.md) and the [plan](../plan.md).
+The four-module direct package checkpoint is implemented and exercised; see [evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/package-checkpoint.md). This contract also retains the planned six-module, recovery and upgrade acceptance that remains open. It supplements [persistence](persistence.md) and the [plan](../plan.md).
 
 ## Trusted deployment receipt
 

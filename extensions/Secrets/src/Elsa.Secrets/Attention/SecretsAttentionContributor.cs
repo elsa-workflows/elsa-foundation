@@ -2,9 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Elsa.Attention.Core;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Core.Permissions;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Attention;
 
