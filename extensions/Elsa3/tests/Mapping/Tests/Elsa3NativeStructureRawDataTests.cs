@@ -102,7 +102,8 @@ public sealed class Elsa3NativeStructureRawDataTests
             new("Case", "Selected<+>", childSource, "case-1", "case-condition"), new("Case", null, missing),
             new("Many", null, childSource), new("Many", null, missing), new("Many", null, null),
             new("Single", null, childSource)]);
-        plan.Variables.Add(new("scoped-data", "ScopedData", new TypeReference("Any"), null, new(Parse(RawData), "Literal")));
+        plan.Variables.Add(new(new Elsa3Variable { Id = "scoped-data", Name = "ScopedData" },
+            new("scoped-data", "ScopedData", new TypeReference("Any"), null, new(Parse(RawData), "Literal"))));
         plan.StructureFields["extra"] = Parse(RawData);
         plan.StructureFields["mode"] = AuthoredValueConversionMode.Xml;
         var mapped = new Dictionary<Elsa3Activity, ActivityNode> { [childSource] = child };

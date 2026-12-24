@@ -1,4 +1,5 @@
 using System.Reflection;
+using Elsa3.Mapping.Conversion;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
@@ -38,13 +39,18 @@ internal sealed record HostWiring(
 /// local date and time in that zone (date interpretation <c>SourceTimeZone</c>); the setting reaches the CLI's own
 /// <c>Elsa3Mapping</c> feature only, never the migration host's configuration.
 /// </param>
+/// <param name="SourceHttpTimeout">
+/// The time-out of the Elsa 3 server's HTTP client from <c>--source-http-timeout</c>, or null: then a workflow that sends
+/// HTTP requests is refused. It reaches the converter as <paramref name="SourceTimeZone"/> does.
+/// </param>
 internal sealed record MigrationRequest(
     MigrationCommand Command,
     string ExportPath,
     string OutputPath,
     bool AllVersions,
     string ToolVersion,
-    string? SourceTimeZone = null)
+    string? SourceTimeZone = null,
+    TimeSpan? SourceHttpTimeout = null)
 {
     /// <summary>The output folder when <c>--out</c> is not given (contracts/cli.md).</summary>
     public const string DefaultOutputPath = "elsa3-migration-out";
@@ -73,6 +79,8 @@ internal sealed record MigrationRequest(
         if (SourceTimeZone is not null
             && (string.IsNullOrWhiteSpace(SourceTimeZone) || !TimeZoneInfo.TryFindSystemTimeZoneById(SourceTimeZone, out var zone) || !zone.HasIanaId))
             return new(MigrationRefusal.Arguments, $"--source-time-zone '{SourceTimeZone}' is not an IANA time zone ID this machine knows; use one such as 'Europe/Amsterdam'.");
+        if (SourceHttpTimeout is { } timeout && !Elsa3ConversionOptions.IsSupportedHttpTimeout(timeout))
+            return new(MigrationRefusal.Arguments, $"--source-http-timeout '{timeout}' is not above zero and at most one day; write hours, minutes and seconds, such as '00:01:40' for 100 seconds.");
         // An existing file, the export zip included, cannot be the output folder.
         if (File.Exists(OutputPath))
             return new(MigrationRefusal.Arguments, "The --out path names a file; it must be a folder.");

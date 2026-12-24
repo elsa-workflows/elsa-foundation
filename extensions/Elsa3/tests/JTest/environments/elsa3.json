@@ -22,6 +22,7 @@
         "writeHttpResponseStatus": "Running"
     },
     "xmlRequestBodyStatusCode": 500,
+    "storedCorrelationHeader": "['Correlation-ID'][0]",
     "aliasChangedArrayLength": 3,
     "aliasChangeWarningCount": 0
 }

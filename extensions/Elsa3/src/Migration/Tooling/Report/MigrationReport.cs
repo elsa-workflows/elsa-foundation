@@ -37,9 +37,11 @@ internal sealed record ReportTool(string Name, string Version);
 
 /// <param name="AllVersions"><c>--all-versions</c>.</param>
 /// <param name="SourceTimeZone"><c>--source-time-zone</c>, the IANA zone the converter read Elsa 3 local dates in; absent when not given.</param>
+/// <param name="SourceHttpTimeout"><c>--source-http-timeout</c>, the time-out converted HTTP requests keep; absent when not given.</param>
 internal sealed record ReportOptions(
     bool AllVersions,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceTimeZone = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceTimeZone = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TimeSpan? SourceHttpTimeout = null);
 
 internal sealed record ReportSummary(
     int Definitions,

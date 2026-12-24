@@ -27,7 +27,7 @@ One row per suite file under `tests/` (spec 1235, data-model.md). Results: see d
 | `correlate/correlate-guid-tests.json` | correlate-guid.json | pass (run 59) | pass (run 62, migration host) | 11, 62 |
 | `events/basic-event-tests.json` | events-listener.json, events-publisher.json | pass (run 59) | fails (run 62, 1/2): the listener instance is not found or not finished within the template's search window (event resume latency, #6276) | 11, 62 |
 | `http/form-files-tests.json` | http-endpoints.json | pass (run 59) | pass (run 62, migration host); spec 1247, the form-file reads restored | 11, 62 |
-| `http/headers-tests.json` | http-endpoints.json | fails on the run set (run 59, 3/4): the adjusted copy sets the response headers from a script and Elsa 3 stores the header as an array (#6291) | fails (run 62, 2/4): request and response headers have no captured value (#6304) | 11, 62 |
+| `http/headers-tests.json` | http-endpoints.json | fails on the run set (run 59, 3/4): the adjusted copy sets the response headers from a script and Elsa 3 stores the header as an array (#6291); W10 compares its one value, rerun pending | fails (run 62, 2/4): request and response headers have no captured value (#6304) | 11, 62 |
 | `http/multiple-supported-methods-tests.json` | http-endpoints.json | pass (run 59) | pass (run 62, migration host) | 11, 62 |
 | `http/query-parameter-tests.json` | http-endpoints.json | pass (run 59) | pass (run 62, migration host) | 11, 62 |
 | `http/request-body-tests.json` | http-endpoints.json | pass (run 59) | pass (run 62, migration host) (XML case per engine, W2) | 11, 62 |
@@ -46,7 +46,7 @@ One row per suite file under `tests/` (spec 1235, data-model.md). Results: see d
 | `performance/commit-after-every-activity-tests.json` | performance-commit-after-every-activity.json | pass (run 59) | fails (run 62p, 1/2): the 1000-pass run exceeds JTest's 100 s (#6277, #6278) | 11, 62 |
 | `performance/concurrency-tests.json` | performance-concurrency.json, simple-write-hello-world.json | pass (run 59) | fails (run 62p, 1/3): children start steadily since #6281, but the execute call blocks past JTest's 100 s (#6278, #6277) | 11, 62 |
 | `single-outcome/single-outcome-tests.json` | single-outcome-activities.json | pass (run 59) | incompatible: ParallelForEach (spec 1243, parked; definition refused, 404) | 11, 62 |
-| `storage-drivers/variables-tests.json` | storage-drivers-variables-root-workflow.json, storage-drivers-variables-sub-workflow.json | pass (run 59) | fails (run 62, 1/3): the definitions publish since spec 1244; the suite expects memory-driver variables not to be persisted, Elsa 4 keeps every variable in elsa.json (#5698) | 11, 62 |
+| `storage-drivers/variables-tests.json` | storage-drivers-variables-root-workflow.json, storage-drivers-variables-sub-workflow.json | pass (run 59) | fails (run 62, 1/3): the definitions publish since spec 1244; the suite expects memory-driver variables not to be persisted, Elsa 4 keeps every variable in elsa.json (#5698). Since then the converter refuses the Memory driver (`ELS3-MEMORY-STORAGE-UNSUPPORTED`), so the pair no longer publishes unchanged | 11, 62 |
 
 ## Notes
 

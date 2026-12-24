@@ -102,9 +102,13 @@ public sealed class Elsa3ScriptResultIntoTypedInputTests
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(string script)
     {
         var calc = Activity("calc", "Elsa.RunJavaScript", ("script", Literal(script)), ("result", Captured("calc-result")));
-        var decide = Activity("decide", "Elsa.FlowDecision", ("condition", Captured("calc-result", "Boolean")));
+        var decide = Activity("decide", "Elsa.FlowDecision", ("condition", VariableRead("calc-result", "Boolean")));
         return ConversionServices.ConvertAsync(RealActivityCatalog.Create(),
-            ConversionServices.Definition(Sequence("root", calc, decide), variables: [new Elsa3.Models.Elsa3Variable { Id = "flag", Name = "flag", TypeName = "Boolean" }]));
+            ConversionServices.Definition(Sequence("root", calc, decide), variables:
+            [
+                new Elsa3.Models.Elsa3Variable { Id = "flag", Name = "flag", TypeName = "Boolean" },
+                new Elsa3.Models.Elsa3Variable { Id = "calc-result", Name = "calcResult", TypeName = "Object" }
+            ]));
     }
 
     [Fact]

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.PostgreSql
 {
     [DbContext(typeof(ActorFoundationPostgreSqlDbContext))]
-    [Migration("20261224030640_Initial")]
+    [Migration("20261224142740_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -30,6 +30,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<string>("Reference")
                         .HasColumnType("text")
                         .UseCollation("C");
+
+                    b.Property<byte[]>("CorrelationKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("DefinitionKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea");
 
                     b.Property<long?>("EndedAt")
                         .HasColumnType("bigint");
@@ -57,6 +65,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("ParkRevision")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("SortAt")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -69,8 +80,17 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Reference");
 
+                    b.HasIndex(new[] { "Tenant", "CorrelationKey", "SortAt", "Reference" }, "IX_FoundationActorList_Correlation")
+                        .HasFilter("\"CorrelationKey\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "DefinitionKey", "SortAt", "Reference" }, "IX_FoundationActorList_Definition");
+
                     b.HasIndex(new[] { "Tenant", "Reference" }, "IX_FoundationActorList_Parked")
                         .HasFilter("\"ParkAt\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "Status", "SortAt", "Reference" }, "IX_FoundationActorList_Status");
+
+                    b.HasIndex(new[] { "Tenant", "SortAt", "Reference" }, "IX_FoundationActorList_Time");
 
                     b.ToTable("FoundationActorList", (string)null);
                 });
@@ -414,6 +434,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .UseCollation("C");
 
                     b.HasKey("Key", "Id");
+
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_Events_KeepUntil");
 
                     b.ToTable("Events", (string)null);
                 });
@@ -1167,6 +1189,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasFilter("\"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%' AND NOT \"Done\"");
 
                     b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_FoundationRootOperators_Pending").HasAnnotation("Npgsql:IndexInclude", new[] { "Due" });
+
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_Messages_KeepUntil")
+                        .HasFilter("\"Done\" AND \"FoundationKeptBy\" IS NULL");
 
                     b.HasIndex(new[] { "Partition", "Due" }, "IX_Messages_Partition_Due")
                         .HasFilter("NOT \"Done\"");

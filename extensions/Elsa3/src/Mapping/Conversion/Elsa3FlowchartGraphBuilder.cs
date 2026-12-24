@@ -377,10 +377,10 @@ internal static class Elsa3FlowchartGraphBuilder
                 return null;
 
             // Only names Elsa 3 completed with are candidates, so the warning never points at an Elsa 4 port (If's True,
-            // Switch's Break): the map rules' Elsa 3 outcomes, and a FlowSwitch's case labels (3.6.3 FlowSwitch completes
+            // Switch's Break): the map entry's Elsa 3 outcomes, and a FlowSwitch's case labels (3.6.3 FlowSwitch completes
             // with the matching labels, else Default). A structural Switch completed with Done, whatever its cases.
             var labels = StringComparer.Ordinal.Equals(entry.Elsa3TypeName, FlowSwitchType) ? SwitchMatches(node) : [];
-            return entry.Outcomes.Select(rule => rule.Elsa3Outcome).Concat(labels)
+            return entry.Elsa3Outcomes.Concat(labels)
                 .FirstOrDefault(outcome => StringComparer.OrdinalIgnoreCase.Equals(outcome, port));
         }
 
