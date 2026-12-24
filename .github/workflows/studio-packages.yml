@@ -1,6 +1,5 @@
 name: Studio Packages (consolidated gated)
 
-# Structural-consolidation replacement for studio/.github/workflows/packages.yml.
 # This workflow is manual-only. Build-only is the default; publication is inert until
 # the old Studio publisher has been disabled and the repository variable below is
 # explicitly enabled during the approved cutover. The Foundation `Packages` workflow
