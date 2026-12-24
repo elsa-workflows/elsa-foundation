@@ -37,7 +37,7 @@ Pre-design and post-design checks pass against both current constitutions and th
 ## Design
 
 Implement AddElsaStudio, StudioBuilder.ConfigureShells, UseElsaStudio and MapElsaStudio from the accepted
-[contract](../../docs/reports/studio-hosting-contract.md). Add public StudioHostingOptions and a lease-only
+[contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md). Add public StudioHostingOptions and a lease-only
 StudioConfigurationMutationGate. Bind then callback, clone installed settings, register one facade per root over the process-wide gate and
 reject duplicate registration. Load a required shell file only when ShellsFile is non-null; its relative path
 resolves against ContentRoot. The null mode retains host-owned configuration and creates no file.

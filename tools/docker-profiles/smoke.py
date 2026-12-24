@@ -155,7 +155,7 @@ def write_header(container, file_name, value):
     return path
 
 
-def verify_curated_profile(container, args):
+def verify_token_exchange(container):
     token_path = "/_elsa/identity/token"
     if request(container, token_path, authenticated=False)[0] != 401:
         raise RuntimeError("Token exchange must require a signed-in session")
@@ -163,7 +163,11 @@ def verify_curated_profile(container, args):
     bearer = write_header(container, "bearer-header", f"Authorization: Bearer {access_token}")
     if request(container, "/design/activities/definitions", header_file=bearer)[0] != 200:
         raise RuntimeError("The token issued by this host was refused by its protected workflow API")
+    return {"tokenExchange": "verified", "bearerAuthorization": "verified"}
 
+
+def verify_curated_profile(container, args):
+    identity = verify_token_exchange(container)
     registry = "/_elsa/module-management/registry"
     if request(container, registry, authenticated=False)[0] != 401:
         raise RuntimeError("The module registry must challenge requests missing the configured management key")
@@ -191,7 +195,7 @@ def verify_curated_profile(container, args):
     if not matching_activities(container, CREATE_USER_TASK):
         raise RuntimeError("Curated Essentials omitted Create User Task from the activity catalog")
 
-    return {"tokenExchange": "verified", "bearerAuthorization": "verified", "corsOrigin": origin, "registryFeeds": feeds,
+    return {**identity, "corsOrigin": origin, "registryFeeds": feeds,
             "userTaskLinks": sorted(required_links),
             "secrets": verify_secret_store(lambda path, data=None: read_json(container, path, data))}
 
@@ -469,6 +473,7 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                 if migrated_directory:
                     unauthenticated_status, login_status = authenticate(container, args)
                     results.update({"unauthenticatedStatus": unauthenticated_status, "loginStatus": login_status})
+                    results.update(verify_token_exchange(container))
                     results["migratedFiles"] = verify_migrated_files(
                         request_json, lambda key: matching_activities(container, key)
                     )
@@ -743,6 +748,13 @@ def smoke_migrated_files(args, directory):
     readers = json.loads((MIGRATED_PROFILE / "migrated-files.features.json").read_text(encoding="utf-8"))
     features.update(readers)
     mounted.shells.write_text(json.dumps(composition))
+    mounted.env_file = directory / "migrated-files.env"
+    mounted.env_file.write_text(args.env_file.read_text() + (
+        "Elsa__Authentication__Enabled=true\n"
+        "Elsa__Identity__OpenIddict__EntityFrameworkCore__Enabled=true\n"
+        f"{SHELL_FEATURES}FoundationIdentityApi=true\n"
+        f"{SHELL_FEATURES}FoundationIdentityOpenIddict__IsDevelopmentOrDemo=true\n"
+    ))
     smoke(mounted, MIGRATED_FIXTURE)
 
 

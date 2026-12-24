@@ -44,10 +44,10 @@ This goal does not mean every session must repeat the full program overview. Use
 
 - [AGENTS.md](../../AGENTS.md)
 - [Skills catalog](../skills/catalog.md)
-- [Unfinished work](../reports/unfinished-work.md)
-- [Knowledge inventory](../reports/knowledge-inventory.md)
-- [Skills stabilization audit](../reports/skills-stabilization-audit.md)
-- [CShells composition evidence](../reports/cshells-composition-evidence.md)
+- [Unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)
+- [Knowledge inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/knowledge-inventory.md)
+- [Skills stabilization audit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/skills-stabilization-audit.md)
+- [CShells composition evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/cshells-composition-evidence.md)
 - [Maps index](../maps/README.md)
 - [Architecture tour](../architecture-tour.md)
 - [Root glossary](../glossary/root.md)
@@ -57,12 +57,12 @@ This goal does not mean every session must repeat the full program overview. Use
 
 The temporary alignment sequence has been completed and captured in the normal source-of-truth layers:
 
-- Program alignment is reflected in this goal file and [unfinished-work re-ranking](../reports/unfinished-work-reranking.md).
-- Architecture-tour routing is captured in [architecture tour review](../reports/architecture-tour-review.md).
-- Glossary coverage is captured in [glossary coverage audit](../reports/glossary-coverage-audit.md).
-- Current loose findings and concerns live in [unfinished work](../reports/unfinished-work.md) as inventory, not as the active queue.
+- Program alignment is reflected in this goal file and [unfinished-work re-ranking](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work-reranking.md).
+- Architecture-tour routing is captured in [architecture tour review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/architecture-tour-review.md).
+- Glossary coverage is captured in [glossary coverage audit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/glossary-coverage-audit.md).
+- Current loose findings and concerns live in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md) as inventory, not as the active queue.
 
-Use this goal file for planned work in the Elsa Foundation Operating Model bucket. Use [unfinished work](../reports/unfinished-work.md) as an inventory of findings and concerns; when an inventory item becomes planned durable work for this operating-model effort, add or move it here before implementation.
+Use this goal file for planned work in the Elsa Foundation Operating Model bucket. Use [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md) as an inventory of findings and concerns; when an inventory item becomes planned durable work for this operating-model effort, add or move it here before implementation.
 
 ## Bucket Items
 

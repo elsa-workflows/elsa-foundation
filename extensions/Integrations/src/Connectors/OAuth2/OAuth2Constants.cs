@@ -1,5 +1,5 @@
 using Elsa.Connections.Core.Models;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core.Stores;
 
 namespace Elsa.Integrations.Connectors.OAuth2;
 

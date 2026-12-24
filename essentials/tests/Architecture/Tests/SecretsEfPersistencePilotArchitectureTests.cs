@@ -297,6 +297,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "essentials/tests/Persistence/EntityFramework/Tests/EfSqliteSerialOpenInterceptorTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfSqliteSerialOpenStressTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfToolingConfigurationContextTests.cs",
+        "essentials/tests/Persistence/EntityFramework/Tests/EfToolingIncompatibleStoreTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfToolingTargetSelectionTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfWriteRetryTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/FakeFleet.cs",

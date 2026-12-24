@@ -34,7 +34,7 @@ The implementation reuses correct adapters and serializers. It adds provider-spe
 
 *GATE: Passed before Phase 0 research. Re-checked after Phase 1 design.*
 
-The Elsa and framework constitutions remain draft quality-gate documents. Their draft status matters because Elsa §E2.5 still describes the temporary EF base-context option. [ADR 0042](../../docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) and the accepted [zero-EF critical review](../../docs/reports/zero-ef-constitution-review.md) ratify the target boundary; this slice follows that decision without prematurely rewriting the constitution.
+The Elsa and framework constitutions remain draft quality-gate documents. Their draft status matters because Elsa §E2.5 still describes the temporary EF base-context option. [ADR 0042](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) and the accepted [zero-EF critical review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/zero-ef-constitution-review.md) ratify the target boundary; this slice follows that decision without prematurely rewriting the constitution.
 
 | Gate | Result | Evidence / Plan Consequence |
 |---|---|---|

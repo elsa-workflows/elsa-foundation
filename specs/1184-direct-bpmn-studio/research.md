@@ -60,7 +60,7 @@ Claim-bearing document format15 wraps the legacy document and exact claims. New 
 
 **Admission**: New claim-required publication/start and optional legacy-wait upgrade are opt-in. Admission-off still supports inspection/claim/completion/recovery of already accepted work. Advertise capability support separately from admission.
 
-**Evidence prerequisite**: Actual old-writer wait/completion/replay stores were captured before any claim change; see [receipt](evidence/preclaim/receipt.json). Capture P1's resulting checkpoints before the claim writer too.
+**Evidence prerequisite**: Actual old-writer wait/completion/replay stores were captured before any claim change; see [receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1184-direct-bpmn-studio/evidence/preclaim/receipt.json). Capture P1's resulting checkpoints before the claim writer too.
 
 ## Inspection and ETL navigation
 

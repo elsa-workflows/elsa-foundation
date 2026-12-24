@@ -115,7 +115,8 @@ public sealed class FlowchartPolicyApplier(FlowchartReachabilityAnalyzer reachab
 
         var iterationKey = ResolveIterationKey(state, executionScopeId);
         var connection = ResolveScheduleConnection(graph, command, currentPath, nodeId, policyKind);
-        if (connection is not null && reachabilityAnalyzer.IsBackwardEdge(graph, connection.Source.NodeId, connection.Target.NodeId))
+        var loopsBack = connection is not null && reachabilityAnalyzer.IsBackwardEdge(graph, connection.Source.NodeId, connection.Target.NodeId);
+        if (connection is not null && loopsBack)
         {
             var currentScope = state.Scopes.FirstOrDefault(scope => StringComparer.Ordinal.Equals(scope.ExecutionScopeId, currentPath.ExecutionScopeId))
                 ?? throw new InvalidOperationException($"Execution scope '{currentPath.ExecutionScopeId}' not found. ActivityExecutionId='{context.ContainerExecutionId}'.");
@@ -135,7 +136,7 @@ public sealed class FlowchartPolicyApplier(FlowchartReachabilityAnalyzer reachab
             state = AddArrival(state, arrivalPath, connection, connectionId, schedulingActivityExecutionId);
             selectedRoutes.Record(connection, arrivalPath);
 
-            if (joinCoordinator.ShouldWaitForTarget(state, graph, nodeId, executionScopeId, iterationKey))
+            if (!loopsBack && joinCoordinator.ShouldWaitForTarget(state, graph, nodeId, executionScopeId, iterationKey))
             {
                 state = UpdatePath(state, arrivalPath with { Status = ExecutionPathStatus.Waiting });
                 return FlowchartDiagnosticAccumulator.Add(state, FlowchartDiagnosticKind.Waiting, nodeId, connectionId, arrivalPath.ExecutionPathId, executionScopeId, $"Flowchart policy '{policyKind}' is waiting at implicit join '{nodeId}'.");

@@ -92,7 +92,7 @@ All store/source contracts are overridable — see [`EXTENSION_POINTS.md`](EXTEN
 
 - Domain extension points: [`EXTENSION_POINTS.md`](EXTENSION_POINTS.md).
 - Repo-wide index: [`../../../../EXTENSION_POINTS.md`](../../../../EXTENSION_POINTS.md).
-- Migration evidence: [`../../../../docs/reports/structured-logs-minimal-api-migration-2026-08.md`](../../../../docs/reports/structured-logs-minimal-api-migration-2026-08.md).
+- Migration evidence: [`../../../../docs/reports/structured-logs-minimal-api-migration-2026-08.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/structured-logs-minimal-api-migration-2026-08.md).
 
 
 ## Cross-domain contributions

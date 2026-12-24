@@ -8,7 +8,7 @@
 > historical record. The topology and protocol for GA remain open.
 > See [ADR 0099](../adr/0099-clean-slate-execution-kernel.md#workflow-background-jobs-for-40-ga).
 
-[Design-now question 5](../reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
+[Design-now question 5](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
 considered cross-process workers, including language-independent clients and standalone jobs. The December amendment
 applies to background jobs within workflows. Standalone Elsa.Jobs, named Hangfire and Wolverine adapters,
 a general queue product, and a language-independent worker SDK remain deferred.
@@ -262,7 +262,7 @@ the gateway cannot reach the owner (decision 2).
 
 *November design record. Standalone jobs remain beyond the 4.0 GA workflow worker scope.*
 
-The sketch's [mapping](../reports/clean-slate-kernel/design-sketch-draft-5.md#standalone-jobs-elsajobs-on-the-kernel-owner-decision-12-november)
+The sketch's [mapping](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#standalone-jobs-elsajobs-on-the-kernel-owner-decision-12-november)
 stands: one job concept, Elsa.Jobs's public API kept (`IJobClient`, `IJobHandler<TInput, TResult>`,
 `JobExecutionContext`, idempotent submission, policies, schedules, holds), its own store and workflow bridge dropped. On
 this contract:

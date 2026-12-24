@@ -130,6 +130,26 @@ public sealed class Elsa3NodeConverterTests
         Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, Assert.Single(construct.Diagnostics).Code);
     }
 
+    [Fact]
+    public async Task A_join_that_became_a_parallel_converts_to_that_parallel()
+    {
+        var catalog = RealActivityCatalog.Create();
+        await using var provider = ConversionServices.Create(catalog);
+        await using var scope = provider.CreateAsyncScope();
+        var converter = scope.ServiceProvider.GetRequiredService<IElsa3NodeConverter>();
+        var join = Activity("join", "Elsa.FlowJoin", ("mode", Literal("WaitAny")));
+        var chart = Flowchart("chart", Activity("start", "Elsa.WriteLine", ("text", Literal("x"))),
+            Activity("approved", "Elsa.Event", ("eventName", Literal("approved"))), Activity("rejected", "Elsa.Event", ("eventName", Literal("rejected"))), join);
+        chart.Connections = [Connect("start", "Done", "approved"), Connect("start", "Done", "rejected"), Connect("approved", "Done", "join"), Connect("rejected", "Done", "join")];
+
+        var prepared = await converter.PrepareAsync(new Elsa3ConversionRequest(ConversionServices.Definition(chart)));
+        Assert.True(prepared.Succeeded, Describe(prepared.Diagnostics));
+        var converted = await converter.ConvertNodeAsync(prepared.Value!, join);
+
+        Assert.True(converted.Succeeded, Describe(converted.Diagnostics));
+        Assert.Equal(1, converted.Value!.Structure!.Payload.GetProperty("threshold").GetInt32());
+    }
+
     private static Elsa3Connection Connect(string source, string port, string target) =>
         new() { Source = new Elsa3Endpoint { Activity = source, Port = port }, Target = new Elsa3Endpoint { Activity = target, Port = "In" } };
 

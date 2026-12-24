@@ -128,7 +128,7 @@ builder.Services.AddCShellsAspNetCore(shells => shells.WithHostAssemblies()
         typeof(Elsa.Weaver.Anthropic.WeaverAnthropicFeature).Assembly,
         // #3441: discoverable, enabled only when the restart inventory configures durable recovery.
         typeof(Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverEntityFrameworkCoreFeature).Assembly,
-        typeof(Elsa.Secrets.Features.SecretsFeature).Assembly,
+        typeof(Elsa.Secrets.SecretsFeature).Assembly,
         typeof(Elsa.Modularity.Api.ModularityApiFeature).Assembly)
     .WithNuplaneFeatureDiscovery(integration => { integration.Enabled = true; integration.RefreshTrigger = NuplaneRefreshTrigger.ChangedOrPending; integration.AutoReload = true; })
     .WithAuthenticationAndAuthorization()

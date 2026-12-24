@@ -9,7 +9,7 @@ under [Elsa 4 Simplification](../../docs/program-goals/elsa-4-simplification.md)
 ## Outcomes
 
 1. Every routed page and non-route UI contribution has an explicit disposition in the
-   [audit and migration inventory](../../docs/reports/studio-design-language-audit.md).
+   [audit and migration inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-design-language-audit.md).
 2. Equivalent components have one visual language: page spacing, heading scale, action hierarchy,
    collection controls, row treatment, pagination, feedback, fields and sections. Themes retain
    their identity through existing semantic tokens.

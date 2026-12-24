@@ -1,7 +1,5 @@
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Extensions;
-using Elsa.Secrets.Services;
+using Elsa.Secrets.Core.Scopes;
+using Elsa.Secrets.Scopes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;

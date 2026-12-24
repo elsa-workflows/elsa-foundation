@@ -14,7 +14,7 @@ replacements retain that same requirement.
 can ever receive an EF-ratio verdict**, because no runtime persistence seam has ever had an EF-Core-backed
 implementation. Runtime seams resolve to `InMemory*` or `Groundwork*`; there is no third registration and
 there never was one (`git log --all -- "src/Elsa/Workflows/Runtime/**EFCore**"` is empty). See
-[the zero-EF decision map](../../../docs/decision-maps/zero-ef-groundwork.md), `oracle-inventory`.
+[the zero-EF decision map](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/decision-maps/zero-ef-groundwork.md), `oracle-inventory`.
 
 Meanwhile the gate machinery in
 [`Harness/Gates.cs`](../../../benchmarks/Elsa.Groundwork.StorePerformance.Benchmarks/Harness/Gates.cs)
@@ -43,7 +43,7 @@ That envelope is already measured and already gated:
 | anchor | value | source |
 |---|---|---|
 | CI-enforced ceiling on HTTP workflow start p95 | **250 ms** | `.github/workflows/http-workflow-performance.yml` (`--enforce-p95-ms 250`), runs on every push |
-| Ratified warm target | **50 ms** | [`docs/reports/runtime-http-performance-2026-07.md`](../../../docs/reports/runtime-http-performance-2026-07.md) |
+| Ratified warm target | **50 ms** | [`docs/reports/runtime-http-performance-2026-07.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-http-performance-2026-07.md) |
 | Measured warm p95, coalesced (1 commit/request) | **38.529 ms** | same report |
 | Measured warm p95, immediate (13 commits/request) | **466.924 ms** | same report |
 
@@ -141,7 +141,7 @@ resolves the missing-evidence-generation defect recorded in [spec 144's quicksta
 The matrix has now run. #1175 registered the `checkpoint-commit` adapter leaf — the first `IBenchmarkAdapter`
 implementation in the repository — and took one signed four-artifact measurement set on SQLite and one on
 PostgreSQL at `preview.103`. Per-operation medians and the derived `p95 × 3` ceilings are in
-[docs/reports/checkpoint-commit-store-performance-2026-08.md](../../../docs/reports/checkpoint-commit-store-performance-2026-08.md).
+[docs/reports/checkpoint-commit-store-performance-2026-08.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/checkpoint-commit-store-performance-2026-08.md).
 
 Scope, precisely: **one of the eight runtime workloads**, and no `performanceVerdict` — `compare` and `gate`
 were run and correctly refused, because a verdict needs the two-form comparison the correction below shows

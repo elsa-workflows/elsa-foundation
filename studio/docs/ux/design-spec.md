@@ -83,7 +83,7 @@ Check an unselected activity tab, a published activity with a long input and a s
 ## Shared module composition (#3511)
 
 **Status: `exists`**; exact-revision qualification is recorded on [PR #3512](https://github.com/elsa-workflows/elsa-foundation/pull/3512). The
-[coverage inventory](../../../docs/reports/studio-design-language-audit.md) records
+[coverage inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-design-language-audit.md) records
 all discovered module surfaces, including modules absent from the default host.
 The [module UI guide](../module-ui.md) owns public imports and composition examples.
 

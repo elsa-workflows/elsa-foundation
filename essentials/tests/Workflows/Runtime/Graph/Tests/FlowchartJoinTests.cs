@@ -184,18 +184,104 @@ public sealed class FlowchartJoinTests
         Assert.DoesNotContain(run.FlowchartState.ExecutionPaths, path => path.Status == ExecutionPathStatus.Waiting);
     }
 
+    /// <summary>The way back begins the next pass at the loop head; only the ways into the loop are joined there.</summary>
     [Fact]
-    public void AmbiguousLoopbackValidation_RejectsLoopbackIntoMultiInboundTarget()
+    public void LoopbackIntoANodeOtherNodesLeadInto_RunsItAgainWithoutWaitingForThem()
+    {
+        var gate = new ScriptedPolicy("test/gate", "node-head", "node-head", "node-end");
+        var run = Run(null,
+            [new("node-start"), new("node-a"), new("node-b"), new("node-head"), new("node-gate"), new("node-end")],
+            [
+                Connection("node-start", "node-a"), Connection("node-start", "node-b"),
+                Connection("node-a", "node-head"), Connection("node-b", "node-head"),
+                Connection("node-head", "node-gate"),
+                Connection("node-gate", "node-head", "Again"), Connection("node-gate", "node-end")
+            ],
+            startNodeId: "node-start",
+            nodeMetadata: new Dictionary<string, FlowchartNodeMetadata> { ["node-gate"] = new(gate.PolicyKind) },
+            policies: [gate]);
+
+        Assert.Equal(["node-start", "node-a", "node-b", "node-head", "node-gate", "node-head", "node-gate", "node-head", "node-gate", "node-end"], run.Order);
+        Assert.Equal(GraphRunStatus.Completed, run.Status);
+    }
+
+    /// <summary>Two ways back to one head, taken by different nodes in different passes.</summary>
+    [Fact]
+    public void TwoLoopbacksIntoOneHead_EachBeginAPass()
+    {
+        var first = new ScriptedPolicy("test/first", "node-head", "node-second", "node-second");
+        var second = new ScriptedPolicy("test/second", "node-head", "node-end");
+        var run = Run(null,
+            [new("node-start"), new("node-head"), new("node-first"), new("node-second"), new("node-end")],
+            [
+                Connection("node-start", "node-head"), Connection("node-head", "node-first"),
+                Connection("node-first", "node-head", "Again"), Connection("node-first", "node-second"),
+                Connection("node-second", "node-head", "Again"), Connection("node-second", "node-end")
+            ],
+            startNodeId: "node-start",
+            nodeMetadata: new Dictionary<string, FlowchartNodeMetadata> { ["node-first"] = new(first.PolicyKind), ["node-second"] = new(second.PolicyKind) },
+            policies: [first, second]);
+
+        Assert.Equal(["node-start", "node-head", "node-first", "node-head", "node-first", "node-second", "node-head", "node-first", "node-second", "node-end"], run.Order);
+        Assert.Equal(GraphRunStatus.Completed, run.Status);
+    }
+
+    /// <summary>A completion that takes two ways back at once begins one pass, not two.</summary>
+    [Fact]
+    public void TwoOutcomesOfOneCompletionThatLoopBack_BeginOnePass()
+    {
+        var head = new ScriptedPolicy("test/head", "node-gate", "node-end");
+        var run = Run(null,
+            [new("node-start"), new("node-head"), new("node-gate", ["Again", "Retry"]), new("node-end")],
+            [
+                Connection("node-start", "node-head"), Connection("node-head", "node-gate"), Connection("node-head", "node-end", "Stop"),
+                Connection("node-gate", "node-head", "Again"), Connection("node-gate", "node-head", "Retry")
+            ],
+            startNodeId: "node-start",
+            nodeMetadata: new Dictionary<string, FlowchartNodeMetadata> { ["node-head"] = new(head.PolicyKind) },
+            policies: [head]);
+
+        Assert.Equal(["node-start", "node-head", "node-gate", "node-head", "node-end"], run.Order);
+        Assert.Equal(GraphRunStatus.Completed, run.Status);
+    }
+
+    /// <summary>A loop the run never enters is dead as a whole, and what follows it is not waited for.</summary>
+    [Fact]
+    public void LoopOnAnUntakenBranch_NeverRuns()
     {
         var run = Run(null,
-            [new("node-a"), new("node-b"), new("node-c")],
-            [Connection("node-a", "node-b"), Connection("node-b", "node-c"), Connection("node-c", "node-b")],
-            startNodeId: "node-a",
+            [new("node-start", ["Skip"]), new("node-head"), new("node-gate"), new("node-end"), new("node-other")],
+            [
+                Connection("node-start", "node-head"), Connection("node-start", "node-other", "Skip"),
+                Connection("node-head", "node-gate"),
+                Connection("node-gate", "node-head", "Again"), Connection("node-gate", "node-end")
+            ],
+            startNodeId: "node-start");
+
+        Assert.Equal(["node-start", "node-other"], run.Order);
+        Assert.Equal(GraphRunStatus.Completed, run.Status);
+    }
+
+    /// <summary>
+    /// A join behind the loop that a branch reaches without the loop would pair arrivals of different passes, so the graph
+    /// is refused before anything runs.
+    /// </summary>
+    [Fact]
+    public void JoinBehindALoopThatABranchReachesAroundIt_IsRefused()
+    {
+        var run = Run(null,
+            [new("node-start"), new("node-head"), new("node-gate"), new("node-around"), new("node-join")],
+            [
+                Connection("node-start", "node-head"), Connection("node-start", "node-around"),
+                Connection("node-head", "node-gate"), Connection("node-gate", "node-head", "Again"),
+                Connection("node-gate", "node-join"), Connection("node-around", "node-join")
+            ],
+            startNodeId: "node-start",
             executionIds: ["actexec-flowchart"]);
 
         Assert.Empty(run.Order);
         Assert.Equal(GraphRunStatus.Faulted, run.Status);
-        Assert.Contains("ambiguous", run.FaultMessage, StringComparison.Ordinal);
+        Assert.Equal("Flowchart node 'node-join' joins the loop that 'node-gate' closes at 'node-head' with a branch that does not pass 'node-head'. Its arrivals would belong to different passes of the loop.", run.FaultMessage);
     }
 
     // ---- the seam ----------------------------------------------------------------------------------------------------
