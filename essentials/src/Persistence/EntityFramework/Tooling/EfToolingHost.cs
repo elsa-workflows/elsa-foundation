@@ -486,7 +486,7 @@ public static class EfToolingHost
         var skipped = modules
             .Select(module => (Module: module, Reason:
                 all && module.ProviderContext(provider) is null ? $"'{module.Name}' does not support {provider}."
-                : module.ConnectsItself ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name} and its connection."
+                : module.ConnectsItself ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name}, its connection and the same --schema, if any."
                 : null))
             .Where(entry => entry.Reason is not null).ToArray();
         var kept = modules.Except(skipped.Select(entry => entry.Module)).ToArray();
