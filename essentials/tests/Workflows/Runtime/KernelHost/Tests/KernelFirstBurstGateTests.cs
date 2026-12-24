@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Elsa.Activities.Primitives;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,12 +18,12 @@ public sealed class KernelFirstBurstGateTests
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var declaration = provider.GetServices<RuntimeActivityRegistration>()
-            .Single(candidate => candidate.ActivityType == typeof(Elsa.Activities.Primitives.Activities.WriteLine));
-        var registration = Assert.Single(new LegacyActivitySource([declaration], provider).Activities());
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>(),
+            candidate => candidate.ImplementationType == typeof(Elsa.Activities.Primitives.Activities.WriteLine));
 
         Assert.True(registration.Descriptor.EffectFree);
-        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.NativeTwin);
+        Assert.Null(NativeExecutableMapper.FindPrototype(registration));
     }
 
     [Fact]
@@ -32,7 +31,7 @@ public sealed class KernelFirstBurstGateTests
     {
         Assert.True(Admits(new Node("eligible", typeof(Inline)) { RegisteredFirstBurst = true }));
         Assert.False(Admits(new Node("undeclared", typeof(WriteLine)) { RegisteredFirstBurst = false }));
-        Assert.False(Admits(new Node("background", typeof(SendHttpRequest)) { RegisteredFirstBurst = true }));
+        Assert.False(Admits(TestWf.AsBackground(new Node("background", typeof(SendHttpRequest)) { RegisteredFirstBurst = true })));
         Assert.False(Admits(new Node("external", typeof(RegisteredLeaf))
         {
             Hosted = new HostedActivityRef("Tests.External", External: true),

@@ -122,6 +122,35 @@ public sealed partial class WorkbenchRegisteredLeafTests
         }
     }
 
+    [Theory]
+    [InlineData("1.00:00:00", true)]
+    [InlineData("1.00:00:00.001", false)]
+    [InlineData("00:00:00", false)]
+    public async Task Published_registered_http_enforces_the_timeout_bound(string timeout, bool valid)
+    {
+        using var receiver = StartReceiver(out var address);
+        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development);
+        using var client = await SignInAsync(host);
+        var accepted = receiver.GetContextAsync();
+        var runId = await StartHttpAsync(client, "Done", [Binding("Url", address), Binding("Timeout", timeout)]);
+        if (valid)
+        {
+            var request = await accepted.WaitAsync(TimeSpan.FromSeconds(20));
+            request.Response.Close();
+        }
+
+        var result = await WaitForTerminalAsync(client, runId);
+        Assert.Equal(valid ? "Completed" : "Faulted", (string?)result["instance"]?["status"]);
+        if (valid)
+            Assert.Equal(200, (int?)result["outputs"]?["httpResponse"]?["value"]?["statusCode"]);
+        else
+        {
+            Assert.Equal("http.request.invalid", (string?)result["instance"]?["subStatus"]);
+            Assert.False(accepted.IsCompleted);
+            Assert.Null(result["outputs"]?["httpResponse"]);
+        }
+    }
+
     private static async Task<string> StartHttpAsync(HttpClient client, string outcome, object[] inputs)
     {
         const string output = "httpResponse";

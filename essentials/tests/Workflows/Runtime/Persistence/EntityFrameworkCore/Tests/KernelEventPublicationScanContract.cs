@@ -139,7 +139,7 @@ internal static class KernelEventPublicationScanContract
             await bindings.PrepareActivationAsync(activation,
                 [new(WorkflowTriggerBinding.BuildId(activation, identity.ArtifactId, Node, claim), identity.ArtifactId,
                     definition, identity.ArtifactVersion, identity.ArtifactHash, Node, RuntimeKernelEventPublication.ReservationType,
-                    claim, null, new Dictionary<string, string> { [RuntimeKernelEventPublication.EventNameMetadata] = "Upgrade" },
+                    claim, null, new Dictionary<string, string> { [RuntimeKernelEventPublication.PublishKeyMetadata] = "Upgrade" },
                     Now, activation, slot, TriggerCardinality.ReservationOnly, IsActive: false)], token);
             var activationSwitch = new EfWorkflowActivationSwitch(new EfWorkflowActivationAuthority(db, access), bindings,
                 references, access, TimeProvider.System);

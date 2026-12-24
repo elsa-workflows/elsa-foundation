@@ -13,6 +13,5 @@ public interface IHttpConnectionApplicator
     ValueTask ApplyAsync(
         HttpRequestMessage request,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken = default);
 }

@@ -1,6 +1,9 @@
+extern alias ActivityContracts;
+
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Globalization;
 using System.Reflection;
+using Contracts = ActivityContracts::Elsa.Activities;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
@@ -39,6 +42,8 @@ public sealed class RuntimeInputBindingCompiler(
     IEnumerable<RuntimeActivityRegistration>? installedActivities = null) : IActivityTemplateInputBindingCompiler
 {
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
+    internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
+    internal IReadOnlySet<Contracts.ActivityRegistration>? DirectRegistrations { get; set; }
 
     private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
@@ -48,8 +53,11 @@ public sealed class RuntimeInputBindingCompiler(
         {
             DefersTemplateNullPolicy = true,
             ConversionActivityType = ConversionActivityType,
+            ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
-            ConversionNodeId = ConversionNodeId
+            ConversionNodeId = ConversionNodeId,
+            InstalledRegistry = InstalledRegistry,
+            DirectRegistrations = DirectRegistrations
         };
 
     // A reusable template has no host workflow policy. Its retained null literal is admitted when placed into a host.
@@ -83,8 +91,11 @@ public sealed class RuntimeInputBindingCompiler(
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = ConversionActivityType,
+            ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
-            ConversionNodeId = ConversionNodeId
+            ConversionNodeId = ConversionNodeId,
+            InstalledRegistry = InstalledRegistry,
+            DirectRegistrations = DirectRegistrations
         };
 
     /// <summary>Uses the activated type descriptors for authored member nullability.</summary>
@@ -140,25 +151,75 @@ public sealed class RuntimeInputBindingCompiler(
 
     private readonly ValueConversionPlanResolver resolvedConversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
     private Type? ConversionActivityType { get; init; }
+    private Contracts.ActivityRegistration? ConversionRegistration { get; init; }
     private Elsa.Expressions.Core.Contracts.IExecutionWarningSink? ConversionWarnings { get; init; }
     private string? ConversionNodeId { get; init; }
 
-    internal RuntimeInputBindingCompiler WithConversionBoundary(Type? activityType, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId) =>
+    internal RuntimeInputBindingCompiler WithConversionBoundary(Type? activityType, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings,
+        string nodeId, Contracts.ActivityRegistration? registration = null) =>
         new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, _valuePolicies, _installedActivities)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = activityType,
+            ConversionRegistration = registration,
             ConversionWarnings = warnings,
-            ConversionNodeId = nodeId
+            ConversionNodeId = nodeId,
+            InstalledRegistry = InstalledRegistry,
+            DirectRegistrations = DirectRegistrations
         };
+
+    internal RuntimeInputBindingCompiler ForPlacedOccurrence(ExecutableNode root, string nodeId)
+    {
+        // Only a directly installed class that will hydrate this exact pin owns occurrence member conversion.
+        // Bridge and adapted registrations keep their existing placement behavior.
+        if (root.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.ClrActivity ||
+            InstalledRegistry?.Find(root.ActivityType, root.ActivityTypeVersion) is not
+                { FactoryBindsDeclaredImplementation: true, BindingImplementationType: { } implementation } registration ||
+            registration.ImplementationType != implementation || registration.Descriptor.Version != root.ActivityTypeVersion ||
+            DirectRegistrations?.Contains(registration) != true)
+            return this;
+
+        var alias = ClrActivityTypeResolver.ReadAlias(root.Descriptor);
+        return ClrActivityTypeResolver.MatchesDeclarationAlias(wellKnownTypeRegistry, root.ActivityType, alias, implementation)
+            ? WithConversionBoundary(implementation, warnings: null, nodeId, registration)
+            : this;
+    }
 
     private JsonConversionContract ConversionFor(Type type, InputDefinition? input)
     {
-        var member = input is null ? null : ConversionActivityType?.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
-            property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } attribute &&
-            (attribute.Key ?? property.Name) == input.ReferenceKey);
+        if (input is null) return JsonConversionContract.For(type);
+        var key = input.ReferenceKey;
+        RequireBoundMemberConversion(key);
+        if (ConversionRegistration is { FactoryBindsDeclaredImplementation: false })
+            return JsonConversionContract.For(type);
+
+        var registration = ConversionRegistration;
+        var member = registration?.FindInputMember(key);
+        var implementation = registration is null ? ConversionActivityType : registration.ImplementationType;
+        if (implementation is not null &&
+            (registration is null || registration.BindingImplementationType is null))
+            member ??= FindLegacyInputMember(implementation, key);
         return JsonConversionContract.For(type, member);
     }
+
+    private void RequireBoundMemberConversion(string key)
+    {
+        if (ConversionRegistration is not { FactoryBindsDeclaredImplementation: false } registration)
+            return;
+        if (HasMemberConversion(registration.FindInputMember(key)) ||
+            HasMemberConversion(FindLegacyInputMember(registration.ImplementationType, key)))
+            throw new InvalidOperationException($"VF-COER-001: Input '{key}' has member conversion without a class-bound factory.");
+    }
+
+    private static PropertyInfo? FindLegacyInputMember(Type? implementation, string key) =>
+        implementation?.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
+            property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } attribute &&
+            (attribute.Key ?? property.Name) == key);
+
+    private static bool HasMemberConversion(PropertyInfo? property) =>
+        property is not null &&
+        (property.IsDefined(typeof(JsonConversionAttribute), inherit: true) ||
+         property.IsDefined(typeof(JsonConverterAttribute), inherit: true));
 
     private void ReportConversion(JsonConversionDiagnostic diagnostic, InputDefinition? input)
     {
@@ -718,6 +779,7 @@ public sealed class RuntimeInputBindingCompiler(
         AuthoredValueConversionRequest? conversion)
     {
         ValidateDeclaration(inputDefinition);
+        RequireBoundMemberConversion(inputDefinition.ReferenceKey);
         if (IsVariableReferenceInput(inputDefinition))
             return CompileVariableReferenceInput(nodeId, inputDefinition, value);
 
@@ -787,8 +849,15 @@ public sealed class RuntimeInputBindingCompiler(
         => EnsureSecretBindingsAdmissible(nodeId, descriptor, inputStates, () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor));
 
     internal void EnsureSecretBindingsAdmissible(string nodeId, ExecutableNode templateRoot, IEnumerable<ArgumentState> inputStates) =>
-        EnsureSecretBindingsAdmissible(nodeId, templateRoot.Descriptor, inputStates,
-            () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, templateRoot.Descriptor, templateRoot.ActivityTypeVersion, _installedActivities));
+        EnsureSecretBindingsAdmissible(nodeId, templateRoot.Descriptor, inputStates, () => ResolveTemplateDeclaration(templateRoot));
+
+    private Type? ResolveTemplateDeclaration(ExecutableNode templateRoot)
+    {
+        if (InstalledRegistry is { } registry && registry.All.Any(item => item.Descriptor.Type == templateRoot.ActivityType))
+            return ClrActivityTypeResolver.ResolveRegisteredDeclaration(wellKnownTypeRegistry, templateRoot, registry);
+
+        return ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, templateRoot.Descriptor, templateRoot.ActivityTypeVersion, _installedActivities);
+    }
 
     internal static void EnsureSecretBindingsAdmissible(string nodeId, RuntimeActivityDescriptor descriptor,
         IEnumerable<ArgumentState> inputStates, Func<Type?> resolveActivityType)

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Elsa.Activities.Compensation;
+using Elsa.Activities.Compensation.Activities;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Runtime.Core.Abstractions;
@@ -10,6 +12,7 @@ using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Services;
+using Elsa.Workflows.Runtime.KernelHost;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -87,14 +90,29 @@ public sealed class ActivitySideEffectProfileReaderTests
     }
 
     [Fact]
-    public void The_publishing_feature_registers_the_reader()
+    public async Task The_publishing_reader_preserves_the_installed_compensation_profile_and_its_pin()
     {
-        var services = new ServiceCollection();
+        const string key = "Elsa.CompensationScope";
+        var type = typeof(CompensationScope);
+        var pin = ActivityTypeMetadata.GetRegisteredVersion(type);
+        var installed = ClrVersion("compensation-installed", alias: key, typeVersion: pin);
+        var incompatible = ClrVersion("compensation-incompatible", alias: key, typeVersion: "999.0.0");
+        var typeRegistry = TestWellKnownTypeRegistry.Create();
+        var services = new ServiceCollection().AddLogging();
+        services.AddSingleton<IWellKnownTypeRegistry>(typeRegistry);
+        services.AddSingleton<IActivityDefinitionVersionStore>(new VersionStore([installed, incompatible]));
+        new ActivitiesCompensationFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         new WorkflowsPublishingFeature().ConfigureServices(services);
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var reader = Assert.IsType<ActivitySideEffectProfileReader>(
+            scope.ServiceProvider.GetRequiredService<IActivitySideEffectProfileReader>());
 
-        Assert.Contains(services, descriptor =>
-            descriptor.ServiceType == typeof(IActivitySideEffectProfileReader) &&
-            descriptor.ImplementationType == typeof(ActivitySideEffectProfileReader));
+        Assert.Equal(SideEffectProfile.ReplaySafe, await reader.ReadAsync(installed.Id));
+
+        typeRegistry.RegisterType(type, key);
+        Assert.Null(await reader.ReadAsync(incompatible.Id));
     }
 
     private static ActivitySideEffectProfileReader NewReader()

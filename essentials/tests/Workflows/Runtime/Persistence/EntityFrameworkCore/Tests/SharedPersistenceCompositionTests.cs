@@ -120,7 +120,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
                 [new(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, node, claim), identity.ArtifactId,
                     identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash, node,
                     RuntimeKernelEventPublication.ReservationType, claim, null,
-                    new Dictionary<string, string> { [RuntimeKernelEventPublication.EventNameMetadata] = eventName },
+                    new Dictionary<string, string> { [RuntimeKernelEventPublication.PublishKeyMetadata] = eventName },
                     now, activationId, slotId, TriggerCardinality.ReservationOnly, IsActive: false)]);
             var schedules = services.GetRequiredService<IRecurringTriggerScheduleStore>();
             await schedules.PrepareActivationAsync(activationId,

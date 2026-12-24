@@ -12,15 +12,19 @@ using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Design.Tests.ClrFixture;
 using Elsa.Activities.Design.Tests.ClrIconFixture;
+using Elsa.Activities.Primitives;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Serialization;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using ReadLineActivity = Elsa.Activities.Primitives.Activities.ReadLine;
+using WriteLineActivity = Elsa.Activities.Primitives.Activities.WriteLine;
 
 namespace Elsa.Activities.Design.Tests.Unit;
 
@@ -338,6 +342,127 @@ public sealed class ActivitySerializedShapeSourceTests
 
         Assert.Equal(ActivitySerializedShapeState.Known, shape!.State);
         Assert.Equal(new TypeReference("Int32"), shape.Type);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_class_backed_result_uses_only_the_installed_CLR_carrier(bool includeInstalledAssembly)
+    {
+        const string key = "Elsa.ReadLine";
+        using var host = new Host(configure: InstallPrimitives);
+        var version = await host.InstalledVersionAsync(key);
+        host.CopyMetadataAssembly(typeof(ReadLineLookalike).Assembly);
+        if (includeInstalledAssembly)
+            host.CopyMetadataAssembly(typeof(ReadLineActivity).Assembly);
+
+        var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+
+        if (includeInstalledAssembly)
+        {
+            Assert.True(shape.State == ActivitySerializedShapeState.Known, shape.ReasonCode);
+            Assert.Equal(["line"], shape.Members.Select(member => member.SerializedName));
+        }
+        else
+        {
+            Assert.Equal(ActivitySerializedShapeState.Unavailable, shape.State);
+            Assert.Equal("activity.shape.metadata-type-unavailable", shape.ReasonCode);
+        }
+        Assert.Equal(0, host.RuntimeRegistryResolutionCount);
+    }
+
+    [Theory]
+    [InlineData(typeof(ReadLineActivity), "Elsa.ReadLine")]
+    [InlineData(typeof(WriteLineActivity), "Elsa.WriteLine")]
+    public async Task Installed_primitives_keep_their_folder_catalog_hash_and_serialized_shape(Type activity, string key)
+    {
+        using var installed = new Host(configure: InstallPrimitives);
+        using var folder = new Host();
+        installed.CopyMetadataAssembly(activity.Assembly);
+        folder.CopyMetadataAssembly(activity.Assembly);
+        var installedVersion = await installed.InstalledVersionAsync(key);
+        var folderVersion = folder.Version(activity);
+        Assert.Equal(folderVersion.Hash, installedVersion.Hash);
+
+        var expected = (await folder.Source.DescribeResultAsync(folderVersion, "$result", [], new()))!;
+        var actual = (await installed.Source.DescribeResultAsync(installedVersion, "$result", [], new()))!;
+        Assert.Equal(ActivitySerializedShapeState.Known, expected.State);
+        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(actual));
+    }
+
+    [Fact]
+    public async Task An_installed_newer_version_cannot_substitute_for_the_admitted_metadata_pin()
+    {
+        using var host = new Host(configure: InstallPrimitives);
+        host.CopyMetadataAssembly(typeof(ReadLineActivity).Assembly);
+        var installed = await host.InstalledVersionAsync("Elsa.ReadLine");
+        Assert.True(SemVer.TryParse(installed.Version, out var release));
+        var older = $"{release.Major}.0.0-0";
+        Assert.True(SemVer.TryParse(older, out var pin) && release > pin);
+        var version = installed with { Version = older };
+        version = version with { Hash = new DefaultActivityDefinitionHasher().Hash(version.Definition, version) };
+
+        var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+
+        Assert.Equal(ActivitySerializedShapeState.Unavailable, shape.State);
+        Assert.Equal("activity.shape.source-version-unavailable", shape.ReasonCode);
+    }
+
+    [Fact]
+    public async Task Folder_only_discovery_still_refuses_duplicate_producers()
+    {
+        using var host = new Host();
+        host.CopyMetadataAssembly(typeof(ReadLineActivity).Assembly);
+        var version = host.Version<ReadLineActivity>();
+        host.CopyMetadataAssembly(typeof(ReadLineLookalike).Assembly);
+
+        var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+
+        Assert.Equal(ActivitySerializedShapeState.Unavailable, shape.State);
+        Assert.Equal("activity.shape.source-version-unavailable", shape.ReasonCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_installed_CLR_binding_refuses_a_rebuilt_or_duplicate_asset(bool duplicate)
+    {
+        using var host = new Host(configure: InstallPrimitives);
+        var version = await host.InstalledVersionAsync("Elsa.ReadLine");
+        var type = typeof(ReadLineActivity);
+        var asset = host.CopyMetadataAssembly(type.Assembly);
+        if (duplicate)
+            host.CopyMetadataAssembly(type.Assembly, "duplicate.dll");
+        else
+        {
+            // Change the module identifier on a disposable copy while keeping the assembly name, type, and version.
+            var bytes = File.ReadAllBytes(asset);
+            var id = type.Module.ModuleVersionId.ToByteArray();
+            var offset = bytes.AsSpan().IndexOf(id);
+            Assert.True(offset >= 0);
+            Assert.Equal(offset, bytes.AsSpan().LastIndexOf(id));
+            bytes[offset] ^= 0x80;
+            File.WriteAllBytes(asset, bytes);
+            Assert.Equal(type.Assembly.FullName, System.Reflection.AssemblyName.GetAssemblyName(asset).FullName);
+        }
+
+        var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+
+        Assert.Equal(ActivitySerializedShapeState.Unavailable, shape.State);
+        Assert.Equal("activity.shape.metadata-type-unavailable", shape.ReasonCode);
+    }
+
+    private static void InstallPrimitives(IServiceCollection services)
+    {
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        services.AddSingleton<RuntimeActivityRegistration>(_ =>
+            throw new InvalidOperationException("The CLR metadata source cannot resolve legacy declarations."));
+    }
+
+    [Runtime.Core.Attributes.Activity("Elsa.ReadLine")]
+    public sealed class ReadLineLookalike : MetadataResultActivity<int>
+    {
+        public ReadLineLookalike() => throw new InvalidOperationException("Metadata discovery cannot activate an activity.");
     }
 
     [Fact]
@@ -776,7 +901,7 @@ public sealed class ActivitySerializedShapeSourceTests
         public int RuntimeRegistryResolutionCount { get; private set; }
 
         public Host(TypeDescriptor[]? descriptors = null, IActivityContractCapabilityCatalog? replacement = null,
-            IClrAssemblyScanner? scanner = null, bool? apiBeforeMetadataFeature = null)
+            IClrAssemblyScanner? scanner = null, bool? apiBeforeMetadataFeature = null, Action<IServiceCollection>? configure = null)
         {
             Directory.CreateDirectory(_folder);
             var assembly = typeof(SerializedCustomerFixtureActivity).Assembly.Location;
@@ -801,6 +926,7 @@ public sealed class ActivitySerializedShapeSourceTests
                 new ActivitiesDesignApiFeature().ConfigureServices(services);
             if (scanner is not null)
                 services.AddSingleton(scanner);
+            configure?.Invoke(services);
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _scope = _provider.CreateScope();
             Source = Assert.Single(_scope.ServiceProvider.GetServices<IActivitySerializedShapeSource>());
@@ -813,6 +939,17 @@ public sealed class ActivitySerializedShapeSourceTests
         {
             var key = Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(activityType) ?? activityType.FullName;
             var model = _scope.ServiceProvider.GetRequiredService<IClrAssemblyScanner>().Scan(_folder).Single(x => x.ActivityTypeKey == key);
+            return Version(model);
+        }
+
+        public async Task<ActivityDefinitionVersionModel> InstalledVersionAsync(string key)
+        {
+            var source = _scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
+            return Version(Assert.Single(await source.Read(default), row => row.ActivityTypeKey == key));
+        }
+
+        private static ActivityDefinitionVersionModel Version(ActivityVersionReconciliationModel model)
+        {
             var definition = new ActivityDefinitionModel("definition", model.ActivityTypeKey, model.Category ?? string.Empty, model.DisplayName, model.Description);
             var version = new ActivityDefinitionVersionModel("version", model.Version, definition.Id, model.ProviderKey, model.ProviderSchemaVersion,
                 model.ConsumerKey, model.ConsumerSchemaVersion, JsonSerializer.SerializeToElement(model.Descriptor, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
@@ -820,9 +957,9 @@ public sealed class ActivitySerializedShapeSourceTests
             return version with { Hash = new DefaultActivityDefinitionHasher().Hash(definition, version) };
         }
 
-        public string CopyMetadataAssembly(System.Reflection.Assembly assembly)
+        public string CopyMetadataAssembly(System.Reflection.Assembly assembly, string? fileName = null)
         {
-            var destination = Path.Combine(_folder, Path.GetFileName(assembly.Location));
+            var destination = Path.Combine(_folder, fileName ?? Path.GetFileName(assembly.Location));
             File.Copy(assembly.Location, destination, overwrite: true);
             return destination;
         }

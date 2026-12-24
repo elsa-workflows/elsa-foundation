@@ -258,7 +258,7 @@ public sealed class RegisteredWorkflowStateTests
 
     private static Native.NativeExecutionModel Model(Native.Workflow workflow, ServiceProvider services)
     {
-        var runner = new RegisteredLeafInvocation(null);
+        var runner = new RegisteredLeafInvocation();
         return new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             UseStructuralJournal = true,

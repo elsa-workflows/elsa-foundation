@@ -58,6 +58,9 @@
           "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
         }
       },
+      "elsa.primitives": {
+        "type": "Project"
+      },
       "elsa.workflows.runtime.graph": {
         "type": "Project"
       },
@@ -100,6 +103,7 @@
       "Kernel.Native.Legacy": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
           "Kernel.Workflows": "[1.0.0, )"
         }

@@ -1,40 +1,36 @@
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scripting;
+using Elsa.Activities.Scripting.Activities;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Activities = Elsa.Activities;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
-    internal static ServiceProvider ScriptFixtureServices() =>
-        new ServiceCollection()
-            .AddSingleton<IJavaScriptScriptEvaluator, UnusedScriptEvaluator>()
-            .BuildServiceProvider();
-
-    internal static LegacyActivitySource ScriptSource(IServiceProvider services)
+    internal static ServiceProvider ScriptFixtureServices(IJavaScriptScriptEvaluator evaluator)
     {
-        var module = new ServiceCollection();
-        new ActivitiesScriptingFeature().ConfigureServices(module);
-        return new LegacyActivitySource(module.Select(entry => entry.ImplementationInstance).OfType<RuntimeActivityRegistration>(), services);
+        var services = new ServiceCollection().AddSingleton(evaluator);
+        new ActivitiesScriptingFeature().ConfigureServices(services);
+        return services.BuildServiceProvider();
     }
 
-    internal static Native.Workflow MapRegisteredScript(WorkflowExecutable executable, IServiceProvider services) =>
-        NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null,
-            activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, [ScriptSource(services)]));
+    internal static Activities.ActivityRegistration ScriptRegistration(IServiceProvider services) =>
+        services.GetServices<Activities.ActivityRegistration>().Single(registration =>
+            registration.Descriptor.Type == RunJavaScript.ActivityType && registration.ImplementationType == typeof(RunJavaScript));
+
+    internal static Native.Workflow MapRegisteredScript(WorkflowExecutable executable, IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var registry = FixtureActivityRegistry(KernelHostCapabilities.All, additional: [ScriptRegistration(scope.ServiceProvider)]);
+        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+    }
 
     internal static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> ScriptFixtureRunner(IServiceProvider services)
     {
-        var invocation = new RegisteredLeafInvocation(null);
+        var invocation = new RegisteredLeafInvocation();
         return (call, token) => invocation.RunInScopeAsync(services.CreateAsyncScope(), call, token, appliesConnections: false);
-    }
-
-    // The Native turn tests supply their own INativeScripts port; construction of the registered class still resolves its usual dependency.
-    private sealed class UnusedScriptEvaluator : IJavaScriptScriptEvaluator
-    {
-        public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
-            throw new InvalidOperationException("The test uses the host's script evaluator port.");
     }
 }

@@ -29,6 +29,8 @@ internal sealed class ScriptStepState : INativeStepState
 
     public IReadOnlyList<string> VariableNames { get; }
 
+    internal bool HasWorkflowStateAccess => _access.WorkflowState;
+
     /// <summary>The first read this host refused, naming the variable and never a value; null when none was.</summary>
     public string? Refusal { get; private set; }
 
@@ -55,7 +57,9 @@ internal sealed class ScriptStepState : INativeStepState
         return NativeVariableRead.Present(_burst.Read(_frame, variable)?.DeepClone());
     }
 
-    public bool IsReadOnly(string name) => _access.ReadOnly.Contains(name, StringComparer.Ordinal);
+    public bool IsReadOnly(string name) => _access.ReadOnly.Contains(name, StringComparer.Ordinal) ||
+        _access.WriteTargets is { } targets && _variables.TryGetValue(name, out var candidate) &&
+        candidate.Variable is { } variable && !targets.Contains(variable);
 
     public void WriteVariable(string name, JsonNode? value)
     {
@@ -143,7 +147,7 @@ internal sealed partial class Burst
         if (node.Hosted?.AccessesWorkflowState == true)
         {
             if (_s.Mode == Modes.Ephemeral || node.Background || Boundary(frame) is not null) return null;
-            access = new ScriptAccess([], [], WorkflowState: true);
+            access = access is null ? new([], [], WorkflowState: true) : access with { WorkflowState = true };
         }
         if (access is null) return null;
         var state = new ScriptStepState(this, frame, access);
