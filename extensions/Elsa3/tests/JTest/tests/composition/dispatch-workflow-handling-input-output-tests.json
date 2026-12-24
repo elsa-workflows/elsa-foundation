@@ -179,11 +179,23 @@
                             "op": "equals",
                             "actualValue": "{{ $.this.activityState.OutputValue.property1 }}",
                             "expectedValue": "{{ $.globals.subworkflowInput.CustomInput.property1 }}"
-                        },
+                        }
+                    ]
+                },
+                {
+                    "type": "use",
+                    "name": "Assert the sub-workflow set the output with the expected name",
+                    "template": "elsa-get-workflow-instance-input-output",
+                    "with": {
+                        "workflowInstanceId": "{{ $.subWorkflowInstanceId }}",
+                        "baseUrl": "{{ $.env['elsaApi:baseUrl'] }}",
+                        "authHeader": "{{ $.globals.authHeader }}"
+                    },
+                    "assert": [
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.activityState.OutputName }}",
-                            "expectedValue": "{{ $.globals.expectedSubWorkflowOutputName }}"
+                            "actualValue": "{{ $.this.output.{{ $.globals.expectedSubWorkflowOutputName }}{{ $.env.workflowOutputValue }}.property1 }}",
+                            "expectedValue": "{{ $.globals.subworkflowInput.CustomInput.property1 }}"
                         }
                     ]
                 },
@@ -361,11 +373,23 @@
                             "actualValue": "{{ $.this.activityState.OutputValue.property1 }}",
                             "expectedValue": "{{ $.globals.subworkflowInput.CustomInput.property1 }}",
                             "description": "We can assert, that the output is still set after completion"
-                        },
+                        }
+                    ]
+                },
+                {
+                    "type": "use",
+                    "name": "Assert the sub-workflow set the output with the expected name",
+                    "template": "elsa-get-workflow-instance-input-output",
+                    "with": {
+                        "workflowInstanceId": "{{ $.subWorkflowInstanceId }}",
+                        "baseUrl": "{{ $.env['elsaApi:baseUrl'] }}",
+                        "authHeader": "{{ $.globals.authHeader }}"
+                    },
+                    "assert": [
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.activityState.OutputName }}",
-                            "expectedValue": "{{ $.globals.expectedSubWorkflowOutputName }}"
+                            "actualValue": "{{ $.this.output.{{ $.globals.expectedSubWorkflowOutputName }}{{ $.env.workflowOutputValue }}.property1 }}",
+                            "expectedValue": "{{ $.globals.subworkflowInput.CustomInput.property1 }}"
                         }
                     ]
                 },

@@ -152,7 +152,7 @@
                     {
                         "type": "for",
                         "name": "Instances of the requested version",
-                        "items": "{{ $.pageItems[?(@.artifactVersion == '{{ $.workflowDefinitionVersion }}.0.0')] }}",
+                        "items": "{{ $.pageItems[?(@.definitionId == '{{ $.workflowDefinitionId }}' && match(@.artifactVersion, '{{ $.workflowDefinitionVersion }}\\\\..*'))] }}",
                         "steps": [
                             {
                                 "type": "assert",
@@ -295,7 +295,7 @@
                     {
                         "type": "for",
                         "name": "Project each instance of the requested version",
-                        "items": "{{ $.pageItems[?(@.artifactVersion == '{{ $.workflowDefinitionVersion }}.0.0')] }}",
+                        "items": "{{ $.pageItems[?(@.definitionId == '{{ $.workflowDefinitionId }}' && match(@.artifactVersion, '{{ $.workflowDefinitionVersion }}\\\\..*'))] }}",
                         "steps": [
                             {
                                 "type": "assert",
@@ -336,6 +336,77 @@
                 ],
                 "output": {
                     "instances": "{{ $.instances }}"
+                }
+            },
+            {
+                "name": "elsa-get-variable-value-from-instance",
+                "description": "Gets the workflow instance, and finds the variable value with the specified identifier. Elsa 4: the variables of the instance's root scope, matched by key.",
+                "params": {
+                    "baseUrl": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Base URL for the Elsa API (note that this is not the same base URL as the Executor API)"
+                    },
+                    "authHeader": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Bearer token authentication header value"
+                    },
+                    "workflowInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "variableId": {
+                        "type": "string",
+                        "required": true
+                    }
+                },
+                "steps": [
+                    {
+                        "type": "http",
+                        "name": "Execute endpoint: 'Get Workflow Instance' (Elsa 4)",
+                        "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}",
+                        "method": "GET",
+                        "headers": [
+                            {
+                                "name": "Authorization",
+                                "value": "{{$.authHeader}}"
+                            }
+                        ],
+                        "assert": [
+                            {
+                                "op": "equals",
+                                "actualValue": "{{$.this.status}}",
+                                "expectedValue": 200
+                            }
+                        ],
+                        "save": {
+                            "variables": "{{ $.this.body.variables }}"
+                        }
+                    },
+                    {
+                        "type": "for",
+                        "name": "The requested variable",
+                        "items": "{{ $.variables[?(@.key == '{{ $.variableId }}' && @.presence == 'present')] }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Take the value",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.key }}"
+                                    }
+                                ],
+                                "save": {
+                                    "variableValue": "{{ $.item.value }}"
+                                }
+                            }
+                        ]
+                    }
+                ],
+                "output": {
+                    "variableValue": "{{ $.variableValue }}"
                 }
             }
         ]
