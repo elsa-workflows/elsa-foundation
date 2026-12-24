@@ -57,7 +57,7 @@ durable hop**. The dominant costs are, in order:
 
 1. **The number of hops per activity** (~4–6) and the per-hop dispatch machinery (claim/ack, pipeline, tracer, handler
    work), which the durable providers turn into store round-trips. This is a hop-count problem, not a serialization problem.
-2. **Durable checkpoint-commit fsync** (~45 ms/run durable) — owned by the checkpoint-cadence dial ([ADR 0032](../../docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md), shipped as coalescing), not by this unit.
+2. **Durable checkpoint-commit fsync** (~45 ms/run durable) — owned by the checkpoint-cadence dial ([ADR 0032](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md), shipped as coalescing), not by this unit.
 3. **Durable claim/acquire and outbox recording round-trips** — the outbox claim round-trip is exactly what
    [spec 106](../106-runtime-live-drain-delivery/spec.md) (WU-2) already removes for Immediate live drains.
 4. **DI scope / activity-context construction per hop is already cheap** — the drain reuses the ambient burst scope

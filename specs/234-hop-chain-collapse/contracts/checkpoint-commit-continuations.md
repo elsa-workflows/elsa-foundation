@@ -1,7 +1,7 @@
 # Contract: continuations written in the checkpoint commit (FR-001–FR-003)
 
 Audience: runtime checkpoint commit store providers (`IRuntimeCheckpointCommitStore`) and the committer
-(`RuntimeCheckpointCommitter`). This extends [ADR 0020](../../../docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md)
+(`RuntimeCheckpointCommitter`). This extends [ADR 0020](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md)
 as clarified on 2026-10-11; it does not replace the outbox contract.
 
 ## Capability

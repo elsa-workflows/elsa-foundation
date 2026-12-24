@@ -64,7 +64,7 @@ numbers, and disclose that crash loss prevents completeness claims across the fa
 - Non-durable collectors can support fast initial testing but cannot prove completeness across a
   process failure.
 - Storage adapters must preserve evidence identity, workflow-local ordering, and pending delivery
-  state consistently with [ADR 0020](0020-runtime-checkpoint-commit-post-commit-work.md).
+  state consistently with [ADR 0020](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md).
 
 ## Validation note (2026-08-05)
 
@@ -77,6 +77,6 @@ Groundwork. No new Runtime extension point or evidence-specific Runtime branch w
 
 ## Linked decisions
 
-- [Runtime checkpoint commit records post-commit work without inline delivery](0020-runtime-checkpoint-commit-post-commit-work.md)
-- [Checkpoint-Gated Activity Execution Inspection](0001-checkpoint-gated-activity-execution-inspection.md)
+- [Runtime checkpoint commit records post-commit work without inline delivery](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md)
+- [Checkpoint-Gated Activity Execution Inspection](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0001-checkpoint-gated-activity-execution-inspection.md)
 - [Execution evidence](../glossary/elsa.md)

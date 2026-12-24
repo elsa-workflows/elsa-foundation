@@ -148,7 +148,7 @@ then the W16/W17/W19/W21 parallel wave ([#465](https://github.com/elsa-workflows
   `Services/` (10,092 LoC / 94 files) is engine logic breaching the §2.1 `.Core` charter (a
   *semantic* breach the mechanical dependency-envelope guards miss); disposition = contracts-vs-engine
   split aligned with ADR-0029 / `specs/084`, recorded as **proposed**
-  [ADR 0033](../adr/0033-runtime-core-splits-contracts-from-engine.md) +
+  [ADR 0033](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0033-runtime-core-splits-contracts-from-engine.md) +
   [audit report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md6-runtime-core-charter-audit.md) (ratification owned by the
   runtime-execution-seam architect; no split executed).
   **MD-10:** §2.23.1 feature-registration audit re-enumerated at branch point — 70 concrete features,
@@ -213,7 +213,7 @@ Wave-A-first ordering (outgoing control room's recommendation). Kickoff decision
 - **Ratified:** the MD-5 minimum-project-size amendment (applied as framework §2.16.1,
   v3.0.0 → v3.1.0, Elsa cascade v3.2.0 → v3.3.0 — see the
   amendment index, retired 2026-09-10 and recoverable from git history) and
-  [ADR 0033](../adr/0033-runtime-core-splits-contracts-from-engine.md) (accepted; execution is W28).
+  [ADR 0033](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0033-runtime-core-splits-contracts-from-engine.md) (accepted; execution is W28).
 - **Wave A — COMPLETE 2026-07-05.** All five correctness units + the #378 hotfix merged,
   22 issues closed, every unit failing-test-first with control-room QA (detached-worktree
   suites + revert red-proof) before merge:
