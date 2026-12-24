@@ -620,11 +620,10 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
 
     private static string ResolveActivityVersionId(string activityTypeKey, string version)
     {
-        var sortKey = ToSemVerSortKey(version);
-        if (sortKey is null || string.IsNullOrWhiteSpace(activityTypeKey))
+        if (!IsSemVer(version) || string.IsNullOrWhiteSpace(activityTypeKey))
             return string.Empty;
 
-        return ActivityStableIdFormula.VersionId(activityTypeKey, sortKey);
+        return ActivityStableIdFormula.VersionId(activityTypeKey, version);
     }
 
     private static string ResolveActivityVersion(INamedTypeSymbol activityType, string versionAttribute, bool registered)
@@ -641,7 +640,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         if (informational is not null)
         {
             var value = ReadString(informational.ConstructorArguments, 0);
-            if (ToSemVerSortKey(value) is not null)
+            if (IsSemVer(value))
                 return value;
         }
 
@@ -649,42 +648,23 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         return $"{identityVersion.Major}.{identityVersion.Minor}.{Math.Max(identityVersion.Build, 0)}";
     }
 
-    private static string? ToSemVerSortKey(string version)
+    private static bool IsSemVer(string version)
     {
         if (string.IsNullOrWhiteSpace(version))
-            return null;
+            return false;
 
         var buildSeparator = version.IndexOf('+');
+        if (buildSeparator >= 0 && !AreValidIdentifiers(version.Substring(buildSeparator + 1), allowNumericLeadingZero: true))
+            return false;
+
         var withoutBuild = buildSeparator < 0 ? version : version.Substring(0, buildSeparator);
-        if (buildSeparator >= 0)
-        {
-            var build = version.Substring(buildSeparator + 1);
-            if (build.IndexOf('+') >= 0 || !AreValidIdentifiers(build, allowNumericLeadingZero: true))
-                return null;
-        }
-
         var dashIndex = withoutBuild.IndexOf('-');
-        var core = dashIndex < 0 ? withoutBuild : withoutBuild.Substring(0, dashIndex);
-        var prerelease = dashIndex < 0 ? null : withoutBuild.Substring(dashIndex + 1);
-        var parts = core.Split('.');
-        if (parts.Length != 3 || !parts.All(IsValidNumericIdentifier))
-            return null;
-        if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major) ||
-            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minor) ||
-            !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var patch))
-            return null;
+        if (dashIndex >= 0 && !AreValidIdentifiers(withoutBuild.Substring(dashIndex + 1), allowNumericLeadingZero: false))
+            return false;
 
-        var normalizedCore = Pad(major) + "." + Pad(minor) + "." + Pad(patch);
-        if (prerelease is null)
-            return normalizedCore + ".1";
-
-        if (!AreValidIdentifiers(prerelease, allowNumericLeadingZero: false))
-            return null;
-        var identifiers = prerelease.Split('.');
-        var normalizedPrerelease = string.Join(".", identifiers.Select(identifier => identifier.All(IsAsciiDigit)
-            ? "0" + identifier.PadLeft(11, '0')
-            : "1" + identifier));
-        return normalizedCore + ".0." + normalizedPrerelease;
+        var parts = (dashIndex < 0 ? withoutBuild : withoutBuild.Substring(0, dashIndex)).Split('.');
+        return parts.Length == 3 && parts.All(part =>
+            IsValidNumericIdentifier(part) && int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _));
     }
 
     private static bool IsValidNumericIdentifier(string value) =>
@@ -700,8 +680,6 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
 
     private static bool IsAsciiIdentifierCharacter(char character) =>
         character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-';
-
-    private static string Pad(int value) => value.ToString(CultureInfo.InvariantCulture).PadLeft(11, '0');
 
     private sealed class ActivityMetadata
     {

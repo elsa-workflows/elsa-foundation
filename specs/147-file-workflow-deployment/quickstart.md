@@ -12,7 +12,7 @@ Validates SC-001/SC-002 end to end. Two flavours: from source (matches e2e conve
 
    (Groundwork schema deploy per `e2e-tests/README.md` if the SQLite db is fresh.)
 
-2. **Author a definition file** into a folder, e.g. `C:/temp/defs/orders.json` — see `contracts/definition-file-format.md`. Pin `definitionId`; resolve the root activity's `actver_*` id from a running server (`Get-ActivityVersionId` in `e2e-tests/_ElsaCommon.ps1`) or compute it offline.
+2. **Author a definition file** into a folder, e.g. `C:/temp/defs/orders.json` — see `contracts/definition-file-format.md`. Pin `definitionId`, and name the root activity by its type and version, such as `Elsa.WriteLine@4.0.0`.
 
 3. **Start with the feature composed via env vars** (no shells.json edit needed):
 

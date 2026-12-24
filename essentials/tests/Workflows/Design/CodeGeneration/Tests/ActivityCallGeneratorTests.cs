@@ -72,7 +72,7 @@ public sealed class ActivityCallGeneratorTests
                         throw new global::System.ArgumentNullException(nameof(sequence));
 
                     var call = sequence.Add<global::GeneratorConsumer.ChargeCard, global::GeneratorConsumer.ChargeCardResult>(
-                        "actver_sYzJcF1AJpo1k9MGPw5pohSuNQsg6bLoZ2c_QnzmthU",
+                        "GeneratorConsumer.ChargeCard@2.0.0",
                         inputs =>
                         {
                             inputs.Set("customer-id", customerId);
@@ -583,7 +583,7 @@ public sealed class ActivityCallGeneratorTests
     private static string GeneratedVersionId(GeneratorResult result)
     {
         var generated = GetFacadeSource(result);
-        var match = Regex.Match(generated, "\"(?<id>actver_[A-Za-z0-9_-]+)\"");
+        var match = Regex.Match(generated, "\"(?<id>[^\"@]+@[^\"]+)\"");
         Assert.True(match.Success, generated);
         return match.Groups["id"].Value;
     }

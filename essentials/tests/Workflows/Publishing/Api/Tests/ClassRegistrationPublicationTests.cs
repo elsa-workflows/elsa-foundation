@@ -182,7 +182,7 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal(JsonSerializer.Serialize(oldRow, JsonBaseline.Options), JsonSerializer.Serialize(newRow, JsonBaseline.Options));
         Assert.Equal(Hash(oldRow), Hash(newRow));
 
-        var catalogRow = SecretBindingCompilerFixture.ClrActivityVersion(activity);
+        var catalogRow = SecretBindingCompilerFixture.ClrActivityVersion(activity, version: registration.Descriptor.Version);
         catalogRow.DescriptorPayload = JsonSerializer.SerializeToElement(newRow.Descriptor, JsonBaseline.Options);
         catalogRow.Definition = new Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
         {
@@ -236,7 +236,8 @@ public sealed class ClassRegistrationPublicationTests
         var provider = scope.ServiceProvider;
         var registry = provider.GetRequiredService<Activities.IActivityRegistry>();
         var structures = new DefaultActivityStructureService(provider.GetServices<IActivityStructureHandler>());
-        var row = SecretBindingCompilerFixture.ClrActivityVersion(typeof(For), includeDeclaredInputDefaults: true);
+        var row = SecretBindingCompilerFixture.ClrActivityVersion(typeof(For), includeDeclaredInputDefaults: true,
+            registry.All.Single(registration => registration.Descriptor.Type == "Elsa.For").Descriptor.Version);
         row.Definition = new Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
         {
             Id = row.DefinitionId, ActivityTypeKey = "Elsa.For", Category = "Test"

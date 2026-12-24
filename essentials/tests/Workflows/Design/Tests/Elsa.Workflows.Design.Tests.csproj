@@ -52,4 +52,7 @@
     <ProjectReference Include="..\..\..\Expressions\Testing\Elsa.Expressions.Testing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\..\Activities\Design\Tests\InstalledActivities.cs" Link="InstalledActivities.cs" />
+  </ItemGroup>
 </Project>

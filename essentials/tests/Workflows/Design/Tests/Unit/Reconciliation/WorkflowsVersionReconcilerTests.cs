@@ -1,3 +1,6 @@
+using Elsa.Activities;
+using Elsa.Activities.Design.Core.Reconciliation;
+using Elsa.Activities.Design.Tests;
 using System.Text.Json;
 using System.Threading.Channels;
 using Elsa.Events.Core.Contracts;
@@ -327,6 +330,27 @@ public sealed class WorkflowsVersionReconcilerTests
         Assert.Null(saved.DeletedAt);
     }
 
+    [Fact]
+    public async Task A_host_upgrade_does_not_look_like_changed_content()
+    {
+        var incomingState = new WorkflowDefinitionState([], null, [], [], null);
+        var storedState = new WorkflowDefinitionState([], null, [], [], null);
+        var incoming = BuildIncomingVersion(definitionId: "wf-same", version: "1.0.0", name: "Same", state: incomingState);
+        var logger = new RecordingLogger<WorkflowsVersionReconciler>();
+        var serializer = new FakePayloadSerializer()
+            .With(incomingState, """{"activityVersionId":"Elsa.WriteLine@4.0.1"}""")
+            .With(storedState, """{"activityVersionId":"Elsa.WriteLine@4.0.0"}""");
+
+        await NewReconciler(
+            new CapturingSender { ToContribute = [incoming] },
+            new StubDefinitionStore().With(new WorkflowDefinition { Id = "wf-same", Name = "Same" }),
+            new StubVersionStore().With(new WorkflowDefinitionVersion("wf-same", "1.0.0") { State = storedState }),
+            new SpyMaterializeDefinitionCommand(), new SpyMaterializeVersionCommand(), DuplicateHandling.Skip,
+            logger: logger, serializer: serializer, activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
     [Theory]
     [InlineData("{\"value\":\"A\"}", "{\"value\":\"B\"}", true)]
     [InlineData("{\"n\":1,\"raw\":\"<雪\"}", " { \"raw\":\"\\u003C雪\", \"n\":1.0 } ", false)]
@@ -582,6 +606,7 @@ public sealed class WorkflowsVersionReconcilerTests
         DuplicateHandling duplicateHandling,
         ISaveWorkflowDefinitionCommand? saveDef = null,
         ILogger<WorkflowsVersionReconciler>? logger = null,
+        IActivityRegistry? activityRegistry = null,
         IPayloadSerializer? serializer = null,
         TimeProvider? timeProvider = null)
     {
@@ -596,7 +621,8 @@ public sealed class WorkflowsVersionReconcilerTests
             addVer,
             saveDef ?? new SpySaveDefinitionCommand(),
             serializer ?? new FakePayloadSerializer(),
-            timeProvider);
+            timeProvider,
+            activityRegistry);
     }
 
     private static IWorkflowDefinitionVersion BuildIncomingVersion(
@@ -646,7 +672,7 @@ public sealed class WorkflowsVersionReconcilerTests
         private readonly Dictionary<object, string> _map = new(ReferenceEqualityComparer.Instance);
         public FakePayloadSerializer With(object payload, string canonical) { _map[payload] = canonical; return this; }
         public string Serialize(object payload) => _map.TryGetValue(payload, out var s) ? s : JsonSerializer.Serialize(payload);
-        public JsonElement SerializeToElement(object payload) => throw new NotSupportedException();
+        public JsonElement SerializeToElement(object payload) => JsonElement.Parse(Serialize(payload));
         public object Deserialize(string serializedData) => throw new NotSupportedException();
         public object Deserialize(string serializedData, Type type) => throw new NotSupportedException();
         public object Deserialize(JsonElement serializedData) => throw new NotSupportedException();

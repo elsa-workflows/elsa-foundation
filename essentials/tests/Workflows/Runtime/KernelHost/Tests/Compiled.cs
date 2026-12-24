@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
@@ -80,12 +81,21 @@ internal static partial class Compiled
     public static RuntimeVariableDeclaration Variable(string key, string name, object? initial = null, string alias = "Object") =>
         new(key, name, new ValueTypeDescriptor(alias), Durable, initial is null ? null : Literal(name, initial, alias));
 
+    /// <summary>The version of a built-in activity that declares none of its own: that of the build under test.</summary>
+    public static readonly string BuiltInVersion =
+        typeof(ActivityContract).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+
+    /// <summary>The version an executable pins for <paramref name="type"/>. The tests' own activities are 1.0.0.</summary>
+    public static string VersionOf(string type) =>
+        type.StartsWith("Elsa.", StringComparison.Ordinal) && type is not (Types.HttpEndpoint or Types.WriteHttpResponse) ? BuiltInVersion : "1.0.0";
+
     // ---- nodes ---------------------------------------------------------------------------------------------------------
 
     public static ExecutableNode Node(string id, string type, RuntimeInputBinding[]? inputs = null, ExecutableActivityStructure? structure = null,
         ExecutableChildSlot[]? slots = null, RuntimeOutputCapture[]? captures = null, string descriptorType = WellKnownRuntimeActivityConsumers.ClrActivity,
-        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string version = "1.0.0")
+        object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string? version = null)
     {
+        version ??= VersionOf(type);
         metadata ??= displayName is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["displayName"] = displayName };
         if (type == Types.RunJavaScript && descriptor is null && descriptorType == WellKnownRuntimeActivityConsumers.ClrActivity)
             return ScriptNode(id, version, inputs ?? [], captures ?? [], metadata);

@@ -4,7 +4,7 @@
     imported AND published — executable — when /health/ready turns 200, with zero API calls.
 .DESCRIPTION
     Phase A (id resolution): starts its own plain server, resolves the WriteLine activity's
-    actver_* id and authors a definition file (pinned definitionId) into a temp folder.
+    version id and authors a definition file (pinned definitionId) into a temp folder.
     Phase B: relaunches that server with JsonWorkflowReconciliation composed via env vars
     (SourceId + FolderPath + PublishOnReconcile=true), waits on /health/ready, then asserts:
     definition imported, active activation in the runtime slot, executable executes to completion.
@@ -42,7 +42,7 @@ try {
     Start-OwnedElsaServer -BaseUrl $BaseUrl -ContentRoot $contentRoot -Environment (Get-FileDeploymentEnvironment)
     $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
     $writeLineId = $null
-    Invoke-Step "resolve WriteLine actver id" {
+    Invoke-Step "resolve WriteLine version id" {
         $script:writeLineId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
         Write-Host "  [defs] WriteLine = $script:writeLineId"
     }

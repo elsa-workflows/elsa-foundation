@@ -133,7 +133,7 @@ public sealed class KernelRecoveryIterationPathsTests
     public void A_build_stamp_does_not_change_the_pinned_loop_version()
     {
         using var services = Open();
-        var result = Project(services, NestedRun(loopVersion: "1.0.0+published.42"), Nested());
+        var result = Project(services, NestedRun(loopVersion: $"{BuiltInVersion}+published.42"), Nested());
         Assert.Equal([new RecoveryIterationPosition("outer", 1), new RecoveryIterationPosition("loop", 2)], result.IterationPath);
         Assert.Equal("selection", result.Token);
     }
@@ -142,7 +142,7 @@ public sealed class KernelRecoveryIterationPathsTests
     public void A_compatible_release_cannot_supply_a_prerelease_projection()
     {
         using var services = Open();
-        const string pin = "1.0.0-preview.1";
+        var pin = $"{BuiltInVersion.Split('.')[0]}.0.0-0";
         Assert.NotNull(services.GetRequiredService<Elsa.Activities.IActivityRegistry>().Find(Types.For, pin));
         var result = Project(services, NestedRun(loopVersion: pin), Nested());
         Assert.Equal([new RecoveryIterationPosition("outer", 1)], result.IterationPath);
@@ -152,7 +152,7 @@ public sealed class KernelRecoveryIterationPathsTests
     public void A_different_installed_version_cannot_supply_the_missing_pinned_loop_projection()
     {
         using var services = Open();
-        var result = Project(services, NestedRun(loopVersion: "1.0.1"), Nested());
+        var result = Project(services, NestedRun(loopVersion: $"{BuiltInVersion}.1"), Nested());
         Assert.Equal([new RecoveryIterationPosition("outer", 1)], result.IterationPath);
     }
 
@@ -188,7 +188,7 @@ public sealed class KernelRecoveryIterationPathsTests
     {
         using var services = Open();
         var descriptor = services.GetRequiredService<Elsa.Activities.IActivityRegistry>()
-            .Find(Types.For, "1.0.0")!.Descriptor;
+            .Find(Types.For, BuiltInVersion)!.Descriptor;
         var creations = 0;
         Elsa.Activities.IActivityImplementation Create(IServiceProvider _)
         {
@@ -217,9 +217,10 @@ public sealed class KernelRecoveryIterationPathsTests
     {
         const string activityType = "Tests.RecoveryProjectionBoundary";
         using var stock = Open();
-        var descriptor = stock.GetRequiredService<Activities.IActivityRegistry>().Find(Types.For, "1.0.0")!.Descriptor with
+        var descriptor = stock.GetRequiredService<Activities.IActivityRegistry>().Find(Types.For, BuiltInVersion)!.Descriptor with
         {
             Type = activityType,
+            Version = VersionOf(activityType),
             Inputs = []
         };
         var creations = 0;
@@ -321,7 +322,7 @@ public sealed class KernelRecoveryIterationPathsTests
     private static KernelParkRecovery.ActivityRetry Project(IServiceProvider services, KernelRunReader.Run run, NativeState state) =>
         Assert.Single(new KernelRecoveryIterationPaths(services).Project(run, state, [new("leaf", "f4", "incident", "selection")]));
 
-    private static KernelRunReader.Run NestedRun(string? material = null, string loopVersion = "1.0.0") => Run(
+    private static KernelRunReader.Run NestedRun(string? material = null, string? loopVersion = null) => Run(
         ExecutableOf("fixture", "definition", Node("outer", Bulk, version: BulkVersion, slots:
         [
             Slot("bulk-retained", Node("loop", Types.For, version: loopVersion, slots:

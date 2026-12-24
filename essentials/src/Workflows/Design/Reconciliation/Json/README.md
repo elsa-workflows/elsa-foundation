@@ -104,7 +104,7 @@ A file is a top-level JSON array of version envelopes (camelCase):
     "name": "orders-intake",
     "description": "Intake pipeline",
     "version": "1.0.0",                       // SemVer 2.0.0, author-controlled
-    "state": { "rootActivity": { "activityVersionId": "actver_…" /* … */ }, "variables": [], "inputs": [], "outputs": [] },
+    "state": { "rootActivity": { "activityVersionId": "Elsa.WriteLine@4.0.0" /* … */ }, "variables": [], "inputs": [], "outputs": [] },
     "sourceCreatedAt": "2026-08-06T00:00:00Z",
     "deleted": false
   }
@@ -114,10 +114,12 @@ A file is a top-level JSON array of version envelopes (camelCase):
 Rules that keep deployments deterministic:
 
 1. **Pin `definitionId`.**
-2. **`activityVersionId` must be a resolved catalog id.** Ids are deterministic
-   (`ActivityCatalogStableIds`): `"actver_" + base64url(SHA-256(activityTypeKey + U+001F + SemVer sort key))`.
-   Precompute offline or read them from a running server's activity catalog. (Hand-authorable
-   `(activityTypeKey, version)` pairs are a tracked follow-up — issue #1157 gap 4.)
+2. **`activityVersionId` names the activity and its version**, as `{activity type}@{version}` without build metadata:
+   `Elsa.WriteLine@4.0.0`. A built-in activity without its own version has the version of its package. The host runs its
+   installed version when that has the same major version and is the same or later, and stores that version (ADR 0101
+   section 1): a file made for 4.0.0 or 4.0.0-preview.5 runs on 4.0.1. When the host is older or has only another major,
+   it logs a warning with the activity, the version the file needs and the installed ones, and refuses the workflow. A
+   reusable activity must have exactly the version the file names; its author chose that version.
 3. **Versions are immutable.** Same `(definitionId, version)` with different `state` = broken source; the
    reconciler keeps the stored version and logs the mismatch. Ship a new SemVer instead.
 4. **Restarts are no-ops** for unchanged files (`(definitionId, SemVer sort key)` existence check; with

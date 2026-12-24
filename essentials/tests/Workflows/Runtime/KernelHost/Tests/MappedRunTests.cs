@@ -170,7 +170,7 @@ public sealed class MappedRunTests
         var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
         var descriptor = Assert.Single(registry.All, registration => registration.Descriptor.Type == key).Descriptor;
         Assert.True(Elsa.Primitives.Versioning.SemVer.TryParse(descriptor.Version, out var installed));
-        var pin = earlierPin ? $"{installed.Major}.0.0-rc.1" : descriptor.Version;
+        var pin = earlierPin ? $"{installed.Major}.0.0-0" : descriptor.Version;
         var payload = JsonSerializer.SerializeToElement(new { typeAlias = wrongClrCarrier ? "Foreign.Carrier" : key });
         var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
         var bindings = new Dictionary<string, RuntimeInputBinding> { [scriptInput] = Literal(scriptInput, "return 1;") };

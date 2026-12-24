@@ -40,7 +40,8 @@ internal static class InMemoryReconcilerHarness
         DuplicateHandling duplicateHandling = DuplicateHandling.Skip,
         IActivitySourceVersionPublisher? sourceVersionPublisher = null,
         IActivityReconciliationDiagnosticStore? diagnosticStore = null,
-        Microsoft.Extensions.Logging.ILogger<ActivityVersionReconciler>? logger = null)
+        Microsoft.Extensions.Logging.ILogger<ActivityVersionReconciler>? logger = null,
+        IActivityRegistry? activityRegistry = null)
     {
         var identityGenerator = new TestIdentityGenerator();
         var hasher = new DefaultActivityDefinitionHasher();
@@ -56,7 +57,9 @@ internal static class InMemoryReconcilerHarness
             definitionFactory,
             versionFactory,
             serializer,
-            [source]);
+            [source],
+            NullLogger<CollectActivityVersions>.Instance,
+            activityRegistry);
 
         var publisher = new DirectEventPublisher(handler);
 

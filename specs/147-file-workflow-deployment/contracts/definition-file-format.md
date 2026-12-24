@@ -13,7 +13,7 @@ A definition file is a **top-level JSON array** of workflow-version envelopes (`
     "version": "1.0.0",                            // required, SemVer 2.0.0 (author-controlled)
     "state": {                                     // required — WorkflowDefinitionState (authored document, §E2.9.1)
       "rootActivity": {
-        "activityVersionId": "actver_…",           // MUST be a resolved catalog id — see recipe below
+        "activityVersionId": "Elsa.WriteLine@4.0.0", // activity type and version — see rule 2
         /* activity-specific authored contract */
       },
       "variables": [], "inputs": [], "outputs": []
@@ -28,9 +28,8 @@ A definition file is a **top-level JSON array** of workflow-version envelopes (`
 ## Authoring rules
 
 1. **Pin `definitionId`.** The import path warns when it is omitted; without it every restart creates a new definition.
-2. **`activityVersionId` must resolve.** Activity references carry `actver_*` catalog ids (`ActivityCatalogStableIds`), deterministic:
-   `"actver_" + base64url(SHA-256(activityTypeKey + U+001F + SemVer.ToSortKey(activityVersion)))`.
-   Obtain them either by computing offline (recipe above) or by querying a running server's activity catalog (`GET /design/activities…`, or the e2e helper `Get-ActivityVersionId`). Accepting `(activityTypeKey, version)` pairs directly in files is a tracked stretch item (issue #1157 gap 4), out of scope here.
+2. **`activityVersionId` names the activity type and its version** (#7181); see rule 2 in the
+   [feature README](../../../essentials/src/Workflows/Design/Reconciliation/Json/README.md#authoring-definition-files).
 3. **Versions are immutable.** Re-shipping the same `(definitionId, version)` with different `state` is a broken source: the reconciler logs the content-mismatch tripwire and keeps the stored version. Ship a new SemVer instead.
 4. **Restart idempotency** comes from the `(definitionId, SemVer sort key)` existence check — unchanged files reconcile to zero writes.
 5. **Ordering across files** (folder mode) is ordinal file-name order; within the reconcile pass, per-definition ordering is by SemVer, and only the latest reconciled version is published when `PublishOnReconcile` is on.

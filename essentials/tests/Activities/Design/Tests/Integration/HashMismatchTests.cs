@@ -220,6 +220,19 @@ public sealed class HashMismatchTests
         Assert.Single(store.Versions);
     }
 
+    /// <summary>A graph from a file holds the installed activity versions, and stays the same content after a host upgrade.</summary>
+    [Fact]
+    public async Task AGraphGetsTheInstalledActivityVersions_AndAHostUpgradeIsNoChange()
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var graph = Model() with { Descriptor = new { root = new { activityVersionId = "Elsa.WriteLine@4.0.0" } } };
+
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"))).Reconcile(CancellationToken.None);
+
+        Assert.Equal("Elsa.WriteLine@4.0.1", Assert.Single(store.Versions).DescriptorPayload.GetProperty("root").GetProperty("activityVersionId").GetString());
+    }
+
     private static IActivityReconciliationSource Source(ActivityVersionReconciliationModel model) =>
         new InMemoryReconcilerHarness.InMemorySource("stub", "CLR", model);
 

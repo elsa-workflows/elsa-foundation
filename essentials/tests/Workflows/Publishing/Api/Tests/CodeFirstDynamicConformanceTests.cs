@@ -34,8 +34,8 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed class CodeFirstDynamicConformanceTests
 {
-    private const string ProducerVersionId = "actver_L_fnSHOvU1fBt1DIPoBkEOI3idvorapeGRYQMbhDXkE";
-    private const string ConsumerVersionId = "actver_Y5CcEH_PHxAHMVlKY8akaR3uJhPUUhRg30v4Rtppyk0";
+    private const string ProducerVersionId = "Elsa.Workflows.Publishing.Api.Tests.GeneratedProducerActivity@1.0.0";
+    private const string ConsumerVersionId = "Elsa.Workflows.Publishing.Api.Tests.GeneratedConsumerActivity@1.0.0";
     private const string MemberVersionId = "member-scoped@1";
     private static readonly DateTimeOffset CompiledAt = new(2026, 7, 16, 12, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

@@ -7,7 +7,7 @@ activation, which includes the reconcile pass and publish-on-reconcile); `GET /`
 
 | Script | What it exercises |
 |---|---|
-| `Test-FileBasedDeployment.ps1` | Authors a definition file (pinned `definitionId`, resolved `actver_*` id), restarts the server with `JsonWorkflowReconciliation` composed (`SourceId` + `FolderPath` + `PublishOnReconcile=true`), waits on `/health/ready`, asserts the definition is imported, the publication slot holds an Active publication, and the artifact executes to completion; then restarts with unchanged files and asserts no republish and no duplicate definition (SC-002). |
+| `Test-FileBasedDeployment.ps1` | Authors a definition file (pinned `definitionId`, `activityVersionId`), restarts the server with `JsonWorkflowReconciliation` composed (`SourceId` + `FolderPath` + `PublishOnReconcile=true`), waits on `/health/ready`, asserts the definition is imported, the publication slot holds an Active publication, and the artifact executes to completion; then restarts with unchanged files and asserts no republish and no duplicate definition (SC-002). |
 | `Test-JsonSourceComposition.ps1` | Configures a primary JSON catalog and an independent `AdditionalSources` entry, waits on `/health/ready`, and checks both pinned definitions imported through one shared startup reconcile pass (#1158). |
 
 ## Composition mechanism

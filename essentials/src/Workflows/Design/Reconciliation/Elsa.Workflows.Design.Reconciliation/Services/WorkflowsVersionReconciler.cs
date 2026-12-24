@@ -1,3 +1,5 @@
+using Elsa.Activities;
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Events.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Primitives.Enums;
@@ -43,7 +45,8 @@ public sealed class WorkflowsVersionReconciler(
     IMaterializeWorkflowDefinitionVersionCommand materializeVersionCommand,
     ISaveWorkflowDefinitionCommand saveDefinitionCommand,
     IPayloadSerializer payloadSerializer,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    IActivityRegistry? activityRegistry = null
 )
     : IWorkflowVersionReconciler
 {
@@ -261,7 +264,8 @@ public sealed class WorkflowsVersionReconciler(
     /// incoming canonical state differs from the stored one is a broken source. Until versions carry a persisted
     /// content hash to compare against, this recomputes the canonical serialization of both the incoming
     /// and stored state and <em>logs</em> a warning on divergence (a throw arrives with the persisted
-    /// hash). Best-effort: a stored version whose state can't be loaded is skipped silently.
+    /// hash). Best-effort: a stored version whose state can't be loaded is skipped silently. A version stored before this
+    /// host was upgraded holds the activity versions of that time, so they are moved to the installed ones first.
     /// </summary>
     private async Task SurfaceContentMismatch(string definitionId, string candidateSortKey, IWorkflowDefinitionVersion incoming, CancellationToken cancellationToken)
     {
@@ -270,7 +274,8 @@ public sealed class WorkflowsVersionReconciler(
         if (stored?.State is null || incoming.State is null)
             return;
 
-        if (!Elsa.Serialization.Core.JsonCanonicalForm.EqualsJson(payloadSerializer.Serialize(incoming.State), payloadSerializer.Serialize(stored.State)))
+        var storedState = ActivityPins.MoveToInstalled(payloadSerializer.SerializeToElement(stored.State), activityRegistry).Json;
+        if (!Elsa.Serialization.Core.JsonCanonicalForm.EqualsJson(payloadSerializer.Serialize(incoming.State), storedState.GetRawText()))
             LogContentMismatch(definitionId, incoming.Version);
     }
 
