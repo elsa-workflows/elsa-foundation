@@ -110,6 +110,7 @@ public sealed partial class EfStore
 
     internal static async Task RequirePostgresRetainedRootResponsesAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         try
         {
             await db.Database.ExecuteSqlRawAsync("""

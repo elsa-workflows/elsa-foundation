@@ -9,7 +9,15 @@ internal static class JobResultEncoding
     // Reserve M and F for the projected and unprojected fields of the 16 MiB row.
     private const int Limit = FoundationMetadataLimits.MessageContentBytes;
     internal const string Error = "result too large";
+    internal const string DeadlineError = "timeout";
     private static readonly JsonSerializerOptions Options = new() { Converters = { new BoundedString() } };
+
+    // The existing result format reserves the exact timeout value for a settled deadline.
+    internal static string HandlerFailure(Exception error)
+    {
+        var message = error.Message;
+        return message == DeadlineError ? "The background job failed: timeout" : message;
+    }
 
     internal static string Value(object? value) => Encode(value);
 

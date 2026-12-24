@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { notifyStudioNavigationGuardReleased, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioWorkspaceTab, useStudioWorkspaceWhenActive,
   type StudioDialogApi, type StudioEndpointContext, type StudioNavigationRequest } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, CopyableIdentifier, StatusChip, StudioButton, StudioPage, StudioPageHeader, StudioTimestamp } from "@elsa-workflows/studio-ui";
@@ -75,7 +75,8 @@ export function ExternalAuthenticationPage({ context, dialogs }: { context: Stud
     } finally { if (currentClient.current === client && request === requestNumber.current) setLoading(false); }
   }, [client, clearProtectedState]);
 
-  useEffect(() => {
+  // Register readiness for the committed selection before its Test configuration action can run.
+  useLayoutEffect(() => {
     const request = ++readinessRequest.current;
     setReadiness(null);
     if (!selected || !visible) return;

@@ -223,11 +223,14 @@ for (const width of [360, 390]) {
   });
 }
 
-// This fixture's page scrolls inside a fixed height below its header; Studio's Settings page scrolls in .content, which is
-// taller, so a list box that fits here fits there.
+// This fixture's page scrolls inside a fixed height below its header. In Studio's Settings the page takes its content's
+// height and .content scrolls it, so the list box has to fit .content.
+const growLikeSettings = (page: Page) => page.addStyleTag({ content: ".availability-page { height: auto; }" });
+
 for (const [width, height] of [[360, 640], [390, 844], [768, 1024]] as const) {
   test(`keeps a long list in a box the page shows whole, scrolling on its own, at ${width}×${height}`, async ({ page }) => {
     await open(page, "light", width, height);
+    await growLikeSettings(page);
     const list = page.locator(".availability-activity-list");
     await expect.poll(async () => {
       await list.scrollIntoViewIfNeeded();
@@ -239,6 +242,7 @@ for (const [width, height] of [[360, 640], [390, 844], [768, 1024]] as const) {
 
 test("keeps the selected row in view beside its details' title and reason on a phone", async ({ page }) => {
   await open(page, "light", 360, 640);
+  await growLikeSettings(page);
   const list = page.locator(".availability-activity-list");
   await expect.poll(async () => {
     await list.scrollIntoViewIfNeeded();

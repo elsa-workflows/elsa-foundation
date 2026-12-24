@@ -12,11 +12,10 @@ public sealed partial class EfStore
     internal const long RootTimedJobScope = -7;
     internal Func<string, string>? RootJobHandle { get; private set; }
     internal bool RootJobsEnabled => RootJobHandle is not null;
-    internal bool RootTimedJobIssuanceEnabled { get; private set; }
     internal bool RootTimedJobSettlementEnabled { get; private set; }
     private bool RootTimedJobPreviewEnabled { get; set; }
     private bool RootMultiTimedJobsEnabled { get; set; }
-    private bool RootTimedJobs => RootTimedJobIssuanceEnabled || RootTimedJobSettlementEnabled;
+    private bool RootTimedJobs => RootTimedJobSettlementEnabled;
 
     internal async Task EnableRootJobsAsync(CancellationToken token)
     {
@@ -28,7 +27,6 @@ public sealed partial class EfStore
         {
             if (_ordinaryRoots is not null)
                 throw new InvalidOperationException("The root owner is already bound.");
-            RootTimedJobIssuanceEnabled = db.UsesRootTimedJobIssuance;
             RootTimedJobSettlementEnabled = db.UsesRootTimedJobSettlement;
             RootTimedJobPreviewEnabled = db.UsesRootTimedJobPreview;
             RootMultiTimedJobsEnabled = db.UsesRootMultiTimedJobs;
@@ -124,24 +122,6 @@ public sealed partial class EfStore
     private static Message EncodeRootTimedJob(Message message, long generation) =>
         (new Message(StoredJobId(message.InboxKey), message.Target, message.Kind, message.Payload, message.Sender, Due: message.Due)
             { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsKernelTicket();
-
-    // The qualification profile keeps both rows outside store polling. The first process exits before local handover.
-    internal async Task<(Message Ticket, Message Deadline, long Now)> ReadRootTimedJobIssuanceAsync(WorkerRoot root, CancellationToken token)
-    {
-        if (!RootTimedJobIssuanceEnabled || _ordinaryRoots?.ForActor(root.Actor) != root) throw RootShape();
-        await using var db = create();
-        await RequireStoreVersionsAsync(db, token);
-        var rows = await db.Messages.AsNoTracking().Where(message => message.Target == root.Actor && message.Partition == root.Partition &&
-            message.InboxScope == RootTimedJobScope && !message.Done).OrderBy(message => message.Seq).ToListAsync(token);
-        if (rows is not [var timer, var job]) throw RootShape();
-        var ticket = DecodeRootJob(job, timed: true);
-        var deadline = RootJobTicket.Deadline(root.Actor, ticket.Read<JobTicket>());
-        if (timer.Id != StoredJobId(deadline.InboxKey) || timer.Kind != deadline.Kind || timer.Payload != deadline.Payload ||
-            timer.Sender != root.Actor || timer.Due != deadline.Due || timer.JobGeneration != 0 || timer.EventMatch is not null ||
-            timer.Start is not null || timer.KeepUntil is not null || timer.ReplyTo is not null) throw RootShape();
-        var now = await RootLiveJobStatements.For(db).ReadIssuanceClockAsync(db, token);
-        return (ticket, deadline, now);
-    }
 
     private void ValidateRootJobChange(RootImage? before, InstanceRow row, Message[] inputs, IReadOnlyList<Message> sends,
         RootJobCompletion? completion, bool timed = false, long initialGeneration = 0)

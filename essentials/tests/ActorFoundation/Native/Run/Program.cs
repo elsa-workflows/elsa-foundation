@@ -18,103 +18,44 @@ WriteLine.Out = null;
 // name the proof that has to find the change: a heartbeat, a host start, or ForgetAll() for "the next proof". Ageing
 // out is switched off here, so that none of them passes or fails by timing.
 PostgresProvedSources.MaxAge = TimeSpan.FromHours(1);
-if (args is ["workbench-shipped-flowcharts", var graphProvider and ("sqlite" or "postgres"), var graphWorkbench])
-{
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedFlowchartsAsync(graphWorkbench, graphProvider == "postgres");
-    return 0;
-}
 if (args is ["playback-writer-parity", var parityProvider and ("sqlite" or "postgres")])
-    return await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunPlaybackParityAsync(parityProvider == "postgres");
+    return await PlaybackChecks.RunWriterParityAsync(parityProvider == "postgres");
+if (args is ["playback-observations", var observationProvider and ("sqlite" or "postgres")])
+    return await PlaybackChecks.RunAsync(observationProvider == "postgres");
+if (args is ["terminal-output-encoding", var outputProvider and ("sqlite" or "postgres")])
+    return await TerminalOutputEncodingChecks.RunAsync(outputProvider == "postgres");
 if (args is ["history-audit", var auditProvider and ("sqlite" or "postgres"), var auditStore, .. var auditWindow] && auditWindow.Length <= 2)
     return await HistoryAudit.RunAsync(auditProvider == "postgres", auditStore, auditWindow);
-if (args is ["workbench-shipped-history", var historyProvider and ("sqlite" or "postgres"), var historyWorkbench, .. var historyMode] &&
-    historyMode is ([] or ["playback"] or ["descendants"]))
+if (args is ["workbench-http-waits", var waitsProvider and ("sqlite" or "postgres"), var waitsWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedHistoryAsync(historyWorkbench, historyProvider == "postgres",
-        historyMode.SingleOrDefault());
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunHttpWaitsAsync(waitsWorkbench, waitsProvider == "postgres");
     return 0;
 }
-if (args is ["workbench-http-waits", var waitsProvider and ("sqlite" or "postgres"), var waitsWorkbench, .. var waitsMode] &&
-    waitsMode is ([] or ["preview"] or ["gated"] or ["stock"]))
+if (args is ["workbench-children", var childrenProvider and ("sqlite" or "postgres"), var childrenWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunHttpWaitsAsync(waitsWorkbench, waitsProvider == "postgres",
-        gated: waitsMode is ["gated"], stock: waitsMode is ["stock"]);
-    return 0;
-}
-if (args is ["workbench-shipped-children", var childrenProvider and ("sqlite" or "postgres"), var childrenWorkbench, .. var childrenMode] &&
-    childrenMode is [] or ["stock"])
-{
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunShippedChildrenAsync(
-        childrenWorkbench, childrenProvider == "postgres", stock: childrenMode is ["stock"]);
-    return 0;
-}
-if (args is ["workbench-terminal-output", var outputsProvider and ("sqlite" or "postgres"), var outputsWorkbench, .. var outputMode] &&
-    outputMode is ([] or ["s6"] or ["shared"]))
-{
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunTerminalOutputAsync(outputsWorkbench,
-        outputsProvider == "postgres", withTimers: outputMode is ["s6"] or ["shared"], shared: outputMode is ["shared"]);
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunChildrenAsync(childrenWorkbench, childrenProvider == "postgres");
     return 0;
 }
 if (args is ["workbench-assignment-capture", var captureProvider and ("sqlite" or "postgres"), var captureWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
     return 0;
 }
-if (args is ["sqlite-workbench-core-preview", var workbench])
-    return await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunSqliteAsync(workbench);
-if (args is ["pg-workbench-core-preview", .. var workbenchPreview])
-{
-    var workbenchExecutable = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_WORKBENCH");
-    if (string.IsNullOrWhiteSpace(workbenchExecutable) || !File.Exists(workbenchExecutable))
-    {
-        Console.Error.WriteLine("Set KERNEL_PREVIEW_WORKBENCH to the built Workbench executable.");
-        return 2;
-    }
-    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunAsync(workbenchPreview, workbenchExecutable);
-    return 0;
-}
-if (args is ["pg-workbench-preview-reads-seed", var originalRoot, var seedFile, .. var readsProfile] && readsProfile is ([] or ["timed"]))
-    return await PostgresCorePreviewReadSeed.RunAsync(originalRoot, seedFile, timed: readsProfile.Length != 0);
 if (args is ["profile-capabilities"]) return ProfileCapabilityChecks.Run();
-if (args is ["user-task-wait-format", var userTaskProvider] && userTaskProvider is "sqlite" or "postgres")
-    return await UserTaskWaitFormatChecks.RunAsync(userTaskProvider);
-if (args is ["direct-test-run-profile", var testRunProfileProvider and ("postgres" or "sqlite")])
-    return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(testRunProfileProvider == "postgres");
-if (args is ["ephemeral-test-run-profile", var ephemeralTestRunProvider and ("postgres" or "sqlite")])
-    return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(ephemeralTestRunProvider == "postgres", ProfileCapabilityChecks.TestRunProfile.Ephemeral);
-if (args is ["attached-test-run-profile", var attachedTestRunProvider and ("postgres" or "sqlite")])
-    return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(attachedTestRunProvider == "postgres", ProfileCapabilityChecks.TestRunProfile.Attached);
-if (args is ["held-ephemeral-http-profile", var heldEphemeralProvider and ("postgres" or "sqlite")])
-    return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(heldEphemeralProvider == "postgres", ProfileCapabilityChecks.TestRunProfile.HeldEphemeralRequest);
 if (args is ["qualified-inline-root-core"]) return await QualifiedInlineRootCoreChecks.RunAsync();
 if (args is ["inline-root-promotion", var inlineProvider and ("postgres" or "sqlite"), var inlineFence and ("checked" or "in-batch")])
     return await InlineRootPromotionChecks.RunAsync(inlineProvider == "postgres", inlineFence == "in-batch");
-if (args is ["inline-root-promotion", var lateInlineProvider and ("postgres" or "sqlite"), var lateInlineFence and ("checked" or "in-batch"), "125"])
-    return await InlineRootPromotionChecks.RunAsync(lateInlineProvider == "postgres", lateInlineFence == "in-batch", laterRevision: true);
 if (args is ["shipped-schedule-owner-mode", var modeProvider and ("postgres" or "sqlite"), var mode and ("standalone" or "managed")])
     return await ShippedScheduleOwnerModeChecks.RunAsync(modeProvider == "postgres", mode == "managed");
 if (args is ["root-auxiliary-owner", var auxiliaryProvider and ("postgres" or "sqlite"), var auxiliaryFence and ("checked" or "in-batch")])
     return await RootAuxiliaryOwnerChecks.RunAsync(auxiliaryProvider == "postgres", auxiliaryFence == "in-batch");
-if (args is ["root-schedule-controls", var controlsProvider and ("postgres" or "sqlite"), var controlsFence and ("checked" or "in-batch")])
-    return await RootScheduleControlChecks.RunAsync(controlsProvider == "postgres", controlsFence == "in-batch");
 if (args is ["root-managed-schedules", var managedProvider and ("postgres" or "sqlite"), var managedFence and ("checked" or "in-batch")])
-    return await RootScheduleControlChecks.RunAsync(managedProvider == "postgres", managedFence == "in-batch", managedProfile: true);
-if (args is ["root-schedule-inventory", var scheduleProvider and ("postgres" or "sqlite")])
-    return await RootScheduleInventoryChecks.RunAsync(scheduleProvider == "postgres");
-if (args is ["root-schedule-occurrence", var occurrenceProvider and ("postgres" or "sqlite")])
-    return await RootScheduleInventoryChecks.RunAsync(occurrenceProvider == "postgres", settleOccurrences: true);
-if (args is ["root-schedule-occurrence", var occurrenceLifecycleProvider and ("postgres" or "sqlite"), var occurrenceFence and ("checked" or "in-batch")])
-    return await RootScheduleInventoryChecks.RunAsync(occurrenceLifecycleProvider == "postgres", settleOccurrences: true, fenceInBatch: occurrenceFence == "in-batch");
+    return await RootScheduleControlChecks.RunAsync(managedProvider == "postgres", managedFence == "in-batch");
 if (args is ["root-schedule-lineage", var lineageProvider and ("postgres" or "sqlite"), var lineageFence and ("checked" or "in-batch")])
-    return await RootScheduleInventoryChecks.RunAsync(lineageProvider == "postgres", settleOccurrences: true,
-        fenceInBatch: lineageFence == "in-batch", trackLineage: true);
+    return await RootScheduleLineageChecks.RunAsync(lineageProvider == "postgres", lineageFence == "in-batch");
 if (args is ["pg-live-remote-http"]) return await PostgresLiveRemoteHttpChecks.RunAsync();
 if (args is ["kernel-event-starts", var eventStartProvider and ("postgres" or "sqlite"), var eventStartFence and ("checked" or "in-batch")])
     return await KernelAuthoredEventChecks.RunStartsAsync(eventStartProvider, eventStartFence == "in-batch");
-if (args is ["kernel-event-receipts", var receiptProvider and ("postgres" or "sqlite"), var receiptFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunStartsAsync(receiptProvider, receiptFence == "in-batch", retainReceipts: true);
-if (args is ["kernel-event-scan", var scanProvider and ("postgres" or "sqlite"), var scanFence and ("checked" or "in-batch")])
-    return await KernelAuthoredEventChecks.RunStartsAsync(scanProvider, scanFence == "in-batch", retainReceipts: true, orderedScan: true);
 if (args is ["kernel-public-event-replies", var replyEventProvider and ("postgres" or "sqlite"), var replyEventFence and ("checked" or "in-batch")])
     return await KernelAuthoredEventChecks.RunPublicEventRepliesAsync(replyEventProvider, replyEventFence == "in-batch");
 if (args is ["kernel-public-event-remote-reply", var remoteEventFence and ("checked" or "in-batch")])
@@ -126,9 +67,6 @@ if (args is ["kernel-public-event-starts", var publicEventProvider and ("postgre
 if (args is ["kernel-public-event-host", var eventHostProvider and ("postgres" or "sqlite"),
     var eventHostFence and ("checked" or "in-batch"), var eventHostMode and ("generic" or "protected")])
     return await KernelAuthoredEventChecks.RunPublicEventHostAsync(eventHostProvider, eventHostFence == "in-batch", eventHostMode == "protected");
-if (args is ["kernel-shipped-event-host", var shippedEventProvider and ("postgres" or "sqlite"),
-    var shippedEventFence and ("checked" or "in-batch"), var shippedEventMode and ("generic" or "protected")])
-    return await KernelAuthoredEventChecks.RunPublicEventHostAsync(shippedEventProvider, shippedEventFence == "in-batch", shippedEventMode == "protected", shipped: true);
 if (args is ["kernel-protected-event-observer"])
     return await KernelAuthoredEventChecks.RunPublicEventHostAsync("postgres", inBatch: true, protectedStarts: true, observeReplies: true);
 if (args is ["kernel-sb7-broadcast", var sb7Provider and ("postgres" or "sqlite"), var sb7Fence and ("checked" or "in-batch"),
@@ -161,8 +99,6 @@ if (args is ["kernel-authored-events", var authoredEventProvider and ("postgres"
 if (args is ["kernel-http-waits"]) return await KernelHttpWaitChecks.RunAsync();
 if (args is ["kernel-http-waits", var httpWaitProvider and ("postgres" or "sqlite"), var httpWaitFence and ("checked" or "in-batch")])
     return await KernelHttpWaitChecks.RunAsync(httpWaitProvider, httpWaitFence == "in-batch");
-if (args is ["kernel-http-waits", var shippedHttpProvider and ("postgres" or "sqlite"), var shippedHttpFence and ("checked" or "in-batch"), "shipped"])
-    return await KernelHttpWaitChecks.RunAsync(shippedHttpProvider, shippedHttpFence == "in-batch", shipped: true);
 if (args is ["pg-root-poll-plan"]) return await PostgresRootPollPlanChecks.RunAsync();
 if (args is ["root-due-backlog", var backlogProvider and ("postgres" or "sqlite"), var backlogFence and ("checked" or "in-batch")])
     return await RootDueBacklogChecks.RunAsync(backlogProvider == "postgres", backlogFence == "in-batch");
@@ -176,11 +112,11 @@ if (args is ["pg-root-operators", "admit"])
     return await PostgresRootOperatorChecks.RunAsync(null);
 if (args is ["pg-root-operators", var defaultOperatorPhase and ("read" or "resume"), var operatorA, var operatorB, var operatorC])
     return await PostgresRootOperatorChecks.RunAsync([operatorA, operatorB, operatorC], resume: defaultOperatorPhase == "resume");
-if (args is ["pg-root-operators", var operatorWriter and ("owned" or "ef"), var operatorFence and ("in-batch" or "checked"), .. var operatorArgs])
+if (args is ["pg-root-operators", "owned", var operatorFence and ("in-batch" or "checked"), .. var operatorArgs])
 {
-    if (operatorArgs is ["admit"]) return await PostgresRootOperatorChecks.RunAsync(null, operatorWriter == "owned", operatorFence == "in-batch");
+    if (operatorArgs is ["admit"]) return await PostgresRootOperatorChecks.RunAsync(null, operatorFence == "in-batch");
     if (operatorArgs is [var operatorPhase and ("read" or "resume"), var a, var b, var c])
-        return await PostgresRootOperatorChecks.RunAsync([a, b, c], operatorWriter == "owned", operatorFence == "in-batch", operatorPhase == "resume");
+        return await PostgresRootOperatorChecks.RunAsync([a, b, c], operatorFence == "in-batch", operatorPhase == "resume");
 }
 if (args is ["sqlite-plan-projection", ..]) return await SqlitePlanFixtureCommand.RunAsync(args);
 if (args is ["kernel-public-event-failed-delivery", var eventRetryProvider and ("postgres" or "sqlite"), var eventRecovery and ("resume" or "retry")])
@@ -208,15 +144,53 @@ if (args is ["pg-root-terminal-envelope", "owned", var pgTerminalFence and ("che
 if (args is ["sqlite-root-ingress"]) return await SqliteRootIngressChecks.RunAsync();
 if (args is ["root-self-timed-union", var unionProvider and ("postgres" or "sqlite"), var unionFence and ("checked" or "in-batch")])
     return await RootSelfTimedUnionChecks.RunAsync(unionProvider == "postgres", unionFence == "in-batch");
+if (args is ["tenant-run-rules", var ruleProvider and ("postgres" or "sqlite"), var ruleFence and ("checked" or "in-batch")])
+    return await TenantRunRuleChecks.RunAsync(ruleProvider == "postgres", ruleFence == "in-batch");
 if (args is ["root-timed-job-overlap", var overlapProvider and ("postgres" or "sqlite"),
-    var overlapFence and ("checked" or "in-batch"), var overlapCase and ("single" or "overlap" or "same-turn" or "legacy-single" or "legacy-overlap" or "timeout" or "drop-first" or "drop-tail" or "terminal")])
+    var overlapFence and ("checked" or "in-batch"), var overlapCase and ("single" or "overlap" or "same-turn" or "shipped-single" or "shipped-overlap" or "timeout" or "drop-first" or "drop-tail" or "terminal")])
     return await RootTimedJobOverlapChecks.RunAsync(overlapProvider == "postgres", overlapFence == "in-batch", overlapCase);
 if (args is ["parked-timed-provider-guards", var providerGuard and ("postgres" or "sqlite"), var providerFence and ("checked" or "in-batch")])
     return await StockParkWorkerChecks.RunProviderGuardsAsync(providerGuard == "postgres", providerFence == "in-batch");
+if (args is ["qualified-job-cascade", var pagedJobs, var pagedChildren, var pagedEnd and ("operator" or "authored"), var pagedCut and ("normal" or "before" or "after" or "missing" or "miskeyed" or "retained" or "expired" or "park-attached" or "park-attached-rollback" or "park-attached-receipt"), var pagedFence and ("checked" or "in-batch")])
+    return await WorkerAssignmentAdmissionChecks.RunAsync(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") is not null,
+        pagedFence == "in-batch", cascadeJobs: int.Parse(pagedJobs), cascadeChildren: int.Parse(pagedChildren),
+        authoredCascade: pagedEnd == "authored", cascadeCut: pagedCut);
+if (args is ["worker-completion-staging", var stagingProvider and ("postgres" or "sqlite"), var stagingFence and ("checked" or "in-batch")])
+    return await WorkerAssignmentAdmissionChecks.RunAsync(stagingProvider == "postgres", stagingFence == "in-batch", stagedCompletion: true);
+if (args is ["worker-staged-wake"])
+    return await WorkerStagedWakeChecks.RunAsync();
+if (args is ["worker-queued-wake"])
+    return await WorkerStagedWakeChecks.RunQueuedWakeAsync();
+if (args is ["worker-discovery-boundaries", "postgres", var boundaryFence and ("checked" or "in-batch")])
+    return await WorkerDiscoveryBoundaries.RunAsync(boundaryFence == "in-batch");
+if (args is ["worker-discovery-boundaries", "postgres", var sparseFence and ("checked" or "in-batch"), "sparse"])
+    return await WorkerDiscoveryBoundaries.RunAsync(sparseFence == "in-batch", sparseSweep: true);
+if (args is ["worker-receipt-cleanup", var receiptCleanupProvider and ("postgres" or "sqlite"), var receiptCleanupFence and ("checked" or "in-batch")])
+    return await WorkerReceiptCleanupChecks.RunAsync(receiptCleanupProvider == "postgres", receiptCleanupFence == "in-batch");
+if (args is ["sqlite-worker-pickup-routes", var pickupFence and ("checked" or "in-batch")])
+    return await WorkerPickupRouteChecks.RunAsync(pickupFence == "in-batch");
+if (args is ["sqlite-worker-pickup-held-reads", var readFence and ("checked" or "in-batch")])
+    return await WorkerPickupRouteChecks.RunHeldReadsAsync(readFence == "in-batch");
+if (args is ["sqlite-worker-pickup-route-refill", var refillFence and ("checked" or "in-batch")])
+    return await WorkerPickupRouteChecks.RunHeldReadsAsync(refillFence == "in-batch", refill: true);
+if (args is ["sqlite-worker-pickup-capacity", var capacityFence and ("checked" or "in-batch")])
+    return await WorkerPickupRouteChecks.RunCapacityAsync(capacityFence == "in-batch");
+if (args is ["sqlite-worker-pickup-synchronous", var synchronousFence and ("checked" or "in-batch")])
+    return await WorkerPickupRouteChecks.RunAsync(synchronousFence == "in-batch", synchronous: true);
+if (args is ["worker-grant-renewal", var renewProvider and ("postgres" or "sqlite"), var renewFence and ("checked" or "in-batch")])
+    return await WorkerAssignmentAdmissionChecks.RunAsync(renewProvider == "postgres", renewFence == "in-batch", renewal: true);
 if (args is ["worker-assignment-admission", var assignmentProvider and ("postgres" or "sqlite"), var assignmentFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(assignmentProvider == "postgres", assignmentFence == "in-batch");
+if (args is ["worker-result-bound-wake", var wakeProvider and ("postgres" or "sqlite"), var wakeFence and ("checked" or "in-batch"),
+    var wakeMode and ("normal" or "loss-before" or "loss-after" or "kill-queued" or "kill-before" or "kill-after" or
+        "dispose-held-turn" or "contended-admission")])
+    return await WorkerAssignmentAdmissionChecks.RunAsync(wakeProvider == "postgres", wakeFence == "in-batch", hostMode: wakeMode);
 if (args is ["worker-result-owner-intake", var intakeProvider and ("postgres" or "sqlite"), var intakeFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(intakeProvider == "postgres", intakeFence == "in-batch", liveOwner: true);
+if (args is ["qualified-parked-worker-result", var qualifiedParkProvider and ("postgres" or "sqlite"),
+    var qualifiedParkFence and ("checked" or "in-batch"),
+    var qualifiedParkCase and ("timely" or "staged" or "stale" or "late" or "expiry" or "rollback" or "lost-ack" or "receipt-expiry" or "renewal-refusal")])
+    return await QualifiedParkedWorkerResultChecks.RunAsync(qualifiedParkProvider == "postgres", qualifiedParkFence == "in-batch", qualifiedParkCase);
 if (args is ["stock-park-worker", var parkedWorkerProvider, var parkedWorkerStage, var parkedWorkerScenario, var parkedWorkerReceipt])
     return await StockParkWorkerChecks.RunAsync(parkedWorkerProvider, parkedWorkerStage, parkedWorkerScenario, parkedWorkerReceipt);
 
@@ -230,16 +204,14 @@ if (args is ["sqlite-root-timed-jobs", var sqliteJobFence and ("checked" or "in-
     return await SqliteHostLifetimeChecks.RunTimedJobsAsync(sqliteJobFence == "in-batch");
 if (args is ["sqlite-root-held-replies", var sqliteReplyFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunHeldRepliesAsync(sqliteReplyFence == "in-batch");
-if (args is ["root-authored-standalone-events", var bridgeProvider and ("postgres" or "sqlite"), var bridgeFence and ("checked" or "in-batch")])
-    return await AuthoredStandaloneEventOutboxChecks.RunAsync(bridgeProvider == "postgres", bridgeFence == "in-batch");
 if (args is ["root-authored-standalone-events", var optionalBridgeProvider and ("postgres" or "sqlite"),
         var optionalBridgeFence and ("checked" or "in-batch"), var optionalRelay and ("enabled" or "disabled")])
     return await AuthoredStandaloneEventOutboxChecks.RunAsync(optionalBridgeProvider == "postgres",
         optionalBridgeFence == "in-batch", relayEnabled: optionalRelay == "enabled");
 if (args is ["sqlite-prepared-starts", var preparedFence and ("checked" or "in-batch")])
     return await SqlitePreparedStartChecks.RunAsync(preparedFence == "in-batch");
-if (args is ["sqlite-prepared-starts", var shippedPreparedFence and ("checked" or "in-batch"), "shipped"])
-    return await SqlitePreparedStartChecks.RunAsync(shippedPreparedFence == "in-batch", shipped: true);
+if (args is ["sqlite-local-job-wakes", var localJobWakeFence and ("checked" or "in-batch")])
+    return await SqliteLocalJobWakeChecks.RunAsync(localJobWakeFence == "in-batch");
 if (args is ["sqlite-held-reply-peer", var sqliteReplyPath, var sqlitePeerFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunHeldReplyPeerAsync(sqliteReplyPath, sqlitePeerFence == "in-batch");
 if (args is ["sqlite-root-terminate", var sqliteTerminateFence and ("checked" or "in-batch")])
@@ -252,8 +224,6 @@ if (args is ["sqlite-root-park-opening", var sqliteParkFence and ("checked" or "
     return await SqliteHostLifetimeChecks.RunParkOpeningAsync(sqliteParkFence == "in-batch");
 if (args is ["sqlite-root-park-arrivals", var sqliteParkArrivalFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunParkArrivalsAsync(sqliteParkArrivalFence == "in-batch");
-if (args is ["sqlite-root-park-shipped", var sqliteParkShippedFence and ("checked" or "in-batch")])
-    return await SqliteHostLifetimeChecks.RunParkArrivalsAsync(sqliteParkShippedFence == "in-batch", recovery: true, shipped: true);
 if (args is ["sqlite-root-park-recovery", var sqliteParkRecoverFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunParkArrivalsAsync(sqliteParkRecoverFence == "in-batch", recovery: true);
 if (args is ["sqlite-root-park-cohort", var sqliteParkCohortFence and ("checked" or "in-batch")])
@@ -280,21 +250,15 @@ if (args is ["root-prepared-waits", var waitProvider and ("postgres" or "sqlite"
     return await PreparedWaitChecks.RunAsync(waitProvider == "postgres", waitFence == "in-batch");
 if (args is ["root-retained-response", var responseProvider and ("postgres" or "sqlite"), var responseFence and ("checked" or "in-batch")])
     return await RetainedRootResponseChecks.RunAsync(responseProvider == "postgres", responseFence == "in-batch");
-if (args is ["pg-held-start"]) return await PostgresHeldStartChecks.RunAsync();
-if (args is ["pg-protected-held-start"]) return await PostgresHeldStartChecks.RunAsync(protectedStarts: true);
-if (args is ["pg-protected-held-start", "shipped"]) return await PostgresHeldStartChecks.RunAsync(protectedStarts: true, shipped: true);
-if (args is ["pg-child-workflows"]) return await PostgresChildWorkflowChecks.RunAsync();
-if (args is ["pg-child-workflows", var pgChildFence and ("checked" or "in-batch")])
-    return await PostgresChildWorkflowChecks.RunAsync(pgChildFence == "in-batch");
-if (args is ["sqlite-child-workflows", var sqliteChildFence and ("checked" or "in-batch")])
-    return await SqliteChildWorkflowChecks.RunAsync(sqliteChildFence == "in-batch");
+if (args is [var heldStart and ("pg-held-start" or "pg-protected-held-start")])
+    return await PostgresHeldStartChecks.RunAsync(protectedStarts: heldStart == "pg-protected-held-start");
 if (args is [var childRun and ("shipped-child-workflows" or "protected-child-workflows"),
         var childProvider and ("postgres" or "sqlite"), var childFence and ("checked" or "in-batch" or "default")])
     return childProvider == "postgres"
         ? await PostgresChildWorkflowChecks.RunAsync(childFence == "default" ? null : childFence == "in-batch",
-            shipped: true, protectBirths: childRun == "protected-child-workflows")
+            protectBirths: childRun == "protected-child-workflows")
         : await SqliteChildWorkflowChecks.RunAsync(childFence != "checked",
-            shipped: true, protectBirths: childRun == "protected-child-workflows");
+            protectBirths: childRun == "protected-child-workflows");
 if (args is ["pg-shipped-format"]) return await PostgresShippedFormatChecks.RunAsync();
 if (args is ["pg-shipped-format", var shippedFence and ("checked" or "in-batch")])
     return await PostgresShippedFormatChecks.RunAsync(shippedFence == "in-batch");
@@ -328,23 +292,15 @@ if (args is ["pg-discover-roots", var discoveryPhase and ("birth" or "restart"),
     int.TryParse(discoveryScope, out var selectedPartition))
 {
     if (modes is []) return await PostgresDiscoveryChecks.RunAsync(selectedPartition, discoveryPhase == "birth");
-    if (modes is [var sql and ("owned" or "ef"), var check and ("in-batch" or "checked")])
-        return await PostgresDiscoveryChecks.RunAsync(selectedPartition, discoveryPhase == "birth",
-            sql == "owned" ? CommitSql.Owned : CommitSql.EntityFramework, check == "in-batch");
+    if (modes is [var discoveryFence and ("in-batch" or "checked")])
+        return await PostgresDiscoveryChecks.RunAsync(selectedPartition, discoveryPhase == "birth", discoveryFence == "in-batch");
 }
 if (args is ["pg-multi-root-secondary", .. var clientArgs]) return await PostgresMultiRootClient.SecondaryAsync(clientArgs);
-if (args is ["pg-multi-root", var writer and ("owned" or "ef"), var fence and ("in-batch" or "checked"), .. var phaseArgs])
+if (args is ["pg-multi-root", "owned", var fence and ("in-batch" or "checked"), .. var phaseArgs])
 {
-    if (phaseArgs is ["birth"]) return await PostgresMultiRootChecks.RunAsync([], writer == "owned", fence == "in-batch");
-    if (phaseArgs is ["restart", var a, var b, var outside]) return await PostgresMultiRootChecks.RunAsync([a, b, outside], writer == "owned", fence == "in-batch");
+    if (phaseArgs is ["birth"]) return await PostgresMultiRootChecks.RunAsync([], fence == "in-batch");
+    if (phaseArgs is ["restart", var a, var b, var outside]) return await PostgresMultiRootChecks.RunAsync([a, b, outside], fence == "in-batch");
 }
-if (args is ["pg-root-job-preview", var rootJobFence and ("checked" or "in-batch"), "birth"])
-    return await PostgresRootJobPreview.RunAsync(rootJobFence == "in-batch", null);
-if (args is ["pg-root-job-preview", var rootJobRestartFence and ("checked" or "in-batch"), var rootJobPhase and ("advance" or "restart"),
-    var jobActor, var jobNeighbor, var jobFreeApproval, var jobEpoch, var jobPosition, var jobBookmark, var neighborJobBookmark] &&
-    long.TryParse(jobEpoch, out var priorJobEpoch) && priorJobEpoch > 0 && long.TryParse(jobPosition, out var priorJobPosition) && priorJobPosition > 0)
-    return await PostgresRootJobPreview.RunAsync(rootJobRestartFence == "in-batch",
-        new(jobActor, jobNeighbor, jobFreeApproval, priorJobEpoch, priorJobPosition, jobBookmark, neighborJobBookmark), finish: rootJobPhase == "restart");
 if (args is ["pg-write-budget", var budgetWriter and ("owned" or "ef"), var budgetFence and ("checked" or "in-batch"), .. var budgetOptions] &&
     budgetOptions is [] or ["--require-budget"])
     return await PostgresWriteBudget.RunAsync(budgetWriter == "owned" ? CommitSql.Owned : CommitSql.EntityFramework,
@@ -362,23 +318,11 @@ if (args is ["shipped-foreach-budget", var forEachProvider and ("postgres" or "s
     var forEachSize] && int.TryParse(forEachSize, out var forEachCount) && forEachCount is 100 or 1_000)
     return await ShippedWriteBudget.RunAsync(forEachProvider == "postgres", inBatch: true, requireBudget: false,
         forEach: new(forEachMode == "balanced" ? Modes.Balanced : Modes.Durable, forEachCount));
-if (args is ["pg-root-value-check", var valueFence and ("checked" or "in-batch"), "birth"])
-    return await PostgresRootValueChecks.RunAsync(valueFence == "in-batch", null);
-if (args is ["pg-root-value-check", var valueRestartFence and ("checked" or "in-batch"), "restart", var valueActor, var valueEpoch] &&
-    long.TryParse(valueEpoch, out var priorValueEpoch) && priorValueEpoch > 0)
-    return await PostgresRootValueChecks.RunAsync(valueRestartFence == "in-batch", new(valueActor, priorValueEpoch));
-if (args is ["pg-root-value-volume", var volumeStorage and ("inline" or "reference"), var volumePattern and ("reused" or "changing"),
-    var volumePad, var volumeTurns] && volumePad.StartsWith("pad=", StringComparison.Ordinal) &&
-    volumeTurns.StartsWith("turns=", StringComparison.Ordinal) && int.TryParse(volumePad.AsSpan(4), out var padBytes) && padBytes > 0 &&
-    int.TryParse(volumeTurns.AsSpan(6), out var measuredTurns) && measuredTurns is > 1 and < int.MaxValue - 2)
-    return await PostgresValueVolume.RunAsync(volumeStorage == "reference", volumePattern == "changing", padBytes, measuredTurns);
 if (args is ["pg-timed-job-worker", var jobFence and ("checked" or "in-batch")])
     return await PostgresTimedJobChecks.RunAsync(jobFence == "in-batch");
 if (args is ["pg-timed-job-worker", var jobWriter and ("owned" or "ef"), var physicalJobFence and ("checked" or "in-batch"), .. var physicalJobOptions] &&
     (physicalJobOptions is [] or ["without-trial-withdrawal"]))
     return await PostgresTimedJobChecks.RunAsync(physicalJobFence == "in-batch", jobWriter == "owned", physicalJobOptions.Length == 0);
-if (args is ["pg-root-timed-job-issuance", var timedFence and ("checked" or "in-batch"), .. var timedPhase])
-    return await PostgresRootTimedJobIssuance.RunAsync(timedFence, timedPhase);
 if (args is ["pg-root-timed-job-settlement", var settleFence and ("checked" or "in-batch"), var winner and ("complete" or "timeout" or "late-clock" or "unhandled-timeout")])
     return await PostgresRootTimedJobSettlement.RunAsync(settleFence == "in-batch", winner);
 if (args is ["pg-wake-sender"]) return await PostgresWakeSenderChecks.RunAsync();
@@ -397,18 +341,18 @@ if (args is [var runtimeCluster and ("pg-runtime-cluster" or "pg-runtime-cluster
         ? await PostgresRuntimeCluster.RunAsync(partitions, wake)
         : await PostgresRuntimeCluster.MemberAsync(partitions, wake);
 }
-if (args is ["pg-root-list", var listWriter and ("owned" or "ef"), var listFence and ("checked" or "in-batch"), .. var listArgs])
+if (args is ["pg-root-list", "owned", var listFence and ("checked" or "in-batch"), .. var listArgs])
 {
-    if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listWriter == "owned", listFence == "in-batch", null);
-    if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listWriter == "owned", listFence == "in-batch", new(token));
+    if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", null);
+    if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", new(token));
 }
-if (args is ["pg-root-workflow-history", var runWriter and ("owned" or "ef"), var runFence and ("checked" or "in-batch"), .. var runArgs])
+if (args is ["pg-root-workflow-history", var runFence and ("checked" or "in-batch"), .. var runArgs])
 {
-    if (runArgs is ["birth"]) return await PostgresWorkflowHistoryChecks.RunAsync(runWriter == "owned", runFence == "in-batch", "birth");
+    if (runArgs is ["birth"]) return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "birth");
     if (runArgs is ["restart", var runToken])
-        return await PostgresWorkflowHistoryChecks.RunAsync(runWriter == "owned", runFence == "in-batch", "restart", new(runToken));
+        return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "restart", new(runToken));
     if (runArgs is ["tenant", var tenantToken, var admittedReference])
-        return await PostgresWorkflowHistoryChecks.RunAsync(runWriter == "owned", runFence == "in-batch", "tenant", new(tenantToken), admittedReference);
+        return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "tenant", new(tenantToken), admittedReference);
 }
 if (args is ["pg-root-history", var historyWriter and ("owned" or "ef"), var historyFence and ("checked" or "in-batch")])
     return await PostgresRootHistoryChecks.RunAsync(historyWriter == "owned", historyFence == "in-batch");
@@ -429,50 +373,28 @@ if (args is ["pg-core-preview", var replayPhase and ("restart" or "terminal" or 
 if (args is ["pg-flowchart-preview", "birth"]) return await PostgresPublicPreview.RunAsync("birth", flowchart: true);
 if (args is ["pg-flowchart-preview", "restart", var flowchartActor, var flowchartBookmark])
     return await PostgresPublicPreview.RunAsync("restart", flowchartActor, flowchartBookmark, flowchart: true);
-if (args is ["pg-root-inbox", var inboxWriter and ("owned" or "ef"), var inboxFence and ("in-batch" or "checked"),
-    var inboxProfile and ("ordinary" or "operators")])
-    return await PostgresRootInboxChecks.RunAsync(inboxWriter == "owned", inboxFence == "in-batch", inboxProfile == "operators");
-if (args is ["pg-held-operator", var heldOperatorWriter and ("owned" or "ef"), var heldOperatorFence and ("in-batch" or "checked")])
-    return await PostgresHeldOperatorChecks.RunAsync(heldOperatorWriter == "owned", heldOperatorFence == "in-batch");
-if (args is ["pg-root-park-arrivals", var arrivalWriter and ("owned" or "ef"), var arrivalFence and ("checked" or "in-batch")])
-    return await PostgresRootParkOpeningChecks.RunAsync(arrivalWriter == "owned", arrivalFence == "in-batch", inspection: true, arrivals: true);
-if (args is ["pg-root-park-recovery", var recoverWriter and ("owned" or "ef"), var recoverFence and ("checked" or "in-batch")])
-    return await PostgresRootParkOpeningChecks.RunAsync(recoverWriter == "owned", recoverFence == "in-batch", recovery: true);
-if (args is ["pg-root-park-opening", var parkWriter and ("owned" or "ef"), var parkFence and ("checked" or "in-batch")])
-    return await PostgresRootParkOpeningChecks.RunAsync(parkWriter == "owned", parkFence == "in-batch");
-if (args is ["pg-root-park-inspection", var parkReadWriter and ("owned" or "ef"), var parkReadFence and ("checked" or "in-batch")])
-    return await PostgresRootParkOpeningChecks.RunAsync(parkReadWriter == "owned", parkReadFence == "in-batch", inspection: true);
-if (args is ["pg-root-composition", var compositionWriter and ("owned" or "ef"), var compositionFence and ("checked" or "in-batch")])
-    return await PostgresRootCompositionChecks.RunAsync(compositionWriter == "owned", compositionFence == "in-batch");
-if (args is ["pg-root-composition", var compositionWriterShipped and ("owned" or "ef"), var compositionFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootCompositionChecks.RunAsync(compositionWriterShipped == "owned", compositionFenceShipped == "in-batch", shippedSet: true);
-if (args is ["pg-root-composed-install", var installWriter and ("owned" or "ef"), var installFence and ("checked" or "in-batch")])
-    return await PostgresRootComposedInstallChecks.RunAsync(installWriter == "owned", installFence == "in-batch");
-if (args is ["pg-root-composed-install", var installWriterShipped and ("owned" or "ef"), var installFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootComposedInstallChecks.RunAsync(installWriterShipped == "owned", installFenceShipped == "in-batch", shippedSet: true);
-if (args is ["pg-root-parked-operators", var parkedWriter and ("owned" or "ef"), var parkedFence and ("checked" or "in-batch")])
-    return await PostgresRootParkedOperatorChecks.RunAsync(parkedWriter == "owned", parkedFence == "in-batch");
-if (args is ["pg-root-parked-operators", var parkedWriterShipped and ("owned" or "ef"), var parkedFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootParkedOperatorChecks.RunAsync(parkedWriterShipped == "owned", parkedFenceShipped == "in-batch", shippedSet: true);
-if (args is ["pg-root-state-family", var familyWriter and ("owned" or "ef"), var familyFence and ("checked" or "in-batch")])
-    return await PostgresRootStateFamilyChecks.RunAsync(familyWriter == "owned", familyFence == "in-batch");
-if (args is ["pg-root-state-family", var familyWriterShipped and ("owned" or "ef"), var familyFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootStateFamilyChecks.RunAsync(familyWriterShipped == "owned", familyFenceShipped == "in-batch", shippedSet: true);
-if (args is ["pg-root-retention", var policyWriter and ("owned" or "ef"), var policyFence and ("in-batch" or "checked")])
-    return await PostgresRootRetentionChecks.RunAsync(policyWriter == "owned", policyFence == "in-batch");
-if (args is ["pg-root-plan-selection", var planWriter and ("owned" or "ef"), var planFence and ("in-batch" or "checked")])
-    return await PostgresRootPlanSelectionChecks.RunAsync(planWriter == "owned", planFence == "in-batch");
-if (args is ["pg-root-then-delete", var thenWriter and ("owned" or "ef"), var thenFence and ("in-batch" or "checked")])
-    return await PostgresRootThenDeleteChecks.RunAsync(thenWriter == "owned", thenFence == "in-batch");
-if (args is ["pg-root-retirement", var retirementWriter and ("owned" or "ef"), var retirementFence and ("in-batch" or "checked")])
-    return await PostgresRootRetirementChecks.RunAsync(retirementWriter == "owned", retirementFence == "in-batch");
-if (args is ["pg-root-terminate", var terminateWriter and ("owned" or "ef"), var fenceMode and ("in-batch" or "checked")])
-    return await PostgresRootTerminateChecks.RunAsync(terminateWriter == "owned", fenceMode == "in-batch");
-if (args is ["pg-root-terminate", var recoveryWriter and ("owned" or "ef"), var recoveryFence and ("in-batch" or "checked"),
-    var terminationProfile and ("fallback" or "stable-body" or "stable-body-fallback" or "terminal-selection" or "terminal-selection-fallback")])
-    return await PostgresRootTerminateChecks.RunAsync(recoveryWriter == "owned", recoveryFence == "in-batch",
-        fallback: terminationProfile is "fallback" or "stable-body-fallback" or "terminal-selection-fallback",
-        stableBody: terminationProfile != "fallback", terminalSelection: terminationProfile.StartsWith("terminal-", StringComparison.Ordinal));
+if (args is ["pg-root-inbox", "owned", var inboxFence and ("in-batch" or "checked")])
+    return await PostgresRootInboxChecks.RunAsync(inboxFence == "in-batch");
+if (args is ["pg-held-operator", "owned", var heldOperatorFence and ("in-batch" or "checked")])
+    return await PostgresHeldOperatorChecks.RunAsync(heldOperatorFence == "in-batch");
+if (args is ["pg-root-park", "owned", var parkFence and ("checked" or "in-batch"), var parkPhase and ("arrivals" or "recovery")])
+    return await PostgresRootParkOpeningChecks.RunAsync(parkFence == "in-batch", recovery: parkPhase == "recovery");
+if (args is ["pg-shipped-history", var shippedHistoryFence and ("checked" or "in-batch")])
+    return await PostgresShippedHistoryChecks.RunAsync(shippedHistoryFence == "in-batch");
+if (args is ["pg-root-parked-operators", "owned", var parkedFence and ("checked" or "in-batch"), .. var parkedPart] && parkedPart.Length <= 1)
+    return await PostgresRootParkedOperatorChecks.RunAsync(parkedFence == "in-batch", parkedPart is [var part] ? part : null);
+if (args is ["pg-root-state-family", "owned", var familyFence and ("checked" or "in-batch")])
+    return await PostgresRootStateFamilyChecks.RunAsync(familyFence == "in-batch");
+if (args is ["pg-root-retention", "owned", var policyFence and ("in-batch" or "checked")])
+    return await PostgresRootRetentionChecks.RunAsync(policyFence == "in-batch");
+if (args is ["pg-root-plan-selection", "owned", var planFence and ("in-batch" or "checked")])
+    return await PostgresRootPlanSelectionChecks.RunAsync(planFence == "in-batch");
+if (args is ["pg-root-then-delete", "owned", var thenFence and ("in-batch" or "checked")])
+    return await PostgresRootThenDeleteChecks.RunAsync(thenFence == "in-batch");
+if (args is ["pg-root-retirement", "owned", var retirementFence and ("in-batch" or "checked")])
+    return await PostgresRootRetirementChecks.RunAsync(retirementFence == "in-batch");
+if (args is ["pg-root-terminate", "owned", var terminateFence and ("in-batch" or "checked"), .. var terminateMode] && terminateMode is ([] or ["fallback"]))
+    return await PostgresRootTerminateChecks.RunAsync(terminateFence == "in-batch", fallback: terminateMode is ["fallback"]);
 if (args is ["pg-root-worker", "budget-birth", var budgetMode] && budgetMode is Modes.Balanced or Modes.Durable)
     return await PostgresRootWorkerChecks.RunAsync("budget-birth", null, budgetMode);
 if (args is ["pg-root-worker", "budget-restart", var budgetReference])
@@ -502,21 +424,21 @@ if (args is ["pg-durable-flowchart-preview", "restart", ..])
     Console.Error.WriteLine("Durable restart requires a route, actor, bookmark, positive previous epoch and positive waiting revision.");
     return 2;
 }
-if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-preview" or "pg-delay-recall-preview"), var timerWriter and ("owned" or "ef"), var timerFence and ("checked" or "in-batch"), .. var timerArgs])
+if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-preview" or "pg-delay-recall-preview"), "owned", var timerFence and ("checked" or "in-batch"), .. var timerArgs])
 {
     var persistence = timerPreview == "pg-durable-delay-preview" ? Modes.Durable : Modes.Balanced;
     var recall = timerPreview == "pg-delay-recall-preview";
-    if (timerArgs is ["birth"]) return await PostgresDelayPreview.RunAsync(timerWriter == "owned", timerFence == "in-batch", persistence, null, recall);
+    if (timerArgs is ["birth"]) return await PostgresDelayPreview.RunAsync(timerFence == "in-batch", persistence, null, recall);
     if (timerArgs is ["restart", var timerRef, var timerEpoch, var timerDue, var timerHandle, var timerCursor] &&
         long.TryParse(timerEpoch, out var oldTimerEpoch) && oldTimerEpoch > 0 && long.TryParse(timerDue, out var savedDue))
-        return await PostgresDelayPreview.RunAsync(timerWriter == "owned", timerFence == "in-batch", persistence, new(timerRef, oldTimerEpoch, savedDue, timerHandle, timerCursor), recall);
+        return await PostgresDelayPreview.RunAsync(timerFence == "in-batch", persistence, new(timerRef, oldTimerEpoch, savedDue, timerHandle, timerCursor), recall);
     Console.Error.WriteLine("Use birth or restart <actor> <positive previous epoch> <due> <handle> <cursor>.");
     return 2;
 }
-if (args is [var selfMode and ("pg-root-self" or "pg-root-timer"), var selfWriter and ("ef" or "owned"), var selfFence and ("checked" or "in-batch")])
-    return await PostgresRootSelfChecks.RunAsync(selfWriter == "owned", selfFence == "in-batch", selfMode == "pg-root-timer");
-if (args is ["pg-root-self-set", var setWriter and ("ef" or "owned"), var setFence and ("checked" or "in-batch")])
-    return await PostgresSelfSetChecks.RunAsync(setWriter == "owned", setFence == "in-batch");
+if (args is ["pg-root-timer", "owned", var selfFence and ("checked" or "in-batch")])
+    return await PostgresRootSelfChecks.RunAsync(selfFence == "in-batch");
+if (args is ["pg-root-self-set", "owned", var setFence and ("checked" or "in-batch")])
+    return await PostgresSelfSetChecks.RunAsync(setFence == "in-batch");
 if (args is ["pg-flowchart-preview", "merge-early"])
 {
     try { return await PostgresFlowchartPreview.RunAsync("automatic", mergeEarly: true); }
@@ -548,8 +470,9 @@ Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-varian
     "shipped-write-budget <sqlite|postgres> <checked|in-batch> [--require-budget] | root-sequenced-journal <sqlite|postgres> <checked|in-batch> | " +
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
     "history-audit <sqlite|postgres> <SQLite file or PostgreSQL connection> [from position] [to position] | playback-writer-parity <sqlite|postgres> | " +
-    "workbench-shipped-history <sqlite|postgres> <executable> [playback|descendants] | workbench-shipped-flowcharts <sqlite|postgres> <executable> | " +
-    "workbench-http-waits <sqlite|postgres> <executable> [stock|preview|gated] | " +
+    "playback-observations <sqlite|postgres> | terminal-output-encoding <sqlite|postgres> | " +
+    "workbench-http-waits <sqlite|postgres> <executable> | workbench-children <sqlite|postgres> <executable> | " +
+    "workbench-assignment-capture <sqlite|postgres> <executable> | " +
     "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");
 return 2;
 

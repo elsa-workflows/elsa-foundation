@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.structured-logs")]
 [ManifestFeatureCategory("Diagnostics")]
 [ManifestFeatureCategory("Persistence")]
 [ShellFeature(

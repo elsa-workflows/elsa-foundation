@@ -6,42 +6,6 @@ namespace Kernel.Foundation.Sqlite;
 
 public sealed partial class SqliteEmbeddedFoundation
 {
-    /// <summary>Composes the dedicated Event start profile with its trusted held-root protection.</summary>
-    public static SqliteEmbeddedFoundation ForEventStartsQualification(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart) =>
-        new(databasePath, node, actorType, StoreFormat.RootEventStartsQualification, protectRootStart);
-
-    /// <summary>Composes the dedicated Event receipt-retention profile.</summary>
-    public static SqliteEmbeddedFoundation ForEventStartReceiptsQualification(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart)
-    {
-        ArgumentNullException.ThrowIfNull(protectRootStart);
-        return new(databasePath, node, actorType, StoreFormat.RootEventStartReceiptsQualification, protectRootStart);
-    }
-
-    /// <summary>Composes the dedicated ordered Event start qualification profile.</summary>
-    public static SqliteEmbeddedFoundation ForEventStartScanQualification(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart)
-    {
-        ArgumentNullException.ThrowIfNull(protectRootStart);
-        return new(databasePath, node, actorType, StoreFormat.RootEventStartScanQualification, protectRootStart);
-    }
-
-    /// <summary>Composes the private profile for qualifying inline promotion and ordered Event delivery together.</summary>
-    public static SqliteEmbeddedFoundation ForSharedActivationQualification(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart)
-    {
-        ArgumentNullException.ThrowIfNull(protectRootStart);
-        return new(databasePath, node, actorType, StoreFormat.RootSharedActivationQualification, protectRootStart);
-    }
-
-    internal static SqliteEmbeddedFoundation ForPublicEventStartsQualification(string databasePath, string node, string actorType) =>
-        new(databasePath, node, actorType, StoreFormat.RootPublicEventStartsQualification);
-
-    /// <summary>Composes the private profile that binds public Event start authority to the installed actor host.</summary>
-    public static SqliteEmbeddedFoundation ForPublicEventHostQualification(string databasePath, string node, string actorType,
-        ProtectRootStartAsync? protectRootStart = null) =>
-        new(databasePath, node, actorType, StoreFormat.RootPublicEventHostQualification, protectRootStart);
 
     /// <summary>Binds trusted Event registration and relay to the selected file and tenant.</summary>
     public IEventStartAdmissions BindEventStarts(Contract.BoundScope scope) => new BoundEventStarts(EventStarts, scope);

@@ -36,7 +36,7 @@ internal static partial class StockParkWorkerChecks
             var scope = EmbeddedTenant.Bind(Tenant);
             KernelDb Open() => postgres ? KernelDb.ForPostgresParkedTimedJobsQualification(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootParkedTimedJobsQualification, eventHost);
-            KernelDb Open42() => postgres ? KernelDb.ForPostgresFailedDeliveryRecovery(options.Options, eventHost)
+            KernelDb Open42() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootFailedDeliveryRecovery, eventHost);
             EfStore NewStore(Func<KernelDb> factory) => new(factory, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             var store = NewStore(Open);
@@ -50,7 +50,7 @@ internal static partial class StockParkWorkerChecks
                     await store.CreateAsync(1);
                     await store.InstallPreviewRootSchemaAsync(token);
                 }
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                else await ProductStore.InstallSqliteAsync(db, 1, token);
             }
             await RefuseIncompatibleAsync("empty");
             var spec = new StartSpec(Kind, "root");

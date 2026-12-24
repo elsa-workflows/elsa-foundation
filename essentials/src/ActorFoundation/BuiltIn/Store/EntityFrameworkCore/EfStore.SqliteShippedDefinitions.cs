@@ -30,6 +30,7 @@ public sealed partial class EfStore
     internal static async Task InstallSqliteShippedAsync(KernelDb db, int partitions, CancellationToken token)
     {
         if (!db.UsesSqliteShippedInstall) throw new NotSupportedException("This install requires the SQLite shipped format.");
+        if (db.UsesMigrations) throw new NotSupportedException("The EF migrations create this store.");
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         await db.Database.OpenConnectionAsync(token);
         try
@@ -116,7 +117,7 @@ public sealed partial class EfStore
 
             if (!stamp.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
             RequireSnapshotFormat(db, stamp.StoreSchema, stamp.MessageProtocol, stamp.JournalCodec, stamp.Definitions);
-            await definitions.RequireAsync(db, stamp.SchemaVersion, token);
+            if (!db.UsesMigrations) await definitions.RequireAsync(db, stamp.SchemaVersion, token);
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }
@@ -308,6 +309,12 @@ public sealed partial class EfStore
         {
             yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true));
             yield return Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true);
+            yield return Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns);
+            if (db.UsesRootWorkerPickup)
+            {
+                yield return Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns);
+                yield return Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns);
+            }
         }
         yield return Table("FoundationRootIssuer", """
             "Singleton" INTEGER NOT NULL PRIMARY KEY CHECK ("Singleton" = 1),
@@ -336,8 +343,6 @@ public sealed partial class EfStore
             yield return Table(RootKeyedAdmission.BindingTable, RootKeyedAdmission.BindingColumns(sqlite: true));
             yield return Table(RootKeyedAdmission.ReceiptTable, RootKeyedAdmission.ReceiptColumns(sqlite: true));
         }
-        if (db.UsesRootInlinePromotion)
-            yield return new("trigger", RootInlineBirthRevision.Guard, "FoundationRootBirths", RootInlineBirthRevision.SqliteGuard);
         if (db.UsesRootScheduleInventory)
         {
             yield return Table(RootScheduleInventory.Table, RootScheduleInventory.Columns(sqlite: true));
@@ -394,7 +399,7 @@ public sealed partial class EfStore
         yield return Table("FoundationRootReceipts", """
             "Tenant" TEXT NOT NULL,
             "Operation" TEXT NOT NULL,
-            "Reference" TEXT NOT NULL REFERENCES "FoundationRootBirths" ("Reference") DEFERRABLE INITIALLY DEFERRED,
+            "Reference" TEXT NOT NULL REFERENCES "FoundationRootBirths" ("Reference"),
             "Until" INTEGER NOT NULL,
             PRIMARY KEY ("Tenant", "Operation")
             """);
@@ -405,7 +410,7 @@ public sealed partial class EfStore
             PRIMARY KEY ("Reference", "Operation")
             """);
         if (db.UsesRootChildren)
-            yield return Table("FoundationRootChildCascades", """
+            yield return Table("FoundationRootChildCascades", db.UsesRootWorkerAssignments ? SqliteWorkerChildCascadeColumns : """
                 "Reference" TEXT NOT NULL PRIMARY KEY REFERENCES "FoundationRootBirths" ("Reference"),
                 "Revision" INTEGER NOT NULL CHECK ("Revision" > 0),
                 "Cursor" INTEGER NOT NULL CHECK ("Cursor" > 0),
@@ -454,7 +459,7 @@ public sealed partial class EfStore
         {
             yield return Index("IX_FoundationRootInbox_RecordedJobResult", "Messages", RecordedJobResultIndex);
             yield return Index("IX_FoundationRootInbox_LiveJob", "Messages", LiveRootJobIndex);
-            foreach (var guard in SqliteParkLiveJobGuards(db)) yield return guard;
+            foreach (var definition in SqliteProtectedTimedJobs()) yield return definition;
         }
         if (db.UsesRootParkRecovery)
         {
@@ -481,16 +486,13 @@ public sealed partial class EfStore
         yield return Index("IX_FoundationActorList_Parked", "FoundationActorList", """
             ("Tenant", "Reference") WHERE "ParkAt" IS NOT NULL
             """);
-        yield return new("trigger", "kernel_physical_retirement", "Instances", PhysicalRetirement.SqliteRootGuard(db));
-        yield return new("trigger", "kernel_job_generation", "Instances", "CREATE TRIGGER " + SqliteGenerationClause);
-        foreach (var guard in SqliteFirstRootGuards(db)) yield return guard;
         // Where the writer keeps the list and history (EfStore.RootListWriter.cs), no trigger on Instances projects them.
         if (!WritesRootList(db))
             foreach (var projector in SqliteRootProjectors()) yield return projector;
         if (db.UsesAuthoredStandaloneEvents)
         {
             yield return Table(RootAuthoredStandaloneEvents.Host,
-                RootAuthoredStandaloneEvents.HostColumns(sqlite: true, db.AllowsDisabledAuthoredStandaloneEvents));
+                RootAuthoredStandaloneEvents.HostColumns(sqlite: true));
             yield return Table(RootAuthoredStandaloneEvents.Transfers, RootAuthoredStandaloneEvents.TransferColumns(sqlite: true));
             yield return Index(RootAuthoredStandaloneEvents.PageIndex, RootAuthoredStandaloneEvents.Transfers, RootAuthoredStandaloneEvents.PageColumns);
         }
@@ -507,7 +509,8 @@ public sealed partial class EfStore
             yield return Table(RootEventAdmission.PreparedWaitReceiptTable, RootEventAdmission.PreparedWaitReceiptColumns(sqlite: true));
         if (db.UsesFailedDeliveryRecovery)
             yield return Table(SkippedParkEventTable, SkippedParkEventColumns(sqlite: true));
-        foreach (var outcome in SqliteRootOutcomes(db)) yield return outcome;
+        yield return Index("IX_FoundationRootJournal_Outcome", "Journal",
+            RenderSqliteOutcomePrefixes($"""("Instance", "Partition", "Revision") WHERE {RootOutcomeEntry}"""));
     }
 
     private static SqliteDefinition Table(string name, string columns) =>

@@ -8,14 +8,6 @@ namespace Kernel.Ef.Conformance;
 
 internal static class JobGenerationFormatChecks
 {
-    private static Task<string> ReadGuard(KernelDb db) => db.Database.SqlQueryRaw<string>(db.Database.IsSqlite()
-        ? "SELECT sql AS Value FROM sqlite_schema WHERE type='trigger' AND name='kernel_job_generation'"
-        : "SELECT ACTION_STATEMENT AS Value FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='kernel_job_generation'").SingleAsync();
-
-    private static Task InstallInertGuard(KernelDb db) => db.Database.ExecuteSqlRawAsync(db.Database.IsSqlite()
-        ? "CREATE TRIGGER kernel_job_generation BEFORE UPDATE ON Instances BEGIN SELECT 1; END"
-        : "CREATE TRIGGER kernel_job_generation BEFORE UPDATE ON Instances FOR EACH ROW SET NEW.Revision = NEW.Revision");
-
     internal static async Task Run(Func<KernelDb> create, ProvidedStore fixture, Func<EfStore> restart)
     {
         const string legacy = "0/legacy", actor = "0/job-owner";
@@ -29,17 +21,6 @@ internal static class JobGenerationFormatChecks
         await using (var db = create())
         {
             // Recreate the preceding schema-2 table definitions and keep the seeded rows.
-            var guardDrop = db.Database.IsNpgsql()
-                ? """DROP TRIGGER kernel_job_generation ON "Instances" """ : "DROP TRIGGER kernel_job_generation";
-            await db.Database.ExecuteSqlRawAsync(guardDrop);
-            if (db.Database.IsSqlite() || db.Database.ProviderName == "MySql.EntityFrameworkCore")
-            {
-                await InstallInertGuard(db);
-                var inert = await ReadGuard(db);
-                await VersionTakeChecks.Refuses(() => restart().CreateAsync(2), "trigger has an incompatible definition", "startup on an inert guard");
-                Context.Equal(inert, await ReadGuard(db), "startup preserved the incompatible trigger");
-                await db.Database.ExecuteSqlRawAsync(guardDrop);
-            }
             if (db.Database.IsSqlServer())
                 await db.Database.ExecuteSqlRawAsync("""
                     DECLARE @name sysname = (SELECT name FROM sys.default_constraints
@@ -72,15 +53,6 @@ internal static class JobGenerationFormatChecks
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE Instances ADD NextJobGeneration BIGINT NULL");
                 if (store.FenceInBatch)
                     await db.Database.ExecuteSqlRawAsync("ALTER TABLE Messages ADD JobGeneration BIGINT NOT NULL DEFAULT 0");
-            }
-            if (db.Database.IsSqlite() || db.Database.ProviderName == "MySql.EntityFrameworkCore")
-            {
-                await InstallInertGuard(db);
-                var inert = await ReadGuard(db);
-                await VersionTakeChecks.Refuses(() => store.UpgradeJobGenerationFormatAsync(), "trigger has an incompatible definition", "migration on an inert guard");
-                Context.Equal(inert, await ReadGuard(db), "migration preserved the incompatible trigger");
-                Context.Equal(2, (await db.StoreVersions.AsNoTracking().SingleAsync()).StoreSchema, "guard refused before publishing");
-                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_job_generation");
             }
         }
         Context.That(await store.UpgradeJobGenerationFormatAsync(), "a stopped schema-2, protocol-1 store upgrades");
@@ -130,10 +102,11 @@ internal static class JobGenerationFormatChecks
         foreach (var rewind in new long?[] { 19, null })
         {
             var rejected = Make.Turn(actor, row with { Revision = 3, NextJobGeneration = rewind }, 2);
-            Context.Equal("definite", await c.Refused(() => c.Commit(0, lease.Epoch, 2, [rejected])), "current fence classifies the rejected counter change");
+            Context.Equal("not landed", await c.Refused(() => c.Commit(0, lease.Epoch, 2, [rejected])), "the update's own condition refuses the counter change");
             Context.Equal("not landed", await c.Refused(() => c.Commit(0, lease.Epoch, 1, [rejected])), "stale fence takes precedence");
         }
         Context.Equal(20L, (await restart().LoadAsync([actor])).Single().NextJobGeneration, "updated counter survives stale revision");
+        await c.Lands(() => c.Commit(0, lease.Epoch, 2, [Make.Turn(actor, row with { Revision = 3, NextJobGeneration = 20 }, 2)]));
         Console.WriteLine("ok fenced field insert and update; survived restart, exact poll, stale revision, and refused rewind or removal");
     }
 }

@@ -20,22 +20,18 @@ internal static class PostgresHeldStartChecks
     private const string Node = "held-start-node";
     private const long RequestTimeout = 10_000;
 
-    internal static async Task<int> RunAsync(bool protectedStarts = false, bool shipped = false)
+    internal static async Task<int> RunAsync(bool protectedStarts)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => shipped
-            ? PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: true)
-            : protectedStarts ? KernelDb.ForPostgresRootPreparedStartsQualification(options) : KernelDb.ForPostgresRootReplies(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options, protectedStarts);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        if (protectedStarts) await store.InstallPreviewRootSchemaAsync(stop);
-        else await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("orders", TestWf.Sequence("main",
@@ -355,12 +351,10 @@ internal static class PostgresHeldStartChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootReplies(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty PostgreSQL database");
-        var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);

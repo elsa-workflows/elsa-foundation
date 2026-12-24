@@ -6,10 +6,6 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresParkCheckpointStatements
 {
-    internal override string SelfContentBytes => """+ coalesce(octet_length(k."FoundationSelfContent"), 0)""";
-
-    internal override string PrivateInbox => PostgresPrivateInboxView;
-
     internal override Task<ParkMarkRow?> ReadParkMarkAsync(KernelDb db, string actor, int partition, bool endsAttachedChild,
         CancellationToken token)
     {

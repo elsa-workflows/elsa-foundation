@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
+    BoundScope testTenant, KernelEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null,
     Elsa.Activities.ActivityKeyRegistry? activityKeys = null)
     : IAsyncDisposable
@@ -52,14 +52,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private Task? _maintenance;
 
     /// <summary>
-    /// Prepare phase, before the EF modules migrate (#6350): decides the kernel's connection and, when it shares the Runtime
-    /// store's database, installs the kernel store into it first. The Actor Foundation installs only into an empty database
-    /// or its own store, so one connection string works from an empty database.
+    /// Prepare phase, beside the other EF modules: decides the kernel's connection, then applies or validates its migrations.
+    /// A command that only migrates runs this phase too.
     /// </summary>
-    internal async Task InstallSharedStoreFirstAsync(CancellationToken token)
+    internal async Task PrepareStoreAsync(CancellationToken token)
     {
         await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
-        if (storage.SharesRuntimeConnection) await storage.InstallBeforeMigrationsAsync(token);
+        await storage.PrepareStoreAsync(token);
     }
 
     internal async Task PreparePublicationsAsync(CancellationToken token)
@@ -72,17 +71,15 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             await using var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope);
             if (runtime.ServiceProvider.GetRequiredService<IRuntimeIngressDeliveryStore>() is not IRuntimePreparedStartHandoff)
                 throw new InvalidOperationException("Prepared standalone starts require the selected Runtime EF handoff.");
-            if (storage.TakesAuthoredStandaloneEvents)
+            if (storage.ServesStandaloneSources)
                 _ = runtime.ServiceProvider.GetRequiredService<IRuntimeAuthoredStandaloneEventIngress>();
         }
-        _protection = protectChildExecutables || storage.TakesPreparedStarts
-            ? new KernelExecutableProtection(scopes, persistenceScope, tenant, serving, storage, clock,
-                logs.CreateLogger<KernelExecutableProtection>(), testTenant)
-            : null;
-        await storage.InstallAsync(token, storage.TakesPreparedStarts ? _protection!.ProtectHeldStartAsync : null);
+        _protection = new KernelExecutableProtection(scopes, persistenceScope, tenant, serving, storage, clock,
+            logs.CreateLogger<KernelExecutableProtection>(), testTenant);
+        await storage.InstallAsync(_protection.ProtectHeldStartAsync, token);
         _foundation = await storage.OpenAsync(token);
         _schedules = await CreateScheduleWorkerAsync(token);
-        if (_protection is not null) await _protection.RequireAsync(token);
+        await _protection.RequireAsync(token);
         await ServePublicationsAsync(token);
         _prepared = true;
     }
@@ -90,7 +87,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     public async Task StartAsync(CancellationToken token)
     {
         await PreparePublicationsAsync(token);
-        var protection = _protection;
+        var protection = _protection!;
         var schedules = _schedules;
         if (events is not null) await events.RestoreAsync(token);
 
@@ -105,7 +102,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             RunRegisteredLeaf = RunRegisteredLeafAsync,
             LegacyTestWaitLabel = ReadLegacyTestWaitKey,
             RunRegisteredWork = RunRegisteredWorkAsync,
-            DetachedRegisteredWork = storage.TakesChildren && storage.TakesTimers,
+            DetachedRegisteredWork = true,
             HostedComposites = new InstalledComposites(scopes),
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             AssignmentCapture = assignmentCapture,
@@ -113,54 +110,41 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             Expressions = expressions,
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
-            MaxOutstandingJobs = 1, // The built-in SQLite and PostgreSQL root job protocols keep one outstanding job.
+            MaxOutstandingJobs = 1,
+            AssignmentBackedJobAdmission = Foundation.AssignmentBackedJobAdmission,
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
-            AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
+            AuthoredEventStarts = true,
             ServedWorkflow = serving.ServedWorkflow,
-            ValidateTestRunChildInputs = storage.TakesAttachedTestRuns ? ValidateTestRunChildInputsAsync : null,
-            ValidatePublishedChildInputs = storage.TakesChildren ? ValidatePublishedChildInputsAsync : null,
+            ValidateTestRunChildInputs = ValidateTestRunChildInputsAsync,
+            ValidatePublishedChildInputs = ValidatePublishedChildInputsAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
-        InlineRootRequests? inline = null;
-        if (storage.TakesEphemeralTestRuns)
+        bool recordCompletion;
+        await using (var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope))
+            recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
+        InlineRootRequests inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection.ProtectHeldStartAsync,
+            testTenant, status => !recordCompletion && status == ActorStatus.Finished)
         {
-            await using var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope);
-            var recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
-            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync,
-                testTenant ?? throw new InvalidOperationException("Inline Test Runs require the isolated tenant."),
-                status => !recordCompletion && status == ActorStatus.Finished)
-            {
-                AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicFirstTurnOwners,
-                GroupCommit = storage.AtomicGroupCommit,
-                GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
-                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
-                DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
-            };
-        }
-        else if (storage.TakesInlineStarts || storage.AtomicFirstTurn)
-            inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection!.ProtectHeldStartAsync)
-            {
-                AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
-                CommitOwners = storage.AtomicFirstTurnOwners,
-                GroupCommit = storage.AtomicGroupCommit,
-                GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
-                // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
-                DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
-            };
+            AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
+            CommitOwners = storage.AtomicFirstTurnOwners,
+            GroupCommit = storage.AtomicGroupCommit,
+            GroupCommitInFlight = storage.AtomicGroupCommitInFlight,
+            // One receipt per operation on both routes, so the first turn keeps it as long as durable admission does.
+            DeduplicationWindow = storage.AtomicFirstTurn ? storage.PublishedStartDeduplicationWindow : TimeSpan.FromHours(1)
+        };
 
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), logs, retention.Window, auxiliary,
-            protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
+            protection.ProtectAsync, inline);
         await _owner.StartAsync(token);
-        if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
-            ? storage.BindAtomicPublishedStarts(tenant, protection!) : storage.BindPublishedStarts(tenant));
-        if (testTenant is not null) Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
+        Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
+            ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));
+        Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
-        if (inline is not null) Volatile.Write(ref _publishedInlineStarts, new(inline, model));
+        Volatile.Write(ref _publishedInlineStarts, new(inline, model));
         var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete);
         var worker = new KernelRetentionWorker(pass, tenant,
             token => retention.InitializeAsync(Foundation.RetentionPolicies, token),
@@ -171,20 +155,17 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         if (Foundation.Reads is IActorCommittedRetirementReads retirements)
             maintenance.Add(Task.Run(() => new RegisteredWaitAcknowledgmentCleanup(scopes, persistenceScope, tenant, retirements,
                 logs.CreateLogger<RegisteredWaitAcknowledgmentCleanup>()).RunAsync(maintenanceToken)));
-        if (storage.TakesAssignmentCapture && Foundation.Reads is IActorAssignmentCapture assignments)
+        if (Foundation.Reads is IActorAssignmentCapture assignments)
             maintenance.Add(Task.Run(() => ExpireAssignmentsAsync(assignments, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
             maintenance.Add(Task.Run(() => RefreshPeerPublicationsAsync(maintenanceToken)));
         if (schedules is { } managed) maintenance.Add(Task.Run(() => managed.Worker.RunAsync(maintenanceToken)));
-        if (protection is not null) maintenance.Add(Task.Run(() => protection.RunAsync(maintenanceToken)));
-        if (testTenant is not null)
-        {
-            var expired = new KernelDirectTestRunRetirement(testTenant, Foundation.Reads, storage.OpenOperatorsAsync, clock,
-                logs.CreateLogger<KernelDirectTestRunRetirement>());
-            maintenance.Add(Task.Run(() => expired.RunAsync(maintenanceToken)));
-        }
-        if (events is not null) maintenance.Add(Task.Run(() => events.RunAsync(protection!, maintenanceToken)));
-        if (storage.TakesAuthoredStandaloneEvents)
+        maintenance.Add(Task.Run(() => protection.RunAsync(maintenanceToken)));
+        var expired = new KernelDirectTestRunRetirement(testTenant, Foundation.Reads, storage.OpenOperatorsAsync, clock,
+            logs.CreateLogger<KernelDirectTestRunRetirement>());
+        maintenance.Add(Task.Run(() => expired.RunAsync(maintenanceToken)));
+        if (events is not null) maintenance.Add(Task.Run(() => events.RunAsync(protection, maintenanceToken)));
+        if (storage.ServesStandaloneSources)
         {
             var outbox = storage.BindAuthoredStandaloneEvents(tenant);
             var relay = new KernelStandaloneEventRelay(outbox, scopes, new(persistenceScope, tenant.Tenant), clock,
@@ -277,7 +258,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     public async ValueTask<Reply> StartHeldTestAsync(string operationId, StartSpec start, WorkflowTestRunReplyBudget budget, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (testTenant is null || Volatile.Read(ref _testStarts) is null)
+        if (Volatile.Read(ref _testStarts) is null)
             return new(null, null, Error: "lost") { RefusalReason = RefusalReason.NodeBusy, RetryAfter = TimeSpan.FromSeconds(1) };
         var now = await storage.ReadClockAsync(token);
         var remaining = budget.Remaining;
@@ -288,12 +269,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     public Task<RootStartProof> ConfirmPreparedTestAsync(ActorRef actor, string issuance, CancellationToken token) =>
-        testTenant is null ? Task.FromResult(RootStartProof.Unresolved) :
-            storage.ConfirmPreparedStartAsync(testTenant, actor, issuance, token);
-
-    internal bool TakesEphemeralTestRuns => storage.TakesEphemeralTestRuns;
-    internal bool TakesAttachedTestRuns => storage.TakesAttachedTestRuns;
-    internal bool TakesHeldEphemeralReply => storage.TakesHeldEphemeralReply;
+        storage.ConfirmPreparedStartAsync(testTenant, actor, issuance, token);
 
     internal async ValueTask<InlineStartOutcome> StartInlineTestAsync(WorkflowTestScope test, StartSpec start, Workflow executable,
         CancellationToken token)
@@ -655,7 +631,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             testTenant is not null && StringComparer.Ordinal.Equals(admitted, testTenant)) ? tenant : null;
 
     /// <summary>The tenant whose connections a run admitted under <paramref name="admitted"/> gets on this shell, or null.</summary>
-    internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant?.Tenant);
+    internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant.Tenant);
 
     /// <summary>The shell's script engine: one service scope per evaluation, with the step's workflow state (spec 1264).</summary>
     internal sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
@@ -691,11 +667,9 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
     }
 }
 
-internal sealed class InstallSharedKernelStore(KernelShellRuntime runtime) : IShellInitializer
+internal sealed class PrepareKernelStore(KernelShellRuntime runtime) : IShellInitializer
 {
-    internal const int PrepareOrder = -40;
-
-    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.InstallSharedStoreFirstAsync(cancellationToken);
+    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.PrepareStoreAsync(cancellationToken);
 }
 
 internal sealed class PrepareKernelPublications(KernelShellRuntime runtime) : IShellInitializer

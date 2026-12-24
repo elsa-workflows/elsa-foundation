@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -39,21 +40,19 @@ internal static class RootAuxiliaryOwnerChecks
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
         var options = new DbContextOptionsBuilder<KernelDb>();
         var definitions = new SqliteAdmissionDefinitions();
-        var sqlite = path is null ? null : SqliteEmbeddedFoundation.ForScheduleQualification(path, node, primary.Type);
+        var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, primary.Type);
         if (postgres)
         {
             options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."));
             await using var db = Open();
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
-            var store = new EfStore(Open, postgres: true);
-            await store.CreateAsync(2);
-            await store.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(Open, token, partitions: 2);
         }
         else
         {
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ConnectionString);
-            await sqlite!.InstallShippedAsync(token);
+            await sqlite!.InstallAsync(token);
         }
 
         var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, primary.Type) : null;
@@ -73,15 +72,20 @@ internal static class RootAuxiliaryOwnerChecks
         }
         catch (NotSupportedException) { Console.WriteLine("ok public ingress refuses an auxiliary start"); }
 
-        var privateStart = await AdmitAsync(auxiliary.Type, "expected", "auxiliary");
-        Require(privateStart is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the private inventory admits the auxiliary creator");
+        await ProductStore.BindScheduleOwnerAsync(Open, auxiliary.Type, token);
+        var privateStart = await SetAsync(auxiliary.Type, "expected", "auxiliary");
+        Require(privateStart is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "a schedule control creates the auxiliary actor");
         var external = await ingress.SendAsync(scope, new Contract.Target.Ref(privateStart.Actor!.Value), "invalid-input", TimedActor.TimerKind,
             "external", cancellationToken: token);
         Require(external.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary envelope reaches the owner rejection boundary");
-        var expiring = await AdmitAsync(auxiliary.Type, "deadline", TimedActor.Expires);
-        Require(expiring is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the private inventory admits the deadline witness");
-        var unknown = await AdmitAsync("unregistered-model", "unregistered", "unknown");
-        Require(unknown is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "an incompatible private producer queues its creator");
+        var expiring = await SetAsync(auxiliary.Type, "deadline", TimedActor.Expires);
+        Require(expiring is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "a schedule control creates the deadline witness");
+        try
+        {
+            await SetAsync("unregistered-model", "unregistered", "unknown");
+            throw new InvalidOperationException("The store accepted a schedule control for an actor type its owner does not run.");
+        }
+        catch (NotSupportedException) { Console.WriteLine("ok the store refuses a schedule control for another actor type"); }
 
         IHostedService owner = sqlite is not null
             ? sqlite.CreateHostedServiceWithAuxiliaryActor(primary, auxiliary, Escalate, fenceInBatch: fenceInBatch)
@@ -125,20 +129,21 @@ internal static class RootAuxiliaryOwnerChecks
         Require(auxiliary.TimedOut.Distinct().SequenceEqual([expiryReference]), "the auxiliary deadline settles when the callback cannot return");
         Require(primary.RejectedChildren.Distinct().Count() == 2 && auxiliary.RejectedChildren.Distinct().Count() == 2,
             "unsupported child starts are refused before any committed creator or parent registry entry");
-        Require(await reads.GetAsync(scope, unknown.Actor!.Value, token) is null, "the owner refuses the unknown model without creating a checkpoint");
         await owner.StopAsync(token);
         Require((owner as SqliteEmbeddedHostedService)?.LastError is null && (owner as PostgresPreviewHostedService)?.LastError is null,
             "the shared owner drains cleanly");
 
         KernelDb Open() => postgres
-            ? KernelDb.ForPostgresRootScheduleSettlementQualification(options.Options)
-            : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootScheduleSettlementQualification);
+            ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflowType, protectsStarts: false)
+            : KernelDb.ForSqliteRootRuntime(options.Options, definitions);
 
-        Task<Contract.Admission> AdmitAsync(string actorType, string key, string typeData) => postgres
-            ? new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1), scheduleActorType: actorType)
-                .AdmitScheduleAsync(tenant, new("auxiliary-fixture", key), typeData, token)
-            : new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions, scheduleActorType: actorType)
-                .AdmitScheduleAsync(tenant, new("auxiliary-fixture", key), typeData, token);
+        async Task<Contract.ScheduleControlResult> SetAsync(string actorType, string key, string authority)
+        {
+            var header = JsonSerializer.Serialize(new Kernel.WorkflowActor.ScheduleHeader(
+                new(Kernel.WorkflowActor.RecurringSchedule.Interval, "PT1H"), "unused", 1) { Authority = authority });
+            var controls = sqlite?.BindScheduleControls(actorType) ?? PostgresPreviewHosting.BindScheduleControls(Open, actorType);
+            return await controls.ApplyScheduleControlAsync(scope, "auxiliary-fixture", key, 1, Contract.ScheduleControlKind.Set, header, token);
+        }
     }
 
     private static void Escalate(string reason) => throw new InvalidOperationException(reason);
@@ -178,7 +183,7 @@ internal static class RootAuxiliaryOwnerChecks
             foreach (var message in turn.Inbox)
             {
                 deliveries.Enqueue((turn.Header.Ref, message.Kind));
-                var expires = turn.Header.TypeData == Expires;
+                var expires = IsExpiring(turn.Header.TypeData);
                 if (message.Kind == Contract.Kinds.Start)
                 {
                     foreach (var target in forbiddenChildTypes)
@@ -195,7 +200,7 @@ internal static class RootAuxiliaryOwnerChecks
                 else if (message.Kind == TimerKind && message.Payload == TimerPayload && message.Sender == turn.Header.Ref)
                     turn.StartJob(JobKey, Args(turn.Header.Ref, expires), expires ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(10));
                 else if (message.Kind == Contract.Kinds.JobFinished &&
-                    System.Text.Json.JsonSerializer.Deserialize<Contract.JobFinished>(message.Payload!) is { Key: JobKey } result)
+                    JsonSerializer.Deserialize<Contract.JobFinished>(message.Payload!) is { Key: JobKey } result)
                 {
                     if (expires && result.Error == "timeout") timedOut.Enqueue(turn.Header.Ref);
                     else if (expires || result.Error is not null || result.Result != "true")
@@ -217,6 +222,8 @@ internal static class RootAuxiliaryOwnerChecks
             completed.Enqueue(job.Actor);
             return true;
         }
+
+        private static bool IsExpiring(string typeData) => typeData.Contains($"\"{Expires}\"", StringComparison.Ordinal);
 
         private static string Args(Contract.ActorRef actor, bool expires) => expires ? "expires/" + actor.Id : actor.Id;
 

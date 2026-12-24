@@ -108,6 +108,8 @@ public sealed record WorkerOptions
     /// <summary>Called inside the scheduler just before the job's generation/deadline check; for deterministic witnesses.</summary>
     public Action? BeforeScheduledJobCheck { get; init; }
     internal Action? AfterJobPublication { get; init; }
+    /// <summary>Marks an in-memory result's partition due. The host supplies a nonblocking local scheduler hint.</summary>
+    internal Action<int>? WakePublishedJob { get; init; }
     /// <summary>A store error a drain round retried (transient, unknown or an expired commit window), for the host to
     /// report: a drain that keeps failing so and then runs into its deadline shows its cause. It runs inline and must not block.</summary>
     internal Action<StoreException>? OnDrainStoreError { get; init; }
@@ -179,7 +181,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private long _expiredGeneration = -1; // monotonically latched by an off-turn callback; only the owner resets state
     private bool _aliasesChangedDuringLoad, _retryAliases;
     private long _aliasRead, _aliasBirths = 1, _birthComparison, _previousBirths;
-    private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _woken, _releasing;
+    private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _releasing;
+    private volatile bool _woken;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
     // The turns a store refused as a shape it cannot persist (#6923): an actor, its creation and the revision its turn writes.
@@ -645,17 +648,19 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     // stop at that conservative local deadline, even if the actual database lease has more time. No read is needed.
     private bool CanStartWork => CanStartGeneration(Volatile.Read(ref _generation));
 
-    private bool CanStartGeneration(long generation)
+    private bool LeaseGenerationCurrent(long generation) =>
+        (Has(Flaw.IgnoreJobGeneration) || generation == Volatile.Read(ref _generation)) &&
+        (Has(Flaw.IgnoreLeaseDeadline) || Volatile.Read(ref _expiredGeneration) != generation);
+
+    private bool CanStartGeneration(long generation, bool? ownsAtAdmission = null)
     {
-        if ((!Has(Flaw.IgnoreJobGeneration) && generation != Volatile.Read(ref _generation)) || !Owns) return false;
+        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
         if (Has(Flaw.IgnoreLeaseDeadline)) return true;
-        if (Volatile.Read(ref _expiredGeneration) == generation) return false;
         var now = _options.Monotonic();
         var deadline = Volatile.Read(ref _safeUntil);
         // Clock callbacks and scheduler delays can overlap a reset and retake of this same Worker. Never combine
         // an old generation with a deadline read from the replacement lease.
-        if ((!Has(Flaw.IgnoreJobGeneration) && generation != Volatile.Read(ref _generation)) || !Owns ||
-            Volatile.Read(ref _expiredGeneration) == generation) return false;
+        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
         if (now < deadline) return true;
         // A delayed renewal acknowledgement must not revive a generation whose job was already discarded. Off-turn
         // callbacks only latch a number; the worker's own loop performs Reset. Never overwrite a newer generation.
@@ -861,6 +866,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     _mine.Add((partition, lease.Epoch));
                     Observe(lease.Now);
                     if (fresh) RenewGuard(started, fresh: true);
+                    PublishQualifiedResultOwner(partition, lease.Epoch);
                     _caughtUp = false;      // F1: until a poll has read the partition's inbox, nothing is handed over in memory
                     (_woken, installed) = (true, true);
                     if (byItself) _broughtBack.Add(partition);
@@ -1101,6 +1107,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _mine.Add((taken.Partition, taken.Epoch));
             }
             RenewGuard(started, fresh: true);
+            foreach (var taken in lease.Taken) PublishQualifiedResultOwner(taken.Partition, taken.Epoch);
             return true;
         }
     }
@@ -1146,6 +1153,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (!Owns || _releasing) return;
             generation = _generation;
             held = Fences;
+            WithdrawQualifiedResultOwners();
             _releasing = true;      // in the first critical section, with no await before it (CodeRabbit 4636228077)
         }
         // Collect genuine results for promotion after closing admission to retries uncovered by the same drain.
@@ -1276,6 +1284,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                             {
                                 _held[fence.Partition] = new(fence.Epoch, fence.Position);
                                 _mine.Add((fence.Partition, fence.Epoch));
+                                PublishQualifiedResultOwner(fence.Partition, fence.Epoch);
                             }
                             _caughtUp = false;
                             _woken = true;
@@ -1312,7 +1321,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     internal async Task<IReadOnlyList<int>> LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default)
     {
         // K1b: a guard expiry during the hand-over keeps nothing of these partitions pending: the host gave them up.
-        lock (_turnSync) _handingOver.UnionWith(partitions);
+        lock (_turnSync)
+        {
+            WithdrawQualifiedResultOwners(partitions);
+            _handingOver.UnionWith(partitions);
+        }
         var (outer, freed) = (_freed, new List<int>());
         _freed = freed;
         try
@@ -1324,7 +1337,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         finally
         {
             _freed = outer;
-            lock (_turnSync) _handingOver.ExceptWith(partitions);
+            lock (_turnSync)
+            {
+                _handingOver.ExceptWith(partitions);
+                foreach (var partition in partitions)
+                    if (_held.TryGetValue(partition, out var held)) PublishQualifiedResultOwner(partition, held.Epoch);
+            }
         }
     }
 
@@ -2917,7 +2935,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     result = unbounded ? Json.Write(value) : JobResultEncoding.Value(value);
                 }
                 catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }
-                catch (Exception e) { error = e.Message; }
+                catch (Exception e) { error = JobResultEncoding.HandlerFailure(e); }
                 if (!MayReturn() || token.IsCancellationRequested) return;
                 var outcome = new JobFinished(job.Key, result, error);
                 var completed = entered ? original with { Kind = Kinds.JobFinished,
@@ -2937,7 +2955,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     if (ticket.WithdrawingJob || ticket.JobDeadlineClosed || job.Deadline is { } deadline && at >= deadline) return;
                     publications.Enqueue(new(ticket, slot, token, completed, at, Interlocked.Increment(ref _observed)));
                 }
-                if (completed is not null) _options.AfterJobPublication?.Invoke();
+                if (completed is not null)
+                {
+                    _options.WakePublishedJob?.Invoke(original.Target.Partition);
+                    _options.AfterJobPublication?.Invoke();
+                }
             }
             finally { if (entered) ExitJob(source); }
         }
@@ -3495,6 +3517,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 StoreBatchRules.Validate(batch, ownedSets: _store.OwnedSetsAvailable, supportsJobTrialClear: _store.SupportsJobTrialClear,
                     supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true, supportsRootTimerRearms: true);
                 StoreBatchRules.RequirePhysicalCapability(batch,_store.PhysicalRetirementAvailable);
+                for (var i = 0; i < units.Count; i++)
+                    if (units[i].Slot?.Row is { } loaded && loaded.Revision == units[i].Expected) CreationProtocol.ValidateProgress(batch.Turns[i], loaded);
                 if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(batch, physicalRetirement: _store.PhysicalRetirementAvailable);
                 if (!CommitClockAvailable) CommitClockFacts.RejectUnsupported(batch);
                 if (units is [{ FoundationCatchUpBudget: { } budget }])
@@ -3716,7 +3740,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     ? new((original with { }).AsKernelTicket(), (completed.Message with { }).AsKernelTicket(),
                         completed.JobDeadline is null ? null : completed.CompletedAt) : null,
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
-            FoundationValues = unit.FoundationValues,
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
             FoundationTerminalOutput = unit.FoundationTerminalOutput,
@@ -4146,6 +4169,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (jobs.Writes.Count > 0) _woken = true;
         }
         if (unit.FoundationCatchUpStep is not null || unit.Subscribed.Exists(wait => wait.FoundationKeepsEvents)) _woken = true;
+        if (release == ReplyRelease.AfterCommit && !unit.OpensPark && unit.Sent.Count != 0 &&
+            _type is ActorAdapter { UsesWorkerAssignments: true } owner && Volatile.Read(ref owner.WakeQueued) is { } notify)
+            foreach (var queued in unit.Sent)
+                if (UsesWorkerAssignment(queued) && !unit.Volatile.Contains(queued.InboxKey)) notify(queued.Target.Partition);
         if (!handOver)
             foreach (var message in unit.Sent)
                 if (Holds(message.Target.Partition) && message.Due is null && !unit.Volatile.Contains(message.InboxKey) && !unit.Promoted.Contains(message.InboxKey)) _behind[message.InboxKey] = message.Target.Partition;
@@ -4511,6 +4538,7 @@ internal sealed class JobContext(InstanceRef instance, string key, string? argum
 {
     internal string? FoundationInlineTenant { get; init; }
     internal FoundationDispatchHeader? FoundationRoot { get; init; }
+    internal string? QualifiedAttemptId { get; init; }
     public InstanceRef Instance { get; } = instance;
     public string Key { get; } = key;
     public string? Arguments { get; } = arguments;
@@ -4519,5 +4547,6 @@ internal sealed class JobContext(InstanceRef instance, string key, string? argum
     public long? Deadline { get; } = deadline;
 
     private string? _attemptId;
-    public string AttemptId => LazyInitializer.EnsureInitialized(ref _attemptId, static () => Guid.NewGuid().ToString("N"));
+    public string AttemptId => QualifiedAttemptId ??
+        LazyInitializer.EnsureInitialized(ref _attemptId, static () => Guid.NewGuid().ToString("N"));
 }

@@ -2,6 +2,8 @@
 
 - **Status:** accepted ([#4147](https://github.com/elsa-workflows/elsa-foundation/issues/4147); [owner approval of the exact reviewed text](https://github.com/elsa-workflows/elsa-foundation/pull/4157#pullrequestreview-6202021480), 2026-12-05)
 - **Date:** 2026-12-04 (reconciles the November 11 proposal)
+- **Amended:** 2026-12-23, [direction approved by Sipke](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-7993939863): migration tooling reads the app's own setup, and an
+  embedded app runs without permission to create tables. The amended parts are not implemented yet.
 - **Program:** [#4132](https://github.com/elsa-workflows/elsa-foundation/issues/4132), simplification #2559 / entry point #2570
 - **Depends on:** the tenancy contract in [ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md), the existing host-auth design #4152 and the GA composition decisions in #5800.
 
@@ -59,7 +61,8 @@ The reference app #4154 supplies the complete host-auth, migration, application 
   configured sources under the feature's existing setting contract. Validate required configuration at initialization;
   the preset does not require classic-runtime-only setting paths.
 - One activation service with explicit lifecycle policy, readiness reporting and actionable configuration errors (#4149).
-  The internal tooling-defaults composer resolves the same feature and resource selection for migration tooling.
+  Migration tooling reads the feature and resource selection from the app's own setup (see
+  [Migrations from CI](#migrations-from-ci)). Embedded apps declare no `EfToolingShellDefaults` composer.
 
 ## Host middleware, authorization and dependency injection
 
@@ -110,12 +113,32 @@ The host owns selection and connection settings. Elsa owns its schemas and migra
 is coordinated through #6252/#6253 and the tenancy program; earlier classic embedded evidence is not GA kernel qualification.
 
 - `ValidateOnly` is the default initialization mode: check the selected installed schema and required configuration;
-  a missing/incompatible store prevents readiness and reports the appropriate next action.
+  a missing/incompatible store prevents readiness and reports the appropriate next action. It covers the EF module
+  tables and the workflow engine's own tables. It creates nothing, not even temporarily, so the app's database user
+  needs no permission to create tables.
 - `ApplyMigrations` is explicit opt-in for convenient development initialization. Production migration is an explicit
-  host-controlled step, using existing provider/tooling migration facilities before activation.
+  host-controlled step, using the persistence tooling before activation (see [Migrations from CI](#migrations-from-ci)).
 - Automatic activation on host start is convenient and configurable. When disabled, the host explicitly starts Elsa
   using the lifecycle contract; readiness follows successful validation and activation. Host stop owns orderly termination.
   E-8 owns migration policy, explicit startup and readiness integration; #4149 owns understandable failure messages.
+
+### Migrations from CI
+
+One `dotnet elsa persistence` command prepares the whole database for an embedded app before it is deployed.
+
+- **The command reads the app's own setup.** It runs the app's startup code until the host is built, reads the Elsa
+  selection from it, and stops before any hosted service, web server or shell starts. It therefore sees `UseSqlite(...)`,
+  code options, `AddElsa` calls made in a shared library, and Elsa switched on or off by a setting.
+  The [tooling contract](../../specs/173-shared-persistence/contracts/tooling.md#app-setup-context) defines the behavior.
+- **The command prepares all of Elsa's tables.** `apply` creates the EF module tables and the workflow engine's own
+  tables. `validate` checks both. On SQLite the engine uses its own file; on PostgreSQL it shares the runtime database by default.
+- **CI and the app can use different database users.** CI runs `apply` with a user that may create tables. The app then
+  starts under `ValidateOnly` with a user that may not.
+
+Creating the engine's tables from the command, and starting without permission to create tables, are required for 4.0 on
+PostgreSQL. Acceptance includes a test in which CI migrates as an administrator and the app starts as the restricted user.
+The engine's PostgreSQL startup check creates temporary comparison tables today. Its replacement must still refuse the
+same damaged or mismatched stores, and needs its own review.
 
 ## Public entry points and options
 

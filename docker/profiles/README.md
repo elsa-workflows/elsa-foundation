@@ -23,40 +23,9 @@ The default recipe is `essentials` on Linux ARM64. Select the Core recipe with `
 
 For a demo, pass `--output-root` with an existing directory outside the checkout. The helper preserves its source snapshot, local feed, and locks there. You can load `demo.env` and replay the Docker builds using those inputs.
 
-### Try Core with Nuplane Image Builder
-
-Run the same helper with `--profile core --image-builder` to assemble Core with
-`nuplane-image`. Image Builder does not carry a profile's `settings/` directory or
-add-on feed, which Essentials needs, so it builds only Core. This path needs Docker with Buildx and Docker API 1.49 or newer
-for platform-specific image inspection. The helper packs the source snapshot,
-builds its Foundation base, and saves `recipe.json` and `recipe.lock.json`
-alongside the shell settings in the lab directory. The recipe uses the lab's
-local feed and base image.
-
-```sh
-python3 tools/docker-profiles/local-server-profile.py --profile core --image-builder
-```
-
-The helper prints a command to load `demo.env`. After running that command, use
-the offline acceptance test to discover and execute a CLR activity:
-
-```sh
-python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core
-```
-
-When replaying the saved recipe directly with `nuplane-image`, set
-`RestoreEnablePackagePruning=false` for `plan` and `build`. The helper sets this
-for you so the lock retains the dependencies Nuplane resolves offline.
-
-This candidate reads its shell configuration from `/app/profile/shells.json`.
-Mount a complete shell file at that path to override the baked defaults.
-The candidate discovers CLR activities from the first-party .NET 10 Elsa
-assemblies in Core. For recipes that add external CLR activity
-packages, use the standalone profile build described below.
-To test the candidate in GitHub Actions, manually dispatch **Docker Images**
-with **image_builder_core** and the exact SHA of the selected ref. Both
-native runners use the same local helper and upload the recipe, lock and smoke
-evidence.
+To check a standalone Core image offline, build with `--profile core`, load the printed `demo.env` and run
+`python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core`.
+For a matched Core Server and Studio build, use the `produce_core_pair` dispatch described below.
 
 ## Use a released profile
 

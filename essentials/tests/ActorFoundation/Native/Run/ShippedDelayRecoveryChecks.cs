@@ -54,23 +54,19 @@ internal static class ShippedDelayRecoveryChecks
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ConnectionString);
             var definitions = new SqliteAdmissionDefinitions();
-            StoreFormat? qualification = sequencedJournal ? StoreFormat.RootSequencedJournalQualification : null;
             KernelDb Open() => OpenWith(options.Options);
             KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
-                ? sequencedJournal ? KernelDb.ForPostgresRootSequencedJournalQualification(configuration)
-                    : PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
-                : KernelDb.ForSqliteRootRuntime(configuration, definitions, qualification);
+                ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
+                : KernelDb.ForSqliteRootRuntime(configuration, definitions);
 
             var cold = new EfStore(Open, postgres);
             if (postgres)
             {
                 await using var database = Open();
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
-                await cold.CreateAsync(1);
-                await cold.InstallPreviewRootSchemaAsync(token);
+                await ProductStore.PrepareAsync(Open, token);
             }
-            else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification,
-                publicEventHost: new(PublicActor.ActorType, ProtectsStarts: false));
+            else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, protectsStarts: false, token);
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
             bool Authorize(Contract.BoundScope caller, Contract.ActorRef _, string kind) =>
@@ -86,15 +82,14 @@ internal static class ShippedDelayRecoveryChecks
             else
             {
                 ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,
-                    Authorize, SqliteEmbeddedHosting.CreateRequests(path, "delay-caller", PublicActor.ActorType,
-                        qualificationFormat: qualification), token);
-                reads = SqliteEmbeddedHosting.CreateFoundationReads(path, qualificationFormat: qualification);
+                    Authorize, SqliteEmbeddedHosting.CreateRequests(path, "delay-caller", PublicActor.ActorType), token);
+                reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
             }
 
             var capabilities = new KernelHostCapabilities(Schedules: false,
-                Timers: postgres ? PostgresPreviewHosting.TakesTimers(Open) : SqliteEmbeddedHosting.TakesTimers,
+                Timers: true,
                 Children: false,
-                SelfSends: postgres ? PostgresPreviewHosting.TakesSelfSends(Open) : SqliteEmbeddedHosting.TakesSelfSends,
+                SelfSends: true,
                 RequestWaits: false);
             var serving = new KernelServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
@@ -132,7 +127,7 @@ internal static class ShippedDelayRecoveryChecks
             };
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == (qualification ?? StoreFormat.RootShipped), "the journey verifies its exact store marker");
+            Check(marker.Format == StoreFormat.RootFailedDeliveryRecovery, "the journey verifies its exact store marker");
             Check(await runs.SupportsSequencedJournalAsync(token),
                 "the sequenced reader is available on the selected store profile");
             var sequencedPrefixes = new Dictionary<Contract.ActorRef, Contract.ActorSequencedJournalPage>();
@@ -262,23 +257,7 @@ internal static class ShippedDelayRecoveryChecks
                 var newer = await runs.ReadSequencedJournalAsync(retaining, 0, null, 1, token);
                 Check(newer is { Items: [{ Sequence: 1, Revision: > 1 }], CapturedFromStart: false, LastRecordedAt: > 0 },
                     "a newly sequenced suffix starts a stable range with partial coverage");
-                var refused = false;
-                try
-                {
-                    if (postgres)
-                    {
-                        var ordinary = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options.Options), postgres: true);
-                        await ordinary.InstallPreviewRootSchemaAsync(token);
-                    }
-                    else await SqliteEmbeddedHosting.InstallShippedAsync(path, PublicActor.ActorType, protectsStarts: false, token);
-                }
-                catch (StoreFormatException) { refused = true; }
-                Check(refused, "the ordinary shipped install refuses the private sequenced journal store");
-                if (postgres)
-                {
-                    await CheckSourceNamespaceAsync(retaining);
-                    await CheckSequencedRangesAsync(oversizedActor!.Value);
-                }
+                if (postgres) await CheckSequencedRangesAsync(oversizedActor!.Value);
             }
             if (postgres && !sequencedJournal)
             {
@@ -304,8 +283,7 @@ internal static class ShippedDelayRecoveryChecks
                     ? await PostgresPreviewHosting.StartAsync(open, node, actor, failures.Enqueue, with, token, Faulted,
                         (IReplyTransport)PostgresPreviewHosting.CreateRequests(open, node, PublicActor.ActorType), fenceInBatch: inBatch)
                     : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, with, inBatch,
-                        token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType,
-                            qualificationFormat: qualification));
+                        token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType));
             }
 
             async Task CheckSequencedStartAsync(Contract.ActorRef actor, Contract.Page<Contract.JournalEntry> raw)
@@ -397,41 +375,6 @@ internal static class ShippedDelayRecoveryChecks
                         line.Contains("\"LastSequence\" >", StringComparison.Ordinal) && line.Contains("\"LastSequence\" <=", StringComparison.Ordinal)
                     : line.Contains("Partition=? AND Actor=? AND LastSequence>? AND LastSequence<?", StringComparison.Ordinal)),
                     "the installed plan bounds both ends of the actor's sequenced segment index");
-            }
-
-            async Task CheckSourceNamespaceAsync(Contract.ActorRef actor)
-            {
-                var settings = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
-                {
-                    SearchPath = "sequenced_shadow,public"
-                };
-                var mixed = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings.ConnectionString);
-                var reader = new EfStore(() => OpenWith(mixed.Options), postgres: true);
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE SCHEMA sequenced_shadow;
-                    CREATE TABLE sequenced_shadow."FoundationRootBirths" (LIKE public."FoundationRootBirths" INCLUDING ALL);
-                    """, token);
-                try
-                {
-                    var birthRefused = await RefusesMixedReadAsync();
-                    await db.Database.ExecuteSqlRawAsync("""
-                        DROP TABLE sequenced_shadow."FoundationRootBirths";
-                        CREATE TABLE sequenced_shadow."Instances" (LIKE public."Instances" INCLUDING ALL);
-                        """, token);
-                    Check(birthRefused && await RefusesMixedReadAsync(),
-                        "the sequenced read refuses birth or instance relations outside the physical format marker schema");
-                }
-                finally
-                {
-                    await db.Database.ExecuteSqlRawAsync("DROP SCHEMA sequenced_shadow CASCADE", token);
-                }
-
-                async Task<bool> RefusesMixedReadAsync()
-                {
-                    try { await reader.ReadRootSequencedJournalAsync(scope.Tenant, actor.Id, 0, null, 1, token); }
-                    catch (StoreFormatException) { return true; }
-                    return false;
-                }
             }
 
             async Task CheckSequencedRangesAsync(Contract.ActorRef actor)

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.dashboards")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Dashboard")]
 [ManifestFeatureCategory("Persistence")]

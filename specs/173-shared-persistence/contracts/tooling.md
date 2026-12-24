@@ -6,7 +6,7 @@ This contract specializes the reviewed [configuration-context decision](../decis
 
 ## Public command selection
 
-Add `--configuration-context <source>` and `--resource <name>` to persistence list, plan, script, apply, validate and post-migrate where the underlying command accepts host selection. Script-check takes its selection exclusively from the committed manifest, as required by the existing contract; it does not accept these new selection flags. The accepted sources are exactly `workbench-json-v1` and `workbench-json-environment-v1`. Explicit context requires exactly one existing `--shell`; environment uses the existing `--environment` selector, default `Production`. A resource requires explicit context. Existing provider, schema, module-selection and command requirements still apply.
+Add `--configuration-context <source>` and `--resource <name>` to persistence list, plan, script, apply, validate and post-migrate where the underlying command accepts host selection. Script-check takes its selection exclusively from the committed manifest, as required by the existing contract; it does not accept these new selection flags. The accepted sources are exactly `workbench-json-v1` and `workbench-json-environment-v1`, until the [app setup context](#app-setup-context) is implemented. Explicit context requires exactly one existing `--shell`; environment uses the existing `--environment` selector, default `Production`. A resource requires explicit context. Existing provider, schema, module-selection and command requirements still apply.
 
 The first source reads appsettings.json, appsettings.<environment>.json, shells.json, shells.<environment>.json in that order from the selected validated host directory. The second adds the standard .NET environment provider using the worker's inherited environment. No implicit ASPNETCORE_ENVIRONMENT selection, runtime command-line source, user secrets, vault or custom provider is captured. Output describes agreement with this supplied context, never observation of a separate running host.
 
@@ -28,6 +28,27 @@ The attribute and interface belong to `Elsa.Persistence.EntityFramework.Tooling`
 The composer only selects/configures a ShellBuilder. It may attach deferred feature actions but must not invoke them, construct features, create shell services or access a database. Tooling composes a fresh builder through that composer, public `ShellBuilder.FromConfiguration`, `FeatureDiscovery.DiscoverFeatures` and `FeatureDependencyResolver.GetOrderedFeatures`. It preserves reset/disable and configurator identity. The final dependency graph controls applicability, including disabled features reintroduced as required dependencies. Resource-applicable opaque configurators and disabled-required conflicts refuse before feature effects.
 
 The configuration adapter lives beside EfToolingHost. It owns explicit JSON/environment/CShells package references; the CLI and worker remain EF-free. Source reads produce one frozen per-invocation snapshot with reload disabled. Raw configuration and presence data never cross the host boundary.
+
+## App setup context
+
+**Amended 2026-12-23, not implemented.** [Direction approved by Sipke](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-7993939863) for apps that embed Elsa through `AddElsa`.
+It adds a third configuration-context source. The two Workbench sources, their hosts and their declaration checks are unchanged.
+
+| Topic | Contract |
+|---|---|
+| Selection | Always explicit on the command line, because it runs app code. Never inferred, and never a fallback from another source. |
+| What runs | The app's entry point, inside the worker and the host closure, until the host is built. No hosted service, web server, shell activation or feature construction runs. Code before `Build()` does run, so the settings it needs must be present. |
+| What is read | The shell settings, feature catalog and configuration from the built host, using the app's own configuration sources. The worker loads the published closure before resolving, because module ownership is found through loaded assemblies. |
+| Declaration | None. The embedded preset registers resource preparation without `EfToolingShellDefaultsAttribute`. `AddEfPersistenceResources` still requires the declaration on every other host. |
+| Connection | Taken from the app's own configuration, as [ADR 0076 D7](../../../docs/adr/0076-persistence-tooling-runs-inside-the-host-closure.md) is amended to allow for this source only. To use a separate migration account, CI sets whatever setting the app reads its connection from, for example `ConnectionStrings__<name>` for that step. This works only when the app reads that setting and no higher-precedence source overrides it. A connection string fixed in code cannot be overridden this way. |
+| Elsa not enabled | `apply` refuses and says that Elsa is not enabled with these settings. It does not succeed without migrating anything. |
+| Setup fails, or no host is built | A clear refusal that follows the redaction rules below. It contains no connection value or raw exception message. |
+| Engine tables | `apply` creates the workflow engine's own tables as well as the EF module tables, and `validate` checks both. |
+| Evidence | The output names this source. `runtimeParity` stays `unobserved`: the tool ran the app's setup, not the deployed app. |
+
+Still to be settled in the implementation review: the source identifier and command syntax, protocol versioning, the new
+refusal codes, how `list`, `validate` and the offline commands report an app with Elsa switched off, script support for
+the engine's tables, and how the tool treats an app that also declares a composer.
 
 ## Reflected entry points and lifetime
 

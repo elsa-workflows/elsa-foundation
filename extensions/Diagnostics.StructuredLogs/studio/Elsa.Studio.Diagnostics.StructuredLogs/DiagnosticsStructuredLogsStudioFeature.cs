@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.Diagnostics.StructuredLogs;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.structured-logs")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Diagnostics")]
 [ManifestFeatureCategory("Structured Logs")]

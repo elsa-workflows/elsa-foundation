@@ -24,6 +24,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Json;
 /// default shell.
 /// </remarks>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.json-workflows-and-activities")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Design")]
 [ManifestFeatureCategory("Reconciliation")]

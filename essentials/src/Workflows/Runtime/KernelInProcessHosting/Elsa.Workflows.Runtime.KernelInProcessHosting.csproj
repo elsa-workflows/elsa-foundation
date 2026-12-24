@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHosting" />
     <ProjectReference Include="../../../ActorFoundation/BuiltIn/PostgreSql/Elsa.ActorFoundation.BuiltIn.PostgreSql.csproj" />
     <ProjectReference Include="../../../ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj" />
+    <ProjectReference Include="../../../ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj" />
     <ProjectReference Include="../../../Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj" />
     <ProjectReference Include="../../../Modularity/Core/Elsa.Modularity.Core.csproj" />

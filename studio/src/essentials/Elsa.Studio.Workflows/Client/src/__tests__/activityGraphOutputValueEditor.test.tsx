@@ -4,11 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDefinitionImplementationEditorProps, StudioExpressionEditorContribution } from "@elsa-workflows/studio-sdk";
 import { ActivityGraphOutputValueEditor } from "../ActivityGraphOutputValueEditor";
-import type { ActivityOutputContract } from "../activityDefinitionTypes";
+import type { ActivityContractTypeCapability, ActivityOutputContract } from "../activityDefinitionTypes";
 import { useWorkflowReferenceAuthoring } from "../workflowReferenceAuthoring";
 import { sequenceActivity, sequenceNode } from "./fixtures";
 
-vi.mock("../api/activityDesign", () => ({ useActivityAuthoringCapabilities: () => ({ data: { types: [] } }), useWorkflowActivities: () => ({ data: { activities: [sequenceActivity] } }) }));
+vi.mock("../api/activityDesign", () => ({ useWorkflowActivities: () => ({ data: { activities: [sequenceActivity] } }) }));
 vi.mock("../api/expressions", () => ({ listExpressionDescriptors: async () => [
   { type: "ActivityResult", displayName: "Activity result", editingMode: "reference" },
   { type: "Liquid", displayName: "Liquid", editingMode: "code" },
@@ -21,13 +21,13 @@ const mounted: { root: Root; container: HTMLDivElement }[] = [];
 afterEach(() => { for (const item of mounted.splice(0)) { flushSync(() => item.root.unmount()); item.container.remove(); } });
 const expressionEditor: StudioExpressionEditorContribution = { id: "test.values", supports: () => true, createDefaultValue: () => 0, surfaces: { inline: function TestValueEditor({ disabled, onChange, value }) {
   const authoring = useWorkflowReferenceAuthoring();
-  return <><button disabled={disabled} onClick={() => onChange(43)}>Edit {JSON.stringify(value)}</button><span data-visible-variables>{authoring?.visibleVariables.map(variable => variable.name).join(",")}</span></>;
+  return <><span data-input-nullable>{String(authoring?.workflowInputs[0]?.type.supportsNull)}</span><button disabled={disabled} onClick={() => onChange(43)}>Edit {JSON.stringify(value)}</button><span data-visible-variables>{authoring?.visibleVariables.map(variable => variable.name).join(",")}</span></>;
 } } };
-function renderEditor(options: { nodes?: ReturnType<typeof setter>[]; mapping?: unknown; readOnly?: boolean; outputName?: string } = {}) {
+function renderEditor(options: { nodes?: ReturnType<typeof setter>[]; mapping?: unknown; readOnly?: boolean; outputName?: string; typeCapabilities?: ActivityContractTypeCapability[] } = {}) {
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container); const onChange = vi.fn(); const onRevealStep = vi.fn(async () => ({ kind: "focused" as const, announcement: "Opened" }));
   const nested = sequenceNode("nested", options.nodes ?? []);
-  const props = { context: {}, definitionId: "def", draftId: "draft", revision: 1, providerKey: "elsa.activity-graph", providerSchemaVersion: "2", manifestFingerprint: "test", contract: { contractSchemaVersion: "1", inputs: [], outputs: [{ ...output, name: options.outputName ?? "Sum" }], outcomes: [] }, value: { payload: { rootActivity: sequenceNode("root", [nested]), variables: [{ referenceKey: "total", name: "Total", type: { alias: "Double", collectionKind: "Single" } }], outputMappings: options.mapping ? [{ outputReferenceKey: "sum", source: options.mapping }] : [], outcomeMappings: [] }, layout: [] }, readOnly: options.readOnly ?? false, expressionEditors: [expressionEditor], onChange } as unknown as StudioActivityDefinitionImplementationEditorProps;
-  flushSync(() => root.render(<ActivityGraphOutputValueEditor {...props} output={{ ...output, name: options.outputName ?? "Sum" }} onRevealStep={onRevealStep} />)); mounted.push({ root, container });
+  const props = { context: {}, definitionId: "def", draftId: "draft", revision: 1, providerKey: "elsa.activity-graph", providerSchemaVersion: "2", manifestFingerprint: "test", contract: { contractSchemaVersion: "1", inputs: [{ referenceKey: "price", name: "Price", type: { alias: "Money", collectionKind: "Single" } }], outputs: [{ ...output, name: options.outputName ?? "Sum" }], outcomes: [] }, value: { payload: { rootActivity: sequenceNode("root", [nested]), variables: [{ referenceKey: "total", name: "Total", type: { alias: "Double", collectionKind: "Single" } }], outputMappings: options.mapping ? [{ outputReferenceKey: "sum", source: options.mapping }] : [], outcomeMappings: [] }, layout: [] }, readOnly: options.readOnly ?? false, expressionEditors: [expressionEditor], onChange } as unknown as StudioActivityDefinitionImplementationEditorProps;
+  flushSync(() => root.render(<ActivityGraphOutputValueEditor {...props} typeCapabilities={options.typeCapabilities ?? []} output={{ ...output, name: options.outputName ?? "Sum" }} onRevealStep={onRevealStep} />)); mounted.push({ root, container });
   return { container, onChange, onRevealStep };
 }
 const button = (container: HTMLElement, text: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === text)!;
@@ -85,6 +85,16 @@ describe("unified graph output value source", () => {
     expect(view.onChange).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({
       outputMappings: [{ outputReferenceKey: "sum", source: { syntax: "Literal", value: 0 } }]
     }) }));
+  });
+  it("uses the draft's contributed type capabilities for input references in output expressions", async () => {
+    const mapping = { syntax: "Literal", value: 42 };
+    const view = renderEditor({ mapping, typeCapabilities: [{
+      alias: "Money", displayName: "Money", category: "Finance", defaultEditor: "number", supportedCollectionKinds: ["Single"],
+      supportsNull: true, supportsDurability: true, compatibleStorageDriverKeys: ["elsa.json"]
+    }] });
+    await vi.waitFor(() => expect(view.container.querySelector("[data-input-nullable]")?.textContent).toBe("true"));
+    const unavailable = renderEditor({ mapping });
+    await vi.waitFor(() => expect(unavailable.container.querySelector("[data-input-nullable]")?.textContent).toBe("false"));
   });
   it("retains private graph variables in mapped expression authoring", async () => {
     const view = renderEditor({ mapping: { syntax: "Variable", value: { referenceKey: "total", declaringScopeId: "workflow" } } });

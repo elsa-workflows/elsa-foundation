@@ -370,6 +370,24 @@ The pack step checks each feature in the generated manifest, including overrides
 `dotnet pack --no-build`. Fix the declaration and rebuild if a category or runtime kind is missing.
 Libraries with no features may have an empty `features` array.
 
+**Grouping related features for discovery.** Put the same optional hint on each feature class
+that belongs to one behavior, even when its server and Studio parts ship in different packages.
+
+```csharp
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
+```
+
+For example, the User Tasks runtime, API, archive persistence and Studio inbox all declare
+`elsa.user-tasks`. The generator emits the string at `features[].extensions.capabilityGroupId`
+in each package’s `elsa-package.json`. Use a stable, lowercase, publisher-prefixed ID and declare
+it once per feature. An assembly-level attribute would describe the package as a whole.
+
+[**Rivetline Studio**](https://github.com/valence-works/rivetline/blob/main/docs/studio-discovery.md#declare-related-features-in-a-package-manifest)
+uses the ID to suggest a capability for review. Keep dependencies and runtime requirements in
+their usual declarations. Grouping does not activate a feature. Leave the hint off shared features
+without a single owner and keep the affected mappings on name-based discovery until the group
+is clear. A partially tagged mapping is shown separately for manual review.
+
 **Keep the exclusions honest.** A declared dependency must be resolvable even when it does nothing at
 runtime. Pruning `Microsoft.EntityFrameworkCore.Analyzers` from a *directory* feed — on the reasoning that
 its types cannot load without `Microsoft.CodeAnalysis` and it contributes no features — failed startup

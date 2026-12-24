@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workbench.Qualification;
 
-internal static partial class WorkbenchPostgresPreview
+internal static partial class WorkbenchChecks
 {
     internal static async Task RunAssignmentCaptureAsync(string executable, bool postgres)
     {
@@ -209,7 +209,7 @@ internal static partial class WorkbenchPostgresPreview
         finally { workspace.Delete(recursive: true); }
 
         WorkbenchProcess Start(IReadOnlyDictionary<string, string>? policy = null) =>
-            WorkbenchProcess.StartStock(executable, workspace, sqlite, kernelSettings: policy);
+            WorkbenchProcess.Start(executable, workspace, sqlite, kernelSettings: policy);
 
         KernelDb OpenDatabase()
         {

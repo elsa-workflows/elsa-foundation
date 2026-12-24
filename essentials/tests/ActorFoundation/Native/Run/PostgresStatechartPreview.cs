@@ -28,8 +28,7 @@ internal static class PostgresStatechartPreview
         var admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
         if (restart is null)
         {
-            await store.CreateAsync(1);
-            await admission.InstallAsync(stop);
+            await ProductStore.PrepareAsync(open, stop);
         }
 
         var scope = EmbeddedTenant.Bind("orders");

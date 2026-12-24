@@ -55,6 +55,7 @@ public sealed partial class EfStore
     // Checks the terminal output relations of the installed root schema, on engines that check it at run time.
     private static async Task RequireTerminalOutputHistoryAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var statements = RootCheckpointStatements.For(db);
         try
         {

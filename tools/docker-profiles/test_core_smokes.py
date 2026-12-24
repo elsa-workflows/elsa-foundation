@@ -190,7 +190,7 @@ class CoreServerSmokeTests(unittest.TestCase):
             args = run.call_args.args[0]
             environment = Path(temporary, "smoke.env").read_text()
             self.assertEqual(Path(temporary, "smoke.env").stat().st_mode & 0o777, 0o600)
-        pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False,
+        pinned.assert_called_once_with("sha256:image", allow_add_ons=False,
                                        required_packages=("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict"))
         signing.assert_called_once_with()
         self.assertIn(f"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey=private-test-key", environment)

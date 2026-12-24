@@ -1,3 +1,4 @@
+using QualifiedWorkerPickup = Kernel.Durable.QualifiedWorkerPickup;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
@@ -86,7 +87,7 @@ public sealed class PostgresPreviewHostedService : IHostedService, IAsyncDisposa
                 if (replies is not null && ObserveReplies is { } observe) replies = observe(replies);
                 return PostgresPreviewHosting.StartAsync(create, node, actor, escalate, options, token, fault, replies,
                     retentionWindow: RetentionWindow, auxiliaryActor: auxiliaryActor, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
-                    localRequests: requests);
+                    localRequests: requests, workerPickup: WorkerPickup);
             }, logger);
     }
 
@@ -94,6 +95,7 @@ public sealed class PostgresPreviewHostedService : IHostedService, IAsyncDisposa
     public Func<ActorHeader, TimeSpan?>? RetentionWindow { get; init; }
 
     internal Func<Action<Exception>, CancellationToken, Task<RuntimeNode>>? StartNode { get; init; }
+    internal QualifiedWorkerPickup? WorkerPickup { get; init; }
     internal Func<Kernel.Durable.IReplyTransport, Kernel.Durable.IReplyTransport>? ObserveReplies { get; init; }
     internal Action? AfterNodeStop { get => _service.AfterNodeStop; init => _service.AfterNodeStop = value; }
     internal void NodeFault(Exception fault) => _service.NodeFault(fault);

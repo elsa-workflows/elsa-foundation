@@ -20,7 +20,7 @@ internal sealed partial class SqliteRootAdmission
         if (!FoundationRootCreator.IsGeneratedReference(reference.Id) || !retentionDelete && !FoundationMetadataLimits.IsOutsideMessageId(operation) ||
             kind is not (Kinds.Terminate or Kinds.Delete or Kinds.Recover) || thenDelete && kind != Kinds.Terminate || retentionDelete && kind != Kinds.Delete)
             return new(Contract.AdmissionOutcome.Refused);
-        var window = ReceiptWindow(deduplicationWindow, keepFor);
+        var windows = OperatorWindows(deduplicationWindow, keepFor);
         var deletion = kind == Kinds.Delete;
         var recover = kind == Kinds.Recover;
         if (recover && (due is not null || reply is not null))
@@ -70,7 +70,7 @@ internal sealed partial class SqliteRootAdmission
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy);
             attempt?.Require(target.Partition);
 
-            var until = checked(now + (long)window.TotalMilliseconds);
+            var until = checked(now + windows.ReceiptMs);
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "FoundationOperatorReceipts" ("Tenant", "Operation", "Reference", "Until")
                 VALUES ({tenant}, {digest}, {reference.Id}, {until})
@@ -78,7 +78,7 @@ internal sealed partial class SqliteRootAdmission
                 """, ct));
             var (id, header) = PostgresRootAdmission.EncodeOperator(reference.Id, idKey, digest, 1, kind, due,
                 terminal, thenDelete: thenDelete, retentionDelete: retentionDelete, replyAddress: replyAddress,
-                park: park, window: park is null ? null : (long)window.TotalMilliseconds, failedDeliveryProof: failed?.Proof);
+                park: park, window: park is null ? null : windows.ParkMs, failedDeliveryProof: failed?.Proof);
             await EnqueueAsync(db, target.Actor, target.Partition, id, InboxKey.FoundationOccurrenceScope, kind,
                 header, null, due, until, replyTo: replyAddress, token: ct);
             return new(Contract.AdmissionOutcome.Accepted, reference);

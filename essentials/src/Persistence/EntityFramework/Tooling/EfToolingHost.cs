@@ -209,25 +209,33 @@ public static class EfToolingHost
         if (command == EfToolingCommands.List)
             return ListModules(ordered);
 
-        // Every input is validated before the first byte of output is written, and before any
-        // context is built, so a refusal names every offender rather than the module that happened to fail.
-        CheckProviderAgreement(request.Shells, features, ordered, provider!, capability);
-        var schema = NormalizeSchema(provider!, request.Schema);
-        ValidateProviderSupport(ordered, provider!);
-        ValidateEngine(provider!);
-        var actions = PostMigrationActions(ordered);
+        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!, request.Schema);
+        var response = await Run(kept);
+        response.Skipped = skipped;
+        return response;
 
-        return command switch
+        async Task<EfToolingResponse> Run(IReadOnlyList<EfModuleDescriptor> modules)
         {
-            EfToolingCommands.Plan => Plan(ordered, provider!, schema, actions, cancellationToken),
-            EfToolingCommands.Script => Script(ordered, provider!, schema, actions, request, cancellationToken),
-            EfToolingCommands.Apply => await Apply(ordered, provider!, schema, actions, request.Connection!, MigrateOptions(request), cancellationToken),
-            EfToolingCommands.Validate => await Validate(ordered, provider!, schema, actions, request.Connection!, cancellationToken),
-            EfToolingCommands.PostMigrate => await PostMigrate(ordered, provider!, schema, actions, request.Connection!, cancellationToken),
-            EfToolingCommands.Hold or EfToolingCommands.Release or EfToolingCommands.Status =>
-                await Finalization(command, ordered, closure, provider!, schema, request.Finalization, SkewAllowance(request), request.Connection!, cancellationToken),
-            _ => throw new InvalidOperationException($"Unreachable: '{command}' passed envelope validation without a handler.")
-        };
+            // Every input is validated before the first byte of output is written, and before any
+            // context is built, so a refusal names every offender rather than the module that happened to fail.
+            CheckProviderAgreement(request.Shells, features, modules, provider!, capability);
+            var schema = NormalizeSchema(provider!, request.Schema);
+            ValidateProviderSupport(modules, provider!);
+            ValidateEngine(provider!);
+            var actions = PostMigrationActions(modules);
+
+            return command switch
+            {
+                EfToolingCommands.Plan => Plan(modules, provider!, schema, actions, cancellationToken),
+                EfToolingCommands.Script => Script(modules, provider!, schema, actions, request, cancellationToken),
+                EfToolingCommands.Apply => await Apply(modules, provider!, schema, actions, request.Connection!, MigrateOptions(request), cancellationToken),
+                EfToolingCommands.Validate => await Validate(modules, provider!, schema, actions, request.Connection!, cancellationToken),
+                EfToolingCommands.PostMigrate => await PostMigrate(modules, provider!, schema, actions, request.Connection!, cancellationToken),
+                EfToolingCommands.Hold or EfToolingCommands.Release or EfToolingCommands.Status =>
+                    await Finalization(command, modules, closure, provider!, schema, request.Finalization, SkewAllowance(request), request.Connection!, cancellationToken),
+                _ => throw new InvalidOperationException($"Unreachable: '{command}' passed envelope validation without a handler.")
+            };
+        }
     }
 
     private static string ValidateEnvelope(EfToolingRequest request)
@@ -296,7 +304,7 @@ public static class EfToolingHost
     }
 
     /// <summary>The canonical spelling every response, message and manifest uses for a provider the operator may have aliased.</summary>
-    private static string Canonical(string provider)
+    internal static string Canonical(string provider)
     {
         try
         {
@@ -460,6 +468,43 @@ public static class EfToolingHost
             $"{provider} — an enabled feature of a selected module, or the engine its package closure selects. " +
             "No other provider was tried, and nothing was written.",
             offenders);
+
+    /// <summary>
+    /// What a selection of many modules leaves out, and says so. One connection cannot serve a module that a host finds
+    /// through settings of its own (<see cref="EfModuleAttribute.ConnectsItself"/>), so that module is selected by name with its
+    /// own connection. Selecting everything also leaves out a module without the provider; a host that enables
+    /// such a module still refuses. A selection never becomes empty, and never loses a module that another one needs: it refuses.
+    /// </summary>
+    internal static (IReadOnlyList<EfModuleDescriptor> Kept, IReadOnlyList<string>? Skipped) LeaveOut(
+        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider, string? schema)
+    {
+        if (selection is { Kind: not (EfToolingSelection.AllKind or EfToolingSelection.FromHostKind) })
+        {
+            string[] schemaless = string.IsNullOrWhiteSpace(schema) ? [] : [.. modules.Where(module => module.ConnectsItself).Select(module => module.Name)];
+            return schemaless.Length == 0 ? (modules, null) : throw EfToolingRefusal.Resolution("module-uses-default-schema",
+                "A selected module always uses the default schema of its own connection. Run it without a schema.", schemaless);
+        }
+
+        var all = selection is not { Kind: EfToolingSelection.FromHostKind };
+        var skipped = modules
+            .Select(module => (Module: module, Reason:
+                all && module.ProviderContext(provider) is null ? $"'{module.Name}' does not support {provider}."
+                : module.ConnectsItself ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name}, its connection and no schema."
+                : null))
+            .Where(entry => entry.Reason is not null).ToArray();
+        var kept = modules.Except(skipped.Select(entry => entry.Module)).ToArray();
+        if (skipped.Length == 0) return (modules, null);
+
+        var needed = kept.Length == 0 ? skipped : [.. skipped.Where(entry =>
+            kept.Any(module => module.DependsOn.Contains(entry.Module.Name, StringComparer.OrdinalIgnoreCase)))];
+        // A module that has the provider was skipped for its own database, and would run on the wrong one here.
+        if (needed.Any(entry => entry.Module.ProviderContext(provider) is not null))
+            throw EfToolingRefusal.Resolution("module-connects-itself", "The selection needs a module that must be run on its own.",
+                [.. needed.Select(entry => entry.Reason!)]);
+        // Without the provider, the run refuses and names the modules.
+        if (needed.Length > 0) return (modules, null);
+        return (kept, [.. skipped.Select(entry => entry.Reason!)]);
+    }
 
     private static void ValidateProviderSupport(IReadOnlyList<EfModuleDescriptor> modules, string provider)
     {

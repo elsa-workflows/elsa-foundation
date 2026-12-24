@@ -176,8 +176,11 @@ internal static class RootPreparedStarts
     {
         var statements = PreparedStartStatements.For(db);
         if (now >= stage.Deadline || requiresPreparation && !await statements.ConsumeAsync(db, stage, token, bindSource)) return false;
-        return await statements.ClaimInlineReceiptAsync(db, stage, now, until, token, bindSource) &&
-            await statements.InsertInlineBirthAsync(db, stage, executable, token, bindSource);
+
+        // The receipt references the birth, so the birth comes first. The birth already refuses an operation with a live
+        // receipt. Claiming the receipt decides between two starts of one operation that both passed that check.
+        return await statements.InsertInlineBirthAsync(db, stage, executable, now, token, bindSource) &&
+            await statements.ClaimInlineReceiptAsync(db, stage, now, until, token, bindSource);
     }
 
     internal static async Task ExpireAsync(KernelDb db, PreparedRootStart stage, long now, CancellationToken token,

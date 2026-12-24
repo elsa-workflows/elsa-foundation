@@ -19,7 +19,7 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var (open, ingress, reads, host, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token, publicStarts: true,
+                Path.Combine(directory.FullName, "store.db"), inBatch, token,
                 authorizeOperator: (called, _, kind) => called == scope && kind == Contract.Kinds.Recover);
             await using var owner = host;
             var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "recover-fixture", null)),
@@ -63,6 +63,8 @@ internal static partial class KernelAuthoredEventChecks
                     throw new InvalidOperationException($"Retained event {index} was refused: {admission}");
             }
 
+            // A reopened wait may still receive an event whose matching is outstanding, so every publication settles first.
+            await MatchedAsync(open, token);
             var command = JsonSerializer.Serialize(new Contract.OperatorCommand(parked!.Selection, ExpectedTarget: actor));
             Check((await ingress.SendAsync(scope, exact, "recover", Contract.Kinds.Recover, command, cancellationToken: token)).Outcome ==
                 Contract.AdmissionOutcome.Accepted, "Recover accepts the exact Park selection");
@@ -80,6 +82,8 @@ internal static partial class KernelAuthoredEventChecks
 
             await UntilAsync(async () =>
             {
+                if (await reads.GetAsync(scope, actor, token) is { Park: not null } again)
+                    throw new InvalidOperationException("The recovered actor parked again: " + again.Header.Fault);
                 await using var db = open();
                 return await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventLiveWaits"

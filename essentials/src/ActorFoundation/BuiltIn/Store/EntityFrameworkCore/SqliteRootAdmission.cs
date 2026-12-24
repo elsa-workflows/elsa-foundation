@@ -22,7 +22,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     private Task<int> VerifyAsync(bool bindOwner, string? auxiliaryActor, CancellationToken token) => WriteAsync(async (db, _, ct) =>
     {
         if (db.UsesRootPublicEventHost) await RootPublicEventHost.ReadAsync(db, bind: null, ct);
-        if (db.AllowsDisabledAuthoredStandaloneEvents) await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind: null, ct);
+        if (db.UsesAuthoredStandaloneEvents) await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind: null, ct);
         var issuer = await ReadIssuerAsync(db, ct);
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT (count(*) = {issuer.Partitions} AND min("Id") = 0 AND max("Id") = {issuer.Partitions - 1}) AS "Value"
@@ -230,14 +230,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         }, token, readOnly: true);
 
     internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
-        InAdmissionTransactionAsync(async (db, ct) =>
-        {
-            var statements = PreparedStartStatements.For(db);
-            var exact = await statements.HasLiveExecutableAsync(db, scope.Tenant, executable, ct);
-            if (exact != false) return exact;
-            var unknown = await statements.HasLiveExecutableAsync(db, scope.Tenant, EfStore.UnknownLegacySqliteExecutable, ct);
-            return unknown == false ? false : null;
-        }, token, readOnly: true);
+        InAdmissionTransactionAsync((db, ct) => PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, ct),
+            token, readOnly: true);
 
     internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
         CancellationToken token) =>

@@ -17,6 +17,7 @@ namespace Elsa.Decisions.Workflows.Actor;
 
 /// <summary>Registers decision authoring, immutable workflow pins, execution and controlled disclosure for Actor Foundation.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "ActorDecisionsWorkflows", DisplayName = "Actor Decision Workflows",

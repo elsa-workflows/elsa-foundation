@@ -19,7 +19,7 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token, publicStarts: true, pagedPublicEvents: true,
+                Path.Combine(directory.FullName, "store.db"), inBatch, token,
                 authorizeOperator: (_, _, _) => true);
             await using var firstOwner = owner;
             var ended = await StartAsync("ended", Contract.ActorStatus.Finished);

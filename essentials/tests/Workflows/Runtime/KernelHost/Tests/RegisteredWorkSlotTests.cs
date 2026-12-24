@@ -14,12 +14,13 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class RegisteredWorkSlotTests
 {
     [Theory]
-    [InlineData("release")]
-    [InlineData("default-timeout")]
-    [InlineData("expire")]
-    [InlineData("cancel-pending")]
-    [InlineData("cancel-issued")]
-    public async Task A_registered_work_wait_obeys_the_root_job_slot_across_checkpoints(string scenario)
+    [InlineData("release", false)]
+    [InlineData("default-timeout", false)]
+    [InlineData("expire", false)]
+    [InlineData("cancel-pending", false)]
+    [InlineData("cancel-issued", false)]
+    [InlineData("release", true)]
+    public async Task Registered_work_admission_preserves_waits_across_checkpoints(string scenario, bool assignmentBacked)
     {
         using var services = RegisteredParallelTests.Host.BuildServices(
             collection => Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledActivityTests.WorkWait>(collection));
@@ -38,6 +39,7 @@ public sealed class RegisteredWorkSlotTests
         Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             MaxOutstandingJobs = 1,
+            AssignmentBackedJobAdmission = assignmentBacked,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>
             {
@@ -58,6 +60,32 @@ public sealed class RegisteredWorkSlotTests
         });
 
         var started = await NativeTurn.StartAsync(Open(), workflow);
+
+        if (assignmentBacked)
+        {
+            Assert.Equal(2, started.Jobs.Count);
+            Assert.Equal(["a", "b"], callbacks);
+            Assert.DoesNotContain(started.Native.Waits.Values, wait => wait.PendingRegisteredWork is not null);
+            var waits = started.Native.Waits.Values.ToDictionary(wait => started.Native.Frames[wait.Frame].Node);
+            var a = Assert.IsType<Contract.JobSpec>(waits["a"].Job);
+            var b = Assert.IsType<Contract.JobSpec>(waits["b"].Job);
+            Assert.Equal(started.Now + 300_000, a.Deadline);
+            Assert.Equal(started.Now + 50, b.Deadline);
+
+            var first = await started.DeliverAtAsync(Open(), started.Now + 25, Result(b.Key));
+            Assert.Equal(Contract.ActorStatus.Running, first.Status);
+            Assert.Equal(a, Assert.Single(first.Native.Waits.Values).Job);
+            Assert.Empty(first.Jobs);
+            var replay = await first.DeliverAtAsync(Open(), started.Now + 26, Result(b.Key));
+            Assert.Equal(a, Assert.Single(replay.Native.Waits.Values).Job);
+            Assert.Empty(replay.Jobs);
+            var completed = await replay.DeliverAtAsync(Open(), started.Now + 27, Result(a.Key));
+            Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+            Assert.Empty(completed.Native.Waits);
+            Assert.Empty(completed.Jobs);
+            Assert.Empty(workInvocations);
+            return;
+        }
 
         var issued = Assert.Single(started.Jobs);
         var staged = Assert.Single(started.Native.Waits.Values, wait => wait.PendingRegisteredWork is not null);
@@ -97,8 +125,7 @@ public sealed class RegisteredWorkSlotTests
             turn = untouched;
         }
 
-        var settlement = new Contract.Message("job-result", Contract.Kinds.JobFinished,
-            JsonSerializer.Serialize(new Contract.JobFinished(issued.Key, null, null)));
+        var settlement = Result(issued.Key);
         var settled = await turn.DeliverAtAsync(Open(), started.Now + 25, settlement);
         Assert.Null(settled.Native.RetiredJobSlots);
         if (scenario == "cancel-pending")
@@ -120,6 +147,9 @@ public sealed class RegisteredWorkSlotTests
             Assert.Equal(["b"], workInvocations);
         }
         Assert.Equal(["a", "b"], callbacks);
+
+        static Contract.Message Result(string key) => new($"job-result/{key}", Contract.Kinds.JobFinished,
+            JsonSerializer.Serialize(new Contract.JobFinished(key, null, null)));
     }
 
     private static ExecutableNode Leaf(string node) =>

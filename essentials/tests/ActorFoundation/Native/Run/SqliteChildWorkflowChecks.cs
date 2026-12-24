@@ -13,7 +13,7 @@ namespace Kernel.Native.Run;
 
 internal static class SqliteChildWorkflowChecks
 {
-    internal static async Task<int> RunAsync(bool fenceInBatch, bool shipped = false, bool protectBirths = false)
+    internal static async Task<int> RunAsync(bool fenceInBatch, bool protectBirths = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
@@ -22,7 +22,7 @@ internal static class SqliteChildWorkflowChecks
         var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false };
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
         var definitions = new SqliteAdmissionDefinitions();
-        KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions, shipped ? null : StoreFormat.SqliteRootChildrenQualification);
+        KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions);
         var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch);
         var tenant = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
@@ -43,13 +43,10 @@ internal static class SqliteChildWorkflowChecks
             .Add(Wf.Workflow("bulk-parent", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")))
             .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
             .Add(Wf.Workflow("detached-child", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")));
-        if (shipped)
-        {
-            NativeChildOutcomeChecks.AddTo(aliases);
-            NativeTerminalJobRecallChecks.AddTo(aliases);
-            NativeLeafCancelChecks.AddTo(aliases);
-            NativeChildSettlementCancelChecks.AddTo(aliases);
-        }
+        NativeChildOutcomeChecks.AddTo(aliases);
+        NativeTerminalJobRecallChecks.AddTo(aliases);
+        NativeLeafCancelChecks.AddTo(aliases);
+        NativeChildSettlementCancelChecks.AddTo(aliases);
         var partner = new PostgresChildWorkflowChecks.BlockingPartner();
         using var http = new HttpClient(partner);
         var model = new Fixture(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
@@ -64,9 +61,7 @@ internal static class SqliteChildWorkflowChecks
         try
         {
             var foundation = OpenFoundation("child-owner");
-            await foundation.InstallShippedAsync(token);
-            if (shipped)
-                Check(SqliteEmbeddedHosting.TakesChildren, "the SQLite shipped host advertises owned child starts");
+            await foundation.InstallAsync(token);
             await using var service = StartService(foundation);
             await service.StartAsync(token);
             var ingress = await foundation.OpenIngressAsync(token);
@@ -105,28 +100,25 @@ internal static class SqliteChildWorkflowChecks
                 await birth.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved &&
                 await abandoned.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "a live child and an absent issuance from a still-eligible parent both retain their pins");
-            var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : default;
+            var leafCancel = await NativeLeafCancelChecks.StartAsync(Open, tenant, ingress, reads, token);
             // The settlement shape starts two children in one turn, which the protected lane reserves for its own batch.
-            var settlementCancel = shipped && protection is null
+            var settlementCancel = protection is null
                 ? await NativeChildSettlementCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : null;
-            var terminalRecall = shipped ? await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, tenant, ingress, reads, token) : [];
+            var terminalRecall = await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, tenant, ingress, reads, token);
             await service.StopAsync(token);
 
             var replacement = OpenFoundation("replacement-child-owner");
-            await replacement.InstallShippedAsync(token);
+            await replacement.InstallAsync(token);
             await using var successor = StartService(replacement);
             await successor.StartAsync(token);
             var replacementIngress = await replacement.OpenIngressWithOperatorsAsync(
                 (scope, _, kind) => ReferenceEquals(scope, tenant) &&
                     kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover, token);
-            if (shipped)
-            {
-                await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, tenant, replacementIngress, reads, terminalRecall, token);
-                await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
-                await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
-                if (settlementCancel is not null)
-                    await NativeChildSettlementCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, settlementCancel, token);
-            }
+            await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, tenant, replacementIngress, reads, terminalRecall, token);
+            await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
+            await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
+            if (settlementCancel is not null)
+                await NativeChildSettlementCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, settlementCancel, token);
             var refusedRun = await NativeLeafCancelChecks.RefusedInstanceAsync(Open, tenant, leafCancel, token);
             await SendAsync(childRef, "arm-child-fault", Fixture.ArmFault);
             var parked = await WaitAsync(childRef, row => row.ParkAt is not null);
@@ -178,6 +170,9 @@ internal static class SqliteChildWorkflowChecks
             await SendAsync(raceParent, "win-race", CompositeSignal.Kind, Json.Write(new CompositeSignal(win.Id, "release", "continue")));
             var cancelled = await WaitAsync(raceChild, row => row.Status == InstanceStatus.Cancelled);
             var endedRace = await WaitAsync(raceParent, row => row is { Status: InstanceStatus.Finished, Children: null });
+            Check(await db.Database.SqlQuery<int>($"""
+                SELECT CAST(count(*) AS integer) AS "Value" FROM "Messages" WHERE "Target" = {endedRace.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
+                """).SingleAsync(token) == 0, "an ended parent settles each final notice in the commit that removes its child");
             Check(cancelled.Revision == 2 && endedRace.Revision == 2, "the losing child cancels and its final notice closes the terminal registry without a new revision");
 
             var nestedParent = await StartAsync("nested-parent", "nested-parent");
@@ -246,11 +241,11 @@ internal static class SqliteChildWorkflowChecks
                 SELECT count(*) AS "Value" FROM "FoundationRootChildCascades" WHERE "Reference" = {bulkParent.Id}
                 """).SingleAsync(token) == 0, "the persisted second cascade page reaches its last live child and closes the ledger");
 
-            var guardParent = await StartAsync("parent", "registry-guard");
-            var (_, guardChild) = await ChildAsync(guardParent);
-            var guardRunning = await WaitAsync(guardChild, row => row.Status == InstanceStatus.Running);
-            await SendAsync(guardParent, "end-with-child", Fixture.Finish);
-            var guardEnded = await WaitAsync(guardParent, row => row is { Status: InstanceStatus.Finished, Children: not null });
+            var endedParent = await StartAsync("parent", "ended-with-child");
+            var (_, heldChild) = await ChildAsync(endedParent);
+            await WaitAsync(heldChild, row => row.Status == InstanceStatus.Running);
+            await SendAsync(endedParent, "end-with-child", Fixture.Finish);
+            await WaitAsync(endedParent, row => row is { Status: InstanceStatus.Finished, Children: not null });
             if (protection is not null)
             {
                 var detachedParent = await StartAsync("detached-parent", "detached-parent");
@@ -264,29 +259,18 @@ internal static class SqliteChildWorkflowChecks
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
             var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions,
-                shipped ? null : StoreFormat.SqliteRootChildrenQualification), postgres: false, fenceInBatch: fenceInBatch);
-            await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, guardChild.Id,
-                guardParent.Id, Check, token);
+            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions), postgres: false, fenceInBatch: fenceInBatch);
+            await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
+                endedParent.Id, Check, token);
             await successor.StopAsync(token);
-            await CheckRegistryGuardAsync(guardParent, guardRunning, guardEnded);
 
-            var mismatched = shipped
-                ? SqliteEmbeddedFoundation.ForChildQualification(path, "other-format", model.Type)
-                : new SqliteEmbeddedFoundation(path, "other-format", model.Type);
-            var refused = false;
-            try { await mismatched.InstallShippedAsync(token); }
-            catch (StoreFormatException) { refused = true; }
-            Check(refused, "the SQLite installer refuses a child store from a different protocol");
             return 0;
 
             SqliteEmbeddedHostedService StartService(SqliteEmbeddedFoundation host) => protection is null
                 ? host.CreateHostedService(model, Escalate, loop, fenceInBatch)
                 : host.CreateHostedServiceWithChildBirthProtection(model, protection.ProtectAsync, Escalate, options: loop, fenceInBatch: fenceInBatch);
 
-            SqliteEmbeddedFoundation OpenFoundation(string node) => shipped
-                ? new SqliteEmbeddedFoundation(path, node, model.Type)
-                : SqliteEmbeddedFoundation.ForChildQualification(path, node, model.Type);
+            SqliteEmbeddedFoundation OpenFoundation(string node) => new(path, node, model.Type);
 
             async Task<Contract.ActorRef> StartAsync(string definition, string operation)
             {
@@ -320,53 +304,6 @@ internal static class SqliteChildWorkflowChecks
             async Task<EfStore.RootImage> WaitAsync(Contract.ActorRef target, Func<EfStore.RootImage, bool> ready) =>
                 (await EventuallyAsync(successor, () => store.ReadFirstRootAsync(tenant.Tenant, target.Id, token),
                     row => row is not null && ready(row)))!;
-
-            async Task CheckRegistryGuardAsync(Contract.ActorRef parent, EfStore.RootImage child, EfStore.RootImage ended)
-            {
-                await using var witness = await db.Database.BeginTransactionAsync(token);
-                var terminalRevision = child.Revision + 1;
-                Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = {terminalRevision},
-                        "FoundationWriteRevision" = {terminalRevision}, "FoundationTerminalAt" = 1,
-                        "FoundationTerminalRevision" = {terminalRevision}
-                    WHERE "Id" = {child.Actor.Id}
-                    """, token) == 1, "the negative witness names the exact child's terminal checkpoint");
-                var handle = CreationProtocol.TerminalNoticeId(child.Actor.Id, child.Actor.Creation, terminalRevision);
-                var key = parent.Id + "/child/notice/" + handle;
-                var body = new FoundationChildNotice(child.Actor.Id, InstanceStatus.Finished, null, child.Actor.Creation, Final: true);
-                (string Id, object Payload)[] invalid =
-                [
-                    (key + "0", DurableKeyJson.Write(body)),
-                    (key, DurableKeyJson.Write(body with { Final = false })),
-                    (key, body)
-                ];
-                foreach (var (id, payload) in invalid)
-                {
-                    await witness.CreateSavepointAsync("notice", token);
-                    var wire = "!kernel-child-notice/1:" + DurableKeyJson.Write(new { Id = handle, Payload = payload, Final = true });
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id","Target","Partition","InboxScope","Kind","Due","Start","Sender","Done","Seen",
-                            "Attempts","Trial","JobGeneration","Seq")
-                        VALUES ({id}, {ended.Actor.Id}, {new InstanceRef(ended.Actor.Id).Partition}, {InboxKey.FoundationOccurrenceScope},
-                            {Kinds.ChildFinished}, 0, {wire}, {child.Actor.Id}, false, 0, 0, 0, 0,
-                            (SELECT coalesce(max("Seq"),0) + 1 FROM "Messages"))
-                        """, token);
-                    var rejected = false;
-                    try
-                    {
-                        await db.Database.ExecuteSqlInterpolatedAsync($"""
-                            UPDATE "Instances" SET "Children" = NULL WHERE "Id" = {ended.Actor.Id}
-                            """, token);
-                    }
-                    catch (SqliteException error) when (error.SqliteErrorCode == 19 &&
-                        error.Message.Contains("Qualified actor checkpoint requires a qualified update", StringComparison.Ordinal)) { rejected = true; }
-                    await witness.RollbackToSavepointAsync("notice", token);
-                    await witness.ReleaseSavepointAsync("notice", token);
-                    if (!rejected) throw new InvalidOperationException("An invalid final child occurrence could shrink the terminal registry.");
-                }
-                await witness.RollbackAsync(token);
-                Check(true, "the guard refuses wrong occurrence identity, non-final content and an object in place of the encoded payload");
-            }
 
             async Task<T> EventuallyAsync<T>(SqliteEmbeddedHostedService owner, Func<Task<T>> read, Func<T, bool> match)
             {

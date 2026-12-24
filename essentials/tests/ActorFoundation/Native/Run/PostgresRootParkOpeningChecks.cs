@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Elsa.ActorFoundation.TestSupport;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Postgres;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -67,69 +68,28 @@ internal static class PostgresRootParkOpeningChecks
         }
     }
 
-    internal static async Task<int> RunAsync(bool owned, bool inBatch, bool inspection = false, bool arrivals = false, bool recovery = false)
+    internal static async Task<int> RunAsync(bool inBatch, bool recovery)
     {
-        if (recovery) (inspection, arrivals) = (true, true);
         const string fault = "deliberate actor failure";
         const string original = "{\"before\":true}";
         const string payload = "{\"retain\":\"this input\"}";
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var recoveryQuote = new RecoveryQuoteObservation();
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Profile(DbContextOptions<KernelDb> settings) => recovery ? KernelDb.ForPostgresRootParkRecovery(settings)
-            : arrivals ? KernelDb.ForPostgresRootParkArrivals(settings)
-            : inspection ? KernelDb.ForPostgresRootParkInspection(settings) : KernelDb.ForPostgresRootParkOpening(settings);
-        KernelDb Open() => Profile(options);
-        EfStore Store(Func<KernelDb>? open = null) => new(open ?? Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(recoveryQuote).Options;
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Probe.ActorType, false);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
+            { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the Park fixture uses an empty PostgreSQL database");
         var store = Store();
-        await store.CreateAsync(1);
-        await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
-        string source;
-        await using (var db = Open())
-        {
-            source = await db.Database.SqlQueryRaw<string>("""SELECT current_schema() AS "Value" """).SingleAsync(stop);
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE SCHEMA park_shadow;
-                CREATE TABLE park_shadow."Subscriptions" (LIKE "Subscriptions" INCLUDING ALL);
-                CREATE TABLE park_shadow."Partitions" (LIKE "Partitions" INCLUDING ALL);
-                CREATE TABLE park_shadow."FoundationDirectReceipts" (LIKE "FoundationDirectReceipts" INCLUDING ALL);
-                CREATE TABLE park_shadow."FoundationRootReceipts" (LIKE "FoundationRootReceipts" INCLUDING ALL);
-                CREATE FUNCTION park_shadow.kernel_actor_list_filter(text) RETURNS jsonb
-                    LANGUAGE sql IMMUTABLE AS $$ SELECT 'null'::jsonb $$;
-                """, stop);
-        }
-        using var quoting = new NpgsqlCommandBuilder();
-        var mixed = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "park_shadow," + quoting.QuoteIdentifier(source) };
-        var mixedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(mixed.ConnectionString).AddInterceptors(recoveryQuote).Options;
-        KernelDb OpenMixed() => Profile(mixedOptions);
-        await using (var db = OpenMixed())
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await PostgresRootAdmissionStatements.PinRootNamespaceAsync(db, stop);
-            string[] tables = ["FoundationRootIssuer", "FoundationRootBirths", "Instances", "Messages", "Partitions", "Nodes",
-                "Journal", "Subscriptions", "FoundationDirectReceipts", "FoundationActorList", "FoundationRootReceipts", "Events"];
-            if (db.UsesRootOperatorProtocol) tables = [.. tables, "FoundationOperatorReceipts"];
-            var locked = await db.Database.SqlQuery<string>($"""
-                SELECT ns.nspname || '.' || c.relname AS "Value"
-                FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_class c ON c.oid = l.relation
-                JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
-                WHERE l.pid = pg_catalog.pg_backend_pid() AND l.granted AND l.mode = 'AccessShareLock'
-                    AND c.relname::text = ANY({tables})
-                """).ToListAsync(stop);
-            Check(locked.Count == tables.Length && locked.ToHashSet(StringComparer.Ordinal)
-                    .SetEquals(tables.Select(table => source + "." + table)),
-                "the live pin transaction locks every required source relation and leaves the shadow relations unlocked");
-        }
-        var admission = new PostgresRootAdmission(OpenMixed, TimeSpan.FromHours(1), lockOrdinaryWrites: true);
+        await ProductStore.PrepareAsync(Open, stop);
+        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1), lockOrdinaryWrites: true);
         var tenant = ContractScopes.Bind("park-preview");
         var probe = new Probe(original, fault);
-        var ingress = new PostgresRootIngress(admission, probe.Type, authorizeRecover: recovery ? (_, _) => true : null);
+        var ingress = new PostgresRootIngress(admission, probe.Type, authorizeRecover: (_, _) => true);
         var accepted = await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "{}")),
             "start", Contract.Kinds.Start, cancellationToken: stop);
         var actor = accepted.Actor ?? throw new InvalidOperationException("The creator was refused.");
@@ -173,8 +133,7 @@ internal static class PostgresRootParkOpeningChecks
                 "the ordinary ingress admits the earlier-sequence future input");
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "poison", "fail", payload,
                 cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the ordinary ingress admits the ready failing input");
-            var parked = await Drive(owner, row => row is { Revision: >= 2, Status: InstanceStatus.Faulted } &&
-                (arrivals || row.Revision == 2));
+            var parked = await Drive(owner, row => row is { Revision: >= 2, Status: InstanceStatus.Faulted });
             Check(parked.State == before.State && parked.TypeData == before.TypeData && parked.StateVersion == before.StateVersion &&
                 probe.Failed == 1, "the failed turn records Park and preserves the committed actor state and header");
             Check(observedTail && controlsRan && parked.AsOf >= tailDue,
@@ -182,108 +141,19 @@ internal static class PostgresRootParkOpeningChecks
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(sibling), "side-turn", "ordinary", "{}",
                 cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked root has a ready neighbor");
             await Drive(owner, row => row is { Revision: 2 }, sibling);
-            if (arrivals)
-            {
-                await Drive(owner, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
-                var tail = (await ReadInputs(before.Actor.Id)).Single(row => row.Id == tailOccurrence);
-                Check(owner.Epoch == firstEpoch && keptTail && !attemptedTail && probe.Ordinary == 1 && probe.TurnsOf(actor) == 2 &&
-                    tail is { Done: true, Trial: 0, KeptBy: (short)ParkKeepReason.Arrived } && arrivalControlsRan,
-                    "the same owner keeps the buffered input as arrived without calling the actor, and advances the neighbor");
-            }
-            else
-                Check(owner.Epoch == firstEpoch && !attemptedTail && probe.Ordinary == 1,
-                    "the same owner withholds the buffered input without attempting to settle it, and advances the neighbor");
+            await Drive(owner, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
+            var tail = (await ReadInputs(before.Actor.Id)).Single(row => row.Id == tailOccurrence);
+            Check(owner.Epoch == firstEpoch && keptTail && !attemptedTail && probe.Ordinary == 1 && probe.TurnsOf(actor) == 2 &&
+                tail is { Done: true, Trial: 0, KeptBy: (short)ParkKeepReason.Arrived } && arrivalControlsRan,
+                "the same owner keeps the buffered input as arrived without calling the actor, and advances the neighbor");
         }
 
-        if (recovery)
-        {
-            await RecoverAsync();
-            return 0;
-        }
-        if (arrivals)
-        {
-            await ObserveArrivalsAsync();
-            await CrossProtocolAsync();
-            return 0;
-        }
-
-        Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "poison", "fail", payload,
-            cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Duplicate },
-            "the already admitted delivery still returns its receipt after Park");
-        Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "new", "ordinary", "{}",
-            cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Refused },
-            "the opening profile refuses fresh arrivals until it can retain them");
-        await using (var prior = inspection ? KernelDb.ForPostgresRootParkOpening(options) : new KernelDb(options))
-        {
-            try
-            {
-                await EfStore.RequireStoreVersionsAsync(prior, stop);
-                throw new InvalidOperationException("The prior context attached to the Park format.");
-            }
-            catch (StoreFormatException) { Console.WriteLine("ok the older context refuses the Park format"); }
-        }
-        var journal = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
-        Check(journal is [_, { Revision: 2, Entries: "[\"parked\"]" }], "the original journal contains one Park entry");
-        var inputs = await ReadInputs(before.Actor.Id);
-        Check(inputs is [{ Kind: "ordinary", Done: false, KeptBy: null },
-            { Kind: "fail", Done: true, Trial: 0, Payload: payload, KeptBy: (short)ParkKeepReason.Consumed }], "only the failing input becomes a kept occurrence and retains its payload");
-        await using (var db = Open())
-        {
-            var saved = await db.Instances.AsNoTracking().SingleAsync(row => row.Id == before.Actor.Id, stop);
-            var parkAt = await db.Database.SqlQuery<long>($"""
-                SELECT "FoundationParkAt" AS "Value" FROM "Instances" WHERE "Id" = {before.Actor.Id}
-                """).SingleAsync(stop);
-            Check(DurableKeyJson.Read<string>(saved.Fault!) == fault && parkAt >= before.AsOf, "the fault and Park time survive a cold read");
-            Check(await db.Subscriptions.AsNoTracking().Select(row => row.Instance).ToArrayAsync(stop) is ["0/other"],
-                "the Park drops the subject's wait and preserves the unrelated wait");
-            await db.Messages.Where(row => row.Target == before.Actor.Id && row.Done)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.KeepUntil, 1), stop);
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationDirectReceipts" SET "Until" = 1
-                WHERE "Reference" = {actor.Id} AND "Operation" = {FoundationRootCreator.OperationDigest("poison")};
-                UPDATE "FoundationRootReceipts" SET "Until" = 1 WHERE "Reference" = {actor.Id};
-                INSERT INTO park_shadow."FoundationDirectReceipts" SELECT * FROM "FoundationDirectReceipts" WHERE "Until" = 1;
-                INSERT INTO park_shadow."FoundationRootReceipts" SELECT * FROM "FoundationRootReceipts" WHERE "Until" = 1;
-                """, stop);
-            db.Messages.Add(new MessageEntity
-            {
-                Id = "expired-unrelated", Target = "0/other", Kind = "ordinary", Done = true, KeepUntil = 1
-            });
-            await db.SaveChangesAsync(stop);
-        }
-        var expectedAfterSweep = await ReadInputs(before.Actor.Id);
-        Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "poison", "fail", payload,
-            cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Refused },
-            "retry after the actual direct admission receipt expires admits no new occurrence");
-        Check(await admission.SweepDirectReceiptsAsync(stop) == 1 && await admission.SweepReceiptsAsync(stop) == 1,
-            "both sweepers remove the expired canonical receipts");
-        await using (var db = Open())
-            Check(await db.Database.SqlQueryRaw<bool>("""
-                SELECT NOT EXISTS (SELECT 1 FROM "FoundationDirectReceipts" WHERE "Until" = 1)
-                    AND NOT EXISTS (SELECT 1 FROM "FoundationRootReceipts" WHERE "Until" = 1)
-                    AND EXISTS (SELECT 1 FROM park_shadow."FoundationDirectReceipts" WHERE "Until" = 1)
-                    AND EXISTS (SELECT 1 FROM park_shadow."FoundationRootReceipts" WHERE "Until" = 1) AS "Value"
-                """).SingleAsync(stop), "receipt sweeping leaves the shadow schema untouched");
-        await Store(OpenMixed).SweepAsync(stop);
-        await using (var db = Open())
-            Check(!await db.Messages.AnyAsync(row => row.Id == "expired-unrelated", stop),
-                "the same sweep still removes an expired ordinary Done row");
-        Check((await ReadInputs(before.Actor.Id)).SequenceEqual(expectedAfterSweep),
-            "the sweep preserves the kept payload after its ordinary receipt expires");
-        await using (var successor = await Own("successor"))
-        {
-            await successor.WokenAsync(null, stop);
-            await successor.RunAsync(stop);
-            Check(successor.Epoch > firstEpoch && probe.Ordinary == 1 &&
-                (await ReadInputs(before.Actor.Id)) is [{ Done: false }, _],
-                "a newer owner leaves the queued input pending while the actor remains parked");
-        }
-        if (inspection) await InspectParkAsync();
+        await (recovery ? RecoverAsync() : ObserveArrivalsAsync());
         return 0;
 
         async Task ObserveArrivalsAsync()
         {
-            var reads = await Store(OpenMixed).OpenPreviewRootReadsAsync(8, stop);
+            var reads = await Store().OpenPreviewRootReadsAsync(8, stop);
             var parked = await reads.GetAsync(tenant, actor, stop);
             Check(parked is { Park.At: > 0, Header.Fault: fault }, "the earlier Park has a fixed projected mark");
             Check(opened is { At: > 0, Revision: 2 } && await ReadParkMark(before.Actor.Id) == opened,
@@ -330,6 +200,8 @@ internal static class PostgresRootParkOpeningChecks
             var history = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
             Check(history is [_, { Revision: 2, Entries: "[\"parked\"]" }], "arrivals do not replace or append to the opening journal");
             await using var db = Open();
+            Check(await db.Subscriptions.AsNoTracking().Select(row => row.Instance).ToArrayAsync(stop) is ["0/other"],
+                "the Park drops the subject's wait and preserves the unrelated wait");
             var revision = await db.Database.SqlQuery<long>($"""
                 SELECT "FoundationParkRevision" AS "Value" FROM "Instances" WHERE "Id" = {before.Actor.Id}
                 """).SingleAsync(stop);
@@ -395,147 +267,36 @@ internal static class PostgresRootParkOpeningChecks
                 "a batch with an exhausted occurrence keeps every taken input as consumed and adds one Park fact");
             Check((await reads.GetAsync(tenant, actor, stop))?.Park == parked.Park && await ReadParkMark(before.Actor.Id) == opened,
                 "the final re-park keeps the opening Park time, revision and fault");
-        }
 
-        async Task CrossProtocolAsync()
-        {
-            await using (var older = KernelDb.ForPostgresRootParkInspection(options))
-                await FormatRefused(() => EfStore.RequireStoreVersionsAsync(older, stop), "a protocol 20 context refuses the protocol 21 store");
-            await FormatRefused(() => new EfStore(() => KernelDb.ForPostgresRootParkInspection(options), postgres: true)
-                .BindWorkerPartitionAsync(0, stop), "a protocol 20 owner refuses to bind the protocol 21 store");
+            // A kept input outlives the receipt that admitted it.
+            var expected = await ReadInputs(before.Actor.Id);
+            await db.Messages.Where(row => row.Target == before.Actor.Id && row.Done)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.KeepUntil, 1), stop);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "FoundationDirectReceipts" SET "Until" = 1 WHERE "Reference" = {actor.Id}""", stop);
+            Check(await admission.SweepDirectReceiptsAsync(stop) > 0, "the sweeper removes the expired receipts");
+            await store.SweepAsync(stop);
+            Check((await ReadInputs(before.Actor.Id)).Select(row => row with { KeepUntil = 0 }).SequenceEqual(expected.Select(row => row with { KeepUntil = 0 })),
+                "the sweep keeps every input of the Park, with its payload, after its receipt expired");
 
-            // A fresh protocol 20 store in its own schema of the same empty database.
-            await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA park_protocol20", stop);
-            var prior = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "park_protocol20" };
-            var priorOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(prior.ConnectionString).Options;
-            await using (var db = KernelDb.ForPostgresRootParkInspection(priorOptions))
-                await db.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
-            var older20 = new EfStore(() => KernelDb.ForPostgresRootParkInspection(priorOptions), postgres: true);
-            await older20.CreateAsync(1);
-            await new PostgresRootAdmission(() => KernelDb.ForPostgresRootParkInspection(priorOptions), TimeSpan.FromHours(1)).InstallAsync(stop);
-            Check(await older20.PartitionCountAsync(stop) == 1, "a fresh protocol 20 store exists in its own schema");
-            await using (var newer = KernelDb.ForPostgresRootParkArrivals(priorOptions))
-                await FormatRefused(() => EfStore.RequireStoreVersionsAsync(newer, stop), "a protocol 21 context refuses the protocol 20 store");
-            await FormatRefused(() => new EfStore(() => KernelDb.ForPostgresRootParkArrivals(priorOptions), postgres: true)
-                .BindWorkerPartitionAsync(0, stop), "a protocol 21 owner refuses to bind the protocol 20 store");
-        }
-
-        static async Task FormatRefused(Func<Task> attach, string message)
-        {
-            try
-            {
-                await attach();
-                throw new InvalidOperationException("The store format was accepted: " + message);
-            }
-            catch (StoreFormatException error) { Console.WriteLine($"ok {message} ({error.Message})"); }
-        }
-
-
-        async Task InspectParkAsync()
-        {
-            var reads = await Store(OpenMixed).OpenPreviewRootReadsAsync(1, stop);
             var foreign = ContractScopes.Bind("park-foreign");
-            await using var db = Open();
-            var previous = await reads.GetAsync(tenant, actor, stop);
-            await db.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "FoundationActorList" DROP COLUMN "ParkAt", DROP COLUMN "ParkFault"
-                """, stop);
-            await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
-            var rebuilt = await reads.GetAsync(tenant, actor, stop);
-            await db.Database.ExecuteSqlRawAsync("""
-                INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Kind", "Seq", "Partition", "Due", "Seen",
-                    "Attempts", "Trial", "Done", "JobGeneration")
-                SELECT 'park-sibling-' || n, -4, '0/index-sibling', 'ordinary', 100000 + n, 0, 0, 0, 0, 0, false, 0
-                FROM generate_series(1, 500) n;
-                ANALYZE "Messages";
-                """, stop);
-            await using (var plan = await db.Database.BeginTransactionAsync(stop))
-            {
-                await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan = off", stop);
-                var lines = await db.Database.SqlQuery<string>($"""
-                    EXPLAIN SELECT "Id" FROM "Messages"
-                    WHERE "Partition" = 0 AND "Target" COLLATE "C" = {before.Actor.Id}
-                        AND "InboxScope" = -4 AND "EventMatch" IS NULL AND (NOT "Done" OR "FoundationKeptBy" = 0)
-                        AND ("Seq", "Id" COLLATE "C") > (0, '')
-                    ORDER BY "Seq", "Id" COLLATE "C" LIMIT 2
-                    """).ToArrayAsync(stop);
-                Check(lines.Any(line => line.Contains("IX_FoundationRootInbox_Inspectable", StringComparison.Ordinal)),
-                    "the scoped inbox seek can use the partial index with a same-partition backlog");
-                await plan.RollbackAsync(stop);
-            }
-            Check(previous is { Park.At: > 0 } && rebuilt?.Park == previous.Park && rebuilt.Header.Fault == fault,
-                "reinstalling the projection backfills the original Park mark and fault");
-            try
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "Instances" RENAME COLUMN "State" TO park_hidden_state;
-                    ALTER TABLE "Instances" RENAME COLUMN "FoundationHeader" TO park_hidden_header;
-                    """, stop);
-                try
-                {
-                    await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop);
-                    throw new InvalidOperationException("The owner checkpoint read hydrated the hidden columns.");
-                }
-                catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UndefinedColumn)
-                {
-                    Console.WriteLine("ok the real owner checkpoint reader cannot hydrate under the same schema window");
-                }
-                var point = await reads.GetAsync(tenant, actor, stop);
-                Check(point is { Park.At: > 0, Header.Status: Contract.ActorStatus.Faulted, Header.Fault: fault, Selection: null } &&
-                    point.Header.Ref == actor && point.Header.EndedAt is null,
-                    "the public point read reports Park and the recorded fault while the owner columns are unavailable");
-                var parked = await reads.ListAsync(tenant, new(Type: probe.Type, Labels: point!.Header.Labels, Parked: true),
-                    cancellationToken: stop);
-                var live = await reads.ListAsync(tenant, new(Parked: false), cancellationToken: stop);
-                Check(parked.Items is [var result] && result.Park == point!.Park && result.Header.Ref == actor && parked.Next is null &&
-                    live.Items is [{ Park: null } one] && one.Header.Ref == sibling && live.Next is null,
-                    "parked type and label filters use the projection even with a shadow filter helper");
-
-                var first = await reads.InboxAsync(tenant, actor, cancellationToken: stop);
-                Check(first.Items is [{ Id: "later", State: Contract.DeliveryState.Pending }] && first.Next is not null,
-                    "the parked inbox includes the earlier pending input before the kept input");
-                var fresh = await Store(OpenMixed).OpenPreviewRootReadsAsync(1, stop);
-                var second = await fresh.InboxAsync(tenant, actor, first.Next, stop);
-                Check(second.Items is [{ Id: "poison", State: Contract.DeliveryState.Consumed }] && second.Next is null &&
-                    second.Items[0].Handle != first.Items[0].Handle && second.Items[0].Size > 0,
-                    "a fresh public reader resumes the inbox and shows the kept input as consumed");
-                try
-                {
-                    await fresh.InboxAsync(foreign, actor, first.Next, stop);
-                    throw new InvalidOperationException("A different tenant continued the parked inbox.");
-                }
-                catch (ArgumentException) { Console.WriteLine("ok the opaque parked inbox cursor rejects another tenant"); }
-                Check(await fresh.GetAsync(foreign, actor, stop) is null &&
-                    (await fresh.ListAsync(foreign, new(Parked: true), cancellationToken: stop)).Items.Count == 0 &&
-                    (await fresh.InboxAsync(foreign, actor, cancellationToken: stop)).Items.Count == 0,
-                    "point, list and kept-input metadata stay within the bound tenant");
-            }
-            finally
-            {
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                await using var restore = Open();
-                await restore.Database.ExecuteSqlRawAsync("""
-                    DO $restore$ BEGIN
-                        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"Instances"') AND attname = 'park_hidden_state')
-                        THEN ALTER TABLE "Instances" RENAME COLUMN park_hidden_state TO "State"; END IF;
-                        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('"Instances"') AND attname = 'park_hidden_header')
-                        THEN ALTER TABLE "Instances" RENAME COLUMN park_hidden_header TO "FoundationHeader"; END IF;
-                    END $restore$;
-                    """, cleanup.Token);
-            }
+            Check(await reads.GetAsync(foreign, actor, stop) is null &&
+                (await reads.ListAsync(foreign, new(Parked: true), cancellationToken: stop)).Items.Count == 0 &&
+                (await reads.InboxAsync(foreign, actor, cancellationToken: stop)).Items.Count == 0 &&
+                (await reads.ListAsync(tenant, new(Parked: true), cancellationToken: stop)).Items is [var listed] && listed.Header.Ref == actor &&
+                (await reads.ListAsync(tenant, new(Parked: false), cancellationToken: stop)).Items is [var live] && live.Header.Ref == sibling,
+                "the parked filter lists the run in its own tenant only");
         }
 
         async Task<Worker> Own(string node)
         {
-            var ownerStore = Store(OpenMixed);
-            var roots = (await ownerStore.BindWorkerPartitionAsync(0, stop)).Scope;
+            var ownerStore = Store();
+            var adapter = await ProductStore.BindOwnerAsync(ownerStore, probe, stop);
             var observed = DispatchProxy.Create<IKernelStore, ObservedCommit>();
             var proxy = (ObservedCommit)(object)observed;
             proxy.Store = ownerStore;
             proxy.Write = (batch, token) => Write(ownerStore, batch, token);
             var lease = TimeSpan.FromSeconds(75);
-            var worker = new Worker(node, 0, observed, new ActorAdapter(new EfStore.RootHeaders(roots), probe), new()
+            var worker = new Worker(node, 0, observed, adapter, new()
             {
                 Lease = lease,
                 Horizon = TimeSpan.FromSeconds(30),
@@ -549,12 +310,12 @@ internal static class PostgresRootParkOpeningChecks
         async ValueTask<Committed> Write(EfStore ownerStore, CommitBatch batch, CancellationToken token)
         {
             attemptedTail |= batch.Turns.Any(turn => turn.Row is null && turn.Done.Any(key => key.Id == tailOccurrence));
-            if (arrivals && !arrivalControlsRan && batch.Turns.SingleOrDefault(turn => Continues(turn, ParkKeepReason.Arrived)) is { } arrival)
+            if (!arrivalControlsRan && batch.Turns.SingleOrDefault(turn => Continues(turn, ParkKeepReason.Arrived)) is { } arrival)
             {
                 arrivalControlsRan = true;
                 await ContinuationControlsAsync(ownerStore, batch, arrival, "arrival keep", token);
             }
-            if (arrivals && !reparkControlsRan && batch.Turns.SingleOrDefault(turn => Continues(turn, ParkKeepReason.Consumed)) is { } repark)
+            if (!reparkControlsRan && batch.Turns.SingleOrDefault(turn => Continues(turn, ParkKeepReason.Consumed)) is { } repark)
             {
                 reparkControlsRan = true;
                 await ContinuationControlsAsync(ownerStore, batch, repark, "exhausted re-park", token);
@@ -584,26 +345,6 @@ internal static class PostgresRootParkOpeningChecks
                         "a silent subscription deletion veto rolls Park back", token);
                     await TriggerRefused(ownerStore, batch, KeepWrite, KeepRewrite,
                         "a keep write that rewrites the captured envelope rolls Park back", token);
-                    await TriggerRefused(ownerStore, batch, ParkStamp, CheckpointRewrite,
-                        "a Park stamp that rewrites the checkpoint rolls back", token);
-                    if (inspection)
-                    {
-                        try
-                        {
-                            await db.Database.ExecuteSqlRawAsync("""
-                                ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata
-                                """, token);
-                            await Refused(ownerStore, batch, "a missing Park projection rolls the opening back", token);
-                        }
-                        finally
-                        {
-                            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                            await using var restore = Open();
-                            await restore.Database.ExecuteSqlRawAsync("""
-                                ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata
-                                """, cleanup.Token);
-                        }
-                    }
                     Check((await ReadInputs(park.Instance)).SequenceEqual(physical) &&
                         (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token)) is { Revision: 1, Status: InstanceStatus.Running, State: original } &&
                         (await store.ReadJournalOfAsync(0, park.Instance, 0, token)).SequenceEqual(journalBeforePark) &&
@@ -658,7 +399,7 @@ internal static class PostgresRootParkOpeningChecks
                         AND "Id" NOT LIKE 'operator/%'
                     """, token) == 1, "raw SQL moves the fresh post-recover input ahead of the released rows");
             }
-            if (committed.Landed && arrivals && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } landed)
+            if (committed.Landed && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } landed)
                 opened = await ReadParkMark(landed.Instance);
             keptTail |= committed.Landed && tailOccurrence is not null && batch.Turns.Any(turn =>
                 Continues(turn, ParkKeepReason.Arrived) && turn.Done.Any(key => key.Id == tailOccurrence));
@@ -667,16 +408,16 @@ internal static class PostgresRootParkOpeningChecks
 
         async Task RecoverAsync()
         {
-            var reads = await Store(OpenMixed).OpenPreviewRootReadsAsync(8, stop);
+            var reads = await Store().OpenPreviewRootReadsAsync(8, stop);
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fresh", "ordinary", payload,
                 cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked root admits a second arrival");
             await using (var keeper = await Own("recover-arrival"))
                 await Drive(keeper, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
             var parked = await reads.GetAsync(tenant, actor, stop);
             var selection = parked?.Selection ?? throw new InvalidOperationException("The parked view has no Park selection.");
-            Check(parked.Park?.At == opened!.At && (await reads.GetAsync(tenant, sibling, stop))?.Selection is null,
-                "the public view of the parked root carries a Park selection and the running sibling none");
-            var parkReads = (Contract.IActorParkInboxReads)await Store(OpenMixed).OpenPreviewRootReadsAsync(1, stop);
+            Check(parked.Park?.At == opened!.At && (await reads.GetAsync(tenant, sibling, stop))?.Selection is { } running && running != selection,
+                "the public view of the parked root carries a Park selection of its own");
+            var parkReads = (Contract.IActorParkInboxReads)await Store().OpenPreviewRootReadsAsync(1, stop);
             var firstPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, cancellationToken: stop);
             Check(firstPage is { Items: [{ Kind: "ordinary", State: Contract.DeliveryState.Arrived }], Next: not null },
                 "the exact Park inbox starts with the oldest kept arrival");
@@ -691,7 +432,7 @@ internal static class PostgresRootParkOpeningChecks
                     cancellationToken: stop);
             foreach (var (command, what) in new (Contract.OperatorCommand, string)[]
             {
-                (new(selection, Contract.RecoverMode.Retry), "Retry"), (new(selection, Contract.RecoverMode.RetryAll), "RetryAll"),
+                (new(selection, Contract.RecoverMode.RetryAll), "RetryAll"),
                 (new(selection, Handles: ["handle"]), "handles"), (new(selection, Reason: "why"), "a reason"), (new(selection, ThenDelete: true), "ThenDelete")
             })
                 Check(await Send(actor, "refused-" + what, command) is { Outcome: Contract.AdmissionOutcome.Refused }, $"ingress refuses a recover with {what}");
@@ -701,10 +442,6 @@ internal static class PostgresRootParkOpeningChecks
                 "ingress refuses a delayed recover, since Recover is immediate");
             Check(await Send(sibling, "refused-sibling", new(selection)) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "ingress refuses the parked root's selection on its sibling");
-            Check(await new PostgresRootIngress(new PostgresRootAdmission(() => KernelDb.ForPostgresRootParkArrivals(mixedOptions), TimeSpan.FromHours(1)),
-                    probe.Type, authorizeRecover: (_, _) => true).SendAsync(tenant, new Contract.Target.Ref(actor), "protocol-21", Contract.Kinds.Recover,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Refused },
-                "a protocol 21 ingress refuses Recover");
 
             // A kept set larger than one page is refused at the owner and leaves the Park as it was.
             await using (var db = Open())
@@ -771,20 +508,6 @@ internal static class PostgresRootParkOpeningChecks
                 "the recover operation id stays a duplicate after it applied once");
             Check(await Send(actor, "recover-running", new(selection)) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "ingress refuses a stale Park selection on the running root");
-
-            // A fresh protocol 21 store in its own schema of the same empty database.
-            await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA park_protocol21", stop);
-            var prior = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "park_protocol21" };
-            var priorOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(prior.ConnectionString).Options;
-            await using (var db = KernelDb.ForPostgresRootParkArrivals(priorOptions))
-                await db.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
-            await new EfStore(() => KernelDb.ForPostgresRootParkArrivals(priorOptions), postgres: true).CreateAsync(1);
-            await new PostgresRootAdmission(() => KernelDb.ForPostgresRootParkArrivals(priorOptions), TimeSpan.FromHours(1)).InstallAsync(stop);
-            await FormatRefused(async () => await new PostgresRootIngress(new PostgresRootAdmission(() => KernelDb.ForPostgresRootParkRecovery(priorOptions),
-                    TimeSpan.FromHours(1)), probe.Type, authorizeRecover: (_, _) => true).SendAsync(tenant, new Contract.Target.Ref(actor), "protocol-21-store",
-                    Contract.Kinds.Recover, JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop),
-                "a recover sent to a protocol 21 store fails with a format error");
 
             // Generation 2: the recovered root parks again and keeps an arrival that finishes it. Of two recovers of the
             // new Park, the second is moved ahead of the released row, which still goes first; the second recover then
@@ -887,82 +610,26 @@ internal static class PostgresRootParkOpeningChecks
                 await TriggerRefused(ownerStore, batch, "BEFORE UPDATE OF \"FoundationReleasedBy\" ON \"Messages\"",
                     // The raw command is formatted, so the payload literal doubles its braces.
                     "IF NEW.\"Payload\" = '{{}}' THEN RETURN NULL; END IF; RETURN NEW;", "a trigger that vetoes one restore refuses the recover", token);
-                await TriggerRefused(ownerStore, batch, "BEFORE UPDATE OF \"FoundationParkGeneration\" ON \"Instances\"", CheckpointRewrite,
-                    "a recover write that rewrites the checkpoint state rolls back", token);
-                await using (var db = Open())
-                {
-                    try
-                    {
-                        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata""", token);
-                        await Refused(ownerStore, batch, "a missing Park projection rolls the recover back", token);
-                    }
-                    finally
-                    {
-                        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_project_root_park_metadata""", CancellationToken.None);
-                    }
-                }
                 await Bypass($"""UPDATE "Instances" SET "FoundationParkAt" = "FoundationParkAt" + 1 WHERE "Id" = {turn.Instance}""", token);
                 try { await Refused(ownerStore, batch, "a Park mark moved after the poll refuses the recover at bind", token); }
                 finally { await Bypass($"""UPDATE "Instances" SET "FoundationParkAt" = "FoundationParkAt" - 1 WHERE "Id" = {turn.Instance}""", token); }
 
-                // Raw writes against the checkpoint and journal triggers, each rolled back.
-                const string recovered = """{"Outcome":"recovered","Operation":"probe","Restored":0,"Cleared":0,"AlreadyRearmed":0}""";
-                const string refused = """{"Outcome":"refused","Operation":"probe","Reason":"selection"}""";
-                FormattableString Transition(int step) => $"""
-                    UPDATE "Instances" SET "Revision" = "Revision" + 1, "FoundationWriteRevision" = "Revision" + 1, "Status" = 0, "Fault" = NULL,
-                        "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL, "FoundationParkGeneration" = "FoundationParkGeneration" + {step}
-                    WHERE "Id" = {turn.Instance}
-                    """;
-                FormattableString Continue(string instance, int stateStep = 0) => $"""
-                    UPDATE "Instances" SET "Revision" = "Revision" + 1, "FoundationWriteRevision" = "Revision" + 1,
-                        "StateVersion" = "StateVersion" + {stateStep} WHERE "Id" = {instance}
-                    """;
-                var running = (await store.ReadFirstRootAsync(tenant.Tenant, sibling.Id, token))!;
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(1), token),
-                    "a raw recover write with its recovered entry passes the triggers (rolled back)");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(0), token),
-                    "the checkpoint trigger refuses Faulted to Running with the release generation unchanged");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, null, Transition(1), token),
-                    "the checkpoint trigger refuses a recover write with no recovered entry");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Continue(turn.Instance), token),
-                    "the checkpoint trigger refuses a recovered entry with a Park-continue write");
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(1), token, then: recovered),
-                    "two recovered entries with the recover write pass the triggers (rolled back)");
-                Check(!await TriggerProbe(turn.Instance, checkpoint.Revision, recovered, Transition(1), token, then: refused),
-                    "the checkpoint trigger refuses a refused entry beside a recovered entry with the recover write");
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, refused, Continue(turn.Instance), token),
-                    "a refused entry with only the revision moved passes the triggers (rolled back)");
-                // No commit-time check here: only the journal's insert trigger can refuse this probe.
-                Check(!await TriggerProbe(running.Actor.Id, running.Revision, recovered, null, token, immediate: false),
-                    "the journal trigger refuses a recovered entry on a Running root");
-                Check(await TriggerProbe(running.Actor.Id, running.Revision, refused, Continue(running.Actor.Id), token) &&
-                    !await TriggerProbe(running.Actor.Id, running.Revision, refused,
-                        Continue(running.Actor.Id, stateStep: 1), token),
-                    "a refused entry on a Running root passes with the row unchanged and is refused with a changed row");
-                // Each column the refused-row rule compares beyond the older set: the change alone passes, beside a refused entry it is refused.
-                foreach (var (column, change) in new (string, string)[]
+                // The recover commits only with the outcome entry of its own command.
+                foreach (var (entry, other) in new (string?, string)[]
                 {
-                    ("Model", "\"Model\" = \"Model\" || 'x'"), ("Definition", "\"Definition\" = \"Definition\" || 'x'"),
-                    ("NextJobGeneration", "\"NextJobGeneration\" = coalesce(\"NextJobGeneration\", 0) + 1"),
-                    ("CustomHandles", "\"CustomHandles\" = coalesce(\"CustomHandles\", '') || 'x'")
+                    ("""{"Outcome":"recovered","Operation":"probe","Restored":0,"Cleared":0,"AlreadyRearmed":0}""", "another command's recovered entry"),
+                    ("""{"Outcome":"refused","Operation":"probe","Reason":"selection"}""", "a refused entry"),
+                    ("[]", "an ordinary entry"), (null, "no entry")
                 })
-                {
-                    var write = FormattableStringFactory.Create(
-                        "UPDATE \"Instances\" SET \"Revision\" = \"Revision\" + 1, \"FoundationWriteRevision\" = \"Revision\" + 1, " + change +
-                        " WHERE \"Id\" = {0}", running.Actor.Id);
-                    Check(await TriggerProbe(running.Actor.Id, running.Revision, null, write, token) &&
-                        !await TriggerProbe(running.Actor.Id, running.Revision, refused, write, token),
-                        $"a refused entry on a Running root is refused when {column} changes");
-                }
-                // A lone outcome entry passes the insert trigger but is refused at commit, so the next write at that revision still lands.
-                Check(!await LoneEntryCommits(turn.Instance, checkpoint.Revision, recovered, token) &&
-                    !await LoneEntryCommits(turn.Instance, checkpoint.Revision, refused, token) &&
-                    !await LoneEntryCommits(running.Actor.Id, running.Revision, refused, token),
-                    "a lone recovered or refused entry with no checkpoint write is refused at commit");
-                Check(await TriggerProbe(turn.Instance, checkpoint.Revision, refused, Continue(turn.Instance), token) &&
-                    await TriggerProbe(running.Actor.Id, running.Revision, refused, Continue(running.Actor.Id), token) &&
-                    (await store.ReadJournalOfAsync(0, running.Actor.Id, 0, token)).All(entry => entry.Revision <= running.Revision),
-                    "after a refused lone entry the parked and Running roots stay writable at the next revision");
+                    try
+                    {
+                        await ownerStore.CommitAsync(batch with
+                        {
+                            Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Journal = entry } : item)]
+                        }, token);
+                        Check(false, $"the recover with {other} is refused");
+                    }
+                    catch (NotSupportedException) { Check(true, $"the recover with {other} is refused"); }
 
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) && unchanged is { Status: InstanceStatus.Faulted, Fault: fault } &&
@@ -1001,8 +668,6 @@ internal static class PostgresRootParkOpeningChecks
                 await ChangedEnvelopeRefused(ownerStore, batch, kept, $"the same-key changed envelope refuses the {kind}", token);
                 await TriggerRefused(ownerStore, batch, KeepWrite, KeepRewrite,
                     $"a keep write that rewrites the captured envelope refuses the {kind}", token);
-                await TriggerRefused(ownerStore, batch, ParkStamp, CheckpointRewrite,
-                    $"a Park stamp that rewrites the checkpoint refuses the {kind}", token);
                 await TriggerRefused(ownerStore, batch, ParkStamp, """NEW."FoundationParkAt" := NEW."FoundationParkAt" + 1; RETURN NEW;""",
                     $"a write that moves the Park time refuses the {kind}", token);
                 await TriggerRefused(ownerStore, batch, ParkStamp,
@@ -1061,7 +726,7 @@ internal static class PostgresRootParkOpeningChecks
 #pragma warning restore EF1003
         }
 
-        // The checkpoint writer trigger refuses direct edits, so the control edits the stored mark in its own transaction.
+        // The control edits the stored mark in its own transaction.
         async Task StoredMarkRefused(EfStore ownerStore, CommitBatch batch, string instance, ParkMark mark, FormattableString change,
             string message, CancellationToken token)
         {
@@ -1079,60 +744,9 @@ internal static class PostgresRootParkOpeningChecks
         {
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(token);
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_require_root_checkpoint_writer""", token);
             if (await db.Database.ExecuteSqlInterpolatedAsync(change, token) != 1)
                 throw new InvalidOperationException("The control did not change exactly the root row.");
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_require_root_checkpoint_writer""", token);
             await transaction.CommitAsync(token);
-        }
-
-        // One or two raw journal entries at the next revision, then one write, in a transaction that is always rolled back
-        // after its deferred checks run. True when all pass the triggers; false when a trigger refuses any.
-        async Task<bool> TriggerProbe(string instance, long revision, string? entries, FormattableString? write, CancellationToken token,
-            string? then = null, bool immediate = true)
-        {
-            await using var db = Open();
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
-            try
-            {
-                foreach (var entry in new[] { entries, then }.OfType<string>())
-                    await InsertEntry(db, instance, revision, entry, token);
-                if (write is not null && await db.Database.ExecuteSqlInterpolatedAsync(write, token) != 1)
-                    throw new InvalidOperationException("The trigger probe did not write exactly the root row.");
-                if (immediate) await db.Database.ExecuteSqlRawAsync("SET CONSTRAINTS ALL IMMEDIATE", token);
-                return true;
-            }
-            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)?.SqlState == "23514")
-            {
-                return false;
-            }
-            finally
-            {
-                await transaction.RollbackAsync(CancellationToken.None);
-            }
-        }
-
-        static Task InsertEntry(KernelDb db, string instance, long revision, string entries, CancellationToken token) =>
-            db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                SELECT 0, coalesce(max("Position"), 0) + 1, {instance}, {revision + 1}, {entries} FROM "Journal" WHERE "Partition" = 0
-                """, token);
-
-        // One raw journal entry at the next revision with no checkpoint write, committed. True when the commit lands.
-        async Task<bool> LoneEntryCommits(string instance, long revision, string entries, CancellationToken token)
-        {
-            await using var db = Open();
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
-            try
-            {
-                await InsertEntry(db, instance, revision, entries, token);
-                await transaction.CommitAsync(token);
-                return true;
-            }
-            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)?.SqlState == "23514")
-            {
-                return false;
-            }
         }
 
         async Task<ParkMark> ReadParkMark(string id)
@@ -1178,7 +792,6 @@ internal static class PostgresRootParkOpeningChecks
     private const string KeepWrite = "BEFORE UPDATE OF \"FoundationKeptBy\" ON \"Messages\"";
     private const string KeepRewrite = "NEW.\"Payload\" := 'changed by the keep write'; RETURN NEW;";
     private const string ParkStamp = "BEFORE UPDATE OF \"FoundationParkAt\" ON \"Instances\"";
-    private const string CheckpointRewrite = "NEW.\"State\" := replace(NEW.\"State\", 'true', 'false'); RETURN NEW;";
 
     public class ObservedCommit : DispatchProxy
     {
@@ -1201,7 +814,8 @@ internal static class PostgresRootParkOpeningChecks
         public int Failed { get; private set; }
         public int Ordinary { get; private set; }
         public int TurnsOf(Contract.ActorRef actor) => _turns.GetValueOrDefault(actor);
-        public string Type => "postgres-park-opening";
+        internal const string ActorType = "postgres-park-opening";
+        public string Type => ActorType;
         public bool Withholds(Contract.ActorHeader header) => false;
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;

@@ -5,31 +5,18 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresSelfSetChecks
 {
-    internal static async Task<int> RunAsync(bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh dedicated database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootSelf(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
-        await store.CreateAsync(2);
+        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        await ProductStore.PrepareAsync(Open, stop, 2);
         var ingress = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await ingress.InstallAsync(stop);
-        await store.EnableRootSelfSendsAsync(stop);
-        if (!owned)
-        {
-            try { store.BindWorkerNode(); }
-            catch (NotSupportedException) when (!store.OwnedSetsAvailable)
-            {
-                await using var untouched = Open();
-                Require(!await untouched.Partitions.AnyAsync(p => p.Owner != null, stop) &&
-                    !await untouched.Messages.AnyAsync(stop), "the EF writer declines grouped ownership before changing the database");
-                return 0;
-            }
-            throw new InvalidOperationException("Unexpected grouped EF writer.");
-        }
+        await ProductStore.EnableOwnerAsync(store, stop);
         store.BindWorkerNode();
 
         const string tenant = "flow-set";
@@ -43,12 +30,11 @@ internal static class PostgresSelfSetChecks
             var creator = (await ingress.ReadPendingCreatorAsync(tenant, reference, stop))!;
             var p = creator.Target.Partition;
             if (emitted.ContainsKey(p)) continue;
-            Require((await store.CommitFirstRootAsync(tenant, reference, creator, fences[p], life, null, 1, "root",
-                new Dictionary<string, string>(), """["birth"]""", stop)).Landed, "initial checkpoint");
+            Require((await store.CommitAsync(CommitBatch.Owned([fences[p]], life, false,
+                [ProductStore.Birth(tenant, reference, creator, "null", """["birth"]""")], [], []), stop)).Landed, "initial checkpoint");
             fences[p] = fences[p] with { Position = 1 };
             var id = creator.Target.Id;
-            var handle = FoundationSelfSend.Issue(store.RootSelfIssuer!.Handle, CreationProtocol.Origin(id, 1), 2, 0, null);
-            var follow = FoundationSelfSend.Create(id, 1, handle, "step", "resume");
+            var follow = ProductStore.SelfSend(store, id, 2, 0, "step", "resume");
             emitted.Add(p, follow);
             await ingress.AdmitDirectAsync(tenant, reference, "begin", "begin", cancellationToken: stop);
             var direct = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();

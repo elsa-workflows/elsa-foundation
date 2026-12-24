@@ -40,6 +40,8 @@ public sealed class KernelInProcessHostingTests
             var actorPath = Path.Join(directory.FullName, "actor.db");
             var connection = $"Data Source={Path.Join(directory.FullName, "runtime.db")}";
             await PrepareRuntimeStoreAsync(connection, token);
+            await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplySqliteAsync(
+                $"Data Source={actorPath}", new(), token);
 
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = directory.FullName });
             builder.Services.Configure<EfMigrateOptions>(options => options.Policy = EfMigratePolicy.Validate);

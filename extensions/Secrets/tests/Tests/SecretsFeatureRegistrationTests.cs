@@ -28,9 +28,9 @@ public sealed class SecretsFeatureRegistrationTests
         Assert.IsType<InMemorySecretRepository>(provider.GetRequiredService<ISecretRepository>());
         Assert.Contains(provider.GetServices<ISecretStore>(), x => x is EncryptedSecretStore);
         Assert.Contains(provider.GetServices<ISecretStore>(), x => x is ConfigurationSecretStore);
-        var validator = Assert.IsType<DefaultWritableSecretStoreValidator>(provider.GetRequiredService<DefaultWritableSecretStoreValidator>());
+        var validator = Assert.Single(provider.GetServices<DefaultWritableSecretStoreValidator>());
         Assert.Contains(provider.GetServices<IHostedService>(), service => ReferenceEquals(service, validator));
-        Assert.Contains(provider.GetServices<IShellInitializer>(), service => service is DefaultWritableSecretStoreValidator);
+        Assert.Contains(provider.GetServices<IShellInitializer>(), service => ReferenceEquals(service, validator));
         var secretDescriptor = provider.GetServices<IExpressionDescriptorProvider>()
             .SelectMany(x => x.GetDescriptors())
             .Single(x => x.TypeName == "Secret");

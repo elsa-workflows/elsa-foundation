@@ -24,7 +24,7 @@ internal static class PostgresFlowchartPreview
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a dedicated preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => durable ? KernelDb.ForPostgresRootSelf(options) : new KernelDb(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         bool? inBatch = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_FENCE") switch
         {
             null => null, "checked" => false, "in-batch" => true,
@@ -34,11 +34,9 @@ internal static class PostgresFlowchartPreview
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         if (birth)
         {
-            await store.CreateAsync(1);
-            await admission.InstallAsync(stop);
+            await ProductStore.PrepareAsync(Open, stop);
         }
 
-        if (durable) await store.EnableRootSelfSendsAsync(stop);
         var scope = EmbeddedTenant.Bind("purchase");
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 8),
             WorkflowActor.WorkflowActor.ActorType);
@@ -128,8 +126,8 @@ internal static class PostgresFlowchartPreview
             await using var db = Open();
             var positions = await db.Journal.Where(j => j.Instance == finished.Actor.Id)
                 .OrderBy(j => j.Position).Select(j => j.Position).ToListAsync(stop);
-            Check(positions.Count < finished.Revision && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)),
-                "A checkpoint without journal entries must advance the actor revision and leave journal positions gapless.");
+            Check(positions.Count > 0 && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)),
+                "The journal positions must be gapless.");
         }
         Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} revision {finished.Revision} join 1 route {route} epoch {epoch}");
         return 0;

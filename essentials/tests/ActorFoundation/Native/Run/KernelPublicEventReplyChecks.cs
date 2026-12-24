@@ -40,7 +40,7 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var (open, ingress, reads, owner, _, _) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token, publicStarts: true);
+                Path.Combine(directory.FullName, "store.db"), inBatch, token);
             await using var owned = owner;
             var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live", "arm")),
                 "arm", Contract.Kinds.Start, null, cancellationToken: token);
@@ -173,14 +173,10 @@ internal static partial class KernelAuthoredEventChecks
         var remote = new ReplyEventActor(turns, RemoteReplyNode);
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
-        KernelDb Open() => protectedObserver
-            ? PostgresPreviewHosting.CreatePublicEventHostQualificationContext(options, local.Type, protectsStarts: true)
-            : KernelDb.ForPostgresRootPublicEventStartsQualification(options);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, local.Type, protectsStarts: protectedObserver);
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated PostgreSQL store");
-        var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(2);
-        await store.InstallPreviewRootSchemaAsync(token);
+        await ProductStore.PrepareAsync(Open, token, partitions: 2);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(100), PollInterval = TimeSpan.FromMilliseconds(25) };
         var localEdge = CreateEdge(LocalReplyNode, local.Type);
         var remoteEdge = CreateEdge(RemoteReplyNode, remote.Type);
