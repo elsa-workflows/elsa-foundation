@@ -3,7 +3,7 @@ name: Packages
 # Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes. An explicit manual publish from main pushes
 # only the packages whose inputs changed, recording each on the publish-state branch. The logic lives in
 # tools/versioning/Elsa.Versioning.Publisher (tools/versioning/README.md, Publishing); this workflow only runs it.
-# Every run starts with the publisher's plan, which takes one of four modes:
+# Every run starts with the publisher's plan, which takes one of five modes:
 #
 #   - branch     a manual run from any branch but main: packs the affected set at
 #                branch-scoped versions for the run's artifact, and never pushes to a feed (spec 150 FR-008).
@@ -19,6 +19,9 @@ name: Packages
 #                /p:Version (FR-005) or --skip-duplicate (FR-011), settles conflicts by fingerprint (FR-018), and
 #                writes the record back with this workflow's GITHUB_TOKEN (FR-017). A manual run can force-advance
 #                named packages (FR-003). Force inputs alone do not authorize a push.
+#   - candidate  a manual run from a release branch with candidate: true: packs the packages the server images
+#                ship, and what they reference, at final versions for the run's artifact. It never pushes, and
+#                image builds take only runs from main (spec 150 GA-002).
 #
 # A push to main first waits for that commit's own CI push run (#4002, tools/ci/await_ci_result.py). CI used to race
 # this workflow: 4.0.23-preview was published from a commit whose CI failed half an hour later. If the commit's CI
@@ -41,6 +44,10 @@ on:
         default: false
       bootstrap:
         description: 'One-off first publish, from main only: push every package and create publish-state. Refuses if publish-state exists or the feed still holds any 4.0.0-* prerelease.'
+        type: boolean
+        default: false
+      candidate:
+        description: 'From a release branch only: pack the release candidate at final versions, for qualification. Publishes nothing.'
         type: boolean
         default: false
       force_advance:
@@ -127,11 +134,12 @@ jobs:
         id: plan
         env:
           BOOTSTRAP: ${{ inputs.bootstrap }}
+          CANDIDATE: ${{ inputs.candidate }}
           FORCE_ADVANCE: ${{ inputs.force_advance }}
           FORCE_REASON: ${{ inputs.force_reason }}
         run: >-
           dotnet run --project tools/versioning/Elsa.Versioning.Publisher -c Release --no-build --
-          plan --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --bootstrap "${BOOTSTRAP:-false}"
+          plan --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --bootstrap "${BOOTSTRAP:-false}" --candidate "${CANDIDATE:-false}"
           --force-advance "$FORCE_ADVANCE" --force-reason "$FORCE_REASON"
           --output "$RUNNER_TEMP/versions" --solution Elsa.Server.slnx
           --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
@@ -153,12 +161,13 @@ jobs:
           dotnet build "$RUNNER_TEMP/versions/packages.slnf" -c Release --no-restore
           -p:CustomBeforeDirectoryBuildProps="$RUNNER_TEMP/versions/package-versions.props" -p:WarningsNotAsErrors=NU1603
 
+      # NU5104: a stable package must not depend on a prerelease one. Only a release candidate packs stable versions.
       - name: Pack
         if: ${{ steps.plan.outputs.affected != '0' }}
         run: >-
           dotnet pack "$RUNNER_TEMP/versions/packages.slnf" -c Release --no-build
           -p:CustomBeforeDirectoryBuildProps="$RUNNER_TEMP/versions/package-versions.props" -p:WarningsNotAsErrors=NU1603
-          -p:PackageOutputPath="$RUNNER_TEMP/versions/nuget"
+          -p:WarningsAsErrors=NU5104 -p:PackageOutputPath="$RUNNER_TEMP/versions/nuget"
 
       - name: Install inventory tools
         if: ${{ steps.plan.outputs.affected != '0' }}

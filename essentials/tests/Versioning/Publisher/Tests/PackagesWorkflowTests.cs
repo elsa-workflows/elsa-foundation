@@ -1,3 +1,4 @@
+using Elsa.Versioning.Publisher.Tests.Support;
 using YamlDotNet.Serialization;
 
 namespace Elsa.Versioning.Publisher.Tests;
@@ -10,7 +11,7 @@ namespace Elsa.Versioning.Publisher.Tests;
 public sealed class PackagesWorkflowTests
 {
     private static readonly Dictionary<object, object> Workflow = new DeserializerBuilder().Build()
-        .Deserialize<Dictionary<object, object>>(File.ReadAllText(Path.Join(RepositoryRoot(), ".github", "workflows", "packages.yml")));
+        .Deserialize<Dictionary<object, object>>(File.ReadAllText(Path.Join(RepositoryRoot.Path, ".github", "workflows", "packages.yml")));
 
     private static IReadOnlyDictionary<string, Dictionary<object, object>> Jobs =>
         Map(Workflow, "jobs").ToDictionary(job => (string)job.Key, job => (Dictionary<object, object>)job.Value);
@@ -110,12 +111,12 @@ public sealed class PackagesWorkflowTests
         Assert.Equal("elsa-foundation-nuget-packages", Map(artifact, "with")["name"]);
     }
 
-    /// <summary>The publication and bootstrap inputs are off unless explicitly set.</summary>
+    /// <summary>The publication, bootstrap and candidate inputs are off unless explicitly set.</summary>
     [Fact]
-    public void Publish_and_bootstrap_are_manual_boolean_inputs_that_default_to_off()
+    public void Publish_bootstrap_and_candidate_are_manual_boolean_inputs_that_default_to_off()
     {
         var inputs = Map(Map(Map(Workflow, "on"), "workflow_dispatch"), "inputs");
-        foreach (var name in new[] { "publish", "bootstrap" })
+        foreach (var name in new[] { "publish", "bootstrap", "candidate" })
         {
             var input = Map(inputs, name);
             Assert.Equal(("boolean", "false"), (input["type"], input["default"]));
@@ -145,13 +146,4 @@ public sealed class PackagesWorkflowTests
     }
 
     private static Dictionary<object, object> Map(Dictionary<object, object> parent, string key) => (Dictionary<object, object>)parent[key];
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "Elsa.Server.slnx")))
-            directory = directory.Parent;
-
-        return directory?.FullName ?? throw new InvalidOperationException("Could not locate the repository root.");
-    }
 }

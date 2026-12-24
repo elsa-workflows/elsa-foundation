@@ -63,14 +63,14 @@ public abstract class PublishingHistory : SyntheticHistory
     }
 
     /// <summary>The pack job: plans into a fresh directory and packs what the plan publishes.</summary>
-    protected WorkflowRun PlanAndPack(bool bootstrap = false, string reference = PublishPlan.MainRef, string? commit = null, ForcedAdvance? forced = null)
+    protected WorkflowRun PlanAndPack(bool bootstrap = false, string reference = PublishPlan.MainRef, string? commit = null, ForcedAdvance? forced = null, bool candidate = false)
     {
         var directory = Path.Join(Repo.Root, ".git", "runs", (++runs).ToString(System.Globalization.CultureInfo.InvariantCulture));
         var (plan, computation) = PlanCommand.Run(
-            new PlanOptions(Repo.Root, reference, commit ?? Repo.Head, bootstrap, forced, directory, Path.Join(Repo.Root, "Elsa.Server.slnx"),
+            new PlanOptions(Repo.Root, reference, commit ?? Repo.Head, bootstrap, candidate, forced, directory, Path.Join(Repo.Root, "Elsa.Server.slnx"),
                 Path.Join(directory, "github-output"), Path.Join(directory, "summary.md")),
             State);
-        SyntheticPackages.Pack(Path.Join(directory, PlanFiles.Packages), computation, plan.Branch, Repo);
+        SyntheticPackages.Pack(Path.Join(directory, PlanFiles.Packages), computation, plan.LabelFor(computation), Repo);
         return new WorkflowRun(plan, computation, directory, null);
     }
 
