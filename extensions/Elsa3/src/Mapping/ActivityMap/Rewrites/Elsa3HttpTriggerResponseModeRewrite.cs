@@ -102,8 +102,8 @@ internal sealed class Elsa3HttpTriggerResponseModeRewrite : IElsa3NodeRewrite
         if (context.Ancestors().Any(ancestor => ancestor.Variables.Any(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, memoryId))))
         {
             context.Error(Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
-                $"Output '{property}' is captured into container variable '{memoryId}'; Elsa 4 writes workflow variables only.",
-                "Declare the variable on the workflow instead of the container before converting.",
+                $"Output '{property}' is captured into variable '{memoryId}', which is declared on a container activity (such as a Sequence or a Flowchart) and not on the workflow. The conversion rebuilds this output with an extra step after the endpoint, and that step can write only to a variable of the workflow itself.",
+                $"In Elsa 3, declare the variable on the workflow instead of on the container, capture '{property}' into it, and run the migration again.",
                 property);
             return null;
         }
@@ -130,8 +130,8 @@ internal sealed class Elsa3HttpTriggerResponseModeRewrite : IElsa3NodeRewrite
         if (slot is null || slot.CollectionProperty is not null || !string.Equals(slot.Cardinality, "Many", StringComparison.OrdinalIgnoreCase))
         {
             context.Error(Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
-                $"Output '{property}' is captured, but the endpoint is not in a list of activities, so no node can follow it to rebuild the value.",
-                "Wrap the endpoint in a Sequence before converting.",
+                $"Output '{property}' is captured. Elsa 4 has no separate output for it, so the conversion adds a step right after the endpoint that rebuilds the value from the request. Here the endpoint is not in a list of activities (it is, for example, the whole workflow or the single body of a loop), so there is no place for that step.",
+                "In Elsa 3, put the endpoint in a Sequence and run the migration again. Before: the body of the workflow is the HTTP Endpoint. After: the body is a Sequence whose first activity is the HTTP Endpoint.",
                 property);
             return;
         }

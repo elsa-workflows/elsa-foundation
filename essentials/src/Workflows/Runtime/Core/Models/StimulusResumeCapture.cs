@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text;
+using Elsa.Persistence.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 

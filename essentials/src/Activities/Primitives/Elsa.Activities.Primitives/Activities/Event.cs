@@ -1,8 +1,12 @@
+extern alias ActivityContracts;
+
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -35,9 +39,9 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(EventName), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity(Icon = "Bell")]
+[Activity("Elsa.Event", Icon = "Bell")]
 [TriggerActivity]
-public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState, EventReceived>
+public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState, EventReceived>, Contracts.IStatefulActivity
 {
     /// <summary>The stable activity type key the trigger extractor's provider matches on.</summary>
     public const string ActivityType = "Elsa.Event";
@@ -46,6 +50,7 @@ public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState,
     public const string ResumeTargetId = "resume-target:event";
 
     /// <summary>The name of the event that starts (or resumes) the workflow. Drives the stimulus hash.</summary>
+    [Contracts.ActivityInput(Key = nameof(EventName))]
     [ActivityInput(Key = nameof(EventName))]
     [Required]
     public string EventName { get; set; } = null!;
@@ -54,6 +59,7 @@ public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState,
     /// An optional correlation value retained by mid-flow waits for exact resume matching. Null or blank keeps
     /// the wait unscoped; this does not filter start-trigger fan-out or introduce a separate correlation subsystem.
     /// </summary>
+    [Contracts.ActivityInput(Key = nameof(CorrelationId))]
     [ActivityInput(Key = nameof(CorrelationId))]
     public string? CorrelationId { get; set; }
 
@@ -62,6 +68,7 @@ public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState,
     /// catch node sets it to <c>false</c> so a direct invocation waits instead of completing and the
     /// publish-time trigger extractor skips it.
     /// </summary>
+    [Contracts.ActivityInput(Key = nameof(CanStartWorkflow))]
     [ActivityInput(Key = nameof(CanStartWorkflow), DisplayName = "Start new workflows", Description = "Allow matching events to start new workflow instances. When off, this activity can still wait for events in an existing workflow.", DefaultValue = "true")]
     public bool CanStartWorkflow { get; set; } = true;
 
@@ -69,13 +76,18 @@ public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState,
     [ActivityInput(Key = nameof(ExpiresAt), DisplayName = "Match deadline", Description = "Optional deadline for matching this wait. Expiry does not wake, time out or cancel the activity.")]
     public DateTimeOffset? ExpiresAt { get; set; }
 
+    /// <summary>Reads the same deadline input before conversion so an invalid runtime value receives the Event fault.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Contracts.ActivityInput(Key = nameof(ExpiresAt))]
+    public JsonElement? RegisteredMatchDeadline { get; set; }
+
     protected override ValueTask<ActivityTransition<EventResult, EventWaitState>> ExecuteAsync(
         ActivityStartContext<EventReceived> context)
     {
         if (ShouldComplete(context))
             return ValueTask.FromResult(Complete(new EventResult(EventName, context.TryGetTrigger(out var trigger) ? trigger.Payload : null)));
 
-        var correlationId = string.IsNullOrWhiteSpace(CorrelationId) ? null : CorrelationId.Trim();
+        var correlationId = EventTriggerIndex.NormalizeCorrelation(CorrelationId);
         var metadata = correlationId is null
             ? null
             : new Dictionary<string, string>(StringComparer.Ordinal)
@@ -94,6 +106,50 @@ public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState,
     protected override ValueTask<ActivityTransition<EventResult, EventWaitState>> ResumeAsync(
         ActivityResumeContext<EventWaitState, EventReceived> context) =>
         ValueTask.FromResult(Complete(new EventResult(context.State.EventName, context.Trigger.Payload)));
+
+    int Contracts.IStatefulActivity.StateVersion => 1;
+
+    ValueTask<Contracts.ActivityTransition> Contracts.IStatefulActivity.ExecuteAsync(
+        Contracts.ActivityExecutionContext context, JsonElement? start)
+    {
+        if (CanStartWorkflow && start.HasValue)
+            return ValueTask.FromResult(CompleteRegistered(EventName, start));
+
+        var deadline = ExpiresAt;
+        if (RegisteredMatchDeadline is { } raw)
+        {
+            deadline = null;
+            if (raw.ValueKind != JsonValueKind.Null)
+            {
+                if (raw.ValueKind != JsonValueKind.String || !raw.TryGetDateTimeOffset(out var value))
+                    return ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Fault,
+                        Fault: new("event.deadline-invalid", $"The match deadline '{raw.GetRawText()}' is not a date and time.")));
+                deadline = value;
+            }
+        }
+
+        var correlation = EventTriggerIndex.NormalizeCorrelation(CorrelationId);
+        var broadcast = Contracts.Wait.On(EventTriggerIndex.Key(EventName), matchStamp: null, matchDeadline: deadline);
+        Contracts.Wait[] waits = correlation is null ? [broadcast] :
+            [broadcast, Contracts.Wait.On(EventTriggerIndex.Key(EventName, correlation), matchStamp: null, matchDeadline: deadline)];
+        return ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Suspend,
+            State: JsonSerializer.SerializeToElement(new EventWaitState(EventName)), Waits: waits));
+    }
+
+    ValueTask<Contracts.ActivityTransition> Contracts.IStatefulActivity.ResumeAsync(
+        Contracts.ActivityExecutionContext context, JsonElement state, JsonElement? payload) =>
+        ValueTask.FromResult(CompleteRegistered(state.Deserialize<EventWaitState>()!.EventName, payload));
+
+    ValueTask<Contracts.ActivityTransition?> Contracts.IStatefulActivity.OnCancelled(
+        Contracts.ActivityExecutionContext context, JsonElement state) =>
+        ValueTask.FromResult<Contracts.ActivityTransition?>(null);
+
+    JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state) =>
+        fromVersion is 0 or 1 ? state : throw new Contracts.ActivityStateVersionException(fromVersion, 1);
+
+    private static Contracts.ActivityTransition CompleteRegistered(string name, JsonElement? payload) =>
+        new(Contracts.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(new { eventName = name, payload }), ActivityOutcomes.Done);
 
     private bool ShouldComplete(ActivityStartContext<EventReceived> context)
     {

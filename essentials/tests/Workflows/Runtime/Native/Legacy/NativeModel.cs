@@ -8,6 +8,8 @@ public sealed record OutboundSending(InstanceInfo Instance, string Frame, string
 
 public sealed class NativeOptions : NativeExecutionOptions
 {
+    public NativeHttpOptions? Http { get; init; }
+
     /// <summary>Gates a background job before it runs (the simulation decides when it completes).</summary>
     public Func<IJob, CancellationToken, ValueTask>? Gate { get; init; }
     /// <summary>
@@ -37,8 +39,10 @@ public sealed class NativeModel(WorkflowRegistry registry, NativeOptions? option
     internal WorkflowRegistry Registry => registry;
     internal NativeOptions Options { get; } = options ?? new NativeOptions();
 
-    public static StartSpec Spec(string workflow, string mode = Modes.Balanced, JsonObject? input = null, string? triggerNode = null, JsonNode? trigger = null) =>
-        new(ModelKey, workflow, Json.Write(new NativeStart(mode, input, triggerNode, trigger)), Ephemeral: mode == Modes.Ephemeral);
+    public static StartSpec Spec(string workflow, string mode = Modes.Balanced, JsonObject? input = null, string? triggerNode = null, JsonNode? trigger = null,
+        string? correlationId = null) =>
+        new(ModelKey, workflow, Json.Write(new NativeStart(mode, input, triggerNode, trigger) { CorrelationId = correlationId }),
+            Ephemeral: mode == Modes.Ephemeral);
 
     public object CreateState(StartSpec start) => NativeExecutionModel.NewState(start.Input);
 

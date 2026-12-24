@@ -66,7 +66,7 @@ public sealed class Elsa3JavaScriptLibraryConversionTests
 
         Assert.False(result.Succeeded);
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.HostFunctionMissing);
-        Assert.Contains("unknown or unapproved host function 'validateAcmeOrder'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("JavaScript calls 'validateAcmeOrder', which an Elsa 4 script cannot call", diagnostic.Message, StringComparison.Ordinal);
         // Both routes: a .NET host function, or the injected text as a library.
         Assert.Contains("'<prefix>.validateAcmeOrder'", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("JavaScript library under a namespace you choose", diagnostic.Guidance, StringComparison.Ordinal);

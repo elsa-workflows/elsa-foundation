@@ -20,6 +20,7 @@ public interface IActorType
     internal bool AcceptsFoundationOperator(InstanceRow? row, Message message) => SupportsFoundationOperator(row);
 
     internal bool SupportsFoundationInlineStart(string type) => false;
+    internal bool AcceptsQualifiedInlineStart(StartSpec spec, object material, object? issuer) => false;
 
     /// <summary>Whether this actor type can verify the operator or parent authority of a terminate.</summary>
     internal bool SupportsTrialWithdrawal => false;
@@ -105,6 +106,7 @@ public interface ITurnServices
 public sealed class Delivery(Message message, long seq)
 {
     public Message Message { get; internal set; } = message;
+    internal RootCreatorWitness? RootCreator { get; init; }
     internal string? ReplyTenant;
     internal LiveReplyRoute? ReplyRoute => Message.ReplyTo is { } address ? new(address, ReplyTenant) : null;
     internal object? StarterAmbient;    // belongs to this local creator; never written
@@ -231,6 +233,7 @@ public sealed class TurnInput
     internal bool RecoveryHandedOff(InboxKey key) => _worker.RecoveryHandedOff(key);
 
     internal Message? VolatileMessage(InboxKey id) => _volatile?.GetValueOrDefault(id);
+    internal IEnumerable<Message> VolatileMessages => _volatile?.Values ?? Enumerable.Empty<Message>();
 
     /// <summary>The current foundation time for deciding whether an unwritten checkpoint may stay in memory.</summary>
     public long CheckpointTime => _worker.Now;
@@ -248,11 +251,16 @@ public sealed class TurnOutcome(string instance)
     internal bool FoundationWithholds;
     internal FoundationHeaderChange? FoundationHeader;
     internal bool OpensPark;
+    internal bool ClearsPrivateTimersOnEnd;
     internal ParkKeepReason? FoundationKeep;
     internal ParkPageClear? FoundationParkClear;
+    internal InlineJobWinner? FoundationInlineJob;
+    internal ParkedRootJobCompletion? FoundationParkedJob;
     internal ParkRecoveryPage? FoundationRecoveryPage;
     internal ParkRetryOpen? FoundationRetry;
     internal ParkTimerOpen? FoundationRecoveryTimers;
+    internal ParkTimerRecipe[]? FoundationRootTimerRearms;
+    internal Func<CancellationToken, ValueTask<TurnOutcome>>? PrepareCommand;
     internal ParkJobOpen? FoundationRecoveryJobs;
     internal IReadOnlyList<ParkSubscriptionRecipe>? FoundationRecoverySubscriptions;
     internal InboxKey? FoundationCatchUpStep;
@@ -272,6 +280,7 @@ public sealed class TurnOutcome(string instance)
     public long Revision;
     public List<(string Channel, object? Item)> Emitted = [];
     internal bool CreationRefused;
+    internal Message? FoundationRootRefusedInput;
     internal CommitWindow? Window;
     public List<RequestReply> Replied = [];
 
@@ -290,7 +299,11 @@ public sealed class TurnOutcome(string instance)
     public List<Delivery> Consumed = [], Held = [];
     public List<InboxKey> Cancelled = [];
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls;
-    internal IReadOnlyList<FoundationValue>? FoundationValues;
+    internal IReadOnlyList<Message>? FoundationRootChildSends;
+    internal IReadOnlyList<Message>? FoundationRootPublications;
+    internal TerminalOutput? FoundationTerminalOutput;
+    internal IReadOnlyList<Foundation.Contracts.ActorAssignmentCapture>? FoundationAssignmentCaptures;
+    internal RetainedRootResponse? FoundationRetainedResponse;
     public List<Message> Sent = [];
     public HashSet<InboxKey> Fresh = [], Volatile = [];
     public List<SubscriptionRow> Subscribed = [], Unsubscribed = [];
@@ -333,10 +346,12 @@ public sealed class DurableTurn
     private readonly List<(string, object?)> _emitted = [];
     private readonly List<RequestReply> _replied = [];
     private readonly HashSet<SubscriptionRow> _kept = [];
+    private readonly HashSet<(string Key, string Wait, string? Tenant)> _withdrawn = []; // only for an actor with no stored row
     private readonly HashSet<string> _custom;
     private readonly List<JobRegistration> _jobs;
     private readonly bool _allocateJobGenerations;
     private long? _nextJobGeneration;
+    private readonly long? _firstJobGeneration;     // the counter as the turn found it
     private readonly List<InboxKey> _cancelled = [];
     private int _ordinal;
     private CommitWindow? _window;
@@ -349,6 +364,7 @@ public sealed class DurableTurn
         _allocateJobGenerations = foundation && input.Creation > 0;
         // A checkpoint from before the counter can still have a generation-zero result in its inbox.
         _nextJobGeneration = input.Row?.NextJobGeneration ?? (_allocateJobGenerations ? (input.Row is null ? 0L : 1L) : null);
+        _firstJobGeneration = _nextJobGeneration;
         Actor = new InstanceRef(input.Actor);
         _custom = input.Row?.CustomHandles is { } handles ? DurableKeyJson.ReadKeys(handles).ToHashSet(StringComparer.Ordinal) : [];
         Inbox = input.Taken.Skip(input.From).Select(i => i.Message).ToList();
@@ -448,23 +464,30 @@ public sealed class DurableTurn
         return Send(id, target, kind, payload, new SendOptions(TargetCreation: targetCreation, DueAt: dueAt), actorAuthored: true);
     }
 
-    internal string SendToSelf(Func<string, string> issue, string kind, string? payload, long? dueAt)
+    internal string SendToSelf(Func<string, string> issue, string kind, string? payload, long? dueAt, bool recordOrdinal = false)
     {
         Kinds.RequireApplicationSend(kind);
-        var id = FoundationSelfSend.Issue(issue, Origin, Revision, _ordinal++, dueAt);
-        _sent.Add(FoundationSelfSend.Create(Id, _input.Creation, id, kind, payload, dueAt));
+        var ordinal = _ordinal++;
+        var id = FoundationSelfSend.Issue(issue, Origin, Revision, ordinal, dueAt);
+        var message = FoundationSelfSend.Create(Id, _input.Creation, id, kind, payload, dueAt);
+        if (recordOrdinal) FoundationSelfSend.RememberIssuance(message, Revision, ordinal);
+        _sent.Add(message);
         return id;
     }
 
-    internal string SendFromActor(InMemoryStore store, InstanceRef target, long targetCreation, string kind, string? payload, long? dueAt)
+    internal string SendFromActor(InMemoryStore store, InstanceRef target, long targetCreation, string kind, string? payload, long? dueAt) =>
+        SendFromActor(store.MessageHandle, target, targetCreation, kind, payload, dueAt, rootChild: false);
+
+    internal string SendFromActor(Func<string, string> issue, InstanceRef target, long targetCreation, string kind, string? payload,
+        long? dueAt, bool rootChild)
     {
         Kinds.RequireApplicationSend(kind);
         if (target == Actor && targetCreation == _input.Creation)
-            return SendToSelf(store.MessageHandle, kind, payload, dueAt);
+            return SendToSelf(issue, kind, payload, dueAt);
         var issued = FormattableString.Invariant($"{Origin}#{Revision}.{_ordinal++:D4}");
-        var id = store.MessageHandle("send:" + issued);
+        var id = issue("send:" + issued);
         _sent.Add(new Message(id, target, kind, payload, Id, Due: dueAt, TargetCreation: targetCreation, SenderCreation: _input.Creation)
-            { ActorAuthored = true, StorageId = Origin + "#" + id }.AsIssued());
+            { ActorAuthored = true, StorageId = Origin + "#" + id, FoundationRootChildInput = rootChild }.AsIssued());
         return id;
     }
 
@@ -545,13 +568,7 @@ public sealed class DurableTurn
         Services.Cancelling(key);
     }
 
-    internal void RecallPersistedSelfInput(string id)
-    {
-        var key = InboxKey.Issued(Origin + "#" + id);
-        if (_sent.Any(message => message.InboxKey == key))
-            throw new NotSupportedException("The scoped root writer supports recall of an already persisted self input.");
-        Recall(key.Id);
-    }
+    internal void RecallSelfInput(string id) => Recall(Origin + "#" + id);
 
     internal void RecallFromActor(InMemoryStore store, string id)
     {
@@ -627,6 +644,12 @@ public sealed class DurableTurn
             var ticket = InboxKey.Ticket(Id, key, _input.Creation, generation);
             _sent.RemoveAll(m => m.InboxKey == ticket);
             if (timer is not null) Recall(timer);
+            // Its ticket was never sent, so the generation it took is given back, as a Faulted end gives back an unsent
+            // job's (#6923): the counter follows the jobs this turn still starts. A root writer accepts a generation only
+            // with the job that took it.
+            if (_allocateJobGenerations)
+                _nextJobGeneration = _jobs.Where(job => _started.ContainsKey(job.Key)).Select(job => (long?)job.Generation + 1).Max() ??
+                    _firstJobGeneration;
             return;
         }
 
@@ -655,6 +678,9 @@ public sealed class DurableTurn
 
     internal void Subscribe(string key, string wait, bool keep, string? foundationTenant)
     {
+        // A commit applies a turn's withdrawals after its subscribes, so a wait an unwritten actor already withdrew in
+        // this turn ends withdrawn however often the turn subscribes it again.
+        if (_withdrawn.Contains((key, wait, foundationTenant))) return;
         _subscribed.Add(new SubscriptionRow(key, Id, wait, Creation: _input.Creation)
         {
             FoundationTenant = foundationTenant,
@@ -664,16 +690,32 @@ public sealed class DurableTurn
     }
     public void Unsubscribe(string key, string wait) => Unsubscribe(key, wait, null);
 
-    internal void Unsubscribe(string key, string wait, string? tenant) => _unsubscribed.Add(
-        new SubscriptionRow(key, Id, wait, Creation: _input.Creation) { FoundationTenant = tenant });
+    internal void Unsubscribe(string key, string wait, string? tenant)
+    {
+        var withdrawn = new SubscriptionRow(key, Id, wait, Creation: _input.Creation) { FoundationTenant = tenant };
+        // An actor whose row was never written (its first turn, or a turn still in memory) has no stored subscription: a wait
+        // it subscribed in this turn and withdraws here is dropped, as a job it started and cancels is (#6923). A commit would
+        // insert the rows and remove them again: every subscribe of that wait in this turn, before or after, ends withdrawn.
+        if ((_input.Row is null || _input.Unwritten) && _subscribed.Exists(row => Matches(row)))
+        {
+            foreach (var row in _subscribed.Where(Matches)) _kept.Remove(row);
+            _subscribed.RemoveAll(Matches);
+            _withdrawn.Add((key, wait, tenant));
+            return;
+        }
+        _unsubscribed.Add(withdrawn);
+
+        // Every row this turn subscribes carries the turn's own creation, so key, wait and tenant identify it.
+        bool Matches(SubscriptionRow row) => row.Key == key && row.Wait == wait && row.FoundationTenant == tenant;
+    }
 
     // NATIVE N1: the publish is a ticket to self, so "the inbox alone says what is owed" holds for it too.
     public string Publish(string key, string? payload, TimeSpan keep) => Publish(key, payload, keep, null, null);
 
-    internal string Publish(string key, string? payload, TimeSpan keep, InMemoryStore? store, string? tenant)
+    internal string Publish(string key, string? payload, TimeSpan keep, Func<string, string>? issue, string? tenant)
     {
-        var wire = FormattableString.Invariant($"{Origin}#{Revision}.{_ordinal:D4}");
-        var id = store?.MessageHandle("event:" + wire) ?? wire;
+        var id = issue is null ? FormattableString.Invariant($"{Origin}#{Revision}.{_ordinal:D4}") :
+            FoundationEventTicket.Issue(issue, Origin, Revision, _ordinal);
         if (tenant is null)
             SendNext(Actor, Kinds.Publish, new EventRow(key, id, payload, checked(Services.Now + (long)keep.TotalMilliseconds)));
         else
@@ -684,7 +726,9 @@ public sealed class DurableTurn
             var ticket = new Message(id[1..], Actor, Kinds.Publish, FoundationEventTicket.Encode(key, id, payload, duration), Id,
                 TargetCreation: _input.Creation, SenderCreation: _input.Creation)
                 { FoundationPublish = new(key, id, Guid.Empty, Authored: new(tenant, duration)) };
-            _sent.Add(ticket.AsIssued().AsKernelTicket());
+            var authored = ticket.AsIssued().AsKernelTicket();
+            if (issue is not null) FoundationSelfSend.RememberIssuance(authored, Revision, _ordinal);
+            _sent.Add(authored);
             _ordinal++;
         }
         return id;
@@ -703,6 +747,17 @@ public sealed class DurableTurn
             (_cancelled.Count == 0 || _input.Unwritten) && !_input.Taken.Any(i => i.Durable) &&
             _sent.TrueForAll(m => m.Target == Actor && !m.ActorControl && m.Kind is not (Kinds.Publish or Kinds.Meet) &&
                 (m.Kind == Kinds.Job || (m.Due ?? now) <= until));
+    }
+
+    internal bool CanKeepInlineMailbox()
+    {
+        var consumed = _input.Taken.Select(item => item.Message.InboxKey).ToHashSet();
+        var mailbox = _input.VolatileMessages.Where(message =>
+            !consumed.Contains(message.InboxKey) && !_cancelled.Contains(message.InboxKey)).Concat(_sent).ToArray();
+        // With a job and independent local inputs, those inputs may open a Park while the job is active.
+        // Commit the mixed mailbox first so ordinary recovery can keep the job's durable registration.
+        return (!mailbox.Any(RootJobTicket.IsTimedSend) || mailbox.All(RootJobTicket.IsTimedSend)) &&
+            ParkRecoveryCredit.FitsInlineMailbox(mailbox);
     }
 
     /// <summary>Everything this turn sends stays in memory: none of it is a row.</summary>

@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
@@ -43,7 +44,7 @@ public interface IRuntimeIngressReservationReader
     ValueTask<RuntimeIngressReservationPage> ListAsync(TriggerScope scope, RuntimeIngressReservationQuery query,
         CancellationToken cancellationToken = default);
     /// <summary>Trusted server route projection within one physical shell namespace, retaining exact tenant facts.</summary>
-    ValueTask<RuntimeIngressReservationPage> ListInScopeAsync(Elsa.Workflows.Runtime.Core.Models.PersistenceScope scope,
+    ValueTask<RuntimeIngressReservationPage> ListInScopeAsync(Elsa.Persistence.Core.Models.PersistenceScope scope,
         RuntimeIngressReservationQuery query, CancellationToken cancellationToken = default) =>
         ValueTask.FromException<RuntimeIngressReservationPage>(new NotSupportedException("Scope-wide ingress route projection is unsupported."));
 }

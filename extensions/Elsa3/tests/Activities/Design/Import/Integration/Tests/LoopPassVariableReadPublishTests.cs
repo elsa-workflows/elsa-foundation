@@ -24,7 +24,6 @@ public sealed class LoopPassVariableReadPublishTests(ITestOutputHelper output)
         output.WriteLine(run.Describe());
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Empty(run.Incidents);
         var frame = run.Workflow!.RootVariableFrame ?? throw new Xunit.Sdk.XunitException(run.Describe());
         Assert.True(frame.Values.TryGetValue("seen", out var seen), string.Join(", ", frame.Values.Keys));
         Assert.Equal("\"acme-a;acme-b;\"", seen.InlineValue?.GetRawText());

@@ -60,8 +60,8 @@ try {
         throw 'The baseline shell already enables Rules; it cannot prove additive installation.'
     }
     $ctx = Start-InstallationHost
-    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
-    $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.Event'
+    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
+    $event = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Event'
     $eventName = "rules-install-$([guid]::NewGuid().ToString('N'))"
     $token = "retained-$([guid]::NewGuid().ToString('N'))"
     $root = New-ActivityNode -NodeId 'root' -VersionId $sequence -Structure (New-SequenceStructure -Activities @(

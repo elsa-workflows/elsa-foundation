@@ -61,15 +61,15 @@ internal sealed record MigrationRequest(
         if (!Enum.IsDefined(Command))
             return new(MigrationRefusal.Arguments, "The command must be 'workflows inventory' or 'workflows assess'.");
         if (string.IsNullOrWhiteSpace(ExportPath))
-            return new(MigrationRefusal.Arguments, "An export path is required.");
+            return new(MigrationRefusal.Arguments, "No export was given; pass the folder or the .zip file that holds the Elsa 3 export, as in 'workflows inventory ./acme-export'.");
         if (string.IsNullOrWhiteSpace(OutputPath))
-            return new(MigrationRefusal.Arguments, "The --out folder must not be empty.");
+            return new(MigrationRefusal.Arguments, "--out was given without a folder; pass a folder such as '--out ./acme-migration', or leave --out off to use the default folder.");
         if (string.IsNullOrWhiteSpace(ToolVersion))
             return new(MigrationRefusal.Arguments, "The tool version is missing.");
         if (ExportPath.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-            return new(MigrationRefusal.Arguments, "The export path is not a valid path.");
+            return new(MigrationRefusal.Arguments, "The export path holds a character that a path cannot have; pass the folder or the .zip file that holds the Elsa 3 export.");
         if (OutputPath.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-            return new(MigrationRefusal.Arguments, "The --out folder is not a valid path.");
+            return new(MigrationRefusal.Arguments, "The --out folder holds a character that a path cannot have; pass a folder such as '--out ./acme-migration'.");
         if (SourceTimeZone is not null
             && (string.IsNullOrWhiteSpace(SourceTimeZone) || !TimeZoneInfo.TryFindSystemTimeZoneById(SourceTimeZone, out var zone) || !zone.HasIanaId))
             return new(MigrationRefusal.Arguments, $"--source-time-zone '{SourceTimeZone}' is not an IANA time zone ID this machine knows; use one such as 'Europe/Amsterdam'.");

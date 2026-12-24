@@ -65,7 +65,25 @@ public sealed record UserTaskRecord(string Id, string TenantId, string WorkflowE
     string? ClaimantId, IReadOnlyList<string> Actions, IReadOnlyList<string> OptionalFormActions,
     UserTaskForm? Form, JsonElement Prefill, UserTaskStatus Status, long Revision, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, IReadOnlyList<UserTaskHistory> History, StimulusResumeRecipient? Recipient = null,
-    UserTaskDecision? Decision = null);
+    UserTaskDecision? Decision = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UserTaskActorRecipient? ActorRecipient { get; init; }
+
+    /// <summary>Whether the task module recorded acknowledgement of its committed actor wait receipt.</summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ActorAcknowledged { get; internal init; }
+
+    /// <summary>Prepares the exact completion's acknowledgement for a conditional journal write.</summary>
+    public UserTaskRecord? Acknowledge(string completionId) =>
+        this is { Status: UserTaskStatus.Completed, ActorAcknowledged: false, ActorRecipient: not null } &&
+        Decision?.Response is { } response && response.CompletionId == completionId
+            ? this with { Revision = checked(Revision + 1), ActorAcknowledged = true }
+            : null;
+}
+
+/// <summary>The opaque actor, frame and wait that own an ordinary Actor task.</summary>
+public sealed record UserTaskActorRecipient(string ActorId, string FrameId, string WaitId);
 
 public sealed record UserTaskCreation(string WorkflowExecutionId, string InvocationId, string ExecutableNodeId,
     string OperationKey, string Title, string? Description, string? AssigneeId, string? GroupId,

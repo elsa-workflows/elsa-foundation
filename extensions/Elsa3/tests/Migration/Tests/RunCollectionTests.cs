@@ -1,4 +1,5 @@
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Reconciliation.Models;

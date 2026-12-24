@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Models;
@@ -34,16 +35,18 @@ internal static class JintCrashProbe
                     f.EvaluationThreadStackBytes = 64 * 1024 * 1024;
             });
             using var scope = provider.CreateScope();
-            var failure = Record.Exception(() => Evaluate(scope, surface, ExpressionLimit));
-            if (failure is not (RecursionDepthOverflowException or JavaScriptException))
-                throw new InvalidOperationException("Expected a stack limit error", failure);
+            var wrapper = Record.Exception(() => Evaluate(scope, surface, ExpressionLimit));
+            if (wrapper is not JavaScriptEvaluationException { InnerException: var failure }
+                || failure is not (RecursionDepthOverflowException or JavaScriptException))
+                throw new InvalidOperationException("Expected a stack limit error", wrapper);
             if (failure is JavaScriptException js)
                 Assert.Equal(JintEvaluationThreads.StackBudgetExceededMessage, js.Message);
 
             // A fresh evaluation must still work in the same host after the failed evaluation.
             Assert.Equal(42, Evaluate(scope, surface, "return 42;").GetInt32());
-            Assert.IsType<MemoryLimitExceededException>(Record.Exception(() =>
+            var memoryFailure = Assert.IsType<JavaScriptEvaluationException>(Record.Exception(() =>
                 Evaluate(scope, surface, "return new Array(200000);")));
+            Assert.IsType<MemoryLimitExceededException>(memoryFailure.InnerException);
             Console.WriteLine($"survived: {surface}/{scenario}: {failure.GetType().Name}");
             return 0;
         }

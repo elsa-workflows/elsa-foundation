@@ -33,6 +33,14 @@ switch (args)
         Console.WriteLine(await store.UpgradeJobGenerationFormatAsync() ? "advanced" : "already current");
         return 0;
     }
+    case [var engine and ("sqlserver" or "mysql"), var check and ("provider-baseline" or "provider-definitions"), .. var options]:
+    {
+        var connection = Environment.GetEnvironmentVariable("ELSA_KERNEL_BASELINE_CONNECTION")
+            ?? throw new ArgumentException("Supply the local disposable server through ELSA_KERNEL_BASELINE_CONNECTION.");
+        var definitions = check == "provider-definitions";
+        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, options.Length == 0 ? ["--owned-commit"] : options, definitions), definitions);
+        return 0;
+    }
     case ["sqlite", "timed-job-worker", .. var options]:
         return await new EfProvider("sqlite", null, options).CheckTimedJobWorkerAsync();
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "timed-job-worker", .. var options]:
@@ -58,6 +66,11 @@ switch (args)
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "job-generation-format", .. var options]:
         await new EfProvider(engine, connection, options).CheckJobGenerationFormatAsync();
         return 0;
+    case ["mysql", var connection, "stalled-commit", .. var options]:
+        await new EfProvider("mysql", connection, options).CheckStalledCommitAsync();
+        return 0;
+    case ["mysql", var connection, "pooled-session", .. var options]:
+        return await new EfProvider("mysql", connection, options).CheckPooledSessionAsync();
     case ["mysql", var connection, "lease-cancellation", .. var options]:
         await new EfProvider("mysql", connection, options).CheckLeaseCancellationAsync();
         return 0;
@@ -85,6 +98,8 @@ switch (args)
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "format-migration", .. var options]:
         await new EfProvider(engine, connection, options).CheckFormatMigrationAsync();
         return 0;
+    case ["commit-group"]:
+        return await CommitGroupChecks.RunAsync();
     case ["root-admission-writer"]:
         return await GeneratedRootChecks.WriteFromChildAsync();
     case ["postgres", var connection, "root-set", .. var options]:
@@ -108,6 +123,14 @@ switch (args)
     case ["postgres", var connection, "root-admission"]:
         await new EfProvider("postgres", connection, []).CheckRootAdmissionAsync();
         return 0;
+    case ["sqlite", "commit-texts", .. var options]:
+        return await CommitTextChecks.RunAsync(new EfProvider("sqlite", null, options), options);
+    case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "commit-texts", .. var options]:
+        return await CommitTextChecks.RunAsync(new EfProvider(engine, connection, options), options);
+    case ["sqlite", "commit-bench", .. var options]:
+        return await CommitBench.RunAsync(new EfProvider("sqlite", null, options), options);
+    case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, "commit-bench", .. var options]:
+        return await CommitBench.RunAsync(new EfProvider(engine, connection, options), options);
     case ["sqlite", .. var rest]:
         return await Cli.RunAsync(new EfProvider("sqlite", null, rest), rest.Where(a => !flags.Contains(a)).ToArray());
     case [var engine and ("postgres" or "sqlserver" or "mysql"), var connection, .. var rest]:
@@ -118,7 +141,7 @@ switch (args)
 }
 
 /// <summary>The suite's plug for <see cref="EfStore"/>: SQLite in a file; PostgreSQL, SQL Server or MySQL in a database of its own per store.</summary>
-internal sealed class EfProvider(string engine, string? server, string[] flags) : IStoreProvider
+internal sealed class EfProvider(string engine, string? server, string[] flags, bool providerDefinitions = false) : IStoreProvider
 {
     // The fence flag, else the engine's default (EfStore.FenceInBatch).
     private bool FenceInBatch => flags.Contains("--fence-in-batch") || !flags.Contains("--checked-fence") && (Dialect()?.FenceInBatchByDefault(Commit != CommitSql.EntityFramework) ?? true);
@@ -131,7 +154,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
 
     private bool CaseEquivalentTopic => engine is "mysql" or "sqlserver";
     private bool Pg => engine == "postgres";
-    private string Engine => engine;
+    internal string Engine => engine;
 
     internal async Task CheckFullReleaseSetAsync()
     {
@@ -244,14 +267,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
     {
         await using var fixture = (Provided)await CreateAsync(1, new());
         Console.WriteLine(Name);
-        if (flags.Contains("--stable-body"))
-            await RootStableBodyChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient());
-        else if (flags.Contains("--terminal-header"))
-            await RootTerminalHeaderChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient());
-        else if (flags.Contains("--job-registry"))
-            await RootCheckpointLimitChecks.RunJobs(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient());
-        else
-            await RootCheckpointLimitChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient(), flags.Contains("--mixed-text"), flags.Contains("--unrepresentable-text"));
+        await RootCheckpointLimitChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient(), flags.Contains("--mixed-text"), flags.Contains("--unrepresentable-text"));
     }
 
     internal async Task CheckFirstRootAsync()
@@ -277,12 +293,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             _ => builder.UseSqlite(connection),
         };
         var options = builder.AddInterceptors(interceptors).Options;
-        if (engine == "postgres" && flags.Contains("--stable-body"))
-            return () => KernelDb.ForPostgresRootStableBody(options);
-        if (engine == "postgres" && flags.Contains("--terminal-header"))
-            return () => KernelDb.ForPostgresRootTerminations(options);
-        if (engine == "postgres" && flags.Contains("--job-registry"))
-            return () => KernelDb.ForPostgresRootJobs(options);
+        if (providerDefinitions)
+            return () => KernelDb.ForSqlServerMySqlDefinitionsQualification(options);
         return () => new KernelDb(options);
     }
 
@@ -291,6 +303,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         Unfenced = unfenced,
         DefiniteBeatsFence = flags.Contains("--m5"),
         FenceIgnoresCount = flags.Contains("--fence-ignores-count"),
+        // KERNEL_VALUES_ROWS: row sets up to this many rows as VALUES lists (commit-bench measures the engine's default).
+        ValuesRows = Environment.GetEnvironmentVariable("KERNEL_VALUES_ROWS") is { Length: > 0 } valuesRows ? int.Parse(valuesRows, System.Globalization.CultureInfo.InvariantCulture) : null,
         CommitSql = Commit,
         Engine = Dialect(),
     };
@@ -308,6 +322,52 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         await LeaseCancellationChecks.Run(fixture.CreateContext, interceptor => Store(fixture.CreateAdmin(interceptor), FenceInBatch), (EfStore)fixture.Store);
     }
 
+    internal async Task CheckStalledCommitAsync()
+    {
+        await using var fixture = (Provided)await CreateAsync(1, new StoreSetup());
+        await using var takes = (Provided)await CreateAsync(2, new StoreSetup());
+        await using var idle = (Provided)await CreateAsync(1, new StoreSetup());
+        Console.WriteLine(Name);
+        try
+        {
+            await StalledCommitChecks.Run(fixture.CreateContext, interceptor => Store(fixture.CreateAdmin(interceptor), FenceInBatch), (EfStore)fixture.Store, (EfStore)fixture.NewClient());
+            await StalledCommitChecks.RunTakes(takes.CreateContext, (EfStore)takes.Store);
+            await StalledCommitChecks.RunIdleLimit(interceptor => Store(idle.CreateAdmin(interceptor), FenceInBatch));
+        }
+        catch (Exception error)
+        {
+            // A session left open would block the fixture's DROP DATABASE: end the process instead of waiting for it.
+            Console.Error.WriteLine(error);
+            Environment.Exit(1);
+        }
+    }
+
+    internal async Task<int> CheckPooledSessionAsync()
+    {
+        Console.WriteLine(Name);
+        var failures = 0;
+        foreach (bool? reset in new bool?[] { null, false, true })
+        {
+            await using var fixture = (Provided)await CreateAsync(1, new StoreSetup());
+            failures += await PooledSessionChecks.RunShared(fixture.Admin, reset, (text, seen) => Store(Factory(text, seen), FenceInBatch));
+        }
+        foreach (var (kind, reset, pooling) in new (string, bool?, bool)[] { ("new", null, true), ("used", null, true), ("open", null, true), ("open", true, true), ("new", null, false) })
+        {
+            await using var fixture = (Provided)await CreateAsync(1, new StoreSetup());
+            failures += await PooledSessionChecks.RunSupplied(fixture.Admin, kind, reset, pooling, (supplied, seen) =>
+            {
+                var options = new DbContextOptionsBuilder<KernelDb>().UseMySQL(supplied, o => o.MaxBatchSize(1000)).AddInterceptors(seen).Options;
+                return Store(() => new KernelDb(options), FenceInBatch);
+            });
+        }
+        await using var busy = (Provided)await CreateAsync(2, new StoreSetup());
+        await PooledSessionChecks.RunBusyPool(busy.Admin, (text, seen) => Store(Factory(text, seen), FenceInBatch));
+        await using var expiry = (Provided)await CreateAsync(1, new StoreSetup());
+        await PooledSessionChecks.RunExpiry(expiry.Admin, (text, seen) => Store(Factory(text, seen), FenceInBatch));
+        Console.WriteLine($"{failures} failed");
+        return failures == 0 ? 0 : 1;
+    }
+
     internal async Task CheckNodeFormatsAsync()
     {
         await using var fixture = (Provided)await CreateAsync(2, new StoreSetup());
@@ -317,7 +377,8 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
     internal async Task CheckTakeVersionsAsync()
     {
         await using var fixture = (Provided)await CreateAsync(2, new StoreSetup());
-        await VersionTakeChecks.Run(fixture.CreateContext, fixture.Store, fixture.NewClient());
+        await VersionTakeChecks.Run(fixture.CreateContext, fixture.Store, fixture.NewClient(),
+            interceptor => Store(fixture.CreateAdmin(interceptor), FenceInBatch));
     }
 
     internal async Task CheckServiceVersionsAsync()
@@ -341,10 +402,13 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             interceptor => Store(race.CreateAdmin(interceptor), FenceInBatch), (EfStore)race.Store);
     }
 
-    public async Task<ProvidedStore> CreateAsync(int partitions, StoreSetup setup)
+    public Task<ProvidedStore> CreateAsync(int partitions, StoreSetup setup) => CreateAsync(partitions, setup, []);
+
+    // The worker store also gets the extra interceptors.
+    internal async Task<ProvidedStore> CreateAsync(int partitions, StoreSetup setup, IInterceptor[] extra)
     {
         var counter = setup.Counting ? new Counting(Pg) : null;
-        IInterceptor[] interceptors = counter is null ? [] : [counter, counter.Transactions];
+        IInterceptor[] interceptors = [.. counter is null ? [] : new IInterceptor[] { counter, counter.Transactions }, .. extra];
         string worker, outside, admin;
         string? file = null;
         var database = "kconf_" + Guid.NewGuid().ToString("N")[..12];
@@ -375,9 +439,10 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
         return new Provided(this, store, Store(Factory(outside), FenceInBatch), admin, file, counter);
     }
 
-    private sealed class Provided(EfProvider provider, EfStore store, EfStore outside, string admin, string? file, Counting? counter) : ProvidedStore
+    internal sealed class Provided(EfProvider provider, EfStore store, EfStore outside, string admin, string? file, Counting? counter) : ProvidedStore
     {
         internal KernelDb CreateContext() => provider.Factory(admin)();
+        internal string Admin => admin;
         public override IKernelStore Store => store;
         public override bool ProbeUnpairedTopicUnits => provider.Engine == "sqlserver";
         public override bool CaseEquivalentTopic => provider.CaseEquivalentTopic;

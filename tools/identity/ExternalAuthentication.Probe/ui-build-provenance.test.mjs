@@ -78,3 +78,14 @@ test("the standard producer admits the measured full run within a finite 80 minu
   }
   const beyond = receipt(); beyond.executions[0].timeoutMs = 80 * 60_000 + 1; refused(beyond);
 });
+
+test("the receipt binds the shard or dedicated external-auth build to the actual arguments", () => {
+  for (const [mode, args] of [["5", ["--ci-shard", "5"]], ["external-auth", ["--external-auth-build"]]]) {
+    const qualified = { ...receipt(), studioMode: mode };
+    qualified.commands[0].push(...args);
+    qualified.executions[0].argv.push(...args);
+    assert.doesNotThrow(() => assertBuildReceipt(qualified, "studio", identity, outputs, toolchain));
+    refused({ ...qualified, studioMode: mode === "5" ? "4" : null });
+  }
+  refused({ ...receipt(), studioMode: "invalid" });
+});

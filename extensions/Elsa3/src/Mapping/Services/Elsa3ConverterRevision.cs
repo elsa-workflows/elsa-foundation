@@ -20,7 +20,7 @@ namespace Elsa3.Mapping.Services;
 public sealed class Elsa3ConverterRevision : IElsa3ConverterRevision
 {
     /// <summary>The revision of this converter. 0 is the numbering every import before revisions existed used.</summary>
-    public const int CurrentRevision = 0;
+    public const int CurrentRevision = 1;
 
     /// <inheritdoc />
     public int Current => CurrentRevision;

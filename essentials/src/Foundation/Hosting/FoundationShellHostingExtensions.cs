@@ -1,5 +1,7 @@
+using Elsa.Modularity.Core.Contracts;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
+using CShells.Lifecycle;
 using CShells.Nuplane;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,9 +62,11 @@ public static class FoundationShellHostingExtensions
             shells.WithConfigurationProvider(builder.Configuration);
         });
 
+        RestartRequiredShellSettingsPreparer.Register(services);
         services.AddShellActivationRunner();
         var tracker = new ShellActivationTracker();
         services.AddSingleton(tracker);
+        services.AddSingleton<IShellActivationDiagnostics>(tracker);
         if (EagerShellActivationHostedService.IsEnabled(builder.Configuration))
             services.AddHostedService<EagerShellActivationHostedService>();
 

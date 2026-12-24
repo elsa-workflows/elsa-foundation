@@ -99,8 +99,10 @@ public sealed class Elsa3MigrationBoundaryTests
         Assert.Null(result.Value);
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(Elsa3MigrationDiagnosticCodes.LiveInstanceResumeUnsupported, diagnostic.Code);
-        Assert.Contains("cannot be resumed", diagnostic.Message);
-        Assert.Contains("Drain or complete", diagnostic.Guidance);
+        Assert.Equal("A running Elsa 3 workflow instance cannot continue in Elsa 4: Elsa 4 cannot resume from the state Elsa 3 saved for it.",
+            diagnostic.Message);
+        Assert.Equal("Let the running Elsa 3 instances finish in Elsa 3 before you switch over. An instance that has to continue in Elsa 4 " +
+            "needs a separate migration tool, one that starts it there as a new Elsa 4 workflow execution.", diagnostic.Guidance);
         Assert.Equal("workflow-instance.json", diagnostic.Metadata["SourceName"]);
     }
 

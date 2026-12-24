@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Elsa.Etl.Core;
@@ -74,7 +75,30 @@ internal sealed class EtlV1CompatibilityFixture
         var path = Path.GetFullPath(Path.Combine(RootDirectory, relativePath));
         if (!path.StartsWith(Path.GetFullPath(RootDirectory) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidDataException("A compatibility fixture path escaped its root.");
-        return path;
+        return !File.Exists(path) && File.Exists(path + ".gz") ? RestoreCompressed(path + ".gz") : path;
+    }
+
+    /// <summary>
+    /// Restores a captured file that the repository keeps as a lossless gzip copy, because spec evidence files are
+    /// capped at 2 MiB. The manifest still records the byte length and SHA-256 of the captured bytes, so
+    /// <see cref="VerifyFiles"/> checks the restored copy. The copy lives outside the repository.
+    /// </summary>
+    private static string RestoreCompressed(string compressedPath)
+    {
+        var compressed = File.ReadAllBytes(compressedPath);
+        var directory = Path.Combine(Path.GetTempPath(), "Elsa.Etl.FixtureRestore", Convert.ToHexString(SHA256.HashData(compressed)).ToLowerInvariant());
+        var restored = Path.Combine(directory, Path.GetFileNameWithoutExtension(compressedPath));
+        if (File.Exists(restored))
+            return restored;
+
+        Directory.CreateDirectory(directory);
+        var pending = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pending");
+        using (var input = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress))
+        using (var output = File.Create(pending))
+            input.CopyTo(output);
+        try { File.Move(pending, restored); }
+        catch (IOException) when (File.Exists(restored)) { File.Delete(pending); }
+        return restored;
     }
 
     public EtlArtifact ReadArtifact() =>

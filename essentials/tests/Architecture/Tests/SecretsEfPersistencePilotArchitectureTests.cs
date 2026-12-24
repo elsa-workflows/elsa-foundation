@@ -55,6 +55,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
     [
         "essentials/src/Persistence/EntityFramework/AssemblyInfo.cs",
         "essentials/src/Persistence/EntityFramework/EfConnectionDefaults.cs",
+        "essentials/src/Persistence/EntityFramework/EfPostgresConnectionDefaults.cs",
         "essentials/src/Persistence/EntityFramework/EfDatabaseMigrator.cs",
         "essentials/src/Persistence/EntityFramework/EfHostConfigurationReader.cs",
         "essentials/src/Persistence/EntityFramework/EfHostStoreOptions.cs",
@@ -261,6 +262,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "essentials/tests/Persistence/EntityFramework/Tests/EfPayloadCompressionSettingsTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfPersistenceCommandTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfPostMigrationActionsTests.cs",
+        "essentials/tests/Persistence/EntityFramework/Tests/EfPostgresConnectionDefaultsTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfProviderBindingValidatorTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfProviderGuardTests.cs",
         "essentials/tests/Persistence/EntityFramework/Tests/EfRelationalExceptionClassifierTests.cs",
@@ -455,7 +457,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
     [Fact]
     public void Workbench_enables_the_secrets_ef_module_by_default()
     {
-        var workbench = XDocument.Load(RepoPath("apps", "Elsa.Workbench.Host", "Elsa.Workbench.Host.csproj"));
+        var workbench = XDocument.Load(RepoPath("server", "apps", "Elsa.Workbench.Host", "Elsa.Workbench.Host.csproj"));
         var references = workbench.Descendants("ProjectReference")
             .Select(element => element.Attribute("Include")?.Value)
             .OfType<string>()
@@ -468,7 +470,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         // EF is the only Secrets persistence family.
         foreach (var relative in new[]
                  {
-                     "apps/Elsa.Workbench.Host/shells.json",
+                     "server/apps/Elsa.Workbench.Host/shells.json",
                      "docker/compose/elsa-workbench.shells.json"
                  })
         {

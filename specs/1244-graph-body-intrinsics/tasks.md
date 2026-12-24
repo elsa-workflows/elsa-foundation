@@ -74,3 +74,11 @@ Tests are xunit only (vitest for Studio). `[P]` = can run in parallel (different
 - [x] T013 Fingerprint bump `elsa.activity-graph/compiler/5.2.0`, `GraphReleaseOccurrenceInspector`, Graph `EXTENSION_POINTS.md`.
 - [x] T014 [P] Docs (FR-012): readiness guide, Mapping README, authoring reference, runtime variable lifecycle.
 - [x] T015 Golden migration fixtures / baselines regenerated where codes changed; spec Status Implemented.
+
+## Phase 7: Kernel host (amendment of 2026-12-09, #6737)
+
+- [x] T016 The kernel host advertises the `intrinsic` consumer for schema `1` beside `2`; readiness test.
+- [x] T017 A kernel run read shows the correlation ID and instance name (`KernelRunStates`); test.
+- [x] T018 Tests on a kernel host: the two skipped `ImportedReusableIntrinsicsTests` (the `Enrich` run, the S-15 storage-drivers publish) are no longer skipped; `SetDiscount` (a Set that reads
+  its own target); a mapped run of a placed body with Set, Correlate and Set Name.
+- [x] T019 Spec section "On a kernel host", Graph `EXTENSION_POINTS.md`, `docs/architecture/definitions-on-the-kernel.md`.

@@ -51,12 +51,17 @@ public sealed record FlowchartScheduledNode(
     string SchedulingCause);
 
 /// <summary>A child completed (main's <c>ActivityChildCompletedContext</c> plus the command metadata it carried).</summary>
+/// <param name="OutcomeNames">The outcomes the child selected; none reads as Done, unless <paramref name="SelectsNone"/>.</param>
+/// <param name="SelectsNone">
+/// The child selected no outcome at all, explicitly (spec 1208 FR-004): no connection is followed, Done's included.
+/// </param>
 public sealed record FlowchartChildCompletion(
     string CompletedChildExecutableNodeId,
     string CompletedChildActivityExecutionId,
     IReadOnlyCollection<string> OutcomeNames,
     string? ExecutionPathId = null,
-    string? ExecutionScopeId = null);
+    string? ExecutionScopeId = null,
+    bool SelectsNone = false);
 
 public enum FlowchartStepKind
 {

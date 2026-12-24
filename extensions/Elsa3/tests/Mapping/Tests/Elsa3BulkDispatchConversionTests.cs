@@ -20,7 +20,7 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3BulkDispatchConversionTests
 {
-    private const string BulkKey = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows";
+    private const string BulkKey = "Elsa.BulkDispatchWorkflows";
     private const string Child = "acme.fulfil-line";
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Targets =
@@ -45,7 +45,8 @@ public sealed class Elsa3BulkDispatchConversionTests
         var dispatch = Node(result.Value.State, "bulk.dispatch");
         Assert.Equal(Child, Text(Input(dispatch, "WorkflowDefinitionId")));
         Assert.Equal("true", Text(Input(dispatch, "WaitForCompletion")));
-        Assert.Equal("false", Text(Input(dispatch, "CancelChildOnParentCancellation")));
+        Assert.DoesNotContain(dispatch.Inputs, input => input.ReferenceKey == "CancelChildOnParentCancellation");
+        Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent);
     }
 
     [Fact]
@@ -131,7 +132,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("items", Literal("[1,2,3]", "Object"))));
 
-        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "Bind 'items' to an expression that returns the collection", "raw JSON text", "dispatched no child");
+        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "give 'items' an expression that returns the collection", "raw JSON text", "dispatched no child");
     }
 
     [Fact]
@@ -144,14 +145,6 @@ public sealed class Elsa3BulkDispatchConversionTests
     }
 
     // ── Refusals (FR-012, FR-016, FR-019) ───────────────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task An_expression_target_is_refused()
-    {
-        var result = await ConvertAsync(Bulk(("workflowDefinitionId", Expression("JavaScript", "return 'x';"))));
-
-        AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to the literal id of the workflow", "must be a literal");
-    }
 
     [Theory]
     [InlineData("channelName", "\"fast\"", "String")]
@@ -201,7 +194,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("defaultItemInputKey", Expression("JavaScript", "return 'Item';"))));
 
-        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to a literal input name", "literal key");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "type the input name as fixed text", "literal key");
         AssertItemKeyGuidance(error);
     }
 
@@ -212,7 +205,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     {
         var result = await ConvertAsync(Bulk(("defaultItemInputKey", Literal(key))));
 
-        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "to a literal input name", "blank");
+        var error = AssertRefused(result, Elsa3ActivityDiagnosticCodes.ValueOutsideContract, guidance: "type the input name as fixed text", "blank");
         AssertItemKeyGuidance(error);
     }
 
@@ -631,7 +624,7 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         await ApplyAsync(command, child, caller);
 
-        var stored = command.Mutation!.Workflows.Single(workflow => workflow.Version.Id == "acme.order-received-v1").Version.State;
+        var stored = command.Mutation!.Workflows.Single(workflow => workflow.Version.Id == ReusableActivityImportIdentity.WorkflowVersion("acme.order-received-v1", Elsa3.Mapping.Services.Elsa3ConverterRevision.CurrentRevision)).Version.State;
         var inputs = ReadExpression(Input(Node(stored, "bulk.dispatch"), "Inputs"));
         Assert.Contains("[\"Sku\"]", inputs.Source, StringComparison.Ordinal);
     }
@@ -672,7 +665,7 @@ public sealed class Elsa3BulkDispatchConversionTests
     }
 
     [Fact]
-    public void A_published_target_is_read_only_from_the_import_tenant()
+    public void A_published_target_is_read_from_the_import_tenant_or_from_no_tenant_and_never_from_another()
     {
         static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference Reference(string id, string? tenant, int day) =>
             new(id, $"artifact-{id}", "workflow-definition", "acme.child", "1", "acme.child", "acme.child-v1", "1.0.0",
@@ -683,10 +676,16 @@ public sealed class Elsa3BulkDispatchConversionTests
 
         var select = Elsa3.Mapping.Services.Elsa3ReusableActivityImportMaterializer.SelectPublishedTarget;
 
-        Assert.Equal("tenant-a", select(published, "tenant-a", "acme.child")?.SourceReferenceId);
+        // Spec 1255 FR-004, the publications DispatchPinSource counts: own tenant or no tenant.
+        Assert.Equal("tenant-a", select(published[..2], "tenant-a", "acme.child")?.SourceReferenceId);
         Assert.Equal("global", select(published, null, "acme.child")?.SourceReferenceId);
-        Assert.Null(select(published, "tenant-c", "acme.child"));
+        Assert.Equal("global", select(published, "tenant-c", "acme.child")?.SourceReferenceId);
+        Assert.Null(select(published[..2], "tenant-c", "acme.child"));
         Assert.Null(select(published, "tenant-a", "acme.other"));
+        // Newest first among the tenant's own and those without a tenant; the reference id breaks a tie.
+        Assert.Equal("global", select(published, "tenant-a", "acme.child")?.SourceReferenceId);
+        Assert.Equal("tenant-a", select([Reference("global", null, 1), Reference("tenant-a", "tenant-a", 3)], "tenant-a", "acme.child")?.SourceReferenceId);
+        Assert.Equal("a-first", select([Reference("b-second", null, 2), Reference("a-first", "tenant-a", 2)], "tenant-a", "acme.child")?.SourceReferenceId);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────────────────

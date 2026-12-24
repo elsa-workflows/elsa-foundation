@@ -7,8 +7,8 @@ using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Core.Ownership;
 using Elsa.Foundation.Identity.ExternalAuthentication.Connections;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 

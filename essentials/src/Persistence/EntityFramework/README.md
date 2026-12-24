@@ -13,8 +13,9 @@ accumulate entity configuration. Module-owned derived contexts remain first-clas
 Accepted [ADR 0073](../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md)
 makes EF Core the only first-party persistence implementation family. It supersedes ADR 0042's
 single-storage-library policy, ADR 0065's proposed target/lane topology, and ADR 0072's bounded
-EF lane while preserving each record's distinct history. The Secrets implementation remains opt-in
-until its migration slice proves four-provider parity and performs the explicit default flip.
+EF lane while preserving each record's distinct history. Workbench and the Docker Compose reference
+host enable [Secrets EF Core persistence](../../../../extensions/Secrets/src/Persistence/EntityFrameworkCore/README.md)
+by default. Custom hosts register it explicitly.
 
 ## Supported providers
 
@@ -30,7 +31,7 @@ First-party EF Core persistence supports four relational engines, and only these
 **Oracle is not supported.** There is no Oracle provider context, no Oracle migrations, and no Oracle
 error-code mapping; a module configured with `Oracle` is refused as it registers, by the same message
 that lists the four above, and that refusal is pinned by
-[`EfRelationalProviderBindingTests`](../../../../essentials/tests/Persistence/EntityFramework/Tests/EfRelationalProviderBindingTests.cs).
+[`EfRelationalProviderBindingTests`](../../../tests/Persistence/EntityFramework/Tests/EfRelationalProviderBindingTests.cs).
 This is a decision, not a gap awaiting a contribution: accepted
 [ADR 0075](../../../../docs/adr/0075-oracle-is-not-a-supported-ef-core-engine.md) records why, and names
 the condition under which it is revisited. The short form is that every engine here has a container leg
@@ -552,8 +553,9 @@ Secrets-only `tools/ef/dual-migrate.sh` (FR-078), and
 
 ## Provider packages stay in the host
 
-This project has no `PackageReference` to SqlServer, Sqlite, Npgsql, or MySql.EntityFrameworkCore. The host (or a
-design-time tooling project) brings exactly one runtime provider package.
+This project has no `PackageReference` to SqlServer, Sqlite, Npgsql, or MySql.EntityFrameworkCore.
+The host or design-time tooling supplies the [provider packages](#supported-providers) it needs.
+Workbench and the shared EF tooling reference all four. Each module context uses one provider.
 
 Because the binding is reflective, a missing or mismatched provider package cannot fail at compile time. Two
 guards replace that compile check:
@@ -562,14 +564,14 @@ guards replace that compile check:
   `EfProviderBindingValidator` probes every one of them in the CShells `Prepare` phase — before any migrator runs, and
   as the first hosted service on a plain host. The error names each module, its configured provider, the missing
   assembly or extension method, and the `PackageReference` to add.
-- **In CI.** [essentials/tests/Persistence/EntityFramework/BindingDriftTests](../../../../essentials/tests/Persistence/EntityFramework/BindingDriftTests)
+- **In CI.** [essentials/tests/Persistence/EntityFramework/BindingDriftTests](../../../tests/Persistence/EntityFramework/BindingDriftTests)
   references all four engines at the versions `Directory.Packages.props` pins and binds against each, so a provider
   upgrade that renames, moves, or reshapes a `Use*` extension fails CI rather than a host.
 
 ### Why no typed registration helper
 
-ADR 0073's [EF dependency guard](../../../../essentials/tests/Architecture/Tests/EfCoreDependencyGuardTests.cs) admits engine
-packages in `Elsa.Workbench` only, and asserts each admitted module project's EF closure exactly. Adding a typed
+ADR 0073's [EF dependency guard](../../../tests/Architecture/Tests/EfCoreDependencyGuardTests.cs) checks
+the allowed EF packages for each host and module project. Adding a typed
 `UseSqlServer` call to a module project would therefore fail the guard as an unexpectedly resolved package, and
 splitting each module into four provider-specific projects would turn thirteen module projects into fifty-two and
 needs its own ADR. Reflection stays the binding; the two guards above cover what a typed call would have caught.

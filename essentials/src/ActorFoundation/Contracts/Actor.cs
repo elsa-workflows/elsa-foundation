@@ -15,12 +15,16 @@ public sealed record ActorHeader(
     string TypeData,
     IReadOnlyDictionary<string, string> Labels);
 
+/// <param name="Labels">The labels the actor's header carries from its birth, within the header's label limit. A root's
+/// <c>executable</c> label is also recorded with its birth, so a store can tell whether an executable still has actors.</param>
 public sealed record StartSpec(
     string Type,
     string TypeData,
     string? Input = null,
     bool Ephemeral = false,
-    History History = History.Full);
+    History History = History.Full,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<string, string>? Labels = null);
 
 /// <summary>A routing hint. The foundation chooses the address.</summary>
 public enum Placement { WithParent, Spread }
@@ -33,7 +37,12 @@ public sealed record EventDelivered(string Key, string Id, string Wait);
 public sealed record JobFinished(string Key, string? Result, string? Error);
 
 /// <summary>A notice with Final set to false reports a Park and leaves the parent waiting.</summary>
-public sealed record ChildFinished(ActorRef Child, ActorStatus Status, string? Output, bool Final);
+public sealed record ChildFinished(ActorRef Child, ActorStatus Status, string? Output, bool Final)
+{
+    /// <summary>Optional opaque metadata authored with the exact child's committed end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NoticeMetadata { get; init; }
+}
 
 public sealed record TimerSpec(string Id, string Kind, string? Payload, long Due);
 

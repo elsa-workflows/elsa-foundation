@@ -14,10 +14,6 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.Tests;
 /// factory line, so the two lists cannot silently diverge. Review of #1871 found no slice's filed scope
 /// owned this requirement.
 /// </summary>
-/// <remarks>
-/// The list has no exceptions. Secrets carried a named one until #1877 added its SQLite, SQL Server and
-/// PostgreSQL factory lines beside the MySQL line it already had.
-/// </remarks>
 public sealed class ModuleDesignTimeFactoryCoverageTests
 {
     private static readonly Type[] FactoryDefinitions =

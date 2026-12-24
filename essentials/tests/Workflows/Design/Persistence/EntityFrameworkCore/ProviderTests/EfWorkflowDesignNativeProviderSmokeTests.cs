@@ -13,7 +13,7 @@ using Elsa.Workflows.Design.Reconciliation.Services;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Elsa.Serialization.Core;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;

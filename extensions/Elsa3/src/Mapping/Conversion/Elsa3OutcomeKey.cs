@@ -30,8 +30,8 @@ internal static class Elsa3OutcomeKey
                 plan,
                 Elsa3MigrationDiagnosticSeverity.Error,
                 Elsa3ActivityDiagnosticCodes.UnsupportedMode,
-                $"Complete node '{nodeId}' names outcome 'done', which shares Elsa 4's reference key 'done' with the natural outcome 'Done'.",
-                "Rename the outcome in the Elsa 3 workflow (for example to 'Completed'), and change every workflow that routes on 'done' to the new name.",
+                $"Complete node '{nodeId}' ends with an outcome named 'done'. The converted activity always has the outcome 'Done', and Elsa 4 keeps both under the same key, 'done', so it cannot tell the two apart.",
+                "In Elsa 3, rename the outcome (to 'Completed', for example), change every workflow that has a connection from 'done' on this activity to the new name, and run the migration again.",
                 path,
                 new Dictionary<string, string> { ["ActivityNodeId"] = nodeId }));
         }
@@ -43,8 +43,8 @@ internal static class Elsa3OutcomeKey
                 plan,
                 Elsa3MigrationDiagnosticSeverity.Warning,
                 Elsa3ActivityDiagnosticCodes.OutcomeUndeclared,
-                $"Complete node '{nodeId}' completes with outcome '{outcome}', which the workflow does not declare; the converted activity declares it.",
-                "Declare the outcome on the Elsa 3 workflow, or confirm callers handle it.",
+                $"Complete node '{nodeId}' completes with outcome '{outcome}', which the workflow's list of outcomes does not name. The converted activity declares it, so a workflow that uses this activity gets a connection point for '{outcome}'.",
+                $"No action is needed for this workflow. Check the workflows that use it: connect something to '{outcome}' where they should react to it. To keep both sides the same, add '{outcome}' to the outcomes of the Elsa 3 workflow.",
                 path,
                 new Dictionary<string, string> { ["ActivityNodeId"] = nodeId }));
         }
@@ -56,8 +56,8 @@ internal static class Elsa3OutcomeKey
                 plan,
                 Elsa3MigrationDiagnosticSeverity.Warning,
                 Elsa3ActivityDiagnosticCodes.OutcomeUnreached,
-                $"The workflow declares outcome '{outcome}', but no Complete completes with it; the converted activity leaves it out, so callers get no port for it.",
-                "Remove the outcome, or complete with it somewhere in the workflow.",
+                $"The workflow declares outcome '{outcome}', but no Complete completes with it; so the workflow can never end with it. The converted activity leaves it out, and a workflow that uses this activity gets no connection point for it.",
+                $"No action is needed when the outcome is a leftover. To keep it: in Elsa 3, add a Complete with outcome '{outcome}' where the workflow should end with it, and run the migration again. Otherwise remove '{outcome}' from the workflow's outcomes.",
                 "$.outcomes"));
         }
 

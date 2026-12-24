@@ -33,6 +33,12 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>The activity, or this use of it, has no Elsa 4 counterpart.</summary>
     public const string NoCounterpart = "ELS3-ACTIVITY-NO-COUNTERPART";
 
+    /// <summary>
+    /// The workflow names an incident strategy other than an Elsa 3 built-in, or an activation strategy other than Always.
+    /// The converter cannot carry it over: the author changes the definition in Elsa 3 and exports again (#6068).
+    /// </summary>
+    public const string WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED";
+
     /// <summary>The target type key has no valid-SemVer version in the catalog.</summary>
     public const string VersionUnavailable = "ELS3-ACTIVITY-VERSION-UNAVAILABLE";
 
@@ -148,7 +154,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string BulkDispatchChildResultRead = "ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ";
 
-    /// <summary>HttpEndpoint.RequestSizeLimit: an oversized request has no outcome in Elsa 4.</summary>
+    /// <summary>Retired 2026-12-10, never raised: Elsa 3 answered 413 itself too unless the endpoint exposed the outcome, which is refused. Kept, never reused.</summary>
     public const string RequestSizeNoOutcome = "ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME";
 
     /// <summary>
@@ -175,6 +181,18 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string DispatchInputNames = "ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES";
 
+    /// <summary>
+    /// DispatchWorkflow/ExecuteWorkflow whose workflow is chosen by an expression: it converts, Elsa 4 chooses the
+    /// workflow and its version when the step runs, and nothing about it is checked at publication (spec 1255 FR-019).
+    /// </summary>
+    public const string DispatchTargetComputed = "ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED";
+
+    /// <summary>
+    /// BulkDispatchWorkflows whose workflow is chosen by an expression: each child is passed every member of its item,
+    /// because the conversion cannot read the inputs the chosen workflow declares (spec 1255 FR-021).
+    /// </summary>
+    public const string BulkDispatchTargetComputed = "ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED";
+
     /// <summary>SendHttpRequest: a folded Authorization Elsa 3 validated is sent unvalidated (spec 1250 FR-007).</summary>
     public const string AuthHeaderUnvalidated = "ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED";
 
@@ -188,12 +206,19 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string HttpParsedContentJson = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON";
 
     /// <summary>
+    /// SendHttpRequest.ParsedContent captured into a String variable as ResponseBody, the body as text: Elsa 3 stored
+    /// null for an empty body and a file for a content type that is not JSON, XML, text/plain or text/html, and read
+    /// the bytes as UTF-8 whatever charset the answer named.
+    /// </summary>
+    public const string HttpParsedContentText = "ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT";
+
+    /// <summary>
     /// SendHttpRequest Content computed by JavaScript with a text or XML content type: a string is sent as is; any other
     /// value faults the step at run time, where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a).
     /// </summary>
     public const string HttpContentTextOnly = "ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY";
 
-    /// <summary>While.Condition is re-read only from persisted state.</summary>
+    /// <summary>Retired 2026-12-10, never raised: Elsa 3 read the While condition again after every pass too. Kept, never reused.</summary>
     public const string WhilePersistedCondition = "ELS3-BEHAVIOUR-WHILE-PERSISTED-CONDITION";
 
     /// <summary>For.Step 0 faults in Elsa 4.</summary>
@@ -202,11 +227,17 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>Break does not cross Parallel or Fork branches in Elsa 4.</summary>
     public const string BreakStopsAtParallel = "ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL";
 
-    /// <summary>Fork WaitAny: cancellation of the losing branches is not verified to match.</summary>
+    /// <summary>Retired 2026-12-10, never raised: Elsa 3 also completed a WaitAny Fork on its first branch and cancelled the others. Kept, never reused.</summary>
     public const string ForkWaitAnyCancellation = "ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION";
 
     /// <summary>ExecuteWorkflow becomes a durable dispatch instead of an in-process call.</summary>
     public const string ExecuteWorkflowDurable = "ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE";
+
+    /// <summary>
+    /// A child a workflow waits for is cancelled when the waiting workflow is cancelled; Elsa 3 left it running
+    /// (spec 1245 FR-028). Not raised for a node that certainly does not wait.
+    /// </summary>
+    public const string WaitedChildCancelledWithParent = "ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT";
 
     /// <summary>
     /// A null member of an alias or a verbatim catalog key gets the Elsa 4 input's default; Elsa 3 ran it with its own
@@ -225,6 +256,19 @@ public static class Elsa3ActivityDiagnosticCodes
     /// a <c>+json</c> type). Elsa 3 sent the value's type name; Elsa 4 sends the JSON.
     /// </summary>
     public const string HttpResponseJsonVariant = "ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT";
+
+    /// <summary>
+    /// Log (spec 1254 FR-016): Elsa 3 queued the entry for the host's default log sinks and added the definition's id,
+    /// version id and version; Elsa 4 writes it to the host's own logging under the step's category, with the workflow
+    /// instance id only.
+    /// </summary>
+    public const string LogDestination = "ELS3-BEHAVIOUR-LOG-DESTINATION";
+
+    /// <summary>
+    /// Log (spec 1254 FR-017): Elsa 3 filled the message's placeholders by position, an object's members as name/value
+    /// pairs; Elsa 4 fills an object's values by placeholder name.
+    /// </summary>
+    public const string LogArgumentsByName = "ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME";
 
     /// <summary>A connection Elsa 3 never follows (leaving Complete, End or Break, a FlowFork port outside its branches, or a port that differs only in letter case from an Elsa 3 outcome the activity map names or a FlowSwitch case label) is removed.</summary>
     public const string DeadConnectionRemoved = "ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED";
@@ -254,4 +298,16 @@ public static class Elsa3ActivityDiagnosticCodes
     /// the switch. With no cases the mode decides nothing and is no longer evaluated (spec 1246).
     /// </summary>
     public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
+
+    /// <summary>
+    /// The workflow names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
+    /// mode decides (#6068).
+    /// </summary>
+    public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
+
+    /// <summary>
+    /// A reusable workflow whose consuming workflows Elsa 3 moved to its newest version on every publish. Elsa 4 keeps a
+    /// published workflow on the activity version it was published with (#6068).
+    /// </summary>
+    public const string ConsumersPinned = "ELS3-BEHAVIOUR-CONSUMERS-PINNED";
 }

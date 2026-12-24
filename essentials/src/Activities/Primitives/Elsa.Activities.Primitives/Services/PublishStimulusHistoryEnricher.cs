@@ -1,7 +1,9 @@
 using Elsa.Activities.Primitives.Activities;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.Primitives.Services;

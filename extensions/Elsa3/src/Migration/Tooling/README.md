@@ -1,7 +1,7 @@
 # Elsa 3 workflows migration tooling
 
 The pipeline of the Elsa 3 workflows migration CLI ([spec 1237](../../../../../specs/1237-elsa3-migration-cli/spec.md)).
-It test-migrates an Elsa 3 export on the composition of the [Elsa 3 migration host](../../../../../apps/Elsa.Migration.Host/README.md),
+It test-migrates an Elsa 3 export on the composition of the [Elsa 3 migration host](../../../../../server/apps/Elsa.Migration.Host/README.md),
 writes a redacted report, and writes the published result as a `migrated/` folder the host loads. The console project
 [`Elsa3.Migration.Cli`](../Cli) is its only caller; this library is never a package.
 
@@ -44,7 +44,7 @@ the current directory.
 
 ## Your own features (`assess`)
 
-1. Add your Elsa 4 feature project as a project reference of `apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj`.
+1. Add your Elsa 4 feature project as a project reference of `server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj`.
    The CLI references the host, so your project is part of the CLI's build and its features are found the way the host
    finds them.
 2. List the feature, with any settings it needs, in the host's git-ignored `shells.Local.json` or its user secrets.

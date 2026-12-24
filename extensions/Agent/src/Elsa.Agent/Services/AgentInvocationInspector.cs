@@ -1,7 +1,9 @@
 using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Core.Exceptions;
 using Elsa.Agent.Core.Models;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Agent.Services;

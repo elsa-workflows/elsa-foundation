@@ -417,7 +417,10 @@ pins exactly those ports, and a connection on a port the node does not declare i
 - **FR-031**: The Elsa 4 Switch MUST offer a "match any" mode that selects every matching case, and `Default` when none
   matches. "Match first" stays the default mode. In "match any" mode the cases route through their outcome connections;
   a case that holds an activity is refused at publication until spec row S-12 defines how several matching cases run
-  their activities (amendment of 2026-11-17).
+  their activities (amendment of 2026-11-17). *On a kernel host (amendment of 2026-12-10, #6726):* the kernel's Switch
+  runs `MatchAny` as spec 1233 says, with case bodies; see "On a kernel host" in spec 1233. The kernel's Flowchart engine runs Q4 too: two
+  selected outcomes whose connections lead to one node are two arrivals at its default join, which runs it once; the same
+  connection declared twice stays refused (`FlowchartInclusiveForkTests`, `FlowchartSameTargetDecisionTests`).
 - **FR-032**: The Graph `Complete` activity MAY name several literal boundary outcomes, and the graph boundary MUST
   pass every one to its parent instead of requiring exactly one. An outcome given by an expression stays refused.
 

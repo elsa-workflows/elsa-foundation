@@ -1,3 +1,5 @@
+using Elsa.Persistence.Core.Models;
+
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Policy-aware preservation of immutable owner inputs; never diagnostic read-model authority.</summary>

@@ -131,7 +131,7 @@ public sealed class Elsa3MemoryReferenceImportTests
         });
         var definition = Workflow("result", Activity("root", "Elsa.Sequence", children: [producer, consumer]));
 
-        return Case(definition, [Container(), Producer(), Consumer()], [producerMemoryId], version =>
+        return Case(definition, [Producer(), Consumer()], [producerMemoryId], version =>
         {
             var value = ReadValue(FindInput(version, "consumer", ValueInputKey));
             Assert.Equal("ActivityResult", value.ExpressionType);
@@ -198,7 +198,7 @@ public sealed class Elsa3MemoryReferenceImportTests
 
         return Case(
             definition,
-            [Container(), ActivityShape.Create("Elsa.Transform", inputs: ["Value"], outputs: ["Value"]), Consumer()],
+            [ActivityShape.Create("Elsa.Transform", inputs: ["Value"], outputs: ["Value"]), Consumer()],
             [memoryId],
             version =>
             {
@@ -247,7 +247,6 @@ public sealed class Elsa3MemoryReferenceImportTests
 
     private static ActivityShape Consumer() => ActivityShape.Create("Elsa.Consumer", inputs: ["Value"]);
     private static ActivityShape Producer() => ActivityShape.Create("Elsa.Producer", outputs: ["ReceiptId"]);
-    private static ActivityShape Container() => ActivityShape.Create("Elsa.Sequence");
     private static ActivityShape ForEach() => ActivityShape.Create("Elsa.ForEach", outputs: ["CurrentValue"]);
 
     private static string FormatDiagnostics(IEnumerable<Elsa3MigrationDiagnostic> diagnostics) =>

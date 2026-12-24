@@ -56,7 +56,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
         // setVariable exists only in a script body, so only there is it a root (an input expression's own local of that
         // name is an ordinary local).
         if (DeclaresRoot(parsed, scriptBody))
-            return new ScriptVariableReadAnalysis([], hasComputedRead: true) { HasComputedWrite = true, WorkflowState = AnalyzeState(parsed) };
+            return new ScriptVariableReadAnalysis([], hasComputedRead: true) { HasComputedWrite = true, NamesVariableRoot = true, WorkflowState = AnalyzeState(parsed) };
 
         // A built-in takes its arguments as JSON copies and cannot change them (JavaScriptHostFunctions), so a value
         // passed to one does not escape, unless the script declares its own function of that name (issue #6215). Making
@@ -73,7 +73,8 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
             Writes = walker.Writes,
             Escapes = walker.Escapes.Distinct(StringComparer.Ordinal).ToArray(),
             WorkflowState = AnalyzeState(parsed),
-            HasComputedWrite = walker.HasComputedWrite
+            HasComputedWrite = walker.HasComputedWrite,
+            NamesVariableRoot = walker.NamesVariableRoot
         };
     }
 
@@ -327,6 +328,9 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
         public List<string> Escapes { get; } = [];
         public bool HasComputedWrite { get; private set; }
 
+        /// <summary>Whether the walk met a variable root by name, as <see cref="ScriptVariableReadAnalysis.NamesVariableRoot"/> says.</summary>
+        public bool NamesVariableRoot { get; private set; }
+
         // The nodes from the root to the one being visited, so a read can tell what consumes its value.
         private readonly List<Node> _path = [];
 
@@ -567,6 +571,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                     RecordWrite(deletion.Argument);
                     break;
                 case MemberExpression { Object: Identifier { Name: VariablesRoot } } member:
+                    NamesVariableRoot = true;
                     if (!member.Computed && member.Property is Identifier name)
                         AddLiteral(name.Name, name, isMemberName: true, escapes: ValueEscapes());
                     else if (member.Computed && member.Property is Literal { Value: string literal } literalNode)
@@ -585,6 +590,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                     when global.Object is ThisExpression or Identifier { Name: "globalThis" or "self" or "window" } &&
                          (scriptBody || property.Name != SetVariable):
                     // globalThis.variables, this.getVariable(...): the root reached through another object.
+                    NamesVariableRoot = true;
                     HasComputedRead = true;
                     HasComputedWrite = true;
                     Visit(global.Object);
@@ -593,6 +599,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                     when bracketed.Object is ThisExpression or Identifier { Name: "globalThis" or "self" or "window" } &&
                          (scriptBody || (string?)key.Value != SetVariable):
                     // globalThis['variables']: the root reached through another object by a literal key.
+                    NamesVariableRoot = true;
                     HasComputedRead = true;
                     HasComputedWrite = true;
                     Visit(bracketed.Object);
@@ -610,11 +617,13 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                     return;
                 case CallExpression readingCall when CalleeName(readingCall.Callee) is { } calleeName && readingFunctions.Contains(calleeName):
                     // An opaque read: the host function reads variables the script does not name.
+                    NamesVariableRoot = true;
                     HasComputedRead = true;
                     foreach (var argument in readingCall.Arguments)
                         Visit(argument);
                     return;
                 case CallExpression { Callee: Identifier { Name: GetVariable } } call:
+                    NamesVariableRoot = true;
                     if (call.Arguments.Count >= 1 && call.Arguments[0] is Literal { Value: string literalName } argumentNode)
                         AddLiteral(literalName, argumentNode, isMemberName: false, escapes: ValueEscapes());
                     else if (call.Arguments.Count >= 1)
@@ -628,6 +637,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                     return;
                 case CallExpression { Callee: Identifier { Name: SetVariable } } setter when scriptBody:
                     // setVariable('X', v) is a whole assignment of X (spec 1231 FR-005); a computed name is a computed write.
+                    NamesVariableRoot = true;
                     if (setter.Arguments.Count >= 1 && setter.Arguments[0] is Literal { Value: string written } writtenNode)
                     {
                         AddLiteral(written, writtenNode, isMemberName: false, escapes: false);
@@ -675,6 +685,7 @@ internal sealed class JavaScriptVariableReadAnalyzer(IEnumerable<JavaScriptHostF
                 case Identifier { Name: SetVariable } when scriptBody:
                     // Any other appearance is a value use, or the script's own declaration of the name: reads and
                     // writes through it cannot be named (FR-020a).
+                    NamesVariableRoot = true;
                     HasComputedRead = true;
                     HasComputedWrite = true;
                     return;

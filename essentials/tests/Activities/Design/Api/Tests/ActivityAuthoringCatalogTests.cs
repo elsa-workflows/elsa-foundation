@@ -29,6 +29,48 @@ public sealed class ActivityAuthoringCatalogTests
     private const string DeclaredActivityTypeKey = "Acme.Activities.CallService";
 
     [Fact]
+    public async Task Catalog_reports_the_module_refusal_for_the_registered_activity_version()
+    {
+        const string key = "Acme.WaitForApproval";
+        const string reason = "This host needs an approval runtime.";
+        var definition = new ActivityDefinition { Id = "approval-definition", ActivityTypeKey = key };
+        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "approval-version" };
+        var descriptor = new ActivityDescriptor(key, "1.2.0", ActivityKind.Waiting, [], [], ["Done"], [], null, false,
+            SideEffectProfile.ReplaySafe, false, false, null, new("Wait for approval"));
+        var registry = new ActivityRegistry([new ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Catalog reads never create activities."), reason)]);
+
+        var addable = await CatalogReaderFixture.ListAsync([definition], [version], activityRegistry: registry);
+        Assert.DoesNotContain(addable.Activities, activity => activity.ActivityTypeKey == key);
+
+        var all = await CatalogReaderFixture.ListAsync([definition], [version], includeUnavailable: true, activityRegistry: registry);
+        var unavailable = Assert.Single(all.Activities, activity => activity.ActivityTypeKey == key);
+        Assert.False(unavailable.Available);
+        Assert.Equal(reason, unavailable.AvailabilityReason);
+    }
+
+    [Fact]
+    public async Task A_removed_registry_source_is_unavailable_even_when_the_version_row_remains()
+    {
+        const string key = "Acme.Invoice";
+        var definition = new ActivityDefinition { Id = "invoice-definition", ActivityTypeKey = key };
+        var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
+        {
+            Id = "invoice-version",
+            ConsumerKey = ActivityRegistry.CatalogConsumer
+        };
+        var registry = new ActivityRegistry([]);
+
+        var addable = await CatalogReaderFixture.ListAsync([definition], [version], activityRegistry: registry);
+        var all = await CatalogReaderFixture.ListAsync([definition], [version], includeUnavailable: true, activityRegistry: registry);
+
+        Assert.DoesNotContain(addable.Activities, activity => activity.ActivityTypeKey == key);
+        var item = Assert.Single(all.Activities, activity => activity.ActivityTypeKey == key);
+        Assert.False(item.Available);
+        Assert.Contains("pinned version 1.0.0", item.AvailabilityReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Catalog_wire_preserves_dynamic_outcome_facets_needed_for_connected_authored_actions()
     {
         var definition = new ActivityDefinition { Id = "task-definition", ActivityTypeKey = "Acme.UserTask" };
@@ -116,6 +158,28 @@ public sealed class ActivityAuthoringCatalogTests
         AssertProperties(outputDescriptor, "Name", "ReferenceKey", "Type", "CollectionKind");
         var portDescriptor = CollectionElementType(descriptor.GetProperty("Ports")!.PropertyType);
         AssertProperties(portDescriptor, "Name", "ReferenceKey", "Type", "IsBrowsable");
+    }
+
+    [Fact]
+    public async Task A_runtime_exclusion_reason_reaches_the_options_and_the_unavailable_catalog_entry()
+    {
+        const string key = "Acme.Activities.WaitForApproval";
+        var services = new ServiceCollection();
+        new ActivitiesDesignApiFeature().ConfigureServices(services);
+        services.AddSingleton(new Elsa.Activities.Runtime.Core.Models.RuntimeActivityExclusion("runtime-waits", [key]) { Reason = "This activity waits." });
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions>>();
+        var definition = new ActivityDefinition { Id = "def-waits", ActivityTypeKey = key, Category = "Acme", DisplayName = "Wait For Approval" };
+        var version = new ActivityDefinitionVersion("1.0.0", definition.Id) { Id = "ver-waits", ConsumerKey = "elsa.clr-activity" };
+
+        var view = await CatalogReaderFixture.ListAsync([definition], [version],
+            availabilityEvaluator: new Elsa.Activities.Design.Core.Services.DefaultActivityAvailabilityEvaluator(options.Value), availability: options,
+            includeUnavailable: true);
+
+        Assert.Equal("This activity waits.", options.Value.SetReasons["runtime-waits"]);
+        var entry = Assert.Single(view.Activities, item => item.ActivityVersionId == "ver-waits");
+        Assert.False(entry.Available);
+        Assert.Equal("This activity waits.", entry.AvailabilityReason);
     }
 
     [Fact]

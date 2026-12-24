@@ -5,8 +5,8 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Commands;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 

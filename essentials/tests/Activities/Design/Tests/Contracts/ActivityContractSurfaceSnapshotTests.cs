@@ -1,9 +1,14 @@
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
+using Elsa.Activities.Design.Reconciliation.Clr.Options;
+using Elsa.UserTasks;
+using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 using BpmnProcess = Elsa.Activities.Bpmn.Activities.BpmnProcess;
 using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
@@ -19,11 +24,9 @@ using WriteLine = Elsa.Activities.Primitives.Activities.WriteLine;
 namespace Elsa.Activities.Design.Tests.Contracts;
 
 /// <summary>
-/// Contract-surface snapshot guard (#1119). Runs the production reflection-only scanner
-/// (<see cref="ClrAssemblyScanner"/> — the same code path the design catalog reconciles from) over every
-/// shipped activity assembly, normalizes the result to a total ordinal ordering, and compares it against a
-/// committed baseline. Any added, removed or altered input, output or outcome port lands as a reviewable
-/// JSON diff instead of passing silently.
+/// Contract-surface snapshot guard (#1119). Reads the production CLR scan and explicitly registered module
+/// catalog entries, normalizes the result to a total ordinal ordering, and compares it against a committed
+/// baseline. Any added, removed or altered input, output or outcome port lands as a reviewable JSON diff.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -47,9 +50,9 @@ public sealed class ActivityContractSurfaceSnapshotTests
         "--filter FullyQualifiedName~ActivityContractSurfaceSnapshotTests";
 
     [Fact]
-    public void The_catalog_allows_an_http_response_without_a_body_or_content_type()
+    public async Task The_catalog_allows_an_http_response_without_a_body_or_content_type()
     {
-        var activity = Assert.Single(ScanShippedActivities(), model => model.ActivityTypeKey == "Elsa.Activities.Http.Activities.WriteHttpResponse");
+        var activity = Assert.Single(await ReadShippedActivitiesAsync(), model => model.ActivityTypeKey == "Elsa.WriteHttpResponse");
         Assert.Equal("1.2.0", activity.Version);
         var body = Assert.Single(activity.Outputs, output => output.ReferenceKey == "Body");
         Assert.False(body.IsRequired);
@@ -62,9 +65,9 @@ public sealed class ActivityContractSurfaceSnapshotTests
     }
 
     [Fact]
-    public void Activity_contract_surface_matches_the_committed_baseline()
+    public async Task Activity_contract_surface_matches_the_committed_baseline()
     {
-        var actual = ActivityContractSurface.Serialize(ActivityContractSurface.Build(ScanShippedActivities()));
+        var actual = ActivityContractSurface.Serialize(ActivityContractSurface.Build(await ReadShippedActivitiesAsync()));
 
         if (Environment.GetEnvironmentVariable(UpdateEnvironmentVariable) == "1")
         {
@@ -106,15 +109,19 @@ public sealed class ActivityContractSurfaceSnapshotTests
     /// "no diff" run, so each anchor type is asserted present rather than trusted implicitly.
     /// </summary>
     [Fact]
-    public void Every_shipped_activity_assembly_contributes_its_anchor_activity()
+    public async Task Every_shipped_activity_assembly_contributes_its_anchor_activity()
     {
-        var models = ScanShippedActivities();
+        var models = await ReadShippedActivitiesAsync();
 
         foreach (var anchor in ActivityAnchors)
-            Assert.True(
-                models.Any(model => model.ActivityTypeKey == anchor.FullName),
-                $"Assembly '{anchor.Assembly.GetName().Name}' contributed no activities to the contract scan " +
-                $"(anchor '{anchor.FullName}' is missing).");
+        {
+            var key = anchor.GetCustomAttribute<LegacyAttributes.ActivityAttribute>(inherit: false)?.Type ?? anchor.FullName;
+            Assert.True(models.Any(model => model.ActivityTypeKey == key),
+                $"Assembly '{anchor.Assembly.GetName().Name}' contributed no activities to the contract scan (anchor '{key}' is missing).");
+        }
+
+        Assert.Single(models, model => model.ActivityTypeKey == CreateUserTask.ActivityType &&
+            model.ConsumerKey == ActivityRegistry.CatalogConsumer);
     }
 
     /// <summary>
@@ -124,15 +131,15 @@ public sealed class ActivityContractSurfaceSnapshotTests
     /// baseline; this asserts the isolation holds.
     /// </summary>
     [Fact]
-    public void Scan_excludes_test_double_activities()
+    public async Task Scan_excludes_test_double_activities()
     {
-        var models = ScanShippedActivities();
+        var models = await ReadShippedActivitiesAsync();
 
         Assert.DoesNotContain(models, model => model.ActivityTypeKey.Contains(".Testing.", StringComparison.Ordinal));
         Assert.DoesNotContain(models, model => model.ActivityTypeKey.Contains(".Tests.", StringComparison.Ordinal));
     }
 
-    private static IReadOnlyList<ActivityVersionReconciliationModel> ScanShippedActivities()
+    private static async Task<IReadOnlyList<ActivityVersionReconciliationModel>> ReadShippedActivitiesAsync()
     {
         using var folder = ActivityAssemblyFolder.Containing(ActivityAssemblies);
         var scanner = new ClrAssemblyScanner(
@@ -140,7 +147,12 @@ public sealed class ActivityContractSurfaceSnapshotTests
             new ActivityTypeCategoryResolver(),
             NullLogger<ClrAssemblyScanner>.Instance);
 
-        return scanner.Scan(folder.Path);
+        var services = new ServiceCollection();
+        new UserTasksRuntimeFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IActivityRegistry>();
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        return [.. scanner.Scan(folder.Path), .. await source.Read(CancellationToken.None)];
     }
 
     /// <summary>

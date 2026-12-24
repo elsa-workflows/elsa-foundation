@@ -20,6 +20,8 @@ internal static class FoundationMetadataLimits
     internal static bool FitsName(string value, bool preservesCodeUnits = false) =>
         Fits(value, NameBytes, preservesCodeUnits);
 
+    internal static bool FitsLiveWaitName(string value) => FitsName(value) && !value.Contains('\0');
+
     internal static bool ReservedMessageId(string id) => id.StartsWith('~') || id.StartsWith("key/", StringComparison.Ordinal);
     internal static bool IsOutsideMessageId(string id) => !ReservedMessageId(id) && FitsName(id);
 
@@ -66,6 +68,15 @@ internal static class FoundationMetadataLimits
         var remaining = StartContentBytes - (start.Input is { } input ? Encoding.UTF8.GetByteCount(input) : 0);
         return FitsContent(message.Payload, remaining);
     }
+
+    /// <summary>Whether a kept event's payload fits, also in the escaped form that a store needs for some texts.</summary>
+    internal static bool FitsRetainedEventPayload(string? payload) =>
+        FitsContent(payload, EventContentBytes) &&
+        (!RequiresEnvelope(payload) || FitsContent(DurableKeyJson.Write(payload!), EventContentBytes));
+
+    /// <summary>Whether a text holds characters that a store cannot keep as plain text, and must escape.</summary>
+    internal static bool RequiresEnvelope(string? value) =>
+        value is not null && (value.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(value));
 
     private static bool FitsOptional(string? value, int limit) => value is null || Fits(value, limit, preservesCodeUnits: false);
 

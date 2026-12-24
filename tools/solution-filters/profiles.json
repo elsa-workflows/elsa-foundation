@@ -4,6 +4,10 @@
     "samples/",
     "tools/"
   ],
+  "allowedExternalProjectReferences": [
+    "extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj",
+    "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"
+  ],
   "profiles": [
     {
       "outputPath": "Elsa.Server.Core.slnf",
@@ -22,7 +26,6 @@
         "Elsa.Activities.Graph.Runtime",
         "Elsa.Activities.Graph.Tests",
         "Elsa.Activities.Primitives",
-        "Elsa.Activities.Runtime",
         "Elsa.Activities.Runtime.Core",
         "Elsa.Activities.Scheduling",
         "Elsa.Activities.Sequence",
@@ -65,6 +68,7 @@
         "Elsa.Serialization.Tests",
         "Elsa.Tasks",
         "Elsa.Tasks.Core",
+        "Elsa.Tasks.Execution.Tests",
         "Elsa.Tasks.Schedules",
         "Elsa.Tasks.Tests",
         "Elsa.Testing",
@@ -77,21 +81,14 @@
         "Elsa.Workflows.Publishing",
         "Elsa.Workflows.Publishing.Api",
         "Elsa.Workflows.Publishing.Core",
-        "Elsa.Workflows.Runtime",
-        "Elsa.Workflows.Runtime.Api",
         "Elsa.Workflows.Runtime.Api.Tests",
         "Elsa.Workflows.Runtime.Core",
-        "Elsa.Workflows.Runtime.Reconciliation",
-        "Elsa.Workflows.Runtime.Reconciliation.Core",
         "Elsa.Workflows.Runtime.ReferenceGarbageCollection",
-        "Elsa.Workflows.Runtime.Resumption",
         "Elsa.Workflows.Runtime.Resumption.Tests",
-        "Elsa.Workflows.Runtime.Scheduling",
         "Elsa.Workflows.Runtime.Scheduling.Tests",
         "Elsa.Workflows.Runtime.Tests"
       ],
       "requiredRootPaths": [
-        "essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Elsa.Workflows.Runtime.csproj",
         "essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj",
         "essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj",
         "essentials/src/Persistence/EntityFramework/Elsa.Persistence.EntityFramework.csproj",
@@ -127,13 +124,11 @@
       "outputPath": "Elsa.Server.Workbench.slnf",
       "includeProjectNames": [
         "Elsa.Workbench.Host",
-        "Elsa.Workbench.Tests",
-        "Elsa.Workbench.BackgroundActivities.Tests"
+        "Elsa.Workbench.Tests"
       ],
       "requiredRootPaths": [
-        "apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj",
-        "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj",
-        "essentials/tests/Workbench/BackgroundActivities/Tests/Elsa.Workbench.BackgroundActivities.Tests.csproj"
+        "server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj",
+        "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj"
       ]
     }
   ]

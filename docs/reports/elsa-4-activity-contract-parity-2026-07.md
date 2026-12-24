@@ -196,7 +196,7 @@ The missing `Output` is **not** a gap — Elsa 4 routes on case outcome ports in
 | `StartNewTrace` | missing |
 | `Input` | renamed to `Inputs` |
 
-Elsa 4 adds `CancelChildOnParentCancellation` and a `ChildWorkflowExecutionId` output, and exposes a much
+Elsa 4 adds `CancelChildOnParentCancellation` (removed 2026-12-10, spec 1245 FR-028) and a `ChildWorkflowExecutionId` output, and exposes a much
 richer outcome set (`Dispatched`, `Completed`, `Faulted`, `Cancelled`, `DispatchFailed`) than Elsa 3.
 Elsa 3's separate `ExecuteWorkflow` activity is subsumed by `WaitForCompletion`.
 
@@ -283,7 +283,7 @@ Required inputs in **bold**; `(Done)` means no outcome is declared, so only the 
 | `Parallel` | ControlFlow | | — | — | (Done) |
 | `Switch` | ControlFlow | | Value | — | Default, Break |
 | `While` | ControlFlow | | Condition | — | (Done) |
-| `DispatchWorkflow` | DispatchWorkflow | | **WorkflowDefinitionId**, Inputs, WaitForCompletion, CancelChildOnParentCancellation, CorrelationId | ChildWorkflowExecutionId, Result | Dispatched, Completed, Faulted, Cancelled, DispatchFailed |
+| `DispatchWorkflow` | DispatchWorkflow | | **WorkflowDefinitionId**, Inputs, WaitForCompletion, CancelChildOnParentCancellation (removed 2026-12-10, spec 1245 FR-028), CorrelationId | ChildWorkflowExecutionId, Result | Dispatched, Completed, Faulted, Cancelled, DispatchFailed |
 | `Flowchart` | Flowchart | | — | — | Done, Break |
 | `GraphActivity` | Graph | | — | — | (Done) |
 | `HttpEndpoint` | Http | yes | **Path**, SupportedMethods, CanStartWorkflow, Authorize, Policy, RequestTimeout, RequestSizeLimit, ResponseMode | Request, RouteData, ParsedContent | (Done) |

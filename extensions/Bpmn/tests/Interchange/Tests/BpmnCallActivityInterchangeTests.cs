@@ -199,6 +199,64 @@ public sealed class BpmnCallActivityInterchangeTests
         Assert.Equal("child-def-9", Literal(reimported.Activities.Single(activity => activity.NodeId == call.ChildNodeId), "WorkflowDefinitionId"));
     }
 
+    [Fact]
+    public void Export_Bound_WithAComputedTarget_WritesNoWorkflowDefinitionId()
+    {
+        // Spec 1255 FR-015: the bound DispatchWorkflow chooses its workflow with an expression. The script is not an id,
+        // so neither the vendor attribute nor calledElement carries it.
+        var childNode = new ActivityNode("node-call", BpmnDocumentImporter.DefaultDispatchWorkflowActivityVersionId,
+            [new ArgumentState("WorkflowDefinitionId", Expressions.Core.Models.ArgumentValue.FromClr("return getAcmeSettings().handlerId;", "JavaScript"), null, null, null, null),
+             new ArgumentState("WaitForCompletion", Expressions.Core.Models.ArgumentValue.FromClr(true, "Literal"), null, null, null, null)],
+            []);
+        var authored = new BpmnAuthoredStructure(
+            activities: [childNode],
+            elements:
+            [
+                BpmnRuntimeElement("start", BpmnElementTypes.StartEvent),
+                new BpmnElement("call", BpmnElementTypes.CallActivity, childNodeId: "node-call"),
+                BpmnRuntimeElement("end", BpmnElementTypes.EndEvent)
+            ],
+            sequenceFlows:
+            [
+                new BpmnSequenceFlow("f1", "start", "call"),
+                new BpmnSequenceFlow("f2", "call", "end")
+            ]);
+
+        var xml = _exporter.Export(ProcessNode(authored));
+
+        Assert.DoesNotContain("workflowDefinitionId", xml, StringComparison.Ordinal);
+        Assert.DoesNotContain("getAcmeSettings", xml, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Literal")]
+    [InlineData("Object")]
+    public void Export_Bound_WithALiteralTarget_WritesItsWorkflowDefinitionId(string syntax)
+    {
+        // Object compiles to a literal as well, so the id it holds is still an id the document can carry.
+        var childNode = new ActivityNode("node-call", BpmnDocumentImporter.DefaultDispatchWorkflowActivityVersionId,
+            [new ArgumentState("WorkflowDefinitionId", Expressions.Core.Models.ArgumentValue.FromClr("acme-handle-order", syntax), null, null, null, null),
+             new ArgumentState("WaitForCompletion", Expressions.Core.Models.ArgumentValue.FromClr(true, "Literal"), null, null, null, null)],
+            []);
+        var authored = new BpmnAuthoredStructure(
+            activities: [childNode],
+            elements:
+            [
+                BpmnRuntimeElement("start", BpmnElementTypes.StartEvent),
+                new BpmnElement("call", BpmnElementTypes.CallActivity, childNodeId: "node-call"),
+                BpmnRuntimeElement("end", BpmnElementTypes.EndEvent)
+            ],
+            sequenceFlows:
+            [
+                new BpmnSequenceFlow("f1", "start", "call"),
+                new BpmnSequenceFlow("f2", "call", "end")
+            ]);
+
+        var xml = _exporter.Export(ProcessNode(authored));
+
+        Assert.Contains("acme-handle-order", xml, StringComparison.Ordinal);
+    }
+
     private static BpmnElement BpmnRuntimeElement(string id, string type) => new(id, type);
 
     private static ActivityNode ProcessNode(BpmnAuthoredStructure structure) =>

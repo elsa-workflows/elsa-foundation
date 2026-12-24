@@ -11,6 +11,9 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// </summary>
 public interface IScheduleActors
 {
+    /// <summary>Whether the adapter requires the host to own each schedule at the publication transaction boundary.</summary>
+    bool RequiresPublicationClaims => false;
+
     /// <summary>Registers the run each occurrence starts on the trigger's start key; null removes it.</summary>
     ValueTask RegisterRunAsync(string startKey, Models.WorkflowStart? run, CancellationToken cancellationToken = default);
 
@@ -19,6 +22,24 @@ public interface IScheduleActors
 
     /// <summary>Disarms the trigger's schedule at <paramref name="revision"/>.</summary>
     ValueTask StopAsync(string key, long revision, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Selects the Runtime publication transaction as the source of schedule controls.
+/// The shell's reconciler applies the committed controls to the managed Actor Foundation schedule owner.
+/// </summary>
+public sealed class RuntimeManagedScheduleActors : IScheduleActors
+{
+    public bool RequiresPublicationClaims => true;
+
+    public ValueTask RegisterRunAsync(string startKey, Models.WorkflowStart? run, CancellationToken cancellationToken = default) => RejectDirectControl();
+
+    public ValueTask SetAsync(string key, long revision, RecurringSchedule schedule, string startKey,
+        CancellationToken cancellationToken = default) => RejectDirectControl();
+
+    public ValueTask StopAsync(string key, long revision, CancellationToken cancellationToken = default) => RejectDirectControl();
+
+    private static ValueTask RejectDirectControl() => ValueTask.FromException(
+        new InvalidOperationException("Managed schedule controls must come from the Runtime publication transaction."));
 }
 
 /// <summary>The schedule actors on the host's ingress, in one bound scope (<see cref="ScheduleActor"/>).</summary>

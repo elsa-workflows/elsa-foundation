@@ -53,6 +53,28 @@ public sealed class ActivityAvailabilityDiagnosticsProjectorTests
     }
 
     [Fact]
+    public void Project_GivesTheReasonOfTheExcludedSetThatBlocksAnActivity()
+    {
+        var options = new ActivityAvailabilityOptions
+        {
+            Sets = new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["runtime-waits"] = [RunJavaScriptTypeKey],
+                ["host-plain"] = [SendHttpTypeKey]
+            },
+            SetReasons = new Dictionary<string, string>(StringComparer.Ordinal) { ["runtime-waits"] = "This activity waits." },
+            Exclude = new ActivityAvailabilityRuleSet { Sets = ["runtime-waits", "host-plain"] }
+        };
+
+        var result = Project(options);
+
+        Assert.Equal("This activity waits.", Assert.Single(result.Items, item => item.ActivityTypeKey == RunJavaScriptTypeKey).Reason);
+        Assert.Equal("Blocked by host activity availability baseline.", Assert.Single(result.Items, item => item.ActivityTypeKey == SendHttpTypeKey).Reason);
+        Assert.Equal("This activity waits.", options.ExclusionReason(RunJavaScriptTypeKey));
+        Assert.Null(options.ExclusionReason(WriteLineTypeKey));
+    }
+
+    [Fact]
     public void Project_ReportsUnresolvedActivityTypeReferences()
     {
         const string missingHostActivity = "Elsa.Missing.HostActivity";

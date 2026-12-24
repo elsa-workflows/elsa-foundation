@@ -8,7 +8,7 @@ namespace Elsa3.Mapping.Conversion;
 internal sealed partial class Elsa3ActivityNormalizer
 {
     private const string EndpointMethodsGuidance =
-        "Select the endpoint's methods as a fixed list in the Elsa 3 workflow, such as [\"POST\"], or remove the binding and pick the methods on the converted Elsa 4 endpoint.";
+        "In Elsa 3, select the endpoint's methods as a fixed list, such as [\"POST\"], and run the migration again. Or leave the methods of the endpoint without any value in Elsa 3 (the endpoint then takes GET, in both versions), run the migration again, and select the methods on the converted Elsa 4 endpoint.";
 
     /// <summary>
     /// An HttpEndpoint's supported methods (#6310). Elsa 3 saved the list as <c>String[]</c> or <c>List&lt;String&gt;</c>,

@@ -1,8 +1,8 @@
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Tasks.Core;
 using Elsa.Tasks.Core.Attributes;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Activities.Design.Reconciliation.Services;

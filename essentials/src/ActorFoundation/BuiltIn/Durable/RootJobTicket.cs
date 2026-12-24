@@ -1,6 +1,7 @@
 namespace Kernel.Durable;
 
 internal sealed record RootJobCompletion(Message Original, Message Result, long? PublishedAt = null);
+internal sealed record ParkedRootJobCompletion(long Revision, RootJobCompletion Completion);
 
 /// <summary>Checks the private job envelopes against the exact generated root and job generation.</summary>
 internal static class RootJobTicket
@@ -39,11 +40,25 @@ internal static class RootJobTicket
         message == RecordedResult(row.Id, result.Key, message.JobGeneration, message.Payload);
 
     internal static bool StartsTimedPair(IReadOnlyList<Message> sends, string actor, string model) =>
-        sends is [var deadline, var ticket] && deadline.HasIssuedTicket && ticket.HasIssuedTicket &&
-        Read(ticket, actor, model, timed: true) is { } job && deadline.WithoutTicketAuthority() == Deadline(actor, job);
+        sends is [var deadline, var ticket] && IsTimedPair(deadline, ticket, actor, model);
 
-    internal static bool IsCompletion(Delivery delivery, InstanceRow row, bool timed = false) =>
-        delivery is { Durable: true, IsWorkerJobCompletion: true, Original: { } original } &&
+    internal static bool StartsTimedJobs(IReadOnlyList<Message> sends, string actor, string model, bool allowMultiple)
+    {
+        if (!allowMultiple) return StartsTimedPair(sends, actor, model);
+        if (sends.Count == 0 || sends.Count % 2 != 0) return false;
+        for (var index = 0; index < sends.Count; index += 2)
+            if (!IsTimedPair(sends[index], sends[index + 1], actor, model)) return false;
+        return true;
+    }
+
+    private static bool IsTimedPair(Message deadline, Message ticket, string actor, string model) =>
+        deadline.HasIssuedTicket && ticket.HasIssuedTicket && Read(ticket, actor, model, timed: true) is { } job &&
+        deadline.WithoutTicketAuthority() == Deadline(actor, job);
+
+    internal static bool IsTimedSend(Message message) => message.Kind is Kinds.Job or Kinds.JobDeadline or Kinds.JobFinished;
+
+    internal static bool IsCompletion(Delivery delivery, InstanceRow row, bool timed = false, bool allowVolatile = false) =>
+        (allowVolatile || delivery.Durable) && delivery is { IsWorkerJobCompletion: true, Original: { } original } &&
         Read(original, row.Id, row.Model, timed) is { } ticket &&
         JobRegistry.Generation(row, ticket.Key) == original.JobGeneration &&
         MatchesCompletion(original, delivery.Message, ticket.Key);

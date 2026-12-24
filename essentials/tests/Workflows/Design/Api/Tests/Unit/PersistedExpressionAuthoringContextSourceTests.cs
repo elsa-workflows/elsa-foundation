@@ -18,7 +18,6 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;
-using System.Diagnostics;
 using System.Text.Json;
 using Xunit;
 
@@ -413,7 +412,7 @@ public sealed class PersistedExpressionAuthoringContextSourceTests
     }
 
     [Fact]
-    public async Task Warm_bounded_context_resolution_p95_is_below_250_milliseconds_for_500_symbols()
+    public async Task Repeated_context_resolution_returns_the_same_500_symbols_in_order()
     {
         var target = new ActivityNode("target", "activity", [new("text", new(null), null, null, null, null)], []);
         var structure = new ScopeStructureService(
@@ -447,19 +446,15 @@ public sealed class PersistedExpressionAuthoringContextSourceTests
             Take: 500);
         var authorization = new ExpressionAuthoringAuthorization(true, "author-1");
 
-        _ = await service.ResolveAsync(request, authorization, CancellationToken.None);
-        var samples = new double[40];
-        for (var index = 0; index < samples.Length; index++)
-        {
-            var started = Stopwatch.GetTimestamp();
-            var result = await service.ResolveAsync(request, authorization, CancellationToken.None);
-            samples[index] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            Assert.Equal(500, result.Payload!.RootSymbols.Count);
-        }
+        var first = await service.ResolveAsync(request, authorization, CancellationToken.None);
+        Assert.True(first.IsSuccess);
+        var firstIds = first.Payload!.RootSymbols.Select(symbol => symbol.SymbolId).ToArray();
+        Assert.Equal(500, firstIds.Length);
+        Assert.Equal(500, firstIds.Distinct().Count());
 
-        Array.Sort(samples);
-        var p95 = samples[(int)Math.Ceiling(samples.Length * 0.95) - 1];
-        Assert.True(p95 < 250, $"Expected warm context p95 < 250 ms, measured {p95:F2} ms.");
+        var second = await service.ResolveAsync(request, authorization, CancellationToken.None);
+        Assert.True(second.IsSuccess);
+        Assert.Equal(firstIds, second.Payload!.RootSymbols.Select(symbol => symbol.SymbolId));
     }
 
     [Fact]

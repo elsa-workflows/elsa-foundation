@@ -42,7 +42,8 @@ public sealed class EfConnectionDefaultsTests
     {
         var services = Configured((EfConnectionDefaults.ConnectionName, "Data Source=default.db"));
 
-        Assert.Equal("Data Source=default.db", Resolve(services, "PostgreSql", " ", connectionName));
+        // A PostgreSQL string also gets the Npgsql defaults it does not set (#6350).
+        Assert.Equal(EfPostgresConnectionDefaults.Apply("Data Source=default.db"), Resolve(services, "PostgreSql", " ", connectionName));
     }
 
     [Theory]

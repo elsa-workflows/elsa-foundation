@@ -16,9 +16,9 @@ $success = $false
 try {
     Start-OwnedElsaServer -BaseUrl $baseUrl -ContentRoot $contentRoot
     $ctx = Connect-Elsa -BaseUrl $baseUrl
-    $flowchartVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Flowchart.Activities.Flowchart'
-    $endpointVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint'
-    $responseVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.WriteHttpResponse'
+    $flowchartVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Flowchart'
+    $endpointVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint'
+    $responseVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteHttpResponse'
     $cases = @(
         @{ Name = 'object'; Capture = $true; Body = '{"Id":9007199254740993,"amount":1234567890.123456789012345}'; Expected = '{"Id":9007199254740993,"amount":1234567890.123456789012345}' },
         @{ Name = 'array'; Capture = $true; Body = '[12345678901234567890,1.0,true,null]'; Expected = '[12345678901234567890,1.0,true,null]' },

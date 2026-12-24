@@ -316,6 +316,10 @@ public sealed class EfToolingResponse
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EfToolingErrorPayload? Error { get; init; }
+
+    /// <summary>One line for each module that an <c>all</c> selection left out because it does not support the provider.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Skipped { get; internal set; }
 }
 
 public sealed class EfToolingListPayload

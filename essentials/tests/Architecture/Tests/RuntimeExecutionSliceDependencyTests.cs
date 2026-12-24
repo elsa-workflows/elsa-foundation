@@ -1,6 +1,12 @@
+using System.Text.Json;
 using Elsa.Workflows.Publishing.Api;
-using Elsa.Workflows.Runtime.Api;
+using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Runtime.Api.Authorization;
+using Elsa.Workflows.Runtime.Attention;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;
@@ -20,7 +26,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     public void RuntimeApi_DoesNotReferenceWorkflowDesignOrPublishing()
     {
         AssertNoReferences(
-            typeof(WorkflowsRuntimeApiFeature).Assembly,
+            typeof(WorkflowRuntimePermissions).Assembly,
             "Elsa.Workflows.Design.",
             "Elsa.Workflows.Publishing.");
     }
@@ -34,13 +40,100 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
-    public void PublishingEngine_DoesNotReferenceRuntimeApi()
+    public void PublishingEngine_DoesNotReferenceClassicRuntimeOrItsApi()
     {
-        // The endpoint-free publish engine composes the Runtime triggers feature via DependsOn
-        // (a shell-composition edge), not an assembly reference — so it must not pull in Runtime.Api.
-        AssertNoReferences(
-            typeof(Elsa.Workflows.Publishing.WorkflowsPublishingFeature).Assembly,
-            "Elsa.Workflows.Runtime.Api");
+        var engine = typeof(Elsa.Workflows.Publishing.WorkflowsPublishingFeature).Assembly;
+        AssertNoReferences(engine, "Elsa.Workflows.Runtime.Api");
+        Assert.DoesNotContain(engine.GetReferencedAssemblies(), reference => reference.Name == "Elsa.Workflows.Runtime");
+        Assert.DoesNotContain(typeof(Elsa.Workflows.Runtime.Extensions.WorkflowPublicationDefaults).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name == "Elsa.Workflows.Runtime");
+    }
+
+    [Fact]
+    public void KernelApi_DoesNotReferenceBroadRuntimeApi()
+    {
+        Assert.DoesNotContain(typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name == "Elsa.Workflows.Runtime.Api");
+    }
+
+    [Fact]
+    public void In_process_kernel_hosting_has_no_workflow_REST_project_dependency()
+    {
+        var hosting = typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly;
+        string[] transport = ["Elsa.Workflows.Runtime.Api", "Elsa.Workflows.Runtime.KernelApi", "Elsa.Api.", "CShells.AspNetCore"];
+        AssertNoReferences(hosting, transport);
+        var assetsPath = Path.Join(RepoPaths.RepoRoot, "essentials", "src", "Workflows", "Runtime", "KernelInProcessHosting", "obj", "project.assets.json");
+        using var assets = JsonDocument.Parse(File.ReadAllBytes(assetsPath));
+        Assert.DoesNotContain(assets.RootElement.GetProperty("libraries").EnumerateObject(),
+            library => transport.Any(prefix => library.Name.StartsWith(prefix, StringComparison.Ordinal)));
+        var web = typeof(WorkflowsRuntimeKernelHostingFeature).Assembly;
+        Assert.Equal("Elsa.Workflows.Runtime.KernelHosting", web.GetName().Name);
+        Assert.Contains(web.GetReferencedAssemblies(), reference => reference.Name == hosting.GetName().Name);
+        AssertNoReferences(web, "Elsa.Activities.Http", "Elsa.Http", "Elsa.Workflows.Runtime.Http");
+        var http = typeof(Elsa.Activities.Http.KernelActivitiesHttpFeature).Assembly;
+        Assert.Contains(http.GetTypes(), type => type.Name == "HttpWorkflowRequestHandler");
+        AssertNoReferences(http, "Elsa.Workflows.Runtime.KernelHosting", "Elsa.Workflows.Runtime.KernelInProcessHosting");
+        AssertNoReferences(typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
+            "Elsa.Workflows.Runtime.KernelInProcessHosting", "Elsa.ActorFoundation.BuiltIn");
+    }
+
+    [Fact]
+    public void ActorKernelDoesNotShipHttpActivitiesRoutingOrOutboundTransportTypes()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Kernel.Native.Transition),
+            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing), typeof(WorkflowsRuntimeKernelHostingFeature),
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
+        var legacy = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "HttpEndpoint", "WriteHttpResponse", "HttpRequest", "HttpResponse", "HttpTrigger", "HttpFields", "HttpRouteTemplate",
+            "HttpRouteMatcher", "HttpRoutes", "KernelHttpEdge", "KernelHttpRequestHandler", "KernelHttpRequestFields",
+            "NativeHttpOptions", "INativeHttpConnectionMask", "HttpSendEffect", "OutboundHttpRequest", "HttpConnectionMask"
+        };
+        var assemblies = engine.Select(type => type.Assembly).Distinct();
+        Assert.DoesNotContain(assemblies.SelectMany(assembly => assembly.GetTypes()),
+            type => legacy.Contains(type.Name) || type.Name.Contains("Http", StringComparison.OrdinalIgnoreCase));
+        foreach (var assembly in assemblies)
+            AssertNoReferences(assembly, "Elsa.Activities.Http", "Elsa.Http", "Elsa.Workflows.Runtime.Http");
+    }
+
+    [Fact]
+    public void NativeKernelShipsOnlyTheFourWaitsAndFiveEffects()
+    {
+        var assemblies = new[] { typeof(Kernel.Native.Trigger).Assembly, typeof(Kernel.Native.NativeExecutionModel).Assembly }.Distinct();
+        var types = assemblies.SelectMany(assembly => assembly.GetTypes()).ToArray();
+
+        Assert.Equal(new[] { "ChildTrigger", "KeyTrigger", "RegisteredWorkTrigger", "TimerTrigger" },
+            types.Where(type => type.IsSubclassOf(typeof(Kernel.Native.Trigger)))
+                .Select(type => type.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "DetachedRegisteredWorkEffect", "DispatchEffect", "ExitEffect", "PublishKeyEffect", "RegisteredResponseEffect" },
+            types.Where(type => type.IsSubclassOf(typeof(Kernel.Native.Effect)))
+                .Select(type => type.Name).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(types, type => type.FullName is "Kernel.Native.SendEmail" or "Kernel.Native.NativeOutbound");
+    }
+
+    [Fact]
+    public void ActorKernelModules_DoNotReferenceTheClassicRunner()
+    {
+        foreach (var module in new[] { typeof(WorkflowsRuntimeKernelRetainedApiFeature), typeof(WorkflowsRuntimeKernelInProcessHostingFeature) })
+            Assert.DoesNotContain(module.Assembly.GetReferencedAssemblies(),
+                reference => reference.Name == "Elsa.Workflows.Runtime");
+    }
+
+    [Fact]
+    public void RetainedRuntimeAndPublishingEf_DoNotReferenceClassicRuntimePersistence()
+    {
+        foreach (var module in new[] { typeof(RuntimeArtifactsEntityFrameworkCoreFeature),
+                     typeof(RuntimePreparedStandaloneEntityFrameworkCoreFeature), typeof(PublishingEntityFrameworkCoreFeature) })
+            Assert.DoesNotContain(module.Assembly.GetReferencedAssemblies(),
+                reference => reference.Name is "Elsa.Workflows.Runtime" or "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore");
+    }
+
+    [Fact]
+    public void RetainedAttention_DoesNotReferenceClassicRuntime()
+    {
+        var assembly = typeof(WorkflowsRuntimeRetainedAttentionFeature).Assembly;
+        Assert.Equal("Elsa.Workflows.Runtime.Attention", assembly.GetName().Name);
+        Assert.DoesNotContain(assembly.GetReferencedAssemblies(), reference => reference.Name == "Elsa.Workflows.Runtime");
     }
 
     private static void AssertNoReferences(System.Reflection.Assembly assembly, params string[] forbiddenPrefixes)

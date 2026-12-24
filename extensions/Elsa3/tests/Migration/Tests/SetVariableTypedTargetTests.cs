@@ -38,7 +38,12 @@ public sealed class SetVariableTypedTargetTests
         Assert.StartsWith($"In Elsa 3, change the type of variable 'Claim' from {variableType} to Object and run the migration again", guidance, StringComparison.Ordinal);
         Assert.Contains("Before: variable 'AcmeTotal' of type String, set from 'return acmeOrder.total;'", guidance, StringComparison.Ordinal);
         Assert.Contains("After: variable 'AcmeTotal' of type Object, set from the same script", guidance, StringComparison.Ordinal);
-        Assert.Contains("Check two things", guidance, StringComparison.Ordinal);
+        // The count is the number of checks listed: the default-value check is the third, and a String variable has none.
+        var third = guidance.Contains(" Third, the default value", StringComparison.Ordinal);
+        Assert.Equal(!StringComparer.OrdinalIgnoreCase.Equals(variableType, "String"), third);
+        Assert.Contains(third ? "Check three things" : "Check two things", guidance, StringComparison.Ordinal);
+        if (third)
+            Assert.Contains("place it before the workflow's first activity, or directly after the trigger when the workflow starts with one", guidance, StringComparison.Ordinal);
         Assert.Contains("Second, every reader of 'Claim'", guidance, StringComparison.Ordinal);
     }
 

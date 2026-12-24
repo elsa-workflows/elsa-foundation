@@ -2,9 +2,10 @@ using System.Runtime.ExceptionServices;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Primitives.Exceptions;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
@@ -57,7 +58,7 @@ public static class EfIdentityStoreSupport
         IdentityProviderConfigurationCanonicalizer.MaximumIdentityLength * sizeof(char) + sizeof(ushort);
 
     public static void EnsureTenant(IPersistenceAccessContextAccessor accessor, string tenantId) =>
-        accessor.Current.EnsureScope(new Elsa.Workflows.Runtime.Core.Models.PersistenceScope(tenantId));
+        accessor.Current.EnsureScope(new Elsa.Persistence.Core.Models.PersistenceScope(tenantId));
 
     public static string Normalize(string? value) => IdentityEntityFrameworkKey.Normalize(value);
 

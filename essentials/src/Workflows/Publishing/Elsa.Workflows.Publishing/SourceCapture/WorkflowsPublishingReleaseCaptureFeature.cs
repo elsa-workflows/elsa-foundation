@@ -9,6 +9,7 @@ namespace Elsa.Workflows.Publishing.SourceCapture;
 
 /// <summary>Optional read-only source bridge. This feature never registers or invokes a compiler.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-releases")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Publishing")]
 [ShellFeature(name: "WorkflowsPublishingReleaseCapture", DisplayName = "Native published-root release capture",

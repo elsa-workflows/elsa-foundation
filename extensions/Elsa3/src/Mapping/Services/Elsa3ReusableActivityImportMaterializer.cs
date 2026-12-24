@@ -71,8 +71,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference>? published = null;
         return BulkDispatchTargetInputsAsync(sources, sameImport, async (target, token) =>
         {
-            // The live published reference a dispatch would pin in the import's tenant, newest first, as DispatchPinSource
-            // picks it.
+            // The live published reference a dispatch would pin for the import's tenant, as DispatchPinSource picks it.
             published ??= await _sourceReferences.ListAllAsync(
                 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableReferenceScope.Published,
                 liveOnly: true,
@@ -96,15 +95,18 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 StringComparer.Ordinal);
 
     /// <summary>
-    /// The live published reference of <paramref name="definitionId"/> in <paramref name="tenantId"/> a dispatch would
-    /// pin: newest first, as DispatchPinSource picks it. Another tenant's workflow of the same id is never read.
+    /// The live published reference of <paramref name="definitionId"/> a dispatch in <paramref name="tenantId"/> would
+    /// pin, among the publications DispatchPinSource counts (spec 1255 FR-004): those of that tenant and those without a
+    /// tenant, newest first. When they name more than one executable, publication refuses the dispatch as ambiguous;
+    /// the newest is still read here, so the conversion does not report a published target as unknown. Another
+    /// tenant's workflow of the same id is never read.
     /// </summary>
     internal static Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference? SelectPublishedTarget(
         IEnumerable<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference> published,
         string? tenantId,
         string definitionId) =>
         published
-            .Where(candidate => StringComparer.Ordinal.Equals(candidate.TenantId, tenantId) &&
+            .Where(candidate => (candidate.TenantId is null || StringComparer.Ordinal.Equals(candidate.TenantId, tenantId)) &&
                                 StringComparer.Ordinal.Equals(candidate.DefinitionId, definitionId))
             .OrderByDescending(candidate => candidate.PublishedAt)
             .ThenBy(candidate => candidate.SourceReferenceId, StringComparer.Ordinal)
@@ -175,7 +177,32 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     private static IEnumerable<Elsa3WorkflowDefinition> DispatchTargets(IEnumerable<Elsa3WorkflowDefinition> sources) =>
         sources.Where(source => source.Options?.UsableAsActivity != true);
 
-    private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
+    /// <summary>The category of an imported activity whose Elsa 3 workflow names none.</summary>
+    internal const string DefaultCategory = "Elsa 3 reusable workflows";
+
+    /// <summary>
+    /// The imported activity's category (#6068): the <c>activityCategory</c> of the definition's oldest version, the one
+    /// its display name, description and creation time come from, or <see cref="DefaultCategory"/> when it sets none.
+    /// These fields are the activity definition's identity, which a later import compares, so they all come from that
+    /// one version.
+    /// </summary>
+    private static string ActivityCategory(Elsa3WorkflowDefinition lineage) =>
+        string.IsNullOrWhiteSpace(lineage.Options?.ActivityCategory) ? DefaultCategory : lineage.Options.ActivityCategory;
+
+    /// <summary>The info of a reusable version whose own category is not the one the imported activity keeps (#6068).</summary>
+    private static Elsa3MigrationDiagnostic? CategoryNotice(ReusableActivityImportItem item, Elsa3WorkflowDefinition source, string category)
+    {
+        var own = string.IsNullOrWhiteSpace(source.Options?.ActivityCategory) ? DefaultCategory : source.Options.ActivityCategory;
+        return StringComparer.Ordinal.Equals(own, category) ? null : new Elsa3MigrationDiagnostic(
+            Elsa3MigrationDiagnosticSeverity.Info,
+            ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion,
+            "This version names another activity category than the definition's oldest version, and Elsa 4 keeps one category per activity.",
+            "$.options.activityCategory",
+            "Elsa 4 lists the imported activity under the category of the definition's oldest version, the one its name comes from, so a later export imports onto the same activity. Elsa 3 listed it under the published version's category.",
+            DiagnosticMetadata(item));
+    }
+
+    private const string SequenceTypeKey = "Elsa.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
     /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
     private static readonly HashSet<string> DoneCompletingStructureKinds = new(StringComparer.Ordinal)
@@ -259,11 +286,14 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             {
                 convertedById[item.SourceVersionId] = converted;
                 var lineage = canonicalByDefinition[source.DefinitionId];
-                activities.Add(BuildActivity(item, source, lineage, await WithInitialOutputsAsync(item, converted, cancellationToken)));
+                var category = ActivityCategory(lineage);
+                if (CategoryNotice(item, source, category) is { } notice)
+                    warnings.Add(notice);
+                activities.Add(BuildActivity(item, source, lineage, category, await WithInitialOutputsAsync(item, converted, cancellationToken)));
             }
             else
             {
-                workflows.Add(BuildWorkflow(item, source, canonicalByDefinition[source.DefinitionId], converted.State));
+                workflows.Add(BuildWorkflow(item, source, canonicalByDefinition[source.DefinitionId], converted.State, converted.Layout));
             }
         }
 
@@ -448,6 +478,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         ReusableActivityImportItem item,
         Elsa3WorkflowDefinition source,
         Elsa3WorkflowDefinition lineage,
+        string category,
         Elsa3ConvertedDefinition converted)
     {
         var definitionId = item.ActivityDefinitionId!;
@@ -455,7 +486,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         {
             Id = definitionId,
             ActivityTypeKey = item.ActivityTypeKey!,
-            Category = "Elsa 3 reusable workflows",
+            Category = category,
             DisplayName = lineage.Name,
             Description = lineage.Description,
             CreatedAt = lineage.CreatedAt,
@@ -471,7 +502,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             BuildGraphManifest(converted),
             item.Dependencies.Select(dependency => dependency.TargetActivityDefinitionVersionId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
             source.CreatedAt,
-            item.ConverterRevision);
+            item.ConverterRevision)
+        {
+            Layout = converted.Layout
+        };
         // No head: the definition has none until the publish phase publishes its first version (spec 246 FR-004).
         var authoring = new ActivityDefinitionAuthoringState
         {
@@ -489,7 +523,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         ReusableActivityImportItem item,
         Elsa3WorkflowDefinition source,
         Elsa3WorkflowDefinition lineage,
-        WorkflowDefinitionState state)
+        WorkflowDefinitionState state,
+        IReadOnlyList<Elsa3ConvertedNodePosition> layout)
     {
         var definitionId = item.WorkflowDefinitionId!;
         var definition = new WorkflowDefinition
@@ -507,7 +542,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             CreatedAt = source.CreatedAt,
             LastModifiedAt = source.CreatedAt
         };
-        return new(item.SourceDefinitionId, item.SourceVersionId, definition, version);
+        return new(item.SourceDefinitionId, item.SourceVersionId, definition, version)
+        {
+            Layout = layout.Select(position => new DesignMetadataRecord(position.NodeId, position.X, position.Y)).ToArray()
+        };
     }
 
     /// <summary>

@@ -1,6 +1,6 @@
 using Elsa.Connections.Core.Contracts;
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Connections.Design.Services;

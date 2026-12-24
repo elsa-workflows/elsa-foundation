@@ -29,7 +29,7 @@ The bucket keeps the observability port coherent across two repos and two sub-do
 - A literal port of elsa-studio Blazor/MudBlazor pages, Dashboard widgets, or `RemoteFeature` gating.
 - Eagerly extracting a shared real-time live-feed package before a second consumer proves the seam.
 - gRPC OTLP ingestion (source ships it disabled/stubbed); revisit only on demand.
-- **Engine telemetry (the workflow engine's own `ActivitySource` self-instrumentation)** — this bucket owns telemetry *ingestion* (receiving OTLP pushed by other processes), not the engine *emitting* its own spans. The engine's self-instrumentation is the `IWorkflowEngineTracer` / `WorkflowsRuntimeTracing` surface delivered by W19 (MS-9) in the [Elsa 4 Review Remediation](elsa-4-review-remediation.md) bucket; the two are independent and neither depends on the other. See [`docs/reference/engine-telemetry.md`](../reference/engine-telemetry.md).
+- **Engine telemetry** — This bucket owns OTLP ingestion. W19 (MS-9) in [Elsa 4 Review Remediation](elsa-4-review-remediation.md) delivered the classic engine's separate `ActivitySource` instrumentation and optional listener. See the [classic engine telemetry reference](../reference/engine-telemetry.md).
 
 ## Objective History and Active Work
 
@@ -53,7 +53,7 @@ proof are active under #1681.
 - [Diagnostics storage workload](../reports/diagnostics-storage-workload.md) - historical Groundwork
   capability evidence and the domain inventory carried into EF Core Persistence issue #1681.
 - Source: `elsa-core @ 8e20386a28f5754cc4e3b7f02e2fec5c8f676bdc`; `elsa-studio @ fb5e371febe37146a84679f7cc11b5461851f11a`.
-- Existing console streaming: `Essentials/apps/Elsa.Server/Program.cs` (`ConsoleLogStreaming`), `elsa-foundation-studio:src/Elsa.Studio.ConsoleStream`.
+- Existing console streaming: `essentials/apps/Elsa.Server/Program.cs` (`ConsoleLogStreaming`), `elsa-foundation-studio:src/Elsa.Studio.ConsoleStream`.
 
 ## Current Roadmap Notes
 

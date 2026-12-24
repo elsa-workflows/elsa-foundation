@@ -13,15 +13,16 @@ if (args is ["--root-minimal"]) { RootWitness.Run(); return; }
 if (args is ["--iteration-minimal"]) { RootWitness.Run(onlyRoot: false); return; }
 if (args is ["--root-recovery"]) { RootWitness.Run(full: true); return; }
 if (args is ["--root-policy"]) { PolicyWitness.Run(); RootPolicyReader.Run(); return; }
-if (args is ["--effect-keys"]) { EffectKeyRetryWitness.Run(); return; }
-if (args is ["--list"]) { Console.WriteLine("recovery:ordinary-child-intervention-minimal"); foreach (var name in InterventionWitness.Names.Concat(RecoveryReader.Names).Concat(RetryWitness.Names).Concat(RetryWitness.RefusalNames).Concat(RootWitness.Names).Concat(PolicyWitness.Names).Concat(RootPolicyReader.Names).Concat(StatefulWitness.Names).Concat(StatefulPolicy.Names).Concat(EffectKeyRetryWitness.Names)) Console.WriteLine(name); return; }
+if (args is ["--effect-keys"]) { EffectKeyRetryWitness.Run(); MaterialChangeWitness.Run(); return; }
+if (args is ["--material-changed"]) { MaterialChangeWitness.Run(); return; }
+if (args is ["--list"]) { Console.WriteLine("recovery:ordinary-child-intervention-minimal"); foreach (var name in InterventionWitness.Names.Concat(RecoveryReader.Names).Concat(RetryWitness.Names).Concat(RetryWitness.RefusalNames).Concat(RootWitness.Names).Concat(PolicyWitness.Names).Concat(RootPolicyReader.Names).Concat(StatefulWitness.Names).Concat(MaterialChangeWitness.Names).Concat(StatefulPolicy.Names).Concat(EffectKeyRetryWitness.Names)) Console.WriteLine(name); return; }
 if (args.Length != 0 && args is not ["--minimal"]) throw new ArgumentException("Use --list, --minimal or no argument.");
 
 // A real ordinary native fault, not a seeded incident record. The old runtime ignores the private
 // profile request; the named assertion exposes the missing continuing-parent boundary.
 var world = new World(new Config(2, 1, Flaw.None, Native: true)) { Auto = true };
 var target = InstanceRef.In(0, "native-recovery"); var actor = world.Of(0, 0);
-var workflow = Wf.Workflow("native-recovery", Wf.Node<AbsorbRecoveryFault>("outer").With(Wf.Sequence("sequence",
+var workflow = Wf.Workflow("native-recovery", Wf.Node<AbsorbRecoveryFault>("outer").With(TestWf.Sequence("sequence",
     Wf.Set("before", "before", 1), Wf.Node<RecoveryLeaf>("leaf", ("Value", Binding.Literal(17))),
     Wf.Set("after", "after", 1))));
 workflow.InterventionRequested = true; NativeWorkflows.Registry.Add(workflow);
@@ -50,7 +51,7 @@ if (row.Status != InstanceStatus.Running || !state.Frames.Values.Any(f => f.Node
 if (state.Variables["before"]!.ToString() != "1" || state.Variables.ContainsKey("after") || RecoveryLeaf.Observed != 17)
     throw new InvalidOperationException("R2: intervention repeated or advanced ordinary work");
 Console.WriteLine("PASS recovery:ordinary-child-intervention-minimal");
-if (args.Length == 0) { InterventionWitness.Run(); RecoveryReader.Run(); EffectKeyRetryWitness.Run(); }
+if (args.Length == 0) { InterventionWitness.Run(); RecoveryReader.Run(); EffectKeyRetryWitness.Run(); MaterialChangeWitness.Run(); }
 
 internal sealed class RecoveryLeaf : Kernel.Native.Activity<int>
 {

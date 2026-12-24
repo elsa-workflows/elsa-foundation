@@ -1,21 +1,32 @@
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Kernel;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Activities.Http.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Elsa.Activities.Http.StandaloneTriggers;
 
 /// <summary>Module-owned producer identity and detached HTTP payload schema.</summary>
 public sealed class StandaloneHttpTriggerSource
 {
+    private static readonly StandaloneTriggerResponseRequirement ResponseRequirement =
+        new("http-response-owner-required", "target-http-response-unsupported");
+
     public static StandaloneTriggerSourceDescriptor Descriptor { get; } = new("http", 1, "Http",
-        new ValueTypeDescriptor("Elsa.Http.Request", schemaVersion: 1));
+        new ValueTypeDescriptor("Elsa.Http.Request", schemaVersion: 1))
+    {
+        ResponseRequirement = trigger => HttpPreparedRequestTransport.ClassifyConfiguration(trigger.Configuration) ==
+            RuntimePreparedRequestKind.RetainedResponse ? ResponseRequirement : null
+    };
 }
 
 /// <summary>The middleware binds only an actual persisted route and the authenticated source actor in this request scope.</summary>
@@ -53,19 +64,33 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
         current = new(reservation.Scope, new WorkflowExecutionPartition(reservation.Scope.Persistence.Value),
             new WorkflowExecutionAuthoritySnapshot("standalone-trigger", rootActor)) { Reservation = reservation };
     }
-    internal void CaptureRequest(HttpRequestModel model, string stimulusHash, IReadOnlyList<RuntimeIngressWaitObservation>? observedWaits = null)
+    internal void CaptureRequest(HttpRequestModel model, string stimulusHash, IReadOnlyList<RuntimeIngressWaitObservation>? observedWaits = null,
+        string? exactRelativePath = null, bool utf8Body = true)
     {
         if (current is null || current.WaitCandidate is not null || request is null || !ReferenceEquals(request, http.HttpContext))
             throw new TriggerOperationException("unavailable", "HTTP request intent cannot be rebound or detached from its source.");
         // Template-derived RouteData belongs to the accepted capture, never the submitted-intent identity.
-        var intent = JsonSerializer.SerializeToElement(new { method = request.Request.Method.ToUpperInvariant(),
-            path = request.Request.Path.Value, query = model.Query,
-            headers = model.Headers.ToDictionary(pair => pair.Key.ToLowerInvariant(), pair => pair.Value, StringComparer.Ordinal),
-            body = model.Body, contentType = request.Request.ContentType }, options: Elsa.Serialization.Core.JsonBaseline.Options);
+        var intent = new Dictionary<string, object?>
+        {
+            ["method"] = request.Request.Method.ToUpperInvariant(),
+            ["path"] = request.Request.Path.Value,
+            ["query"] = model.Query,
+            ["headers"] = model.Headers.ToDictionary(pair => pair.Key.ToLowerInvariant(), pair => pair.Value, StringComparer.Ordinal),
+            ["body"] = model.Body,
+            ["contentType"] = request.Request.ContentType
+        };
+        var metadata = new Dictionary<string, string>();
+        if (exactRelativePath is not null && request.Features.Get<IHttpRequestFeature>()?.RawTarget is { Length: > 0 } rawTarget &&
+            !rawTarget.Split('?', 2)[0].Contains('%'))
+        {
+            metadata[RuntimeMetadataKeys.StandaloneHttpExactPath] = exactRelativePath;
+            intent["rawQuery"] = request.Request.QueryString.Value ?? "";
+            intent["utf8Body"] = utf8Body;
+        }
         var candidate = new RuntimeIngressWaitCandidate(HttpEndpointStimulus.StimulusType, stimulusHash,
-            JsonSerializer.SerializeToElement(model, options: Elsa.Serialization.Core.JsonBaseline.Options), new Dictionary<string, string>(),
+            JsonSerializer.SerializeToElement(model, options: Elsa.Serialization.Core.JsonBaseline.Options), metadata,
             new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(HttpRequestModel)), schemaVersion: 1), HttpEndpoint.ActivityType, observedWaits);
-        current = current with { SubmittedIntent = intent, WaitCandidate = candidate };
+        current = current with { SubmittedIntent = JsonSerializer.SerializeToElement(intent, options: Elsa.Serialization.Core.JsonBaseline.Options), WaitCandidate = candidate };
     }
     public ValueTask<StandaloneTriggerInvocationContext> GetAsync(CancellationToken cancellationToken = default)
     {

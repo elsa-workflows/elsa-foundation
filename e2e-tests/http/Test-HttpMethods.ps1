@@ -25,9 +25,9 @@ param(
 
 Write-Host "== HTTP multiple supported methods ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$seq = Invoke-Step "resolve Sequence"          { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$hep = Invoke-Step "resolve HttpEndpoint"      { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint' }
-$whr = Invoke-Step "resolve WriteHttpResponse" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.WriteHttpResponse' }
+$seq = Invoke-Step "resolve Sequence"          { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$hep = Invoke-Step "resolve HttpEndpoint"      { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint' }
+$whr = Invoke-Step "resolve WriteHttpResponse" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteHttpResponse' }
 
 $path = "methods-$(Get-Random -Maximum 999999)"
 $httpNode = New-ActivityNode -NodeId "http-in" -VersionId $hep -Inputs @(

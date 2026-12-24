@@ -20,6 +20,8 @@ public sealed class ReusableActivityArchitectureTests
     public void Graph_runtime_references_only_stable_runtime_and_expression_contracts() =>
         AssertProjectReferences(
             "essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj",
+            // ADR 0101 slice 5: Complete returns the registered leaf contract's reusable-body exit.
+            "Elsa.Activities.Contracts",
             "Elsa.Activities.Runtime.Core",
             // Boundary expressions use portable evaluator/type contracts, never a concrete language engine.
             "Elsa.Expressions.Core",
@@ -56,7 +58,7 @@ public sealed class ReusableActivityArchitectureTests
             "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
             "Elsa.Workflows.Publishing.Core",
             "Elsa.Workflows.Runtime.Core",
-            "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore");
+            "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore");
 
     // The EF bridge commits one import across both Design lanes and its own ledger, and reaches Runtime
     // only for the persistence access-context contract, so it cannot write Runtime templates or source

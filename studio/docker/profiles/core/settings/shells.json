@@ -1,0 +1,23 @@
+{
+  "CShells": {
+    "Shells": {
+      "Default": {
+        "Features": {
+          "StudioApi": {},
+          "BackendsStudio": {},
+          "FeatureManagement": {},
+          "ThemeManagement": {},
+          "ThemePicker": {},
+          "ThemeStoreCore": {},
+          "WorkflowsStudio": {},
+          "JavaScriptExpressionEditorStudio": {}
+        },
+        "Configuration": {
+          "WebRouting": {
+            "Path": ""
+          }
+        }
+      }
+    }
+  }
+}

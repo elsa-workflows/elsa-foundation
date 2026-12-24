@@ -29,12 +29,22 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
     /// <summary>Why this host refuses it, and what to change.</summary>
     public string Reason { get; } = reason;
 
+    internal bool IsRegistrationRefusal { get; private init; }
+
+    internal static NativeMappingRefusedException Registration(string node, string reason) => new(ActivityUnsupported, node, null, reason)
+    {
+        IsRegistrationRefusal = true
+    };
+
     internal static NativeMappingRefusedException Activity(string node, string reason) => new(ActivityUnsupported, node, null, reason);
 
     internal static NativeMappingRefusedException Binding(string node, string? input, string reason) => new(BindingUnsupported, node, input, reason);
 
     /// <summary>The same refusal, naming the node by its display name too.</summary>
-    internal NativeMappingRefusedException Named(string displayName) => new(Code, Node, Input, Reason, displayName);
+    internal NativeMappingRefusedException Named(string displayName) => new(Code, Node, Input, Reason, displayName)
+    {
+        IsRegistrationRefusal = IsRegistrationRefusal
+    };
 
     private static string Subject(string node, string? displayName, string? input)
     {

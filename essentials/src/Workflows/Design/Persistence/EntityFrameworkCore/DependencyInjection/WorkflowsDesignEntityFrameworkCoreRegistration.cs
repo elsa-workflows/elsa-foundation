@@ -5,7 +5,7 @@ using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Commands;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Persistence.Core.Services;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,7 +50,8 @@ public static class WorkflowsDesignEntityFrameworkCoreRegistration
         services.AddSingleton(options);
         addContext(services, options);
         services.TryAddScoped<IDesignAtomicWriter, EfDesignAtomicWriter>();
-        services.AddScoped<IWorkflowTemplateStore, EfWorkflowTemplateStore>();
+        if (options.WorkflowTemplatesEnabled)
+            services.AddScoped<IWorkflowTemplateStore, EfWorkflowTemplateStore>();
         services.AddScoped<EfWorkflowLibraryStore>();
         services.AddScoped<IWorkflowLibraryStore>(provider => provider.GetRequiredService<EfWorkflowLibraryStore>());
         services.AddScoped<IWorkflowFolderDeletionStore>(provider => provider.GetRequiredService<EfWorkflowLibraryStore>());
@@ -169,4 +170,5 @@ public sealed class WorkflowsDesignEntityFrameworkCoreOptions
 
     /// <summary>Reuse contexts from a pool instead of constructing one per scope.</summary>
     public bool Pooling { get; set; }
+    public bool WorkflowTemplatesEnabled { get; set; } = true;
 }

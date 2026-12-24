@@ -35,8 +35,8 @@ public sealed class Elsa3WorkflowDefinitionImporter : IElsa3WorkflowDefinitionIm
             return Elsa3MigrationResult<IWorkflowDefinitionVersion>.Failure(new Elsa3MigrationDiagnostic(
                 Elsa3MigrationDiagnosticSeverity.Error,
                 ReusableActivityImportDiagnosticCodes.SelectionInvalid,
-                $"Elsa 3 reusable workflow '{input.Definition.DefinitionId}' requires collection-aware plan/apply import.",
-                guidance: "Analyze the full reusable workflow collection so exact references and cycles can be reviewed before application.",
+                $"Elsa 3 workflow '{input.Definition.DefinitionId}' is usable as an activity (a reusable workflow). This import takes one workflow at a time and does not take a reusable workflow: a reusable workflow goes through the import for reusable workflows, together with every reusable workflow it uses.",
+                guidance: "Import the reusable workflow through the import for reusable workflows: give it the export with this reusable workflow and the reusable workflows it uses, review its analysis (which version uses which, and any circle between them), and apply it.",
                 metadata: BuildDiagnosticMetadata(input)));
         }
 
@@ -80,8 +80,8 @@ public sealed class Elsa3WorkflowDefinitionImporter : IElsa3WorkflowDefinitionIm
         return Elsa3MigrationResult<IWorkflowDefinitionVersion>.Failure(new Elsa3MigrationDiagnostic(
             Elsa3MigrationDiagnosticSeverity.Error,
             Elsa3ImportDiagnosticCodes.LiveInstanceState,
-            "Elsa 3 live workflow-instance state cannot be supplied to authored definition import.",
-            guidance: "Drain Elsa 3 instances or use a separately governed live-state migration tool; definition import creates native Elsa 4 authored state only.",
+            "This input is the state of a running Elsa 3 workflow instance. This import takes workflow definitions only; it does not carry running instances over to Elsa 4.",
+            guidance: "Let the running Elsa 3 instances finish in Elsa 3 before you switch over, and import the exported workflow definitions only. Moving a running instance needs a separate tool; this import does not do it.",
             metadata: metadata));
     }
 

@@ -32,6 +32,16 @@ converter reads through it, and writing stays a number. The
 [conversion contract](../specs/1207-json-data-integrity-baseline/contracts/json-baseline.md) defines diagnostics,
 date handling and the scoped override surface.
 
+`JsonShapeIgnoreAttribute` on a property keeps a serialized member out of the shape an author selects from. The member
+is still read and written; it is not offered in Studio. An input that picks it from an activity's result is a validation
+error on the draft, and a draft with that error cannot become a version, so it is never published. Only that pick is
+checked against the shape: an expression that takes the whole result, and a pick from a variable that holds the value,
+are not. The attribute works where the shape of the type that declares the property is read. A type whose shape is not
+read (one with a converter, a conversion contract, number handling or polymorphism, on itself or a base type) offers no
+members. A read below it follows the rules for a member of unknown shape, with or without the attribute: it is admitted,
+unless the input asks for an explicit conversion, which needs a typed member. Use it for a member below an activity's
+result that travels on the wire and never holds a value an author could read.
+
 Data-carrying API, store and message members use `JsonElement` or `JsonNode`. Typed owner metadata stays typed.
 Do not deserialize raw data into `object`, a dictionary or a convenient POCO merely to retain or forward it.
 An explicit conversion validates the requested type while the retained data keeps its original representation.
@@ -74,12 +84,14 @@ The guard also pins these semantic roles separately:
 | `ActivityExecutionInspectionView.WorkflowStateEffects` / `.WorkflowStateEffectReceipts`, `ActivityExecutionInspectionSummaryView.WorkflowStateEffects` / `.WorkflowStateEffectReceipts`, `StepWorkflowStateEffectReceipt` | Accepted-effect kinds and value-free evaluation attribution: engine attempt/time, transition and known kinds. Nested arbitrary data is not admitted by this classification. |
 | `WorkflowInstanceSummaryView.InstanceName` | Owned instance identity scalar, disclosed under the same sensitive-value permission as correlation identity. |
 | `WorkflowInstanceDetailsView.Outputs`, `WorkflowOutputView.Value` | A named map of owned output records; the member converter preserves authored output names and each record's data remains JSON. `WorkflowOutputView` is also an explicit owner-context root. |
+| `WorkflowInstanceDetailsView.Variables`, `WorkflowVariableView.Value` | A list of owned current-value records (spec 1266), ordered by variable name; each record's value is carried JSON, as an output's is, and is omitted when redacted or when the variable holds `null` or no value. |
 | `WeaverContextAttachment.Content`, `WeaverActionProposal.Operations[*]` | Detached JSON data. Proposal operation roots are objects. |
 | `WeaverStreamEvent.Payload` | Owned event protocol alternatives described by `WeaverSseJsonContext`; their nested carried data remains JSON. It is not an arbitrary workflow-data slot. |
 | `WeaverToolCallOutcome.Result` | The owned `WeaverToolResult` protocol projection; its payload data remains JSON. |
 | `RuntimePreflightProblemDetails.Diagnostics` | An owned diagnostic projection; its three current producers supply empty lists. No arbitrary data producer is admitted by this role. |
 | `ActivityLayoutRecordsPayload`, `ActivityNodePresentationPayload` | Owner converters for layout/presentation request alternatives, including named node metadata. |
 | `EtlPipelineV2` | Its owner converter writes the explicit pipeline protocol; carried connector/configuration values remain JSON. |
+| `StimulusResumeRecipient` | A user task record carries its resume recipient. The owner converter reads and writes a typed projection of identifiers, a stimulus hash and times, validates what it reads, and carries no free-form data. |
 
 These are exact member/contract classifications. They grant no subtree or dictionary exemption. The generated-wire
 graph is one part of enforcement; persistence document bindings, message codecs and producer/converter source
@@ -159,8 +171,7 @@ change, and record the result as PR evidence: set `ELSA_SHIPPING_CENSUS=1`, buil
 | `essentials/src/Cli/Elsa.Cli/CompositionImportCommand.cs` | `WriteIndented@dbfd8b77c822, converter:JsonStringEnumConverter@d63550e9acd2` | The CompositionImportCommand owner retains human-readable generated composition documents and its established enum vocabulary; embedded JSON values stay raw. | ADR 0091 decision 7; spec 1207 |
 | `essentials/src/Cli/Elsa.Cli/CompositionInitCommand.cs` | `WriteIndented@d2049ea2d75e` | The CompositionInitCommand owner retains human-readable generated composition documents and its established enum vocabulary; embedded JSON values stay raw. | ADR 0091 decision 7; spec 1207 |
 | `essentials/src/Cli/Elsa.Cli/CompositionPlanCommand.cs` | `WriteIndented@16a1d6e4598a` | The CompositionPlanCommand owner retains human-readable generated composition documents and its established enum vocabulary; embedded JSON values stay raw. | ADR 0091 decision 7; spec 1207 |
-| `essentials/src/Cli/Worker/ToolingEntryPoint.cs` | `DefaultIgnoreCondition@973fba781b36` | The CLI tooling receipt omits absent optional control fields, retaining its existing management protocol. | ADR 0091 decision 7; spec 1207 |
-| `essentials/src/Cli/Worker/WorkerContract.cs` | `DefaultIgnoreCondition@61acc44b4daa, UnmappedMemberHandling@858a5124e830` | Worker management control messages retain their closed shape and omission of absent optional control fields; they carry no workflow value payload. | ADR 0091 decision 7; spec 1207 |
+| `essentials/src/Cli/Worker/WorkerJson.cs` | `construction@2d7c1d4ce9fe, converter:CarriedJsonElementConverter@6944da973a5c, DefaultIgnoreCondition@afb894a96171, UnmappedMemberHandling@f6581aa58835` | The private CLI worker envelope and EF tooling request must run with BCL-only serialization in the inspected host's closure. They retain strict reads, relaxed escaping, absent optional field omission, and raw embedded JSON with the enclosing depth checked. The envelope refuses unmapped fields. | ADR 0076 D1, ADR 0091 decision 6, [#4928 owner approval](https://github.com/elsa-workflows/elsa-foundation/issues/4928#issuecomment-7636711460) |
 | `essentials/src/Cluster/EntityFrameworkCore/Stores/MemberReportJson.cs` | `UnmappedMemberHandling@8bb34dd70ec5` | Cluster membership reports refuse undeclared coordination fields; the profile does not carry workflow data. | ADR 0091 decision 7; spec 1207 |
 | `extensions/Connections/src/Api/ConnectionsApi.cs` | `converter:JsonStringEnumConverter@6729d2f12438` | The ConnectionsApi owner retains its established enum vocabulary for matching typed readers; raw JsonElement members and dictionary keys retain the baseline behavior. | ADR 0091 decision 7; spec 1207 |
 | `extensions/Connections/src/Api/ConnectionsJsonContext.cs` | `converter:JsonStringEnumConverter@34b0e82e390a, converter:JsonStringEnumConverter@e76e6bfa4d7c` | The ConnectionsJsonContext owner retains its established enum vocabulary for matching typed readers; raw JsonElement members and dictionary keys retain the baseline behavior. | ADR 0091 decision 7; spec 1207 |
@@ -343,11 +354,10 @@ bindings) must be able to evolve without silently breaking already-suspended wor
   the row; both hold by review until #2606 restores compiled checks. A column that restates
   part of a row's content and is compared with it, such as a bookmark's payload or a checkpoint marker's id sets, is
   content, so both sides of the comparison are in one format.
-- **A golden-fixture gate freezes the wire format for the Distributed leaf only.** The
-  `Elsa.Workflows.Runtime.Distributed.Tests` suite re-serializes a canonical instance of the placement and
-  transport payloads and compares each semantically against a committed `Fixtures/v1/*.json` expectation,
-  so a field add/rename/remove/retype on those two payloads cannot land without an explicit, versioned
-  decision (see [`GoldenFixtureTestSupport`](../essentials/tests/Workflows/Runtime/Distributed/Tests/GoldenFixtureTestSupport.cs)).
+- **Historical clustered runner wire format.** The previous engine's placement and transport payloads were
+  checked against committed `Fixtures/v1/*.json` expectations. Use the installed version and its matching wire
+  fixtures when inspecting or draining an old installation.
+  [Previous distributed workflow suite](https://github.com/elsa-workflows/elsa-foundation/tree/18a16dee878106ac525aa9a861d851a200e43c55/essentials/tests/Workflows/Runtime/Distributed/Tests)
   The rest of the Runtime EF Core module (bookmarks, executables, execution/scheduler/operational/
   control-plane/incident/durable-value state, checkpoint commits, the post-commit outbox, the durable
   scheduler work queue, workflow trigger bindings) has no such fixture today; its state-record shapes are
@@ -482,18 +492,19 @@ key, silently starts every redelivered occurrence a second time. Change one by a
 
 ### Published executables are saved durably
 
-A published workflow compiles to a `WorkflowExecutable` artifact that persists through the same Runtime
-EF Core module as every other runtime state, written by
-[`EfWorkflowExecutableStore`](../essentials/src/Workflows/Runtime/Persistence/EntityFrameworkCore/Stores/EfWorkflowExecutableStore.cs)
+A published workflow compiles to a `WorkflowExecutable` artifact. The Runtime artifact EF provider stores it through
+[`EfWorkflowExecutableStore`](../essentials/src/Workflows/Runtime/Persistence/Artifacts/EntityFrameworkCore/Stores/EfWorkflowExecutableStore.cs)
 over the `IWorkflowExecutableStore` seam. Its payload carries the compiled workflow-scope variable
 declarations (`workflowVariables`, #972), the pinned activity contract, and the explicit input-nullability
 data required by typed value flow. The
 `InMemory` executable store registered by `WorkflowsPublishingFeature` is a `TryAdd` default that the
-Runtime EF Core persistence feature overrides; when durable persistence is composed, publishing is durable
-by construction. The `PublishWorkflowRequestHandler` saves the compiled artifact and then builds its trigger
-index in the same publish flow, so a published artifact **and** its start-triggers survive a host restart.
-`RuntimeEntityFrameworkCoreEndToEndTests` proves this against a file-backed SQLite database reopened with a
-fresh service provider. There is intentionally **no**
+Runtime artifact EF persistence feature overrides. When durable persistence is composed, publishing is durable
+by construction. The publication flow saves the compiled artifact before switching its activation slot and making
+its prepared trigger and schedule projections active. The [retained publication restart test](../essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/Tests/SharedPersistenceCompositionTests.cs)
+reopens the same file-backed SQLite database with a fresh service provider and checks the artifact, slot, and
+projections.
+
+There is intentionally **no**
 Publishing-owned executable store or manifest — a second store writing the same kind under different options
 would be a wire-level format divergence, exactly the hazard the single owning module exists to prevent.
 

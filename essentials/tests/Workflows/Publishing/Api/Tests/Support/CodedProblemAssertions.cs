@@ -20,6 +20,9 @@ internal static class CodedProblemAssertions
         using var problem = JsonDocument.Parse(raw);
         var root = problem.RootElement;
         Assert.Equal(expectedErrorCode, root.GetProperty("errorCode").GetString());
+        Assert.False(root.TryGetProperty("compositeNodeId", out _));
+        Assert.False(root.TryGetProperty("compositeStructureKind", out _));
+        Assert.False(root.TryGetProperty("triggerNodeId", out _));
         Assert.Equal((int)expectedStatus, root.GetProperty("status").GetInt32());
         Assert.Equal(expectedStatus == HttpStatusCode.Conflict ? "Conflict" : "Bad Request", root.GetProperty("title").GetString());
         Assert.Equal(

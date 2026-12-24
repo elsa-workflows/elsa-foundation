@@ -29,9 +29,9 @@ param(
 Write-Host "== HTTP-triggered workflow ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
 
-$writeLine = Invoke-Step "resolve WriteLine"   { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine' }
-$sequence  = Invoke-Step "resolve Sequence"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$httpEp    = Invoke-Step "resolve HttpEndpoint"{ Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint' }
+$writeLine = Invoke-Step "resolve WriteLine"   { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine' }
+$sequence  = Invoke-Step "resolve Sequence"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$httpEp    = Invoke-Step "resolve HttpEndpoint"{ Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint' }
 
 $path = "hello-$(Get-Random -Maximum 999999)"
 

@@ -64,7 +64,7 @@ The reverse direction is kept in step by this repository instead. A shared assem
 the host's copy, whatever version the feed package was built against within the entry's major, so each host's
 `appsettings.json` also declares, under `Nuplane:HostProvidedPackages`, the package of every assembly it
 lists in `Nuplane:Loading:SharedAssemblies` — restating Nuplane's two defaults, because a configured list
-replaces them. `HostProvidedPackagesGuardTests` (`Essentials/tests/Architecture`) fails the build when a
+replaces them. `HostProvidedPackagesGuardTests` (`essentials/tests/Architecture`) fails the build when a
 shared assembly's package is neither declared nor exempted by name. The declaration is what makes the
 version check apply: a feed package that needs a newer version of a declared package than the host's
 `deps.json` carries is refused at reconciliation (see [What fails loudly](failure-modes.md#what-fails-loudly)) instead of
@@ -75,7 +75,7 @@ An entry takes effect only when Nuplane's matcher takes it, on the assembly's na
 assembly's `AssemblyVersion` is its line's major, `4.0.0.0` in a source build and a computed one alike
 ([ADR 0067](../adr/0067-package-versioning-uses-two-lines-with-computed-patch.md),
 [#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)), so every Elsa entry declares
-`"MajorVersion": 4`. `SharedAssemblyMajorVersionGuardTests` (`Essentials/tests/Architecture`) binds each host's
+`"MajorVersion": 4`. `SharedAssemblyMajorVersionGuardTests` (`essentials/tests/Architecture`) binds each host's
 entries with Nuplane's own code and fails the build when one would not take the reference a package built
 against either build carries. A feed package that carries its own copy of a shared assembly, in its own files
 or acquired into its graph, then binds the host's copy (since Nuplane `0.0.11-preview.94`,
@@ -110,7 +110,7 @@ the computed production file differs from the committed one in anything but that
 Sharing is also closed under Elsa project dependencies. A shared assembly's dependencies are not shared
 with it. A feed-loaded feature gets its own private copy of any Elsa dependency the host does not also
 share, so the types it exchanges with the shared assembly do not match the host's, and it fails at runtime.
-`SharedAssemblyClosureGuardTests` (`Essentials/tests/Architecture`) fails the build when a host shares an
+`SharedAssemblyClosureGuardTests` (`essentials/tests/Architecture`) fails the build when a host shares an
 assembly built from a project under `src/` without sharing every Elsa project it references, directly or
 transitively. That is why `Elsa.Workbench` shares `Elsa.Events.Core`, `Elsa.Pipelines.Core` and
 `Elsa.Workflows.Design.Validations.Core`, and it shares `Elsa.Attention.Core` because that assembly is a
@@ -186,7 +186,7 @@ by naming them. The engines' driver closures (`Microsoft.Data.Sqlite*`, `SQLiteP
 them out of your roots; see [Generating the closure](#generating-the-closure). The engine package itself may stay, since
 the `ef-provider` selection injects it as a root anyway.
 
-`FeedLoadedEfModuleTests` (`Essentials/tests/Cluster/EntityFrameworkCore/Tests`) proves each direction on both hosts'
+`FeedLoadedEfModuleTests` (`essentials/tests/Cluster/EntityFrameworkCore/Tests`) proves each direction on both hosts'
 configured shares, as Nuplane binds and matches them, a module carrying its own copy of `Elsa.Persistence.EntityFramework`
 included. `FoundationHostBootTests` (same project) boots the built `Elsa.Foundation.Host` as a child process over a
 directory feed of the packed fixture, plus a second, resolve-only `closure` feed holding EF Core and the Sqlite engine's
@@ -344,8 +344,8 @@ that contains `--provider` agrees.
 
 ### Finding the root package for a feature
 
-Roots do not need a hand-maintained feature-to-package table. Every package carries an
-`elsa-package.json` manifest at its root, with `package: { id, version }` and a `features` array whose
+Roots do not need a hand-maintained feature-to-package table. Packages that expose features carry an
+`elsa-package.json` manifest at the archive root, with `package: { id, version }` and a `features` array whose
 entries carry settings, dependencies and required capabilities. A feature id is
 `<PackageId>.<FeatureName>`, so the name you write in `shells.json` is the id with the package prefix
 removed. `Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore` declares eight, including the umbrella
@@ -361,6 +361,32 @@ So "which package provides feature X" is answerable from the feed itself, and a 
 `shells.json` as the only hand-edited file: feature names resolve to root packages through the
 manifests, and the closure follows from the roots. The same manifests back the module-management
 surface (`Elsa.Modularity.Nuplane`).
+
+**When authoring a module**, put `[ManifestFeatureCategory("Activities")]` (or another appropriate category)
+and `[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]` on each server feature. Use `ElsaRuntimeKinds.Studio`
+for features installed in the Studio process. A server feature that supplies authoring metadata to a
+designer still runs on the server. Repeat the attributes for additional categories or supported hosts.
+The pack step checks each feature in the generated manifest, including overrides and files reused by
+`dotnet pack --no-build`. Fix the declaration and rebuild if a category or runtime kind is missing.
+Libraries with no features may have an empty `features` array.
+
+**Grouping related features for discovery.** Put the same optional hint on each feature class
+that belongs to one behavior, even when its server and Studio parts ship in different packages.
+
+```csharp
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
+```
+
+For example, the User Tasks runtime, API, archive persistence and Studio inbox all declare
+`elsa.user-tasks`. The generator emits the string at `features[].extensions.capabilityGroupId`
+in each package’s `elsa-package.json`. Use a stable, lowercase, publisher-prefixed ID and declare
+it once per feature. An assembly-level attribute would describe the package as a whole.
+
+[**Rivetline Studio**](https://github.com/valence-works/rivetline/blob/main/docs/studio-discovery.md#declare-related-features-in-a-package-manifest)
+uses the ID to suggest a capability for review. Keep dependencies and runtime requirements in
+their usual declarations. Grouping does not activate a feature. Leave the hint off shared features
+without a single owner and keep the affected mappings on name-based discovery until the group
+is clear. A partially tagged mapping is shown separately for manual review.
 
 **Keep the exclusions honest.** A declared dependency must be resolvable even when it does nothing at
 runtime. Pruning `Microsoft.EntityFrameworkCore.Analyzers` from a *directory* feed — on the reasoning that

@@ -14,7 +14,8 @@ namespace Elsa3.Migration.Tooling;
 /// and, where the emitted text may carry input the converter does not redact, a fixed text. A code from Elsa 4 that the
 /// table does not list gets <see cref="Elsa3MigrationRemedy.PatchDefinition"/> and <see cref="UnlistedText"/>, except a
 /// publish finding that carries Elsa 4's own message (a publication diagnostic or a compilation refusal), which keeps it
-/// (#6315, spec Q14).
+/// (#6315, spec Q14). Two Elsa 4 codes are listed: a publication refused because the host lacks the part that runs a
+/// step has no remedy in the definition (<see cref="RuntimeConsumerRefusal"/>).
 /// <c>Elsa3MigrationCodeTableTests</c> fails when an Elsa 3 code has no entry.
 /// </summary>
 internal static class Elsa3MigrationCodeTable
@@ -90,15 +91,23 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.UploadAboveInline] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchInputNames] = Patch,
+        [Elsa3ActivityDiagnosticCodes.DispatchTargetComputed] = Patch,
+        [Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed] = Patch,
         [Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpParsedContentJson] = Patch,
+        [Elsa3ActivityDiagnosticCodes.HttpParsedContentText] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpContentTextOnly] = Patch,
         [Elsa3ActivityDiagnosticCodes.WhilePersistedCondition] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForZeroStepFaults] = Patch,
         [Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation] = Patch,
         [Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable] = Patch,
+        // Workflow options (#6068): a refused option is changed in Elsa 3 and exported again; for the warnings the author
+        // picks a persistence mode, or republishes consumers to take a newer version.
+        [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
+        [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
+        [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,
         // BulkDispatchWorkflows (spec 1242): the author adds the target to the export, reroutes Completed or Canceled,
         // or stops reading what Elsa 3 passed a branch about the child; the behaviour changes are the author's to accept.
         [Elsa3ActivityDiagnosticCodes.BulkDispatchTargetUnknown] = Patch,
@@ -106,11 +115,15 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.BulkDispatchChildResultRead] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchCapped] = Patch,
+        [Elsa3ActivityDiagnosticCodes.WaitedChildCancelledWithParent] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite] = Patch,
         [Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default] = Patch,
         [Elsa3ActivityDiagnosticCodes.OutcomeUndeclared] = Patch,
         [Elsa3ActivityDiagnosticCodes.OutcomeUnreached] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpResponseJsonVariant] = Patch,
+        // Log (spec 1254): the operator routes the category in the Elsa 4 host's logging; the texts are the author's to check.
+        [Elsa3ActivityDiagnosticCodes.LogDestination] = Patch,
+        [Elsa3ActivityDiagnosticCodes.LogArgumentsByName] = Patch,
         [Elsa3ActivityDiagnosticCodes.DeadConnectionRemoved] = Patch,
         [Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime] = Patch,
         // The null-policy record the converter adds to every definition: routine, so a definition can still go smoothly.
@@ -172,6 +185,8 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
         // The finding names the target by its definition name and id, which the report lists anyway.
         [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = Patch,
+        // An info (#6068): the activity is listed under its oldest version's category.
+        [ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion] = Patch,
 
         // Reconciliation: Elsa3ReconciliationDiagnosticCodes (ELS3-RECONCILE-*). Skips are reported at Error. Their causes
         // can carry an Elsa 4 message, so the report writes a fixed text.
@@ -185,6 +200,10 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ReconciliationDiagnosticCodes.PublishFailed] = new(PatchDefinition,
             FixedText: "The imported workflow could not be published. Publishing stopped at its first error, so later publication errors may be hidden until this one is fixed.",
             FixedGuidance: "Fix the publication finding of this definition and run the migration again."),
+
+        // Elsa 4 publication readiness: the host lacks the part that runs a step. No change in Elsa 3 lifts it.
+        [RuntimeConsumerRefusal.SchemaUnsupported] = new(None, FixedText: RuntimeConsumerRefusal.GeneralText, FixedGuidance: RuntimeConsumerRefusal.Guidance),
+        [RuntimeConsumerRefusal.Missing] = new(None, FixedText: RuntimeConsumerRefusal.GeneralText, FixedGuidance: RuntimeConsumerRefusal.Guidance),
 
         // The tooling's own codes (spec Q13).
         [Elsa3MigrationToolingCodes.InputUnreadable] = new(PatchDefinition,
@@ -203,7 +222,7 @@ internal static class Elsa3MigrationCodeTable
             FixedGuidance: "Nothing to do unless this version is the one to migrate."),
         [Elsa3MigrationToolingCodes.ImportRefused] = new(PatchDefinition,
             FixedText: "The import refused the selection as a whole, so no selected definition was applied.",
-            FixedGuidance: "Inspect the definitions for credential literals and identity collisions, fix them, and run the migration again."),
+            FixedGuidance: "The import gave no further detail. The usual causes are a definition that holds a password, key or token as fixed text, and two definitions that would get the same id in Elsa 4. Check the definitions for those in Elsa 3, fix them and run the migration again."),
         [Elsa3MigrationToolingCodes.RunRefused] = new(PatchDefinition,
             FixedText: "This definition was not applied because the import refused the run; see runFindings.",
             FixedGuidance: "Fix the run finding, then run the migration again."),
@@ -211,7 +230,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3MigrationToolingCodes.CompileRefused] = Patch,
         [Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished] = Patch,
         [Elsa3MigrationToolingCodes.DispatchTargetNotPublished] = new(PatchDefinition,
-            FixedText: "Elsa 4 could not publish this workflow because a workflow it dispatches (at the reported node) is not published. When that workflow is part of this run, blockedBy names it; otherwise it is missing from the export.",
-            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again."),
+            FixedText: "Elsa 4 could not publish this workflow because it dispatches to an unpublished workflow, either directly or through a reusable activity. The reported node identifies the dispatch in the compiled workflow. When the target is part of this run, blockedBy names it. Otherwise it is missing from the export.",
+            FixedGuidance: "Fix the definition named under blockedBy, or add the dispatched workflow to the export, then run the migration again. If the dispatch is in a reusable activity, its missing-target warning points to the source step when the target is part of this run."),
     };
 }

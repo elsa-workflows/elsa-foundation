@@ -22,7 +22,7 @@ namespace Elsa.Activities.Compensation.Activities;
 /// </para>
 /// </remarks>
 [ActivityPalette(AncestorActivityTypes = ["Elsa.Activities.Compensation.Activities.CompensationScope"], Description = "Compensate requires an enclosing Compensation Scope.")]
-[Activity(Icon = "Undo")]
+[Activity("Elsa.Compensate", Icon = "Undo")]
 public sealed class Compensate : StructuralActivity, IRuntimeStructuralActivity
 {
     /// <summary>Asks Studio for the target picker that lists the enclosing compensation scopes (spec 258 FR-320).</summary>

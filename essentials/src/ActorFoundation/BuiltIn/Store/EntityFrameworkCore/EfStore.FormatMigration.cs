@@ -16,7 +16,8 @@ public sealed partial class EfStore
         await using var db = create();
         await using var transaction = await BeginReadCommittedAsync(db, cancellationToken);
         var stored = await ReadStoreFormatAsync(db, FormatLock.Exclusive, cancellationToken);
-        if (stored == next) return false;    // a resumed caller can observe an advance that already landed
+        if (stored == next)
+            return false;    // a resumed caller can observe a shipped advance that already landed
         if (stored != expected)
             throw new StoreFormatException($"Cannot advance the kernel store from {expected}. The store records {stored}.");
 
@@ -33,11 +34,20 @@ public sealed partial class EfStore
         }
 
         if (migrateData is not null) await migrateData(db, cancellationToken);
-        var changed = await db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId)
-            .ExecuteUpdateAsync(row => row.SetProperty(value => value.StoreSchema, next.StoreSchema)
-                .SetProperty(value => value.MessageProtocol, next.MessageProtocol).SetProperty(value => value.JournalCodec, next.JournalCodec),
-                cancellationToken);
-        if (changed != 1) throw new StoreFormatException("The kernel store version marker changed during migration.");
+        if (db.Database.IsNpgsql())
+        {
+            // Both writes report the table they changed, which must be the one whose format lock is held.
+            await StoreFormatLock.WriteMarkerAsync(db, next, cancellationToken);
+            await StoreFormatLock.IncrementGenerationAsync(db, cancellationToken);
+        }
+        else
+        {
+            var changed = await db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId)
+                .ExecuteUpdateAsync(row => row.SetProperty(value => value.StoreSchema, next.StoreSchema)
+                    .SetProperty(value => value.MessageProtocol, next.MessageProtocol).SetProperty(value => value.JournalCodec, next.JournalCodec),
+                    cancellationToken);
+            if (changed != 1) throw new StoreFormatException("The kernel store version marker changed during migration.");
+        }
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

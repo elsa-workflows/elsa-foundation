@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-22
 
-**Status**: Implemented
+**Status**: Implemented; amended 2026-12-10 for a kernel host (#6726, see "On a kernel host")
 
 The approved capability is implemented in the same PR under the coordinator's explicit delivery instruction. Exact-head validation, independent review and evidence are recorded on PR #5410; final initiative integration and coordinator merge gates remain separate.
 
@@ -131,6 +131,25 @@ An author chooses MatchFirst or MatchAny visually in Studio, configures case con
 - **SC-004**: Fault, cancellation and Break controls produce no premature normal-success routing, and interruption leaves no live wait in a cancelled selected subtree.
 - **SC-005**: All supported conversion fixtures import, publish and run with the specified body effects and routing; every deliberate unsupported construct remains refused with its applicable diagnostic.
 - **SC-006**: The composed Studio journey authors and reopens the two-body Switch without source editing, proves both modes' different run behavior and has no unresolved verified usability finding on the reviewed head.
+
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6726).* Every host runs on the kernel (`Kernel.Native`) since the merge of `main` into the
+initiative branch (#6716). The kernel's Switch reads the mode publication pins in the Switch structure:
+
+| Requirement | On a kernel host |
+|---|---|
+| FR-001 | Every case condition is evaluated, in case order, before any branch starts. A condition that fails or is not a Boolean faults the Switch (`expression.failed`, `switch.condition.invalid`), and no case or Default branch starts. |
+| FR-002, FR-003, FR-004 | Every matching case with a body schedules it once, in case order, all at once; a matching empty case adds its label; Default runs only when nothing matches. |
+| FR-005, FR-006, FR-007 | The Switch keeps its selected labels and the branches still running in its frame state, and completes once, when the last selected branch has completed, selecting every matching label in case order. A Flowchart follows each selected label, and a shared successor runs once. |
+| FR-008 | A waiting branch keeps the Switch incomplete while the others run on; the frame state is committed with the turn, so a resume or a restart goes on from it. |
+| FR-009 | A branch that faults faults the Switch, as in MatchFirst mode; what follows is the workflow's incident strategy. |
+| FR-010 | A branch that ends on Break ends the Switch on Break at once and cancels the branches still running. |
+| Mode | `MatchFirst` (or no mode) and `MatchAny` run. Any other mode is refused at publication: "Switch mode '…' does not run on this host, which runs MatchFirst and MatchAny. Choose one of them." |
+
+Tests: `SwitchMatchAnyRunTests` (import, publish and run on a kernel host), `SwitchMatchAnyKernelTests` and
+`SwitchMatchAnyCompileTests` (the removed core's `SwitchMatchAnyTests`), and the `port-switch-any` checks of the Native
+smoke program.
 
 ## Assumptions
 

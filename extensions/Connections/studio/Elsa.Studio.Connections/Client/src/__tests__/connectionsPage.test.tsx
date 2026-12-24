@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { StudioDialogApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { formatStudioDateParts, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ConnectionsPage } from "../ConnectionsPage";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "../connectionTypes";
 
@@ -21,11 +21,11 @@ describe("Connections page", () => {
 
     await waitFor(() => connectionRow(host) !== null);
     const timestamp = host.querySelector<HTMLTimeElement>(".connections-date .studio-timestamp");
-    const testedAt = new Date(connection.lastTestedAt!);
+    const parts = formatStudioDateParts(new Date(connection.lastTestedAt!));
 
     expect(timestamp?.dateTime).toBe(connection.lastTestedAt);
-    expect(timestamp?.querySelector(".studio-timestamp-date")?.textContent).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(testedAt));
-    expect(timestamp?.querySelector(".studio-timestamp-time")?.textContent).toBe(new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(testedAt));
+    expect(timestamp?.querySelector(".studio-timestamp-date")?.textContent).toBe(parts.date);
+    expect(timestamp?.querySelector(".studio-timestamp-time")?.textContent).toBe(parts.time);
   });
 
   it("keeps details closed until requested and restores focus after Escape", async () => {

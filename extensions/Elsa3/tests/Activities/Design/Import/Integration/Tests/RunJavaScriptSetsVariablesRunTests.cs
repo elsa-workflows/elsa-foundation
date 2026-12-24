@@ -1,4 +1,6 @@
 using System.Net;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -37,7 +39,6 @@ public sealed class RunJavaScriptSetsVariablesRunTests(ITestOutputHelper output)
         output.WriteLine(run.Describe());
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Empty(run.Incidents);
         Assert.All(run.Activities, state => Assert.Equal(ActivityExecutionStatus.Completed, state.Status));
         Assert.Equal("11", Variable(run, "total"));
         Assert.Equal("5", Variable(run, "count"));

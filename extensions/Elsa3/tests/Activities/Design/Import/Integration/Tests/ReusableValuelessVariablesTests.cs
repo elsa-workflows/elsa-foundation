@@ -24,7 +24,8 @@ public sealed class ReusableValuelessVariablesTests
         var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var activity = Assert.Single(run.Activities, activityState => activityState.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
-        Assert.Equal(new[] { "Approved" }, activity.Completion?.OutcomeNames);
+        var activity = Assert.Single(run.Activities, activityState => activityState.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
+        Assert.Equal(ActivityExecutionStatus.Completed, activity.Status);
+        Assert.Contains(await host.ResolveBodyNodeIdAsync(caller, "approved"), run.Activities.Select(state => state.ExecutableNodeId));
     }
 }

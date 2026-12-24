@@ -33,6 +33,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
     private const string WorkflowReconciliation = "JsonWorkflowReconciliation";
     private const string ActivityReconciliation = "JsonActivityReconciliation";
     private const string Locking = "FileSystemDistributedLocking";
+    private const string KernelHosting = "WorkflowsRuntimeKernelHosting";
     private const string DataProtectionStore = "Elsa:DataProtection:EntityFrameworkCore";
     private const string Elsa3Mapping = "Elsa3Mapping";
 
@@ -242,15 +243,15 @@ internal sealed class MigrationComposition : IAsyncDisposable
         // 2. The addition list, from the CLI project folder only.
         var additionList = Path.Combine(wiring.CliProjectFolder, AdditionListFileName);
         if (!File.Exists(additionList))
-            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' is missing.");
+            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' is missing: the file that lists the Elsa 3 features the migration adds to the migration host; restore it from the repository.");
         var additions = Build(builder => builder.AddJsonFile(additionList, optional: false, reloadOnChange: false));
 
         var composed = new ConfigurationBuilder().AddConfiguration(host).AddConfiguration(additions).Build();
         // The shell the addition list adds the Elsa 3 features to, which must be one the host composes.
         var shellName = additions.GetSection(ShellsSection).GetChildren().Select(shell => shell.Key).SingleOrDefault()
-                        ?? throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' must name exactly one shell.");
+                        ?? throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' must name exactly one shell under '{ShellsSection}': the shell of the migration host that the Elsa 3 features are added to.");
         if (!host.GetSection($"{ShellsSection}:{shellName}").Exists())
-            throw new CompositionConfigurationException($"The migration host's configuration composes no shell '{shellName}'.");
+            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' adds the Elsa 3 features to shell '{shellName}', but the migration host's configuration has no shell of that name; use the name of a shell the migration host configures.");
         var featuresPath = $"{ShellsSection}:{shellName}:Features";
         var listed = composed.GetSection(featuresPath).GetChildren().Select(feature => feature.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -289,6 +290,9 @@ internal sealed class MigrationComposition : IAsyncDisposable
             overrides[$"{featuresPath}:Tasks:StartupTasksOnly"] = "true";
         if (listed.Contains(Locking))
             overrides[$"{featuresPath}:{Locking}:LocksFolderPath"] = Path.Combine(folders.Root, "locks");
+        // The kernel keeps its runs in a SQLite file of its own; the run's is in the run folder and goes with it.
+        if (listed.Contains(KernelHosting))
+            overrides[$"{featuresPath}:{KernelHosting}:SqlitePath"] = Path.Combine(folders.Root, "elsa-kernel.db");
         // --source-time-zone: a converter setting, so it goes to the CLI's own Elsa3Mapping feature in this run's layer only.
         if (sourceTimeZone is not null)
         {
@@ -459,8 +463,39 @@ internal sealed class MigrationComposition : IAsyncDisposable
         services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
     }
 
+    /// <summary>
+    /// How long one shell gets to stop what it runs before the host is disposed anyway: longer than a drain's own
+    /// deadline and grace (33 seconds by default), so a drain that runs into its deadline still ends first.
+    /// </summary>
+    private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Stops what the run's shells run. A shell stops its work when it is drained (the kernel runtime through its
+    /// terminator), not when the host is disposed: the tool never starts the host, so nothing stops it either. A run
+    /// that only disposed the host left the kernel runtime running, with its database file in the run folder open.
+    /// </summary>
+    private static async Task StopShellsAsync(IHost host)
+    {
+        try
+        {
+            if (host.Services.GetService<IShellRegistry>() is not { } registry)
+                return;
+            foreach (var shell in registry.GetActiveShells().ToArray())
+            {
+                var drain = await registry.DrainAsync(shell).WaitAsync(ShellStopBudget);
+                await drain.WaitAsync().WaitAsync(ShellStopBudget);
+            }
+        }
+        catch (Exception)
+        {
+            // Best effort, as the disposal below: the run's outcome is already decided.
+        }
+    }
+
     private static async Task DisposeAsync(IHost? host, SqliteConnection? keepAlive, string runFolder)
     {
+        if (host is not null)
+            await StopShellsAsync(host);
         try
         {
             if (host is IAsyncDisposable asyncHost)
@@ -476,8 +511,11 @@ internal sealed class MigrationComposition : IAsyncDisposable
         finally
         {
             if (keepAlive is not null)
+            {
                 await keepAlive.DisposeAsync();
-            SqliteConnection.ClearAllPools();
+                // This run's pool only (#2185): every store of the run opens the keep-alive connection's string.
+                SqliteConnection.ClearPool(keepAlive);
+            }
             try
             {
                 if (Directory.Exists(runFolder))

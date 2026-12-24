@@ -44,14 +44,14 @@ def select(event_name: str, event: dict, changed: list[str] | None, patterns: di
            every_push: bool = False) -> dict[str, bool]:
     """None means the diff is unavailable: run every potentially affected proof."""
     # Studio browser shards follow the heavy scope. Full composed UX runs nightly,
-    # on a manual Studio request, or through the existing explicit full-tier opt-in.
+    # on a manual Studio or composed UX request, or through the existing explicit full-tier opt-in.
     result = dict.fromkeys([*patterns, 'studio-order', 'studio-heavy', 'studio-ux'], False)
     if event_name == 'workflow_dispatch':
         suite = event.get('inputs', {}).get('suite', 'ci')
         if suite in result:
             result[suite] = True
         result['studio-heavy'] = result['studio']
-        result['studio-ux'] = result['studio']
+        result['studio-ux'] |= result['studio']
         return result
     if event_name == 'schedule':
         result['studio-order'] = True

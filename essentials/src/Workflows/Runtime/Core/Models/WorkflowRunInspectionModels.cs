@@ -72,8 +72,8 @@ public enum WorkflowRunValueDisclosure
 /// <param name="Selection">The selected activity execution, when one was requested.</param>
 /// <param name="CanInspectValues">Whether the caller may inspect the Run's sensitive values (incident messages, metadata, values).</param>
 /// <param name="CanResolveValues">Whether the caller may resolve the Run's captured values through the payload read.</param>
-/// <param name="PersistenceMode">The persistence mode the Run executed under.</param>
-/// <param name="InspectionGranularity">Whether activity evidence is exact (<c>activity-level</c>) or folded to commit boundaries (<c>boundary-level</c>).</param>
+/// <param name="PersistenceMode">The persistence mode the Run executed under, when established.</param>
+/// <param name="InspectionGranularity">Whether activity evidence is exact (<c>activity-level</c>) or folded to commit boundaries (<c>boundary-level</c>), when established.</param>
 /// <param name="ReadAt">When the read began, before its first store read; an in-progress Run is reported as of this time.</param>
 public sealed record WorkflowRunInspectionDetails(
     WorkflowRunInspectionInstance Instance,
@@ -82,11 +82,14 @@ public sealed record WorkflowRunInspectionDetails(
     WorkflowRunInspectionSelection? Selection,
     bool CanInspectValues,
     bool CanResolveValues,
-    string PersistenceMode,
-    string InspectionGranularity,
+    string? PersistenceMode,
+    string? InspectionGranularity,
     DateTimeOffset ReadAt);
 
-/// <summary>The Workflow Instance of a Run. <see cref="IsTerminal"/> is false while the Run is still executing.</summary>
+/// <summary>
+/// The Workflow Instance of a Run. <see cref="IsTerminal"/> is false while the Run is still executing. <see cref="ActivityCount"/>
+/// and <see cref="IncidentCount"/> are null when the host does not count them (a kernel host).
+/// </summary>
 public sealed record WorkflowRunInspectionInstance(
     string WorkflowExecutionId,
     string ArtifactId,
@@ -103,8 +106,8 @@ public sealed record WorkflowRunInspectionInstance(
     DateTimeOffset? UpdatedAt,
     DateTimeOffset? CompletedAt,
     string? ParentWorkflowExecutionId,
-    long ActivityCount,
-    int IncidentCount,
+    long? ActivityCount,
+    int? IncidentCount,
     int? ActiveIncidentCount,
     int? BlockingIncidentCount,
     string? SourceReferenceId,
@@ -133,10 +136,13 @@ public sealed record WorkflowRunInspectionIncident(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ResolvedAt);
 
-/// <summary>One page of a Run's activity executions, in the run endpoints' order.</summary>
+/// <summary>
+/// One page of a Run's activity executions, in the run endpoints' order. <paramref name="TotalCount"/> is null when the host
+/// does not count a run's activities (a kernel host).
+/// </summary>
 public sealed record WorkflowRunInspectionActivityPage(
     IReadOnlyList<WorkflowRunInspectionActivitySummary> Items,
-    long TotalCount,
+    long? TotalCount,
     string? NextContinuationToken);
 
 /// <summary>One activity execution of a Run, as the run's activity list summarizes it.</summary>

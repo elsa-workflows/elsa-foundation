@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;

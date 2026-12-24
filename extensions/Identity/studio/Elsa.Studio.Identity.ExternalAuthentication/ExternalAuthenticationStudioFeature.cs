@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.Identity.ExternalAuthentication;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.external-authentication")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Identity")]
 [StudioModule("external-authentication", "External sign-in", "navigation", "routes", "http", "identity")]

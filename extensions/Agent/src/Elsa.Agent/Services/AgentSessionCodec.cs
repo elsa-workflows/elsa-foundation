@@ -5,7 +5,7 @@ using System.Text.Encodings.Web;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.JsonSchema;
 using Elsa.Secrets.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Microsoft.Extensions.AI;
 using static Elsa.Agent.Services.AgentModelRunner;
 

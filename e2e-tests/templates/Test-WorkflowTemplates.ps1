@@ -14,8 +14,8 @@ $success = $false
 try {
     Start-OwnedElsaServer -BaseUrl $baseUrl -ContentRoot $contentRoot
     $ctx = Connect-Elsa -BaseUrl $baseUrl
-    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
-    $writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
+    $sequence = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
+    $writeLine = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
     $child = New-ActivityNode -NodeId 'write' -VersionId $writeLine -Inputs @((New-LiteralInput -ReferenceKey 'text' -Value 'from template'))
     $root = New-ActivityNode -NodeId 'root' -VersionId $sequence -Structure (New-SequenceStructure -Activities @($child))
     $state = @{ rootActivity = $root; variables = @(); inputs = @(); outputs = @() }

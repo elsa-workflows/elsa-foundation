@@ -48,7 +48,7 @@ public sealed class Elsa3ArrayDeclarationTests
         var result = await ConvertAsync(Sequence("root", endpoint));
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.IncompatibleValue);
-        Assert.Contains("declares type 'Int32[]', but the target member requires 'List<String>'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("is declared as type 'Int32[]' in the Elsa 3 workflow, but the Elsa 4 activity takes type 'List<String>' for it", diagnostic.Message, StringComparison.Ordinal);
     }
 
     [Fact]

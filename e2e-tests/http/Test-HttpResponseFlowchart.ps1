@@ -31,12 +31,12 @@ try {
     $ctx = Connect-Elsa -BaseUrl $baseUrl
 
     $root = $workflow.state.rootActivity
-    $root.activityVersionId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Flowchart.Activities.Flowchart'
+    $root.activityVersionId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Flowchart'
     $activities = $root.structure.payload.activities
     $endpoint = $activities | Where-Object nodeId -eq 'httpendpoint-12550be0'
     $responseNode = $activities | Where-Object nodeId -eq 'writehttpresponse-a34979ee'
-    $endpoint.activityVersionId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.HttpEndpoint'
-    $responseNode.activityVersionId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.WriteHttpResponse'
+    $endpoint.activityVersionId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.HttpEndpoint'
+    $responseNode.activityVersionId = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteHttpResponse'
 
     $definition = Invoke-Step 'submit exported Flowchart' {
         Submit-Workflow -Ctx $ctx -Name 'HTTP response Flowchart regression' -RootActivity $root -Variables $workflow.state.variables

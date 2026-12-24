@@ -18,6 +18,7 @@ This page explains the entities and their rules.
 | `definitions` | One entry per converted or refused definition version, ordered by definition id, then version. |
 | `notConverted` | Versions skipped by selection (FR-012), ordered by definition id, then version. |
 | `missingTargets` | Dispatched or executed workflow targets absent from the export. |
+| `computedTargets` | Steps that start a workflow chosen by an expression (spec 1255 FR-020): definition id, node id and a fixed note. Left out when there are none. |
 | `runFindings` | Refusals of the shared import that name no single definition, such as a plan error with no item or a refusal of the whole selection at apply. Each is a `mustFix` finding at stage `import`; its text is the code table's fixed text or, for a converter-owned code, its redacted message. Each affected definition also carries `ELS3-MIGRATION-RUN-REFUSED`. |
 | `inputFindings` | Findings with no definition identity: a file that is not valid JSON, or valid JSON with no Elsa 3 definition. A duplicate input is a definition result, with an `error` finding and its own bucket. |
 | `run` | The settings and composition section (FR-018 item 4). |
@@ -28,7 +29,8 @@ export root, use `/` separators, and are ordinal-sorted. A zip entry path is use
 ## Summary
 
 `definitions`, `goesSmoothly`, `published`, `exported`, `blockedByDependency`, `notConverted`, plus
-`byCategory { mustFix, reconsider, takeIntoAccount }` (finding counts) and
+`byCategory { mustFix, reconsider, takeIntoAccount, mustFixNotBlocked }` (finding counts; `mustFixNotBlocked` is
+`mustFix` without the findings that only say a dependency was not published, so it counts the findings that need an edit) and
 `byBucket { convertAsIs, convertWithAdjustments, incompatible }` (definition counts).
 
 ## Finding
@@ -58,7 +60,10 @@ Findings within a definition are ordered by stage, then path, then code, all ord
 
 `definitionId`, `name`, `version`, `sourceVersionId`, `isReusable`, `bucket`, `blockedBy` (the source version ids of
 the **root** refused definitions, the ones refused for a finding of their own, reached through any chain of
-dependencies; empty when not blocked), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), and `findings`.
+dependencies; empty when not blocked), `directlyBlockedBy` (the source version ids of every workflow this one starts itself with a literal definition id
+that was not published, and of the reusable activity that blocked its publication; a root two levels down is in
+`blockedBy` only. A path is written as `$.root.activities[3]` for every Elsa 3 location; a publish finding of Elsa 4's
+own may carry a JSON pointer into the Elsa 4 draft instead), `published` (boolean), `exportedTo` (a path relative to `--out`, or `null`; for a reusable, the activities file), and `findings`.
 *(2026-11-29, Joey: no wrappers; running an activity directly is #6325. `wrapperExportedTo` is removed.)*
 
 **Bucket rule** (FR-017): `incompatible` if any finding has remedy `none`. Otherwise `convert-as-is` if there is no

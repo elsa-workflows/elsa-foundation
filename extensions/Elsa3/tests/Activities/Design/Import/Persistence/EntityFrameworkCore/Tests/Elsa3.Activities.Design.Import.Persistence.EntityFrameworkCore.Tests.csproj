@@ -32,4 +32,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../../../../../../../../specs/1207-json-data-integrity-baseline/evidence/elsa3-import-content-hash-vectors.json" LogicalName="S9Elsa3ImportContentVectors.json" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures/two-zip64.zip" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

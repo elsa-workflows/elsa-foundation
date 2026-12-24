@@ -100,6 +100,16 @@ header.
 *Why:* it matches Elsa 3.8 and the records already carry tenant ids, so per-tenant identity can follow without a
 data migration.
 
+**Owner amendment, 4 December 2026 (recorded with [ADR 0097](0097-elsa-4-multi-tenancy-contract-level-scope.md)):**
+GA retains host-wide identity providers and user accounts, with users belonging to one or more tenants through
+memberships and tenant-scoped grants. Switching a tenant preserves sign-in and creates a fresh authorized
+tenant session and persistence scope. This clarifies the difference between a host-wide account and
+tenant-owned membership and permission records; the identity program's #4145 owns the actual representation.
+Tenant resolution follows the configured hostname, path-prefix, authenticated-claim or fixed-tenant strategy
+in ADR 0097 (c), with consistent indications and authorization. Per-tenant identity providers remain deferred.
+This supersedes D6's earlier assumption that every identity record carries a tenant id and its token-first,
+host-or-header resolver order. The host-wide identity direction remains.
+
 ### D7: The backend keeps owning the login page
 
 Studio still never renders login. Elsa 3.8's login-method chooser and the Classic theme come to the backend login

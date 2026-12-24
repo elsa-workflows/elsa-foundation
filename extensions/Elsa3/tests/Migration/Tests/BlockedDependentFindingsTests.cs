@@ -178,10 +178,8 @@ public sealed class BlockedDependentFindingsTests
         }
     }
 
-    // Elsa 4 refuses a workflow that dispatches an unpublished workflow, and publishes a reusable that does. The report
-    // says so on the reusable, so the two cases read as one rule: the target has to publish.
     [Fact]
-    public async Task A_published_reusable_that_starts_a_workflow_the_run_did_not_publish_is_warned()
+    public async Task An_unpublished_dispatch_target_warns_the_reusable_and_blocks_the_parent_workflow()
     {
         using var host = new TestHostFolder();
         var export = Export(host,
@@ -202,28 +200,100 @@ public sealed class BlockedDependentFindingsTests
         Assert.Equal("$.root.activities[0]", warning.GetProperty("path").GetString());
         Assert.Contains("definition id 'acme-broken', source version 'acme-broken-v1'", warning.GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.StartsWith("Fix the findings of the definition with source version id 'acme-broken-v1'", warning.GetProperty("guidance").GetString(), StringComparison.Ordinal);
-        // Nothing stops a workflow that uses the reusable either: it publishes, which is why the warning is needed.
-        Assert.True(Definitions(report.RootElement)["acme-orders"].GetProperty("published").GetBoolean());
+        var orders = Definitions(report.RootElement)["acme-orders"];
+        Assert.False(orders.GetProperty("published").GetBoolean());
+        Assert.Equal(["acme-broken-v1"], Direct(orders));
+        Assert.Equal(["acme-broken-v1"], BlockedBy(orders));
+        var error = Assert.Single(orders.GetProperty("findings").EnumerateArray(),
+            finding => finding.GetProperty("code").GetString() == "ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED");
+        Assert.Equal("error", error.GetProperty("severity").GetString());
+        Assert.Contains("through a reusable activity", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("can block publication of a workflow that uses this reusable activity",
+            warning.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
-    // A computed target of a Dispatch Workflow is refused at the member, as it is on Execute Workflow.
+    // Publication stops at the first target that is not published. The report names every target the workflow starts
+    // itself that was not published, apart from the root causes, which can lie further down; and it counts the findings
+    // that need an edit apart from those that only say "a dependency was not published".
     [Fact]
-    public async Task A_dispatch_workflow_with_a_computed_target_is_refused_at_the_member()
+    public async Task Every_direct_unpublished_target_is_named_apart_from_the_root_cause()
     {
         using var host = new TestHostFolder();
-        var export = Export(host, ("computed.json", Definition("acme-computed", reusable: false, [DispatchNode("Start", null)])));
+        var export = Export(host,
+            ("one.json", Definition("acme-broken-one", reusable: false, [UnknownNode("Unknown", "Acme.Unknown")])),
+            ("two.json", Definition("acme-broken-two", reusable: false, [UnknownNode("Unknown", "Acme.Unknown")])),
+            ("orchestrator.json", Definition("acme-orchestrator", reusable: false, [DispatchNode("StartOne", "acme-broken-one"), DispatchNode("StartTwo", "acme-broken-two")])),
+            ("start.json", Definition("acme-start", reusable: false, [DispatchNode("Start", "acme-orchestrator")])));
+
+        var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Assess, export);
+
+        Assert.Null(result.Refusal);
+        using var report = FixtureRun.ReadReport(output);
+        var definitions = Definitions(report.RootElement);
+        Assert.Equal(["acme-broken-one-v1", "acme-broken-two-v1"], Direct(definitions["acme-orchestrator"]));
+        Assert.Equal(["acme-broken-one-v1", "acme-broken-two-v1"], BlockedBy(definitions["acme-orchestrator"]));
+        // The start workflow waits for the orchestrator; what has to be fixed lies two levels down.
+        Assert.Equal(["acme-orchestrator-v1"], Direct(definitions["acme-start"]));
+        Assert.Equal(["acme-broken-one-v1", "acme-broken-two-v1"], BlockedBy(definitions["acme-start"]));
+        Assert.Empty(Direct(definitions["acme-broken-one"]));
+
+        var byCategory = report.RootElement.GetProperty("summary").GetProperty("byCategory");
+        var mustFix = byCategory.GetProperty("mustFix").GetInt32();
+        var needEdit = byCategory.GetProperty("mustFixNotBlocked").GetInt32();
+        // Two findings need an edit (the unknown activity in each broken workflow); the other two only wait.
+        Assert.Equal(2, needEdit);
+        Assert.Equal(4, mustFix);
+    }
+
+    // Import findings give a JSON pointer into the Elsa 3 definition; the report writes every such path in the conversion's notation.
+    [Theory]
+    [InlineData("/root/activities/3", "$.root.activities[3]")]
+    [InlineData("/root/activities/3/body/activities/0/workflowDefinitionId", "$.root.activities[3].body.activities[0].workflowDefinitionId")]
+    [InlineData("/inputs/2", "$.inputs[2]")]
+    [InlineData("/root/a~1b/c d", "$.root['a/b']['c d']")]
+    [InlineData("$.root.activities[3]", "$.root.activities[3]")]
+    [InlineData(null, null)]
+    public void A_report_path_has_one_notation(string? path, string? expected) =>
+        Assert.Equal(expected, Elsa3.Migration.Tooling.Report.ReportBuilder.SourcePath(path));
+
+    // A publish finding of Elsa 4's own may point into the Elsa 4 draft: that pointer is no path in the source and stays.
+    [Theory]
+    [InlineData(false, "$.root.activities[3]")]
+    [InlineData(true, "/root/activities/3")]
+    public void Only_a_path_in_the_source_is_rewritten(bool elsa4Message, string expected)
+    {
+        var finding = Elsa3.Migration.Tooling.Report.ReportBuilder.Classify(new Elsa3.Migration.Tooling.Report.CollectedFinding(
+            Unmapped, Elsa3.Migration.Tooling.Report.FindingSeverity.Error, Elsa3.Migration.Tooling.Report.FindingStage.Publish,
+            "/root/activities/3", null, "message", null, Elsa4Message: elsa4Message));
+
+        Assert.Equal(expected, finding.Path);
+    }
+
+    [Fact]
+    public async Task A_dispatch_workflow_with_a_computed_target_converts_with_a_warning_and_is_listed_in_the_report()
+    {
+        // Spec 1255 FR-018 to FR-020: the expression is carried as the target; the report names the step, not the script.
+        using var host = new TestHostFolder();
+        var export = Export(host, ("computed.json", Definition("acme-computed", reusable: false, [DispatchNode("Start", null)],
+            variables: $"[{AcmeAssessment.Variable("v1", "Settings", "Object")}]")));
 
         using var report = await InventoryAsync(host, export);
 
-        var finding = Assert.Single(Definitions(report.RootElement)["acme-computed"].GetProperty("findings").EnumerateArray(),
-            finding => finding.GetProperty("severity").GetString() == "error");
-        Assert.Equal("ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT", finding.GetProperty("code").GetString());
-        Assert.Equal("$.root.activities[0].workflowDefinitionId", finding.GetProperty("path").GetString());
-        // The guidance gives the pattern that keeps the behaviour for a known set of ids, and says an open-ended target has none.
-        var guidance = finding.GetProperty("guidance").GetString()!;
-        Assert.StartsWith("What to do depends on which ids the expression can give. (1) A known set of ids", guidance, StringComparison.Ordinal);
-        Assert.Contains("put a Switch in front of this activity with one case per id", guidance, StringComparison.Ordinal);
-        Assert.Contains("Elsa 4 does not support starting a workflow it cannot name at publication", guidance, StringComparison.Ordinal);
+        // The converted definition goes through publication: a JavaScript binding on the target is accepted there.
+        Assert.True(Definitions(report.RootElement)["acme-computed"].GetProperty("published").GetBoolean());
+        var findings = Definitions(report.RootElement)["acme-computed"].GetProperty("findings").EnumerateArray().ToArray();
+        Assert.DoesNotContain(findings, finding => finding.GetProperty("severity").GetString() == "error");
+        var warning = Assert.Single(findings, finding => finding.GetProperty("code").GetString() == "ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED");
+        Assert.Equal("warning", warning.GetProperty("severity").GetString());
+        Assert.Equal("$.root.activities[0].workflowDefinitionId", warning.GetProperty("path").GetString());
+
+        var computed = Assert.Single(report.RootElement.GetProperty("computedTargets").EnumerateArray());
+        Assert.Equal("acme-computed", computed.GetProperty("definitionId").GetString());
+        Assert.Equal("Workflow1:Start", computed.GetProperty("nodeId").GetString());
+        Assert.Equal("starts a workflow chosen at run time; the export cannot show which", computed.GetProperty("note").GetString());
+        Assert.Empty(report.RootElement.GetProperty("missingTargets").EnumerateArray());
+        // The report carries no input text (spec 1237 FR-019).
+        Assert.DoesNotContain("acmeTarget", report.RootElement.GetRawText(), StringComparison.Ordinal);
     }
 
     private static string DispatchNode(string id, string? target) => $$"""
@@ -253,6 +323,9 @@ public sealed class BlockedDependentFindingsTests
     private static Dictionary<string, JsonElement> Definitions(JsonElement root) =>
         root.GetProperty("definitions").EnumerateArray()
             .ToDictionary(definition => definition.GetProperty("definitionId").GetString()!, definition => definition);
+
+    private static string[] Direct(JsonElement definition) =>
+        definition.GetProperty("directlyBlockedBy").EnumerateArray().Select(item => item.GetString()!).ToArray();
 
     private static string[] BlockedBy(JsonElement definition) =>
         definition.GetProperty("blockedBy").EnumerateArray().Select(item => item.GetString()!).ToArray();

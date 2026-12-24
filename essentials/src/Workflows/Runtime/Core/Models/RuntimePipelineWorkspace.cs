@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 
 namespace Elsa.Workflows.Runtime.Core.Models;

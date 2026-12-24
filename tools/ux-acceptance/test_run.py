@@ -1,4 +1,4 @@
-from contextlib import closing, contextmanager, ExitStack, redirect_stdout
+from contextlib import closing, contextmanager, redirect_stdout
 import copy
 import importlib.util
 import io
@@ -22,21 +22,21 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
     parameters = [{'kind': 'ActivityResult', 'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False},
                   {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None},
                   {'kind': 'Variable', 'declaringScopeNodeId': 'workflow', 'variableKey': 'escaped-payload'}]
-    whole_only = composition == 'default-off'
-    # Default-off inserts whole values only; the journey types the member access by hand after each insertion.
+    whole_only = composition == 'member-reads-off'
+    # Member-reads-off inserts whole values only; the journey types the member access by hand after each insertion.
     sources = ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3'] if whole_only else \
+               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload'] if whole_only else \
         ['args.data["customerId"]', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
-         'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.data3["a.b"][""]'] if syntax == 'JavaScript' else [
+         'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload["a.b"][""]'] if syntax == 'JavaScript' else [
         '{{ data["customerId"] }}', '{{ data["customerId"] | upcase }}-{{ data2 }}',
-        '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ data3["a.b"][""] }}']
+        '{{ data["customerId"] | upcase }}-{{ data2 }}-{{ escapedPayload["a.b"][""] }}']
     paths = [[], [], []] if whole_only else [['customerId'], [], ['a.b', '']]
     before_sources = ['', sources[1].removesuffix('args.data2' if syntax == 'JavaScript' else '{{ data2 }}'),
-                      sources[2].removesuffix('args.data3' if whole_only else 'args.data3["a.b"][""]' if syntax == 'JavaScript' else '{{ data3["a.b"][""] }}')]
+                      sources[2].removesuffix('args.escapedPayload' if whole_only else 'args.escapedPayload["a.b"][""]' if syntax == 'JavaScript' else '{{ escapedPayload["a.b"][""] }}')]
     carrier = {'language': syntax, 'source': '', 'resultType': {'alias': 'String', 'collectionKind': 'Single'},
                'parameters': {}, 'options': {}, 'capabilityProfile': 'binding-readonly-v1'}
     insertions, contexts = [], []
-    for index, (alias, path) in enumerate(zip(['data', 'data2', 'data3'], paths)):
+    for index, (alias, path) in enumerate(zip(['data', 'data2', 'escapedPayload'], paths)):
         before = {'expressionType': syntax, 'value': {**copy.deepcopy(carrier), 'source': before_sources[index]}} if index else {'expressionType': syntax, 'value': ''}
         carrier['parameters'][alias] = parameters[index]; carrier['source'] = sources[index]
         after = {'expressionType': syntax, 'value': copy.deepcopy(carrier)}
@@ -44,7 +44,7 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
                    'query': {'expressionType': syntax, 'parameterSource': parameters[index], 'memberPath': path},
                    'snapshot': {'rootActivity': {'structure': {'payload': {'activities': [{'nodeId': 'consumer', 'inputs': [{'referenceKey': 'text', 'value': before}]}]}}}}}
         response = {'state': 'supported', 'documentRevision': request['documentRevision'], 'snapshotHash': 'a' * 64,
-                    'analysis': {'memberReadsEnabled': composition != 'default-off', 'expressionParametersEnabled': True, 'expressionType': syntax,
+                    'analysis': {'memberReadsEnabled': composition != 'member-reads-off', 'expressionParametersEnabled': True, 'expressionType': syntax,
                                  'sources': [{'parameterSource': parameters[index], 'parameterPath': path}]}}
         admission = {'request': request, 'response': response}; contexts.append(admission)
         insertions.append({'definitionId': 'owned', 'alias': alias, 'path': path, 'parameter': parameters[index], 'before': before, 'after': after, 'admission': admission})
@@ -140,11 +140,12 @@ class VerdictTests(unittest.TestCase):
                     next(item for item in test['results'][0]['attachments'] if item['name'] == 'activity-data-proof.json')['path'] = str(observed)
                 continue
             member = {'expressionType': 'ActivityResultMember', 'value': {'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False, 'memberPath': ['customerId']}}
-            scoped = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['a.b', '']}}
+            scoped = [{'expressionType': 'VariableMember', 'value': {'referenceKey': key, 'declaringScopeId': scope, 'memberPath': ['customer', 'id']}}
                       for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
-            declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['a.b', '']}}
+            declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}
             bindings = [member, member] if title == 'choose nested activity data' else scoped + [declared, declared] if title == 'choose declared and scoped activity data' else []
-            values = ['cust-1042', 'cust-1042'] if title == 'choose nested activity data' else ['inner-id', 'outer-id', 'declared-ui-id'] if bindings else []
+            values = {'choose nested activity data': ['cust-1042', 'cust-1042'],
+                      'choose declared and scoped activity data': ['inner-id', 'outer-id', 'declared-id']}.get(title, [])
             proof = {'composition': 'normal', 'contexts': [{'response': {'state': 'supported', 'analysis': {'memberReadsEnabled': True, 'sources': [{'binding': {'expressionType': 'ActivityResult', 'value': {'projectionKey': 'Customer'}}}]}}}],
                      'selections': [{'binding': binding, 'offered': binding} for binding in bindings],
                      'runtime': [{'committed': value, 'consumer': {'status': 'Completed'}, 'producers': [{'status': 'Completed'}]} for value in values], 'scripts': [],
@@ -184,14 +185,14 @@ class VerdictTests(unittest.TestCase):
         standard = {journey for journey, projects in acceptance.JOURNEY_PROJECTS.items() if projects == acceptance.PROJECTS}
         supplements = acceptance.JOURNEYS - standard
         self.assertEqual(set(acceptance.SUPPLEMENT_PROJECTS), supplements)
-        self.assertEqual(9, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(10, sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual({f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')},
                          acceptance.JOURNEY_PROJECTS['coarse pointer grouped navigation'])
         # A supplementary project owns exactly one journey and never one of the standard projects.
         owners = [project for journey in supplements for project in acceptance.JOURNEY_PROJECTS[journey]]
         self.assertEqual(len(owners), len(set(owners)))
         self.assertFalse(set(owners) & acceptance.PROJECTS)
-        self.assertEqual(70, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
+        self.assertEqual(74, sum(len(acceptance.CAPTURES[journey]) * len(acceptance.JOURNEY_PROJECTS[journey]) for journey in supplements))
         self.assertEqual(set(acceptance.EVIDENCE), supplements)
 
     def test_supplementary_journey_in_a_standard_project_is_not_the_inventory(self):
@@ -270,6 +271,8 @@ class VerdictTests(unittest.TestCase):
     def test_activity_data_receipts_reject_wrong_runtime_offer_scope_and_capability(self):
         for title, change in [('choose nested activity data', 'runtime'), ('choose nested activity data', 'offer'),
                               ('choose declared and scoped activity data', 'scope'), ('choose declared and scoped activity data', 'split-path'),
+                              ('choose declared and scoped activity data', 'missing-run'), ('choose declared and scoped activity data', 'shadowed'),
+                              ('choose declared and scoped activity data', 'consumer'),
                               ('choose data for activity outputs', 'capability')]:
             with self.subTest(title=title, change=change):
                 file = self.root / (title.replace(' ', '-') + '.json')
@@ -278,6 +281,10 @@ class VerdictTests(unittest.TestCase):
                 if change == 'offer': proof['selections'][0]['offered'] = {'expressionType': 'Literal', 'value': 'cust-1042'}
                 if change == 'scope': proof['selections'][1]['binding']['value']['declaringScopeId'] = 'root'
                 if change == 'split-path': proof['selections'][0]['binding']['value']['memberPath'] = ['a', 'b', '']
+                if change == 'missing-run': proof['runtime'].pop()
+                # The outer read answered from the inner variable of the same name.
+                if change == 'shadowed': proof['runtime'][1]['committed'] = 'inner-id'
+                if change == 'consumer': proof['runtime'][2]['consumer']['status'] = 'Faulted'
                 if change == 'capability': proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False
                 file.write_text(json.dumps(proof))
                 try:
@@ -436,17 +443,17 @@ class VerdictTests(unittest.TestCase):
         finally: file.write_text(original)
         self.assertEqual(sum(len(acceptance.JOURNEY_PROJECTS[journey]) for journey in acceptance.NORMAL_JOURNEYS), acceptance.verdict(self.report, self.root))
 
-    def test_default_off_rejects_an_enabled_host_and_still_requires_typed_source_and_whole_runtime(self):
+    def test_member_reads_off_rejects_an_enabled_host_and_still_requires_typed_source_and_whole_runtime(self):
         title = 'choose data for activity outputs'
         report = copy.deepcopy(self.report)
         report['suites'][0]['specs'] = [row for row in report['suites'][0]['specs'] if row['title'] == title]
         file = self.root / (title.replace(' ', '-') + '.json'); proof = json.loads(file.read_text())
-        proof['composition'] = 'default-off'; file.write_text(json.dumps(proof))
-        with self.assertRaisesRegex(ValueError, 'capability'): acceptance.verdict(report, self.root, [title], 'default-off')
+        proof['composition'] = 'member-reads-off'; file.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError, 'capability'): acceptance.verdict(report, self.root, [title], 'member-reads-off')
         proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False; file.write_text(json.dumps(proof))
-        self.assertEqual(len(acceptance.JOURNEY_PROJECTS[title]), acceptance.verdict(report, self.root, [title], 'default-off'))
+        self.assertEqual(len(acceptance.JOURNEY_PROJECTS[title]), acceptance.verdict(report, self.root, [title], 'member-reads-off'))
         proof['contexts'][0]['response']['analysis']['sources'] = []; file.write_text(json.dumps(proof))
-        with self.assertRaisesRegex(ValueError, 'typed source'): acceptance.verdict(report, self.root, [title], 'default-off')
+        with self.assertRaisesRegex(ValueError, 'typed source'): acceptance.verdict(report, self.root, [title], 'member-reads-off')
 
 
     def test_stale_development_overlays_never_reach_owned_content_root(self):
@@ -655,7 +662,7 @@ class CopyAssetOwnershipTests(unittest.TestCase):
 
 class CompositionTests(unittest.TestCase):
     def setUp(self):
-        self.shells = json.loads((acceptance.ROOT / 'apps/Elsa.Workbench.Host/shells.json').read_text(encoding='utf-8-sig'))
+        self.shells = json.loads((acceptance.ROOT / 'server/apps/Elsa.Workbench.Host/shells.json').read_text(encoding='utf-8-sig'))
         self.features = self.shells['CShells']['Shells']['default']['Features']
 
     def test_subset_lists_name_only_currently_configured_features(self):
@@ -669,7 +676,7 @@ class CompositionTests(unittest.TestCase):
         # Design-only is deferred to #4160; only the runtime-only subset is composed.
         self.assertEqual({'runtime-api-subset'}, set(acceptance.SUBSET_COMPOSITIONS))
         self.assertTrue({'WorkflowsDesignApi', 'ActivitiesDesignApi', 'ConnectionsApi', 'SecretsApi'} <= set(acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove']))
-        self.assertNotIn('WorkflowsRuntimeApi', acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove'])
+        self.assertNotIn('WorkflowsRuntimeKernelRetainedApi', acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove'])
         # The ordinary admin seed that every other journey and cleanup signs in with stays committed.
         self.assertEqual('admin', self.features[acceptance.IDENTITY_SEED_FEATURE]['SeedAdminUserName'])
 
@@ -790,21 +797,21 @@ class OrchestrationTests(unittest.TestCase):
             # These commands are mocked: keep their simulated fixture build entirely in an owned source copy.
             source = Path(temporary) / 'source'
             for relative in (
-                'apps/Elsa.Workbench.Host/appsettings.json',
-                'apps/Elsa.Workbench.Host/shells.json',
-                'Studio/src/apps/Elsa.Studio.Workbench.Host/appsettings.json',
-                'Studio/src/apps/Elsa.Studio.Workbench.Host/shells.json',
+                'server/apps/Elsa.Workbench.Host/appsettings.json',
+                'server/apps/Elsa.Workbench.Host/shells.json',
+                'studio/src/apps/Elsa.Studio.Workbench.Host/appsettings.json',
+                'studio/src/apps/Elsa.Studio.Workbench.Host/shells.json',
                 'e2e-tests/activity-data-selection/fixtures/fixture.targets',
                 'e2e-tests/activity-data-selection/fixtures/CustomerFixture.cs',
             ):
                 target = source / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((acceptance.ROOT / relative).read_bytes())
-            workflow_module = source / 'Studio/src/essentials/Elsa.Studio.Workflows'
+            workflow_module = source / 'studio/src/essentials/Elsa.Studio.Workflows'
             for relative in acceptance.COPY_SOURCE_PATHS:
                 target = workflow_module / 'Client/src' / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((acceptance.ROOT / 'Studio/src/essentials/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
+                target.write_bytes((acceptance.ROOT / 'studio/src/essentials/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
             assets = workflow_module / 'wwwroot/studio/modules/workflows'
             assets.mkdir(parents=True)
             (assets / 'copy-current.js').write_bytes(b'synthetic compiled copy module')
@@ -821,7 +828,7 @@ class OrchestrationTests(unittest.TestCase):
                     seed = features[acceptance.IDENTITY_SEED_FEATURE]['SeedAdminUserName']
                 settings = json.loads((directory / 'appsettings.json').read_text()) if dll == 'Elsa.Workbench.Host.dll' else {}
                 principals = settings.get('Qualification', {}).get('Principals', [])
-                events.append(('start', directory.name, dll, url, log.name, seed, env.get('Studio__BackendBaseUrl'), len(principals), ready, tuple(sorted(item['username'] for item in principals)), {'history': features.get('WorkflowsRuntimeHistory'), 'omitted': 'PlaybackQualificationWithoutHistory' in features, 'cache': features.get('WorkflowsRuntimeEntityFrameworkCore', {}).get('CacheWorkflowExecutables')}))
+                events.append(('start', directory.name, dll, url, log.name, seed, env.get('Studio__BackendBaseUrl'), len(principals), ready, tuple(sorted(item['username'] for item in principals))))
                 process = SimpleNamespace(pid=1000 + len(events), returncode=None)
                 if on_started is not None:
                     on_started(process)
@@ -831,7 +838,7 @@ class OrchestrationTests(unittest.TestCase):
                     process.returncode = 0
                     events.append(('stop', directory.name, dll))
 
-            def fake_command(args, log, *, cwd=acceptance.ROOT, env=None, pump=None):
+            def fake_command(args, log, *, cwd=acceptance.ROOT, env=None):
                 if log.name == 'copy-asset-diagnostics.log':
                     diagnostics = Path(args[args.index('--outDir') + 1])
                     diagnostics.mkdir(parents=True)
@@ -843,7 +850,7 @@ class OrchestrationTests(unittest.TestCase):
                     }))
                     return
                 if log.name == 'fixture-cleanup-build.log':
-                    dll = source / 'apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
+                    dll = source / 'server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
                     dll.parent.mkdir(parents=True, exist_ok=True)
                     dll.write_bytes(b'fixture-free default host')
                     return
@@ -867,16 +874,7 @@ class OrchestrationTests(unittest.TestCase):
                 events.append(('restrict', root.name))
                 return {'subject': 'reader-id'}
 
-            original_fingerprints = acceptance.fingerprints
-
-            def large_host_fingerprints(directory):
-                hashes = original_fingerprints(directory)
-                if directory.name in ('workbench', 'studio'):
-                    hashes.update({f'qualification-asset-{index}.dll': 'a' * 64 for index in range(2000)})
-                return hashes
-
             with patch.object(acceptance, 'ROOT', source), patch.object(acceptance, 'command', fake_command), patch.object(acceptance, 'host', fake_host), \
-                    patch.object(acceptance, 'fingerprints', large_host_fingerprints), \
                     patch.object(acceptance, 'prepare_host', fake_prepare), patch.object(acceptance, 'restrict_seeded_reader', fake_restrict), \
                     patch.object(acceptance, 'verdict', return_value=70), \
                     patch.object(acceptance.subprocess, 'check_output', side_effect=lambda args, **_: 'abc' if 'rev-parse' in args else ''), \
@@ -892,11 +890,10 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(0, seed[7], 'The first-boot seed must not create the Dashboard reader before grant narrowing')
         self.assertEqual(2, owned[0][7], 'Combined acceptance has only the independent Dashboard and history readers')
         self.assertEqual(('dashboard-reader', 'history-reader'), owned[0][9])
-        self.assertIs(owned[0][10]['cache'], False)
         self.assertEqual('/__qualification/ready', owned[0][8])
         self.assertEqual(0, owned[2][7], 'The runtime-only subset does not receive Dashboard qualification principals')
         self.assertEqual(('restrict', 'workbench'), events[2])
-        self.assertEqual(['workbench', 'studio', 'runtime-api-subset-workbench', 'runtime-api-subset-studio'] + ['workbench', 'studio'] * 3,
+        self.assertEqual(['workbench', 'studio', 'runtime-api-subset-workbench', 'runtime-api-subset-studio'],
                          [event[1] for event in owned])
         self.assertEqual(seed[3], owned[0][3], 'The seed boot uses the combined host origin it later serves')
         self.assertTrue(all(event[5] in ('admin', None) for event in owned), 'Acceptance boots seed only the ordinary admin')
@@ -904,23 +901,7 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(owned[2][3], owned[3][6])
         browser = next(event[1] for event in events if event[0] == 'browser')
         self.assertEqual((owned[3][3], owned[2][3]), (browser['UX_RUNTIME_STUDIO_URL'], browser['UX_RUNTIME_BACKEND_URL']))
-        profiles = json.loads(browser['UX_PLAYBACK_PROFILES'])
-        self.assertEqual({'disabled', 'uncaptured', 'unsupported'}, set(profiles))
-        self.assertGreater(len(json.dumps(report['playbackHostProfiles']).encode()), 128 * 1024)
-        self.assertLess(len(browser['UX_PLAYBACK_PROFILES'].encode()), 4096)
-        for index, name in enumerate(('disabled', 'uncaptured', 'unsupported')):
-            backend, studio = owned[4 + index * 2:6 + index * 2]
-            self.assertEqual(('dashboard-reader', 'history-reader'), backend[9])
-            self.assertEqual('/__qualification/ready', backend[8])
-            self.assertEqual(backend[3], studio[6])
-            self.assertEqual((backend[3], studio[3]), (profiles[name]['backendUrl'], profiles[name]['studioUrl']))
-            self.assertEqual({'backendUrl', 'studioUrl', 'removedFeatures'}, set(profiles[name]))
-            self.assertTrue(all(report['playbackHostProfiles'][name]['binaryAndConfigHashes'].values()))
-        self.assertEqual({'Enabled': False}, owned[4][10]['history'])
-        self.assertIsNone(owned[6][10]['history'])
-        self.assertIs(owned[8][10]['omitted'], True)
-        expected_processes = {'restrictedSeedBackend', 'backend', 'studio', 'runtime-api-subset-backend', 'runtime-api-subset-studio'} | {
-            f'playback-{name}-{kind}' for name in profiles for kind in ('backend', 'studio')}
+        expected_processes = {'restrictedSeedBackend', 'backend', 'studio', 'runtime-api-subset-backend', 'runtime-api-subset-studio'}
         self.assertEqual(expected_processes, set(report['ownedPids']))
         self.assertEqual(expected_processes, set(report['hostExitCodes']))
         self.assertTrue(all(code == 0 for code in report['hostExitCodes'].values()))
@@ -942,46 +923,6 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual({'combined', 'runtime-api-subset'}, set(report['compositions']))
         self.assertEqual(acceptance.SUBSET_COMPOSITIONS['runtime-api-subset']['remove'], report['compositions']['runtime-api-subset']['removedFeatures'])
 
-    def test_failed_playback_profile_keeps_started_process_and_configuration_receipts(self):
-        processes, pids, profiles, stopped = {}, {}, {}, []
-        with tempfile.TemporaryDirectory() as temporary:
-            data = Path(temporary)
-
-            def prepare(project, destination):
-                destination.mkdir(parents=True)
-                for name in ('appsettings.json', 'shells.json'):
-                    (destination / name).write_bytes((project.parent / name).read_bytes())
-
-            @contextmanager
-            def failing_host(_directory, _dll, _url, _ready, log, _env):
-                if log.name == 'playback-unsupported-backend.log':
-                    raise RuntimeError('Unsupported host readiness failed')
-                process = SimpleNamespace(pid=3000 + len(processes), returncode=None)
-                try:
-                    yield process
-                finally:
-                    process.returncode = 0
-                    stopped.append(process.pid)
-
-            with patch.object(acceptance, 'prepare_host', prepare), patch.object(acceptance, 'host', failing_host):
-                with self.assertRaisesRegex(RuntimeError, 'Unsupported host readiness failed'), ExitStack() as stack:
-                    acceptance.playback_profiles(stack, data, acceptance.ROOT / 'apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj',
-                        acceptance.ROOT / 'Studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj', data, {}, processes, pids, profiles)
-            expected = {f'playback-{name}-{kind}' for name in ('disabled', 'uncaptured') for kind in ('backend', 'studio')}
-            self.assertEqual(expected, set(pids))
-            self.assertEqual(expected, set(processes))
-            self.assertEqual([process.pid for process in reversed(list(processes.values()))], stopped)
-            self.assertTrue(all(process.returncode == 0 for process in processes.values()))
-            self.assertEqual({'disabled', 'uncaptured', 'unsupported'}, set(profiles))
-            for profile in profiles.values():
-                for kind in ('backend', 'studio'):
-                    self.assertTrue(profile['features'][kind])
-                    hashes = profile['binaryAndConfigHashes'][kind]
-                    self.assertEqual({'appsettings.json', 'shells.json'}, set(hashes))
-                    self.assertTrue(all(len(value) == 64 for value in hashes.values()))
-            self.assertNotIn('WorkflowsRuntimeHistory', profiles['uncaptured']['features']['backend'])
-            self.assertIn('PlaybackQualificationWithoutHistory', profiles['unsupported']['features']['backend'])
-
     def test_scoped_ordinary_journey_starts_only_the_combined_hosts(self):
         starts = []
         with tempfile.TemporaryDirectory() as temporary:
@@ -996,7 +937,7 @@ class OrchestrationTests(unittest.TestCase):
                 finally:
                     process.returncode = 0
 
-            def fake_command(args, log, *, cwd=acceptance.ROOT, env=None, pump=None):
+            def fake_command(args, log, *, cwd=acceptance.ROOT, env=None):
                 if log.name == 'outlined-gallery.log':
                     self.write_gallery_fixture(args, env)
                     return
@@ -1018,44 +959,50 @@ class OrchestrationTests(unittest.TestCase):
                 acceptance.run(output, 'save template toast')
             report = json.loads((output / 'report.json').read_text())
         self.assertEqual(['workbench', 'studio'], starts)
-        self.assertEqual({'executed': 1, 'sourceSha': 'abc', 'kind': 'isolated-shared-components', 'portOverrideConfirmed': False}, report['isolatedFieldGallery'])
+        self.assertNotIn('isolatedFieldGallery', report)
 
 
 class ActivityDataCompositionTests(unittest.TestCase):
     def test_defaults_and_explicit_inventory(self):
         self.assertEqual(acceptance.NORMAL_JOURNEYS, acceptance.selected_journeys())
-        for mode in ('minimal', 'default-off'):
+        with self.assertRaisesRegex(ValueError, 'pinned classic Workbench checkout'):
+            acceptance.selected_journeys(['recorded activity playback transport'])
+        for mode in ('minimal', 'member-reads-off'):
             with self.assertRaises(ValueError): acceptance.selected_journeys(None, mode)
         for choices in ([], ['unknown'], ['choose nested activity data'] * 2):
             with self.assertRaises(ValueError): acceptance.selected_journeys(choices)
         minimal = acceptance.DATA_JOURNEYS - acceptance.EXPRESSION_JOURNEYS
         self.assertEqual(minimal, acceptance.selected_journeys(sorted(minimal), 'minimal'))
-        with self.assertRaises(ValueError): acceptance.selected_journeys(['choose nested activity data'], 'default-off')
+        with self.assertRaises(ValueError): acceptance.selected_journeys(['choose nested activity data'], 'member-reads-off')
         with self.assertRaises(ValueError): acceptance.selected_journeys(['agent authoring and navigation'], 'minimal')
 
-    def test_private_modes_remove_exact_optional_modules_and_preserve_off_default(self):
+    def test_private_modes_remove_exact_optional_modules_and_preserve_on_default(self):
         backend_keys = {'HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions', 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
         studio_keys = {'JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'}
         original_backend = {'CShells': {'Shells': {'default': {'Features': {key: {} for key in backend_keys | {'Keep'}}}}}}
         original_studio = {'CShells': {'Shells': {'Default': {'Features': {key: {} for key in studio_keys | {'Keep'}}}}}}
-        for mode in ('normal', 'minimal', 'default-off'):
+        for mode in ('normal', 'minimal', 'member-reads-off'):
             backend, studio = copy.deepcopy(original_backend), copy.deepcopy(original_studio)
             acceptance.configure_activity_data(backend, studio, mode, {'choose data for activity outputs'})
             b = backend['CShells']['Shells']['default']['Features']; f = studio['CShells']['Shells']['Default']['Features']
-            if mode == 'default-off':
-                self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
+            self.assertEqual({}, b.pop('ActivityDataSelectionProofTypes'))
+            if mode == 'member-reads-off':
+                self.assertEqual({'MemberReads': False}, b.pop('WorkflowDesignValidations'))
+            if mode == 'minimal':
+                self.assertEqual({'Keep'}, set(b)); self.assertEqual({'Keep'}, set(f))
             else:
-                self.assertIs(True, b['WorkflowDesignValidations']['MemberReads'])
-                self.assertEqual(({'Keep', 'WorkflowDesignValidations'} if mode == 'minimal' else backend_keys | {'Keep', 'WorkflowDesignValidations'}), set(b))
-                self.assertEqual(({'Keep'} if mode == 'minimal' else studio_keys | {'Keep'}), set(f))
+                self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
 
 
-    def test_proof_types_are_enabled_only_for_the_typed_collection_journey(self):
+    def test_proof_activities_are_registered_only_for_journeys_that_use_the_fixture(self):
         original = {'CShells': {'Shells': {'default': {'Features': {'Keep': {}}}}}}
         studio = {'CShells': {'Shells': {'Default': {'Features': {'Keep': {}}}}}}
         backend = copy.deepcopy(original)
         acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', {'agent authoring and navigation'})
         self.assertEqual(original, backend)
+        acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.INSTALLED_ACTIVITY_JOURNEYS))
+        self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
+        backend = copy.deepcopy(original)
         acceptance.configure_activity_data(backend, copy.deepcopy(studio), 'normal', set(acceptance.PROOF_TYPE_JOURNEYS))
         self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
         self.assertTrue(acceptance.PROOF_TYPE_JOURNEYS <= acceptance.NORMAL_JOURNEYS)
@@ -1100,7 +1047,7 @@ class SourcePairTests(unittest.TestCase):
             state = lambda root: ("frontend-head", " M component.tsx") if root == studio else ("backend-head", "")
             with patch.object(acceptance, "source_state", side_effect=state), patch.object(acceptance, "command") as command:
                 with self.assertRaisesRegex(ValueError, "dirty run"):
-                    acceptance.run(output, 'existing home widgets and layout defaults', studio)
+                    acceptance.run(output, 'save template toast', studio)
             command.assert_not_called()
             report = json.loads((output / "report.json").read_text())
             self.assertTrue(report["studioDirty"])
@@ -1112,7 +1059,7 @@ class SourcePairTests(unittest.TestCase):
             output = Path(directory) / "evidence"
             with patch.dict(os.environ, {"UX_PR_HEAD_SHA": "f" * 40}), patch.object(acceptance, "source_state", return_value=("a" * 40, "")), patch.object(acceptance, "command") as command:
                 with self.assertRaisesRegex(ValueError, "PR head"):
-                    acceptance.run(output, 'existing home widgets and layout defaults')
+                    acceptance.run(output, 'save template toast')
             command.assert_not_called()
             self.assertEqual("failed", json.loads((output / "report.json").read_text())["status"])
 
@@ -1122,7 +1069,7 @@ class SourcePairTests(unittest.TestCase):
                 root = Path(directory); output = root / 'evidence'
                 fixture = root / 'e2e-tests/activity-data-selection/fixtures/fixture.targets'
                 fixture.parent.mkdir(parents=True); fixture.write_text('test import'); fixture.with_name('CustomerFixture.cs').write_text('test fixture')
-                dll = root / 'apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
+                dll = root / 'server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
                 dll.parent.mkdir(parents=True)
                 def command(_args, log, **_kwargs):
                     if log.name == 'backend-build.log': raise RuntimeError('primary build failure')
@@ -1162,52 +1109,43 @@ class SourcePairTests(unittest.TestCase):
             studio = Path(directory).resolve() / "studio-source"; output = Path(directory) / "evidence"; calls = []
             def command(argv, *_args, **kwargs):
                 calls.append((argv, kwargs.get("cwd")))
-                if "tests/browser/playwright.outlined-fields.config.ts" in argv:
-                    self.assertTrue(1024 <= int(kwargs["env"]["OUTLINED_PORT"]) <= 65535)
-                    gallery = Path(kwargs["env"]["OUTLINED_EVIDENCE"]); gallery.mkdir()
-                    image = gallery / "unit-fixture.png"; image.write_bytes(b"explicit unit artifact fixture")
-                    test = {"expectedStatus": "passed", "status": "expected", "results": [{"status": "passed", "attachments": [{"contentType": "image/png", "path": str(image)}]}]}
-                    (gallery / "playwright.json").write_text(json.dumps({"config": {"metadata": {"outlinedCases": 1}}, "suites": [{"specs": [{"title": "Unit fixture", "tests": [test]}]}]}))
+                self.assertNotIn("tests/browser/playwright.outlined-fields.config.ts", argv)
                 if "studio-build.log" in str(_args): raise RuntimeError("Stop after verifying build selection")
             state = lambda root: ("frontend-head", "") if root == studio else ("backend-head", "")
             with patch.object(acceptance, "source_state", side_effect=state), patch.object(acceptance, "command", side_effect=command):
                 with self.assertRaisesRegex(RuntimeError, "build selection"):
-                    acceptance.run(output, 'existing home widgets and layout defaults', studio)
-            self.assertEqual(studio / "Studio", calls[1][1])
-            self.assertEqual(studio / "Studio", calls[2][1])
-            self.assertIn("tests/browser/playwright.outlined-fields.config.ts", calls[2][0])
-            self.assertIn(str(studio / "Studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"), calls[3][0])
+                    acceptance.run(output, 'save template toast', studio)
+            self.assertEqual(studio / "studio", calls[1][1])
+            self.assertIn(str(studio / "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"), calls[2][0])
             report = json.loads((output / "report.json").read_text())
             self.assertEqual("backend-head", report["sourceSha"])
             self.assertEqual("frontend-head", report["studioSourceSha"])
-            self.assertEqual("frontend-head", report["isolatedFieldGallery"]["sourceSha"])
-            self.assertFalse(report["isolatedFieldGallery"]["portOverrideConfirmed"])
-            self.assertNotIn("url", report["isolatedFieldGallery"])
+            self.assertNotIn("isolatedFieldGallery", report)
 
 
 class ExpressionProofTests(unittest.TestCase):
-    def test_real_insertion_contract_has_both_languages_and_explicit_default_off(self):
-        for syntax, composition in [('JavaScript', 'normal'), ('Liquid', 'normal'), ('JavaScript', 'default-off')]:
+    def test_real_insertion_contract_has_both_languages_and_explicit_member_reads_off(self):
+        for syntax, composition in [('JavaScript', 'normal'), ('Liquid', 'normal'), ('JavaScript', 'member-reads-off')]:
             native, proof = expression_fixture(syntax, composition)
             acceptance.validate_expression_data(native, proof, f'insert {syntax} activity data', composition)
 
-    def test_default_off_expression_proof_rejects_member_navigation_and_normal_keeps_members(self):
-        # Owner decision (17 Nov): default-off expression insertion is whole-value only.
+    def test_member_reads_off_expression_proof_rejects_member_navigation_and_normal_keeps_members(self):
+        # Owner decision (17 Nov): member-reads-off expression insertion is whole-value only.
         member_native, member_proof = expression_fixture(composition='normal')
         for context in member_proof['contexts']: context['response']['analysis']['memberReadsEnabled'] = False
-        member_native['composition'] = member_proof['composition'] = 'default-off'
+        member_native['composition'] = member_proof['composition'] = 'member-reads-off'
         with self.assertRaisesRegex(ValueError, 'navigated a member'):
-            acceptance.validate_expression_data(member_native, member_proof, 'insert JavaScript activity data', 'default-off')
+            acceptance.validate_expression_data(member_native, member_proof, 'insert JavaScript activity data', 'member-reads-off')
         for change in ['listing-offer', 'browse-request']:
             with self.subTest(change=change):
-                native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
+                native, proof = copy.deepcopy(expression_fixture(composition='member-reads-off'))
                 extra = copy.deepcopy(proof['contexts'][0])
                 if change == 'listing-offer': extra['response']['analysis']['sources'][0]['parameterPath'] = ['customerId']
                 if change == 'browse-request': extra['request']['query']['memberPath'] = ['customerId']
                 proof['contexts'].append(extra)
                 with self.assertRaisesRegex(ValueError, 'navigated a member'):
-                    acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'default-off')
-        whole_native, whole_proof = expression_fixture(composition='default-off')
+                    acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'member-reads-off')
+        whole_native, whole_proof = expression_fixture(composition='member-reads-off')
         for context in whole_proof['contexts']: context['response']['analysis']['memberReadsEnabled'] = True
         whole_native['composition'] = whole_proof['composition'] = 'normal'
         with self.assertRaises(ValueError):
@@ -1217,15 +1155,15 @@ class ExpressionProofTests(unittest.TestCase):
         for change in ['canonical-identity', 'literal-path', 'requested-path', 'snapshot', 'before', 'stored-parameter', 'source', 'capability',
                        'raw-options', 'metadata-loss', 'runtime', 'recorded-response', 'wrong-context', 'definition-mix', 'member-default', 'retired-profile']:
             with self.subTest(change=change):
-                native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
+                native, proof = copy.deepcopy(expression_fixture(composition='member-reads-off'))
                 item = proof['insertions'][2]; admission = item['admission']
                 if change == 'canonical-identity': admission['response']['analysis']['sources'][0]['parameterSource']['variableKey'] = 'other'
                 if change == 'literal-path': admission['response']['analysis']['sources'][0]['parameterPath'] = ['a', 'b', '']
                 if change == 'requested-path': admission['request']['query']['memberPath'] = ['a', 'b', '']
                 if change == 'snapshot': admission['response']['snapshotHash'] = 'b' * 64
                 if change == 'before': admission['request']['snapshot']['rootActivity']['structure']['payload']['activities'][0]['inputs'][0]['value'] = {'expressionType': 'Literal', 'value': 'not-before'}
-                if change == 'stored-parameter': item['after']['value']['parameters']['data3']['kind'] = 'VariableMember'
-                if change == 'source': item['after']['value']['source'] = 'args.data3.a.b'
+                if change == 'stored-parameter': item['after']['value']['parameters']['escapedPayload']['kind'] = 'VariableMember'
+                if change == 'source': item['after']['value']['source'] = 'args.escapedPayload.a.b'
                 if change == 'retired-profile': item['after']['value']['capabilityProfile'] = 'binding-pure-v1'
                 if change == 'capability': admission['response']['analysis']['expressionParametersEnabled'] = False
                 if change == 'raw-options': proof['insertions'][0]['after']['value']['options'] = {'ambient': True}
@@ -1235,7 +1173,7 @@ class ExpressionProofTests(unittest.TestCase):
                 if change == 'wrong-context': admission['request']['nodeId'] = 'other'
                 if change == 'definition-mix': item['definitionId'] = 'other'
                 if change == 'member-default': admission['response']['analysis']['memberReadsEnabled'] = True
-                with self.assertRaises(ValueError): acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'default-off')
+                with self.assertRaises(ValueError): acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'member-reads-off')
 
     def test_missing_module_preserves_full_argument_unknown_fields_and_conversion(self):
         native = {'sourceSha': 'b' * 40, 'runtime': []}
@@ -1265,11 +1203,11 @@ class ExpressionProofTests(unittest.TestCase):
                 with self.assertRaises(ValueError): acceptance.validate_expression_preservation(wrong_native, broken)
 
     def test_mode_inventory_keeps_all_normal_titles_and_requires_actual_native_controls(self):
-        self.assertEqual(acceptance.JOURNEYS - {'preserve expression data without optional modules'}, acceptance.selected_journeys())
+        self.assertEqual(acceptance.JOURNEYS - acceptance.CLASSIC_JOURNEYS - {'preserve expression data without optional modules'}, acceptance.selected_journeys())
         self.assertTrue(acceptance.EXPRESSION_JOURNEYS <= acceptance.selected_journeys())
         expected = {'choose data for activity outputs', 'insert JavaScript activity data'}
-        self.assertEqual(expected, acceptance.selected_journeys(expected, 'default-off'))
-        for mode, selected in [('default-off', {'insert JavaScript activity data'}), ('default-off', {'choose data for activity outputs', 'insert Liquid activity data'}),
+        self.assertEqual(expected, acceptance.selected_journeys(expected, 'member-reads-off'))
+        for mode, selected in [('member-reads-off', {'insert JavaScript activity data'}), ('member-reads-off', {'choose data for activity outputs', 'insert Liquid activity data'}),
                                ('minimal', {'insert JavaScript activity data'}), ('minimal', acceptance.MINIMAL_ONLY_JOURNEYS), ('normal', acceptance.MINIMAL_ONLY_JOURNEYS)]:
             with self.subTest(mode=mode, selected=selected):
                 with self.assertRaises(ValueError): acceptance.selected_journeys(selected, mode)
@@ -1303,91 +1241,6 @@ class FieldGalleryVerdictTests(unittest.TestCase):
                     if change == 'inline-only': row['results'][0]['attachments'] = [{'contentType': 'image/png', 'body': 'inline-only'}]
                     if change == 'external-image': row['results'][0]['attachments'][0]['path'] = str(root.parent / 'outside.png')
                     with self.assertRaises(ValueError): acceptance.field_gallery_verdict(broken, root)
-
-
-class OwnedRestartTests(unittest.TestCase):
-    def exercise(self, callback, fail_generation=None):
-        with tempfile.TemporaryDirectory() as temp, ExitStack() as outer:
-            root = Path(temp); backend = root / 'backend'; backend.mkdir()
-            (backend / 'host.dll').write_bytes(b'unchanged-owned-binary')
-            events, processes, report = [], {}, {'ownedPids': {}}
-            @contextmanager
-            def fake_host(directory, dll, url, ready, log, env, on_started=None):
-                process = SimpleNamespace(pid=10000 + len(events), returncode=None)
-                events.append(('start', directory, url, dict(env), log.name))
-                on_started(process)
-                try:
-                    if len(events) == fail_generation:
-                        raise RuntimeError('Owned fixture readiness failed')
-                    yield process
-                finally:
-                    process.returncode = 0
-                    events.append(('stop', process.pid))
-            with patch.object(acceptance, 'host', fake_host), patch.object(acceptance.subprocess, 'check_output', return_value=''):
-                owner = acceptance.OwnedBackendRestart(outer, {'backend': backend, 'backendUrl': 'http://localhost:12345'}, root,
-                    {'OWNED_FIXTURE': 'same-value'}, processes, report, root / 'control')
-                callback(owner, root, events, processes, report)
-                outer.close()
-                self.assertEqual(len([x for x in events if x[0] == 'start']), len([x for x in events if x[0] == 'stop']))
-
-    def request(self, owner, expected=0, request_id='a' * 32):
-        (owner.control / 'request.json').write_text(json.dumps({'requestId': request_id, 'expectedGeneration': expected}))
-        owner.pump()
-        return json.loads((owner.control / 'reply.json').read_text())
-
-    def test_restart_preserves_inputs_and_all_lifetimes_close_once(self):
-        def check(owner, root, events, processes, report):
-            first = self.request(owner)
-            self.assertEqual(first['generation'], 1)
-            self.assertNotEqual(first['beforePid'], first['afterPid'])
-            self.assertTrue(first['sameBinaryAndConfiguration'] and first['oldGroupGone'])
-            second = self.request(owner, 1, 'b' * 32)
-            self.assertEqual(second['generation'], 2)
-            starts = [x for x in events if x[0] == 'start']
-            self.assertEqual(len({x[1] for x in starts}), 1)
-            self.assertEqual(len({x[2] for x in starts}), 1)
-            self.assertTrue(all(x[3] == starts[0][3] for x in starts))
-            self.assertEqual(len({x[4] for x in starts}), 3)
-            self.assertEqual(len(processes), 3)
-        self.exercise(check)
-
-    def test_duplicate_request_is_idempotent(self):
-        def check(owner, *_):
-            first = self.request(owner)
-            self.assertEqual(first, self.request(owner))
-            self.assertEqual(owner.generation, 1)
-        self.exercise(check)
-
-    def test_stale_generation_never_stops_current_process(self):
-        def check(owner, root, events, *_):
-            result = self.request(owner, 7)
-            self.assertEqual(result['error'], 'stale-generation')
-            self.assertEqual(len(events), 1)
-        self.exercise(check)
-
-    def test_changed_inputs_refuse_before_stopping(self):
-        def check(owner, root, events, *_):
-            (owner.item['backend'] / 'host.dll').write_bytes(b'changed')
-            with self.assertRaisesRegex(ValueError, 'inputs changed'):
-                self.request(owner)
-            self.assertEqual(len(events), 1)
-        self.exercise(check)
-
-    def test_arbitrary_command_refused_before_stopping(self):
-        def check(owner, root, events, *_):
-            (owner.control / 'request.json').write_text(json.dumps({'requestId': 'a' * 32, 'expectedGeneration': 0, 'command': 'ignored'}))
-            with self.assertRaises(ValueError): owner.pump()
-            self.assertEqual(len(events), 1)
-        self.exercise(check)
-
-    def test_failed_readiness_stays_in_append_only_cleanup_receipt(self):
-        def check(owner, root, events, processes, report):
-            with self.assertRaisesRegex(RuntimeError, 'readiness failed'):
-                self.request(owner)
-            self.assertEqual(len(processes), 2)
-            self.assertEqual(len(report['ownedPids']), 2)
-            self.assertTrue(all(p.returncode == 0 for p in processes.values()))
-        self.exercise(check, fail_generation=3)
 
 
 if __name__ == '__main__':

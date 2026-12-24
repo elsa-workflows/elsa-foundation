@@ -1,10 +1,13 @@
 using static Kernel.Native.Binding;
 using static Kernel.Native.Wf;
+using static Kernel.Native.PrototypeHttp;
+
+using static Kernel.Native.TestWf;
 
 namespace Kernel.Native.Run;
 
 /// <summary>
-/// The reference workflows of the current core's cost measurement (Essentials/tests/Activities/Http/IntegrationTests/
+/// The reference workflows of the current core's cost measurement (essentials/tests/Activities/Http/IntegrationTests/
 /// CommandBudgets/ReferenceWorkflows.cs), rebuilt as native definitions, and the workflows of the HTTP cases.
 /// </summary>
 public static class Reference

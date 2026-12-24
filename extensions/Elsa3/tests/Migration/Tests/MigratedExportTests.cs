@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Stores;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa3.Migration.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -81,7 +82,9 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
     {
         var versions = Activities(runs.First).Where(activity => activity.GetProperty("displayName").GetString() == "CalculateDiscount").ToArray();
 
-        Assert.Equal(["1.0.0", "3.0.0"], versions.Select(activity => activity.GetProperty("version").GetString()));
+        // An imported version is numbered {n}.{R}.0, R the converter revision (spec 235 R-8, #3921).
+        const int revision = Elsa3.Mapping.Services.Elsa3ConverterRevision.CurrentRevision;
+        Assert.Equal([$"1.{revision}.0", $"3.{revision}.0"], versions.Select(activity => activity.GetProperty("version").GetString()));
         Assert.Equal(ActivitiesPath, Text(Definitions(runs.First)[("calculate-discount", 1)], "exportedTo"));
         var pinned = CatalogVersionId(versions[0]);
         Assert.Contains(pinned, File.ReadAllText(Path.Combine(runs.First, "migrated", "workflows", "quote-builder.json")), StringComparison.Ordinal);

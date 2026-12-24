@@ -1,5 +1,9 @@
 # Feature Specification: Elsa 4 counterpart for Elsa 3 BulkDispatchWorkflows
 
+> **Amended 2026-12-10 (spec 1245 FR-028).** `CancelChildOnParentCancellation` is removed from Dispatch Workflow. The
+> converter emits nothing for it, a waited child of a bulk dispatch is cancelled with its parent, and a converted
+> bulk dispatch that waits or may wait gets `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`. Read the mentions of the input below with that.
+
 **Feature Branch**: `agent/claude/3052-spec1242-bulk-dispatch`
 
 **Created**: 2026-11-26
@@ -177,8 +181,9 @@ correlation id and reach `Finished`.
 1. **Given** the `Dispatch` node does not wait, **When** the activity runs, **Then** each pass ends with `Dispatched`,
    the activity completes with `Done` without waiting for any child, and no slot runs.
 2. **Given** the parent instance is cancelled after the activity completed, **When** children are still running,
-   **Then** the children are not cancelled. A child is cancelled only through `CancelChildOnParentCancellation`, which
-   applies while the activity is still waiting, exactly as for `DispatchWorkflow`.
+   **Then** the children are not cancelled. A child is cancelled with its parent only while the activity is still
+   waiting for it, exactly as for `DispatchWorkflow` (amended 2026-12-10, spec 1245 FR-028: the
+   `CancelChildOnParentCancellation` input is gone).
 
 ### User Story 3 - The converter maps Elsa 3 BulkDispatchWorkflows one to one (Priority: P1)
 
@@ -217,10 +222,9 @@ and on-completed-callbacks suites pass.
   dispatched nothing. The converter README documents the difference (FR-023).
 - **Two waiting activities in one parent instance**: each keeps its own children. Elsa 3's shared per-instance
   bookmark and counter is not reproduced.
-- **A slot activity faults**, for example the `WriteLine` in `ChildFaulted`: the workflow's incident strategy decides
-  (FR-008). Under the default Fault strategy the workflow faults. Under ContinueWithIncidents it becomes an open
-  incident on that item's pass, the other passes keep running, and the bulk activity completes after the operator
-  reschedules the faulted activity (`RescheduleActivity`).
+- **A slot activity faults**, for example the `WriteLine` in `ChildFaulted`: by default the workflow's incident
+  strategy decides (FR-008). If the author enables **Retry failed items**, the faulted step waits for an operator
+  retry and the other items continue. The batch keeps that pending item across a process restart.
 - **The `Dispatch` execution itself faults** (an input the child does not declare, the nesting depth, a missing pinned
   target, an error in the `Inputs` or `CorrelationId` expression): the incident strategy decides, as above.
   `ChildFaulted` does not run for it. Elsa 3 faulted the whole activity, which is what the default strategy does.
@@ -282,17 +286,18 @@ and on-completed-callbacks suites pass.
   - The cap itself is under question in #5875 (Elsa 3 had none). #5875 settles it for the parallel ForEach and this
     activity together, and this spec follows the outcome.
   - The same cap applies whether or not the children are awaited (Q1).
-- **FR-008**: Faults of child executions are never absorbed. The bulk activity handles no child faults itself, as
-  `ForEach` and `If` do not, so the workflow's incident strategy decides.
-  - This covers a fault of the `Dispatch` execution itself, of a slot child, or of an activity deeper inside a slot.
-  - Under the default Fault strategy the workflow faults, matching Elsa 3, where the activity faulted.
-  - Under ContinueWithIncidents the fault is an open incident on its pass. The other passes go on. The bulk activity
-    keeps waiting for the faulted child without consuming its fault (`IRuntimeAcceptsRescheduledFaultedChild`, as
-    `Sequence` does), so rescheduling the faulted activity (`RescheduleActivity`) lets the pass end and the bulk
-    activity continue. `RetryFaultedActivity` does not apply there: it needs a blocking incident that waits for
-    intervention, and ContinueWithIncidents opens the incident instead (amended during implementation).
-  - `ChildFaulted` is for children that ended badly (FR-006 outcomes), not for faults of the `Dispatch` node. The node
-    raises those as plain exceptions, so they cannot be told apart, and absorbing them would hide recoverable errors.
+- **FR-008**: The Boolean **Retry failed items** input defaults to false. With the default, an item's own faulty
+  step uses the workflow's incident strategy. Fault faults the workflow. ContinueWithIncidents records the incident
+  and retires the faulty step without following an outcome, as in ADR 0101.
+  - When the author enables the option on a persisted run, an item's own faulty step stays pending for operator
+    repair and targeted retry. This covers the Dispatch node, a slot child, or a step inside a slot.
+  - Each pending item retains its place in the concurrency window. Other items can finish. The batch retains each
+    item and its retry target across process restart.
+  - A retry selects one pending step in one item. Completed items keep their committed results and cannot run again.
+    If two items fail, retrying the first successfully still leaves the batch waiting. After the last pending item
+    completes, the next workflow step runs once. Repeating a prior retry cannot run the item again.
+  - A child workflow that returns a named Faulted result follows the existing `ChildFaulted` route (FR-006).
+    Faults of the Dispatch step itself use the item's incident policy.
 - **FR-009**: The activity has one outcome, `Done`.
 - **FR-010**: A slot reads its item as `variables.currentItem` and `variables.currentIndex`. Reading the dispatched
   child's result in a slot is not part of this spec (Out of Scope). Publish MUST refuse a direct, unscoped result
@@ -310,15 +315,10 @@ and on-completed-callbacks suites pass.
   - The activity README (`essentials/src/Activities/DispatchWorkflow/Runtime/README.md`) explains the lost-update risk and the alternative: record per-child results in the child workflow, or
     read them after the bulk activity.
 - **FR-010b**: The same activity README also states:
-  - that under ContinueWithIncidents an operator ends a faulted pass with `RescheduleActivity` of the faulted
-    activity. `RetryFaultedActivity` is refused there (`NoBlockingIncident`), because the strategy leaves the incident
-    open rather than waiting for intervention (amended during implementation);
+  - how to enable selective retry, identify a pending item and retry that exact item through workflow recovery;
   - that `DispatchFailed` reaches `ChildFaulted` only when the `Dispatch` node waits. A fire-and-forget child that
     fails to start is not seen by the bulk activity;
-  - that a slot holding a `Flowchart` or another composite that handles its own child faults reports the fault as the
-    slot's direct child, so the activity to reschedule is that direct child;
-  - that under ContinueWithIncidents a faulted pass keeps its place in the window of 16 until it is rescheduled, so 16
-    open incidents stall the activity.
+  - that sixteen items waiting for selective retry occupy the complete window until an item ends.
 
 **Converter**
 
@@ -358,8 +358,9 @@ and on-completed-callbacks suites pass.
   - **The target's declared inputs must be known**, from either of two sources:
     - the same import;
     - a workflow already published in Elsa 4, imported earlier or authored natively, in the tenant the import publishes
-      under: the converter reads the declared inputs of the executable a dispatch would pin (the newest live published
-      reference of that definition in that tenant). Another tenant's workflow of the same id is never read. A host
+      under or published without a tenant (spec 1255 FR-004): the converter reads the declared inputs of the
+      executable a dispatch would pin (the newest live published reference of that definition among those). Another
+      tenant's workflow of the same id is never read. A host
       without Workflows Runtime's executable stores (Design only) knows same-import targets only.
 
     These target declarations are used only for bulk dispatch. The existing #5808 check for plain

@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
+using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Models;
 using Xunit;
 
@@ -19,9 +21,10 @@ public sealed class ImportedReusableIntrinsicsTests
         // output Result from it, and the caller's captured Result carries checked = true. US2 AS1: Correlate and Set Name in
         // the body act on the caller's instance.
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, _) = await host.ImportAsync("enrich", "reusable-enrich", "caller-enrich");
+        var (apply, items) = await host.ImportAsync("enrich", "reusable-enrich", "caller-enrich");
         Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
-        var caller = await host.PublishWorkflowAsync("enrich-caller-v1");
+        AssertPublished(apply.Body);
+        var caller = await host.PublishWorkflowAsync(WorkflowVersionId(items, "enrich-caller-v1"));
 
         var run = await host.RunAsync(caller);
 
@@ -30,9 +33,31 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.DoesNotContain("on-unchecked", run.ExecutedNodeIds);
         Assert.Equal("order-7", run.Workflow!.CorrelationId);
         Assert.Equal("Order 7", run.Workflow.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
-        var write = Assert.Single(run.Activities.Where(state => state.VariableWrites is { Count: > 0 }).SelectMany(state => state.VariableWrites!),
-            record => record.VariableKey == "draft");
-        Assert.Equal(VariableWriteSource.Intrinsic, write.Writer.Source);
+        // The kernel's timeline lists an intrinsic as a step of its own.
+        Assert.Contains("set-draft", run.ExecutedNodeIds);
+    }
+
+    [Fact]
+    public async Task SetDiscount_sets_its_variable_from_that_variable()
+    {
+        // Spec 1244 US1 on a kernel host (#6737): the body sets Total to 100, a second Set Variable writes Total from an
+        // expression that reads Total (100 * 0.9), and the decision after it reads the new value. Only a read of the
+        // first write followed by the second write gives 90.
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (apply, items, caller) = await host.ImportCalledAsync("set-discount", "set-discount-v1", null, "reusable-set-discount");
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
+        AssertPublished(apply.Body);
+        var reusable = Assert.Single(items);
+        var approved = await host.ResolveBodyNodeIdAsync(caller, "approved");
+
+        var run = await host.RunAsync(caller);
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Contains(run.Activities, state =>
+            state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
+        // The decision reads Total == 90, so the one Complete the body reaches is the Approved one.
+        var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Complete");
+        Assert.Equal(approved, complete.ExecutableNodeId);
     }
 
     [Fact]
@@ -41,9 +66,9 @@ public sealed class ImportedReusableIntrinsicsTests
         // FR-010, Elsa 3 parity: maybe-tag sets its output Tag only when Flag is true. Called with false, the body's initial
         // Set Output of null stands, and the caller reads Tag as null instead of faulting on an absent output.
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, _) = await host.ImportAsync("maybe-tag", "reusable-maybe-tag", "caller-maybe-tag");
+        var (apply, items) = await host.ImportAsync("maybe-tag", "reusable-maybe-tag", "caller-maybe-tag");
         Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
-        var caller = await host.PublishWorkflowAsync("maybe-tag-caller-v1");
+        var caller = await host.PublishWorkflowAsync(WorkflowVersionId(items, "maybe-tag-caller-v1"));
 
         var run = await host.RunAsync(caller);
 
@@ -57,9 +82,9 @@ public sealed class ImportedReusableIntrinsicsTests
     {
         // FR-010: called with Flag true, the body's own Set Output runs after the initial null and the caller reads its value.
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (apply, _) = await host.ImportAsync("maybe-tag-set", "reusable-maybe-tag", "caller-maybe-tag-set");
+        var (apply, items) = await host.ImportAsync("maybe-tag-set", "reusable-maybe-tag", "caller-maybe-tag-set");
         Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
-        var caller = await host.PublishWorkflowAsync("maybe-tag-set-caller-v1");
+        var caller = await host.PublishWorkflowAsync(WorkflowVersionId(items, "maybe-tag-set-caller-v1"));
 
         var run = await host.RunAsync(caller);
 
@@ -86,12 +111,14 @@ public sealed class ImportedReusableIntrinsicsTests
     public async Task The_S15_storage_drivers_definitions_publish()
     {
         // US3 AS5, SC-002: the S-15 JTest sub (Set Variable of its own variables, Set Output) and its root, which starts
-        // on an HTTP endpoint.
+        // on an HTTP endpoint. The sub is the adjusted copy of the JTest run set (JTest/adjusted): its two scripts change
+        // a copy of the input, since the original is refused with ELS3-INPUT-CHANGES-VARIABLE.
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var (apply, items) = await host.ImportAsync("storage-drivers",
             "jtest-storage-drivers-variables-sub-workflow", "jtest-storage-drivers-variables-root-workflow");
 
         Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        AssertPublished(apply.Body);
         var root = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "cbe0a66965aa026c");
         await host.PublishWorkflowAsync(Elsa3ImportHost.Required(root, "workflowVersionId"));
     }
@@ -103,6 +130,14 @@ public sealed class ImportedReusableIntrinsicsTests
     [Fact]
     public Task A_reusable_setting_an_undeclared_output_is_refused() =>
         AssertRefusedAsync("reusable-sets-undeclared-output", Elsa3ActivityDiagnosticCodes.ReusableUndeclaredOutput);
+
+    // The receipt says why a reusable did not publish. Publishing its caller would only report the version missing.
+    private static void AssertPublished(JsonNode receipt) =>
+        Assert.All(PublicationEntry.Of(receipt), entry =>
+            Assert.True(entry.Status == ReusableActivityPublicationStatus.Published, $"Not published: {entry.Json.ToJsonString()}"));
+
+    private static string WorkflowVersionId(IReadOnlyList<JsonNode> items, string sourceVersionId) =>
+        Elsa3ImportHost.Required(items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == sourceVersionId), "workflowVersionId");
 
     /// <summary>Applies the one reusable of <paramref name="fixtureName"/> in a fresh host; the refusal writes nothing.</summary>
     private static async Task AssertRefusedAsync(string fixtureName, string code)

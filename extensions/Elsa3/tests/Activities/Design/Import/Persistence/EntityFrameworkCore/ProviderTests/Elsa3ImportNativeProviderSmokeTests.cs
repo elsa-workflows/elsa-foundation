@@ -127,9 +127,10 @@ internal static class Elsa3ImportNativeSmoke
         var applied = await service.ApplyAsync(upload.CollectionHandle, planId, ["a-v1", "consumer-v1"], "native-first", scope);
         Assert.Equal(ReusableActivityImportReceiptStatus.Applied, applied.Status);
         var afterFirst = await db.CountAsync();
-        // The apply consumed its upload; the two ledger CRUD rows above are what is left. An imported reusable activity
-        // lands as a draft, not a published version (spec 246).
-        Assert.Equal((2, 1, 3, 1, 0, 1, 1, 2, 2), (afterFirst.Collections, afterFirst.Receipts, afterFirst.Bindings, afterFirst.ActivityDefinitions, afterFirst.ActivityVersions, afterFirst.Authoring, afterFirst.Drafts, afterFirst.WorkflowDefinitions, afterFirst.WorkflowVersions));
+        // The apply consumed its upload. Only the two ledger CRUD collections remain.
+        // Each selected source gets one binding. The reusable lands as an activity draft (spec 246).
+        // The regular consumer is the only source that adds a workflow definition and version.
+        Assert.Equal((2, 1, 2, 1, 0, 1, 1, 1, 1), (afterFirst.Collections, afterFirst.Receipts, afterFirst.Bindings, afterFirst.ActivityDefinitions, afterFirst.ActivityVersions, afterFirst.Authoring, afterFirst.Drafts, afterFirst.WorkflowDefinitions, afterFirst.WorkflowVersions));
 
         // Restart: fresh contexts replay the durable receipt.
         Assert.Equal(ReusableActivityImportReceiptStatus.AlreadyImported,

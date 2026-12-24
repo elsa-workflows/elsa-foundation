@@ -242,17 +242,29 @@ public sealed class FlowchartChildResultFactsTests : IDisposable
         Assert.False(facts.MayRunConcurrently);
     }
 
-    // Fails on the initiative branch: the payload is PascalCase and the structure owner now matches member names
-    // exactly. Whether it should read another casing is undecided (#6479).
+    // The structure owner matches member names exactly (ADR 0091), so the payload carries the contract's own names.
+    // A connection without an id or a port, and a structure without a declared start, use the owned defaults (#6479).
     [Fact]
-    public void Authored_property_casing_and_connection_defaults_are_read_by_the_structure_owner()
+    public void Connection_defaults_are_read_by_the_structure_owner()
+    {
+        var flow = new ActivityNode("flow", "flow@1", [], [], new(FlowchartActivity.StructureKind,
+            FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new {
+                activities = new[] { new ActivityNode("producer", "test@1", [], []), new ActivityNode("consumer", "test@1", [], []) },
+                connections = new[] { new FlowchartConnection(new("producer"), new("consumer")) }
+            }, Elsa.Serialization.Core.JsonBaseline.Options)));
+        Assert.Equal(ActivityChildResultAvailability.Definite, _structures.AssessChildResult(flow, "producer", "consumer").Availability);
+    }
+
+    [Fact]
+    public void Authored_members_in_another_casing_are_not_read_by_the_structure_owner()
     {
         var flow = new ActivityNode("flow", "flow@1", [], [], new(FlowchartActivity.StructureKind,
             FlowchartActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(new {
                 Activities = new[] { new ActivityNode("producer", "test@1", [], []), new ActivityNode("consumer", "test@1", [], []) },
                 Connections = new[] { new FlowchartConnection(new("producer"), new("consumer")) }
+            // Written without a naming policy, so the member names stay PascalCase.
             })));
-        Assert.Equal(ActivityChildResultAvailability.Definite, _structures.AssessChildResult(flow, "producer", "consumer").Availability);
+        Assert.Equal(ActivityChildResultAvailability.Unavailable, _structures.AssessChildResult(flow, "producer", "consumer").Availability);
     }
 
     [Fact]

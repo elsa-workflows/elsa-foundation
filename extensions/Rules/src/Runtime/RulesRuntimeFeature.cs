@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Elsa.Rules.Runtime;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.rules-engine")]
 [ManifestFeatureCategory("Rules")]
 [ManifestFeatureCategory("Runtime")]
 [ShellFeature(name: "RulesRuntime", DisplayName = "Rules Runtime",

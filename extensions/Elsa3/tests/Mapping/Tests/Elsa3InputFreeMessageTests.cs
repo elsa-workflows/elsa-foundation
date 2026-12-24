@@ -42,7 +42,7 @@ public sealed class Elsa3InputFreeMessageTests
 
         AssertRefusedWithout(result, Elsa3ImportDiagnosticCodes.UnsupportedShape, Sentinel, "017");
         var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.UnsupportedShape);
-        Assert.Equal("JavaScript only works in Elsa 3's sloppy mode; Elsa 4 runs it in strict mode, where it does not parse.", refusal.Message);
+        Assert.Equal("JavaScript uses syntax that only JavaScript's lenient mode (sloppy mode) accepts. Elsa 3 ran scripts in sloppy mode; Elsa 4 runs them in strict mode, where it does not parse.", refusal.Message);
     }
 
     [Fact]

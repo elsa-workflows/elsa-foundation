@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 
 namespace Elsa.Expressions.JavaScript.Core.Contracts;
 
@@ -14,6 +15,11 @@ public interface IJavaScriptScriptEvaluator
     /// value is the result alone, with an unspecified selection.
     /// </summary>
     /// <exception cref="JavaScriptCompletionException">The returned completion value is invalid (FR-007a, FR-007b).</exception>
+    /// <exception cref="JavaScriptEvaluationException">
+    /// The program failed to parse, threw, or exceeded the time, statement, recursion or memory limit. Positions refer
+    /// to the program as written.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The request's cancellation token was cancelled.</exception>
     ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request);
 }
 

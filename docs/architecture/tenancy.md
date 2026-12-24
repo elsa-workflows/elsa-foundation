@@ -8,11 +8,10 @@
 
 Several tenants share one Cluster database, its 1,024 virtual partitions and its owners. This page defines how the
 kernel learns a tenant, how every name a caller can choose is kept apart per tenant, and what each ingress, match, read
-and administrative operation checks. It follows the product's tenancy proposal, ADR 0097
-([PR #4156](https://github.com/elsa-workflows/elsa-foundation/pull/4156), open, read at `8c63d086`): the bound
-persistence scope is authoritative, it travels explicitly across every asynchronous boundary, there is no nullable or
-wildcard tenant, and a missing scope fails closed. 0097 (a) also puts the scope in every tenant-keyed key; the kernel
-amends that rule for the keys it generates itself (decision 4, below).
+and administrative operation checks. It follows the product's [tenancy decision, ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md):
+the bound persistence scope is authoritative, it travels explicitly across every asynchronous boundary, tenant-owned
+data has one regular tenant, and a missing scope fails closed. Section (a) preserves the kernel's approved distinction
+between tenant-qualified caller-chosen identities and opaque kernel-generated identities (decision 4, below).
 
 Terms: **tenant id** and **persistence scope** have ADR 0097's meaning (the Elsa glossary). The **bound scope** is the
 scope a request's binder set from ADR 0097's resolver pipeline. A **tenant-qualified name** is `Q(t, n)`, defined below.
@@ -71,8 +70,9 @@ Everything below is **proposed and unverified**.
   tenant named in a payload, a header or a domain object is verified against the bound scope and never selects it; a
   mismatch is refused (403) without naming the other tenant (ADR 0097 (a), (c)). No bound scope means refusal; the
   kernel never defaults a tenant.
-- **Resolution is ADR 0097's.** Token claim, then host, then a trusted header from an authenticated caller allowed to
-  select a tenant, then route prefix. Anonymous HTTP triggers resolve by host or route only.
+- **Resolution is ADR 0097's.** The host uses its configured hostname, path-prefix, authenticated-claim or fixed-tenant
+  strategy; applicable indications must agree and the selected tenant must be authorized. Anonymous HTTP triggers use
+  their configured host or path routing, or the fixed-tenant host. The kernel consumes the bound scope.
 - **Embedded:** ADR 0097 (g)'s fixed-tenant scope source binds one ordinary scope (`"default"` unless the host sets
   another). The same contract and checks run; the host simply has one tenant.
 - **Inside the kernel, from the row.** A turn runs with its instance's tenant. Everything a turn produces (sends,
@@ -143,8 +143,8 @@ value to a pinned column is an error, never a silent match. T15 makes this a sta
 every SQL expression that compares with, joins to, partitions by or hashes a pinned column uses the pinned collation
 and never `DATABASE_DEFAULT`. The rule covers the owned SQL and the EF path, table-valued inputs such as `OPENJSON`
 and `JSON_TABLE` whose values meet a pinned column, and the routine parameters, local variables and procedure bodies
-of kernel routines: each string parameter or variable that carries a pinned value declares the pinned collation. Three
-prototype sites break it today. They are evidence, unchanged here, and the kernel build must not carry them over:
+of kernel routines: each string parameter or variable that carries a pinned value declares the pinned collation. One
+prototype site breaks it today. It is evidence, unchanged here, and the kernel build must not carry it over:
 
 - **The actor-alias lookup,** `EfStore.LoadActorsAsync` on SQL Server, joins `OPENJSON` values cast `COLLATE
   DATABASE_DEFAULT` to `Instances.Id`, and partitions by that value for the alias canonical spelling and
@@ -152,17 +152,9 @@ prototype sites break it today. They are evidence, unchanged here, and the kerne
   match; zero with the pinned collation). The load-time tenant check stops anything crossing tenants; tenant `ccs`'s
   work is still resolved to, or dropped because of, tenant `cscs`'s row. MySQL's `JSON_TABLE` shape returned zero matches,
   because its columns come back `utf8mb4_0900_ai_ci`.
-- **The event-insertion stripe,** `EventInsert.cs` on SQL Server, takes its application-lock resource from
-  `CHECKSUM(... COLLATE DATABASE_DEFAULT)`. Under a case-sensitive default, `Q(a, X)` and `Q(a, x)` are equal under the
-  pin and can checksum differently, so two concurrent inserts of one match would take different locks and are not
-  serialized. This is reasoned and not run.
-- **The MySQL event-insert procedure,** `kernel_insert_event` in `EventInsert.cs` (`InstallMySql`), declares
-  `IN wire VARCHAR(255)` with no `COLLATE`, so in a Hungarian-default database the parameter takes
-  `utf8mb4_hu_0900_ai_ci`.
-  [Measured by the reviewer](https://github.com/elsa-workflows/elsa-foundation/pull/4732#issuecomment-6956951060):
-  `WHERE Id=wire` raises ERROR 1267 against a pinned `Messages.Id`, so event-start insertion fails loudly on a pinned,
-  locale-default MySQL database; and the stripe `MOD(CRC32(WEIGHT_STRING(wire)),64)` is computed under the locale
-  collation, so `ccs_x` and `cscs_x` share stripe 10.
+
+Event insertion had two more sites, a SQL Server application lock and the MySQL procedure `kernel_insert_event`. Both are gone.
+The insert now compares only the primary key of `Messages`, under that column's own collation.
 
 **`_` is a `LIKE` wildcard.** Selecting a tenant's rows uses the `tenant` column, or a prefix match with `_` escaped;
 an unescaped `LIKE 'acme_%'` would also match `acmex...`, so no query uses one.
@@ -261,8 +253,8 @@ under the pin could merge them. So a keyed request resolves its actor id before 
   already stored ([storage model](storage-model.md#inbox-identity-and-public-names)); it cannot serialize two first
   uses. Cases KB-1 to KB-3.
 
-**The kernel's amendment to ADR 0097 (a) (decided, 17 November).** 0097 (a) puts the bound scope in every
-tenant-keyed key. For the kernel: names a caller chooses are tenant-qualified, so the scope is in their keys; ids the
+**The kernel's identity distinction, decided 17 November and recorded in ADR 0097 (a).** For the kernel:
+names a caller chooses are tenant-qualified, so the scope is in their keys; ids the
 kernel generates (children, event starts, job and plan actors), journal positions and value rows stay unique across
 the store, carry a `tenant` column, and the kernel checks that column (next section) in place of a scope in the key.
 
@@ -336,9 +328,8 @@ the support context once it exists.
 - **Kernel-behaviour store change for K3 (two reviews):** the collation pin (decision 6) on every pinned column, created
   by the schema and the migrations of every relational provider, and the pinned collation in every expression that
   compares with, joins to, partitions by or hashes a pinned column, and in every kernel routine's string parameters
-  and variables, with T16 and T17. The three known prototype sites are not carried over: the actor-alias lookup in
-  `EfStore.LoadActorsAsync` and the SQL Server stripe in `EventInsert`, both `DATABASE_DEFAULT`, and the MySQL
-  procedure `kernel_insert_event`, whose `wire` parameter has no `COLLATE`.
+  and variables, with T16 and T17. One known prototype site is not carried over: the
+  actor-alias lookup in `EfStore.LoadActorsAsync`, which uses `DATABASE_DEFAULT`.
 
 ## Fourth review: counterexamples and answers
 

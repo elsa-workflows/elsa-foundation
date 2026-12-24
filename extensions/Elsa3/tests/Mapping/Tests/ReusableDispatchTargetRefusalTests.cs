@@ -85,7 +85,7 @@ public sealed class ReusableDispatchTargetRefusalTests
             "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, so there is no workflow to start.",
             diagnostic.Message);
         Assert.StartsWith("In Elsa 3, choose one of two changes and run the migration again. (1) Keep 'Workflow acme.enrich' an activity", diagnostic.Guidance, StringComparison.Ordinal);
-        Assert.Contains("(2) Make 'Workflow acme.enrich' a regular workflow: clear 'Usable as activity' in its settings and publish it.", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("(2) Make 'Workflow acme.enrich' a regular workflow: clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it.", diagnostic.Guidance, StringComparison.Ordinal);
         // Clearing the flag changes the rules the target converts under: the guidance warns about it.
         Assert.Contains("is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: ", diagnostic.Guidance, StringComparison.Ordinal);

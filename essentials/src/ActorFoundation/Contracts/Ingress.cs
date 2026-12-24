@@ -3,16 +3,24 @@ namespace Kernel.Foundation.Contracts;
 /// <summary>The tenant selected by the trusted host for an ingress operation.</summary>
 public sealed class BoundScope
 {
-    internal BoundScope(string tenant)
+    internal BoundScope(string tenant) : this(tenant, isHostIsolated: false)
+    {
+    }
+
+    internal BoundScope(string tenant, bool isHostIsolated)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         if (tenant.Length is < 1 or > 64 || tenant.Any(c => c is not (>= 'a' and <= 'z' or >= '0' and <= '9' or '-')))
             throw new ArgumentException("A tenant id must contain 1 to 64 lowercase ASCII letters, digits or hyphens.", nameof(tenant));
 
         Tenant = tenant;
+        IsHostIsolated = isHostIsolated;
     }
 
     public string Tenant { get; }
+
+    /// <summary>Whether the trusted host derived this scope for isolated work.</summary>
+    public bool IsHostIsolated { get; }
 }
 
 /// <summary>What the bound ingress operation addresses.</summary>
@@ -34,6 +42,12 @@ public abstract class Target
     public sealed class Event(string correlationKey) : Target
     {
         public string CorrelationKey { get; } = correlationKey ?? throw new ArgumentNullException(nameof(correlationKey));
+
+        /// <summary>A held request must select one live wait and does not reach publication starts.</summary>
+        public bool SingleWait { get; init; }
+
+        /// <summary>A held request reaches the live wait set without reaching publication starts.</summary>
+        public bool WaitsOnly { get; init; }
     }
 
     public sealed class Start(StartSpec spec) : Target
@@ -63,7 +77,13 @@ public sealed record Admission(
     public PublicationReceipt? Publication { get; init; }
 }
 
-public sealed record Reply(string? Channel, object? Item, ActorStatus? Status = null, string? Error = null);
+public sealed record Reply(string? Channel, object? Item, ActorStatus? Status = null, string? Error = null)
+{
+    /// <summary>The admitted actor when a provider supplies its reference with a held start's reply.</summary>
+    public ActorRef? Actor { get; init; }
+    public RefusalReason? RefusalReason { get; init; }
+    public TimeSpan? RetryAfter { get; init; }
+}
 
 public enum RecoverMode { Resume, Retry, RetryAll }
 

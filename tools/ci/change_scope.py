@@ -23,13 +23,13 @@ from pathlib import PurePosixPath
 INCLUDE = (
     "docs/**",
     "specs/**",
-    "Studio/specs/**",
+    "studio/specs/**",
     ".specify/**",
-    "Studio/.specify/**",
+    "studio/.specify/**",
     ".agents/**",
     ".claude/**",
-    "Studio/.agents/**",
-    "Studio/.claude/**",
+    "studio/.agents/**",
+    "studio/.claude/**",
     # Standalone pre-merge gate tooling (python, run by hand or by the initiative skills); nothing a build reads. Accepted
     # gap: RetiredPersistenceFamilyGuardTests scans tools/ for retired persistence-family names in .py/.json/.yml/.sh files,
     # so a change here is no longer checked by it before merge; it would only fail on the push to main.
@@ -41,6 +41,8 @@ INCLUDE = (
 EXCLUDE = (
     "EXTENSION_POINTS.md",  # CatalogLinkGuardTests and the extension-point map layer read the root catalog
     "specs/*/contracts/**",  # ManagementApiOperationInventoryTests reads a spec's OpenAPI contract
+    "specs/*/evidence/**",  # several test projects build hash vectors and captures from spec evidence into their assemblies
+    "docs/serialization.md",  # JsonBaselineArchitectureTests reads its register
 )
 
 # Repository-wide sweeps (EfCoreDependencyGuardTests, RetiredTermEnforcementGuardTests, RetiredTermAnalyzerTests)
@@ -102,15 +104,17 @@ def self_test() -> int:
         (["docs/x.md"], True),
         (["README.md", "AGENTS.md"], True),
         (["specs/257-x/spec.md", ".claude/skills/a/SKILL.md", ".specify/templates/t.md"], True),
-        (["Studio/specs/004-x/tasks.md"], True),
+        (["studio/specs/004-x/tasks.md"], True),
         (["docs/maps/README.md"], True),
         (["EXTENSION_POINTS.md"], False),
-        (["essentials/src/Tasks/Elsa.Tasks/packages.lock.json"], False),
+        (["extensions/Tasks/src/Elsa.Tasks/packages.lock.json"], False),
         (["specs/220-domain-owned-apis/contracts/management-api.openapi.yaml"], False),
+        (["specs/1207-json-data-integrity-baseline/evidence/json-hash-vectors.json"], False),
+        (["docs/serialization.md"], False),
         ([".claude/x/.editorconfig"], False),
         (["docs/Directory.Build.props"], False),
         (["docs/samples/Sample.cs"], False),
-        (["Essentials/README.md"], False),
+        (["essentials/README.md"], False),
         (["essentials/src/Api/EXTENSION_POINTS.md"], False),
         ([".github/workflows/ci.yml"], False),
         (["tools/maps/Elsa.Maps.Generator/Program.cs"], False),

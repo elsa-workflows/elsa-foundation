@@ -1,5 +1,9 @@
 # Feature Specification: Complete Child Fault and Cancellation Semantics
 
+> **Amended 2026-12-10 (spec 1245 FR-028).** Dispatch Workflow no longer has a `CancelChildOnParentCancellation`
+> input. A waited child is always cancelled with its parent; a fire-and-forget child never is. What this document
+> says about the input being `false` in wait mode no longer applies; the stored effective policy stays.
+
 **Feature Branch**: `codex/dispatch-workflow-program`
 
 **Created**: 2026-07-16

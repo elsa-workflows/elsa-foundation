@@ -1,11 +1,13 @@
 using Elsa.Http.Core;
 using Elsa.Http.Core.Models;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+using Elsa.Workflows.Runtime.Http.Contracts;
 using Elsa.Workflows.Runtime.Http.Services;
-using Elsa.Workflows.Runtime.Services.Bookmarks;
 using Elsa.Workflows.Runtime.Services.Triggers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -17,7 +19,7 @@ public sealed class StandaloneHttpRouteProjectionTests
     public async Task Paused_reserved_resource_projects_without_a_fabricated_binding_and_generations_move_fingerprint()
     {
         var bindings = new InMemoryWorkflowTriggerBindingStore();
-        var reader = new Reader(); var resolver = new HttpEndpointRoutesResolver(bindings, new GlobalBookmarkStimulusLookup(new InMemoryBookmarkStateStore()),
+        var reader = new Reader(); var resolver = new HttpEndpointRoutesResolver(bindings, new TestBookmarkLookup(),
             NullLogger<HttpEndpointRoutesResolver>.Instance, reader, new Access());
         var empty = await resolver.ResolveRouteFingerprintAsync();
         reader.Rows = [Reservation(1, false)];
@@ -44,11 +46,39 @@ public sealed class StandaloneHttpRouteProjectionTests
     {
         var reader = new Reader { Rows = [Reservation(1, false)] };
         var resolver = new HttpEndpointRoutesResolver(new InMemoryWorkflowTriggerBindingStore(),
-            new GlobalBookmarkStimulusLookup(new InMemoryBookmarkStateStore()), NullLogger<HttpEndpointRoutesResolver>.Instance, reader, new Access());
+            new TestBookmarkLookup(), NullLogger<HttpEndpointRoutesResolver>.Instance, reader, new Access());
         Assert.Single(await resolver.ResolveRoutesAsync());
         Assert.Equal("physical-partition", reader.Scope!.Value);
         Assert.Equal("separate-tenant-identity", reader.Rows[0].Scope.TenantId);
         Assert.Equal(0, reader.TenantReads);
+    }
+
+    [Fact]
+    public async Task Kernel_http_feature_projects_standalone_routes_without_binding_or_bookmark_services()
+    {
+        var reader = new Reader { Rows = [Reservation(2, true)] };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IRuntimeIngressReservationReader>(reader);
+        services.AddSingleton<IPersistenceAccessContextAccessor, Access>();
+
+        var feature = new WorkflowsRuntimeStandaloneHttpFeature();
+        feature.ConfigureServices(services);
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var resolver = scope.ServiceProvider.GetRequiredService<IHttpEndpointRoutesResolver>();
+        var projection = await resolver.ResolveRouteSetAsync();
+
+        var route = Assert.Single(projection.Routes);
+        Assert.Equal("orders/{id}", route.Route);
+        Assert.Equal("POST", Assert.Single(route.Methods));
+        Assert.Equal(HttpRouteSecurityDispositionKind.HostPolicy,
+            Assert.Single(route.Metadata.OfType<HttpRouteSecurityDispositionMetadata>()).Kind);
+        Assert.Equal(projection.Fingerprint, await resolver.ResolveRouteFingerprintAsync());
+        Assert.Null(provider.GetService<IWorkflowTriggerBindingStore>());
+        Assert.Null(provider.GetService<IGlobalBookmarkStimulusLookup>());
+        Assert.Equal("physical-partition", reader.Scope!.Value);
     }
 
     private static RuntimeIngressReservation Reservation(long revision, bool authorize) => new("reservation", new(new("physical-partition"), "separate-tenant-identity"),

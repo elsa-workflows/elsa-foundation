@@ -23,10 +23,10 @@ internal sealed class BpmnCatalogBindingSession(IActivityDefinitionLookup catalo
     private static readonly IReadOnlyDictionary<string, string> Profile = new Dictionary<string, string>
     {
         [BpmnDocumentImporter.DefaultBpmnProcessActivityVersionId] = Process.ProcessType,
-        [BpmnDocumentImporter.DefaultDelayActivityVersionId] = "Elsa.Activities.Scheduling.Activities.Delay",
-        [BpmnDocumentImporter.DefaultEventActivityVersionId] = "Elsa.Activities.Primitives.Activities.Event",
-        [BpmnDocumentImporter.DefaultPublishEventActivityVersionId] = "Elsa.Activities.Primitives.Activities.PublishEvent",
-        [BpmnDocumentImporter.DefaultDispatchWorkflowActivityVersionId] = "Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow"
+        [BpmnDocumentImporter.DefaultDelayActivityVersionId] = "Elsa.Delay",
+        [BpmnDocumentImporter.DefaultEventActivityVersionId] = "Elsa.Event",
+        [BpmnDocumentImporter.DefaultPublishEventActivityVersionId] = "Elsa.PublishEvent",
+        [BpmnDocumentImporter.DefaultDispatchWorkflowActivityVersionId] = "Elsa.DispatchWorkflow"
     };
     private readonly Dictionary<string, (string? VersionId, string Reason)> _references = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _resolvedNodes = new(StringComparer.Ordinal);

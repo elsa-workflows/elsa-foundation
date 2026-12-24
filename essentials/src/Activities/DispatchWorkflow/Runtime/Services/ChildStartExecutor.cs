@@ -192,6 +192,12 @@ public sealed class ChildStartExecutor : IRuntimePostCommitDurableSourceIntentHa
         var partition = durableDispatch?.Partition ?? payload.Partition;
         var runKind = durableDispatch?.RunKind ?? payload.RunKind;
         var retainedStart = payload.ParentExecutable is not null;
+        // Spec 1255 FR-007: a step that resolved its target when it ran has no dependency edge. Its committed dispatch
+        // record authorizes the start of the exact executable it names, whether or not that publication is still live.
+        var committedStart = !retainedStart && durableDispatch is not null &&
+            durableDispatch.Metadata.TryGetValue(RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime, out var resolvedAtRunTime) &&
+            StringComparer.Ordinal.Equals(resolvedAtRunTime, "true");
+        var savedStart = retainedStart || committedStart;
         var testScope = durableDispatch?.TestScope ?? payload.TestScope;
         WorkflowExecutionStartDispatchResult result;
         try
@@ -211,10 +217,10 @@ public sealed class ChildStartExecutor : IRuntimePostCommitDurableSourceIntentHa
                     stimulusInput: null,
                     triggerNodeId: null,
                     runKind: runKind,
-                    sourceSelection: retainedStart
+                    sourceSelection: savedStart
                         ? null
                         : new WorkflowExecutableSourceSelection(sourceReferenceId: childSource!.SourceReferenceId),
-                    provenanceRequirement: retainedStart
+                    provenanceRequirement: savedStart
                         ? WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy
                         : WorkflowExecutableProvenanceRequirement.RequireLiveReference,
                     parentWorkflowExecutionId: parentWorkflowExecutionId,
@@ -227,7 +233,7 @@ public sealed class ChildStartExecutor : IRuntimePostCommitDurableSourceIntentHa
                             payload.ParentExecutable!.ArtifactId,
                             payload.ParentExecutable.ArtifactHash,
                             payload.DispatchNodeId!)
-                        : null,
+                        : committedStart ? WorkflowExecutableStartAuthority.CommittedDispatch : null,
                     dispatchNestingDepth: payload.DispatchNestingDepth,
                     testScope: testScope) { ChildHistorySource = source },
                 WorkflowExecutableReferenceScope.Published,

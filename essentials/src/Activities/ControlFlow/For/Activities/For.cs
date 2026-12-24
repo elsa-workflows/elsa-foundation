@@ -1,9 +1,10 @@
+extern alias ActivityContracts;
+
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.For.Internal;
-using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
@@ -11,6 +12,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.For.Activities;
 
@@ -47,11 +49,11 @@ namespace Elsa.Activities.For.Activities;
 [RefusesSecretBinding(nameof(Start), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(End), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Step), SecretBindingRefusalReason.PersistedByActivity)]
-[Activity(Icon = "Repeat1")]
+[Activity("Elsa.For", Icon = "Repeat1")]
 [ActivityStructure("elsa.for.structure", "1.0.0")]
 [ActivityChildSlot("For.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class For : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
 {
     public const string BodySlotName = "For.Body";
     public const string StructureKind = "elsa.for.structure";
@@ -76,17 +78,60 @@ public sealed class For : StructuralActivity, IRuntimeStructuralActivity, IRunti
     public int Step { get; set; } = 1;
 
     /// <summary>
-    /// When true the range is closed (<c>[Start, End]</c>); otherwise half-open (<c>[Start, End)</c>).
+    /// When <see langword="true"/>, the loop visits <see cref="End"/> if the index lands exactly on it,
+    /// whether counting up or down. The default is <see langword="false"/>, which excludes the end.
     /// <para>
-    /// <b>Porting note (#1117).</b> Elsa 3's equivalent flag, <c>OuterBoundInclusive</c>, defaults to
-    /// <see langword="true"/>; this one defaults to <see langword="false"/>. A loop ported member-for-member
-    /// therefore runs one fewer iteration unless this is set explicitly. The divergence is deliberate — the
-    /// half-open convention is what the member name reads as and what <c>for (i = start; i &lt; end; i += step)</c>
-    /// means — and is called out in the module README.
+    /// When manually porting an Elsa 3 loop with a nonzero step (#1117), keep <see cref="Start"/>,
+    /// <see cref="End"/> and <see cref="Step"/> unchanged and set <see cref="EndInclusive"/> to the old
+    /// loop's <c>OuterBoundInclusive</c> value (default <see langword="true"/>).
+    /// Check any <see cref="Step"/> expression that can return zero. With a zero step, Elsa 3 could
+    /// finish an empty range without running the body. Elsa 4 faults before checking the bounds.
     /// </para>
     /// </summary>
     [ActivityInput(Key = nameof(EndInclusive), Order = 30)]
     public bool EndInclusive { get; set; }
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("For must be invoked through its structural callbacks.");
+
+    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+        RegisteredLoop.ValidateBody(publication, nameof(For), BodySlotName);
+
+    public override void Execute(Contracts.CompositeContext context)
+    {
+        var start = RegisteredLoop.Read(context, nameof(Start), 0);
+        var end = RegisteredLoop.Read(context, nameof(End), 0);
+        var step = RegisteredLoop.Read(context, nameof(Step), 1);
+        var inclusive = RegisteredLoop.Read(context, nameof(EndInclusive), false);
+        if (step == 0)
+        {
+            context.Fault(new("for.step.invalid", "A For loop's step must not be zero."));
+            return;
+        }
+        var body = RegisteredLoop.Body(context, BodySlotName);
+        if (body is null || !ForRange.Create(start, end, step, inclusive).HasFirst) context.Complete();
+        else Schedule(context, new RegisteredRange(body, start, end, step, inclusive));
+    }
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var range = context.GetState<RegisteredRange>();
+        if (range?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(range.Index) || RegisteredLoop.Stop(context, child)) return;
+        if (ForRange.Create(range.Index, range.End, range.Step, range.Inclusive).Next(range.Index) is { } next)
+            Schedule(context, range with { Index = next });
+        else context.Complete();
+    }
+
+    private static void Schedule(Contracts.CompositeContext context, RegisteredRange range)
+    {
+        context.SetState(range);
+        context.Schedule(range.Body, RegisteredLoop.Iteration(range.Index),
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [IndexVariableName] = JsonSerializer.SerializeToElement(range.Index) });
+    }
+
+    private sealed record RegisteredRange(string Body, int Index, int End, int Step, bool Inclusive);
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {

@@ -49,21 +49,37 @@ public sealed class FlowchartSameTargetDecisionTests
             message => message.Contains("did not schedule node 'mid'", StringComparison.Ordinal));
     }
 
+    // Spec 1208 Q4 and spec 1233 FR-006: two selected outcomes leading to one node are two arrivals at its implicit join,
+    // which runs it once after both (#6726). The kernel engine refused this before.
     [Theory]
-    [InlineData(FlowchartPolicyKinds.DeadPathJoin, false, false)]
-    [InlineData(FlowchartPolicyKinds.DeadPathJoin, false, true)]
-    [InlineData(FlowchartPolicyKinds.DeadPathJoin, true, false)]
-    [InlineData(FlowchartPolicyKinds.DeadPathJoin, true, true)]
-    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, false, false)]
-    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, false, true)]
-    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, true, false)]
-    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, true, true)]
-    public void TwoTakenEdgesToTheSameTarget_RemainInvalid(string policy, bool taggedDecision, bool identicalEdges)
+    [InlineData(FlowchartPolicyKinds.DeadPathJoin, false)]
+    [InlineData(FlowchartPolicyKinds.DeadPathJoin, true)]
+    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, false)]
+    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, true)]
+    public void TwoSelectedOutcomesToTheSameTarget_RunItOnce(string policy, bool taggedDecision)
     {
-        // Choosing both outcomes is invalid, as is declaring the same taken edge twice.
         var run = Run(policy,
-            [new("decide", identicalEdges ? ["True"] : ["True", "False"]), new("mid"), new("join")],
-            [Connection("decide", "mid", "True"), Connection("decide", "mid", identicalEdges ? "True" : "False"), Connection("mid", "join")],
+            [new("decide", ["True", "False"]), new("mid"), new("join")],
+            [Connection("decide", "mid", "True"), Connection("decide", "mid", "False"), Connection("mid", "join")],
+            startNodeId: "decide", nodeMetadata: taggedDecision
+                ? new Dictionary<string, FlowchartNodeMetadata> { ["decide"] = new(FlowchartPolicyKinds.Decision) }
+                : null);
+
+        Assert.Equal(GraphRunStatus.Completed, run.Status);
+        Assert.Equal(1, run.RunCount("mid"));
+        Assert.Equal(1, run.RunCount("join"));
+    }
+
+    [Theory]
+    [InlineData(FlowchartPolicyKinds.DeadPathJoin, false)]
+    [InlineData(FlowchartPolicyKinds.DeadPathJoin, true)]
+    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, false)]
+    [InlineData(FlowchartPolicyKinds.ReachabilityJoin, true)]
+    public void TheSameTakenEdgeDeclaredTwice_RemainsInvalid(string policy, bool taggedDecision)
+    {
+        var run = Run(policy,
+            [new("decide", ["True"]), new("mid"), new("join")],
+            [Connection("decide", "mid", "True"), Connection("decide", "mid", "True"), Connection("mid", "join")],
             startNodeId: "decide", nodeMetadata: taggedDecision
                 ? new Dictionary<string, FlowchartNodeMetadata> { ["decide"] = new(FlowchartPolicyKinds.Decision) }
                 : null);

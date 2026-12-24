@@ -8,23 +8,21 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresRootSelfChecks
 {
-    internal static async Task<int> RunAsync(bool owned, bool inBatch, bool timers)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL preview database.");
         var clock = new DeadlineClock();
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(clock).Options;
-        KernelDb Open() => timers ? KernelDb.ForPostgresRootTimers(options) : KernelDb.ForPostgresRootSelf(options);
-        EfStore Client() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Client() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         var bare = Client();
         var scoped = Client();
         var ingress = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         const string tenant = "issued-content";
-        await bare.CreateAsync(1);
-        await ingress.InstallAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
         KernelDb Ordinary() => new(options);
         var directOnly = new EfStore(Ordinary, postgres: true);
         await RequireFormatRefusal(() => directOnly.PartitionCountAsync(stop).AsTask());
@@ -37,25 +35,20 @@ internal static class PostgresRootSelfChecks
         var lease = (await bare.TakeAsync(0, "check", window, stop))!;
         await bare.NodeHeartbeatAsync("check", window, window, stop);
         await using (var db = Open())
-            Check((await db.Nodes.SingleAsync(n => n.Id == "check", stop)).ReadableMessageProtocol == (timers ? "4" : "3") &&
+            Check((await db.Nodes.SingleAsync(n => n.Id == "check", stop)).ReadableMessageProtocol == StoreFormat.RootFailedDeliveryRecovery.MessageProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
                 !await db.Nodes.AnyAsync(n => n.Id == "old-reader", stop),
                 "only the configured reader holds ownership and advertises its protocol");
-        Check((await bare.CommitFirstRootAsync(tenant, reference, creator, lease.For(0), window, null, 1,
-            "state", new Dictionary<string, string>(), """["start"]""", stop)).Landed, "creator");
-        await scoped.EnableRootSelfSendsAsync(stop);
+        await ProductStore.EnableOwnerAsync(scoped, stop);
         await scoped.BindWorkerRootsAsync([(tenant, reference)], stop);
+        Check((await scoped.CommitAsync(new(0, lease.Epoch, lease.Position, window, false,
+            [ProductStore.Birth(tenant, reference, creator, "null", """["start"]""")], [], []), stop)).Landed, "creator");
         var row = (await scoped.LoadAsync([actor], stop)).Single();
         await ingress.AdmitDirectAsync(tenant, reference, "next", "step", cancellationToken: stop);
         var direct = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
         const string suffix = "\0\ud800\u007f\udfff\U0001f642\n";
         var payload = new string('"', FoundationMetadataLimits.MessageContentBytes - Encoding.UTF8.GetByteCount(suffix)) + suffix;
-        var logical = FoundationSelfSend.Issue(scoped.RootSelfIssuer!.Handle, CreationProtocol.Origin(actor, 1), 2, 0, null);
-        var sent = FoundationSelfSend.Create(actor, 1, logical, "ordinary\0step", payload);
-        Message Timer(string owner, int ordinal, long due)
-        {
-            var handle = FoundationSelfSend.Issue(scoped.RootSelfIssuer!.Handle, CreationProtocol.Origin(owner, 1), 2, ordinal, due);
-            return FoundationSelfSend.Create(owner, 1, handle, "wake", null, due);
-        }
+        var sent = ProductStore.SelfSend(scoped, actor, 2, 0, "ordinary\0step", payload);
+        Message Timer(string owner, int ordinal, long due) => ProductStore.SelfSend(scoped, owner, 2, ordinal, "wake", null, due);
         var zero = Timer(actor, 1, 0);
         var future = Timer(actor, 2, long.MaxValue);
         const long deadline = 4_102_444_800_000; // 2100-01-01 UTC
@@ -63,15 +56,6 @@ internal static class PostgresRootSelfChecks
         var siblingTimer = Timer(actor, 4, long.MaxValue - 1);
         CommitBatch Batch(params TurnCommit[] turns) => new(0, lease.Epoch, 1, window, false, turns, [], []);
         var emit = new TurnCommit(actor, row with { Revision = 2 }, 1, [], [direct.InboxKey], [sent, zero, future, boundary, siblingTimer], [], [], null);
-        if (!timers)
-        {
-            try { await scoped.CommitAsync(Batch(emit), stop); throw new InvalidOperationException("A protocol-3 writer accepted a timer."); }
-            catch (NotSupportedException) { }
-            Check((await scoped.LoadAsync([actor], stop)).Single().Revision == 1 &&
-                (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single().InboxKey == direct.InboxKey,
-                "protocol 3 refuses the mixed immediate and scheduled checkpoint before consuming its input");
-            emit = emit with { Sent = [sent] };
-        }
         Check((await scoped.CommitAsync(Batch(emit), stop)).Landed, "silent checkpoint and full-size emitted input");
         var key = sent.InboxKey;
         var stored = key with { Scope = EfStore.RootSelfScope };
@@ -94,19 +78,8 @@ internal static class PostgresRootSelfChecks
 
         await ingress.AdmitDirectAsync(tenant, reference, "sibling", "next", cancellationToken: stop);
         var sibling = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
-        var disabled = Client();
-        await disabled.BindWorkerRootAsync(tenant, reference, stop);
-        foreach (var marks in new[] { Batch() with { Seen = [sibling.InboxKey, key] }, Batch() with { Trial = [sibling.InboxKey, key] } })
-        {
-            try { await disabled.CommitAsync(marks, stop); throw new InvalidOperationException("A disabled owner marked a private input."); }
-            catch (NotSupportedException) { }
-        }
-        await using (var db = Open())
-            Check(await db.Messages.CountAsync(m => (m.Id == sibling.InboxKey.Id || m.Id == key.Id) && !m.Done && m.Seen == 0 && m.Trial == 0, stop) == 3,
-                "disabled bound Seen and Trial leave the private input, ordinary twin and direct sibling untouched");
-
         var cold = Client();
-        await cold.EnableRootSelfSendsAsync(stop);
+        await ProductStore.EnableOwnerAsync(cold, stop);
         await cold.BindWorkerRootsAsync([(tenant, reference)], stop);
         var pending = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 1, stop)).Messages.Single();
         Check(pending is { Seen: 0, Trial: 0, Attempts: 0 } && pending.Message == sent,
@@ -116,15 +89,21 @@ internal static class PostgresRootSelfChecks
         await using (var db = Open())
         {
             var bytes = await db.Database.SqlQuery<int>($"""
-                SELECT octet_length("FoundationSelfContent") AS "Value" FROM "Messages" WHERE "Id" = {key.Id} AND "InboxScope" = {EfStore.RootSelfScope}
+                SELECT octet_length(split_part("Payload", chr(10), 2)) AS "Value" FROM "Messages" WHERE "Id" = {key.Id} AND "InboxScope" = {EfStore.RootSelfScope}
                 """).SingleAsync(stop);
-            Check(bytes == FoundationMetadataLimits.MessageContentBytes && await db.Journal.CountAsync(stop) == 1,
-                "physical content occupies its exact application-byte budget, with one journal position");
+            Check(bytes == (FoundationMetadataLimits.MessageContentBytes + 2) / 3 * 4 && await db.Journal.CountAsync(stop) == 1,
+                "content that text cannot hold is stored once as base64, with one journal position");
         }
         row = (await cold.LoadAsync([actor], stop)).Single();
         Check(row.Revision == 2 && (await cold.CommitAsync(Batch() with { Seen = [key] }, stop)).Landed,
             "qualified owner can mark the unchanged input");
-        Check((await cold.CommitAsync(Batch(new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null)), stop)).Landed,
+        var consume = new TurnCommit(actor, row with { Revision = 3 }, 2, [key], [], [], [], [], null);
+        var refusedValue = false;
+        try { await cold.CommitAsync(Batch(consume with { FoundationValues = [new("outside the state"u8)] }), stop); }
+        catch (NotSupportedException) { refusedValue = true; }
+        Check(refusedValue && (await cold.LoadAsync([actor], stop)).Single().Revision == 2,
+            "a turn that keeps a value outside its state is refused and writes nothing");
+        Check((await cold.CommitAsync(Batch(consume), stop)).Landed,
             "qualified owner consumes the exact input with the next silent checkpoint");
 
         const string eventPayload = "Body\nYQ==";
@@ -135,18 +114,13 @@ internal static class PostgresRootSelfChecks
         }
         await using (var db = Open())
         {
-            var alias = await db.Messages.SingleAsync(m => m.InboxScope == EfStore.RootSelfScope && m.EventMatch != null, stop);
-            Check(alias.Payload == eventPayload, "the private trigger leaves a matched event in its original representation");
+            var events = await db.Messages.Where(m => m.EventMatch != null).Select(m => new { m.InboxScope, m.Payload }).ToListAsync(stop);
+            Check(events.Count == 4 && events.All(m => m.InboxScope <= -1000 && m.Payload == eventPayload),
+                "matched events keep their representation, apart from the scopes of private inputs");
         }
         Check((await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 10, stop)).Messages.All(m => m.Message.EventMatch is null),
             "a scoped root poll leaves generic event matches outside its inbox");
 
-        if (!timers)
-        {
-            Check((await cold.CommitAsync(Batch() with { Seen = [sibling.InboxKey] }, stop)).Landed,
-                "the qualified owner marks its direct sibling before generic event polling");
-            return await CheckHistoricalEventsAsync();
-        }
         var ready = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop)).Messages.Select(m => m.Message).ToArray();
         Check(ready.SequenceEqual([zero, sibling]) && ready[0].Due == 0 && zero.Id != FoundationSelfSend.Issue(
             scoped.RootSelfIssuer!.Handle, CreationProtocol.Origin(actor, 1), 2, 1, null),
@@ -189,9 +163,8 @@ internal static class PostgresRootSelfChecks
         Check(refused, "the ordinary provider path refuses a scoped recall");
         Check(!(await cold.CommitAsync(Batch(withdraw) with { Epoch = lease.Epoch + 1 }, stop)).Landed,
             "a mismatched epoch cannot recall the timer");
-        await bare.SubscribeAsync(new("recall-check", actor, "guard"), stop);
-        Check(!(await cold.CommitAsync(Batch(withdraw with { Row = withdraw.Row! with { Status = InstanceStatus.Finished }, Journal = """["end"]""", Unsubscribe = true }), stop)).Landed,
-            "the terminal precondition rejects the checkpoint after preparing its recall");
+        Check(!(await cold.CommitAsync(Batch(withdraw with { Row = row with { Revision = recallRevision + 2 }, Expected = recallRevision + 1 }), stop)).Landed,
+            "a checkpoint at another revision is refused together with its recall");
         await using (var db = Open())
             Check((await cold.LoadAsync([actor], stop)).Single().Revision == recallRevision &&
                 (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single() == stimulus &&
@@ -213,11 +186,11 @@ internal static class PostgresRootSelfChecks
         var peerRef = (await ingress.AdmitAsync(tenant, "peer", new("native", "wait"), cancellationToken: stop)).Reference;
         var peerCreator = (await ingress.ReadPendingCreatorAsync(tenant, peerRef, stop))!;
         var peer = peerCreator.Target.Id;
-        Check((await bare.CommitFirstRootAsync(tenant, peerRef, peerCreator, lease.For(0) with { Position = 1 }, window,
-            null, 1, "state", new Dictionary<string, string>(), """["start"]""", stop)).Landed, "second root created on the same partition");
         var peerClient = Client();
-        await peerClient.EnableRootSelfSendsAsync(stop);
+        await ProductStore.EnableOwnerAsync(peerClient, stop);
         await peerClient.BindWorkerRootsAsync([(tenant, peerRef)], stop);
+        Check((await peerClient.CommitAsync(new(0, lease.Epoch, await PositionAsync(), window, false,
+            [ProductStore.Birth(tenant, peerRef, peerCreator, "null", """["start"]""")], [], []), stop)).Landed, "second root created on the same partition");
         await ingress.AdmitDirectAsync(tenant, peerRef, "issue", "step", cancellationToken: stop);
         var peerInput = (await ingress.ReadPendingDirectAsync(tenant, peerRef, stop)).Single();
         var peerRow = (await peerClient.LoadAsync([peer], stop)).Single();
@@ -243,49 +216,12 @@ internal static class PostgresRootSelfChecks
         Check((await cold.CommitAsync(Batch(matched) with { Position = 2 }, stop)).Landed &&
             !await PendingTimer(siblingTimer) && await PendingTimer(peerTimer) && (await cold.LoadAsync([actor], stop)).Single().Revision == recallRevision + 3,
             "the same commit with this root's timer lands and leaves the second root's timer pending");
-        return await CheckHistoricalEventsAsync();
+        return 0;
 
-        async Task<int> CheckHistoricalEventsAsync()
+        async Task<long> PositionAsync()
         {
             await using var db = Open();
-            const string oldTrigger = """
-                CREATE OR REPLACE FUNCTION kernel_root_self_insert_v2() RETURNS trigger LANGUAGE plpgsql AS $fn$
-                DECLARE head text := split_part(NEW."Payload", chr(10), 1);
-                BEGIN
-                    IF left(head, 1) = 'B' THEN
-                        NEW."FoundationSelfContent" := decode(substr(NEW."Payload", length(head) + 2), 'base64');
-                        NEW."Payload" := head;
-                    END IF;
-                    RETURN NEW;
-                END $fn$;
-                CREATE OR REPLACE TRIGGER kernel_root_self_insert BEFORE INSERT ON "Messages" FOR EACH ROW
-                WHEN (NEW."InboxScope" = -5) EXECUTE FUNCTION kernel_root_self_insert_v2();
-                """;
-            await db.Database.ExecuteSqlRawAsync(oldTrigger, stop);
-            await Client().EnableRootSelfSendsAsync(stop);
-            Check(await db.Database.SqlQueryRaw<string>("""
-                SELECT attname::text AS "Value" FROM pg_attribute
-                WHERE attrelid = '"FoundationRootMessages"'::regclass AND attnum > 0 AND NOT attisdropped
-                ORDER BY attnum DESC LIMIT 1
-                """).SingleAsync(stop) == "JobGeneration", "the installed view retains the predecessor's column signature");
-            Check(await db.Database.SqlQueryRaw<bool>("""
-                SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = '"Messages"'::regclass AND tgname = 'kernel_root_self_insert'
-                    AND tgfoid = to_regprocedure('kernel_root_self_insert_v3()')) AS "Value"
-                """).SingleAsync(stop), "reopening upgrades the active trigger even when the latest function is already present");
-
-            await db.Database.ExecuteSqlRawAsync(oldTrigger, stop);
-            foreach (var eventKey in new[] { "event-a", "event-b", "event-c", "event-d" })
-            {
-                var match = Events.Route(new(eventKey, "previous", eventPayload, long.MaxValue), new(eventKey, actor, "wait"));
-                Check(await bare.AddEventAsync(match, stop), "the previous store records each matched event");
-            }
-            await RequireFormatRefusal(() => Client().EnableRootSelfSendsAsync(stop), "split payload");
-            await RequireFormatRefusal(() => bare.PollAsync(0, lease.Epoch, TimeSpan.Zero, 20, stop).AsTask(), "split payload");
-            Check(await db.Database.SqlQueryRaw<int>("""
-                SELECT count(*)::int AS "Value" FROM "Messages" WHERE "EventMatch" IS NOT NULL
-                    AND "Payload" = 'Body' AND "FoundationSelfContent" = convert_to('a', 'UTF8')
-                """).SingleAsync(stop) == 1, "reopening and generic delivery refuse the ambiguous predecessor payload and preserve its stored bytes");
-            return 0;
+            return await db.Partitions.Select(partition => partition.Position).SingleAsync(stop);
         }
 
         async Task<bool> PendingTimer(Message timer)
@@ -303,8 +239,10 @@ internal static class PostgresRootSelfChecks
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
+            // The poll reads statement_timestamp() and the settlement clock_timestamp(): both are pinned.
             if (At is not null && command.CommandText.Contains("\"Due\" <=", StringComparison.Ordinal))
-                command.CommandText = command.CommandText.Replace("clock_timestamp()", At, StringComparison.Ordinal);
+                command.CommandText = command.CommandText.Replace("clock_timestamp()", At, StringComparison.Ordinal)
+                    .Replace("statement_timestamp()", At, StringComparison.Ordinal);
             return new(result);
         }
     }

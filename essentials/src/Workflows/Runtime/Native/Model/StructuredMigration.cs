@@ -7,6 +7,7 @@ internal enum StructuredMigrationFinding
 {
     UnsupportedCheckpoint,
     VariableDeclarations,
+    ValuePolicy,
     LiveNode,
     LiveParent,
     AuthoredNode,
@@ -19,17 +20,28 @@ internal static class StructuredMigration
 {
     // The caller verifies that the actor is running or suspended, its bound definition is source,
     // and the checkpoint is at a readable model and activity version.
-    internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state)
+    internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state) =>
+        Validate(source, target, state, null, out _);
+
+    internal static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state,
+        INativeHostedComposites? hostedComposites, out Dictionary<string, JsonNode?> migratedStates)
     {
+        migratedStates = new(StringComparer.Ordinal);
         if (!state.Started || state.Mode is not (Modes.Balanced or Modes.Durable) ||
             (state.Frames.Count == 0 && state.Agenda.Count == 0) ||
-            state.Waits.Values.Any(wait => wait.Kind == "job" || !state.Frames.ContainsKey(wait.Frame)) ||
+            state.Waits.Values.Any(wait => wait.Kind is "job" || !state.Frames.ContainsKey(wait.Frame)) ||
             state.InterventionEnabled || state.CheckpointControl || state.Inboxes is { Count: > 0 })
             return StructuredMigrationFinding.UnsupportedCheckpoint;
 
         // This slice compares the declaration set. Adding defaults to an existing scope belongs to the apply step.
         if (!SameEntries(source.Variables, target.Variables, SameJson))
             return StructuredMigrationFinding.VariableDeclarations;
+
+        // A live node keeps its bindings, and the policy would change what its unchanged JavaScript bindings and programs
+        // yield, a live loop's condition included. The check does not look for JavaScript on the live nodes, so it also
+        // refuses a workflow that has none.
+        if (source.UndefinedAsNull != target.UndefinedAsNull || source.DefaultOnNull != target.DefaultOnNull || source.IncidentStrategy != target.IncidentStrategy)
+            return StructuredMigrationFinding.ValuePolicy;
 
         var live = new HashSet<string>(state.Results.Keys, StringComparer.Ordinal);
         if (state.TriggerNode is { } trigger) live.Add(trigger);
@@ -45,7 +57,7 @@ internal static class StructuredMigration
         foreach (var id in live.Order(StringComparer.Ordinal))
         {
             if (!source.Nodes.TryGetValue(id, out var before) || !target.Nodes.TryGetValue(id, out var after) ||
-                before.Type != after.Type)
+                before.Type != after.Type || !SameJson(Values.From(before.Hosted), Values.From(after.Hosted)))
                 return StructuredMigrationFinding.LiveNode;
             if (source.Parents.GetValueOrDefault(id)?.Id != target.Parents.GetValueOrDefault(id)?.Id)
                 return StructuredMigrationFinding.LiveParent;
@@ -63,83 +75,51 @@ internal static class StructuredMigration
         foreach (var (before, after) in comparisons)
         {
             if (!typeof(CompositeActivity).IsAssignableFrom(before.Type)) continue;
-            // A scheduled start has no Sequence cursor or chosen If branch until its frame executes.
-            // Another activation of the same node may already have a frame and must still be checked.
-            if ((before.Type == typeof(Sequence) || before.Type == typeof(If)) &&
-                !framesByNode.Contains(before.Id) && starts.Contains(before.Id)) continue;
-            var selected = framesByNode[before.Id].Select(frame => children[frame.Id].ToArray());
-            if (before.Type == typeof(Sequence))
+            if (before.Type == typeof(HostedComposite))
             {
-                if (!SameChildren(before.Children, after.Children) &&
-                    !CanEditSequence(before, after, selected))
-                    return StructuredMigrationFinding.SequencePrefix;
+                // A scheduled start has no composite state to transform; the target gets its own fresh callback.
+                foreach (var frame in framesByNode[before.Id])
+                {
+                    if (hostedComposites is null || after.Hosted is not { } registration)
+                        return StructuredMigrationFinding.UnsupportedCheckpoint;
+                    var composite = new NativeHostedComposite(registration.Activity, registration.PinnedVersion, registration.Outcomes);
+                    if (!hostedComposites.TryMigrateStructure(composite, before.Structure, after.Structure, frame.State, out var prepared))
+                        return StructuredMigrationFinding.UnsupportedCheckpoint;
+                    if (!JsonNode.DeepEquals(frame.State, prepared)) migratedStates.Add(frame.Id, prepared);
+                }
+                continue;
             }
-            else if (before.Type == typeof(If))
-            {
-                if (!SameChildren(before.Children, after.Children) && !CanEditIf(before, after, selected))
-                    return StructuredMigrationFinding.ChildLayout;
-            }
-            else if (before.Type == typeof(Parallel))
-            {
-                if (!SameChildren(before.Children.OrderBy(child => child.Id, StringComparer.Ordinal),
-                        after.Children.OrderBy(child => child.Id, StringComparer.Ordinal)))
-                    return StructuredMigrationFinding.ChildLayout;
-            }
-            else if (before.Type == typeof(ForEach) || before.Type == typeof(While))
-            {
-                if (before.Children.Count != 1 || !SameChildren(before.Children, after.Children))
-                    return StructuredMigrationFinding.ChildLayout;
-            }
-            else
-            {
-                // A graph, statechart or custom composite may refer to additional nodes in private state.
+
+            // The standalone Native simulator has its own authored nodes. Each opt-in supplies its own rule.
+            if (!typeof(IPrototypeStructureMigration).IsAssignableFrom(before.Type))
                 return StructuredMigrationFinding.UnsupportedCheckpoint;
-            }
+            var prototype = (IPrototypeStructureMigration)Activator.CreateInstance(before.Type)!;
+            var selections = framesByNode[before.Id].Select(frame => children[frame.Id].ToArray()).ToArray();
+            var scheduledOnly = !framesByNode.Contains(before.Id) && starts.Contains(before.Id);
+            if (prototype.ValidateStructure(before, after, selections, scheduledOnly) is { } refusal) return refusal;
         }
 
         return null;
     }
 
-    private static bool CanEditSequence(Node before, Node after, IEnumerable<string[]> selections)
-    {
-        var active = selections.ToArray();
-        if (active.Length == 0) return false;
-        foreach (var selected in active)
-        {
-            if (selected.Length != 1) return false;
-            var index = before.Children.FindIndex(child => child.Id == selected[0]);
-            if (index < 0 || after.Children.Count <= index ||
-                !SameChildren(before.Children.Take(index + 1), after.Children.Take(index + 1)))
-                return false;
-        }
-        return true;
-    }
-
-    private static bool CanEditIf(Node before, Node after, IEnumerable<string[]> selections)
-    {
-        var active = selections.ToArray();
-        if (active.Length == 0) return false;
-        foreach (var selected in active)
-        {
-            if (selected.Length != 1) return false;
-            var branch = before.Children.Find(child => child.Id == selected[0]);
-            if (branch is null || after.Children.FirstOrDefault(child => child.Slot == branch.Slot)?.Id != branch.Id)
-                return false;
-        }
-        return true;
-    }
-
-    private static bool SameChildren(IEnumerable<Node> before, IEnumerable<Node> after) =>
-        before.Select(child => (child.Id, child.Slot)).SequenceEqual(after.Select(child => (child.Id, child.Slot)));
-
     private static bool SameAuthoredNode(Node before, Node after) =>
         before.Slot == after.Slot && before.JobTimeout == after.JobTimeout &&
+        before.OutputAssignment == after.OutputAssignment &&
+        SameCompositeVariables(before.CompositeVariables, after.CompositeVariables) &&
+        (before.Script is null ? after.Script is null : before.Script.SameAs(after.Script)) &&
         SameEntries(before.Inputs, after.Inputs, SameBinding) &&
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
+        SameEntries(before.CaptureConversions, after.CaptureConversions, (left, right) => left == right) &&
+        SameEntries(before.NullContracts, after.NullContracts, (left, right) => left == right) &&
         before.Connections.SequenceEqual(after.Connections) &&
         SameEntries(before.Gateways, after.Gateways, (left, right) => left == right) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeCases(before), NativeRecoveryMaterial.DescribeCases(after)) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeGraph(before), NativeRecoveryMaterial.DescribeGraph(after));
+
+    private static bool SameCompositeVariables(IReadOnlyDictionary<string, NativeCompositeVariable>? before,
+        IReadOnlyDictionary<string, NativeCompositeVariable>? after) => before is null || after is null
+        ? before is null && after is null
+        : SameEntries(before, after, (left, right) => JsonNode.DeepEquals(left.Declaration, right.Declaration));
 
     private static bool SameBinding(Binding before, Binding after) =>
         (before, after) switch
@@ -147,10 +127,13 @@ internal static class StructuredMigration
             (LiteralBinding left, LiteralBinding right) => SameJson(left.Value, right.Value),
             (VariableBinding left, VariableBinding right) => left == right,
             (ResultBinding left, ResultBinding right) => left == right,
+            (SegmentedResultBinding left, SegmentedResultBinding right) => left.Node == right.Node &&
+                left.Segments.SequenceEqual(right.Segments, StringComparer.Ordinal),
             (ExpressionBinding left, ExpressionBinding right) => left == right,
             (InstanceBinding left, InstanceBinding right) => left == right,
             (HostExpressionBinding left, HostExpressionBinding right) => JsonNode.DeepEquals(
                 NativeRecoveryMaterial.DescribeBinding(left), NativeRecoveryMaterial.DescribeBinding(right)),
+            (ConvertedBinding left, ConvertedBinding right) => left.Conversion == right.Conversion && left.Part == right.Part && SameBinding(left.Source, right.Source),
             _ => false,
         };
 

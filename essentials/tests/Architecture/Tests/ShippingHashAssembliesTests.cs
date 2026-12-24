@@ -11,16 +11,16 @@ public sealed class ShippingHashAssembliesTests(ITestOutputHelper output)
     public void Inventory_includes_hosts_and_all_Studio_CSharp_roots()
     {
         var projects = ShippingHashAssemblies.Discover(RepoPaths.RepoRoot, Configuration);
-        Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("apps/Elsa.Workbench.Host/", StringComparison.Ordinal));
-        Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("apps/Elsa.Foundation.Host/", StringComparison.Ordinal));
-        Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("Studio/src/", StringComparison.Ordinal));
+        Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("server/apps/Elsa.Workbench.Host/", StringComparison.Ordinal));
+        Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("server/apps/Elsa.Foundation.Host/", StringComparison.Ordinal));
+        Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("studio/src/", StringComparison.Ordinal));
         Assert.Contains(projects, project => project.Path.Replace('\\', '/').Contains("extensions/Connections/studio/", StringComparison.Ordinal));
         Assert.DoesNotContain(projects, project => !ModuleRoots.IsNotTestFile(RepoPaths.RepoRoot, project.Path));
-        var preferences = projects.Where(project => project.Path.Replace('\\', '/').Contains("essentials/src/Studio/Preferences/", StringComparison.Ordinal)).ToArray();
+        var preferences = projects.Where(project => project.Path.Replace('\\', '/').Contains("essentials/src/Preferences/", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(preferences);
         Assert.All(preferences,
             project => Assert.False(ShippingHashAssemblies.IsStudioProject(RepoPaths.RepoRoot, project.Path)));
-        Assert.All(projects.Where(project => project.Path.Replace('\\', '/').Contains("Studio/src/", StringComparison.Ordinal) ||
+        Assert.All(projects.Where(project => project.Path.Replace('\\', '/').Contains("studio/src/", StringComparison.Ordinal) ||
             project.Path.Replace('\\', '/').Contains("/studio/", StringComparison.Ordinal)),
             project => Assert.True(ShippingHashAssemblies.IsStudioProject(RepoPaths.RepoRoot, project.Path)));
     }
@@ -281,7 +281,7 @@ public sealed class ShippingHashAssembliesTests(ITestOutputHelper output)
             var backend = WriteProject("essentials/src/Fixture", backendName,
                 FixtureCompiler.Compile(backendName, "public static class Backend { public static void Call(FixtureCommon.Argument value) { } }", [common]));
             var backendAssembly = compiler.LoadFromAssemblyPath(backend.AssemblyPath);
-            var studio = WriteProject("Studio/src/Fixture", studioName,
+            var studio = WriteProject("studio/src/Fixture", studioName,
                 FixtureCompiler.Compile(studioName, "public class Derived : FixtureCommon.Argument { public void Run() => Backend.Call(this); }", [common, backendAssembly]));
             WriteDependencies(backend, [(commonName, commonPath)]);
             WriteDependencies(studio, [(commonName, commonPath), (backendName, backend.AssemblyPath)]);

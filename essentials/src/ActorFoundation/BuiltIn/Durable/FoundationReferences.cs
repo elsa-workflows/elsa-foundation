@@ -286,9 +286,9 @@ public sealed partial class InMemoryStore
     private static void ValidateFoundationHeader(TurnCommit turn)
     {
         if (turn.FoundationHeader is not { } header) return;
-        if (turn.Row is not { Retired: false } || header.Labels.Count > 4 ||
+        if (turn.Row is not { Retired: false } || header.Labels.Count > HeaderLimits.MaxLabels ||
             header.Labels.Any(label => Encoding.UTF8.GetByteCount(label.Key) > 1024 || Encoding.UTF8.GetByteCount(label.Value) > 1024))
-            throw new StoreException(Failure.Definite, "Actor headers carry at most four labels, with each name and value at most 1,024 bytes.");
+            throw new StoreException(Failure.Definite, "Actor headers carry at most five labels, with each name and value at most 1,024 bytes.");
     }
 
     private void RecordFoundationMetadata(TurnCommit turn, InstanceRow row, InstanceRow? previous, long now, Message? firstExpiry)

@@ -10,7 +10,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
 
-// K10 (#4229): on the shipped format 25, a root's output reaches the callers its owner holds for it, whichever turn
+// K10 (#4229): on the shipped format, a root's output reaches the callers its owner holds for it, whichever turn
 // consumed their delivery, and a Native workflow that ends Faulted commits, its held callers answered with that end, as
 // the in-memory reference's Worker.Release does. One node runs through PostgresPreviewHostedService with held requests.
 internal static class PostgresHeldCallerChecks
@@ -25,68 +25,68 @@ internal static class PostgresHeldCallerChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-caller check uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("orders", Wf.Sequence("main",
-                Wf.HttpEndpoint("start", "orders"),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
-                Wf.Respond("created", "created", 201))))
-            .Add(Wf.Workflow("approval", Wf.Sequence("main",
+            .Add(Wf.Workflow("orders", TestWf.Sequence("main",
+                PrototypeHttp.HttpEndpoint("start", "orders"),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                PrototypeHttp.Respond("created", "created", 201))))
+            .Add(Wf.Workflow("approval", TestWf.Sequence("main",
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
-                Wf.Respond("approved", "approved"))))
-            .Add(Wf.Workflow("slow", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/slow", expectedStatusCodes: [200]),
-                Wf.Respond("late", "late"))))
-            .Add(Wf.Workflow("refused", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/ok",
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                PrototypeHttp.Respond("approved", "approved"))))
+            .Add(Wf.Workflow("slow", TestWf.Sequence("main",
+                TestWf.Http("send", "https://partner.example/slow", expectedStatusCodes: [200]),
+                PrototypeHttp.Respond("late", "late"))))
+            .Add(Wf.Workflow("refused", TestWf.Sequence("main",
+                TestWf.Http("send", "https://partner.example/ok",
                     headers: Binding.Literal(new JsonObject { ["Authorization"] = "Bearer not-through-a-connection" })),
-                Wf.Respond("unreached", "unreached"))))
+                PrototypeHttp.Respond("unreached", "unreached"))))
             // A fault in the turn that applies a successful job result.
-            .Add(Wf.Workflow("fault-after-job", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
-                Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault after a successful job")))))
-            .Add(Wf.Workflow("faults", Wf.Sequence("main", Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a deliberate fault")))))
-            .Add(Wf.Workflow("quick", Wf.Sequence("main", Wf.WriteLine("done", "done"))))
+            .Add(Wf.Workflow("fault-after-job", TestWf.Sequence("main",
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+                TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault after a successful job")))))
+            .Add(Wf.Workflow("faults", TestWf.Sequence("main", TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a deliberate fault")))))
+            .Add(Wf.Workflow("quick", TestWf.Sequence("main", TestWf.WriteLine("done", "done"))))
             // A fault in the same first turn that issues a job.
-            .Add(Wf.Workflow("fault-beside-issue", Wf.Parallel("both", null,
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
-                Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a job")))))
+            .Add(Wf.Workflow("fault-beside-issue", TestWf.Parallel("both", null,
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
+                TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a job")))))
             // A fault in a later turn while a timed job runs.
-            .Add(Wf.Workflow("fault-beside-job", Wf.Parallel("both", null,
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
-                Wf.Sequence("then", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                    Wf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a running job"))))))
-            // More activities than one turn's cap, on a host that does not split a burst.
-            .Add(Wf.Workflow("many", Wf.Sequence("main",
-                Wf.ForEach("each", Binding.Literal(new JsonArray([.. Enumerable.Range(0, 1_200).Select(i => (JsonNode?)i)])),
-                    Wf.Set("step", "last", Binding.Literal(1))))))
+            .Add(Wf.Workflow("fault-beside-job", TestWf.Parallel("both", null,
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
+                TestWf.Sequence("then", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                    TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a running job"))))))
+            // The collection limit is enforced before scheduling the body.
+            .Add(Wf.Workflow("many", TestWf.Sequence("main",
+                TestWf.ForEach("each", Binding.Literal(new JsonArray([.. Enumerable.Range(0, 1_000).Select(i => (JsonNode?)i)])),
+                    Wf.Set("step", "last", Binding.Expr("currentItem + currentIndex")))), ("last", 0)))
+            .Add(Wf.Workflow("too-many",
+                TestWf.ForEach("each", Binding.Literal(new JsonArray([.. Enumerable.Range(0, 1_001).Select(i => (JsonNode?)i)])),
+                    TestWf.Fault("unreached", Binding.Literal("body-ran"), Binding.Literal("The body must not run.")))))
             // A Parallel that one branch completes, cancelling the other branch's running timed job: the root finishes in the
             // cancelling turn, or in a later one before the job answers.
-            .Add(Wf.Workflow("cancel-finish", Wf.Sequence("main",
-                Wf.Parallel("par", 1, Wf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
-                    Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
-                Wf.WriteLine("after", "after"))))
-            .Add(Wf.Workflow("cancel-later", Wf.Sequence("main",
-                Wf.Parallel("par", 1, Wf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
-                    Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
+            .Add(Wf.Workflow("cancel-finish", TestWf.Sequence("main",
+                TestWf.Parallel("par", 1, TestWf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
+                    TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
+                TestWf.WriteLine("after", "after"))))
+            .Add(Wf.Workflow("cancel-later", TestWf.Sequence("main",
+                TestWf.Parallel("par", 1, TestWf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
+                    TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve-again"),
-                Wf.WriteLine("after", "after"))))
+                TestWf.WriteLine("after", "after"))))
             // A loop that never waits, on a host without self-sends.
-            .Add(Wf.Workflow("spins", Wf.Sequence("main", Wf.While("forever", Binding.Literal(true), Wf.Set("step", "x", Binding.Literal(1)))), ("x", 0)));
+            .Add(Wf.Workflow("spins", TestWf.Sequence("main", TestWf.While("forever", Binding.Literal(true), Wf.Set("step", "x", Binding.Literal(1)))), ("x", 0)));
         var routes = new HttpRoutes(registry);
         var partner = new Partner();
-        // The store format says whether the node takes self-sends; format 25 takes none.
-        var selfSends = PostgresPreviewHosting.TakesSelfSends(Open);
-        Require(!selfSends, "the shipped format takes no self-sends, so the model runs a burst in one turn");
+        // Opt out of self-sends in the model to exercise its single-turn burst limit on the shipped store.
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) }, SelfSends = selfSends })]);
+            new NativeExecutionOptions { SelfSends = false }.WithHttp(new NativeHttpOptions { Client = new HttpClient(partner) }))]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
@@ -191,11 +191,20 @@ internal static class PostgresHeldCallerChecks
             }
             Require(true, "the Delete retires it");
 
-            // (h) A ForEach over 1,200 items finishes on a host that does not split a burst at the activity cap.
+            // (h) The last iteration at the exact limit runs with both iteration bindings, and the next size faults.
             var many = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("many")), "many-1", Contract.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
-            Require(await SettledAsync(many) is { Status: InstanceStatus.Finished },
-                "a ForEach over 1,200 items finishes in one burst on a host without self-sends");
+            var foreachEnd = await SettledAsync(many);
+            Require(foreachEnd is { Status: InstanceStatus.Finished, State: not null } &&
+                    Json.Read<NativeState>(foreachEnd.State).Variables["last"]?.GetValue<int>() == 1_998,
+                "a ForEach over 1,000 items finishes in one burst with the correct final item and index");
+            var tooMany = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("too-many")), "too-many-1", Contract.Kinds.Start,
+                cancellationToken: stop)).Actor!.Value;
+            var refusedLoop = await SettledAsync(tooMany);
+            using (var header = System.Text.Json.JsonDocument.Parse(refusedLoop?.TypeData ?? "{}"))
+                Require(refusedLoop is { Status: InstanceStatus.Faulted } &&
+                        header.RootElement.GetProperty("SubStatus").GetString() == "foreach.items.limit",
+                    "a ForEach over 1,001 items faults with the collection limit before its body runs");
 
             // (i) A Parallel completed by its signal cancels the running timed job and finishes in the same turn: the job is
             // settled in the Finished commit, and its late input settles nothing.

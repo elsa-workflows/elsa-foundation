@@ -49,7 +49,7 @@ internal static class ScopedContextReaders
         }
         var definition = new StructuralDefinition([new("r", NodeKind.Root, Initial: "Parent"), new("Parent", NodeKind.Compound, "r", "A"), new("A", NodeKind.Atomic, "Parent")], []);
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(definition)));
-        var root = nested ? Wf.Flowchart("outer", [machine], []) : machine;
+        var root = nested ? TestWf.Flowchart("outer", [machine], []) : machine;
         NativeWorkflows.Registry.Add(Wf.Workflow("scope-context-reader", root));
         Apply(new("take", Actor().Id)); Apply(new("add", M: new("start", target, Kinds.Start, Start: NativeModel.Spec("scope-context-reader", mode)))); Drain();
         var row = world.Store.Instances[target.Id]; var json = JsonNode.Parse(row.State)!;

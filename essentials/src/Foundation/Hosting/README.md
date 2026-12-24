@@ -27,11 +27,8 @@ Eager activation and automatic shell reload after package changes are enabled by
 ```csharp
 const string HostOwner = "My.Host";
 
-var shellActivation = builder.AddFoundationShellHosting(shells => shells
+builder.AddFoundationShellHosting(shells => shells
     .WithWebRouting(options => options.ExcludePaths = ["/health/live", "/health/ready"]));
-
-// The shell-activation Attention item, served by every active shell's Attention endpoint.
-builder.Services.AddSingleton<IAttentionContributor>(new ShellActivationAttentionContributor(shellActivation));
 
 var app = builder.Build();
 app.MapFoundationHealth(HostOwner); // /health/live and /health/ready
@@ -44,10 +41,11 @@ if (moduleManagement.Enabled)
 
 The module-management endpoints need `AddNuplaneAdmin()` and the host's `ManualReconcileCoordinator` and `INuplaneAdminOperations` shared with shells, as `Elsa.Foundation.Host` composes them.
 
-## Cross-domain contributions
+## Optional Attention
 
-This package implements a contributor contract from another domain:
-
-- **`IAttentionContributor`** *(Core, `Elsa.Attention.Core`)*: `ShellActivationAttentionContributor` adds one Attention item for each shell whose activation failed and that is not active now: a warning for a fault, critical when an EF module refused activation. The host registers it on its root container and CShells copies it into each shell, so every active shell's Attention endpoint lists it.
-  - Known impl: `ShellActivationAttentionContributor`.
-  - Catalog: none yet; the Attention domain has no `EXTENSION_POINTS.md`.
+Host authors who previously registered `ShellActivationAttentionContributor` from
+`Elsa.Foundation.Hosting` should enable `AttentionApi` from `Elsa.Attention.Api` and remove
+the direct contributor registration. Upgrade the host and `Elsa.Attention.Api` together so the
+feature can use the new shared activation tracker contract. If your feed inherits the sample
+Foundation pins, select an Attention API version from the matching release before upgrading.
+Enable `ModularityAttention` from the same package for catalog and schema diagnostics.

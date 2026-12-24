@@ -194,14 +194,14 @@ public sealed class HostFunctionArgumentTests
     [InlineData("while (true) { try { acme.readOrder(); } catch (e) { } }")]
     public async Task Statement_limit_counts_across_host_function_calls(string source)
     {
-        await Assert.ThrowsAsync<global::Jint.Runtime.StatementsCountOverflowException>(() =>
+        await ThrowsEngineFailureAsync<global::Jint.Runtime.StatementsCountOverflowException>(() =>
             RunAsync(source, configure: feature => { feature.MaxStatements = 1_000; feature.ExecutionTimeout = null; }));
     }
 
     [Fact]
     public async Task Timeout_counts_across_host_function_calls()
     {
-        await Assert.ThrowsAsync<TimeoutException>(() =>
+        await ThrowsEngineFailureAsync<TimeoutException>(() =>
             RunAsync("variables.order.price = 1; while (true) acme.readOrder();", configure: feature =>
             {
                 feature.ExecutionTimeout = TimeSpan.FromMilliseconds(200);
@@ -251,7 +251,7 @@ public sealed class HostFunctionArgumentTests
     [Fact]
     public async Task Script_code_in_host_work_counts_its_statements()
     {
-        await Assert.ThrowsAsync<global::Jint.Runtime.StatementsCountOverflowException>(() => RunAsync(
+        await ThrowsEngineFailureAsync<global::Jint.Runtime.StatementsCountOverflowException>(() => RunAsync(
             "var n = 0; for (var j = 0; j < 30; j++) acme.echo({ toJSON: function () { for (var k = 0; k < 4000; k++) n++; return 1; } }); return n;",
             configure: feature => { feature.MaxStatements = 10_000; feature.ExecutionTimeout = null; }));
     }
@@ -259,7 +259,7 @@ public sealed class HostFunctionArgumentTests
     [Fact]
     public async Task Script_code_in_host_work_counts_the_memory_it_keeps()
     {
-        await Assert.ThrowsAsync<global::Jint.Runtime.MemoryLimitExceededException>(() => RunAsync(
+        await ThrowsEngineFailureAsync<global::Jint.Runtime.MemoryLimitExceededException>(() => RunAsync(
             "var keep = []; for (var i = 0; i < 20; i++) acme.echo({ toJSON: function () { keep.push('x'.repeat(20000000) + i); return 1; } }); return keep.length;",
             configure: feature => { feature.MaxMemoryProfile = MemoryProfile.Low; feature.ExecutionTimeout = null; }));
     }
@@ -270,7 +270,7 @@ public sealed class HostFunctionArgumentTests
     [InlineData("var s = 'x'.repeat(400000); var keep = []; for (var i = 0; i < 1200; i++) keep.push(acme.echo(s)); return 1;")]
     public async Task Memory_the_script_keeps_from_host_work_counts(string source)
     {
-        await Assert.ThrowsAsync<global::Jint.Runtime.MemoryLimitExceededException>(() =>
+        await ThrowsEngineFailureAsync<global::Jint.Runtime.MemoryLimitExceededException>(() =>
             RunAsync(source, configure: feature => { feature.MaxMemoryProfile = MemoryProfile.Low; feature.ExecutionTimeout = null; }));
     }
 
@@ -278,7 +278,7 @@ public sealed class HostFunctionArgumentTests
     [Fact]
     public async Task Errors_the_script_keeps_from_function_calls_count()
     {
-        await Assert.ThrowsAsync<global::Jint.Runtime.MemoryLimitExceededException>(() => RunAsync(
+        await ThrowsEngineFailureAsync<global::Jint.Runtime.MemoryLimitExceededException>(() => RunAsync(
             "var name = 'n'.repeat(100000); var o = { [name]: function () { try { acme.echo(function () { }); } catch (e) { return e; } } };" +
             " var keep = []; for (var i = 0; i < 3000; i++) keep.push(o[name]()); return 1;",
             configure: feature => { feature.MaxMemoryProfile = MemoryProfile.Low; feature.ExecutionTimeout = null; }));
@@ -374,5 +374,13 @@ public sealed class HostFunctionArgumentTests
         public JsonElement? Written { get; private set; }
 
         public void Write(string name, JsonElement? value) => Written = value;
+    }
+
+    // An engine failure reaches the caller wrapped; the tests assert on the engine exception inside.
+    private static async Task<T> ThrowsEngineFailureAsync<T>(Func<Task> work)
+        where T : Exception
+    {
+        var failure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(work);
+        return Assert.IsType<T>(failure.InnerException);
     }
 }

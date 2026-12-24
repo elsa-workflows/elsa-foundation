@@ -5,6 +5,7 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Models;
 using Elsa.Expressions.JavaScript.Jint.Options;
 using Elsa.Primitives.Models;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -36,7 +37,7 @@ public sealed class JintCallDepthTests
         });
         using var scope = provider.CreateScope();
         Assert.Equal(42, Evaluate(scope, surface, "return 42;", variables).GetInt32());
-        Assert.Throws<RecursionDepthOverflowException>(() => Evaluate(scope, surface,
+        ThrowsEngineFailure<RecursionDepthOverflowException>(() => Evaluate(scope, surface,
             "function f() { return g(); } function g() { return 42; } return f();", variables));
     }
 
@@ -71,5 +72,13 @@ public sealed class JintCallDepthTests
         public bool IsReadOnly(string name) => false;
         public ExpressionVariableRead Read(string name) => throw new InvalidOperationException("The unused variable must not be read.");
         public void Write(string name, JsonElement? value) => throw new InvalidOperationException("The unused variable must not be written.");
+    }
+
+    // An engine failure reaches the caller wrapped; the test asserts on the engine exception inside.
+    private static T ThrowsEngineFailure<T>(Func<object> work)
+        where T : Exception
+    {
+        var failure = Assert.Throws<JavaScriptEvaluationException>(work);
+        return Assert.IsType<T>(failure.InnerException);
     }
 }

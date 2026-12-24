@@ -19,6 +19,8 @@ public sealed class HttpResponseInstructionDelivery(
     IActivityExecutionStateStore activityExecutionStateStore,
     IEnumerable<IHttpContentFactory> contentFactories)
 {
+    private const string WorkflowInstanceIdHeader = "x-elsa-workflow-instance-id";
+    private static readonly object CommittedExecution = new();
     private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly JsonWriterOptions BodyWriterOptions = new()
     {
@@ -53,7 +55,7 @@ public sealed class HttpResponseInstructionDelivery(
                 var instruction = payload.Deserialize<HttpResponseInstruction>(SerializerOptions)
                     ?? throw new InvalidOperationException(
                         $"Committed HTTP response instruction '{state.InvocationId}' resolved to null.");
-                await WriteAsync(response, instruction, cancellationToken);
+                await WriteAsync(response, instruction, workflowExecutionId, contentFactories, cancellationToken);
                 return true;
             }
         }
@@ -61,14 +63,30 @@ public sealed class HttpResponseInstructionDelivery(
         return false;
     }
 
+    internal static void ReserveWorkflowInstanceHeader(HttpResponse response)
+    {
+        if (!response.HasStarted)
+            response.OnStarting(static state =>
+            {
+                var target = (HttpResponse)state;
+                if (target.HttpContext.Items.TryGetValue(CommittedExecution, out var committed) && committed is string id)
+                    target.Headers[WorkflowInstanceIdHeader] = id;
+                else
+                    target.Headers.Remove(WorkflowInstanceIdHeader);
+                return Task.CompletedTask;
+            }, response);
+    }
+
     private static bool IsResponseInstructionCompletion(ActivityExecutionState state) =>
         state.Status == ActivityExecutionStatus.Completed &&
         state.Completion is { Result.Presence: ValuePresence.Present, Result.InlineValue: not null } completion &&
         StringComparer.Ordinal.Equals(completion.Result.Type.Alias, ResultTypeAlias);
 
-    private async ValueTask WriteAsync(
+    internal static async ValueTask WriteAsync(
         HttpResponse response,
         HttpResponseInstruction instruction,
+        string workflowExecutionId,
+        IEnumerable<IHttpContentFactory> contentFactories,
         CancellationToken cancellationToken)
     {
         response.StatusCode = instruction.StatusCode;
@@ -76,6 +94,8 @@ public sealed class HttpResponseInstructionDelivery(
         foreach (var (name, values) in instruction.Headers)
             response.Headers[name] = values;
 
+        response.HttpContext.Items[CommittedExecution] = workflowExecutionId;
+        response.Headers[WorkflowInstanceIdHeader] = workflowExecutionId;
         var body = BodyText(instruction.Body);
         var contentType = string.IsNullOrWhiteSpace(instruction.ContentType)
             ? InferContentType(instruction.Body)
@@ -88,7 +108,7 @@ public sealed class HttpResponseInstructionDelivery(
             return;
         }
 
-        var factory = MatchContentFactory(contentType);
+        var factory = MatchContentFactory(contentFactories, contentType);
         if (factory is not null)
         {
             using var content = factory.CreateHttpContent(body, contentType);
@@ -125,7 +145,7 @@ public sealed class HttpResponseInstructionDelivery(
     private static string InferContentType(JsonElement? body) =>
         body is { ValueKind: JsonValueKind.String } ? "text/plain" : "application/json";
 
-    private IHttpContentFactory? MatchContentFactory(string? contentType)
+    private static IHttpContentFactory? MatchContentFactory(IEnumerable<IHttpContentFactory> contentFactories, string? contentType)
     {
         if (string.IsNullOrWhiteSpace(contentType))
             return null;

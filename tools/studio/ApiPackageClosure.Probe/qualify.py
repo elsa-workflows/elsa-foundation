@@ -18,7 +18,7 @@ import zipfile
 
 
 REPO = Path(__file__).resolve().parents[3]
-SUPPORT_PROJECTS = {item["id"]: item["project"] for item in json.loads((REPO / "tools/ci/studio-package-identities.json").read_text())["support_projects"] if item.get("hosting_required")}
+SUPPORT_PROJECTS = {item["id"]: item["project"] for item in json.loads((REPO / "tools/ci/studio-package-identities.json").read_text())["support_projects"] if item.get("api_required")}
 IDS = ("Elsa.Studio.Core", "Elsa.Studio.Api") + tuple(SUPPORT_PROJECTS)
 
 
@@ -119,7 +119,7 @@ def qualify(args):
         else:
             version = args.version
             for package_id in IDS:
-                project = REPO / SUPPORT_PROJECTS.get(package_id, "Studio/src/essentials/" + package_id + "/" + package_id + ".csproj")
+                project = REPO / SUPPORT_PROJECTS.get(package_id, "studio/src/essentials/" + package_id + "/" + package_id + ".csproj")
                 run("pack-" + package_id, ["dotnet", "pack", str(project), "-c", "Release", "-p:Version=" + version, "-o", str(feed)], REPO)
 
         packages = {identity(path)[0]: path for path in feed.glob("*.nupkg")}
@@ -164,10 +164,10 @@ app.Run();
         config = ET.Element("configuration")
         sources = ET.SubElement(config, "packageSources")
         ET.SubElement(sources, "clear")
-        for key, value in (("candidate", str(feed)), ("nuget.org", "https://api.nuget.org/v3/index.json"), ("CShells", "https://f.feedz.io/valence-works/cshells/nuget/index.json")):
+        for key, value in (("candidate", str(feed)), ("nuget.org", "https://api.nuget.org/v3/index.json")):
             ET.SubElement(sources, "add", key=key, value=value)
         mapping = ET.SubElement(config, "packageSourceMapping")
-        for key, patterns in (("candidate", IDS), ("nuget.org", ("*",)), ("CShells", ("CShells", "CShells.*"))):
+        for key, patterns in (("candidate", IDS), ("nuget.org", ("*", "CShells", "CShells.*"))):
             node = ET.SubElement(mapping, "packageSource", key=key)
             for pattern in patterns:
                 ET.SubElement(node, "package", pattern=pattern)

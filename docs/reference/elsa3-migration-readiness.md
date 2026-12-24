@@ -14,9 +14,27 @@ in the API response; this page is the checklist, the response is the authority f
 ## Incident handling
 
 An explicit Elsa 3 `FaultStrategy` or `ContinueWithIncidentsStrategy` becomes the corresponding Elsa 4 workflow strategy.
-For a workflow that omits the option, configure the Elsa 4 host's `IncidentStrategyCatalogOptions.DefaultStrategy` to match
-the Elsa 3 host's effective `IncidentOptions.DefaultIncidentStrategy`. The Elsa 3.6.3 example server selects
-`ContinueWithIncidentsStrategy`. The unconfigured Elsa 4 host uses `Fault`. A custom strategy requires an explicit migration.
+Any other strategy type on a workflow is refused with `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`. In Elsa 3, set the
+built-in that comes closest, or clear the option, and export again. To keep the custom handling, write it as an Elsa 4
+incident strategy afterwards and select it on the converted workflow. A reusable workflow imports as an activity,
+where the calling workflow's strategy applies, so its own is not read.
+
+**The host default.** A workflow that omits the option takes the default of the Elsa 4 host that publishes it, and keeps
+it: the strategy is fixed when the workflow is published. In Elsa 3 it took the host's
+`IncidentOptions.DefaultIncidentStrategy`, or `FaultStrategy` when the host set none. The unconfigured Elsa 4 host uses
+`Fault`, so nothing changes unless the Elsa 3 host set a default. The Elsa 3.6.3 example server sets
+`ContinueWithIncidentsStrategy`. When the Elsa 3 host set a default, register the same one on the Elsa 4 host before
+publishing:
+
+```csharp
+services.AddSingleton(new IncidentStrategyCatalogOptions
+{
+    DefaultStrategy = IncidentStrategyBuiltIns.ContinueWithIncidentsReference
+});
+```
+
+Or set the strategy on each workflow in Elsa 3 before exporting, so the converter fixes it on the workflow. The other
+workflow options are listed in the mapping README's [behaviour notes](../../extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
 
 ## Nulls and missing starting values (S-2)
 
@@ -154,11 +172,21 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
 - The import keeps the Elsa 3 definition id as the Elsa 4 workflow definition id, so the dispatching activity's
   definition id stays as it is.
 - Publish the called workflow before the caller.
-- Execute Workflow becomes a durable dispatch in Elsa 4 rather than an in-process call
-  (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`); review whether the caller depends on in-process behaviour.
-- **Outputs do not carry over.** A captured Execute Workflow result is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`),
-  so remove the capture before exporting. After import, a caller that needs an output reads it from the Elsa 4 Dispatch
-  Workflow's `Result`, which holds the called workflow's outputs when it waits for completion.
+- A child a workflow waits for is cancelled when that workflow is cancelled
+  (`ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`); Elsa 3 left the child running. A child that must finish
+  whatever happens to its caller is dispatched without waiting.
+- Execute Workflow starts the child as a workflow of its own in Elsa 4 and waits for it
+  (`ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE`); Elsa 3 ran the child at once, in the same call that ran the caller. When an
+  HTTP request starts the caller, the child no longer runs inside that request: it cannot read it, and a Write HTTP
+  Response in the child does not answer it. Move the request and response handling to the caller, and pass values as
+  inputs and outputs.
+- **A captured Execute Workflow result converts** (spec 1245 FR-010). The converted Dispatch Workflow captures its
+  `Output`, the called workflow's named outputs, into the same variable, and every read of that variable is rewritten
+  to the Elsa 4 value it stood for. Dispatch Workflow has no `Result` output; its outputs are `Output`, `Status` and
+  `ChildWorkflowExecutionId`. `Output` is `{}` unless the child completed.
+  The capture is refused (`ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`) when the variable has another writer, when a read
+  uses a member Elsa 3's result did not have, when Liquid reads anything but `.Output`, or when a script in scope
+  reads variables by a computed name. The guidance names the read or the writer to change in Elsa 3.
 - Correlate, Set Name and Finish now act on the called workflow, not the caller (see item 2 of the checklist).
 
 ## Checklist per collection
@@ -174,13 +202,21 @@ with **Dispatch Workflow** or **Execute Workflow** instead; otherwise that calle
 
 ## Before the first import (operators)
 
-- The host composes `Elsa3ImportActivitiesPublishing` (it needs `WorkflowsPublishingApi`); without it, an apply that
+- For browser-based imports, Studio Workbench enables [`Elsa3ImportStudio` by default](../../studio/README.md#import-from-elsa-3);
+  other Studio hosts must load the module and enable its shell feature. Studio shows **Import from Elsa 3** only when
+  the selected backend advertises the `elsa.api.elsa3-import` v1 capability with both `import-collections` and
+  `apply-drafts` links.
+- The backend host composes `Elsa3ImportActivitiesPublishing` (it needs `WorkflowsPublishingApi`); without it, an apply that
   selects a reusable workflow is refused with `ELS3-REUSABLE-PUBLISHING-UNAVAILABLE`.
 - Built-in activities come from the host's CLR reconciliation. An activity the host's catalog lacks is refused at
   conversion (`ELS3-ACTIVITY-VERSION-UNAVAILABLE`); one in the catalog but not published is refused at publish with the
   publisher's dependency diagnostic.
 - The engineer who applies an import holds `elsa3-import:manage` and `workflows/publishing:manage`, because the apply
   publishes the imported activities.
+- Elsa 3 host-level defaults are not carried, because they are not part of a workflow definition and the export does
+  not hold them. Examples are a default commit strategy and a default incident strategy registered on the Elsa 3 host.
+  Set the Elsa 4 counterpart on the Elsa 4 host or on each converted workflow: the incident strategy as described under
+  [Incident handling](#incident-handling), and the persistence mode in place of a commit strategy.
 
 ## After an apply
 

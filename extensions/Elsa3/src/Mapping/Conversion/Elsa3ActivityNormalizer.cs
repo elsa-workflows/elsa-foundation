@@ -45,7 +45,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     /// <summary>The deepest an activity may sit below the root in nested Sequence containers (4 levels each): 14.</summary>
     internal const int MaxSequenceNestingDepth = (MaxNodeJsonLevel - RootJsonLevel) / 4;
-    private const string ParallelTypeKey = "Elsa.Activities.Parallel.Activities.Parallel";
+    private const string ParallelTypeKey = "Elsa.Parallel";
 
     private static readonly JsonSerializerOptions Elsa3JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly JsonElement JsonNull = JsonSerializer.SerializeToElement<object?>(null, options: Elsa.Serialization.Core.JsonBaseline.Options);
@@ -65,7 +65,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 : "The converted workflow keeps native Elsa 4 null and undefined rules.",
             applyPolicies ? "These policies remain pinned when the workflow is exported and imported without the converter."
                 : "Explicit null for a non-nullable target and consumed undefined values are refused.", "$.strategyOptions.nullHandling"));
-        MapIncidentStrategy(plan);
+        MapWorkflowOptions(plan);
         if (clone.Root is null)
             return plan;
 
@@ -84,28 +84,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
         return plan;
     }
 
-    private static void MapIncidentStrategy(Elsa3ConversionPlan plan)
-    {
-        if (plan.Definition.Options?.IncidentStrategyType is not { } source)
-            return;
-
-        var parts = source.Split(',', 3, StringSplitOptions.TrimEntries);
-        if (parts.Length == 1 || string.Equals(parts[1], "Elsa.Workflows.Core", StringComparison.OrdinalIgnoreCase))
-        {
-            plan.IncidentStrategy = parts[0] switch
-            {
-                "Elsa.Workflows.IncidentStrategies.FaultStrategy" => IncidentStrategyBuiltIns.FaultReference,
-                "Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy" => IncidentStrategyBuiltIns.ContinueWithIncidentsReference,
-                _ => null
-            };
-        }
-        if (plan.IncidentStrategy is null)
-            plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-                NoCounterpart, "The workflow's incident strategy has no Elsa 4 conversion.",
-                "Select a supported built-in incident strategy in Elsa 3 or migrate this workflow's custom incident handling separately.",
-                "$.options.incidentStrategyType"));
-    }
-
     /// <summary>
     /// The guidance of <see cref="Elsa3ActivityDiagnosticCodes.InputDefaultRequired"/>. It names no default to declare: an Elsa 3.6.3 input has no default and no required flag, and held null
     /// when it was not supplied (<c>WorkflowDefinitionActivity.CopyInputOutputToVariablesAsync</c> sets the input's variable
@@ -120,7 +98,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "A DateTime input shows the difference. In a workflow that is used as an activity, Elsa 3 converted what the caller passed to a date and time: a script got a date " +
         "('getAcmeDue().getFullYear()' works), and a script that put it in a request body with JSON.stringify wrote it in the form '2026-01-05T10:00:00.000Z'. " +
         "Typed Object, a caller that passes a text gives the script that text: it has no date members, and it reaches a request body exactly as the caller wrote it ('2026-01-05 10:00', for example). " +
-        "Where a script needs the date, make it there, in Elsa 3: 'new Date(getAcmeDue())'. A caller that passes a date and time value still gives one. " +
+        "Where a script needs the date, make it there, in Elsa 3, and keep null as null: 'getAcmeDue() == null ? null : new Date(getAcmeDue())' ('new Date(null)' is 1 January 1970, not null). " +
+        "The same holds when a script returns the input inside an object that an activity then writes as JSON (the Content of a Send HTTP Request): typed DateTime, the activity wrote the date in ISO 8601 form, such as '2026-01-05T10:00:00Z'; " +
+        "typed Object, it writes the caller's text as it is, so make the date in that script as well when the receiver needs the ISO form. A caller that passes a date and time value still gives one. " +
         "In a workflow that is started with inputs, and not used as an activity, Elsa 3 never converted an input for a script, so nothing changes for its scripts.";
 
     /// <summary>
@@ -137,7 +117,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
             if (type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, typeDescriptors) &&
                 wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
                 plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-                    Elsa3ActivityDiagnosticCodes.InputDefaultRequired, $"Optional input '{input.Name}' of type '{type.Alias}' has no supported implicit default.",
+                    Elsa3ActivityDiagnosticCodes.InputDefaultRequired, $"Input '{input.Name}' of type '{type.Alias}' has no default. Elsa 3 let a caller leave any input out, and then held null. Elsa 4 accepts an input of this type that may be left out only when it has a default.",
                     InputDefaultRequiredGuidance, $"$.inputs[{index}]"));
             index++;
         }
@@ -151,8 +131,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var supportedDefault = type.CollectionKind == CollectionKind.Single && wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) &&
             NullPolicyDefaults.TryGetTypeDefault(clrType, out _);
         if (!NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, typeDescriptors) && !(context.Plan.ValuePolicies.DefaultOnNull && supportedDefault))
-            context.Error(NullUnconvertible, $"Null cannot be assigned to target type '{type.Alias}'.",
-                "Use a nullable target type, or enable the converter's null policies for a Boolean, numeric or enum target.", Elsa3IntrinsicContracts.ValueKey);
+            context.Error(NullUnconvertible, $"This activity sets a value of type '{type.Alias}' to null, and in Elsa 4 that type cannot hold null.",
+                "In Elsa 3, set a value of that type instead of null, or change the type of the variable or output that is set to one that can hold null (Object, for example), and run the migration again. For a Boolean, a number or an enum there is a second way: run the migration with the converter's null policies on (the Elsa 3 null rules), so that Elsa 4 takes the type's default (false, 0 or the first enum value) where the workflow sets null.", Elsa3IntrinsicContracts.ValueKey);
         else
             context.Activity.AdditionalProperties[Elsa3IntrinsicContracts.ValueKey] = Elsa3TypedValues.CreateNull(type.Alias);
     }
@@ -251,8 +231,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         if (context.Node.Parent is not { } parent || !Elsa3FlowchartGraphBuilder.IsFlowchart(context.Plan.Find(parent)))
             context.Error(UnsupportedMode,
-                $"Elsa 3 '{context.Activity.Type}' only has meaning inside a Flowchart, where it becomes connections or the start node.",
-                "Remove it, or move it into a Flowchart, before converting.");
+                $"Elsa 3 activity '{context.Activity.Type}' is not directly inside a Flowchart. It only does something there, where it becomes connections or the start node of the Elsa 4 flowchart; anywhere else Elsa 3 gave it no behaviour.",
+                "In Elsa 3, remove the activity, or move it into a Flowchart, and run the migration again.");
     }
 
     /// <summary>Connections belong to a flowchart; anywhere else Elsa 3 never follows them (FR-012).</summary>
@@ -286,17 +266,19 @@ internal sealed partial class Elsa3ActivityNormalizer(
         node.AdditionalProperties ??= new Dictionary<string, JsonElement>();
         // #6320: a typed literal with no value is a literal holding null, as Elsa 3 read it. Its own input slot is
         // dropped with it, so the slot is not taken for a reference to a variable or to another activity's result.
+        // One with an escaped half of a character outside the Basic Multilingual Plane stays as written: Elsa 3 could not
+        // load it, and the ForEach.Items check refuses it as written (on other activities, see #6679).
         foreach (var (name, value) in node.AdditionalProperties.ToArray())
-            if (Elsa3TypedValues.IsUnsetLiteral(value, node))
+            if (Elsa3TypedValues.IsUnsetLiteral(value, node) && !HoldsEscapedHalfCharacter(value))
                 node.AdditionalProperties[name] = Elsa3TypedValues.AsUnset(value);
 
         if (level > MaxNodeJsonLevel)
         {
             Error(plan, nodePlan, NestingTooDeep,
-                $"Elsa 3 activity '{Elsa3ConversionDiagnostics.NodeId(node)}' would sit at JSON level {level} of the converted workflow; the most is {MaxNodeJsonLevel}. " +
-                "Each Sequence or Flowchart adds 4 levels, each If or loop 3, each Parallel or Switch 5 " +
+                $"Elsa 3 activity '{Elsa3ConversionDiagnostics.NodeId(node)}' is nested too deep inside other activities: it would sit at JSON level {level} of the converted workflow, and the most is {MaxNodeJsonLevel}. " +
+                "Each Sequence or Flowchart around it adds 4 levels, each If or loop 3, each Parallel or Switch 5 " +
                 $"(at most {MaxSequenceNestingDepth} nested Sequences, 18 Ifs or loops, 11 Parallels or Switches).",
-                "Flatten the workflow: move part of the nested structure into a separate workflow.");
+                "In Elsa 3, make the nesting less deep: move an inner part of the nested activities into a workflow of its own and start that workflow from here, and run the migration again.");
             return;
         }
 
@@ -329,8 +311,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             CheckRequiredInputs(context);
             if (nodePlan.Resolved?.Structure is null && nodePlan.Slots.Any(slot => slot.Child is not null))
                 context.Error(UnknownMember,
-                    $"Elsa 3 activity '{node.Type}' has child activities, but Elsa 4 activity '{nodePlan.Resolved?.ActivityTypeKey ?? nodePlan.Resolved?.ActivityVersionId}' declares no structure to hold them.",
-                    "Install the Elsa 4 module that provides the container, or restructure the workflow.",
+                    $"Elsa 3 activity '{node.Type}' holds child activities, but the Elsa 4 activity it converts to, '{nodePlan.Resolved?.ActivityTypeKey ?? nodePlan.Resolved?.ActivityVersionId}', cannot hold activities, so they have no place to go.",
+                    "In Elsa 3, move the child activities out of this activity (after it, for example) and run the migration again. When the Elsa 4 activity should be able to hold activities, install the Elsa 4 module that provides it that way.",
                     "activities");
         }
 
@@ -396,8 +378,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             if (rule is null || rule.Kind is Elsa3MemberKind.CustomProperty or Elsa3MemberKind.Synthetic)
             {
                 context.Error(UnknownMember,
-                    $"Property '{propertyName}' of Elsa 3 activity '{context.Activity.Type}' is not a member the conversion knows.",
-                    "Remove the property, or report it so the activity map can classify it.",
+                    $"Elsa 3 activity '{context.Activity.Type}' has a property '{propertyName}' that the conversion does not know, so it cannot tell what the property did in Elsa 3.",
+                    "When the property has no use, remove it from the activity in the Elsa 3 definition's JSON and run the migration again. When the activity needs it, report this finding, so that the conversion can be taught what the property does.",
                     propertyName);
                 continue;
             }
@@ -406,8 +388,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             {
                 if (correctedBy.TryGetValue(rule.Elsa4Key!, out var other))
                 {
-                    context.Error(DuplicateInputBinding, $"Properties '{other}' and '{propertyName}' both bind Elsa 4 member '{rule.Elsa4Key}'.",
-                        "Keep one of the two properties.", propertyName);
+                    context.Error(DuplicateInputBinding, $"Properties '{other}' and '{propertyName}' both set the same Elsa 4 member (an input or an output), '{rule.Elsa4Key}', so the conversion cannot tell which value to use.",
+                        "In the Elsa 3 definition's JSON, keep one of the two properties on this activity and remove the other, and run the migration again.", propertyName);
                     continue;
                 }
                 correctedBy[rule.Elsa4Key!] = propertyName;
@@ -431,8 +413,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         else if (context.Activity.Activities is { Count: > 0 })
         {
             context.Error(UnknownMember,
-                $"Elsa 3 activity '{context.Activity.Type}' has child activities, but its Elsa 4 activity declares no slot for them.",
-                "Restructure the workflow so the activity holds no children.",
+                $"Elsa 3 activity '{context.Activity.Type}' holds child activities, but the Elsa 4 activity it converts to cannot hold activities, so they have no place to go.",
+                "In Elsa 3, move the child activities out of this activity (after it, for example) and run the migration again.",
                 "activities");
         }
 
@@ -482,14 +464,19 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3MemberRuleKind.Carry:
             case Elsa3MemberRuleKind.DefaultFlip:
                 Add(context, rule.Elsa4Key!, propertyName, value, result, boundBy);
-                if (bound && rule.BehaviourWarning is { } warning)
+                if (bound && rule.BehaviourWarning is { } warning && Differs(context, warning, value))
                     Warn(context, warning, propertyName);
                 break;
             case Elsa3MemberRuleKind.NarrowedContract:
                 if (rule.Contract == Elsa3ValueContract.ScriptBody)
                     context.Node.ScriptProperty = rule.Elsa4Key;
                 if (CheckContract(context, rule, propertyName, value) is { } fitted)
+                {
                     Add(context, rule.Elsa4Key!, propertyName, fitted, result, boundBy);
+                    // A contract that decides its own warning (HttpResponseBody) raises it itself.
+                    if (bound && rule is { Contract: Elsa3ValueContract.JsonOnly, BehaviourWarning: { } narrowedWarning })
+                        Warn(context, narrowedWarning, propertyName);
+                }
                 break;
             case Elsa3MemberRuleKind.ChildSlot:
                 if (value.ValueKind is JsonValueKind.Object)
@@ -519,8 +506,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 }
                 else if (captured)
                     context.Error(MemberSemanticsChanged,
-                        $"Output '{propertyName}' is captured, but its Elsa 4 counterpart means something else.",
-                        "Remove the capture before converting.",
+                        $"Output '{propertyName}' is captured (stored in a variable, or read by another activity). The Elsa 4 output that takes its place holds something else than it held in Elsa 3, so what reads it would get another value.",
+                        "In Elsa 3, remove the capture of this output and change what read the value, and run the migration again.",
                         propertyName);
                 break;
             case Elsa3MemberRuleKind.UseRestriction:
@@ -554,8 +541,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (inputs.Length > 1)
         {
             context.Error(DuplicateInputBinding,
-                $"Property '{propertyName}' matches more than one declared input: {string.Join(", ", inputs.Select(input => $"'{input.Name}'"))}.",
-                "Rename the property so it names exactly one input.",
+                $"Property '{propertyName}' matches more than one declared input: {string.Join(", ", inputs.Select(input => $"'{input.Name}'"))}. The conversion cannot tell which of them the property sets.",
+                "In the Elsa 3 definition's JSON, spell the property exactly as the one input it sets, letter case included, and run the migration again.",
                 propertyName);
             return;
         }
@@ -583,8 +570,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             return;
 
         context.Error(UnknownMember,
-            $"Property '{propertyName}' is neither a mapped Elsa 3 member nor a member of Elsa 4 activity '{resolved.ActivityTypeKey}'.",
-            "Rename the property to an Elsa 4 member of the activity, or remove it.",
+            $"Property '{propertyName}' fits no input or output of Elsa 4 activity '{resolved.ActivityTypeKey}', so its value has no place to go.",
+            "In Elsa 3, remove the property when the activity does not need it, or rename it to the input or output of the Elsa 4 activity that it stands for, and run the migration again.",
             propertyName);
     }
 
@@ -639,7 +626,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 context.Error(sourceShape is null ? NullUnconvertible : ValueOutsideContract,
                     $"Member '{propertyName}' is {sourceShape ?? "null"}. {onNull.Reason}",
                     rule.Contract == Elsa3ValueContract.NonemptyHttpStatusCodes ? StatusListGuidance :
-                        $"Set a value for '{propertyName}' in the Elsa 3 workflow, or remove the activity." + DeclaredOutputNames(context, propertyName),
+                        $"In Elsa 3, give '{propertyName}' a value on this activity and run the migration again. When the workflow does not need the activity, remove it instead." + DeclaredOutputNames(context, propertyName),
                     propertyName);
                 return;
         }
@@ -672,8 +659,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (boundBy.TryGetValue(key, out var other))
         {
             context.Error(DuplicateInputBinding,
-                $"Properties '{other}' and '{propertyName}' both bind Elsa 4 member '{key}'.",
-                "Keep one of the two properties.",
+                $"Properties '{other}' and '{propertyName}' both set the same Elsa 4 member (an input or an output), '{key}', so the conversion cannot tell which value to use.",
+                "In the Elsa 3 definition's JSON, keep one of the two properties on this activity and remove the other, and run the migration again.",
                 propertyName);
             return;
         }
@@ -700,8 +687,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (rule is not { Rule: Elsa3MemberRuleKind.ChildSlot })
         {
             context.Error(UnknownMember,
-                $"Elsa 3 activity '{context.Activity.Type}' has child activities, but the activity map routes none.",
-                "Restructure the workflow so the activity holds no children.",
+                $"Elsa 3 activity '{context.Activity.Type}' holds child activities in its 'activities' list, but the conversion knows no place for them on the Elsa 4 activity.",
+                "In Elsa 3, move the child activities out of this activity (after it, for example) and run the migration again.",
                 "activities");
             return;
         }
@@ -765,8 +752,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3MemberRuleKind.UseRestriction:
                 if (!string.Equals(rule.Elsa3Default?.GetString(), literal, StringComparison.OrdinalIgnoreCase))
                     context.Error(NoCounterpart,
-                        $"Elsa 3 activity '{context.Activity.Type}' is used mid-flow: its 'Can start workflow' setting does not let it start the workflow. In Elsa 4 it can only start a workflow.",
-                        "Use a Delay for a mid-flow wait, or make the activity start the workflow.",
+                        $"Elsa 3 activity '{context.Activity.Type}' has 'Can start workflow' off, so it does not start the workflow: it waits where the workflow reaches it. The Elsa 4 activity can only start a workflow; it cannot wait in the middle of one.",
+                        "In Elsa 3, turn 'Can start workflow' on when the workflow should start at this activity, or replace the activity with one that can wait in the middle of a workflow (a Delay for a wait on time, for example), and run the migration again.",
                         "customProperties.canStartWorkflow");
                 break;
             // A non-trigger: Elsa 3 only uses the flag to pick a flowchart's start when no trigger fired. Graph
@@ -775,8 +762,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         if (custom?.RunAsynchronously == true)
             context.Error(RemovedInputBound,
-                $"Elsa 3 activity '{context.Activity.Type}' runs asynchronously, which Elsa 4 has no setting for.",
-                "Clear runAsynchronously before converting.",
+                $"Elsa 3 activity '{context.Activity.Type}' has runAsynchronously on, so Elsa 3 ran it in the background. Elsa 4 has no such setting on an activity.",
+                "In Elsa 3, turn runAsynchronously off on this activity (customProperties.runAsynchronously in the definition's JSON) and run the migration again.",
                 "customProperties.runAsynchronously");
     }
 
@@ -813,17 +800,46 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 continue;
             if (code == HttpOutcomeSingle && !HasFlowchartDoneConnection(context))
                 continue;
+            if (code == WaitedChildCancelledWithParent && NeverWaits(context, entry))
+                continue;
             Warn(context, code, null);
         }
+    }
+
+    /// <summary>
+    /// Whether a member's warning says something about this node. A warning is raised only where Elsa 4 can behave
+    /// differently from Elsa 3 (Joey, 2026-12-10); a finding on a node that is the same in both is noise.
+    /// </summary>
+    private static bool Differs(Elsa3RewriteContext context, string code, JsonElement value)
+    {
+        // A For step that is a number other than 0 runs the same in both. A 0 or an expression may fail in Elsa 4.
+        if (code == ForZeroStepFaults)
+            return !(Elsa3TypedValues.TryGetLiteral(value, out var step) && long.TryParse(step, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the node certainly does not wait for the child it starts, so nothing is cancelled with it. Execute
+    /// Workflow always waits (spec 1245 FR-008). A wait given by an expression may wait.
+    /// </summary>
+    private static bool NeverWaits(Elsa3RewriteContext context, Elsa3ActivityMapEntry entry)
+    {
+        if (entry.Elsa3TypeName == "Elsa.ExecuteWorkflow") return false;
+        // Elsa 3's default: Dispatch Workflow does not wait, Bulk Dispatch Workflows waits.
+        if (!context.TryGetProperty("WaitForCompletion", out _, out var wait)) return entry.Elsa3TypeName == "Elsa.DispatchWorkflow";
+        if (wait.ValueKind == JsonValueKind.Null || Elsa3TypedValues.IsNullLiteral(wait)) return true;
+        // Only a literal false is certain; anything else is warned of.
+        return Elsa3TypedValues.TryGetLiteral(wait, out var literal) && bool.TryParse(literal, out var waits) && !waits;
     }
 
     /// <summary>
     /// Spec 1250 FR-014 … FR-016: Elsa 3's <c>ParsedContent</c> was the response body parsed by the response content type
     /// and the capture's type. An untyped (Object) capture got parsed JSON for a JSON response, so it becomes a
     /// <c>ResponseBody</c> capture with a <c>Json</c> conversion; it differs for an empty or non-JSON response and for a
-    /// JSON body under a non-JSON content type, which the warning states. A workflow variable of any other type (String
-    /// included: decision 3 covers Object captures only), and a capture into anything that is not a workflow variable,
-    /// are refused.
+    /// JSON body under a non-JSON content type, which the warning states. A String capture converts to
+    /// <c>ResponseBody</c> as it is, the body as text, with a warning that names the three cases in which Elsa 3 stored
+    /// something else (decided 2026-12-07). A workflow variable of any other type, and a capture into anything that is
+    /// not a workflow variable, are refused.
     /// </summary>
     private static JsonElement? ParsedContentCapture(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
@@ -836,7 +852,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
             // Read through the producer's result, a reader would get ResponseBody's text where Elsa 3 gave the parsed value.
             context.Error(MemberSemanticsChanged,
                 $"Output '{propertyName}' is captured into '{memoryId}', which is not a workflow variable. Elsa 3 parsed the response for it; Elsa 4 returns the response body as text, and parses it only when captured into a workflow variable.",
-                "Capture ParsedContent into a workflow variable of type Object, or remove the capture, before converting.",
+                "In Elsa 3, capture ParsedContent into a workflow variable of type Object (the body parsed as JSON) or String (the body as text), or remove the capture, and run the migration again.",
                 propertyName);
             return null;
         }
@@ -846,21 +862,27 @@ internal sealed partial class Elsa3ActivityNormalizer(
         {
             context.Warning(HttpParsedContentJson,
                 $"Output '{propertyName}' is captured into variable '{variable.Name}' as the response body parsed as JSON, whatever the response content type. Elsa 3 chose by content type, and Elsa 4 cannot: an empty body or one that is not valid JSON faults the capture, where Elsa 3 returned null (empty body), the text (text responses) or a file (other content types); and a JSON body served as text/plain or without a content type is now parsed into an object, where Elsa 3 returned the text.",
-                "No action is needed when the endpoint always answers with a JSON body and a JSON content type. Otherwise capture ResponseBody as text after conversion and parse it where the body is known to be JSON.",
+                "No action is needed when the endpoint always answers with a JSON body and a JSON content type. " +
+                "When it can answer with an empty body, XML, plain text or a file, no change in the Elsa 3 workflow keeps this capture for such an answer: in Elsa 3, remove the capture and what reads it, " +
+                "or make the call in a custom activity of your own that an Elsa 4 activity replaces.",
                 propertyName);
             return Elsa3TypedValues.WithMarker(value, Elsa3TypedValues.ConversionMarker, "Json");
         }
 
         if (!variable.IsArray && declared.Equals("String", StringComparison.OrdinalIgnoreCase))
         {
-            // Decision 3 covers Object captures only: ResponseBody as text is exact for JSON, XML and text responses, but
-            // an empty body gave null and any other content type a file in Elsa 3.
-            context.Error(MemberSemanticsChanged,
-                $"Output '{propertyName}' is captured into String variable '{variable.Name}'. Elsa 3 gave it the body text for a JSON, XML, text/plain or text/html response, null for an empty body and a file for any other content type (text/csv included); Elsa 4 returns the response body as text for every response. " +
-                "The two agree for a JSON, XML, text/plain or text/html answer with a body and differ for the other two, and the migration cannot see what the endpoint answers, so it does not convert this capture.",
+            // Decided 2026-12-07: a String capture converts to ResponseBody as text, which is what Elsa 3 stored for a
+            // JSON, XML, text/plain or text/html answer with a body. No change in the Elsa 3 workflow could make a
+            // refusal go away, so it converts and the warning names where the two differ, for the migrator to judge.
+            context.Warning(HttpParsedContentText,
+                $"Output '{propertyName}' is captured into String variable '{variable.Name}' as the response body as text, which Elsa 4 gives for every response. " +
+                "Elsa 3 stored the same text for an answer with a body whose content type holds 'json' or 'xml' or is text/plain or text/html. It differs in three cases. " +
+                "(a) An empty body: Elsa 3 stored null, Elsa 4 stores an empty text (''). " +
+                "(b) Any other content type (text/csv, a download), or an answer without a Content-Type header: Elsa 3 stored a file object (the content as a stream, a file name and the content type), Elsa 4 stores the body as text. " +
+                "(c) A Content-Type that names a charset other than UTF-8: Elsa 3 read the bytes as UTF-8 all the same (or by their byte order mark); Elsa 4 reads them in the named charset, and fails the activity when the host does not know that charset (windows-1252, for example, on a host that has not registered the code page encodings).",
                 ParsedContentTextGuidance(variable.Name),
                 propertyName);
-            return null;
+            return value;
         }
 
         context.Error(MemberSemanticsChanged,
@@ -913,11 +935,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         var lostMessage = rule.LostMessage is { } message ? string.Format(System.Globalization.CultureInfo.InvariantCulture, message, propertyName)
             : rule.Projection is null
-                ? $"Output '{propertyName}' is captured, but Elsa 4 activity '{context.Node.Resolved!.ActivityTypeKey}' has no such output."
-                : $"Output '{propertyName}' is captured; in Elsa 4 it is part of output '{rule.Projection.Split('.')[0]}' ({rule.Projection}), which a binding cannot project yet.";
+                ? $"Output '{propertyName}' is captured (stored in a variable, or read by another activity), but Elsa 4 activity '{context.Node.Resolved!.ActivityTypeKey}' has no output of that name."
+                : $"Output '{propertyName}' is captured (stored in a variable, or read by another activity). In Elsa 4 the value is not an output of its own: it is a part of output '{rule.Projection.Split('.')[0]}' ({rule.Projection}), and the conversion cannot yet take one part out of an output.";
         var lostGuidance = rule.LostGuidance ?? (rule.Projection is null
-            ? "Remove the capture, or rebuild the value from the outputs Elsa 4 provides."
-            : $"Capture '{rule.Projection.Split('.')[0]}' and read {rule.Projection} from it in the consuming expression.");
+            ? "In Elsa 3, remove the capture of this output and change what read the value to get it another way, and run the migration again."
+            : $"Capture output '{rule.Projection.Split('.')[0]}' instead, and read {rule.Projection} from it in the expression that uses the value.");
 
         // #6418: the value never outlived a burst of execution, so a capture nothing reads is dropped. Value-flow lowering
         // sees every read of the slot and refuses each, or this capture where it cannot.
@@ -951,8 +973,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (!matches)
             context.Error(RemovedInputBound,
                 Elsa3TypedValues.IsExpression(value)
-                    ? $"Input '{propertyName}' has no Elsa 4 counterpart and is bound to an expression; the conversion does not evaluate expressions."
-                    : $"Input '{propertyName}' has no Elsa 4 counterpart and is bound to a non-default value.",
+                    ? $"Input '{propertyName}' does not exist on the Elsa 4 activity, so its value would be lost. Here an expression gives the value, and the conversion does not run expressions, so it cannot tell whether the value is the Elsa 3 default."
+                    : $"Input '{propertyName}' does not exist on the Elsa 4 activity, so its value would be lost. Here it is set to something other than its Elsa 3 default, so the conversion does not drop it on its own.",
                 (expected is null ? "Clear the input before converting." : $"Set the input to '{expected}' or clear it before converting.") + RemovedInputLoss(propertyName),
                 propertyName);
     }
@@ -961,7 +983,18 @@ internal sealed partial class Elsa3ActivityNormalizer(
     private static string RemovedInputLoss(string propertyName) => StringComparer.OrdinalIgnoreCase.Equals(propertyName, "StartNewTrace")
         ? " What is lost: Elsa 3 used this input only for distributed tracing (OpenTelemetry), to give the workflow it started a trace of its own instead of a place in the trace of the workflow that started it. " +
           "It changed nothing in what either workflow does, in the inputs or in the result, so clearing it is safe for the workflow's behaviour. Elsa 4 has no such setting."
-        : string.Empty;
+        : StringComparer.OrdinalIgnoreCase.Equals(propertyName, "SinkNames")
+            ? LogSinksGuidance
+            : string.Empty;
+
+    /// <summary>Spec 1254 FR-018: what a Log step's named sinks did, and what replaces them. It never quotes the names.</summary>
+    internal const string LogSinksGuidance =
+        " What Elsa 3 did: it wrote the entry only to the log sinks named here (sinks of the LoggingFramework configuration, each with its own file or console, minimum level and category filters). " +
+        "Elsa 4 has no named sinks: a Log step writes to the host's own logging, where the destination is chosen by the entry's category. " +
+        "Change in Elsa 3: clear Sinks on the step, and when the entry must reach a destination of its own, give the step a category of its own; then run the migration again. " +
+        "Before: Log 'AcmeAuditOrder' with Sinks 'AcmeAuditFile' and Category 'Process'. After: Log 'AcmeAuditOrder' with no Sinks and Category 'Acme.Audit'. " +
+        "Then route the category 'Acme.Audit' in the Elsa 4 host's logging configuration to the destination the sink wrote to. " +
+        "Check: after the change the Elsa 3 step writes to the host's default sinks, and in Elsa 4 the entry arrives where the named sink wrote.";
 
     /// <summary>For a Set Output without a name: the names the workflow declares, so the author can pick one from the report alone.</summary>
     private static string DeclaredOutputNames(Elsa3RewriteContext context, string propertyName)
@@ -991,8 +1024,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (!fits)
             context.Error(NoCounterpart,
                 required is null
-                    ? $"Port '{propertyName}' holds an activity; the Elsa 4 activity is a leaf and runs no port activities."
-                    : $"Member '{propertyName}' must be '{required}' for an Elsa 4 counterpart to exist.",
+                    ? $"Port '{propertyName}' holds an activity, which Elsa 3 ran inside this activity. The Elsa 4 activity cannot hold activities."
+                    : $"Member '{propertyName}' is not '{required}'. Elsa 4 has this activity only with '{propertyName}' set to '{required}'.",
                 required is null
                     ? "Elsa 3 ran the activities a port holds when the response matched that port, and completed Send HTTP Request when they finished. The Elsa 4 activity runs nothing itself; it leaves through an outcome, and the flowchart connects what runs next. " +
                       "In Elsa 3, inside a Flowchart, replace this activity with Flow Send HTTP Request (same inputs, the same expected status codes, and the same captures), put the activities the port holds on the flowchart, connect the matching outcome to the first of them, and run the migration again. " +
@@ -1003,18 +1036,18 @@ internal sealed partial class Elsa3ActivityNormalizer(
                       "Do not connect outcome 'Done' to it as well: 'Done' leaves on every response, together with the status outcome, so what follows would start before the moved activities have finished. " +
                       "Only when the activity has no expected status codes is there no status outcome: 'Done' is then the one outcome of a response, so connect 'Done' to the moved activities of the unmatched port, or to what ran next when that port is empty. " +
                       "Second, when the port's activities do not have to run at all, empty the port in Elsa 3 instead: an empty port converts."
-                    : "Change the workflow so this use matches what Elsa 4 supports.",
+                    : $"In Elsa 3, set '{propertyName}' to '{required}' when the activity can work that way, or replace the activity with one that does what it did here, and run the migration again.",
                 propertyName);
     }
 
     /// <summary>
-    /// What to change in Elsa 3 for a ParsedContent capture that does not convert (spec 1250, decision 3: only a capture
-    /// into an Object variable converts, as the response body parsed as JSON).
+    /// What to change in Elsa 3 for a ParsedContent capture that does not convert: one into a variable that is neither
+    /// Object (spec 1250, decision 3: the response body parsed as JSON) nor String (the response body as text).
     /// </summary>
     private static string ParsedContentGuidance(string variableName, string variableType) =>
         $"In Elsa 3, change the type of variable '{variableName}' from {variableType} to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
-        "Before: variable 'AcmeBody' of type String captures ParsedContent, and a script reads 'JSON.parse(getAcmeBody()).orderId'. " +
-        "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
+        "Before: variable 'AcmeOrderResponse' of type AcmeOrder captures ParsedContent. " +
+        "After: variable 'AcmeOrderResponse' of type Object captures ParsedContent. " +
         $"Check two things. First, every reader of '{variableName}': it now gets the parsed JSON value (an object, a list, a number, a text), in Elsa 3 as well, so change each reader to use that value, " +
         "or to make the text it needs with 'JSON.stringify(...)'. " +
         "Second, what the endpoint answers: this change is right only when it always answers with JSON. " +
@@ -1023,34 +1056,37 @@ internal sealed partial class Elsa3ActivityNormalizer(
         "in Elsa 3, remove the capture and what reads it, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
 
     /// <summary>
-    /// ParsedContent into a String variable. For a JSON endpoint the variable becomes Object and the capture converts.
-    /// For an XML or text endpoint there is no change in Elsa 3 that converts it, and the guidance says so plainly
-    /// instead of pointing at the JSON change, which would fault on such an answer.
+    /// ParsedContent into a String variable converts to the body as text. The guidance says what to check in the
+    /// readers of the variable for the three cases the warning names, and asks for no change otherwise.
     /// </summary>
     private static string ParsedContentTextGuidance(string variableName) =>
-        "What to do depends on what the endpoint answers. " +
-        $"(1) It always answers with a JSON body: in Elsa 3, change the type of variable '{variableName}' from String to Object and run the migration again; the capture then converts, as the response body parsed as JSON. " +
-        "Before: variable 'AcmeBody' of type String captures ParsedContent, and a script reads 'JSON.parse(getAcmeBody()).orderId'. " +
-        "After: variable 'AcmeBody' of type Object captures ParsedContent, and the script reads 'getAcmeBody().orderId'. " +
-        $"Check every reader of '{variableName}': it now gets the parsed JSON value, in Elsa 3 as well, so change each reader to use that value, or to make the text it needs with 'JSON.stringify(...)'. " +
-        "(2) It answers with XML or plain text (a SOAP service, for example), or can answer with an empty body: do not change the variable to Object, because a body that is not JSON then fails the capture. " +
-        "No change in the Elsa 3 workflow makes this capture convert today, and this finding stays. The conversion that would fit is the response body as text, which is what Elsa 3 stored for XML and text; " +
-        "it is not applied because of the empty body and the file case above. Report this finding as a conversion you need, or make the call in a custom activity of your own that an Elsa 4 activity replaces.";
+        "No action is needed when the endpoint always answers with a body, in UTF-8, with a JSON, XML, text/plain or text/html content type. " +
+        $"Otherwise check every reader of '{variableName}', and make the change in the Elsa 3 workflow, then run the migration again. " +
+        "(a) The endpoint can answer with an empty body: a reader that tests for null no longer sees the empty answer. " +
+        "Before: 'if (getAcmeBody() == null) { return \"no answer\"; }'. After: 'if (!getAcmeBody()) { return \"no answer\"; }', which holds for null in Elsa 3 and for the empty text in Elsa 4. " +
+        "A reader that already tests for a falsy value ('if (!getAcmeBody())', 'getAcmeBody() || \"\"') needs no change. " +
+        "(b) The endpoint can answer with another content type, or without one: a reader that used the file (its stream, file name or content type) gets the body text instead, and no change in Elsa 3 keeps the file. " +
+        "Remove that reader in Elsa 3 when the text is enough, or make the call in a custom activity of your own that an Elsa 4 activity replaces. " +
+        "(c) The endpoint names a charset other than UTF-8: Elsa 4 gives the text in that charset, where Elsa 3 gave the bytes read as UTF-8; a reader that repaired those characters must stop doing so. " +
+        "For a charset the Elsa 4 host does not know, the activity fails: have the host register the code page encodings, or have the endpoint answer in UTF-8. " +
+        $"An option, not a need: when the endpoint always answers with JSON and the readers want the parsed value, change the type of variable '{variableName}' from String to Object in Elsa 3; the capture then converts as the response body parsed as JSON, " +
+        "and a reader changes from 'JSON.parse(getAcmeBody()).orderId' to 'getAcmeBody().orderId'. Do not do that for an endpoint that can answer with an empty body or with a body that is not JSON: such an answer then fails the capture.";
 
     /// <summary>
-    /// A workflow to start that an expression chooses. A known set of ids keeps its behaviour as one activity per id
-    /// behind a Switch; a target that can be any workflow has no Elsa 4 form, and the guidance says so.
+    /// A workflow to start that an expression chooses (spec 1255 FR-019). It converts as it is. The texts repeat what
+    /// Elsa 4 tells the author of such a step, for the engineer who migrates it, and never quote the expression.
     /// </summary>
-    private const string ComputedTargetGuidance =
-        "What to do depends on which ids the expression can give. " +
-        "(1) A known set of ids (a setting that names one of a few workflows, for example): in Elsa 3, put a Switch in front of this activity with one case per id, each case testing the same expression against that id, " +
-        "and give each case its own copy of this activity with that id as a literal and the same inputs and captures. Connect every copy to what followed this activity, and run the migration again. " +
-        "Before: Execute Workflow with workflowDefinitionId 'return getAcmeSettings().handlerId;', where the setting is 'acme-handle-order' or 'acme-handle-return'. " +
-        "After: a Switch with the cases 'getAcmeSettings().handlerId == \"acme-handle-order\"' and 'getAcmeSettings().handlerId == \"acme-handle-return\"'; the first leads to an Execute Workflow with the literal id 'acme-handle-order', the second to one with 'acme-handle-return'. " +
-        "Check three things: every id the expression can give has a case; the default case does what must happen for any other id (Elsa 3 faulted the activity when the id named no workflow); and every workflow named is in the export. " +
-        "(2) Always the same id: replace the expression with that id as a literal. " +
-        "(3) Any workflow at all (an id taken from a request or from data, with no fixed list): Elsa 4 does not support starting a workflow it cannot name at publication, and no change in the Elsa 3 workflow converts this. " +
-        "List the workflows that can be started and use (1), or report this as a capability you need.";
+    internal const string ComputedTargetMessage =
+        "chooses the workflow to start with an expression. Elsa 4 chooses the workflow when the step runs, as Elsa 3 did, and starts the version that is published at that moment; " +
+        "a literal id keeps the version that was published when this workflow was published. " +
+        "The expression can start any workflow published in the tenant, as in Elsa 3, so a value taken from a request or from data lets the caller choose the workflow. " +
+        "The conversion could not check the workflow or the inputs passed to it, because it cannot know which workflow the expression gives";
+
+    internal const string ComputedTargetGuidance =
+        "Check two things for every workflow the expression can name. (1) It is published in the Elsa 4 host under the same definition id. " +
+        "(2) It declares every input this step passes, spelled exactly as declared: Elsa 3 ignored a name the workflow did not declare and matched names in any letter case; Elsa 4 faults the step. " +
+        "Example: an expression that reads a setting which is 'acme-handle-order' or 'acme-handle-return' needs both workflows published in Elsa 4, and both must declare the inputs passed. " +
+        "A value that names no published workflow faults the step, as in Elsa 3. Elsa 4 shows the same warning ('DispatchWorkflow/ComputedTarget') on the converted step.";
 
     private static bool IsEmptyContainer(JsonElement activity) =>
         activity.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
@@ -1061,26 +1097,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>R5: returns the value to store when it provably fits the narrower contract, else reports and returns null.</summary>
     private static JsonElement? CheckContract(Elsa3RewriteContext context, Elsa3MemberRule rule, string propertyName, JsonElement value)
     {
-        if (rule.Contract == Elsa3ValueContract.ForEachCollection && Elsa3TypedValues.TryGetLiteral(value, out var collectionText))
-        {
-            if (collectionText is not null)
-            {
-                try
-                {
-                    using var document = JsonDocument.Parse(collectionText);
-                    if (document.RootElement.ValueKind == JsonValueKind.Array)
-                        return value.ValueKind == JsonValueKind.Object
-                            ? Elsa3TypedValues.WithExpression(value, Elsa3TypedValues.Literal, document.RootElement)
-                            : Elsa3TypedValues.CreateLiteral("Object", JsonNode.Parse(collectionText));
-                }
-                catch (JsonException)
-                {
-                    // Report malformed and non-array literals at the originating input.
-                }
-            }
-
-            return Outside("requires a literal JSON array", "Supply Items as a JSON array, or use an expression that returns a collection.");
-        }
+        if (rule.Contract == Elsa3ValueContract.ForEachCollection && IsElsa3CollectionValue(value))
+            return CheckForEachCollection(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.HttpHeaderMap)
             return CheckHttpHeaderMap(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.DispatchInputs)
@@ -1097,22 +1115,31 @@ internal sealed partial class Elsa3ActivityNormalizer(
         switch (rule.Contract)
         {
             case Elsa3ValueContract.LiteralOnly:
+                return isLiteral
+                    ? value
+                    : Outside("is not a fixed value: an expression or a variable gives it. Elsa 4 needs a fixed value here, because it reads this input once, when the workflow is published, and not each time the workflow runs", "In Elsa 3, replace the expression with the fixed value it gives, and run the migration again. Example: an expression that always returns 'acme-orders' becomes the text acme-orders.");
+            case Elsa3ValueContract.DispatchTarget:
                 if (isLiteral)
                     return value;
-                return StringComparer.OrdinalIgnoreCase.Equals(rule.Elsa3Name, "WorkflowDefinitionId")
-                    ? Outside("is computed. Elsa 3 looked the workflow up each time the activity ran, so an expression could choose it. Elsa 4 fixes the workflow to start when this workflow is published, so the id must be a literal", ComputedTargetGuidance)
-                    : Outside("must be a literal: Elsa 4 fixes it when the workflow is published", "Replace the expression with a literal value.");
+                // A blank script gives null in Elsa 3, which names no workflow: the activity faulted every time it ran.
+                if (IsBlankExpression(value))
+                    return Outside("has an empty expression, which names no workflow", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
+                // Bound, but to no script: only a memory reference captures it.
+                if (!Elsa3TypedValues.IsExpression(value))
+                    return Outside("is neither a literal id nor an expression that gives one", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
+                context.Warning(DispatchTargetComputed, $"Input '{propertyName}' {ComputedTargetMessage}.", ComputedTargetGuidance, propertyName);
+                return value;
             case Elsa3ValueContract.StringOnly:
                 if (isLiteral || string.Equals(alias, "String", StringComparison.OrdinalIgnoreCase))
                     return value;
-                return Outside($"must be a string, but is declared as '{alias}'", "Convert the value to a string in the expression and declare its type as String.");
+                return Outside($"is given by an expression whose declared type is '{alias}'. Elsa 4 takes text (String) for this input", "In Elsa 3, make the expression return text, for example 'return String(getAcmeCount());', set the input's type to String, and run the migration again.");
             case Elsa3ValueContract.JsonOnly:
                 if (isLiteral)
-                    return IsJson(literal) ? value : Outside("must be JSON", "Use a JSON literal.");
+                    return IsJson(literal) ? value : Outside("is a fixed text that is not valid JSON. Elsa 4 reads this input as JSON", "In Elsa 3, write the value as JSON, such as {\"orderId\": 42}, and run the migration again.");
                 // An Elsa 3 declaration names the dynamic kind "Object"; it reads as Any (spec 1228 FR-018).
                 if (alias is null || TypeAliasConvention.IsAny(alias) || alias is "JsonElement" or "JsonNode" or "JsonObject" or "ExpandoObject" or "IDictionary" or "Dictionary" or "ObjectDictionary")
                     return value;
-                return Outside($"must be JSON, but is declared as '{alias}'", "Produce a JSON object in the expression and declare its type as Object.");
+                return Outside($"is given by an expression whose declared type is '{alias}'. Elsa 4 reads this input as JSON, which needs the type Object", "In Elsa 3, make the expression return an object, such as 'return { orderId: 42 };', set the input's type to Object, and run the migration again.");
             case Elsa3ValueContract.EnumNameToInt:
                 if (isLiteral)
                 {
@@ -1120,17 +1147,17 @@ internal sealed partial class Elsa3ActivityNormalizer(
                         return value;
                     if (Enum.TryParse<HttpStatusCode>(literal, ignoreCase: true, out var status))
                         return Elsa3TypedValues.WithLiteral(value, ((int)status).ToString(CultureInfo.InvariantCulture));
-                    return Outside("must be an HTTP status code, but its literal is neither a number nor an HTTP status name", "Use a numeric status code.");
+                    return Outside("is not an HTTP status code: its value is neither a number, such as 404, nor a status name, such as NotFound", "In Elsa 3, set it to the number of the status code, such as 404, and run the migration again.");
                 }
                 if (alias is "Int32" or "Int64" or "Int16")
                     return value;
-                return Outside($"must be an integer status code, but is declared as '{alias}'", "Return the numeric status code from the expression and declare its type as Int32.");
+                return Outside($"is given by an expression whose declared type is '{alias}'. Elsa 4 takes the status code as a whole number", "In Elsa 3, make the expression return the number of the status code, such as 'return 404;', set the input's type to Int32, and run the migration again.");
             case Elsa3ValueContract.SecretReferenceOnly:
-                return Outside("must be a secret reference in Elsa 4; a literal or expression would expose the credential", "Move the credential to a secret and bind the input to it after conversion.");
+                return Outside("holds a credential as a fixed value or an expression. Elsa 4 takes a credential only as a reference to a secret (a value the host keeps outside the workflow), so that the credential cannot be read from the workflow", "In Elsa 3, clear this input and run the migration again. Then store the credential as a secret in the Elsa 4 host, and select that secret for this input on the converted activity.");
             case Elsa3ValueContract.LiteralTimeSpanToString:
                 if (isLiteral && TimeSpan.TryParse(literal, CultureInfo.InvariantCulture, out var span))
                     return Elsa3TypedValues.CreateLiteral("String", span.ToString("c", CultureInfo.InvariantCulture));
-                return Outside("must be a literal time span", "Use a literal interval such as 00:05:00.");
+                return Outside("is not a fixed time span. Elsa 4 needs one here, written as hours:minutes:seconds", "In Elsa 3, set it to a fixed time span, such as 00:05:00 for five minutes, and run the migration again.");
             case Elsa3ValueContract.HttpMethodSupported:
                 if (isLiteral && literal?.Trim().ToUpperInvariant() is "PATCH" or "OPTIONS")
                 {
@@ -1138,7 +1165,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     var method = literal.Trim().ToUpperInvariant() == "PATCH" ? "PATCH" : "OPTIONS";
                     context.Error(NoCounterpart,
                         $"HTTP method {method} has no Elsa 4 counterpart; Elsa 4 sends GET, POST, PUT, DELETE and HEAD.",
-                        "Use a supported method.",
+                        $"In Elsa 3, change the method to GET, POST, PUT, DELETE or HEAD when the endpoint accepts one of them, and run the migration again. When the endpoint accepts {method} only, make the call in a custom activity of your own that an Elsa 4 activity replaces.",
                         propertyName);
                     return null;
                 }
@@ -1174,7 +1201,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         if (alias is not null && (alias.Equals("Byte[]", StringComparison.OrdinalIgnoreCase) ||
                                   alias.EndsWith("Stream", StringComparison.OrdinalIgnoreCase)))
             return Outside($"is binary content ('{alias}'), which Elsa 3 sent as application/octet-stream; Elsa 4 sends text or JSON only",
-                "Return text or a JSON value instead.");
+                "In Elsa 3, make the expression return text, or a value that is sent as JSON (an object, a list, a number), and run the migration again.");
 
         var contentType = context.Activity.AdditionalProperties
             .FirstOrDefault(property => property.Key.Equals("contentType", StringComparison.OrdinalIgnoreCase)).Value;
@@ -1191,11 +1218,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 return value;
             }
             // The content type is input text, so the refusal names the cause without it (spec 1237 FR-019).
-            return Outside($"is declared as '{alias}', but its literal ContentType is not a JSON media type; Elsa 3 sent the value's type name as text",
-                "Return a string, or set ContentType to application/json.");
+            return Outside($"is given by an expression whose declared type is '{alias}', and ContentType is a fixed type other than JSON. Elsa 3 then sent the name of the value's .NET type as the body, not the value itself",
+                "In Elsa 3, make the expression return the text to send and set the input's type to String, or set ContentType to application/json so that the value is sent as JSON, and run the migration again.");
         }
-        return Outside($"is declared as '{alias}', and its content type is computed by an expression; Elsa 3 sent JSON only when the run-time content type was exactly a JSON type",
-            "Set ContentType to the literal application/json, or return a string.");
+        return Outside($"is given by an expression whose declared type is '{alias}', and an expression gives ContentType as well. Elsa 3 sent the value as JSON only when ContentType came out as exactly application/json or text/json, which the conversion cannot know",
+            "In Elsa 3, set ContentType to the fixed text application/json, or make this expression return text and set the input's type to String, and run the migration again.");
 
         JsonElement? Outside(string reason, string guidance)
         {
@@ -1254,8 +1281,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             return Elsa3TypedValues.CreateExpression("Object", "Object", headers);
 
         context.Error(ValueOutsideContract,
-            $"Input '{propertyName}' must be a literal header map, a JSON object of header names to a value or an array of values.",
-            "Write the headers as a JSON object literal, such as {\"X-Header\": [\"value\"]}.",
+            $"Input '{propertyName}' is not a set of headers the conversion can read. It must be a JSON object with one entry for each header: the header's name, with one value or a list of values.",
+            "In Elsa 3, write the headers as a JSON object, such as {\"X-Acme-Key\": \"abc\"} or {\"Accept\": [\"application/json\", \"text/plain\"]}, with each header name once, and run the migration again.",
             propertyName);
         return null;
     }
@@ -1388,7 +1415,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         }
         catch (JsonException exception)
         {
-            context.Error(UnknownMember, $"The container's variables could not be read as Elsa 3 variable declarations ({exception.GetType().Name}).", "Fix the variable declarations.", property);
+            context.Error(UnknownMember, $"The variables of this activity could not be read: their JSON is not what Elsa 3 writes for a variable ({exception.GetType().Name}).", "In the Elsa 3 definition's JSON, check the 'variables' list of this activity. Each variable is an object such as {\"id\": \"a1\", \"name\": \"AcmeTotal\", \"typeName\": \"Int32\", \"value\": \"0\"}. When the file was changed by hand, export the workflow from Elsa 3 again. Then run the migration again.", property);
         }
     }
 
@@ -1428,8 +1455,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case AuthoredWorkflowIntrinsicKind.Set:
                 if (!node.Failed)
                     context.Error(UnsupportedMode,
-                        "SetVariable has no variable target.",
-                        "Select the variable the activity sets.",
+                        "This Set Variable names no variable, so its value has no place to go.",
+                        "In Elsa 3, select the variable this Set Variable sets, or remove the activity, and run the migration again.",
                         "variable");
                 break;
         }
@@ -1459,8 +1486,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
                  Elsa3TypedValues.IsNullLiteral(value)))
                 continue;
             context.Error(RequiredInputUnbound,
-                $"Required Elsa 4 input '{input.ReferenceKey}' of '{node.Resolved.ActivityTypeKey ?? node.Resolved.ActivityVersionId}' would stay unbound.",
-                "Bind the Elsa 3 member that feeds this input before converting.",
+                $"Elsa 4 activity '{node.Resolved.ActivityTypeKey ?? node.Resolved.ActivityVersionId}' needs a value for its input '{input.ReferenceKey}', and this Elsa 3 activity gives it none.",
+                $"In Elsa 3, give this activity the value that input '{input.ReferenceKey}' needs, and run the migration again.",
                 input.ReferenceKey);
         }
     }
@@ -1559,7 +1586,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         {
             plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Error(plan, parent, UnknownMember,
                 $"A child activity at '{jsonPath}' could not be read as an Elsa 3 activity ({exception.GetType().Name}).",
-                "Fix the child activity's JSON before converting."));
+                "In the Elsa 3 definition's JSON, look at the activity at that path: it must be a JSON object as Elsa 3 writes an activity, with a 'type', an 'id' and its properties. When the file was changed by hand, export the workflow from Elsa 3 again. Then run the migration again."));
             parent.Failed = true;
             return null;
         }
@@ -1576,8 +1603,33 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
     private static readonly IReadOnlyDictionary<string, string> WarningGuidance = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [HttpOutcomeSingle] = "If every response should continue on the Done path, connect Failed and Timeout to the same activity after conversion, or use the flow variant with expected status codes in Elsa 3.",
-        [BulkDispatchCapped] = "For more than 1,000 items, split them into batches and run one bulk dispatch per batch from a sequential ForEach over the batches.",
+        [HttpOutcomeSingle] = "No action is needed when the workflow should go on only after a 2xx answer. To go on after every answer, as Elsa 3 did: in Elsa 3, replace this activity with Flow Send HTTP Request, " +
+            "with the same inputs and captures and one expected status code (200, for example), keep the connection from Done, and run the migration again; the Done connection then converts to a connection from every answer, matched or not. " +
+            "Before: Send HTTP Request 'AcmeSendOrder' with Done connected to 'AcmeLogAnswer'. After: Flow Send HTTP Request 'AcmeSendOrder' with expected status code 200 and Done connected to 'AcmeLogAnswer'. " +
+            "Check: in Elsa 3 the Done connection also ran after a connection failure and after a time-out; to keep that, connect 'Failed to connect' and 'Timeout' to the same activity as well.",
+        [LogDestination] = "In the Elsa 4 host's logging configuration, send this step's category ('Process' when the step sets none) to the destinations the Elsa 3 default sinks wrote to, with the same minimum level. " +
+            "Before: Elsa 3 LoggingFramework with default sink 'AcmeFile' at minimum level Information. After: the Elsa 4 host's logging writes category 'Process' at Information and above to the same file. " +
+            "Check: log queries and dashboards that filter on WorkflowDefinitionId, WorkflowDefinitionVersionId or WorkflowDefinitionVersion. When one is needed, add it in Elsa 3 to the step's Attributes as a literal " +
+            "(for example WorkflowDefinitionId with the definition's id) and run the migration again: Elsa 3 writes its own value over it, so nothing changes there, and Elsa 4 writes the literal. " +
+            "Check also: an entry Elsa 3 had queued was lost when the host stopped; Elsa 4 can write an entry twice when the step runs again after a crash.",
+        [LogArgumentsByName] = "No action is needed for the workflow. Check: log searches and alerts that match the text Elsa 3 wrote. " +
+            "Before (Elsa 3): message 'Acme order {OrderId}' with arguments { OrderId: 42 } wrote 'Acme order [OrderId, 42]'. After (Elsa 4): 'Acme order 42'. " +
+            "Two more cases differ: a single number or Boolean a script returns filled nothing in Elsa 3 (the message was written as it is) and fills the first placeholder in Elsa 4; " +
+            "a list written as literal text was one value in Elsa 3 and fills the placeholders by position in Elsa 4. A list an expression returns fills them by position in both.",
+        [WaitedChildCancelledWithParent] = "No action is needed when the child's work is of no use once its caller is cancelled; that is the usual case. " +
+            "When the child must finish whatever happens to its caller (it sends a confirmation or books a payment, for example), start it without waiting: " +
+            "in Elsa 3, turn Wait for completion off on a Dispatch Workflow or a Bulk Dispatch Workflows, or replace an Execute Workflow with a Dispatch Workflow with Wait for completion off, and run the migration again. " +
+            "Example: 'AcmeOrderIntake' starts 'AcmeSendConfirmation' without waiting; cancelling the intake then leaves the confirmation running. " +
+            "Check: a caller that does not wait cannot read the child's result. A caller that needs the result has to wait, and its child is cancelled with it.",
+        [BulkDispatchCapped] = "No action is needed for 1,000 items or fewer; a long list takes longer than in Elsa 3, because 16 items run at a time. " +
+            "For more than 1,000 items, split the list into batches in Elsa 3 and run the migration again: a ForEach over the batches, with one bulk dispatch per batch. Example: 2,500 acme orders become three batches of at most 1,000.",
+        [ForZeroStepFaults] = "Give Step a number other than 0. When an expression gives the step, make sure it cannot give 0. " +
+            "Example: Step is 'getAcmeBatchSize()', which is 0 for an empty order: in Elsa 4 the For fails there, and the workflow's incident handling decides what follows.",
+        [BreakStopsAtParallel] = "No action is needed when the Break is meant to end only its own branch. To leave the loop around the Fork: in Elsa 3, set a variable in the branch instead of the Break (for example 'AcmeStop' to true), " +
+            "put an If on that variable after the Fork with the Break inside it, and run the migration again.",
+        [HttpResponseJsonVariant] = "No action is needed when the receiver expects JSON. " +
+            "Example: content type 'application/problem+json' with an object. Elsa 3 sent a type name such as 'System.Dynamic.ExpandoObject'; Elsa 4 sends '{\"title\":\"Order not found\"}'. " +
+            "Check a receiver that was built around the Elsa 3 answer.",
     };
 
     private static void Error(Elsa3ConversionPlan plan, Elsa3NodePlan node, string code, string message, string guidance,
@@ -1588,20 +1640,33 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     internal const string ExecuteWorkflowDurableMessage =
-        "ExecuteWorkflow becomes a durable dispatch that waits for completion, not an in-process call.";
+        "Elsa 3 ran the child workflow at once, in the same call that was running the calling workflow. Elsa 4 starts the child as a separate run and waits until it has finished. " +
+        "This matters when an HTTP request started the caller: in Elsa 3 the child ran inside that request, and in Elsa 4 it does not. The child cannot read that request, and a Write HTTP Response in the child does not answer it.";
+
+    /// <summary>What to do about <see cref="ExecuteWorkflowDurableMessage"/>.</summary>
+    internal const string ExecuteWorkflowDurableGuidance =
+        "No action is needed when the child only receives inputs and returns outputs. Check two things. " +
+        "First, only when an HTTP request starts the caller: when the child reads the request or writes the response, move that to the caller in Elsa 3 and run the migration again. Pass what the child needs as inputs, and return what it produces as outputs. " +
+        "Example: 'AcmeOrderIntake' starts on an HTTP request and executes 'AcmeCreditCheck', which wrote the HTTP response itself. After: 'AcmeCreditCheck' returns the output 'Decision', and 'AcmeOrderIntake' writes the response with it. " +
+        "Second, waiting: the caller now waits for as long as the child runs, also when the child pauses on a Delay or an Event. " +
+        "When the caller must go on without the child's result, replace the Execute Workflow in Elsa 3 with a Dispatch Workflow with Wait for completion off, and run the migration again.";
 
     private static readonly IReadOnlyDictionary<string, string> WarningMessages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [RequestSizeNoOutcome] = "A request over the size limit has no outcome in Elsa 4; the request is refused.",
         [HttpOutcomeSingle] = "Elsa 3 completed this request with Done whatever the response status, so its Done connection always ran; Elsa 4 selects Done for a 2xx response and Failed (or Timeout) otherwise.",
-        [WhilePersistedCondition] = "Elsa 4 re-reads the While condition only from persisted state.",
-        [ForZeroStepFaults] = "A For step of 0 faults in Elsa 4.",
-        [BreakStopsAtParallel] = "In Elsa 4, Break does not cross a Parallel branch.",
-        [ForkWaitAnyCancellation] = "Fork WaitAny becomes a Parallel with threshold 1; cancellation of the other branches may differ.",
+        [ForZeroStepFaults] = "When Step is 0, Elsa 4 fails this For. Elsa 3 repeated the first pass for ever, because the counter never moved.",
+        [BreakStopsAtParallel] = "This Break is inside a branch of a Fork (a Parallel in Elsa 4). In Elsa 4 it ends that branch only: the other branches keep running, and a loop around the Fork goes on with its next pass. Elsa 3 ended the whole Fork and left the loop.",
         [ExecuteWorkflowDurable] = ExecuteWorkflowDurableMessage,
+        [WaitedChildCancelledWithParent] = "This activity starts a child workflow and waits for it (or may wait, when Wait for completion is an expression). When the waiting workflow is cancelled, Elsa 4 cancels the child as well; Elsa 3 left the child running. " +
+            "Example: 'AcmeOrderIntake' waits for 'AcmeCreditCheck'. Someone cancels the intake: in Elsa 4 the credit check stops too.",
         [OutcomeUndeclared] = "The reusable workflow completes with an outcome its definition does not declare; it is declared in the converted contract.",
         [OutcomeUnreached] = "The reusable workflow declares an outcome that nothing completes with; it is left out of the converted contract.",
-        [BulkDispatchCapped] = "Elsa 4 faults a bulk dispatch of more than 1,000 items, and keeps at most 16 item passes open at once (a waiting pass ends when its child ends and its branch has run; a fire-and-forget pass ends once its child is dispatched), starting the next as one ends; Elsa 3 dispatched every child at once, with no cap.",
-        [HttpResponseJsonVariant] = "Elsa 3 matched this JSON content type only by exact string and sent the object's type name; Elsa 4 sends the object as JSON.",
+        [BulkDispatchCapped] = "Elsa 4 limits a bulk dispatch. It fails when Items holds more than 1,000 items, and it works on at most 16 items at the same time, starting the next when one is done. " +
+            "(An item is done when its child has ended and its branch has run or, when the activity does not wait, when its child has been started.) Elsa 3 started a child for every item at once, with no limit.",
+        [LogDestination] = "Elsa 3 queued this entry and a background worker wrote it to the host's default log sinks, with the workflow definition's id, version id and version and the workflow instance id; " +
+            "Elsa 4 writes it during the step to the host's own logging under the step's category, with the workflow instance id only.",
+        [LogArgumentsByName] = "Elsa 3 filled the message's placeholders by position, and wrote each member of an object as a name and value pair; Elsa 4 fills an object's values by placeholder name.",
+        [HttpResponseJsonVariant] = "The content is an object, and the content type is a JSON type written another way than 'application/json' (for example 'application/problem+json' or 'application/json; charset=utf-8'). " +
+            "Elsa 3 knew only the exact texts 'application/json' and 'text/json', so here it sent the object's .NET type name as text; Elsa 4 sends the object as JSON.",
     };
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Expressions.Core.Models;
 using Elsa.Persistence.Core;
+using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.Testing;

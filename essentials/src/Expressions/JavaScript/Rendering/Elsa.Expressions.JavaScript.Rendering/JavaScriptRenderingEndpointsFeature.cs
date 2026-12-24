@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Expressions.JavaScript.Rendering;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.javascript-rendering")]
 [ManifestFeatureCategory("Expressions")]
 [ManifestFeatureCategory("JavaScript")]
 [ManifestFeatureCategory("API")]

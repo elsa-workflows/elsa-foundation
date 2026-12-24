@@ -7,8 +7,8 @@ using Elsa.Agent.Design;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -21,7 +21,7 @@ public sealed class AgentScopeTests
     public async Task Real_registries_preserve_each_explicit_publication_scope_for_metadata_validation()
     {
         var services = new ServiceCollection();
-        services.AddWorkflowRuntime();
+        WorkflowPublicationDefaults.Add(services);
         new ActivitiesDesignApiFeature().ConfigureServices(services);
         new WorkflowsPublishingFeature().ConfigureServices(services);
 

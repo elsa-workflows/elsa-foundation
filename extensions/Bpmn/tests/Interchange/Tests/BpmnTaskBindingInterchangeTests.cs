@@ -436,9 +436,9 @@ public sealed class BpmnTaskBindingInterchangeTests
     /// <summary>A visible catalog with the BPMN process and, when visible, <see cref="VersionId"/> declaring one input.</summary>
     private sealed class Catalog(InputDefinition declaration, bool versionVisible = true, bool withDelay = false, bool withProcessPins = false) : IActivityDefinitionLookup
     {
-        private static readonly Definition ProcessDefinition = new("catalog-process", "Elsa.Activities.Bpmn.Activities.BpmnProcess");
+        private static readonly Definition ProcessDefinition = new("catalog-process", "Elsa.BpmnProcess");
         private static readonly Definition SummarizeDefinition = new("catalog-summarize", "Acme.Summarize");
-        private static readonly Definition DelayDefinition = new("catalog-delay", "Elsa.Activities.Scheduling.Activities.Delay");
+        private static readonly Definition DelayDefinition = new("catalog-delay", "Elsa.Delay");
 
         public Task<IEnumerable<IActivityDefinition>> ListDefinitions(string? id = null, string? category = null, string? searchTerm = null,
             string? displayName = null, string? description = null, bool? tenantAgnostic = null, CancellationToken cancellationToken = default) =>

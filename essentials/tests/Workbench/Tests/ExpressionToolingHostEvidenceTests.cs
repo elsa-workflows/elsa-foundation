@@ -10,9 +10,9 @@ namespace Elsa.Workbench.Tests;
 /// <summary>Exercises expression tooling through the persisted, authenticated Workbench authoring path.</summary>
 public sealed class ExpressionToolingHostEvidenceTests
 {
-    private const string ReadLineTypeKey = "Elsa.Activities.Primitives.Activities.ReadLine";
-    private const string WriteLineTypeKey = "Elsa.Activities.Primitives.Activities.WriteLine";
-    private const string SequenceTypeKey = "Elsa.Activities.Sequence.Activities.Sequence";
+    private const string ReadLineTypeKey = "Elsa.ReadLine";
+    private const string WriteLineTypeKey = "Elsa.WriteLine";
+    private const string SequenceTypeKey = "Elsa.Sequence";
 
     private static readonly string[] CanonicalToolingRelations =
     [

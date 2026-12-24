@@ -12,22 +12,22 @@ Usage:
   test_tiers.py check-docs [--root <dir>]
   test_tiers.py --self-test
 
-Tiers:
-  pr       the PR-tier shards (`Build & test`). While integrationLeavesPrTier is false they also carry the
-           integration-tier units, so no test stops gating merges before the full tier is required (FR-011).
-  full     the integration shards and the EF container shards (`Full tier`).
-  push     a push to main: the PR shards plus, once the switch is on, the integration shards (FR-010).
-  nightly  push plus the EF container shards.
+CLI tiers:
+  pr       PR shards. When `integrationLeavesPrTier` is false, these already include the integration tests.
+  full     Integration and EF container shards only.
+  push     PR shards plus separate integration shards when `integrationLeavesPrTier` is true.
+  nightly  The `push` tier plus EF container shards.
 
-With `--event pull_request` and a base, only the units and container suites whose test project the change can affect
-are kept, and a shard left empty is dropped (tools/ci/affected_tests.py, issue #3787). Every other event, a merge-queue
-entry included, keeps everything.
+With `--event pull_request`, tools/ci/affected_tests.py uses the diff to select affected test projects (#3787).
+Empty shards drop out, though one PR shard may be needed to build the solution. Other events keep every shard
+in the requested tier. On a push to main, CI requests `pr`.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 import re
@@ -130,7 +130,7 @@ def container_matrix(manifest: dict, keep: Keep = _all) -> dict:
 
 
 def build_proof_shard(manifest: dict) -> list[dict]:
-    """One PR shard cut to its quickest whole project. Every PR shard builds the whole solution. When a pull request
+    """One PR shard cut to its quickest whole project. A lone PR shard builds the whole solution. When a pull request
     keeps no PR-tier test but changes a solution project that neither Architecture guards nor Core-only builds, this
     shard keeps the solution build, and the compile-break check it gives (#543), in `Build & test`."""
     medians = {entry["project"]: entry.get("medianMinutes") for entry in manifest["projects"]}
@@ -167,6 +167,21 @@ def select(manifest: dict, tier: str, keep: Keep = _all, build_proof: bool = Fal
         return {"pr": pr, "integration": integration if switch else empty,
                 "container": containers if tier == "nightly" else empty}
     raise ManifestError(f"unknown tier `{tier}`")
+
+
+def build_roots_digest(projects: list[str]) -> str:
+    return hashlib.sha256(("\n".join(sorted(projects)) + "\n").encode()).hexdigest()
+
+
+def mark_focused_builds(manifest: dict, entries: list[dict]) -> None:
+    """Only use a root set previously qualified on an isolated runner. Keep one scheduled full compile."""
+    qualified = {shard["name"]: shard.get("qualifiedBuildRootsSha256") for shard in manifest["shards"]["pr"]}
+    focused = [entry for entry in entries if not entry["split"]
+               and build_roots_digest(entry["whole"]) == qualified[entry["shard"]]]
+    if len(focused) == len(entries):
+        focused = focused[1:]  # The first scheduled entry supplies the full compile when all are eligible.
+    for entry in focused:
+        entry["buildSelectedProjects"] = True
 
 
 def job_entry(manifest: dict, shard: str, projects: list[str]) -> dict:
@@ -227,6 +242,8 @@ def summary_table(matrices: dict[str, dict]) -> str:
             else:
                 groups = ", ".join(run["group"] for run in entry["split"])
                 lines.append(f"| {name} | {entry['shard']} | {len(entry['whole'])} | {groups} |")
+    if any(entry.get("wholeTestFilters") for entry in matrices["pr"]["include"]):
+        lines.extend(["", "The ETL test project runs except for the worker methods listed in #6604."])
     return "\n".join(lines) + "\n"
 
 
@@ -249,8 +266,8 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
     """Why this run's shards were chosen, for the step summary."""
     lines = ["### Affected tests", ""]
     if decision is None:
-        lines.append("Every shard. Only a pull request narrows the tests; a push to main, the nightly run, a manual "
-                     "dispatch and a merge-queue entry run everything.")
+        lines.append("CI filters shards by changed files only on pull requests. "
+                     "This run keeps every shard in the requested tier.")
     elif decision.everything:
         lines.append(f"Every shard: {decision.reason}.")
     else:
@@ -264,8 +281,9 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
             if len(ordered) > limit:
                 lines.append(f"- and {len(ordered) - limit} more")
             lines.append("")
-        lines.append("Only the test projects this pull request can affect. Architecture guards, Core-only and "
-                     "Generated maps fresh still run, and the merge queue runs every shard before it lands.")
+        lines.append("This plan uses the pull request diff to select test projects. Architecture guards, Core-only "
+                     "and Generated maps are separate jobs. A missed dependency may first surface after merge, "
+                     "when a push to `main` runs all PR-tier shards.")
         lines.append("")
         listed("Changed projects", decision.changed_projects)
         if decision.placed_elsewhere:
@@ -280,6 +298,34 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
         if total["include"]:
             lines.append(f"- {name}: {len(matrices[name]['include'])} of {len(total['include'])} shards")
     return "\n".join(lines) + "\n\n"
+
+
+# #6604: only these worker-process methods in this audited ETL tree are deferred.
+ETL_PROJECT = "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj"
+ETL_TREE = "fb0da42913e61e72e0199b16d2fab5ca0fd4c7f7"
+ETL_WORKER_METHODS = (
+    "Two_http_worker_processes_recover_each_durable_boundary",
+    "Two_http_worker_processes_retry_error_route_after_main_ack_without_early_dispatch_or_double_accounting",
+    "Two_http_worker_processes_honor_source_retry_after_before_capturing_the_page",
+    "Two_http_worker_processes_replay_a_lost_response_with_stable_body_and_effect",
+    "Continuous_worker_processes_resume_from_the_durable_cursor_after_a_kill",
+    "Continuous_worker_processes_killed_repeatedly_keep_a_bounded_window_and_every_record_once",
+)
+
+
+def defer_etl_worker_tests(entries: list[dict], base: str | None, head: str | None) -> None:
+    scheduled = [entry for entry in entries if ETL_PROJECT in entry["whole"]]
+    if not scheduled or not base or not head:
+        return
+    # Include both sides so changing *back* to the qualified tree also receives the full test run.
+    trees = subprocess.run(["git", "rev-parse", f"{base}:extensions/Etl", f"{head}:extensions/Etl"],
+                           capture_output=True, text=True)
+    if trees.returncode or trees.stdout.splitlines() != [ETL_TREE, ETL_TREE]:
+        return
+    test_filter = "&".join(f"FullyQualifiedName!=Elsa.Etl.Tests.EtlRuntimeJourneyTests.{name}"
+                           for name in ETL_WORKER_METHODS)
+    for entry in scheduled:
+        entry["wholeTestFilters"] = {ETL_PROJECT: test_filter}
 
 
 def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fetch,
@@ -306,6 +352,9 @@ def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fet
                        and args.tier in ("pr", "push", "nightly"))
     if build_proof:
         matrices = select(manifest, args.tier, keep, build_proof=True)
+    if decision is not None and args.tier == "pr":
+        mark_focused_builds(manifest, matrices["pr"]["include"])
+        defer_etl_worker_tests(matrices["pr"]["include"], args.base, args.head)
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as output:
             for name, matrix in matrices.items():
@@ -366,7 +415,8 @@ BUILD_NEEDS = ("plan-tiers", "pr-shard", "architecture-guards", "core-only", "ge
 
 def check_workflows(ci: str, ci_full: str) -> list[str]:
     """A required context must never be skippable, and no labeled trigger may sit on a required workflow (research R8).
-    The merge_group trigger was removed with the lean CI (main has no merge queue rule), so it is no longer required.
+    The merge_group trigger is required: main lands through a merge queue, and an entry whose `Build & test` never
+    reports is dropped when the queue times out (#3786).
     Lean CI: `Build & test` is the one gate; `Full tier` and `Generated maps fresh` are stubs until main-2 drops them."""
     problems = []
     bases = _pr_bases(ci.split("\njobs:\n", 1)[0] + "\n")
@@ -374,6 +424,10 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
         problems.append(f"{CI}: `pull_request.branches` must be exactly {', '.join(PR_BASES)} (found "
                         f"{', '.join(bases) or 'none'}): CI starts by itself only for main; an initiative branch is run "
                         f"by hand")
+    trigger = ci.split("\njobs:\n", 1)[0] + "\n"
+    if not re.search(r"^  merge_group:[ \t]*\n    types: \[checks_requested\]", trigger, re.M):
+        problems.append(f"{CI}: needs a `merge_group` trigger with `types: [checks_requested]`; without it no "
+                        f"merge-queue entry ever reports `Build & test`")
     build = [block for block in _jobs(ci).values() if _job_name(block) == "Build & test" or "'Build & test'" in _job_name(block)]
     if len(build) != 1:
         problems.append(f"{CI}: expected exactly one job named `Build & test`, found {len(build)}")
@@ -394,6 +448,10 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
                             "MAPS": "needs.generated-maps.result"}.items():
             if f"{key}: ${{{{ {source} }}}}" not in block:
                 problems.append(f"{CI}: Build & test must consume {key} from {source}")
+        maps_step = re.search(r"^      - name: Verify the generated maps\n        if: (.*)$", block, re.M)
+        if maps_step and set(maps_step.group(1).split(" || ")) != {
+                "github.event_name == 'pull_request'", "github.event_name == 'merge_group'"}:
+            problems.append(f"{CI}: Build & test must verify the generated maps on pull requests and merge-queue entries")
         docs_only = block.find("DOCS_ONLY")
         for key in ("STUDIO_FRONTEND", "MAPS"):
             if docs_only >= 0 and block.find(f"{key}: ") > docs_only:
@@ -409,6 +467,9 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
         if STUB_IF not in stubs[0] or re.search(r"^    needs:", stubs[0], re.M):
             problems.append(f"{CI}: the `{context}` stub must run with `{STUB_IF}` and need nothing, so it always reports "
                             f"on a pull request")
+    # A second suite on the same commit makes GitHub wait for the required contexts again, and repeats the whole run.
+    if "ready_for_review" in "\n".join(line.split("#", 1)[0] for line in trigger.splitlines()):
+        problems.append(f"{CI}: marking a PR ready must not start another run of the same commit")
     # #3708: the latest ready suite must execute all required contexts, not rename/skip
     # the PR tier and maps while leaving their green results in an earlier draft suite.
     for job in ("plan-tiers", "build-and-test", "generated-maps", "generated-maps-fresh", "full-tier"):
@@ -574,7 +635,10 @@ def self_test() -> int:
         with tempfile.TemporaryDirectory() as scratch:
             manifest, output, summary = (os.path.join(scratch, name) for name in ("m.json", "out", "summary"))
             with open(manifest, "w", encoding="utf-8") as handle:
-                json.dump(_fixture(True), handle)
+                fixture = _fixture(True)
+                first = fixture["shards"]["pr"][0]
+                first["qualifiedBuildRootsSha256"] = build_roots_digest(first["units"])
+                json.dump(fixture, handle)
             calls: list[str] = []
             args = argparse.Namespace(manifest=manifest, tier=tier, base=None, head="h", event=event,
                                       github_output=output, summary=summary)
@@ -587,6 +651,25 @@ def self_test() -> int:
 
     known = {"t/A/A.Tests.csproj", "t/B/B.Tests.csproj", "t/C/C.Tests.csproj", "t/Big/Big.Tests.csproj",
              "t/Db/Db.Tests.csproj", "t/S/S.Tests.csproj"}
+    broad = affected_tests.Decision(True, "shared input")
+    outputs, _, _ = selected("pull_request", broad, "pr")
+    entries = json.loads(outputs["pr_matrix"])["include"]
+    check("the second scheduled shard can supply the full compile while the first builds its qualified roots",
+          entries[0].pop("buildSelectedProjects", False) and entries == select(_fixture(True), "pr")["pr"]["include"])
+    for event in ("push", "schedule", "merge_group", "workflow_dispatch"):
+        outputs, _, _ = selected(event, broad, "pr")
+        check(f"{event} keeps the original full builds", json.loads(outputs["pr_matrix"])["include"] == entries)
+    fixture = _fixture()
+    first, second = fixture["shards"]["pr"]
+    second["units"] = ["t/C/C.Tests.csproj"]
+    for shard in (first, second):
+        shard["qualifiedBuildRootsSha256"] = build_roots_digest(shard["units"])
+    for keep, expected in [(_all, [False, True]), (only("t/C/C.Tests.csproj"), [False]),
+                           (only("t/B/B.Tests.csproj", "t/C/C.Tests.csproj"), [False, True]), (only(), [])]:
+        entries = select(fixture, "pr", keep)["pr"]["include"]
+        mark_focused_builds(fixture, entries)
+        check("only exact root sets can focus and at least one selected shard always builds the solution",
+              [entry.get("buildSelectedProjects", False) for entry in entries] == expected)
     nothing = affected_tests.Decision(False, "affected projects only", {"src/X/X.csproj"}, {"src/X/X.csproj"},
                                       known=known)
     outputs, _, summary = selected("pull_request", nothing, "pr")
@@ -644,7 +727,8 @@ def self_test() -> int:
     check("job entry: keeps only test projects, with forward slashes",
           entry == {"shard": "core-only", "whole": ["t/A/A.Tests.csproj"], "split": []})
 
-    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
+    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\n"
+               "  merge_group:\n    types: [checks_requested]\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
                "  generated-maps:\n    name: Generated maps\n"
                f"  generated-maps-fresh:\n    name: Generated maps fresh\n    {STUB_IF}\n    steps:\n      - run: echo stub\n"
                "  build-and-test:\n    name: Build & test\n"
@@ -653,13 +737,24 @@ def self_test() -> int:
                 "          SCOPE: ${{ needs.plan-scope.result }}\n"
                 "          STUDIO_SELECTED: ${{ needs.plan-scope.outputs.studio }}\n"
                 "          STUDIO_FRONTEND: ${{ needs.studio-lint-and-test.result }}\n"
-                "      - name: Maps\n        env:\n"
+                "      - name: Verify the generated maps\n"
+                "        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n        env:\n"
                 "          MAPS: ${{ needs.generated-maps.result }}\n"
                 "      - name: PR tier\n        env:\n"
                 "          DOCS_ONLY: ${{ needs.plan-tiers.outputs.docs_only }}\n")
     good_full = ("on:\n  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\njobs:\n  full-tier:\n"
                  f"    name: Full tier\n    {STUB_IF}\n    steps:\n      - run: echo stub\n")
     check("workflows: the real shape passes", not check_workflows(good_ci, good_full))
+    check("workflows: a missing merge_group trigger fails",
+          bool(check_workflows(good_ci.replace("  merge_group:\n    types: [checks_requested]\n", ""), good_full)))
+    check("workflows: generated maps left unchecked in the merge queue fails",
+          bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'", ""), good_full)))
+    check("workflows: a maps condition that can never hold fails",
+          bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'",
+                                               " && github.event_name == 'merge_group'"), good_full)))
+    check("workflows: a second run on the ready transition fails",
+          bool(check_workflows(good_ci.replace("    branches:\n", "    types: [opened, ready_for_review]\n    branches:\n", 1),
+                               good_full)))
     check("workflows: pull requests to an initiative branch must not start CI",
           bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1), good_full)))
     check("workflows: pull requests to main must run CI",

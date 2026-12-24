@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,6 +25,8 @@ public sealed class ActivitiesScriptingFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.RunJavaScript)));
+
         // The JavaScriptJintEngine feature supplies IJavaScriptScriptEvaluator for constructor injection.
     }
 }

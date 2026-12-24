@@ -1,4 +1,8 @@
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Elsa.Activities.Design.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -26,9 +30,12 @@ public sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, 
             new PublicationCandidateSnapshot(
                 state,
                 layout.OrderBy(record => record.NodeId, StringComparer.Ordinal).ToArray()),
-            value => value is WorkflowDefinitionState authored
-                ? new { authored.Variables, authored.RootActivity, authored.Inputs, authored.Outputs, authored.StrategyOptions }
-                : null);
+            value => value switch
+            {
+                WorkflowDefinitionState authored => new { authored.Variables, authored.RootActivity, authored.Inputs, authored.Outputs, authored.StrategyOptions },
+                InputDefinition { DefaultValue: not null } input => new WorkflowInputWithDefault(input),
+                _ => null
+            });
         return $"sha256:{JsonHashInput.Hash(snapshot)}";
     }
 
@@ -128,6 +135,44 @@ public sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, 
     private sealed record PublicationCandidateSnapshot(
         WorkflowDefinitionState State,
         IReadOnlyCollection<DesignMetadataRecord> Layout);
+
+    // The default converter preserves a present JSON null. Project the value as raw JSON and keep the
+    // rest of the input's ordinary hash shape. Inputs without a default stay on the ordinary path.
+    private sealed class WorkflowInputWithDefault(InputDefinition input)
+    {
+        public string ReferenceKey => input.ReferenceKey;
+        public string Name => input.Name;
+        public TypeReference Type => input.Type;
+        public string? StorageDriverType => input.StorageDriverType;
+        public string DisplayName => input.DisplayName;
+        public string? Category => input.Category;
+        public bool IsNullable => input.IsNullable;
+        public bool? IsBrowsable => input.IsBrowsable;
+        public bool? IsSerializable => input.IsSerializable;
+        public string? Description => input.Description;
+        public float Order => input.Order;
+        public string? UiHint => input.UiHint;
+        public JsonElement? PropertyInfo => input.PropertyInfo;
+        public JsonElement? UISpecifications => input.UISpecifications;
+        public bool IsRequired => input.IsRequired;
+        public JsonElement? DefaultValue => input.DefaultValue;
+        public string? DefaultSyntax => input.DefaultSyntax;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? IsSensitive => input.IsSensitive;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? IsCredential => input.IsCredential;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Tier => input.Tier;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ConnectionType => input.ConnectionType;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? VariableAccess => input.VariableAccess;
+    }
 }
 
 public sealed record PublicationSnapshotReviewIssued(string PreflightToken, string CandidateHash);

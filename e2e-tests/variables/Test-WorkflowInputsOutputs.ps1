@@ -17,7 +17,7 @@ param(
 
 Write-Host "== Workflow inputs/outputs typing ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
+$seq = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
 
 # Declare typed inputs; echo each into a typed output via a WorkflowRequest binding.
 $inputs = @( (New-InputDef -Key "iName" -Alias "String"), (New-InputDef -Key "iCount" -Alias "Int32") )

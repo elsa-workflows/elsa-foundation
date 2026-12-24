@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.ComponentModel;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -6,6 +7,8 @@ using Elsa.Activities.Scripting.Services;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Exceptions;
+using Microsoft.Extensions.DependencyInjection;
+using Native = Kernel.Native;
 
 namespace Elsa.Activities.Scripting.Activities;
 
@@ -52,10 +55,24 @@ namespace Elsa.Activities.Scripting.Activities;
 /// </remarks>
 // Deliberately not [BackgroundExecutionSafe] (ADR 0093 C9, spec 1230): a script reads variables by name (ADR 0089) and
 // writes them (ADR 0090 decision 3), and a background worker has no access to variables. Marking it needs that access first.
+[DisplayName("Run JavaScript")]
 [ActivityValueOutcomes(RunJavaScript.PossibleOutcomesInputKey, UnmatchedOutcome = null, SelectsOnEveryCompletion = false)]
 [ActivityScriptOutcomes("script")]
-public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer
+[Activity("Elsa.RunJavaScript")]
+public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer
 {
+    private readonly IJavaScriptScriptEvaluator _evaluator;
+    private readonly Native.INativeScripts? _invocationEvaluator;
+
+    public RunJavaScript(IJavaScriptScriptEvaluator evaluator) : this(evaluator, null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public RunJavaScript(IJavaScriptScriptEvaluator evaluator, Native.INativeScripts? invocationEvaluator = null)
+    {
+        _evaluator = evaluator;
+        _invocationEvaluator = invocationEvaluator;
+    }
+
     /// <summary>
     /// The contract key of <see cref="PossibleOutcomes"/>. <c>ActivityValueOutcomes</c> resolves its source by
     /// contract key (that is how the publish compiler looks up the authored binding), not by property name, so the
@@ -68,10 +85,12 @@ public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activi
 
     /// <summary>The JavaScript program to execute.</summary>
     [ActivityInput(Key = "script")]
+    [JsonConverter(typeof(RegisteredScriptTextConverter))]
     public required string Script { get; set; }
 
     /// <summary>The complete explicit argument object exposed to the program as read-only <c>args</c>.</summary>
     [ActivityInput(Key = "arguments", DefaultValue = "{}")]
+    [JsonConverter(typeof(RegisteredScriptArgumentsConverter))]
     public JsonElement Arguments { get; set; } = JsonSerializer.SerializeToElement(new { });
 
     /// <summary>
@@ -79,10 +98,14 @@ public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activi
     /// outcome port on this node, next to <c>Done</c>.
     /// </summary>
     [ActivityInput(Key = PossibleOutcomesInputKey)]
+    [JsonConverter(typeof(RegisteredScriptOutcomesConverter))]
     public ICollection<string>? PossibleOutcomes { get; set; }
 
     protected override async ValueTask<ActivityTransition<RunJavaScriptResult>> ExecuteAsync(ActivityExecutionContext context)
     {
+        if (_invocationEvaluator is not null)
+            return await RegisteredScriptInvocation.RunAsync(Script, Arguments, PossibleOutcomes, _invocationEvaluator,
+                context.UndefinedAsNull, context.CancellationToken);
         if (string.IsNullOrWhiteSpace(Script))
             return ActivityTransition.Complete(new RunJavaScriptResult(null));
 
@@ -108,7 +131,7 @@ public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator) : Activi
         JavaScriptScriptEvaluationResult evaluation;
         try
         {
-            evaluation = await evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(
+            evaluation = await _evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(
                 Script,
                 Arguments,
                 context.CancellationToken)

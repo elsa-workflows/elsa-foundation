@@ -11,7 +11,7 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Models;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
@@ -39,6 +39,65 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
     public async Task InitializeAsync() => harness = await SqliteImportHarness.CreateAsync();
 
     public async Task DisposeAsync() => await harness.DisposeAsync();
+
+    [Fact]
+    public async Task Draft_apply_preserves_exact_targets_and_current_workflow_and_rejects_a_changed_publication_choice()
+    {
+        var service = Db.Service(access);
+        var draftImport = Assert.IsAssignableFrom<IReusableActivityDraftImport>(service);
+        using var json = Json(Workflow("activity", "a-v1", 1, true, Leaf("leaf")),
+            Workflow("caller", "c-v1", 1, false, Reference("use", "a-v1")));
+        var upload = await service.UploadAsync(json, null, Scope);
+        var plan = await service.AnalyzeAsync(upload.CollectionHandle, 0, 10, Scope);
+        var ids = new[] { "a-v1", "c-v1" };
+        var receipt = await draftImport.ApplyDraftsAsync(upload.CollectionHandle, plan.PlanId, ids, "drafts", Scope, false, default);
+        Assert.False(receipt.PublishImportedActivities);
+        var activity = Assert.Single(receipt.Sources, source => source.SourceVersionId == "a-v1");
+        Assert.NotNull(activity.ActivityDraftId);
+        Assert.Equal((activity.ActivityDefinitionVersionId!, "1.0.0"), await Db.OperationStore(access).FindReservationAsync(activity.ActivityDraftId, default));
+        await using var workflows = Db.Workflows();
+        // Only the caller has a workflow draft: a reusable imports as its activity only (2026-11-29, #6325).
+        Assert.Equal(1, await workflows.Drafts.CountAsync());
+        Assert.Contains(await workflows.Drafts.AsNoTracking().ToArrayAsync(), row => row.SourceVersionId == "c-v1");
+        await using var activities = Db.Activities();
+        Assert.Empty(await activities.ActivityDefinitionVersions.ToArrayAsync());
+        Assert.Equal(activity.ActivityDraftId, (await activities.ActivityDefinitionDrafts.SingleAsync()).Id);
+        var replay = await draftImport.ApplyDraftsAsync(upload.CollectionHandle, plan.PlanId, ids, "drafts", Scope, false, default);
+        Assert.Equal(ReusableActivityImportReceiptStatus.AlreadyImported, replay.Status);
+        await Assert.ThrowsAsync<ReusableActivityImportIdempotencyConflictException>(async () =>
+            await draftImport.ApplyDraftsAsync(upload.CollectionHandle, plan.PlanId, ids, "drafts", Scope, true, default));
+    }
+
+    [Fact]
+    public async Task Reimport_after_discard_restores_the_draft_but_another_source_version_preserves_the_current_one()
+    {
+        var service = Db.Service(access);
+        var draftImport = Assert.IsAssignableFrom<IReusableActivityDraftImport>(service);
+        async Task<ReusableActivityImportReceipt> Apply(int version, string key)
+        {
+            using var json = Json(Workflow("caller", $"v{version}", version, false, Leaf("root")));
+            var upload = await service.UploadAsync(json, null, Scope);
+            var plan = await service.AnalyzeAsync(upload.CollectionHandle, 0, 10, Scope);
+            return await draftImport.ApplyDraftsAsync(upload.CollectionHandle, plan.PlanId, [$"v{version}"], key, Scope, false, default);
+        }
+
+        await Apply(1, "first");
+        string discarded;
+        await using (var db = Db.Workflows())
+        {
+            var draft = await db.Drafts.SingleAsync();
+            discarded = draft.Id;
+            db.Drafts.Remove(draft);
+            await db.SaveChangesAsync();
+        }
+        await Apply(1, "second");
+        await Assert.ThrowsAsync<ReusableActivityImportCollisionException>(() => Apply(2, "conflict"));
+        await using var verify = Db.Workflows();
+        var current = await verify.Drafts.SingleAsync();
+        Assert.Equal("v1", current.SourceVersionId);
+        Assert.NotEqual(discarded, current.Id);
+        Assert.Single(await verify.Versions.AsNoTracking().ToArrayAsync());
+    }
 
     [Fact]
     public async Task Upload_is_bounded_immutable_scoped_cancellable_expiring_and_durable_across_restart()
@@ -185,6 +244,29 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
         var projection = await CurrentProjectionAsync();
         Assert.Null(projection.HeadVersionId);
         Assert.Null(projection.Head);
+    }
+
+    /// <summary>
+    /// A later export holds a newer, published version that names another activity category. Its import reuses the
+    /// activity definition: the category comes from the oldest version, so it matches the stored one (#6068).
+    /// </summary>
+    [Fact]
+    public async Task A_later_version_with_another_category_reuses_the_activity_definition()
+    {
+        var service = Db.Service(access);
+        var v1 = Workflow("a", "a-v1", 1, true, Leaf("root-v1"));
+        v1.Options.ActivityCategory = "Acme orders";
+        var v2 = Workflow("a", "a-v2", 2, true, Leaf("root-v2"));
+        v2.Options.ActivityCategory = "Acme lookups";
+        v2.IsPublished = true;
+
+        var (upload, planId) = await UploadAsync(service, Scope, [v1]);
+        await service.ApplyAsync(upload.CollectionHandle, planId, ["a-v1"], "category-v1", Scope);
+        var (laterUpload, laterPlanId) = await UploadAsync(service, Scope, [v1, v2]);
+        var later = await service.ApplyAsync(laterUpload.CollectionHandle, laterPlanId, ["a-v2"], "category-v2", Scope);
+
+        Assert.Equal(ReusableActivityImportResourceDisposition.Reused, Assert.Single(later.Sources).ActivityDefinitionDisposition);
+        Assert.Equal(1, (await Db.CountAsync()).ActivityDefinitions);
     }
 
     [Fact]

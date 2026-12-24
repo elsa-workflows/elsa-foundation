@@ -28,7 +28,7 @@ param(
 
 Write-Host "== SetVariable intrinsic ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
+$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
 
 $setVar  = New-SetVariableNode -NodeId "set-var" -VariableKey "Message" -Value $Value
 $readVar = New-SetOutputNode   -NodeId "read-var" -OutputName "Echo" -Value @{ value = "Message"; expressionType = "Variable" }

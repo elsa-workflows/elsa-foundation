@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Contracts;
@@ -47,6 +48,15 @@ public interface IWorkflowExecutableStore
     /// lease and deletion-guard operation unchanged to another boundary. Resolving it performs no I/O. Normal reads and writes must still use
     /// the selected store, preserving cache invalidation and other decorator behavior. This is not independent authority.</remarks>
     IWorkflowExecutableStore GetMaterialStore() => this;
+
+    /// <summary>Lists backend-owned executable roots that must be retained by a guarded collector.</summary>
+    ValueTask<IReadOnlyCollection<string>> ListMaterialRetentionRootIdsAsync(CancellationToken cancellationToken = default)
+    {
+        var material = GetMaterialStore();
+        return ReferenceEquals(this, material)
+            ? ValueTask.FromResult<IReadOnlyCollection<string>>([])
+            : material.ListMaterialRetentionRootIdsAsync(cancellationToken);
+    }
 
     /// <summary>Saves the artifact. Idempotent by <c>ArtifactId</c>: an existing artifact is left untouched.</summary>
     ValueTask SaveAsync(WorkflowExecutable executable, CancellationToken cancellationToken = default);

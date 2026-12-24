@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Configuration;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
@@ -5,15 +7,20 @@ using Elsa.Activities.DispatchWorkflow.Runtime.Models;
 using Elsa.Activities.DispatchWorkflow.Runtime.Services;
 using Elsa.Activities.Runtime.Core;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Options;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 
-/// <summary>Dispatches an exactly pinned Published workflow executable as a child execution.</summary>
+/// <summary>
+/// Dispatches a Published workflow executable as a child execution. A literal target is the executable pinned when the
+/// parent was published; a target given by an expression is the workflow published when the step runs (spec 1255).
+/// </summary>
 [
     ActivityOutcome(DispatchWorkflowOutcomes.Dispatched),
     ActivityOutcome(DispatchWorkflowOutcomes.Completed),
@@ -23,20 +30,33 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 ]
 // Every completion selects Dispatched or the child's terminal outcome, so the set needs no Done (spec 1208 FR-002b).
 [SelectsOutcomeOnEveryCompletion]
-[RefusesSecretBinding(nameof(WorkflowDefinitionId), SecretBindingRefusalReason.FixedAtPublish)]
+// The chosen id is kept in the dispatch record, for a literal and for an expression alike (spec 1255 FR-012).
+[RefusesSecretBinding(nameof(WorkflowDefinitionId), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
-[Activity(Icon = "SendToBack")]
-public sealed class DispatchWorkflow(
-    IWorkflowExecutableStore executableStore,
-    IWorkflowExecutionStateStore workflowExecutionStateStore,
-    IActivityExecutionStateStore activityExecutionStateStore,
-    IWorkflowExecutableInputValidator inputValidator,
-    IWorkflowDispatchStager dispatchStager,
-    IOptions<DispatchWorkflowOptions> options,
-    TimeProvider timeProvider) :
-    StatefulActivity<DispatchWorkflowActivityResult, DispatchWorkflowState, WorkflowDispatchParentResumePayload>
+[Activity("Elsa.DispatchWorkflow", Icon = "SendToBack")]
+public sealed partial class DispatchWorkflow :
+    StatefulActivity<DispatchWorkflowActivityResult, DispatchWorkflowState, WorkflowDispatchParentResumePayload>, Contracts.IStatefulActivity
 {
+    private readonly LegacyServices? _legacy;
+    private LegacyServices Legacy => _legacy ?? throw new InvalidOperationException("The legacy Dispatch Workflow host was not composed.");
+
+    public DispatchWorkflow(IWorkflowExecutableStore executableStore, IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
+        IWorkflowExecutionStateStore workflowExecutionStateStore, IActivityExecutionStateStore activityExecutionStateStore,
+        IWorkflowExecutableInputValidator inputValidator, IWorkflowDispatchStager dispatchStager, IOptions<DispatchWorkflowOptions> options,
+        TimeProvider timeProvider) =>
+        _legacy = new(executableStore, sourceReferenceStore, workflowExecutionStateStore, activityExecutionStateStore,
+            inputValidator, dispatchStager, options, timeProvider);
+
+    private DispatchWorkflow() { }
+
+    internal static IActivity ForKernel() => new DispatchWorkflow();
+
+    private sealed record LegacyServices(IWorkflowExecutableStore ExecutableStore, IWorkflowExecutableSourceReferenceStore SourceReferenceStore,
+        IWorkflowExecutionStateStore WorkflowExecutionStateStore, IActivityExecutionStateStore ActivityExecutionStateStore,
+        IWorkflowExecutableInputValidator InputValidator, IWorkflowDispatchStager DispatchStager, IOptions<DispatchWorkflowOptions> Options,
+        TimeProvider TimeProvider);
+
     private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     public const string ActivityType = DispatchWorkflowConstants.ActivityType;
 
@@ -44,29 +64,28 @@ public sealed class DispatchWorkflow(
         Key = nameof(WorkflowDefinitionId),
         Order = 0,
         UIHint = ActivityInputUIHints.Dropdown,
-        OptionsProvider = DispatchWorkflowConstants.WorkflowDefinitionOptionsKey)]
+        OptionsProvider = DispatchWorkflowConstants.WorkflowDefinitionOptionsKey,
+        Description = DispatchWorkflowDiagnostics.ComputedTargetFieldNote)]
+    [Contracts.ActivityInput(WorkflowReference = true)]
     [Required]
     public string WorkflowDefinitionId { get; set; } = null!;
 
     [ActivityInput(Key = nameof(Inputs), Order = 10)]
+    [Contracts.ActivityInput]
     public IReadOnlyDictionary<string, JsonElement>? Inputs { get; set; }
 
     [ActivityInput(Key = nameof(WaitForCompletion), Order = 20, DefaultValue = "false", DefaultSyntax = "Literal")]
+    [Contracts.ActivityInput]
     public bool WaitForCompletion { get; set; }
 
-    [ActivityInput(Key = nameof(CancelChildOnParentCancellation), Order = 30, DefaultValue = "true", DefaultSyntax = "Literal")]
-    public bool CancelChildOnParentCancellation { get; set; } = true;
-
     [ActivityInput(Key = nameof(CorrelationId), Order = 40)]
+    [Contracts.ActivityInput]
     public string? CorrelationId { get; set; }
 
     protected override async ValueTask<ActivityTransition<DispatchWorkflowActivityResult, DispatchWorkflowState>> ExecuteAsync(
         ActivityExecutionContext context)
     {
-        if (string.IsNullOrWhiteSpace(WorkflowDefinitionId))
-            throw new InvalidOperationException("DispatchWorkflow requires a nonblank WorkflowDefinitionId.");
-
-        var activityState = await activityExecutionStateStore.FindAsync(
+        var activityState = await Legacy.ActivityExecutionStateStore.FindAsync(
             context.WorkflowExecutionId,
             context.InvocationId,
             context.CancellationToken)
@@ -75,30 +94,62 @@ public sealed class DispatchWorkflow(
         if (!StringComparer.Ordinal.Equals(activityState.Execution.ExecutableNodeId, context.ExecutableNodeId))
             throw new InvalidOperationException("DispatchWorkflow activity invocation does not match its executable node.");
 
-        var parent = await workflowExecutionStateStore.FindAsync(context.WorkflowExecutionId, context.CancellationToken)
+        var parent = await Legacy.WorkflowExecutionStateStore.FindAsync(context.WorkflowExecutionId, context.CancellationToken)
             ?? throw new InvalidOperationException($"DispatchWorkflow parent execution '{context.WorkflowExecutionId}' was not found.");
-        var parentExecutable = await executableStore.FindAsync(parent.PinnedExecutable.ArtifactId, context.CancellationToken)
+        var parentExecutable = await Legacy.ExecutableStore.FindAsync(parent.PinnedExecutable.ArtifactId, context.CancellationToken)
             ?? throw new InvalidOperationException("DispatchWorkflow parent executable is no longer available.");
         if (!StringComparer.Ordinal.Equals(parentExecutable.Identity.ArtifactHash, parent.PinnedExecutable.ArtifactHash))
             throw new InvalidOperationException("DispatchWorkflow parent executable identity is inconsistent.");
         if (!parentExecutable.NodesById.TryGetValue(context.ExecutableNodeId, out var executableNode))
             throw new InvalidOperationException("DispatchWorkflow executable node is no longer available.");
-        if (!executableNode.Metadata.TryGetValue(DispatchWorkflowConstants.PinnedTargetMetadataKey, out var serializedPin))
+        DispatchWorkflowPin pin;
+        WorkflowExecutable childExecutable;
+        var resolvedAtRunTime = false;
+        if (executableNode.Metadata.TryGetValue(DispatchWorkflowConstants.PinnedTargetMetadataKey, out var serializedPin))
+        {
+            if (string.IsNullOrWhiteSpace(WorkflowDefinitionId))
+                throw new InvalidOperationException("DispatchWorkflow requires a nonblank WorkflowDefinitionId.");
+            pin = JsonSerializer.Deserialize<DispatchWorkflowPin>(serializedPin, SerializerOptions)
+                ?? throw new InvalidOperationException("DispatchWorkflow child executable pin is invalid.");
+            ValidatePin(pin, WorkflowDefinitionId.Trim());
+
+            childExecutable = await Legacy.ExecutableStore.FindAsync(pin.Executable.ArtifactId, context.CancellationToken)
+                ?? throw new InvalidOperationException("DispatchWorkflow pinned child executable is no longer available.");
+            if (!StringComparer.Ordinal.Equals(childExecutable.Identity.ArtifactHash, pin.Executable.ArtifactHash))
+                throw new InvalidOperationException("DispatchWorkflow pinned child executable identity is inconsistent.");
+        }
+        else if (executableNode.Metadata.TryGetValue(DispatchWorkflowConstants.ComputedTargetMetadataKey, out var computed) &&
+                 StringComparer.Ordinal.Equals(computed, DispatchWorkflowConstants.ComputedTargetMetadataValue))
+        {
+            // Spec 1255 FR-004, FR-005: the workflow published when the step runs, under the rule publication applies to a
+            // literal target. A target that fails it faults the step before anything is staged (FR-008).
+            if (string.IsNullOrWhiteSpace(WorkflowDefinitionId))
+                return Fault(DispatchTargetFaults.NoId());
+            var definitionId = WorkflowDefinitionId.Trim();
+            var resolution = await DispatchTargetResolver.ResolveAsync(
+                await DispatchTargetResolver.ListCandidatesAsync(
+                    Legacy.SourceReferenceStore, parent.TenantId, definitionId, Legacy.TimeProvider.GetUtcNow(), context.CancellationToken),
+                Legacy.ExecutableStore,
+                context.CancellationToken);
+            if (resolution.Refusal is DispatchTargetRefusal.MissingExecutable or DispatchTargetRefusal.InconsistentExecutable)
+                throw new InvalidOperationException("DispatchWorkflow chosen child executable is unavailable or inconsistent with its publication.");
+            if (resolution.Refusal is { } refusal)
+                return Fault(DispatchTargetFaults.NotEligible(refusal, definitionId));
+
+            childExecutable = resolution.Executable!;
+            pin = new DispatchWorkflowPin(childExecutable.Identity, WorkflowExecutableSourceProvenance.From(resolution.Source!));
+            resolvedAtRunTime = true;
+        }
+        else
+        {
             throw new InvalidOperationException("DispatchWorkflow requires an exact child executable pin created during parent publication.");
+        }
 
-        var pin = JsonSerializer.Deserialize<DispatchWorkflowPin>(serializedPin, SerializerOptions)
-            ?? throw new InvalidOperationException("DispatchWorkflow child executable pin is invalid.");
-        ValidatePin(pin, WorkflowDefinitionId.Trim());
-
-        var childExecutable = await executableStore.FindAsync(pin.Executable.ArtifactId, context.CancellationToken)
-            ?? throw new InvalidOperationException("DispatchWorkflow pinned child executable is no longer available.");
-        if (!StringComparer.Ordinal.Equals(childExecutable.Identity.ArtifactHash, pin.Executable.ArtifactHash))
-            throw new InvalidOperationException("DispatchWorkflow pinned child executable identity is inconsistent.");
         var inputContract = childExecutable.InputContract;
         if (inputContract is null || inputContract.Version != WorkflowExecutableInputContract.CurrentVersion)
             throw new InvalidOperationException("DispatchWorkflow pinned child executable does not carry a supported input contract.");
 
-        var maxNestingDepth = options.Value.MaxNestingDepth;
+        var maxNestingDepth = Legacy.Options.Value.MaxNestingDepth;
         DispatchWorkflowOptions.ValidateMaxNestingDepth(maxNestingDepth, nameof(DispatchWorkflowOptions.MaxNestingDepth));
         int childNestingDepth;
         try
@@ -126,7 +177,7 @@ public sealed class DispatchWorkflow(
             ? parent.CorrelationId
             : CorrelationId.Trim();
         var inputs = Inputs ?? new Dictionary<string, JsonElement>();
-        var inputValidation = inputValidator.Validate(
+        var inputValidation = Legacy.InputValidator.Validate(
             inputContract,
             inputs, childExecutable.ValuePolicies);
         if (!inputValidation.IsValid)
@@ -142,7 +193,7 @@ public sealed class DispatchWorkflow(
         var now = WaitForCompletion
             ? activityState.Attempts?.SingleOrDefault(attempt => StringComparer.Ordinal.Equals(attempt.AttemptId, context.AttemptId))?.StartedAt
               ?? throw new InvalidOperationException("DispatchWorkflow wait mode requires a durable activity attempt timestamp.")
-            : timeProvider.GetUtcNow();
+            : Legacy.TimeProvider.GetUtcNow();
         var provenance = pin.Source
             ?? throw new InvalidOperationException("DispatchWorkflow child executable pin does not carry source provenance.");
         var dispatchNodeId = context.ExecutableNodeId;
@@ -157,12 +208,17 @@ public sealed class DispatchWorkflow(
         {
             ["runtime.sourceReferenceId"] = provenance.SourceReferenceId
         };
+        // Spec 1255 FR-007: the record this step commits is what authorizes the start of the executable it chose, and what
+        // keeps that executable until the child has started, also when the workflow is published again meanwhile.
+        if (resolvedAtRunTime)
+            dispatchMetadata[RuntimeMetadataKeys.DispatchTargetResolvedAtRunTime] = "true";
         WorkflowDispatchLifecycle.SetEffectiveCancellationPolicy(
             dispatchMetadata,
             dispatchMode,
-            CancelChildOnParentCancellation);
+            // A waited child is always cancelled with its parent; no author sets this.
+            cancelChildOnParentCancellation: true);
         var control = await WorkflowDispatchControlPolicy.AdmitAsync(activityState, parentExecutable,
-            activityExecutionStateStore, WaitForCompletion, context.CancellationToken);
+            Legacy.ActivityExecutionStateStore, WaitForCompletion, context.CancellationToken);
         if (control is not null)
         {
             dispatchMetadata[RuntimeMetadataKeys.ChildControlConsumerKey] = control.Key;
@@ -225,7 +281,7 @@ public sealed class DispatchWorkflow(
                 metadata: new Dictionary<string, string> { [RuntimeMetadataKeys.DispatchId] = identity.DispatchId })
             : null;
 
-        dispatchStager.StageWorkflowDispatch(waitBookmark is null
+        Legacy.DispatchStager.StageWorkflowDispatch(waitBookmark is null
             ? new WorkflowDispatchCheckpointRequest(record, startIntent)
             : new WorkflowDispatchCheckpointRequest(
                 record,

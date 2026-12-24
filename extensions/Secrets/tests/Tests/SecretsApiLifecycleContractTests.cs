@@ -93,7 +93,10 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
             "write",
             JsonSerializer.Serialize(new { name = $" {name.ToUpperInvariant()} ", displayName = "Overwritten", value = "duplicate-marker" })));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        Assert.Equal("application/problem+json", duplicate.Content.Headers.ContentType?.MediaType);
+        // Every response of an Elsa JSON API operation, a problem included, is application/json with nosniff
+        // (ADR 0091, spec 1207 FR-010).
+        Assert.Equal("application/json", duplicate.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", Assert.Single(duplicate.Headers.GetValues("X-Content-Type-Options")));
         await AssertSafeAsync(duplicate, "duplicate-marker");
         using var conflict = JsonDocument.Parse(await duplicate.Content.ReadAsStringAsync());
         Assert.Equal("A secret with the same name already exists.", conflict.RootElement.GetProperty("detail").GetString());

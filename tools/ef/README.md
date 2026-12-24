@@ -9,7 +9,8 @@ Every first-party EF module ships one migration set per provider (Sqlite, SqlSer
 compiled into the module assembly under `Migrations/<Context>/<Provider>/`, with its own history table.
 `tools/ef/Elsa.EntityFrameworkCore.Tooling` is the shared design-time startup project: it holds the provider
 engines and one `ModuleDesignTimeFactory` line per provider-derived context. Add a line there when a module
-gains a context. `module-migrate.sh` also builds this same project as the `--host` it points the
+gains a context. The engine (`ActorFoundation`) has PostgreSQL and SQLite only
+(ADR 0102). `module-migrate.sh` also builds this same project as the `--host` it points the
 `dotnet elsa persistence` CLI at (#1878) — every first-party module and every provider engine, in one place.
 
 ```bash
@@ -17,18 +18,19 @@ bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initi
 bash tools/ef/generate-module-migrations.sh --runtime-incremental MigrationName # retain Runtime history
 bash tools/ef/generate-module-migrations.sh --design-incremental MigrationName # retain Design history
 bash tools/ef/module-migrate.sh pending                        # CI-safe: fails on an unmigrated model change
-bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module
+bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module except the engine
 bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CONNECTION
 bash tools/ef/module-migrate.sh script PostgreSql db/migrations  # reviewable SQL, no database needed
 bash tools/ef/module-migrate.sh script-check db/migrations       # CI-safe: fails on edited/stale SQL
 ```
 
 `apply`, `validate`, `script` and `script-check` are thin shims (#1878) over the `dotnet elsa persistence`
-CLI (`Essentials/src/Cli`, [spec 171](../../specs/171-persistence-script-cli/spec.md)) rather than a second
+CLI (`essentials/src/Cli`, [spec 171](../../specs/171-persistence-script-cli/spec.md)) rather than a second
 implementation of the same behavior; they no longer drive `dotnet ef` themselves. `pending` alone still does,
 because it needs no host closure, only this tooling project's own compiled model. `[modules]` selects by the
 CLI's own canonical module names (`dotnet elsa persistence list`), comma-separated — not the context-name
-regex this script used to take — and defaults to every module.
+regex this script used to take — and defaults to every module except the engine (`ActorFoundation`). A host finds the
+engine's database through settings of its own, so run it by name, with its own connection and without a schema.
 
 Elsa is pre-release with no production data, so a module keeps a single `Initial` migration per provider
 that is regenerated whenever its model changes; Secrets keeps its historical chain. The generator rewrites
@@ -58,7 +60,7 @@ At runtime each EF shell feature registers `EfModuleMigrator<TContext>` for its 
 activation (`IShellInitializer`) and plain host start, applying migrations under `EfMigrateOptions.Policy =
 AutoMigrate` (the default) or refusing a stale database under `Validate`, which is the mode to use when an
 operator applies migrations out of process first. All Runtime participants share one context and one
-`__EFMigrationsHistory_ElsaRuntime` history. `Essentials/tests/Persistence/EntityFrameworkCore/Migrations` proves
+`__EFMigrationsHistory_ElsaRuntime` history. `essentials/tests/Persistence/EntityFrameworkCore/Migrations` proves
 the model/migration match on all four providers and a fresh install of every module into one database on
 SQLite (fast gate) and on SQL Server, PostgreSQL and MySQL (Testcontainers).
 
@@ -66,7 +68,7 @@ That policy is configuration, not code: set `Elsa:Persistence:EntityFramework:Mi
 variable `Elsa__Persistence__EntityFramework__Migrate__Policy`) to `Validate` in the deployment a pipeline
 migrates, and leave it unset everywhere else. A value that names neither policy fails the host rather than
 falling back to auto-migrate. See
-[Essentials/src/Persistence/EntityFramework/README.md](../../Essentials/src/Persistence/EntityFramework/README.md#choosing-the-policy-operator-setting).
+[essentials/src/Persistence/EntityFramework/README.md](../../essentials/src/Persistence/EntityFramework/README.md#choosing-the-policy-operator-setting).
 
 ## Reviewable SQL scripts (`script` / `script-check`)
 
@@ -82,7 +84,7 @@ bash tools/ef/module-migrate.sh script MySql db/migrations
 **Layout: flat, ordered `<output-dir>/NN-<slug>.sql` files plus one `migration-plan.json`** (#1878) — the
 CLI's own artifact, not the `<output-dir>/<Module>/<Provider>.sql` tree this script wrote before it became a
 shim: a DBA pipeline applies files in the order they are named, and the manifest is what `script-check` reads
-back rather than a directory listing. See the CLI's own [README](../../Essentials/src/Cli/Elsa.Cli/README.md) for the exact
+back rather than a directory listing. See the CLI's own [README](../../essentials/src/Cli/Elsa.Cli/README.md) for the exact
 shape.
 
 Every file is generated idempotent, which means:
@@ -151,14 +153,14 @@ model generates.
 
 ## Layout
 
-- **Module package** (`Essentials/src/<Domain>/Persistence/EntityFrameworkCore/`): `*DbContext` + derived
+- **Module package** (`essentials/src/<Domain>/Persistence/EntityFrameworkCore/`): `*DbContext` + derived
   provider contexts + `Migrations/<Provider>/`. References EF Core + Relational only. This is the
   assembly Nuplane loads at apply time.
 - **Design-time startup project** (`tools/ef/Elsa.EntityFrameworkCore.Tooling/`): one
   `ModuleDesignTimeFactory` line per provider-derived context, the provider PackageReferences, and
   `Microsoft.EntityFrameworkCore.Design`. One project for every module; #1878 retired the last
   module-owned one (Secrets').
-- **Policy package** (`Essentials/src/Persistence/EntityFramework/`): history table name, provider guard,
+- **Policy package** (`essentials/src/Persistence/EntityFramework/`): history table name, provider guard,
   AutoMigrate vs Validate. No provider engines.
 
 ## Command shape

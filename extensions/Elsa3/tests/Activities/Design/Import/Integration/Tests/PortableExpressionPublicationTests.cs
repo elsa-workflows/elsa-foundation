@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Models;
@@ -92,6 +93,76 @@ public sealed class PortableExpressionPublicationTests
             return true;
         });
         Assert.Equal(original, source.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Imported_headers_query_body_and_native_whole_request_return_over_loopback(bool nativeRequest)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
+        var collection = JsonNode.Parse(Elsa3ImportHost.Collection("http-response-content-type"))!.AsArray();
+        var source = collection[0]!;
+        var endpoint = source["root"]!["activities"]![0]!;
+        foreach (var (member, variable) in new[] { ("headers", "CapturedHeaders"), ("queryStringData", "CapturedQuery"), ("routeData", "CapturedRoute"), ("parsedContent", "CapturedBody") })
+        {
+            source["variables"]!.AsArray().Add(new JsonObject { ["id"] = variable, ["name"] = variable, ["typeName"] = "Object" });
+            endpoint[member] = new JsonObject { ["typeName"] = "Object", ["memoryReference"] = new JsonObject { ["id"] = variable } };
+        }
+        endpoint["path"]!["expression"]!["value"] = "qa6729/orders/{id}";
+        var writer = source["root"]!["activities"]![1]!;
+        writer["content"] = Value("Object", "JavaScript", """
+            return {headers: getVariable('CapturedHeaders'), query: getVariable('CapturedQuery'),
+                route: getVariable('CapturedRoute'), body: getVariable('CapturedBody')};
+            """);
+        var handle = await host.UploadCollectionJsonAsync(collection.ToJsonString());
+        var (plan, items) = await host.AnalyzeAsync(handle);
+        const string sourceVersion = "http-response-content-type-v1";
+        await host.SelectAsync(handle, plan, sourceVersion);
+        var applied = await host.ApplyAsync(handle, plan, "qa6729", sourceVersion);
+        Assert.True(applied.StatusCode == HttpStatusCode.Created, applied.Body.ToJsonString());
+        var version = Elsa3ImportHost.Required(Assert.Single(items), "workflowVersionId");
+        if (nativeRequest)
+        {
+            // Elsa 3 exported RouteData, but no Request.path output. Add a public, authored read to a copy of the exact
+            // converted graph. It exercises Elsa 4's whole Request projection without inventing a legacy member.
+            var stored = await host.GetJsonAsync($"design/workflows/versions/{version}");
+            var state = stored["state"]!.DeepClone();
+            var response = state["rootActivity"]!["structure"]!["payload"]!["activities"]!.AsArray()
+                .Single(node => (string?)node!["nodeId"] == "respond")!;
+            var input = response["inputs"]!.AsArray().Single(node => (string?)node!["referenceKey"] == "Body")!;
+            input["value"] = new JsonObject { ["expressionType"] = "ActivityResult", ["value"] = new JsonObject { ["producerNodeId"] = "endpoint", ["projectionKey"] = "Request" } };
+            var authored = await host.PostAsync("design/workflows/definitions/submit", new JsonObject { ["name"] = "Whole HTTP request", ["state"] = state });
+            version = Elsa3ImportHost.Required(authored, "version", "id");
+        }
+        await host.PublishWorkflowAsync(version);
+        const string requestBody = """{ "amount": 12 }""";
+        using var request = new HttpRequestMessage(HttpMethod.Post, "workflows/http/qa6729/orders/42?sample=alpha&sample=beta")
+        {
+            Content = new StringContent(requestBody, Encoding.UTF8, "application/json")
+        };
+        request.Headers.TryAddWithoutValidation("X-QA-Marker", new[] { "red", "blue" });
+        using var wire = await host.Client.SendAsync(request);
+        var wireBody = await wire.Content.ReadAsStringAsync();
+        Assert.True(wire.StatusCode == HttpStatusCode.OK, wireBody);
+        var body = JsonNode.Parse(wireBody)!;
+        var headers = body["headers"]!.AsObject().Single(item => item.Key.Equals("x-qa-marker", StringComparison.OrdinalIgnoreCase)).Value;
+        Assert.Contains("red", headers!.ToJsonString());
+        Assert.Contains("blue", headers.ToJsonString());
+        Assert.Contains("alpha", body["query"]!["sample"]!.ToJsonString());
+        Assert.Contains("beta", body["query"]!["sample"]!.ToJsonString());
+        if (nativeRequest)
+        {
+            Assert.Equal("POST", (string?)body["method"]);
+            Assert.Equal("42", body["routeData"]!["id"]!.ToString());
+            Assert.Equal("qa6729/orders/42", (string?)body["path"]);
+            Assert.Equal(requestBody, (string?)body["body"]);
+        }
+        else
+        {
+            Assert.Equal("42", body["route"]!["id"]!.ToString());
+            Assert.Equal(12, body["body"]!["amount"]!.GetValue<int>());
+        }
     }
 
     [Theory]

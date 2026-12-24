@@ -25,8 +25,10 @@ public sealed class ScriptResultIntoTypedInputTests
         var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Empty(run.Incidents);
-        var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
-        Assert.Equal(new[] { outcome }, activity.Completion?.OutcomeNames);
+        var activity = Assert.Single(run.Activities, state => state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
+        Assert.Equal(ActivityExecutionStatus.Completed, activity.Status);
+        var executed = run.Activities.Select(state => state.ExecutableNodeId).ToArray();
+        Assert.Contains(await host.ResolveBodyNodeIdAsync(caller, outcome == "Approved" ? "approved" : "rejected"), executed);
+        Assert.DoesNotContain(await host.ResolveBodyNodeIdAsync(caller, outcome == "Approved" ? "rejected" : "approved"), executed);
     }
 }

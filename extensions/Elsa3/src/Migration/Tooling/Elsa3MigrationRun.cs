@@ -61,7 +61,7 @@ internal static class Elsa3MigrationRun
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
             {
-                return Refused(request, new(MigrationRefusal.Arguments, "The --out folder could not be created or written."));
+                return Refused(request, new(MigrationRefusal.Arguments, "The --out folder could not be created or written; pass a folder that the user who runs the migration may write to."));
             }
 
             using (swap)
@@ -109,7 +109,7 @@ internal static class Elsa3MigrationRun
                 ExportedTo = exported.ExportedTo.GetValueOrDefault(definition.SourceVersionId)
             })
             .ToArray();
-        var converted = selection.Selected.Where(item => !collected.ConversionRefused.Contains(item.Definition.Id)).Select(item => item.Definition);
+        var converted = selection.Selected.Where(item => !collected.ConversionRefused.Contains(item.Definition.Id)).Select(item => item.Definition).ToArray();
         var facts = composition.Facts;
 
         return ReportBuilder.Build(new ReportInput(
@@ -124,7 +124,10 @@ internal static class Elsa3MigrationRun
             export.InputFindings,
             facts.Features,
             facts.SettingKeys,
-            facts.PersistenceOverridden));
+            facts.PersistenceOverridden)
+        {
+            ComputedTargets = MissingTargetDetector.ComputedTargets(converted)
+        });
     }
 
     /// <summary>The run's findings per selected definition version, its run-level findings and what can be exported.</summary>
@@ -189,6 +192,13 @@ internal static class Elsa3MigrationRun
         var refusedIds = refusals.SelectMany(refusal => refusal.UnappliedSourceVersionIds).ToHashSet(StringComparer.Ordinal);
         var noPublished = selection.NoPublishedVersion.ToHashSet(StringComparer.Ordinal);
 
+        // A reusable of this run that the import left out, or that was imported and not published.
+        var leftOut = skips.Where(group => group.Any(skip => skip.Code != Elsa3ReconciliationDiagnosticCodes.DuplicateInput))
+            .Select(group => group.Key.Item1).ToHashSet(StringComparer.Ordinal);
+        bool refusedOrNotPublished(string used) => reusables.TryGetValue(used, out var state)
+            ? state.Status is not (ReusableActivityPublicationStatus.Published or ReusableActivityPublicationStatus.AlreadyPublished)
+            : leftOut.Contains(used);
+
         var definitions = new List<CollectedDefinition>();
         var occurrences = new Dictionary<(string, string), int>();
         var conversionRefused = new HashSet<string>(StringComparer.Ordinal);
@@ -220,7 +230,16 @@ internal static class Elsa3MigrationRun
             var dispatchTarget = dispatchBlockers.GetValueOrDefault(sourceVersionId);
             var targetOutsideRun = unpublishedTarget is not null && !sourceOfWorkflowDefinition.ContainsKey(unpublishedTarget.TargetDefinitionId);
             if (dispatchTarget is not null)
+            {
                 blockedBy.Add(dispatchTarget);
+                // Publication stops at the first target that is not published; every other one this workflow starts
+                // blocks it just as much, and the report names them all.
+                blockedBy.AddRange(MissingTargetDetector.LiteralTargets(definition)
+                    .Select(literal => sourceOfWorkflowDefinition.GetValueOrDefault(literal.Target))
+                    .OfType<string>()
+                    .Where(target => target != sourceVersionId
+                                     && workflows.GetValueOrDefault(target)?.Status is not (WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished)));
+            }
             var failureFindings = publishFailure is null ? []
                 : PublishFindings(publishFailure, dispatchTarget is not null || targetOutsideRun ? unpublishedTarget : null, dispatchTarget is not null, reusableSources).ToArray();
             reusables.TryGetValue(sourceVersionId, out var reusableState);
@@ -234,7 +253,16 @@ internal static class Elsa3MigrationRun
             var reusablePublishFindings = !notPublished ? []
                 : blockingDependency is not null ? [DependencyNotPublishedFinding()]
                 : PublishFindings(reusableState!.Diagnostics ?? [],
-                    graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? []).ToArray();
+                    graphDiagnostics?.Find(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [],
+                    // Only steps the Elsa 3 source holds: the conversion adds steps of its own to a body (an output's
+                    // start value), and the author did not write those.
+                    SourceSteps(graphDiagnostics?.BodySteps(ReusableActivityImportIdentity.ActivityDraft(sourceVersionId, planItem!.ConverterRevision)) ?? [], definition))
+                    // The Set Output refusal names the output, so the author knows which declared output to change.
+                    .Select(finding => finding is { Code: GraphPublishDiagnosticRecorder.SetOutputBindingInvalid, NodeId: { } setOutput }
+                                       && MissingTargetDetector.LiteralMember(definition, setOutput, "outputName") is { } output
+                        ? finding with { Message = $"Set Output '{setOutput}' sets output '{output}' (the entry with that 'name' in the workflow's top-level 'outputs' list). {finding.Message}" }
+                        : finding)
+                    .ToArray();
             if (blockingDependency is not null)
                 blockedBy.Add(blockingDependency);
 
@@ -266,6 +294,20 @@ internal static class Elsa3MigrationRun
                 if (publishSkip)
                     skipFinding = skipFinding with { Stage = FindingStage.Publish, PublishStoppedHere = dependency is null };
                 findings.Add(skipFinding);
+            }
+
+            // A definition with errors of its own is left out for those, and nothing then tests the reusables it uses.
+            // The report names each one of this run that is refused or not published as blocking it too, so that the
+            // first run already shows it and not only the run after its own findings are fixed.
+            foreach (var used in (planItem?.Dependencies ?? []).Select(dependency => dependency.TargetSourceVersionId).Distinct(StringComparer.Ordinal))
+            {
+                if (used == sourceVersionId || blockedBy.Contains(used) || !refusedOrNotPublished(used))
+                    continue;
+                blockedBy.Add(used);
+                // A reusable that was imported and not published for a dependency says so by its own publish finding.
+                if (!findings.Concat(reusablePublishFindings).Any(finding => finding.Code is Elsa3ReconciliationDiagnosticCodes.BlockedByDependency or ReusableActivityImportDiagnosticCodes.DependencyNotPublished))
+                    findings.Add(new(Elsa3ReconciliationDiagnosticCodes.BlockedByDependency, FindingSeverity.Error, Stage(Elsa3ReconciliationDiagnosticCodes.BlockedByDependency), null, null,
+                        $"The definition was left out of the import ({Elsa3ReconciliationDiagnosticCodes.BlockedByDependency}).", null));
             }
 
             var published = false;
@@ -338,9 +380,8 @@ internal static class Elsa3MigrationRun
     /// dependency to wait on, so they are left out and reported by their own message (#6315).
     /// </summary>
     /// <summary>
-    /// A published reusable that starts a workflow of this run which was not published. A workflow in the same position
-    /// is refused at publication (<c>ELS3-MIGRATION-DISPATCH-TARGET-NOT-PUBLISHED</c>); Elsa 4 does not check a reusable
-    /// activity's dispatch targets when it publishes it, so the report says what the publication did not.
+    /// A published reusable that starts a workflow this run did not publish. Elsa 4 checks literal dispatch targets
+    /// when publishing a workflow, including dispatches inside reusable activities.
     /// </summary>
     private static IEnumerable<CollectedFinding> ReusableDispatchTargetFindings(
         Elsa3WorkflowDefinition definition,
@@ -355,10 +396,9 @@ internal static class Elsa3MigrationRun
 
             yield return new(Elsa3MigrationToolingCodes.ReusableDispatchTargetNotPublished, FindingSeverity.Warning, FindingStage.Publish, null, nodeId,
                 $"This reusable workflow was published, but the workflow it starts at this node (definition id '{target}', source version '{targetVersion}') was not published in this run. " +
-                "Elsa 4 checks that target when a workflow is published, not when a reusable activity is, so nothing stopped this one or the workflows that use it; the step fails when it runs when there is no published workflow to start, and starts an older version when the Elsa 4 host already holds one from an earlier import.",
-                $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again; this warning goes when that workflow publishes. Nothing changes in this reusable workflow. " +
-                "Before: reusable 'AcmeNotify' starts 'acme-send-mail', and 'acme-send-mail' has an error finding. After: 'acme-send-mail' has no error finding and is published. " +
-                "Check: do not take the migrated output into use while this warning is reported; every workflow that uses this reusable activity reaches the failing step.");
+                "That missing literal target can block publication of a workflow that uses this reusable activity. An earlier published version of the target may satisfy the check.",
+                $"Fix the findings of the definition with source version id '{targetVersion}' in this report and run the migration again. " +
+                "Check that the intended target version and the workflows that use this reusable activity are published before using the migrated output.");
         }
     }
 
@@ -433,7 +473,7 @@ internal static class Elsa3MigrationRun
     private static CollectedFinding DependencyNotPublishedFinding() =>
         new(ReusableActivityImportDiagnosticCodes.DependencyNotPublished, FindingSeverity.Error, FindingStage.Publish, null, null,
             "This reusable activity was not published because a reusable activity it uses was not published.",
-            "Fix the reusable activity its blockedBy names; this one publishes then.");
+            "Fix the findings of the reusable workflow that blockedBy names on this finding, and run the migration again; this one is published then.");
 
     /// <summary>
     /// A reusable's publication diagnostics, with their own Elsa 4 messages (FR-019, Q14): publish stops at the first
@@ -445,7 +485,12 @@ internal static class Elsa3MigrationRun
     /// diagnostic by its code and declared static text only; the provider's own says which step and why, so it replaces
     /// the diagnostics of the same code, with guidance that names the change in the Elsa 3 source.
     /// </param>
-    private static IEnumerable<CollectedFinding> PublishFindings(IReadOnlyList<ActivityDiagnostic> diagnostics, IReadOnlyList<RecordedGraphDiagnostic> graph)
+    /// <param name="bodySteps">
+    /// The built-in steps of the converted body, when the run kept them. A refusal for a part the host lacks names no
+    /// step; the ones that need the part are reported in its place, one finding each.
+    /// </param>
+    private static IEnumerable<CollectedFinding> PublishFindings(IReadOnlyList<ActivityDiagnostic> diagnostics, IReadOnlyList<RecordedGraphDiagnostic> graph,
+        IReadOnlyList<RecordedBodyStep> bodySteps)
     {
         var stopped = false;
         var located = graph.Select(diagnostic => diagnostic.Code).ToHashSet(StringComparer.Ordinal);
@@ -460,7 +505,8 @@ internal static class Elsa3MigrationRun
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
             yield return new(diagnostic.Code, severity, FindingStage.Publish, null, diagnostic.NodeId, GraphPublishDiagnosticRecorder.MessageFor(diagnostic.Code, diagnostic.Message),
-                GraphPublishDiagnosticRecorder.GuidanceFor(diagnostic.Code), PublishStoppedHere: stopsHere, Elsa4Message: true);
+                severity == FindingSeverity.Error ? GraphPublishDiagnosticRecorder.GuidanceFor(diagnostic.Code) : GraphPublishDiagnosticRecorder.WarningGuidanceFor(diagnostic.Code),
+                PublishStoppedHere: stopsHere, Elsa4Message: true);
         }
 
         diagnostics = diagnostics.Where(diagnostic => !located.Contains(diagnostic.Code)).ToArray();
@@ -474,6 +520,22 @@ internal static class Elsa3MigrationRun
             };
             var stopsHere = severity == FindingSeverity.Error && !stopped;
             stopped |= stopsHere;
+            // The host lacks the part that runs a step: nothing in the Elsa 3 definition lifts it, and Elsa 4's own
+            // remediation speaks to the operator of the host. The finding names the steps that need the part.
+            if (RuntimeConsumerRefusal.Is(diagnostic.Code))
+            {
+                var needing = RuntimeConsumerRefusal.StepsNeeding(diagnostic, bodySteps).ToArray();
+                if (needing.Length == 0)
+                    yield return new(diagnostic.Code, severity, FindingStage.Publish, null, null, RuntimeConsumerRefusal.GeneralTextWith(diagnostic.Message),
+                        RuntimeConsumerRefusal.Guidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
+                foreach (var (step, does) in needing)
+                {
+                    yield return new(diagnostic.Code, severity, FindingStage.Publish, null, step.NodeId, RuntimeConsumerRefusal.StepText(does, diagnostic.Message),
+                        RuntimeConsumerRefusal.Guidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
+                    stopsHere = false;
+                }
+                continue;
+            }
             // An Elsa 4 diagnostic keeps its message and its remediation, except where the import rewrote the remediation
             // for the upload API (a new idempotency key, one apply); the code table's guidance speaks to the CLI there.
             var elsa4 = IsElsa4Code(diagnostic.Code);
@@ -557,6 +619,12 @@ internal static class Elsa3MigrationRun
             case ExpressionPublicationValidationException validation:
                 yield return PublishFailed(validation.Code);
                 break;
+            // The host refused to serve the workflow: its message names the step and says why (Q14).
+            case PublicationActivationException { Code: HostRefusal.Code } activation when !string.IsNullOrWhiteSpace(activation.Message):
+                var (refusedNode, refusal) = HostRefusal.Read(activation.Message);
+                yield return new(activation.Code, FindingSeverity.Error, FindingStage.Publish, null, refusedNode, refusal, HostRefusal.Guidance,
+                    PublishStoppedHere: true, Elsa4Message: true);
+                break;
             case PublicationActivationException activation:
                 yield return PublishFailed(activation.Code);
                 break;
@@ -613,7 +681,8 @@ internal static class Elsa3MigrationRun
 
     /// <summary>The guidance of a compilation refusal reported by its own message.</summary>
     internal const string CompileRefusalGuidance =
-        "This is Elsa 4's compilation refusal. Change the definition at the named node or member, or report a converter gap when the converter produced it, and run the migration again.";
+        "Elsa 4 gave this message when it checked the converted workflow before publishing it. In Elsa 3, change the workflow at the activity or property the message names, and run the migration again. " +
+        "When nothing in the Elsa 3 workflow explains the message, the converter produced the problem: report a converter gap with this definition and this finding.";
 
     /// <summary>An Elsa 4 publication code; the report gives it the code table's fixed text, never the Elsa 4 message.</summary>
     private static CollectedFinding PublishFailed(string code) =>
@@ -649,7 +718,15 @@ internal static class Elsa3MigrationRun
         .Select(field => (string)field.GetRawConstantValue()!)
         .ToHashSet(StringComparer.Ordinal);
 
-    private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId");
+    private static IReadOnlyList<RecordedBodyStep> SourceSteps(IReadOnlyList<RecordedBodyStep> steps, Elsa3WorkflowDefinition definition)
+    {
+        if (steps.Count == 0)
+            return steps;
+        var nodePaths = Elsa3NodePaths.Of(definition);
+        return steps.Where(step => nodePaths.ContainsKey(step.NodeId)).ToArray();
+    }
+
+    private static string? NodeId(Elsa3MigrationDiagnostic diagnostic) => diagnostic.Metadata.GetValueOrDefault("ActivityNodeId") ?? diagnostic.Metadata.GetValueOrDefault("nodeId");
 
     private static string? ComponentName(Elsa3MigrationDiagnostic diagnostic) =>
         diagnostic.Metadata.GetValueOrDefault(Elsa3MigrationDiagnosticMetadataKeys.ComponentName);

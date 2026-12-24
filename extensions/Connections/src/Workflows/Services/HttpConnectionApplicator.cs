@@ -1,9 +1,12 @@
+using System.Net.Http.Headers;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
+using Elsa.Connections.Http;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Connections.Workflows.Services;
 
@@ -16,9 +19,10 @@ internal sealed class HttpConnectionApplicator(
     IEnumerable<IHttpRequestAuthenticator> authenticators,
     IAuthenticationSchemeRegistry schemes,
     IWorkflowExecutionPartitionAccessor partitionAccessor,
-    IRuntimeSecretMask secretMask) : IHttpConnectionApplicator
+    IRuntimeSecretMask secretMask,
+    WorkflowConnectionAdmission? admission = null) : IHttpConnectionApplicator
 {
-    private readonly IReadOnlyList<IHttpRequestAuthenticator> _authenticators = authenticators.ToArray();
+    private readonly BoundHttpConnection _connection = new(resolver, authenticators, schemes);
 
     public async ValueTask ApplyAsync(
         HttpRequestMessage request,
@@ -36,13 +40,49 @@ internal sealed class HttpConnectionApplicator(
                 ConnectionFaultCodes.Unavailable,
                 "A bound connection reference has no name.");
         }
+        // #6396: the partition is the shell's tenant for every run on a kernel shell. The host closes the admission for a run
+        // of another tenant, so that run gets no connection of the host's tenant; a Test Run of the shell is not one (spec 1261).
+        // Spec 1260: refused with its own code before anything is resolved, so it never reads as a missing or broken connection.
+        if (admission is { Applies: false })
+        {
+            throw new ConnectionUnavailableException(
+                connection.Name,
+                ConnectionFaultCodes.NotAdmitted,
+                WorkflowConnectionAdmission.NotAdmittedMessage($"The connection '{connection.Name}'"));
+        }
 
-        var tenantId = partitionAccessor.Current.Value;
+        await _connection.ApplyAsync(request, connection.Name, connection.Type ?? ConnectionTypeNames.Http,
+            partitionAccessor.Current.Value, secretMask, context.InvocationId, actorJob: false, cancellationToken);
+    }
+}
+
+internal sealed class ActorHttpConnectionApplicator(
+    IConnectionResolver resolver,
+    IEnumerable<IHttpRequestAuthenticator> authenticators,
+    IAuthenticationSchemeRegistry schemes) : IWorkflowHttpConnectionApplier
+{
+    private readonly BoundHttpConnection _connection = new(resolver, authenticators, schemes);
+
+    public ValueTask ApplyAsync(HttpRequestMessage request, string name, string tenantId, IRuntimeSecretMask mask,
+        string executionId, CancellationToken cancellationToken) =>
+        _connection.ApplyAsync(request, name, ConnectionTypeNames.Http, tenantId, mask, executionId, actorJob: true, cancellationToken);
+}
+
+internal sealed class BoundHttpConnection(
+    IConnectionResolver resolver,
+    IEnumerable<IHttpRequestAuthenticator> authenticators,
+    IAuthenticationSchemeRegistry schemes)
+{
+    private readonly IReadOnlyList<IHttpRequestAuthenticator> _authenticators = authenticators.ToArray();
+
+    internal async ValueTask ApplyAsync(HttpRequestMessage request, string name, string type, string tenantId,
+        IRuntimeSecretMask secretMask, string executionId, bool actorJob, CancellationToken cancellationToken)
+    {
         await using var resolved = await resolver.ResolveAsync(new ConnectionResolveRequest
         {
             TenantId = tenantId,
-            Name = connection.Name,
-            RequiredType = connection.Type ?? ConnectionTypeNames.Http,
+            Name = name,
+            RequiredType = type,
             Owner = ConnectionOwners.Tenant
         }, cancellationToken);
 
@@ -56,20 +96,91 @@ internal sealed class HttpConnectionApplicator(
                 $"No HTTP authenticator is registered for scheme '{resolved.AuthScheme}'.");
         }
 
-        if (schemes.Find(resolved.AuthScheme)?.Descriptor.HasRefreshableState == true)
+        var scheme = schemes.Find(resolved.AuthScheme)?.Descriptor;
+        var originalDestination = request.RequestUri;
+        if (actorJob)
+        {
+            if (!string.Equals(resolved.TenantId, tenantId, StringComparison.Ordinal) ||
+                !string.Equals(resolved.Owner, ConnectionOwners.Tenant, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(resolved.TypeName, ConnectionTypeNames.Http, StringComparison.OrdinalIgnoreCase))
+                throw new ConnectionUnavailableException(name, ConnectionFaultCodes.Unavailable,
+                    "The resolved HTTP Connection does not match the admitted tenant, owner and type.");
+            if (scheme is null || scheme.HasRefreshableState)
+                throw new ConnectionUnavailableException(resolved.Name, ConnectionFaultCodes.Unavailable,
+                    "The Actor HTTP job requires a registered authentication scheme with no refreshable state.");
+            if (request.Headers.Contains("Host"))
+                throw new InvalidOperationException("A bound Actor HTTP request cannot override its destination host.");
+            HttpConnectionCredentials.EnsureHostAllowed(request, resolved);
+        }
+        else if (scheme?.HasRefreshableState == true)
+        {
             request.Options.Set(HttpConnectionApplyOptions.HasRefreshableState, true);
+        }
 
-        var masked = new MaskingResolvedConnection(resolved, secretMask, context.InvocationId);
+        var masked = new MaskingResolvedConnection(resolved, secretMask, executionId);
+        var headersBefore = HeaderValues(request);
+        var queryBefore = QueryValues(request.RequestUri);
         await authenticator.ApplyAsync(request, masked, cancellationToken);
-        RegisterAppliedValues(request, secretMask, context.InvocationId, resolved.Name);
+        TrackApplied(request, resolved, headersBefore, queryBefore);
+        if (actorJob)
+        {
+            if (request.Headers.Contains("Host") ||
+                request.RequestUri?.GetLeftPart(UriPartial.Authority) != originalDestination?.GetLeftPart(UriPartial.Authority))
+                throw new InvalidOperationException("The HTTP authenticator changed the bound request destination.");
+            HttpConnectionCredentials.EnsureHostAllowed(request, resolved);
+        }
+        RegisterAppliedValues(request, secretMask, executionId, resolved.Name, maskAuthorizationParameter: actorJob);
     }
 
-    private static void RegisterAppliedValues(HttpRequestMessage request, IRuntimeSecretMask mask, string activityExecutionId, string connectionName)
+    // The redirect handler strips, and keeps to the connection's hosts, only what is recorded as applied. The built-in
+    // authenticators record it themselves; a custom one may set a header or query value directly. Whatever the authenticator
+    // added or changed is recorded here, so it cannot follow a redirect the connection's host policy refuses.
+    private static void TrackApplied(HttpRequestMessage request, IResolvedConnection connection,
+        IReadOnlyDictionary<string, string> headersBefore, IReadOnlyDictionary<string, string> queryBefore)
+    {
+        var changedHeaders = HeaderValues(request)
+            .Where(header => !headersBefore.TryGetValue(header.Key, out var before) || before != header.Value)
+            .Select(header => header.Key)
+            .ToList();
+        // A query value counts as applied when its name is new or its value changed, as a header does.
+        var changedQuery = QueryValues(request.RequestUri)
+            .Where(query => !queryBefore.TryGetValue(query.Key, out var before) || before != query.Value)
+            .Select(query => query.Key)
+            .ToList();
+        if (changedHeaders.Count == 0 && changedQuery.Count == 0)
+            return;
+
+        var applied = HttpConnectionHostGuard.MarkApplied(request, connection);
+        foreach (var header in changedHeaders)
+            applied.HeaderNames.Add(header);
+        foreach (var name in changedQuery)
+            applied.QueryNames.Add(name);
+    }
+
+    private static Dictionary<string, string> HeaderValues(HttpRequestMessage request) =>
+        request.Headers.ToDictionary(header => header.Key, header => string.Join("\n", header.Value), StringComparer.OrdinalIgnoreCase);
+
+    // Each query name with its values joined, as headers are, so a changed value under an existing name is seen.
+    private static Dictionary<string, string> QueryValues(Uri? uri) =>
+        (uri?.Query is { Length: > 1 } query ? query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries) : [])
+            .Select(part => part.IndexOf('=') is var separator and >= 0
+                ? (Name: Uri.UnescapeDataString(part[..separator]), Value: part[(separator + 1)..])
+                : (Name: Uri.UnescapeDataString(part), Value: ""))
+            .GroupBy(pair => pair.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => string.Join("&", group.Select(pair => pair.Value)), StringComparer.OrdinalIgnoreCase);
+
+    private static void RegisterAppliedValues(HttpRequestMessage request, IRuntimeSecretMask mask, string activityExecutionId,
+        string connectionName, bool maskAuthorizationParameter)
     {
         if (request.Headers.TryGetValues("Authorization", out var authorization))
         {
             foreach (var value in authorization)
+            {
                 mask.Register(activityExecutionId, $"{connectionName}:authorization", value);
+                if (maskAuthorizationParameter && AuthenticationHeaderValue.TryParse(value, out var header) &&
+                    header.Parameter is { Length: > 0 } parameter)
+                    mask.Register(activityExecutionId, $"{connectionName}:authorization", parameter);
+            }
         }
 
         if (request.RequestUri?.Query is { Length: > 1 } query)

@@ -4,6 +4,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Primitives.Versioning;
 using System.Reflection;
 
+
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 
 /// <summary>
@@ -14,7 +15,7 @@ namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 /// </summary>
 public sealed class ActivityTypeVersionResolver : IActivityTypeVersionResolver
 {
-    private static readonly string VersionAttributeFullName = typeof(VersionAttribute).FullName!;
+    private static readonly string VersionAttributeFullName = typeof(Runtime.Core.Attributes.VersionAttribute).FullName!;
     private static readonly string InformationalVersionAttributeFullName = typeof(AssemblyInformationalVersionAttribute).FullName!;
 
     /// <summary>

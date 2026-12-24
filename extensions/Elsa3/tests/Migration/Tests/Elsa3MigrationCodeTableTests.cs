@@ -41,7 +41,8 @@ public sealed class Elsa3MigrationCodeTableTests
 
         Assert.All(Elsa3MigrationCodeTable.Codes, code =>
         {
-            Assert.Contains(code, declared);
+            // The table also lists the two Elsa 4 readiness codes for a part the host lacks: Elsa 4 declares those.
+            Assert.True(declared.Contains(code) || RuntimeConsumerRefusal.Is(code), code);
             Assert.True(Enum.IsDefined(Elsa3MigrationCodeTable.Get(code).Remedy), code);
         });
     }

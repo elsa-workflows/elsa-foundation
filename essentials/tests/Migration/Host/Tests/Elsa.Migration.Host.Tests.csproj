@@ -18,7 +18,7 @@
 
   <ItemGroup>
     <!-- The tests build the host in process through MigrationHost.CreateBuilder and MigrationHost.Build (spec 1236 R-5). -->
-    <ProjectReference Include="../../../../../apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj" />
+    <ProjectReference Include="../../../../../server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj" />
   </ItemGroup>
 
 </Project>

@@ -4,6 +4,9 @@ Status: accepted (2026-07-10; ratified in the same grilling session as ADR 0038)
 Amended: 2026-07-13 by spec 092 to include retained workflow-execution roots and race-safe GC
 Amended: 2026-07-16 by spec 097 to make retention transitive across immutable executable dependencies
 and to fence closure-root creation against collection
+Amended: 2026-12-08 by spec 1255, approved by the architect
+([approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)), to record workflow-dispatch records
+as a third root set
 Plan of record: `docs/plans/content-addressed-executables-and-inspector.md` and
 `specs/220-domain-owned-apis/`
 
@@ -38,6 +41,21 @@ durable root sets:
 
 1. artifact IDs named by live Source References; and
 2. artifact IDs pinned by retained workflow-execution records.
+
+> **Amendment (spec 1255, accepted 2026-12-08, approved by the architect: [approval](https://github.com/elsa-workflows/elsa-foundation/pull/6637#issuecomment-7512343155)).**
+> A third root set:
+>
+> 3. artifact IDs named by workflow-dispatch records whose status is `Pending` or `Started`.
+>
+> Once the child execution exists, its own execution record is a root as well (set 2). A dispatch that reaches a
+> terminal status, `DispatchFailed` included, releases this root. The distinct pinned-artifact query requirement
+> below covers this set too. The runtime already applies this root; a `DispatchWorkflow` whose target is resolved
+> when the step runs ([spec 1255](../../specs/1255-dispatch-computed-target/spec.md) FR-007) depends on it, because
+> such a child is in no parent's dependency closure. Example: a step chooses `acme-handle-order` version 3 and
+> commits; version 4 replaces it before the child starts; the dispatch record keeps version 3 until the child
+> exists. Open point: the dispatch record is written by the parent's checkpoint, whose root-write leases cover the
+> parent's closure only, so an executable chosen at run time is not fenced between the step's resolution and its
+> commit. Collection in that window ends the dispatch as `DispatchFailed`.
 
 The workflow-execution record itself is the retention root. Elsa does not create a duplicate execution
 Source Reference. The root applies for every retained execution status, including pending, running,

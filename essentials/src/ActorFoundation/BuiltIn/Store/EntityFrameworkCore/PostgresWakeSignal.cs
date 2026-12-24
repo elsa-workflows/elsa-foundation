@@ -7,6 +7,7 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// A best-effort PostgreSQL transport for the built-in runtime. It sends a virtual partition number after admission
 /// has committed. Separate sessions and a bounded queue keep notification failures outside the inbox transaction.
+/// Hints are best effort; the periodic poll recovers a lost one.
 /// </summary>
 public sealed class PostgresWakeSignal : IWakeSignal
 {
@@ -21,10 +22,15 @@ public sealed class PostgresWakeSignal : IWakeSignal
         FullMode = BoundedChannelFullMode.DropWrite,
         SingleReader = true,
     });
+    private readonly Action<Exception>? _onError;
     private int _started;
 
-    public PostgresWakeSignal(string connectionString, int partitions)
+    /// <param name="onError">Told each failure of the listening or the sending session. The signal retries on its own;
+    /// without this a node that cannot listen (wrong credentials, a pooler that does not pass notifications) would
+    /// fall back to its periodic poll and say nothing.</param>
+    public PostgresWakeSignal(string connectionString, int partitions, Action<Exception>? onError = null)
     {
+        _onError = onError;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         _partitions = partitions;
         var connection = new NpgsqlConnectionStringBuilder(connectionString)
@@ -71,6 +77,7 @@ public sealed class PostgresWakeSignal : IWakeSignal
             }
             catch (Exception error) when (error is NpgsqlException or TimeoutException)
             {
+                _onError?.Invoke(error);
                 await Task.Delay(Retry, stop);
             }
         }
@@ -87,27 +94,94 @@ public sealed class PostgresWakeSignal : IWakeSignal
         }
     }
 
+    // One sender session stays open across bursts. A failure closes it; the next burst opens a new one.
     private async Task PublishAsync(CancellationToken stop)
     {
-        while (await _pending.Reader.WaitToReadAsync(stop))
+        Sender? sender = null;
+        int? unsent = null;
+        try
         {
-            try
+            while (unsent is not null || await _pending.Reader.WaitToReadAsync(stop))
             {
-                await using var connection = new NpgsqlConnection(_sender);
-                await connection.OpenAsync(stop);
-                await using var command = new NpgsqlCommand("SELECT pg_notify('" + Topic + "', $1)", connection);
-                var payload = new NpgsqlParameter<string> { TypedValue = "" };
-                command.Parameters.Add(payload);
-                while (_pending.Reader.TryRead(out var partition))
+                if (sender is { IsOpen: false })
                 {
-                    payload.TypedValue = partition.ToString(CultureInfo.InvariantCulture);
-                    await command.ExecuteNonQueryAsync(stop);
+                    await sender.DisposeAsync();
+                    sender = null;
+                }
+                var reused = sender is not null;
+                try
+                {
+                    sender ??= await Sender.OpenAsync(_sender, stop);
+                    if (unsent is { } first)
+                    {
+                        await sender.SendAsync(first, stop);
+                        unsent = null;
+                    }
+                    while (_pending.Reader.TryRead(out var partition))
+                    {
+                        unsent = partition;
+                        await sender.SendAsync(partition, stop);
+                        unsent = null;
+                    }
+                }
+                catch (Exception error) when (error is NpgsqlException or TimeoutException)
+                {
+                    if (sender is not null) await sender.DisposeAsync();
+                    sender = null;
+                    // A session kept open while idle can be gone at its next use: resend once on a new session.
+                    if (reused) continue;
+                    _onError?.Invoke(error);
+                    unsent = null;
+                    await Task.Delay(Retry, stop);
                 }
             }
-            catch (Exception error) when (error is NpgsqlException or TimeoutException)
+        }
+        finally
+        {
+            if (sender is not null) await sender.DisposeAsync();
+        }
+    }
+
+    private sealed class Sender : IAsyncDisposable
+    {
+        private readonly NpgsqlConnection _connection;
+        private readonly NpgsqlCommand _command;
+        private readonly NpgsqlParameter<string> _payload = new() { TypedValue = "" };
+
+        private Sender(NpgsqlConnection connection)
+        {
+            _connection = connection;
+            _command = new NpgsqlCommand("SELECT pg_notify('" + Topic + "', $1)", connection);
+            _command.Parameters.Add(_payload);
+        }
+
+        internal bool IsOpen => _connection.FullState == System.Data.ConnectionState.Open;
+
+        internal static async Task<Sender> OpenAsync(string connectionString, CancellationToken stop)
+        {
+            var connection = new NpgsqlConnection(connectionString);
+            try
             {
-                await Task.Delay(Retry, stop);
+                await connection.OpenAsync(stop);
+                return new Sender(connection);
             }
+            catch
+            {
+                await connection.DisposeAsync();
+                throw;
+            }
+        }
+
+        internal Task SendAsync(int partition, CancellationToken stop)
+        {
+            _payload.TypedValue = partition.ToString(CultureInfo.InvariantCulture);
+            return _command.ExecuteNonQueryAsync(stop);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _command.DisposeAsync();
+            await _connection.DisposeAsync();
         }
     }
 }

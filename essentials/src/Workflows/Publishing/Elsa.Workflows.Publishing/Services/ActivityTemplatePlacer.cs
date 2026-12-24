@@ -12,6 +12,7 @@ using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Background;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -71,7 +72,8 @@ public sealed class ActivityTemplatePlacer(
     RuntimeInputBindingCompiler inputBindingCompiler,
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
     IWellKnownTypeRegistry? typeRegistry = null,
-    Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver = null)
+    Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver = null,
+    IGlobalClrActivityMaterialReader? globalClrMaterials = null)
 {
     private readonly IJavaScriptScriptOutcomeAnalyzer? _scriptOutcomeAnalyzer;
     public ActivityTemplatePlacer(IActivityDefinitionVersionPublicationStore publications, IExecutableActivityTemplateReader templates,
@@ -79,14 +81,15 @@ public sealed class ActivityTemplatePlacer(
         IActivityStructureService activityStructureService, RuntimeInputBindingCompiler inputBindingCompiler,
         RuntimeOutputCaptureCompiler outputCaptureCompiler, IWellKnownTypeRegistry? typeRegistry,
         Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? scriptVariableReadResolver,
-        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer)
+        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer,
+        IGlobalClrActivityMaterialReader? globalClrMaterials = null)
         : this(publications, templates, sourceReferences, placementHasher, activityStructureService,
-            inputBindingCompiler, outputCaptureCompiler, typeRegistry, scriptVariableReadResolver)
+            inputBindingCompiler, outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, globalClrMaterials)
     { _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer; }
 
     internal ActivityTemplatePlacer WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(publications, templates, sourceReferences, placementHasher, activityStructureService, compiler,
-            outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, _scriptOutcomeAnalyzer);
+            outputCaptureCompiler, typeRegistry, scriptVariableReadResolver, _scriptOutcomeAnalyzer, globalClrMaterials);
 
     private static readonly JsonSerializerOptions OccurrenceSerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
@@ -185,7 +188,7 @@ public sealed class ActivityTemplatePlacer(
                     if (!overlays.TryGetValue(parentId, out var candidates) || candidates.Length != 1)
                         throw Rejected(parentId, "ActivityDataSelection/VariableDeclarationUnavailable", "The native scope has no exact compiled occurrence.");
                     var payload = candidates[0].Structure?.Payload;
-                    if (!SameKeys(scopedKeys, ReadCompiledVariableKeys(payload, parentId)) ||
+                    if (!SameKeys(scopedKeys, ReadCompiledVariableKeys(candidates[0].ScopeDeclarations, payload, parentId)) ||
                         !SameKeys(iterationKeys, ReadCompiledIterationValues(payload, parentId)))
                         throw Rejected(parentId, "ActivityDataSelection/VariableDeclarationMismatch", "The compiled native scope does not preserve its actual declarations.");
                     if (declarations.TryGetValue(parentId, out var existing) && !SameKeys(keys, existing))
@@ -308,17 +311,18 @@ public sealed class ActivityTemplatePlacer(
     }
 
     private static IReadOnlyCollection<string> ReadCompiledVariableKeys(ExecutableNode node) =>
-        ReadCompiledVariableKeys(node.Structure?.Payload, node.AuthoredActivityId);
+        ReadCompiledVariableKeys(node.Structure?.ScopeDeclarations, node.Structure?.Payload, node.AuthoredActivityId);
 
-    private static IReadOnlyCollection<string> ReadCompiledVariableKeys(JsonElement? payload, string origin)
+    private static IReadOnlyCollection<string> ReadCompiledVariableKeys(IReadOnlyList<RuntimeVariableDeclaration>? declarations,
+        JsonElement? payload, string origin)
     {
+        if (declarations is not null) return declarations.Select(value => value.VariableKey).ToArray();
         if (payload is not { ValueKind: JsonValueKind.Object } structure ||
             !structure.TryGetProperty("variables", out var value) || value.ValueKind == JsonValueKind.Null)
             return [];
         try
         {
-            // This exact field is the Publishing-owned RuntimeVariableDeclaration contract written by
-            // ExecutableNodeCompiler.CompileStructure, not an activity-specific JSON variables search.
+            // Retained executable templates encoded canonical declarations in their structure payload.
             return (value.Deserialize<RuntimeVariableDeclaration[]>(DescriptorPayloadSerializer.Options)
                     ?? throw new JsonException()).Select(x => x.VariableKey).ToArray();
         }
@@ -374,10 +378,18 @@ public sealed class ActivityTemplatePlacer(
                 var dependency = frame.Dependencies[frame.NextDependencyIndex++];
                 var publication = await publications.FindAsync(dependency.DefinitionVersionId, cancellationToken)
                                   ?? throw new InvalidOperationException($"Exact activity dependency version '{dependency.DefinitionVersionId}' was not found during placement.");
-                var template = await templates.FindAsync(dependency.TemplateId, cancellationToken)
-                               ?? throw new InvalidOperationException($"Exact activity dependency template '{dependency.TemplateId}' was not found during placement.");
-                var sourceReference = await sourceReferences.FindAsync(publication.SourceReferenceId, cancellationToken)
-                                      ?? throw new InvalidOperationException($"Exact activity dependency Source Reference '{publication.SourceReferenceId}' was not found during placement.");
+                var template = await templates.FindAsync(dependency.TemplateId, cancellationToken);
+                var sourceReference = await sourceReferences.FindAsync(publication.SourceReferenceId, cancellationToken);
+                if ((template is null || sourceReference is null) && globalClrMaterials is not null &&
+                    await globalClrMaterials.FindAsync(publication, cancellationToken) is { } global)
+                {
+                    template ??= global.Template;
+                    sourceReference ??= global.Reference;
+                }
+                if (template is null)
+                    throw new InvalidOperationException($"Exact activity dependency template '{dependency.TemplateId}' was not found during placement.");
+                if (sourceReference is null)
+                    throw new InvalidOperationException($"Exact activity dependency Source Reference '{publication.SourceReferenceId}' was not found during placement.");
                 // This exact child was already closed into the immutable selected parent template. Retirement
                 // blocks new direct catalog selection but does not invalidate that retained closure; revocation
                 // remains the stronger placement-time policy fact.
@@ -542,6 +554,8 @@ public sealed class ActivityTemplatePlacer(
                 ?? metadata.GetValueOrDefault(RuntimeMetadataKeys.ScriptResultInputKey);
             metadata = ScriptResultMetadata.Pin(scriptKey, inputBindings, metadata, _scriptOutcomeAnalyzer,
                 outputCaptures.ContainsKey("result"), current.Node.AuthoredActivityId).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
+            if (frame.InClosedScope && isBoundary && frame.OccurrenceOverlay is not null)
+                PinOccurrenceScriptVariableAccess(scriptKey, inputBindings, metadata);
             var placedStructure = isBoundary && frame.OccurrenceOverlay is not null
                 ? frame.OccurrenceOverlay.Structure
                 : current.Node.Structure;
@@ -549,6 +563,9 @@ public sealed class ActivityTemplatePlacer(
             // indirect (a run-time member key, the constructor member, Object as a value) is placed; the capability it
             // is given there refuses every read and write of outputs and identity. A structural node keeps the full refusal.
             var structural = placedStructure is not null || childSlots.Any(slot => slot.Activities.Count > 0);
+            if ((frame.InClosedScope || closedScopeId is not null || structural || current.Node.ExecutionPlacement == ActivityExecutionPlacement.Background) &&
+                ExecutableNodeCompiler.DeclaresRegisteredWorkflowState(current.Node.Descriptor))
+                throw Rejected(current.Node.AuthoredActivityId, "VF-STATE-002", "Workflow outputs and identity require an inline leaf outside a closed reusable graph.");
             if ((frame.InClosedScope || closedScopeId is not null || structural) &&
                 activityContract?.AccessesWorkflowState == true &&
                 (!metadata.TryGetValue("accessesWorkflowState", out var access) || access != "false") &&
@@ -737,6 +754,23 @@ public sealed class ActivityTemplatePlacer(
             .ToArray();
     }
 
+    // Occurrence inputs replace the source template's bindings after authored bodies are analyzed. The placed body needs
+    // its own variable plan. Resolve names in the closed graph at run time, as for variable reads in occurrence inputs.
+    private void PinOccurrenceScriptVariableAccess(string? scriptKey, IReadOnlyDictionary<string, RuntimeInputBinding> inputs,
+        Dictionary<string, string> metadata)
+    {
+        metadata.Remove(RuntimeMetadataKeys.ScriptBodyReadPlan);
+        if (scriptKey is null ||
+            !inputs.TryGetValue(scriptKey, out var binding) || binding.LiteralValue is not { ValueKind: JsonValueKind.String } script ||
+            scriptVariableReadResolver?.Analyze("JavaScript", script.GetString()!, scriptBody: true) is not { } analysis ||
+            !analysis.ReadsVariables && analysis.MayWriteNames.Count == 0 && !analysis.HasComputedWrite)
+            return;
+
+        var plan = new ScriptBodyReadPlan(scriptKey, "JavaScript",
+            new Dictionary<string, VariableExpressionParameterBinding>(StringComparer.Ordinal), new VariableReadFallback([]));
+        metadata[RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize();
+    }
+
     /// <summary>Pins the occurrence's workflow-state effects; true when every access its literal script may make is indirect.</summary>
     private bool PinOccurrenceWorkflowState(ExecutableNode source, IReadOnlyDictionary<string, RuntimeInputBinding> inputs,
         Dictionary<string, string> metadata)
@@ -871,7 +905,7 @@ public sealed class ActivityTemplatePlacer(
             descriptor.Payload,
             inputContracts ?? contract.Inputs.Values.ToArray(),
             contract.Result,
-            inputContracts is null ? contract.Outcomes : contract.Outcomes.Union(ExecutableNodeCompiler.StructureOutcomes(structure), StringComparer.Ordinal).ToArray(),
+            inputContracts is null ? contract.Outcomes : contract.Outcomes.Union(ActivityOutcomeProjection.ForStructure(structure), StringComparer.Ordinal).ToArray(),
             contract.Activation,
             contract.SideEffectProfile,
             // Spec 1230: keep the type's background declaration, or a background leaf placed as an occurrence root
@@ -943,7 +977,7 @@ public sealed class ActivityTemplatePlacer(
 
         // An occurrence inside a reusable activity is authored like any node, so the same secret refusals apply
         // to it against its template root's activity kind and type.
-        inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot.Descriptor, inputStates);
+        inputBindingCompiler.EnsureSecretBindingsAdmissible(frame.OccurrenceId!, templateRoot, inputStates);
         return MarkScriptReads(inputBindingCompiler.CompileAll(frame.OccurrenceId!, overlay.InputContracts ?? contract.Inputs.Values.ToArray(), inputStates));
     }
 
@@ -1014,18 +1048,17 @@ public sealed class ActivityTemplatePlacer(
         if (structure is null)
             return null;
 
-        // The variables and iteration-values fields hold Publishing's compiled facts (ExecutableNodeCompiler.CompileStructure,
-        // GraphActivityProvider.CompileBodyStructure for reusable bodies),
-        // not the owner's authored payload. The owner's remapper only routes child ids, so it never sees those fields and
-        // they are put back unchanged after routing.
+        // The remapper sees module data, with historical compiled declarations and iteration names removed and
+        // restored after routing. A modern module's own variables member travels through its remapper untouched.
         var payload = structure.Payload;
         var owned = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         if (payload.ValueKind == JsonValueKind.Object)
         {
             var routed = payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
-            foreach (var field in new[] { "variables", CompiledStructureFields.IterationValues })
-                if (routed.Remove(field, out var value))
-                    owned[field] = value;
+            if (routed.Remove(CompiledStructureFields.IterationValues, out var iterations))
+                owned[CompiledStructureFields.IterationValues] = iterations;
+            if (structure.ScopeDeclarations is null && routed.Remove("variables", out var legacyVariables))
+                owned["variables"] = legacyVariables;
             if (owned.Count != 0)
                 payload = JsonSerializer.SerializeToElement(routed, options: DescriptorPayloadSerializer.Options);
         }
@@ -1034,13 +1067,16 @@ public sealed class ActivityTemplatePlacer(
             new ActivityNodeStructure(structure.Kind, structure.SchemaVersion, payload),
             placedNodeIds);
         if (owned.Count == 0)
-            return new(rewritten.Kind, rewritten.SchemaVersion, rewritten.Payload);
+            return new(rewritten.Kind, rewritten.SchemaVersion, rewritten.Payload) { ScopeDeclarations = structure.ScopeDeclarations };
         if (rewritten.Payload.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException($"Structure '{rewritten.Kind}@{rewritten.SchemaVersion}' remapped to a non-object payload.");
         var restored = rewritten.Payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
         foreach (var (field, value) in owned)
             restored[field] = value;
-        return new(rewritten.Kind, rewritten.SchemaVersion, JsonSerializer.SerializeToElement(restored, options: DescriptorPayloadSerializer.Options));
+        return new(rewritten.Kind, rewritten.SchemaVersion, JsonSerializer.SerializeToElement(restored, options: DescriptorPayloadSerializer.Options))
+        {
+            ScopeDeclarations = structure.ScopeDeclarations
+        };
     }
 
     private RuntimeActivityDescriptor StampBoundaryDescriptor(

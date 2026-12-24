@@ -6,16 +6,25 @@ using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
 
-internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? outbound, long? endedAt = null,
-    Func<string, string?>? definitionOf = null) : INativeTurn
+internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
+    bool structuralJournal = false) : INativeTurn
 {
     private HashSet<string>? _timerHandles;
 
     public Contract.ActorRef Actor => turn.Instance.Ref;
     public string Workflow => turn.Instance.Workflow;
     public bool HasExactIdentity => true;
+    public bool IsAttachedChild => turn.Instance.Parent is not null;
     public bool SavesWaitRecipes => true;
     public string OperationOrigin => Actor.Id;
+    public string? TestScopeId => turn.Instance.TestScopeId;
+    public string? Tenant => turn.Instance.Tenant;
+    public bool CapturesPublishedAssignments =>
+        State.Mode != Modes.Ephemeral && turn.Instance is { ExecutableSelection: not null, TestScopeId: null };
+    public ExactWorkflowStart? ExactStart =>
+        turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance
+            ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)
+            : null;
     public long Now => turn.Now;
     public NativeState State => (NativeState)turn.State;
     public object? Ambient => turn.Ambient;
@@ -43,14 +52,18 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public string SendToSelf(string kind, object? payload = null, long? dueAt = null) =>
         turn.Send(Actor, kind, payload, dueAt);
 
-    public WaitEntry StartChild(string frame, string workflow, string mode, JsonObject? input) =>
-        new(frame, "child", turn.Start(NativeExecutionModel.Start(workflow, mode, input, definition: definitionOf?.Invoke(workflow))).Id);
+    public WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
+        new(frame, "child", turn.Start(workflow.Start(mode, input)).Id);
 
-    public Contract.ActorRef StartDetached(string workflow, string mode, JsonObject? input) =>
-        turn.Start(NativeExecutionModel.Start(workflow, mode, input, definition: definitionOf?.Invoke(workflow)), detached: true);
+    public Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
+        turn.Start(workflow.Start(mode, input), detached: true);
+
+    public void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
+        turn.Start(DetachedRegisteredWork.Start(request), detached: true);
 
     public void CancelChild(WaitEntry child) => turn.Send(new Contract.ActorRef(child.Key), NativeKinds.Cancel);
     public void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout) => turn.StartJob(key, arguments, timeout);
+    public void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout) => turn.StartJob(key, arguments, timeout);
     public void CancelJob(string key) => turn.CancelJob(key);
     public void Subscribe(string key, string wait) => turn.Subscribe(key, wait);
     public void Unsubscribe(string key, string wait) => turn.Unsubscribe(key, wait);
@@ -58,13 +71,58 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public void Publish(string key, string? payload, TimeSpan keep) => turn.Publish(key, payload, keep);
     public void Emit(string channel, object? item) => turn.Emit(channel, item);
     public void Record(string entry) => turn.Record(entry);
+    public void CaptureAssignment(Contract.ActorAssignmentCapture assignment) => turn.CaptureAssignment(assignment);
+    internal void RecordClock()
+    {
+        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Turn, Now));
+        else Record(FormattableString.Invariant($"t:{Now}"));
+    }
+    public void RecordFrameScheduled(string frame, int attempt)
+    {
+        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Scheduled, Now, frame));
+        else Record($"a:{frame}:{attempt}");
+    }
+    public void RecordFrameStart(Frame frame)
+    {
+        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Started, Now, frame.Id, frame.Node, frame.Parent));
+        else Record($"b:{frame.Id}:{frame.Node}:{frame.Parent}");
+    }
+    public void RecordFrameOutcome(NativeJournalKind kind, Frame frame)
+    {
+        if (structuralJournal)
+        {
+            var entry = NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent);
+            if (kind == NativeJournalKind.Completed && frame.CommittedWorkflowState != NativeWorkflowStateChanges.None)
+                entry = entry with { WorkflowStateReceipt = JsonSerializer.SerializeToElement(
+                    new NativeWorkflowStateReceipt(frame.Attempt, frame.CommittedWorkflowState)) };
+            turn.Record(entry);
+        }
+        else Record($"{INativeTurn.OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
+    }
+    public void RecordIncident(Frame frame, ActivityFault fault, bool open)
+    {
+        State.ChildIncidents?.Record(frame.Id);
+        if (structuralJournal)
+            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Incident, Now, frame.Id, frame.Node, frame.Parent) with { Code = fault.Code, Message = fault.Message, Open = open });
+        else Record($"{INativeTurn.OutcomeCode(NativeJournalKind.Incident)}:{frame.Id}:{frame.Node}");
+    }
+    public void RecordWarning(Frame frame, NativeWarning warning)
+    {
+        if (structuralJournal)
+            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Warning, Now, frame.Id, frame.Node, frame.Parent) with
+            {
+                Code = warning.Code, Message = warning.Message, Severity = warning.Information ? "Information" : "Warning",
+                Details = warning.Details is { Count: > 0 } details ? new SortedDictionary<string, string>(details.ToDictionary(), StringComparer.Ordinal) : null
+            });
+    }
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
+    public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
+    public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) =>
+        turn.TrySetCorrelationAndInstanceName(correlationId, instanceName);
+    public bool TryReadInstanceName(out string? value) => turn.TryReadInstanceName(out value);
     public string EffectKey(string node, string iteration, int attempt) => Models.EffectKey.For(Actor.Id, node, iteration, attempt);
     public void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun) { }
-
-    public void SendOutbound(string frame, string node, string iteration, int attempt, string key, OutboundEffect effect) =>
-        outbound?.Invoke(new(Actor, frame, node, iteration, attempt, key, effect));
 }
 
 /// <summary>Receipt times owned by the model, with the foundation's end time supplied for retention checks.</summary>

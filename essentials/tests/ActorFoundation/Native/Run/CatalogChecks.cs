@@ -1,28 +1,38 @@
 namespace Kernel.Native.Run;
 
-/// <summary>The release 1 activity list (K6; GA test drive card 3 B): 26 designer activities run on Native types, 8 are refused.</summary>
+/// <summary>The transitional native bridge resolves only declared activity keys.</summary>
 internal static class CatalogChecks
 {
     internal static void Run(Action<bool, string> check)
     {
         Console.WriteLine("activity catalog");
-        var supported = NativeActivityCatalog.Supported;
-        check(supported.Count == 26 && NativeActivityCatalog.Unsupported.Count == 8 && supported.Keys.Concat(NativeActivityCatalog.Unsupported).Distinct().Count() == 34,
-            $"26 activities run and 8 are left out, 34 in all, none in both ({supported.Count}, {NativeActivityCatalog.Unsupported.Count})");
-        check(supported.Values.Distinct().Count() == 26 && supported.Values.All(t => typeof(ActivityBase).IsAssignableFrom(t)) &&
-              supported.All(p => p.Key.EndsWith("." + p.Value.Name, StringComparison.Ordinal)),
-            "each runs on its own Native activity type, named as the designer's");
-        check(NativeActivityCatalog.Resolve("Elsa.Activities.Switch.Activities.Switch", "sw") == typeof(Switch) &&
-              NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) && NativeActivityCatalog.Resolve("Elsa.Timer", "t") == typeof(Timer) &&
-              Refusal("Elsa.CreateUserTask", "task") is { Hidden: true },
-            "a supported activity resolves to its Native type, by its catalog key or the declared key a published node carries");
-        var hidden = Refusal("Elsa.Activities.Compensation.Activities.CompensationScope", "scope");
-        var unknown = Refusal("Elsa.Activities.Missing.Activities.LaterInstalled", "later");
-        check(hidden is { Hidden: true, Node: "scope" } && hidden.Message.Contains("'scope'", StringComparison.Ordinal) &&
-              hidden.Message.Contains(NativeActivityCatalog.KernelUnsupportedSet, StringComparison.Ordinal) && unknown is { Hidden: false, Node: "later" },
-            "a left-out or unknown activity is refused, naming the node, and a left-out one names the set that hides it");
-        check(NativeActivityCatalog.Unsupported.All(key => Refusal(key, "n") is { Hidden: true }), "each of the eight is refused");
+        check(NativeActivityCatalog.Supported.Count == 0,
+            "all former native bridge activities now require their installed module registrations");
+        check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(CompositeKeys.Order(StringComparer.Ordinal)) &&
+              PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
+            $"the shipped bridge refuses all {CompositeKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
+        check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
+            "the shipped bridge refuses Flowchart and Complete");
+        check(new[] { "Event", "PublishEvent", "Delay", "DispatchWorkflow", "CreateUserTask", "HttpEndpoint", "WriteHttpResponse", "Timer", "Cron" }
+                .All(name => Refusal($"Elsa.{name}", "waiting-activity") is { Node: "waiting-activity" }),
+            "the ported activity keys require their installed module registrations");
+        check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
+              Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
+              Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
+              Refusal("Elsa.SendHttpRequest", "send") is { Node: "send" } &&
+              Refusal("Elsa.RunJavaScript", "script") is { Node: "script" } &&
+              new[] { "WriteLine", "WriteLines", "Fault", "Inline", "Break" }.All(name => Refusal($"Elsa.{name}", "primitive") is { Node: "primitive" }),
+            "CLR names and activities without a native implementation do not resolve through the bridge");
     }
+
+    // The simulator composite catalog contains the ported structural activities.
+    private static readonly string[] CompositeKeys =
+    [
+        "Elsa.Sequence", "Elsa.If", "Elsa.Switch", "Elsa.For", "Elsa.ForEach", "Elsa.While", "Elsa.Do", "Elsa.Parallel",
+        "Elsa.Flowchart", "Elsa.Complete",
+    ];
+
+    private static string Keys(IReadOnlyDictionary<string, Type> catalog) => string.Join(", ", catalog.Keys.Order(StringComparer.Ordinal));
 
     private static NativeActivityUnsupportedException? Refusal(string type, string node)
     {

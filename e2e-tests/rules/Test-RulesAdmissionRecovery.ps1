@@ -300,8 +300,8 @@ try {
     Set-RulesAdmissionMode -Root $contentRoot -AcceptNewInvocations $true
     $ctx = Start-RulesAdmissionHost
     $runRulesVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Rules.Workflows.Runtime.Activities.RunRules'
-    $writeLineVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
-    $sequenceVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
+    $writeLineVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
+    $sequenceVersion = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
     $program = '{"formatVersion":1,"languageId":"elsa.rules.finite-positive","languageVersion":1,"vocabulary":["derived","seed"],"rules":[{"id":"derive","premises":["seed"],"conclusion":"derived"}]}'
 
     $workflowName = "RulesAdmissionRecovery-$([guid]::NewGuid().ToString('N'))"

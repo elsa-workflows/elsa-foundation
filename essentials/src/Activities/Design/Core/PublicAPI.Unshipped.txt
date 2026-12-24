@@ -1934,6 +1934,9 @@ Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Include.get -> E
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Include.set -> void
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Sets.get -> System.Collections.Generic.IDictionary<string!, string![]!>!
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Sets.set -> void
+Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.ExclusionReason(string! activityTypeKey) -> string?
+Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.SetReasons.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.SetReasons.set -> void
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet.ActivityAvailabilityRuleSet() -> void
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet.ActivityTypes.get -> string![]!

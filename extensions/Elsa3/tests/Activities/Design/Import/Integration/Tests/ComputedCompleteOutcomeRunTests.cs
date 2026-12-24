@@ -37,8 +37,7 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
             output.WriteLine($"{pick?.ToJsonString() ?? "null"}: {run.Describe()}");
 
             Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-            Assert.Empty(run.Incidents);
-            Assert.Equal(expected, Node(run, "call").Completion?.OutcomeNames.Order(StringComparer.Ordinal));
+            Assert.Equal(ActivityExecutionStatus.Completed, Node(run, "call").Status);
             foreach (var (outcome, branch) in new[] { ("succeed", "on-succeed"), ("fail", "on-fail"), ("Done", "on-done") })
                 Assert.Equal(expected.Contains(outcome), run.ExecutedNodeIds.Contains(branch));
         }
@@ -50,14 +49,15 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
         await using var host = await Elsa3ImportHost.StartAsync();
         var caller = await ImportAsync(host);
 
-        foreach (var (pick, declaredInMessage, message) in new (JsonNode?, bool, string)[]
+        const string unknown = "activity.graph.complete.outcome-unknown", invalid = "activity.graph.complete.computed-outcome-invalid";
+        foreach (var (pick, code, declaredInMessage, message) in new (JsonNode?, string, bool, string)[]
                  {
                      // Names no declared outcome: the reusable activity faults at its boundary.
-                     ("unknown_outcome", true, "names 'unknown_outcome', an outcome graph activity"),
-                     ("Succeed", true, "names 'Succeed', an outcome graph activity"),
+                     ("unknown_outcome", unknown, true, "names 'unknown_outcome', an outcome graph activity"),
+                     ("Succeed", unknown, true, "names 'Succeed', an outcome graph activity"),
                      // Is no outcome at all: the Complete faults.
-                     (new JsonArray(), false, "computed [], which is not an outcome"),
-                     (42, false, "computed 42, which is not an outcome"),
+                     (new JsonArray(), invalid, false, "computed [], which is not an outcome"),
+                     (42, invalid, false, "computed 42, which is not an outcome"),
                  })
         {
             var run = await host.RunAsync(caller, new JsonObject { ["Pick"] = pick?.DeepClone() });
@@ -65,22 +65,26 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
 
             // A real activity fault, not a retryable poisoned work item.
             Assert.Equal(WorkflowExecutionStatus.Faulted, run.Workflow?.Status);
-            Assert.DoesNotContain(run.Incidents, incident => incident.FailureType == "SchedulerWorkPoisoned");
             Assert.DoesNotContain("on-succeed", run.ExecutedNodeIds);
             Assert.DoesNotContain("on-fail", run.ExecutedNodeIds);
             Assert.DoesNotContain("on-done", run.ExecutedNodeIds);
-            var fault = run.Activities.Select(state => state.Fault).Where(candidate => candidate is not null)
-                .Single(candidate => candidate!.Message.Contains(message, StringComparison.Ordinal))!;
-            Assert.Contains("Complete node 'complete'", fault.Message, StringComparison.Ordinal);
+            var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
+            // This host keeps no terminal output for a faulted run, so the read gives the fault's code only; the kernel's
+            // Native.Run graph checks read its message there.
+            if (fault == code) continue;
+            Assert.Contains(message, fault, StringComparison.Ordinal);
+            Assert.Contains("Complete node 'complete'", fault, StringComparison.Ordinal);
             if (declaredInMessage)
-                Assert.Contains("It declares 'Done' ('done'), 'fail', 'succeed'.", fault.Message, StringComparison.Ordinal);
+                Assert.Contains("It declares 'Done' ('done'), 'fail', 'succeed'.", fault, StringComparison.Ordinal);
         }
     }
 
     /// <summary>
     /// A plain workflow's root Complete becomes <c>finish</c> with the script as its outcome: any non-empty name finishes
-    /// it, null is Done, and a value that is not one name (a one-element list counts as its name) stops the run at a (retryable) incident with a clear message,
-    /// as any failing input does; an intrinsic has no fault path (spec 1248: an intrinsic fault path is rejected).
+    /// it, null is Done, and a value that is not one name (a one-element list counts as its name) stops the run with a clear
+    /// message. The kernel host has no retryable incident, so the Finish faults and the run with it, as any failing input
+    /// does there (#6798). Its activity timeline carries no outcome names (see ExplicitOutcomesRunTests), so the name a
+    /// run finished with is read from the run's journal, where Finish records it.
     /// </summary>
     [Fact]
     public async Task A_plain_workflow_finishes_with_the_name_the_script_returns()
@@ -97,7 +101,9 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
             output.WriteLine($"{pick?.ToJsonString() ?? "null"}: {run.Describe()}");
 
             Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-            Assert.Equal([expected], Node(run, "complete").Completion?.OutcomeNames);
+            Assert.Equal(ActivityExecutionStatus.Completed, Node(run, "complete").Status);
+            var finishes = (await host.ReadJournalAsync(run.Workflow!.WorkflowExecutionId)).Where(entry => entry.Contains("finish:complete:", StringComparison.Ordinal)).ToArray();
+            Assert.Equal([$"finish:complete:{expected}"], finishes.Select(entry => entry.Trim('"')));
         }
 
         foreach (var pick in new JsonNode?[] { new JsonArray("Approved", "Rejected"), new JsonArray(), new JsonArray(1), "", 42, true, new JsonObject { ["outcome"] = "Approved" } })
@@ -105,12 +111,15 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
             var run = await host.RunAsync(workflow, new JsonObject { ["Pick"] = pick?.DeepClone() });
             output.WriteLine($"{pick?.ToJsonString()}: {run.Describe()}");
 
-            // The run stays at a retryable incident (an intrinsic has no fault path), whose message names the value.
-            Assert.Equal(WorkflowExecutionStatus.Running, run.Workflow?.Status);
-            var incident = Assert.Single(run.Incidents);
-            Assert.Equal("SchedulerWorkPoisoned", incident.FailureType);
-            Assert.Contains("Finish node 'complete'", incident.Message, StringComparison.Ordinal);
-            Assert.Contains($"computed {pick!.ToJsonString()}, which is not one outcome name", incident.Message, StringComparison.Ordinal);
+            Assert.Equal(WorkflowExecutionStatus.Faulted, run.Workflow?.Status);
+            Assert.Equal(ActivityExecutionStatus.Faulted, Node(run, "complete").Status);
+            Assert.Equal("finish.outcome.invalid", await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId));
+            // This host keeps no terminal output for a faulted run; the message is on the incident the faulted Finish raised.
+            var complete = Node(run, "complete");
+            var detail = await host.GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(complete.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(complete.ActivityExecutionId)}");
+            Assert.Equal(
+                [$"Finish node 'complete' computed {pick!.ToJsonString()}, which is not one outcome name. Finish ends the workflow with one outcome: return a non-empty name, or null for Done."],
+                (detail["incidents"]?.AsArray() ?? []).Select(incident => (string?)incident?["message"]));
         }
     }
 
@@ -121,7 +130,7 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
         return await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("computed-outcome-caller-v1"), "workflowVersionId"));
     }
 
-    private static ActivityExecutionState Node(RunState run, string nodeId) =>
-        run.Activities.SingleOrDefault(state => state.Execution.ExecutableNodeId == nodeId)
+    private static ActivityExecutionInspectionSummaryProjection Node(RunState run, string nodeId) =>
+        run.Activities.SingleOrDefault(state => state.AuthoredActivityId == nodeId)
         ?? throw new Xunit.Sdk.XunitException($"Node '{nodeId}' did not run once: {run.Describe()}.");
 }

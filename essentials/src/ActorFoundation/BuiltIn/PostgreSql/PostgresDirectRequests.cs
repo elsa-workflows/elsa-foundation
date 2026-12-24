@@ -1,6 +1,7 @@
-using System.Threading.Channels;
 using Kernel.Durable;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
+using Kernel.Runtime;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Postgres;
@@ -19,24 +20,30 @@ namespace Kernel.Foundation.Postgres;
 public sealed class PostgresDirectRequests : IReplyTransport
 {
     private readonly PostgresRootAdmission admission;
-    private readonly EfStore store;
-    private readonly string node;
-    private readonly string? startType;
-    private readonly Requests requests = new();
-    // Replies in the order the owner sent them: a turn's response goes out before its end, and the caller takes the first.
-    private readonly Channel<Reply> arrivals = Channel.CreateUnbounded<Reply>(new() { SingleReader = true });
-    private int delivering;
+    private readonly HeldRootRequests edge;
+    private readonly EfStore _store;
+    private readonly string? _startType;
+    private readonly ProtectRootStartAsync? _protectRootStart;
+    private readonly bool _supportsKeys;
+    private PostgresReplyRelay? _liveReplies;
+    private IWakeSignal? _startWake;
 
-    internal PostgresDirectRequests(PostgresRootAdmission admission, EfStore store, string node, string? startType = null)
+    internal PostgresDirectRequests(PostgresRootAdmission admission, EfStore store, string node, string? startType = null,
+        ProtectRootStartAsync? protectRootStart = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
         if (startType is not null) PostgresRootAdmission.RequireActorType(startType);
-        (this.admission, this.store, this.node, this.startType) = (admission, store, node, startType);
-        ReplyClock = admission.ReadReplyTimeAsync;
+        this.admission = admission;
+        _store = store;
+        _startType = startType;
+        _protectRootStart = protectRootStart;
+        _supportsKeys = admission.SupportsKeyedStarts();
+        Node = node;
+        edge = new(new Admission(admission, store, protectRootStart, startType, _supportsKeys), node, startType);
     }
 
     /// <summary>The node whose callers these are: a reply addressed to another node is not this edge's.</summary>
-    public string Node => node;
+    public string Node { get; }
 
     /// <summary>How long a start or input operation is deduplicated, for the Foundation opened with these requests.</summary>
     public TimeSpan DeduplicationWindow { get; internal init; } = TimeSpan.FromHours(1);
@@ -44,181 +51,175 @@ public sealed class PostgresDirectRequests : IReplyTransport
     /// <summary>The database time, in milliseconds, that a request's deadline is measured against.</summary>
     public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => admission.ReadReplyTimeAsync(cancellationToken);
 
-    /// <summary>The open callers, for checks.</summary>
-    internal Requests Pending => requests;
-
-    internal async ValueTask<bool> ReceiveAsync(string destination, Reply reply, CancellationToken stop)
+    /// <summary>Binds one-way protected starts to this PostgreSQL store and the host's selected tenant.</summary>
+    public IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope)
     {
-        if (destination != node) return false;
-        return requests.TryReceive(reply, await admission.ReadReplyTimeAsync(stop));
+        ArgumentNullException.ThrowIfNull(scope);
+        if (_protectRootStart is not { } protect)
+            throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
+        return BindProtectedRootStarts(scope, protect);
+    }
+
+    internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect)
+    {
+        if (_startType is not { } actorType)
+            throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
+        return new BoundProtectedRootStarts(actorType,
+            (operation, spec, token, caller) => admission.AdmitProtectedRootStartAsync(scope.Tenant, operation, spec, protect, token, caller,
+                WakeStartedActor),
+            (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
     /// <summary>
-    /// Delivers an owner's replies to the callers they address, in the order the owner sent them, each checked against
-    /// database time on arrival: one reader drains what has arrived, reads the time once, and hands the batch over in order.
-    /// A batch whose time cannot be read is kept and retried, ahead of later replies. Not durable, as the transport is not:
-    /// replies still waiting when the process ends are lost, and their callers with them.
+    /// Binds one-way starts whose protector owns the transaction: it protects the executable and calls back to write
+    /// the receipt, the birth and the creator message on the same PostgreSQL transaction.
     /// </summary>
-    void IReplyTransport.Send(string destination, Reply reply)
-    {
-        if (destination != node) return;
-        arrivals.Writer.TryWrite(reply);
-        if (Interlocked.Exchange(ref delivering, 1) == 0) _ = Task.Run(DeliverAsync);
-    }
-
-    /// <summary>Database time for a delivered batch; a check substitutes a clock that fails.</summary>
-    internal Func<CancellationToken, ValueTask<long>> ReplyClock { get; set; }
-
-    private async Task DeliverAsync()
-    {
-        var batch = new List<Reply>();
-        var backoff = TimeSpan.FromMilliseconds(25);
-        while (true)
-        {
-            while (arrivals.Reader.TryRead(out var next)) batch.Add(next);
-            if (batch.Count == 0)
-            {
-                // A full fence: Send writes and then exchanges the flag, so a reply written after the drain is seen here or
-                // by the reader that Send starts.
-                Interlocked.Exchange(ref delivering, 0);
-                if (!arrivals.Reader.TryPeek(out _) || Interlocked.Exchange(ref delivering, 1) == 1) return;
-                continue;
-            }
-            long receivedAt;
-            try { receivedAt = await ReplyClock(CancellationToken.None); }
-            catch (Exception)
-            {
-                // The batch stays, ahead of whatever arrives meanwhile, and is delivered once the time can be read: no
-                // later reply (a turn's end) overtakes an earlier one (its response). A caller past its deadline then ends
-                // with a timeout on arrival.
-                await Task.Delay(backoff);
-                backoff = TimeSpan.FromMilliseconds(Math.Min(backoff.TotalMilliseconds * 2, 1_000));
-                continue;
-            }
-            backoff = TimeSpan.FromMilliseconds(25);
-            foreach (var reply in batch) requests.TryReceive(reply, receivedAt);
-            batch.Clear();
-        }
-    }
-
-    internal async ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target,
-        string id, string kind, string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken stop)
+    public IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope, ProtectAndAdmitRootStartAsync protect)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(request);
-        stop.ThrowIfCancellationRequested();
-        if (add?.DueAt is not null) return new(null, null, Error: "requests cannot set a due time");
-        if (request.Ambient is not null || request.Inline)
-            throw new NotSupportedException("The PostgreSQL reply preview runs its actor on a separate owner.");
-        StartSpec? spec = null;
-        switch (target)
-        {
-            case Contract.Target.Ref:
-                break;
-            case Contract.Target.Start start:
-                if (startType is null)
-                    throw new NotSupportedException("This edge starts no roots: open it with the actor type it starts.");
-                // A start this edge does not run: another type, an ephemeral spec, a payload beside the spec.
-                if (kind != Contract.Kinds.Start || payload is not null || start.Spec.Type != startType || start.Spec.Ephemeral ||
-                    !Enum.IsDefined(start.Spec.History) || !FoundationMetadataLimits.IsOutsideMessageId(id))
-                    return new(null, null, Error: "missing");
-                spec = new(start.Spec.Type, start.Spec.TypeData, start.Spec.Input, History: (History)start.Spec.History);
-                break;
-            default:
-                throw new NotSupportedException("The preview holds requests that start a root or address an exact root reference.");
-        }
-
-        Contract.ActorRef? actor = target is Contract.Target.Ref exact ? exact.Actor : null;
-        var untilDeadline = (decimal)request.Deadline - await admission.ReadReplyTimeAsync(stop);
-        if (untilDeadline <= 0) return await TimeoutAsync();
-
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        if (untilDeadline <= uint.MaxValue - 1)
-            budget.CancelAfter(TimeSpan.FromMilliseconds((double)untilDeadline));
-        var token = budget.Token;
-        var waiting = requests.OpenBound(id, request.Deadline, scope.Tenant, null);
-        try
-        {
-            if (spec is not null)
-            {
-                PostgresRootAdmission.Receipt? started;
-                try
-                {
-                    started = await admission.AdmitRootRequestAsync(scope.Tenant, id, spec, node, waiting,
-                        request.ReleaseBeforeCommit, token, add?.KeepFor);
-                }
-                catch (MetadataLimitExceeded) { return new(null, null, Error: "missing"); }
-                if (started is null) return await TimeoutAsync();
-                actor = new Contract.ActorRef(started.Reference);
-            }
-            else
-            {
-                var result = await admission.AdmitDirectRequestAsync(scope.Tenant, actor!.Value.Id, kind, payload, node, waiting,
-                    request.ReleaseBeforeCommit, token, add?.KeepFor);
-                if (result == PostgresRootAdmission.DirectResult.Expired) return await TimeoutAsync();
-                if (result is PostgresRootAdmission.DirectResult.Refused or PostgresRootAdmission.DirectResult.MissingTarget)
-                    return new(null, null, Error: "missing");
-            }
-
-            // A duplicate does not attach this new registration to an earlier operation.
-            var completion = requests.CompletionOf(waiting);
-            while (!completion.IsCompleted)
-            {
-                var remaining = (decimal)waiting.Deadline - await admission.ReadReplyTimeAsync(token);
-                if (remaining <= 0)
-                {
-                    requests.Timeout(waiting);
-                    break;
-                }
-
-                try { await completion.WaitAsync(TimeSpan.FromMilliseconds((double)Math.Min(remaining, 1000)), token); }
-                catch (TimeoutException) { } // Re-read database time before deciding the deadline.
-            }
-
-            return await PresentAsync(await completion.WaitAsync(token));
-        }
-        catch (OperationCanceledException) when (budget.IsCancellationRequested && !stop.IsCancellationRequested)
-        {
-            requests.Timeout(waiting);
-            return await PresentAsync(await requests.CompletionOf(waiting));
-        }
-        finally
-        {
-            requests.Disconnect(waiting);
-        }
-
-        // A timeout reports the root's committed status, when there is a root to read.
-        async ValueTask<Contract.Reply> TimeoutAsync()
-        {
-            if (actor is null) return new(null, null, Error: "timeout");
-            var committed = await store.ReadFirstRootAsync(scope.Tenant, actor.Value.Id, stop);
-            return new(null, null, (Contract.ActorStatus?)committed?.Status, "timeout");
-        }
-
-        ValueTask<Contract.Reply> PresentAsync(Reply reply) => reply.Error == "timeout"
-            ? TimeoutAsync()
-            : ValueTask.FromResult(Present(reply));
+        ArgumentNullException.ThrowIfNull(protect);
+        if (_startType is not { } actorType || _protectRootStart is null)
+            throw new InvalidOperationException("Atomic published starts require the protected PostgreSQL runtime.");
+        return new BoundProtectedRootStarts(actorType,
+            (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect, token, caller,
+                WakeStartedActor),
+            (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
-    // An owner's answer as the caller sees it; a creation refusal names its reason (as the in-memory foundation's does).
-    private static Contract.Reply Present(Reply reply)
+    // A one-way start commits its creator message from this edge, outside the owner's own commits. The owner would
+    // find that row at its next periodic poll. The hint tells the node that holds the partition to read now. It is
+    // sent after the commit and is best effort: a lost hint costs the wait for the poll and nothing else.
+    private void WakeStartedActor(InstanceRef actor) => Volatile.Read(ref _startWake)?.Send(actor);
+
+    /// <summary>The wake signal of the node this edge belongs to. The first one attached stays until it is detached.</summary>
+    internal void AttachStartWake(IWakeSignal wake) => Interlocked.CompareExchange(ref _startWake, wake, null);
+
+    internal void DetachStartWake(IWakeSignal wake) => Interlocked.CompareExchange(ref _startWake, null, wake);
+
+    internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
+        IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
+        admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token);
+
+    internal Requests Pending => edge.Pending;
+    internal HeldRootRequests HeldEdge => edge;
+    internal RootAdmissionPressure? Pressure => admission.Pressure;
+
+    internal void RequireEventBinding(Func<KernelDb> create)
     {
-        if (reply.Item is CreationResult refusal)
-            return new(null, refusal.OwningOperation, Error: refusal.Result switch
+        if (!admission.UsesDatabaseFactory(create))
+            throw new ArgumentException("Event starts and held requests must use the same PostgreSQL store factory.");
+    }
+
+    internal bool ProtectsRootStarts => _protectRootStart is not null;
+
+    internal void RequirePublicEventBinding(Func<KernelDb> create, string actorType)
+    {
+        using var selected = create();
+        var supportsPublicEvents = admission.SupportsPublicEvents();
+        if (selected.UsesRootPublicEventStarts != supportsPublicEvents ||
+            supportsPublicEvents && (!admission.UsesDatabaseFactory(create) || _startType != actorType ||
+                ProtectsRootStarts && !selected.UsesRootPublicEventHost))
+            throw new ArgumentException("Public Event requests must share the PostgreSQL store factory and actor type.");
+    }
+
+    internal void RequireScheduleBinding(Func<KernelDb> create, string actorType)
+    {
+        if (!admission.UsesDatabaseFactory(create) || _startType != actorType)
+            throw new ArgumentException("Schedule occurrences and held requests must use the same PostgreSQL store factory and primary actor type.");
+    }
+
+    internal void RequireOperatorBinding(Func<KernelDb> create, string actorType)
+    {
+        if (!admission.UsesDatabaseFactory(create) || _startType != actorType)
+            throw new ArgumentException("Selected operators and held requests must use the same PostgreSQL store factory and actor type.");
+    }
+
+    internal void RequireRootStartProtectionBinding(Func<KernelDb> create, string actorType)
+    {
+        if (_protectRootStart is not null && (!admission.UsesDatabaseFactory(create) || _startType != actorType))
+            throw new ArgumentException("Protected held starts must use the same PostgreSQL store factory and primary actor type.");
+    }
+
+    internal void RequireKeyBinding(Func<KernelDb> create, string actorType, bool supportsKeys)
+    {
+        if (supportsKeys != _supportsKeys || supportsKeys && (!admission.UsesDatabaseFactory(create) || _startType != actorType))
+            throw new ArgumentException("Caller-key requests require the same PostgreSQL store factory, profile and actor type.");
+    }
+
+    internal ValueTask<bool> ReceiveAsync(string destination, Reply reply, CancellationToken stop) =>
+        edge.ReceiveAsync(destination, reply, stop);
+
+    void IReplyTransport.Send(string destination, Reply reply)
+    {
+        if (destination == Node) edge.Send(destination, reply);
+        // Only a reset on the receiving node ends its wait. The durable route can follow a remote handoff.
+        else if (reply is not { Key: "lost", Channel: null, Error: "lost" })
+            Volatile.Read(ref _liveReplies)?.Send(destination, reply);
+    }
+
+    internal Task<PostgresReplyRelay> OpenLiveRepliesAsync(Func<KernelDb> create, Action<Exception> onFault, CancellationToken token) =>
+        PostgresReplyRelay.OpenAsync(create, Node, reply => edge.Send(Node, reply), onFault, token);
+
+    internal void AttachLiveReplies(PostgresReplyRelay relay)
+    {
+        if (Interlocked.CompareExchange(ref _liveReplies, relay, null) is not null)
+            throw new InvalidOperationException("The PostgreSQL reply edge already has a listening owner.");
+    }
+
+    internal void DetachLiveReplies(PostgresReplyRelay relay) => Interlocked.CompareExchange(ref _liveReplies, null, relay);
+
+    internal Func<CancellationToken, ValueTask<long>> ReplyClock
+    {
+        get => edge.ReplyClock;
+        set => edge.ReplyClock = value;
+    }
+
+    internal ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target,
+        string id, string kind, string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken stop) =>
+        edge.RequestAsync(scope, target, id, kind, payload, add, request, stop);
+
+    internal ValueTask<Contract.Reply> RequestOperatorAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        string id, Contract.AddOptions? add, Contract.RequestOptions request,
+        Func<HeldRootRequest, CancellationToken, Task<Contract.Admission?>> admit, CancellationToken token) =>
+        edge.RequestOperatorAsync(scope, id, request, add?.KeepFor, admit,
+            async ct => (Contract.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
+
+    private sealed class Admission(PostgresRootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart,
+        string? startType, bool supportsKeys) : IHeldRootAdmission
+    {
+        public bool SupportsEvents { get; } = admission.SupportsLiveEventWaits();
+        public bool SupportsPublicEvents { get; } = admission.SupportsPublicEvents();
+        public bool SupportsKeys { get; } = supportsKeys;
+
+        public Task<Contract.Admission?> AdmitKeyAsync(HeldRootRequest request, Contract.Target.Key key, string kind,
+            string? payload, CancellationToken token)
+        {
+            if (key.Spec is not null && protectRootStart is not null)
+                throw new NotSupportedException("Held caller-key starts do not support configured root-start protection.");
+            return admission.AdmitKeyedRequestAsync(request, key, kind, payload, startType, token);
+        }
+
+        public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
+            admission.PublishRequestAsync(request, key, payload, token);
+
+        public ValueTask<long> ReadClockAsync(CancellationToken token) => admission.ReadReplyTimeAsync(token);
+
+        public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token) =>
+            (await admission.AdmitRootRequestAsync(request.Tenant, request.Caller.Id, spec, request.Node, request.Caller,
+                request.ReleaseBeforeCommit, token, request.KeepFor, protectRootStart))?.Reference;
+
+        public async Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload,
+            CancellationToken token) =>
+            (await admission.AdmitDirectRequestAsync(request.Tenant, reference, kind, payload, request.Node, request.Caller,
+                request.ReleaseBeforeCommit, token, request.KeepFor)) switch
             {
-                "StaleSelection" => "stale selection",
-                "TargetMismatch" => "target",
-                "InvalidRetrySelection" => "invalid retry selection",
-                "ResolutionOpen" => "resolution open",
-                "InProgress" => "in progress",
-                "ResolutionUnavailable" => "resolution unavailable",
-                "NotEligible" => "not eligible",
-                "Protected" => "protected",
-                "ProtectionUnavailable" => "protection unavailable",
-                "OperatorUnavailable" => "operator unavailable",
-                _ => "missing"
-            });
-        return new(reply.Channel, reply.Item, (Contract.ActorStatus?)reply.Status, reply.Error);
+                PostgresRootAdmission.DirectResult.Accepted => HeldRootAdmission.Accepted,
+                PostgresRootAdmission.DirectResult.Duplicate => HeldRootAdmission.Duplicate,
+                PostgresRootAdmission.DirectResult.Expired => HeldRootAdmission.Expired,
+                _ => HeldRootAdmission.Refused
+            };
+
+        public async ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token) =>
+            (Contract.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;
     }
 }

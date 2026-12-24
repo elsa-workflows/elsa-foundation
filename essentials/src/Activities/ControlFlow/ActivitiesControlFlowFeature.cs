@@ -1,4 +1,5 @@
 using CShells.Features;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.If.Internal;
 using Elsa.Activities.Parallel.Internal;
@@ -30,6 +31,14 @@ public class ActivitiesControlFlowFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.If.Activities.If)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Switch.Activities.Switch)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.For.Activities.For)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.ForEach.Activities.ForEach)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.While.Activities.While)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Do.Activities.Do)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Parallel.Activities.Parallel)));
+
         services.AddSingleton<IActivityStructureHandler, IfStructureHandler>();
         services.AddSingleton<IActivityStructureHandler>(new SwitchStructureHandler());
         services.AddSingleton<IActivityStructureHandler>(new SwitchStructureHandler(SwitchActivity.LegacyStructureSchemaVersion));

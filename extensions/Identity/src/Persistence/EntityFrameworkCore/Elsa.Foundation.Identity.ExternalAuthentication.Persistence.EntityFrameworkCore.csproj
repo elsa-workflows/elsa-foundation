@@ -10,6 +10,6 @@
     <ProjectReference Include="../../Core/Elsa.Foundation.Identity.ExternalAuthentication.Core.csproj" />
     <ProjectReference Include="../../Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
     <ProjectReference Include="../../../../../essentials/src/Persistence/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
-    <ProjectReference Include="../../../../../essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="../../../../../essentials/src/Persistence/Core/Elsa.Persistence.Core.csproj" />
   </ItemGroup>
 </Project>

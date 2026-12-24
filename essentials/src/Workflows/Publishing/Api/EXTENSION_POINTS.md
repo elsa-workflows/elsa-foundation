@@ -57,7 +57,7 @@ reaches the decorated context unchanged.
   Replacements must distinguish whether cancellation is advertised from whether it is currently allowed. A
   denied or already-terminal request must not enqueue a Runtime command.
 - Template preparation qualifies the exact selected executable/reference stores through the
-  [template writer capability](../../Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md#iexecutableactivitytemplatestore-core--elsaworkflowsruntimecore)
+  [template writer capability](../../Runtime/Core/Contracts/ReusableActivityRuntimeStores.cs)
   before atomic admission; a mixed composition creates no hidden root. Immutable material remains content-addressed,
   while each durable Test Run owns a stable expiring template reference derived from its run identity and template
   hash. Preparation uses the persisted winning reference; it cannot borrow a prior run's expiry/layout or restore
@@ -105,6 +105,13 @@ The endpoint surface is documented in the [module README](README.md#http-endpoin
 `WorkflowsPublishingApi.MapWorkflowsPublishingApi` mapper contributes standard ASP.NET Core endpoints;
 authorization is expressed through Foundation Identity permission policies and endpoint metadata. Hosts may
 apply ordinary route-group conventions such as API-prefixing, CORS, rate limiting, filters, and OpenAPI.
+
+Workflow start-trigger Placement refusals use the existing 400 problem family with the additive code
+`workflow.trigger.placement` and `triggerNodeId`/`compositeNodeId`; `compositeStructureKind` is present when
+known. These are the refusal's executable node identities (ordinary authored workflow nodes retain their IDs).
+Preflight and direct publish share this renderer and preserve the original guidance/no-write behavior. Other
+trigger facets remain host failures; unrelated problems omit these nullable fields. Studio uses the typed code
+and pointer only for the current authored document/snapshot, never a message-text heuristic (#2859).
 
 ## Persistence-provider notes
 

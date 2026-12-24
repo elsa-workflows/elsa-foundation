@@ -14,29 +14,27 @@ internal static class PostgresDelayPreview
 
     internal sealed record Restart(string Reference, long Epoch, long Due, string Handle, string Cursor);
 
-    internal static async Task<int> RunAsync(bool owned, bool inBatch, string mode, Restart? restart, bool recall = false)
+    internal static async Task<int> RunAsync(bool inBatch, string mode, Restart? restart, bool recall = false)
     {
         if (restart is { Epoch: <= 0 })
             throw new ArgumentOutOfRangeException(nameof(restart), "Restart requires a positive prior epoch.");
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootTimers(options);
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         if (restart is null)
         {
-            await store.CreateAsync(1);
-            await admission.InstallAsync(stop);
+            await ProductStore.PrepareAsync(Open, stop);
         }
-        await store.EnableRootSelfSendsAsync(stop);
         var scope = EmbeddedTenant.Bind("preview-delay");
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 32),
             WorkflowActor.WorkflowActor.ActorType);
-        var delayed = Wf.Sequence(recall ? "slow" : "sequence", Wf.Delay("wait", DelayMs), Wf.Set("finished-delay", "result", "continued"));
-        var body = recall ? Wf.Sequence("sequence", Wf.Parallel("race", 1, delayed, Wf.Node<PostgresFlowchartPreview.Approval>("win")),
+        var delayed = TestWf.Sequence(recall ? "slow" : "sequence", TestWf.Delay("wait", DelayMs), Wf.Set("finished-delay", "result", "continued"));
+        var body = recall ? TestWf.Sequence("sequence", TestWf.Parallel("race", 1, delayed, Wf.Node<PostgresFlowchartPreview.Approval>("win")),
             Wf.Node<PostgresFlowchartPreview.Approval>("finish")) : delayed;
         var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, body));
         using var trace = new System.Diagnostics.Activity("postgres.delay.preview").Start();
@@ -150,6 +148,23 @@ internal static class PostgresDelayPreview
                 observedBeforeDue = true;
             }
         }
+        var refusedForgery = false;
+        if (ready.Now >= restart.Due)
+        {
+            // A continuation whose expected envelope differs from the stored timer fails its bind. The bind's statement
+            // has by then consumed the row and written the checkpoint, so the failure must roll all of it back.
+            var timer = ready.Messages.Single(m => m.Message.Id == restart.Handle).Message;
+            var forged = await store.CommitRootTurnAsync(scope.Tenant, actor.Id, cold, [timer with { Payload = timer.Payload + " " }],
+                owner.Fences.Single(), Defaults.Lease, InstanceStatus.Finished, cold.State, cold.StateVersion, cold.TypeData, cold.Labels, "[\"end\"]", stop);
+            var kept = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
+            await using var check = Open();
+            var journalRows = await check.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Journal" WHERE "Instance" = {cold.Actor.Id}""").SingleAsync(stop);
+            Check(!forged.Landed && journalRows == 1 && kept.Revision == cold.Revision && kept.Status == InstanceStatus.Running && kept.State == cold.State &&
+                kept.TerminalAt is null && await check.Messages.CountAsync(m => m.InboxScope == EfStore.RootSelfScope && m.Target == cold.Actor.Id, stop) == 1 &&
+                (await store.PollAsync(0, epoch, TimeSpan.Zero, 2, stop)).Messages.Any(m => m.Message == timer),
+                "a continuation with a forged timer envelope must leave the checkpoint and the timer row as they were");
+            refusedForgery = true;
+        }
         await DriveUntil(async () => (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))?.Status == InstanceStatus.Finished);
         var finished = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
         var result = Json.Read<NativeState>(finished.State!);
@@ -167,7 +182,7 @@ internal static class PostgresDelayPreview
             Check(suffix.Next is not null && (await api.TailAsync(scope, actor, suffix.Next, stop)).Items.Count == 0 &&
                 afterPass.Revision == finished.Revision && afterPass.State == finished.State && !await db.Messages.AnyAsync(m => m.InboxScope == EfStore.RootSelfScope && m.Target == cold.Actor.Id, stop) &&
                 (await api.TailAsync(scope, actor, cursor, stop)).Items.SequenceEqual(suffix.Items), "timer consumption and journal must remain stable");
-        Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} applied {applications.Single().Now} checkpoint {finished.TerminalAt} timer 1 early-check {observedBeforeDue} already-due {ready.Now >= restart.Due}");
+        Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} applied {applications.Single().Now} checkpoint {finished.TerminalAt} timer 1 early-check {observedBeforeDue} forged-refused {refusedForgery} already-due {ready.Now >= restart.Due}");
         return 0;
 
         async Task<Message> SendNoticeAsync(Contract.ActorRef target, long due)

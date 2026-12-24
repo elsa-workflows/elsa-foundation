@@ -100,7 +100,7 @@ describe("Workflow Run Health widget", () => {
       expect(view.querySelector("caption")?.textContent).toContain("displayed in UTC");
       expect(view.querySelector("caption")?.textContent).not.toContain("Europe/Amsterdam");
       for (const time of view.querySelectorAll("time")) expect(time.textContent).toContain("UTC+00:00");
-      for (const label of view.querySelectorAll(".workflow-run-health__time-labels span")) expect(label.textContent).toMatch(/(?:GMT|UTC)(?![+-])/);
+      for (const label of view.querySelectorAll(".workflow-run-health__time-labels span")) expect(label.textContent).toMatch(/(?:GMT|UTC)(?:\+00:00)?$/);
       expect(view.querySelector(".workflow-run-health__scope")?.textContent).toContain("day buckets aggregated in Europe/Amsterdam");
       expect(snapshot.timeZone).toBe("Europe/Amsterdam");
     } finally { flushSync(() => setStudioTimeZonePreference(originalTimeZone)); }

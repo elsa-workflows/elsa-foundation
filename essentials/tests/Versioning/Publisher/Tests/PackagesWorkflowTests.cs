@@ -4,8 +4,8 @@ namespace Elsa.Versioning.Publisher.Tests;
 
 /// <summary>
 /// <c>.github/workflows/packages.yml</c> stays a thin shell over the publisher, and keeps its workflow-level
-/// requirements: no global <c>/p:Version</c>, no <c>--skip-duplicate</c>, serialized runs from main that
-/// are never cancelled in progress, pushes from main alone, and a push that publishes only what its CI run passed.
+/// requirements for version computation, exact-commit CI before automatic packing, and serialized manual publication
+/// from main. The publisher settles duplicate versions and supplies package versions through the plan.
 /// </summary>
 public sealed class PackagesWorkflowTests
 {
@@ -39,23 +39,25 @@ public sealed class PackagesWorkflowTests
                                            script.Script.Contains(" publish ", StringComparison.Ordinal));
     }
 
-    /// <summary>Every run from main shares one group, the one the repair workflow joins, and none is cancelled in progress.</summary>
+    /// <summary>Manual publishers share the repair workflow's queue. Validation runs have their own groups.</summary>
     [Fact]
-    public void Runs_from_main_are_serialized_and_never_cancelled_in_progress()
+    public void Manual_main_writers_are_serialized_and_never_cancelled_in_progress()
     {
         var concurrency = Map(Workflow, "concurrency");
 
-        Assert.Contains("github.ref == 'refs/heads/main' && 'publish-state'", (string)concurrency["group"], StringComparison.Ordinal);
+        Assert.Equal("${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main' " +
+                     "&& github.event_name == 'workflow_dispatch' && (inputs.publish == true || inputs.bootstrap == true) " +
+                     "&& 'publish-state' || format('packages-{0}', github.run_id) }}", concurrency["group"]);
         Assert.Equal("false", concurrency["cancel-in-progress"]);
         Assert.All(Jobs.Values, job => Assert.False(job.ContainsKey("concurrency")));
     }
 
     /// <summary>
-    /// Only the publish job holds the feed's key or may write to the repository, and it runs only for
-    /// a build of main that planned a publish or the bootstrap.
+    /// Only the publish job holds the feed's key or may write to the repository. An explicit manual input
+    /// must match the plan from main before either attestation or publication can run.
     /// </summary>
     [Fact]
-    public void Only_the_publish_job_holds_the_key_or_write_access_and_only_for_main()
+    public void Only_an_explicit_manual_main_publish_can_attest_or_write()
     {
         var serializer = new SerializerBuilder().Build();
         Assert.Equal(["publish"], Jobs.Where(job => serializer.Serialize(job.Value).Contains("secrets.", StringComparison.Ordinal)).Select(job => job.Key));
@@ -64,8 +66,12 @@ public sealed class PackagesWorkflowTests
         Assert.Equal("read", Map(Workflow, "permissions")["contents"]);
 
         var condition = (string)Jobs["publish"]["if"];
-        Assert.Contains("github.ref == 'refs/heads/main'", condition, StringComparison.Ordinal);
-        Assert.Contains("needs.pack.outputs.mode == 'publish' || needs.pack.outputs.mode == 'bootstrap'", condition, StringComparison.Ordinal);
+        Assert.Equal("${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main' " +
+                     "&& github.event_name == 'workflow_dispatch' " +
+                     "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') " +
+                     "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')) " +
+                     "&& needs.pack.outputs.affected != '0' }}", condition);
+        Assert.Equal(condition, Jobs["attest"]["if"]);
     }
 
     /// <summary>The pack job builds exactly what the plan names, through the plan's own files.</summary>
@@ -81,31 +87,39 @@ public sealed class PackagesWorkflowTests
     }
 
     /// <summary>
-    /// A push to main publishes only what CI has passed (#4002): the pack job's first script waits for the commit's
-    /// CI push run before the publisher plans, and fails rather than skips when that run did not succeed. Manual runs
-    /// are the operator's choice and do not wait.
+    /// The automatic pack job waits for the exact commit's CI push run before planning (#4002).
+    /// Manual runs do not wait.
     /// </summary>
     [Fact]
     public void A_push_from_main_waits_for_the_commits_CI_run_before_planning()
     {
+        var push = Map(Map(Workflow, "on"), "push");
+        Assert.Equal(["main"], (List<object>)push["branches"]);
+
         var steps = ((List<object>)Jobs["pack"]["steps"]).Cast<Dictionary<object, object>>().ToList();
         var gate = steps.Single(step => step.TryGetValue("run", out var run) && ((string)run).Contains("tools/ci/await_ci_result.py", StringComparison.Ordinal));
         var plan = steps.Single(step => step.TryGetValue("id", out var id) && (string)id == "plan");
+        var artifact = steps.Single(step => step.TryGetValue("uses", out var uses) &&
+            ((string)uses).StartsWith("actions/upload-artifact", StringComparison.Ordinal));
 
         Assert.Equal("${{ github.event_name == 'push' }}", (string)gate["if"]);
         Assert.Contains("--sha \"$GITHUB_SHA\"", (string)gate["run"], StringComparison.Ordinal);
         Assert.True(steps.IndexOf(gate) < steps.IndexOf(plan), "The CI gate must run before the publisher plans.");
         Assert.True(int.Parse((string)Jobs["pack"]["timeout-minutes"]) >= 90, "The pack job must allow for a full CI run before packing.");
         Assert.Equal("read", Map(Workflow, "permissions")["actions"]);
+        Assert.Equal("elsa-foundation-nuget-packages", Map(artifact, "with")["name"]);
     }
 
-    /// <summary>The bootstrap is the owner's manual act: a boolean dispatch input, off unless set.</summary>
+    /// <summary>The publication and bootstrap inputs are off unless explicitly set.</summary>
     [Fact]
-    public void The_bootstrap_is_a_manual_boolean_input_that_defaults_to_off()
+    public void Publish_and_bootstrap_are_manual_boolean_inputs_that_default_to_off()
     {
-        var bootstrap = Map(Map(Map(Map(Workflow, "on"), "workflow_dispatch"), "inputs"), "bootstrap");
-
-        Assert.Equal(("boolean", "false"), (bootstrap["type"], bootstrap["default"]));
+        var inputs = Map(Map(Map(Workflow, "on"), "workflow_dispatch"), "inputs");
+        foreach (var name in new[] { "publish", "bootstrap" })
+        {
+            var input = Map(inputs, name);
+            Assert.Equal(("boolean", "false"), (input["type"], input["default"]));
+        }
     }
 
     /// <summary>Release events run the checkpoint guard; other releases fail there, while package build and publish remain excluded.</summary>
@@ -117,7 +131,7 @@ public sealed class PackagesWorkflowTests
         Assert.Equal("pack", Jobs["attest"]["needs"]);
         Assert.Equal(["pack", "attest"], ((List<object>)Jobs["publish"]["needs"]).Cast<string>());
         Assert.Equal(Jobs["publish"]["if"], Jobs["attest"]["if"]);
-        Assert.Contains("github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
+        Assert.Contains("&& github.event_name == 'workflow_dispatch' &&",
             (string)Jobs["publish"]["if"], StringComparison.Ordinal);
 
         var steps = ((List<object>)Jobs["release"]["steps"]).Cast<Dictionary<object, object>>().ToList();

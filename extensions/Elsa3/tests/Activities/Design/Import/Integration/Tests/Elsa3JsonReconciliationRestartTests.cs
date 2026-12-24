@@ -3,7 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
@@ -104,7 +105,7 @@ public sealed class Elsa3JsonReconciliationRestartTests : IDisposable
         var host = await Elsa3ImportHost.StartAsync(withHttp: true, reconcileFolder: _folder.FullName);
         try
         {
-            var v1 = await host.ReadAsync(services => WorkflowVersionIdAsync(services, "http-hello", "1.0.0"));
+            var v1 = await host.ReadAsync(services => WorkflowVersionIdAsync(services, "http-hello", "1.1.0"));
             await host.PublishWorkflowAsync(v1!);
 
             host = await host.RestartAsync(_folder.FullName);

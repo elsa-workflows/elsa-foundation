@@ -10,9 +10,14 @@ internal interface IInvocationInputReceiver
 
 internal sealed partial class Burst
 {
-    private ActivityBase RestoreActivity(Frame frame, Node node) => typeof(IInvocationInputReceiver).IsAssignableFrom(node.Type)
-        ? (ActivityBase)Activator.CreateInstance(node.Type)!
-        : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)));
+    private ActivityBase RestoreActivity(Frame frame, Node node)
+    {
+        // A standalone composite may pin its starting inputs into committed state. Other callbacks rebind normally.
+        return typeof(IPrototypeEntryOnlyInputs).IsAssignableFrom(node.Type) || typeof(IInvocationInputReceiver).IsAssignableFrom(node.Type)
+            ? (ActivityBase)Activator.CreateInstance(node.Type)!
+            : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull,
+                target => Warn(frame, NullDefaulted(target)));
+    }
 
     private void DrainInputs()
     {

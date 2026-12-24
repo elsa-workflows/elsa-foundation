@@ -1,5 +1,10 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Serialization.Core;
+using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -23,16 +28,21 @@ namespace Elsa.Activities.Primitives.Activities;
 // not re-evaluated when the invocation is retried or recovered, so a re-run returns the same value even though the
 // expression may read the clock or randomness (spec 1223 FR-020, FR-031). Secret bindings are refused above.
 [RefusesSecretBinding(nameof(Expression), SecretBindingRefusalReason.EchoedToOutput)]
-[Activity(Icon = "Braces")]
+[Activity("Elsa.Inline", Icon = "Braces")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Inline : Activity<object?>
+public sealed class Inline : Activity<object?>, Registered.IActivity
 {
     /// <summary>The already-materialized inline expression/code value.</summary>
     [ActivityInput(Key = nameof(Expression))]
+    [Registered.ActivityInput(Key = nameof(Expression))]
     public object? Expression { get; set; }
 
     /// <summary>Completes with the expression value already materialized by the input-binding pipeline.</summary>
     protected override ValueTask<ActivityTransition<object?>> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(ActivityTransition.Complete(Expression));
+
+    ValueTask<Registered.ActivityTransition> Registered.IActivity.ExecuteAsync(Registered.ActivityExecutionContext context) =>
+        ValueTask.FromResult(new Registered.ActivityTransition(Registered.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(Expression, JsonBaseline.Options)));
 }

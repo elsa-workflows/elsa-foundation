@@ -110,7 +110,8 @@
           "required": [
             "mustFix",
             "reconsider",
-            "takeIntoAccount"
+            "takeIntoAccount",
+            "mustFixNotBlocked"
           ],
           "properties": {
             "mustFix": {
@@ -122,6 +123,10 @@
               "minimum": 0
             },
             "takeIntoAccount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mustFixNotBlocked": {
               "type": "integer",
               "minimum": 0
             }
@@ -202,6 +207,28 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      }
+    },
+    "computedTargets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "definitionId",
+          "nodeId",
+          "note"
+        ],
+        "properties": {
+          "definitionId": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
           }
         }
       }
@@ -380,6 +407,7 @@
         "isReusable",
         "bucket",
         "blockedBy",
+        "directlyBlockedBy",
         "published",
         "exportedTo",
         "findings"
@@ -411,6 +439,12 @@
           ]
         },
         "blockedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "directlyBlockedBy": {
           "type": "array",
           "items": {
             "type": "string"

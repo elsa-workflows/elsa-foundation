@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Unicode;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Models;
 using Elsa.Primitives.Models;
@@ -31,7 +32,8 @@ internal static class HttpEndpointRequestModelReader
         string endpointPath,
         IReadOnlyDictionary<string, string> routeValues,
         long maxBodyBytes,
-        IReadOnlyCollection<string>? excludedHeaders = null)
+        IReadOnlyCollection<string>? excludedHeaders = null,
+        Action<bool>? observeUtf8Body = null)
     {
         if (maxBodyBytes < 0 || context.Request.ContentLength is { } declaredLength && declaredLength > maxBodyBytes)
             return HttpEndpointRequestRead.TooLarge;
@@ -58,6 +60,7 @@ internal static class HttpEndpointRequestModelReader
             }
             else
             {
+                observeUtf8Body?.Invoke(Utf8.IsValid(bytes));
                 body = Encoding.UTF8.GetString(bytes);
                 if (IsUrlEncodedForm(context.Request.ContentType))
                     form = ReadUrlEncoded(body);

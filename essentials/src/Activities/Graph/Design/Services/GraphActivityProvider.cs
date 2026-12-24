@@ -68,7 +68,7 @@ public sealed class GraphActivityProvider(
         : this(activityStructureService, contractCapabilities, scopeFactory, null, expressionValidators) { }
 
     /// <summary>The catalog type key of the activity that ends the nearest graph boundary from any depth (spec 237).</summary>
-    public const string CompleteActivityTypeKey = "Elsa.Activities.Graph.Runtime.Activities.Complete";
+    public const string CompleteActivityTypeKey = "Elsa.Complete";
 
     private const string CompleteOutcomeInputKey = "outcome";
     private const string CompleteOutcomesInputKey = "outcomes";
@@ -92,7 +92,7 @@ public sealed class GraphActivityProvider(
     public static readonly string CompleteDefinitionId = ActivityCatalogStableIds.DefinitionId(CompleteActivityTypeKey)!;
 
     public const string Key = "elsa.activity-graph";
-    public const string Fingerprint = "elsa.activity-graph/compiler/5.2.0";
+    public const string Fingerprint = "elsa.activity-graph/compiler/5.4.0";
     public const string RuntimeConsumerKey = "elsa.graph-activity";
     public const string RuntimeDescriptorSchemaVersion = "1";
 
@@ -316,7 +316,7 @@ public sealed class GraphActivityProvider(
         var descriptorPayload = BuildBoundaryPayload(graph, request.Contract, nodes, directDependencies, completeNodes);
         var runtimeContract = BuildRuntimeContract(request, descriptorPayload);
         var localNodes = new List<ExecutableNode>();
-        var structures = new Dictionary<string, ActivityNodeStructure?>(StringComparer.Ordinal);
+        var structures = new Dictionary<string, ExecutableActivityStructure?>(StringComparer.Ordinal);
         var needsCompiler = nodes.Any(node => node.IsLocalIntrinsic || activityStructureService.ProjectScopedVariables(node.Activity).Count != 0);
         using var compilerScope = needsCompiler
             ? (scopeFactory ?? throw new InvalidOperationException("Compiling graph-local values requires the publishing input binding compiler.")).CreateScope()
@@ -370,13 +370,20 @@ public sealed class GraphActivityProvider(
             nodes.Sum(node => activityStructureService.ProjectScopedVariables(node.Activity).Count));
         var occurrences = nodes.Where(x => !x.IsLocalIntrinsic)
             .OrderBy(x => x.NodeId, StringComparer.Ordinal)
-            .Select(node => new ActivityTemplateOccurrenceCompilation(
-                node.NodeId,
-                EffectiveInputArray(node),
-                structures[node.NodeId],
-                // A body node's captures into graph variables; absent when it captures nothing.
-                ReadCarriedArray(node.Element, "outputs") is { } outputs && outputs.GetArrayLength() > 0 ? outputs : null)
-            { StructureInputs = OptionalInputProjection(node.Activity) })
+            .Select(node =>
+            {
+                var structure = structures[node.NodeId];
+                return new ActivityTemplateOccurrenceCompilation(
+                    node.NodeId,
+                    EffectiveInputArray(node),
+                    structure is null ? null : new ActivityNodeStructure(structure.Kind, structure.SchemaVersion, structure.Payload),
+                    // A body node's captures into graph variables; absent when it captures nothing.
+                    ReadCarriedArray(node.Element, "outputs") is { } outputs && outputs.GetArrayLength() > 0 ? outputs : null)
+                {
+                    StructureInputs = OptionalInputProjection(node.Activity),
+                    ScopeDeclarations = structure?.ScopeDeclarations
+                };
+            })
             .ToArray();
 
         return new ActivityTemplateCompilation(
@@ -682,6 +689,10 @@ public sealed class GraphActivityProvider(
                 duplicate.Key));
         }
 
+        using var variableTypeScope = graph.Variables.Any(x => UsesArrayLiteral(x.Type) && x.InitialValue is not null)
+            ? scopeFactory?.CreateScope()
+            : null;
+        var variableTypes = variableTypeScope?.ServiceProvider.GetService<IWellKnownTypeRegistry>();
         for (var index = 0; index < graph.Variables.Count; index++)
         {
             var variable = graph.Variables[index];
@@ -696,6 +707,18 @@ public sealed class GraphActivityProvider(
             if (variable.InitialValue is null && !contractCapabilities.AllowsNull(variable.Type) && !TryGraphVariableDefault(variable.Type, out _))
                 diagnostics.Add(Diagnostic("VF-ACT-003", $"Variable '{variable.Name}' requires a declared default.", subject,
                     $"/variables/{index}/initialValue", variable.ReferenceKey));
+            if (!TryStructureVariableInitialValue(variable, out var structured))
+                diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
+                    UsesArrayLiteral(variable.Type)
+                        ? "A collection initial value must be a JSON array."
+                        : "An Object-syntax initial value must be valid JSON.",
+                    subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
+            else if (UsesArrayLiteral(variable.Type) &&
+                     structured is { Value.ValueKind: JsonValueKind.Array } && variableTypes is not null &&
+                     !CanReadCollectionInitialValue(structured.Value, variable.Type, variableTypes))
+                diagnostics.Add(Diagnostic("activity.graph.variable.initial-value-invalid",
+                    "Every initial value item must match the declared element type.",
+                    subject, $"/variables/{index}/initialValue", variable.ReferenceKey));
         }
 
         ValidateBoundaryInputReads(graph, contract, subject, diagnostics);
@@ -1147,23 +1170,20 @@ public sealed class GraphActivityProvider(
         return null;
     }
 
-    private ActivityNodeStructure? CompileBodyStructure(GraphNode node, IActivityTemplateInputBindingCompiler? compiler)
+    private ExecutableActivityStructure? CompileBodyStructure(GraphNode node, IActivityTemplateInputBindingCompiler? compiler)
     {
         var structure = activityStructureService.CompileExecutableStructure(node.Activity);
+        if (structure is null) return null;
         var variables = activityStructureService.ProjectScopedVariables(node.Activity);
         var iterationValues = activityStructureService.ProjectIterationVariables(node.Activity).Select(value => value.ReferenceKey).ToArray();
-        if (structure is null || variables.Count == 0 && iterationValues.Length == 0 &&
-            (structure.Payload.ValueKind != JsonValueKind.Object || !structure.Payload.TryGetProperty(CompiledStructureFields.IterationValues, out _))) return structure;
-        var payload = structure.Payload.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.Clone(), StringComparer.Ordinal);
-        // Publishing owns this field: only the loop's projected iteration values may appear in it, never an owner's own.
-        payload.Remove(CompiledStructureFields.IterationValues);
-        if (variables.Count != 0)
-            payload["variables"] = compiler!.CompileGraphVariables(node.NodeId, variables);
-        // Same Publishing-owned field ExecutableNodeCompiler writes: a loop in a reusable body keeps its iteration
-        // values in the template, so the caller's placed-tree read admission can see them (#5849).
-        if (iterationValues.Length != 0)
-            payload[CompiledStructureFields.IterationValues] = JsonSerializer.SerializeToElement(iterationValues, NodeSerializerOptions);
-        return new ActivityNodeStructure(structure.Kind, structure.SchemaVersion, JsonSerializer.SerializeToElement(payload, NodeSerializerOptions));
+        if (CompiledStructureFields.UsesLegacyScopeEncoding(structure))
+        {
+            // Use Publishing's numeric enum wire format in the historical payload rather than the authored-node serializer.
+            var legacyDeclarations = variables.Count == 0 ? (JsonElement?)null : compiler!.CompileGraphVariables(node.NodeId, variables);
+            return CompiledStructureFields.Compile(structure, [], iterationValues, NodeSerializerOptions, legacyDeclarations);
+        }
+        var declarations = variables.Count == 0 ? [] : compiler!.CompileGraphVariableDeclarations(node.NodeId, variables);
+        return CompiledStructureFields.Compile(structure, declarations, iterationValues, NodeSerializerOptions);
     }
 
     private ExecutableNode CompileLocalSet(GraphNode node, VariableDefinition target, ActivityGraphManifest graph, IReadOnlyList<GraphNode> nodes, DesignActivityContract contract, IActivityTemplateInputBindingCompiler compiler)
@@ -1758,6 +1778,58 @@ public sealed class GraphActivityProvider(
             types.TryGetTypeOrDefault(type.Alias, out var clrType) && NullPolicyDefaults.TryGetTypeDefault(clrType, out value);
     }
 
+    // The graph runtimes consume the compiled literal JSON directly. Studio's JSON editor carries the source text
+    // under Object syntax for scalar JSON variables and under Literal syntax for collection defaults.
+    private static readonly IReadOnlySet<string> JsonValuedTypeAliases = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Object",
+        // The dynamic kind that replaces Object as a variable type (spec 1228 FR-017, FR-018).
+        Elsa.Primitives.Models.TypeAliasConvention.AnyAlias,
+        "System.Text.Json.JsonElement"
+    };
+
+    private static bool TryStructureVariableInitialValue(ActivityGraphVariable variable, out ActivityInputDefault? structured)
+    {
+        var source = variable.InitialValue;
+        structured = source;
+        if (source is null) return true;
+        var collection = UsesArrayLiteral(variable.Type);
+        var literal = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Literal");
+        var jsonObject = StringComparer.OrdinalIgnoreCase.Equals(source.Syntax, "Object") &&
+                         JsonValuedTypeAliases.Contains(variable.Type.Alias);
+        if (!(collection && literal) && !jsonObject) return true;
+        if (source.Value.ValueKind != JsonValueKind.String)
+            return !collection || source.Value.ValueKind is JsonValueKind.Array or JsonValueKind.Null;
+        try
+        {
+            using var document = JsonDocument.Parse(source.Value.GetString()!);
+            if (collection && document.RootElement.ValueKind != JsonValueKind.Array) return false;
+            structured = source with { Value = document.RootElement.Clone() };
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool UsesArrayLiteral(TypeReference type) =>
+        type.CollectionKind is CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet;
+
+    private static bool CanReadCollectionInitialValue(JsonElement value, TypeReference reference, IWellKnownTypeRegistry registry)
+    {
+        var type = TypeReferenceFactory.Resolve(reference, registry.GetTypeOrDefault);
+        try
+        {
+            JsonConversionContract.For(type).Read(value, type);
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException or FormatException or OverflowException)
+        {
+            return false;
+        }
+    }
+
     private JsonElement BuildBoundaryPayload(
         ActivityGraphManifest graph,
         DesignActivityContract contract,
@@ -1800,10 +1872,16 @@ public sealed class GraphActivityProvider(
                     outputBindings = ReadCarriedArray(node.Element, "outputs")
                 };
             }).ToArray(),
-            variables = graph.Variables.Select(variable => variable.InitialValue is null &&
-                !contractCapabilities.AllowsNull(variable.Type) && TryGraphVariableDefault(variable.Type, out var initial)
-                ? variable with { InitialValue = new ActivityInputDefault("Literal", JsonSerializer.SerializeToElement(initial, initial!.GetType(), Elsa.Serialization.Core.JsonBaseline.Options)) }
-                : variable).ToArray(),
+            variables = graph.Variables.Select(variable =>
+            {
+                var structured = TryStructureVariableInitialValue(variable, out var initialValue)
+                    ? variable with { InitialValue = initialValue }
+                    : variable;
+                return structured.InitialValue is null &&
+                    !contractCapabilities.AllowsNull(structured.Type) && TryGraphVariableDefault(structured.Type, out var initial)
+                    ? structured with { InitialValue = new ActivityInputDefault("Literal", JsonSerializer.SerializeToElement(initial, initial!.GetType(), Elsa.Serialization.Core.JsonBaseline.Options)) }
+                    : structured;
+            }).ToArray(),
             outputMappings = graph.OutputMappings,
             inputs = contract.Inputs
                 .OrderBy(x => x.ReferenceKey, StringComparer.Ordinal)

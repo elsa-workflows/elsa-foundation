@@ -1,9 +1,12 @@
+extern alias ActivityContracts;
+
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scheduling.Activities;
 
@@ -19,21 +22,53 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// </remarks>
 [RefusesSecretBinding("Duration", SecretBindingRefusalReason.PersistedByActivity)]
 [ActivityOutcome("Done")]
-[Activity(Icon = "Hourglass")]
-public sealed class Delay(IDurableTimerScheduler scheduler, TimeProvider timeProvider) :
-    StatefulActivity<ActivityUnit, DelayState, DurableTimerElapsed>
+[Activity("Elsa.Delay", Icon = "Hourglass")]
+[Contracts.WaitsOnTimerOnly]
+public sealed class Delay(IDurableTimerScheduler? scheduler = null, TimeProvider? timeProvider = null) :
+    StatefulActivity<ActivityUnit, DelayState, DurableTimerElapsed>, Contracts.IStatefulActivity
 {
     public const string TimerTriggerProviderId = "provider.durable-timer";
     private const string ResumeTargetId = "resume-target:durable-timer";
 
     /// <summary>The relative duration to suspend for, measured from the initial attempt.</summary>
     [ActivityInput(Key = "Duration", DefaultValue = "00:00:00", DefaultSyntax = "Literal")]
+    [Contracts.ActivityInput]
     public TimeSpan Duration { get; set; }
+
+    int Contracts.IStatefulActivity.StateVersion => 1;
+
+    ValueTask<Contracts.ActivityTransition> Contracts.IStatefulActivity.ExecuteAsync(Contracts.ActivityExecutionContext context, JsonElement? start) =>
+        ValueTask.FromResult(Duration < TimeSpan.Zero
+            ? new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Fault,
+                Fault: new("delay.duration.invalid", "Delay requires a nonnegative duration."))
+            : new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Suspend, State: JsonSerializer.SerializeToElement(true),
+                Waits: [Contracts.Wait.For(Duration)]));
+
+    ValueTask<Contracts.ActivityTransition> Contracts.IStatefulActivity.ResumeAsync(Contracts.ActivityExecutionContext context,
+        JsonElement state, JsonElement? payload) =>
+        ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(ActivityUnit.Value)));
+
+    ValueTask<Contracts.ActivityTransition?> Contracts.IStatefulActivity.OnCancelled(Contracts.ActivityExecutionContext context, JsonElement state) =>
+        ValueTask.FromResult<Contracts.ActivityTransition?>(null);
+
+    JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state)
+    {
+        if (fromVersion == 1)
+            return state;
+        // The Native wait stored the duration; the already-issued timer supplies the deadline.
+        if (fromVersion == 0 && state.ValueKind == JsonValueKind.Object &&
+            state.TryGetProperty("Milliseconds", out var duration) &&
+            duration.ValueKind == JsonValueKind.Number && duration.TryGetInt64(out _))
+            return JsonSerializer.SerializeToElement(true);
+        throw new Contracts.ActivityStateVersionException(fromVersion, 1);
+    }
 
     protected override async ValueTask<ActivityTransition<ActivityUnit, DelayState>> ExecuteAsync(
         ActivityExecutionContext context)
     {
-        var now = timeProvider.GetUtcNow();
+        var timers = scheduler ?? throw new InvalidOperationException("The legacy Delay runtime requires a durable timer scheduler.");
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
         var dueTime = Duration <= TimeSpan.Zero ? now : now + Duration;
         var timerId = DeriveTimerId(context.InvocationId);
         var trigger = new DurableTimerElapsed(timerId);
@@ -43,7 +78,7 @@ public sealed class Delay(IDurableTimerScheduler scheduler, TimeProvider timePro
             timerId,
             ActivityTriggerDeduplicationMode.Once);
 
-        await scheduler.ScheduleAsync(
+        await timers.ScheduleAsync(
             new DurableTimer(
                 TimerId: timerId,
                 WorkflowExecutionId: context.WorkflowExecutionId,

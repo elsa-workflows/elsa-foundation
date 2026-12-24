@@ -58,7 +58,7 @@ public sealed class Elsa3NodeRewriteTests
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.UnsupportedMode, diagnostic.Code);
-        Assert.Contains("neither WaitAll nor WaitAny", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("join mode is neither WaitAll", diagnostic.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(joinMode, diagnostic.Message, StringComparison.Ordinal);
     }
 
@@ -622,7 +622,7 @@ public sealed class Elsa3NodeRewriteTests
         {
             var refusal = Assert.Single(result.Diagnostics, item => item.IsError);
             Assert.EndsWith(".script", refusal.Path, StringComparison.Ordinal);
-            Assert.Contains("Variable expression", refusal.Guidance, StringComparison.Ordinal);
+            Assert.Contains("expression type Variable", refusal.Guidance, StringComparison.Ordinal);
             Assert.DoesNotContain(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.UnsupportedMode);
         }
     }

@@ -104,7 +104,60 @@ public sealed class InMemoryWorkflowExecutableSourceReferenceStoreTests
         Assert.NotNull(page.NextContinuationToken);
     }
 
-    private sealed class UnnarrowedReader(IWorkflowExecutableSourceReferenceReader inner) : IWorkflowExecutableSourceReferenceReader
+    [Fact]
+    public async Task Lists_the_references_of_one_definition_within_scope_and_liveness()
+    {
+        var store = new InMemoryWorkflowExecutableSourceReferenceStore();
+        await store.SaveAsync(Reference("ref-1", "artifact-1", "version-1", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-orders" });
+        await store.SaveAsync(Reference("ref-2", "artifact-2", "version-2", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-orders" });
+        await store.SaveAsync(Reference("ref-3", "artifact-3", "version-3", WorkflowExecutableReferenceScope.TestRun) with { DefinitionId = "acme-orders" });
+        await store.SaveAsync(Reference("ref-4", "artifact-4", "version-4", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-invoices" });
+        Assert.True(await store.RetireAsync("ref-2", Now, "activation-replaced"));
+
+        Assert.Equal(
+            new[] { "ref-1", "ref-2", "ref-3" },
+            (await store.ListAllByDefinitionAsync("acme-orders")).Select(reference => reference.SourceReferenceId).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            "ref-1",
+            Assert.Single(await store.ListAllByDefinitionAsync(
+                "acme-orders", WorkflowExecutableReferenceScope.Published, liveOnly: true, now: Now)).SourceReferenceId);
+        Assert.Empty(await store.ListAllByDefinitionAsync("acme-absent"));
+        Assert.Throws<ArgumentException>(() => new WorkflowExecutableSourceReferencePageQuery { DefinitionId = " " });
+    }
+
+    [Fact]
+    public async Task Pages_one_definition_and_binds_the_cursor_to_it()
+    {
+        var store = new InMemoryWorkflowExecutableSourceReferenceStore();
+        foreach (var index in Enumerable.Range(0, 3))
+        {
+            await store.SaveAsync(Reference($"ref-{index:D2}", "artifact-1", "version-1", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-orders" });
+            await store.SaveAsync(Reference($"other-{index:D2}", "artifact-2", "version-2", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-invoices" });
+        }
+
+        var first = await store.ListPageAsync(new WorkflowExecutableSourceReferencePageQuery(limit: 2) { DefinitionId = "acme-orders" });
+        Assert.Equal(new[] { "ref-00", "ref-01" }, first.Items.Select(reference => reference.SourceReferenceId));
+        var second = await store.ListPageAsync(
+            new WorkflowExecutableSourceReferencePageQuery(limit: 2, continuationToken: first.NextContinuationToken) { DefinitionId = "acme-orders" });
+        Assert.Equal("ref-02", Assert.Single(second.Items).SourceReferenceId);
+        Assert.Null(second.NextContinuationToken);
+        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await store.ListPageAsync(
+            new WorkflowExecutableSourceReferencePageQuery(limit: 2, continuationToken: first.NextContinuationToken) { DefinitionId = "acme-invoices" }));
+    }
+
+    [Fact]
+    public async Task A_reader_that_does_not_narrow_by_definition_still_gives_one_definition()
+    {
+        var backing = new InMemoryWorkflowExecutableSourceReferenceStore();
+        await backing.SaveAsync(Reference("ref-1", "artifact-1", "version-1", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-orders" });
+        await backing.SaveAsync(Reference("ref-2", "artifact-2", "version-2", WorkflowExecutableReferenceScope.Published) with { DefinitionId = "acme-invoices" });
+
+        IWorkflowExecutableSourceReferenceReader blind = new UnnarrowedReader(backing, ignoreDefinition: true);
+
+        Assert.Equal("ref-1", Assert.Single(await blind.ListAllByDefinitionAsync("acme-orders")).SourceReferenceId);
+    }
+
+    private sealed class UnnarrowedReader(IWorkflowExecutableSourceReferenceReader inner, bool ignoreDefinition = false) : IWorkflowExecutableSourceReferenceReader
     {
         public ValueTask<WorkflowExecutableSourceReference?> FindAsync(string sourceReferenceId, CancellationToken cancellationToken = default) =>
             inner.FindAsync(sourceReferenceId, cancellationToken);
@@ -117,7 +170,7 @@ public sealed class InMemoryWorkflowExecutableSourceReferenceStoreTests
         public ValueTask<RuntimeStorePage<WorkflowExecutableSourceReference>> ListPageAsync(
             WorkflowExecutableSourceReferencePageQuery query,
             CancellationToken cancellationToken = default) =>
-            inner.ListPageAsync(query, cancellationToken);
+            inner.ListPageAsync(ignoreDefinition ? query with { DefinitionId = null } : query, cancellationToken);
 
         public ValueTask<IReadOnlyCollection<string>> ListUnreferencedArtifactIdsAsync(
             WorkflowExecutableArtifactCandidateBatch candidates,

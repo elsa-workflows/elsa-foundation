@@ -731,6 +731,10 @@ public sealed class CandidateInspectionTests
             {
                 CandidateInspectionFixture.ApiCapabilitiesFeatureId,
                 CandidateInspectionFixture.WorkbenchModularityApiFeatureId,
+                CandidateInspectionFixture.WorkbenchUserTasksRuntimeFeatureId,
+                CandidateInspectionFixture.WorkbenchUserTaskArchiveFeatureId,
+                CandidateInspectionFixture.WorkbenchRuntimeArtifactsFeatureId,
+                CandidateInspectionFixture.WorkbenchTasksFeatureId,
                 CandidateInspectionFixture.WorkbenchRuntimeFaultStackTraceFeatureId,
                 CandidateInspectionFixture.StructuredLogsFeatureId,
                 CandidateInspectionFixture.StructuredLogsEfFeatureId
@@ -762,6 +766,8 @@ public sealed class CandidateInspectionTests
         var selection = resolution.GetProperty("selection");
         var effective = Strings(selection.GetProperty("effectiveFeatureIds"));
         Assert.Contains(CandidateInspectionFixture.WorkbenchModularityApiFeatureId, effective);
+        Assert.Contains(CandidateInspectionFixture.WorkbenchUserTasksRuntimeFeatureId, effective);
+        Assert.Contains(CandidateInspectionFixture.WorkbenchUserTaskArchiveFeatureId, effective);
         if (expectRuntimeFault)
             Assert.Contains(CandidateInspectionFixture.WorkbenchRuntimeFaultStackTraceFeatureId, effective);
         else

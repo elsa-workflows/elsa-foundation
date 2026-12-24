@@ -156,7 +156,7 @@ public sealed partial class ChildControlContractTests
     [Fact]
     public void Control_and_private_state_compose_in_either_order_without_changing_fault()
     {
-        var fault = new ActivityFault("runtime-fault", "Original safe fault.");
+        var fault = new global::Elsa.Activities.Runtime.Core.Models.ActivityFault("runtime-fault", "Original safe fault.");
         var control = Batch(terminal: true, failure: "authored");
         var state = ValueEnvelope.Inline(new ValueTypeDescriptor("test.state"), JsonSerializer.SerializeToElement(new { cursor = 1 }), ValueProtectionPolicy.InstanceInline);
         var first = RuntimeStructuralContinuation.Faulted(fault).WithControl(control).WithState(state);
@@ -230,7 +230,7 @@ public sealed partial class ChildControlContractTests
             "enclosing-parent", "branch-a", control);
         var json = JsonSerializer.Serialize(original, Elsa.Serialization.Core.JsonBaseline.Options);
         var restored = JsonSerializer.Deserialize<RuntimeChildControlCommandPayload>(json, Elsa.Serialization.Core.JsonBaseline.Options)!;
-        Assert.Equal(json, JsonSerializer.Serialize(restored));
+        Assert.Equal(json, JsonSerializer.Serialize(restored, Elsa.Serialization.Core.JsonBaseline.Options));
         Assert.Equal(control.SourceOutboxItemId, restored.Control.SourceOutboxItemId);
         Assert.Equal("enclosing-parent", restored.ParentActivityExecutionId);
         Assert.Equal("branch-a", restored.BranchId);

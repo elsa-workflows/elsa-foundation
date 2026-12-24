@@ -8,17 +8,18 @@ using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
+using RuntimeSideEffectProfile = Elsa.Activities.Runtime.Core.Models.SideEffectProfile;
 
 namespace Elsa.Activities.Primitives.Releases;
 
 internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteReader sites) : IReleaseOccurrenceInspector
 {
     private readonly ConditionalWeakTable<IReleaseContentReader, ConcurrentDictionary<ReleaseMemberKey, Lazy<MemberIndex>>> _members = new();
-    private static readonly string WriteLineAlias = TypeAliasConvention.CanonicalAlias(typeof(WriteLine));
+    private const string WriteLineKey = "Elsa.WriteLine";
     public ReleaseSemanticAdapterIdentity Identity { get; } = new("elsa.primitive-release-profile", "1");
     public IReadOnlyCollection<ReleaseSiteKey> SupportedSites { get; } = Array.AsReadOnly(new[]
     {
-        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.ClrActivity, WriteLineAlias, 1)
+        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.ClrActivity, WriteLineKey, 1)
     });
 
     public ValueTask<ReleaseOccurrenceFacts> InspectAsync(ReleaseSemanticSite site, IReleaseContentReader content, CancellationToken cancellationToken = default)
@@ -43,7 +44,7 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
             if (contract.ActivityTypeKey != node.ActivityType || contract.ContractVersion != node.ActivityTypeVersion ||
                 contract.DescriptorKind != typeof(ClrActivityDescriptor).FullName || contract.Activation.DescriptorKind != contract.DescriptorKind ||
                 contract.Activation.Capability != alias || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(contract.DescriptorPayload, node.DescriptorPayload) ||
-                contract.SideEffectProfile != SideEffectProfile.ReplaySafe ||
+                contract.SideEffectProfile != RuntimeSideEffectProfile.ReplaySafe ||
                 contract.Result.Type != new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit))) ||
                 !contract.Result.IsRequired || contract.Result.Projections.Count != 0 || !contract.Outcomes.ToHashSet(StringComparer.Ordinal).SetEquals(["Done"]) ||
                 contract.Inputs.Count != 1 || !contract.Inputs.TryGetValue(inputKey, out var input) ||

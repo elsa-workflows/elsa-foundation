@@ -4,6 +4,10 @@ namespace Kernel.Foundation.Contracts;
 public interface IJob
 {
     ActorRef Actor { get; }
+
+    /// <summary>The tenant from protected actor dispatch, when supplied by the Foundation.</summary>
+    string? Tenant => null;
+
     string Key { get; }
     string? Arguments { get; }
     string AttemptId { get; }
@@ -61,6 +65,10 @@ public interface IActorTurn
     string Publish(string key, string? payload, TimeSpan keepFor);
     /// <summary>Records activity detail at Full history and an ActorLifecycle entry at every history level.</summary>
     void Record(object entry);
+    /// <summary>Submits independently erasable assignment evidence with this checkpoint.</summary>
+    void CaptureAssignment(ActorAssignmentCapture assignment) { }
     void End(ActorStatus status, object? output = null);
+    /// <summary>Ends the actor with bounded metadata carried only on its parent's terminal notice.</summary>
+    void EndWithChildNotice(ActorStatus status, object? output, string noticeMetadata) => End(status, output);
     void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels);
 }

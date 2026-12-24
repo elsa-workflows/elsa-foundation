@@ -18,7 +18,7 @@ internal sealed class NotifyCustomerActivitySource : IActivityReconciliationSour
     public const string ActivityTypeKey = "Acme.NotifyCustomer";
 
     /// <summary>The canonical alias of the built-in WriteLine activity the version runs.</summary>
-    internal const string RuntimeTypeAlias = "Elsa.Activities.Primitives.Activities.WriteLine";
+    internal const string RuntimeTypeAlias = "Elsa.WriteLine";
 
     public string SourceId => "AcmeElsa3MigrationFixture";
     public string SourceKind => "Elsa3MigrationFixture";

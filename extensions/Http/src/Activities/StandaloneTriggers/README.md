@@ -1,16 +1,19 @@
 # Standalone HTTP trigger integration
 
-`StandaloneHttpTriggerAuthoringFeature` installs metadata and configuration validation independently of runtime listeners. `ActivitiesHttpFeature` installs the producer-bound source context and HTTP middleware before embedded endpoint routing. The source uses the ordinary Runtime ingress port; it owns no delivery queue or recovery pump.
+`StandaloneHttpTriggerAuthoringFeature` installs metadata and configuration validation independently of runtime listeners. `KernelActivitiesHttpFeature` installs the producer-bound source context and HTTP middleware before embedded endpoint routing. The source uses the ordinary Runtime ingress port; it owns no delivery queue or recovery pump.
 
 The [transport contract](../../../../../specs/1217-standalone-triggers/contracts/transports.md) records response policies, source identity, lifecycle and recovery requirements. This source integration is an implementation candidate; management API/operator examples, composed-host, provider and Studio qualification remain open.
 
 ## Composition and configuration
 
-Select `StandaloneHttpTriggerAuthoring` for HTTP metadata/validation and the exclusive reservation planner. Select `ActivitiesHttp` for actual request intake and its existing Runtime HTTP dependencies. Management routes come from the separate `StandaloneTriggersApi` feature. Actual activation requires the selected protected resource/ingress provider family, an enabled eligible subscription and a resource invocation grant; installing metadata or middleware alone is insufficient.
+Select `StandaloneHttpTriggerAuthoring` for HTTP metadata/validation and the exclusive reservation planner. Select `KernelActivitiesHttp` for actual request intake and its existing Runtime HTTP dependencies. Management routes come from the separate `StandaloneTriggersApi` feature. Actual activation requires the selected protected resource/ingress provider family, an enabled eligible subscription and a resource invocation grant; installing metadata or middleware alone is insufficient.
 
 The configuration fields are `method`, `path` and `sourceAccess` (`Authenticated` or `Anonymous`). In management requests, put `http` beside `configuration`: `{ "mode": "WorkflowResponse" }`, or `{ "mode": "AsyncFanOut", "admissionPolicy": "RequireAll" }`. Async also accepts `AcceptAvailable`; omitted async policy defaults to `RequireAll`. These settings are persisted together in the resource configuration by the API.
 
 Routes are relative to `HttpEndpointOptions.BasePath` (default `/workflows/http`), under the active shell mount. The request uses the actual protected reservation generation. An activated resource retains its exclusive route across pause, and embedded publication uses the same physical namespace. Normalized source identity and source authorization are separate from the saved invocation grant. Optional `Idempotency-Key` preserves one accepted source identity; missing keys create a fresh occurrence.
+
+Set `KernelActivitiesHttp.PublicBaseUrl` (or override `HttpEndpointOptions.PublicBaseUrl`) to the externally callable workflow HTTP mount when callers reach the shell through a gateway or a different public address. Include the external path prefix, for example `https://workflows.example.invalid/hooks`. Studio displays and copies that advertised address; its explicit Try it action uses the selected backend connection and ordinary HTTP admission. If unset, Studio labels the connected backend address and explains that an external address may differ.
+
 
 ## Cross-domain contributions
 

@@ -42,7 +42,7 @@ public sealed partial class EfStore
         var bound = Engine switch
         {
             SqlServerEngine => $"SET LOCK_TIMEOUT {ms}",
-            MySqlEngine => $"SET SESSION innodb_lock_wait_timeout = {Math.Max(1, ms / 1000)}",
+            MySqlEngine => $"SET SESSION innodb_lock_wait_timeout = {Math.Max(1, ms / 1000)}, {MySqlSessionAbort.IdleLimit(lease)}",
             null when postgres => $"SET LOCAL lock_timeout = {ms}",
             _ => null,
         };
@@ -81,6 +81,14 @@ public sealed partial class EfStore
     /// </summary>
     private bool PastCommitStep(long sent, CommitBatch batch) => System.Diagnostics.Stopwatch.GetElapsedTime(sent) > batch.Lease;
 
+    /// <summary>A take's transaction ends within the lease on MySQL too, where the driver may not return (<see cref="MySqlSessionAbort"/>).</summary>
+    private MySqlSessionAbort? EndTakeAfter(TimeSpan lease, CancellationToken cancellationToken) =>
+        Engine is MySqlEngine ? new(lease, cancellationToken) : null;
+
+    private static StoreException EndedTake(MySqlSessionAbort abort, Exception error) => abort.CommitSent
+        ? new(Failure.Unknown, "The take's COMMIT outlasted the lease and its session was ended.", error)
+        : new(Failure.Transient, "The take outlasted the lease and its session was ended.", error);
+
     private LeaseIoDeadline? ProtectMySqlCaller(CancellationToken cancellationToken) =>
         Engine is MySqlEngine && cancellationToken.CanBeCanceled
             ? new(cancellationToken, Timeout.InfiniteTimeSpan, containCallbacks: true)
@@ -96,14 +104,14 @@ public sealed partial class EfStore
     /// record counts as expired. 2: this node's own record (<c>SeenAt</c>, <c>LeaseUntil</c>), whatever the take gets.
     /// Returns the expired owners, which step 3 may take from.
     /// </summary>
-    private async Task<List<string>> ReadAndRenewAsync(KernelDb db, string? ids, string node, TimeSpan lease, CancellationToken cancellationToken)
+    private async Task<List<string>> ReadAndRenewAsync(KernelDb db, string? ids, string node, TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
         await using var deadline = new LeaseIoDeadline(cancellationToken, lease / 3, Engine is MySqlEngine);
+        using var ended = abort?.On(deadline.Token);
         try
         {
             deadline.CheckRenewalWindow();
-            if (db.RequiresPinnedRootNamespace) await PostgresRootAdmission.PinRootNamespaceAsync(db, deadline.Token);
-            else await RequireStoreVersionsAsync(db, deadline.Token, FormatLock.Shared);
+            await RequireNodeStoreFormatAsync(db, deadline.Token);
             var expired = new List<string>();
             if (ids is not null)
             {
@@ -135,6 +143,11 @@ public sealed partial class EfStore
                 await deadline.IncludeCallbackFailureAsync(e));
         }
     }
+
+    private static Task RequireNodeStoreFormatAsync(KernelDb db, CancellationToken token) =>
+        db.UsesSqliteRootRuntime ? RequireSqliteWorkerFormatAsync(db, token)
+        : db.RequiresPinnedRootNamespace ? RootAdmissionStatements.For(db).PinNamespaceAsync(db, token, prove: true)
+        : RequireStoreVersionsAsync(db, token, FormatLock.Shared);
 
     /// <summary>The node record's write: <c>SeenAt</c> at database time, <c>LeaseUntil</c> at that time plus the lease. Returns the time.</summary>
     private async Task<long> RenewAsync(KernelDb db, string node, TimeSpan lease, CancellationToken cancellationToken) =>
@@ -168,13 +181,16 @@ public sealed partial class EfStore
         {
             try
             {
-                await using var db = create();
+                using var abort = Engine is MySqlEngine ? new MySqlSessionAbort(Timeout.InfiniteTimeSpan, deadline.Token) : null;
+                await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+                var db = lifetime.Database;
                 deadline.CheckRenewalWindow();
+                await using var cover = abort is null ? null : await abort.CoverAsync(db, deadline.Token);
                 await using var transaction = await BeginReadCommittedAsync(db, deadline.Token);
+                if (abort is not null) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(lease), deadline.Token);
                 // PostgreSQL bounds the heartbeat on the server too (NL-10's bound rests on it); SET LOCAL ends with the transaction.
                 if (Engine is null && postgres) await db.Database.ExecuteSqlRawAsync(FormattableString.Invariant($"SET LOCAL statement_timeout = {Math.Max(1, (long)(lease / 3).TotalMilliseconds)}"), deadline.Token);
-                if (db.RequiresPinnedRootNamespace) await PostgresRootAdmission.PinRootNamespaceAsync(db, deadline.Token);
-                else await RequireStoreVersionsAsync(db, deadline.Token, FormatLock.Shared);
+                await RequireNodeStoreFormatAsync(db, deadline.Token);
                 deadline.CheckRenewalWindow();
                 now = await RenewAsync(db, node, lease, deadline.Token);
                 deadline.CheckRenewalWindow();
@@ -197,7 +213,9 @@ public sealed partial class EfStore
         if (inside is not null) return new NodeBeat(owned, now, inside);
         await using var read = create();
         await using var pinned = await BeginPinnedRootOperationAsync(read, cancellationToken);
-        return new NodeBeat(owned, now, await MembershipAsync(read, now, window, cancellationToken));
+        var cluster = await MembershipAsync(read, now, window, cancellationToken);
+        await RefreshAdmissionPressureAsync(read, cluster.Nodes, cancellationToken);
+        return new NodeBeat(owned, now, cluster);
     }
 
     /// <summary>
@@ -217,21 +235,25 @@ public sealed partial class EfStore
     private async ValueTask<Lease?> RetakeInTransactionAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken)
     {
         await using var caller = ProtectMySqlCaller(cancellationToken);
-        try { return await RetakeInOneTransactionAsync(partition, node, epoch, lease, countDeaths, caller?.Token ?? cancellationToken); }
+        using var abort = EndTakeAfter(lease, caller?.Token ?? cancellationToken);
+        try { return await RetakeInOneTransactionAsync(partition, node, epoch, lease, countDeaths, abort, caller?.Token ?? cancellationToken); }
         catch (Exception error) when (caller is { CallerCancelled: true })
         {
             throw await caller.CallerExceptionAsync(error);
         }
+        catch (Exception e) when (abort is { Aborted: true } && e is not StoreException) { throw EndedTake(abort, e); }
         catch (Exception e) when (TransientTake(e) is { } transient) { throw transient; }
     }
 
-    private async ValueTask<Lease?> RetakeInOneTransactionAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken)
+    private async ValueTask<Lease?> RetakeInOneTransactionAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
-        await using var db = create();
+        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+        var db = lifetime.Database;
+        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         var begun = await BeginNodeTakeAsync(db, lease, cancellationToken);
         await using var transaction = begun.Transaction;
         await using var reset = begun.Reset;
-        await ReadAndRenewAsync(db, null, node, lease, cancellationToken);
+        await ReadAndRenewAsync(db, null, node, lease, abort, cancellationToken);
         var update = $"""UPDATE "Partitions" SET "Epoch" = "Epoch" + 1""";
         const string mine = """ "Id" = {0} AND "Owner" = {1} AND "Epoch" = {2}""";
         object[] parameters = [partition, node, epoch];
@@ -244,6 +266,7 @@ public sealed partial class EfStore
                 : $"""{update} WHERE{mine} RETURNING "Epoch", "Position", {Now} AS "Now", "Died" """, parameters).ToListAsync(cancellationToken);
         if (rows is [var row] && countDeaths)
             await db.Database.ExecuteSqlRawAsync(Q($"""UPDATE "Messages" SET "Attempts" = "Attempts" + 1 WHERE "Partition" = {"{0}"} AND "Trial" = {"{1}"} AND "Done" = {False}"""), [partition, row.Epoch - 1], cancellationToken);
+        if (abort?.TryCommit(lease) == false) throw new OperationCanceledException("The take outlasted the lease before COMMIT.");
         await transaction.CommitAsync(cancellationToken);
         return rows is [var taken] ? new Lease(taken.Epoch, taken.Position, taken.Now) : null;
     }

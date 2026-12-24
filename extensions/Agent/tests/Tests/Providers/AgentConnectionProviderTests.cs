@@ -7,8 +7,8 @@ using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Core.Models;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Xunit;
 
 namespace Elsa.Agent.Tests.Providers;

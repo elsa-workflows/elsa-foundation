@@ -605,6 +605,16 @@ answered all three on 2026-11-20: Q9 and Q11 as recommended, Q10 as answered.
   added.
 - **SC-006**: The same changed value has identical text from every API.
 
+## On a kernel host
+
+*Amendment of 2026-12-10 (#6795).* Every host runs on the kernel (`Kernel.Native`) since the merge of `main` into the
+initiative branch (#6716). There, JSON becomes a .NET type where an installed .NET activity reads its inputs; the
+kernel's own activities read JSON as it is. A JSON member such an input's type does not match gives the
+`json-unmatched-member` warning, recorded on the step's execution and returned by the run read
+(`runtime/workflows/instances/{id}/activity-executions/{aid}`, `warnings`, source `input`). It names the member's path
+under `args.{input}` and the type. Where the input's binding carries a protected value it names `args.{input}` only.
+The conversion goes on. Tests: `InstalledActivityTests`, `KernelRunListTests`.
+
 ## Assumptions
 
 - Compatibility is owed from Elsa 4's first stable release. Before it, a stamped format change, if FR-023's examples

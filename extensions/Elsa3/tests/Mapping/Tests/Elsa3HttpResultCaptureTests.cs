@@ -379,7 +379,7 @@ public sealed class Elsa3HttpResultCaptureTests
         Assert.False(result.Succeeded);
         var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
         Assert.Equal("call", error.Metadata["ActivityNodeId"]);
-        Assert.Contains("Read StatusCode, ResponseBody or ResponseHeaders", error.Guidance);
+        Assert.Contains("capture the outputs StatusCode, ParsedContent or ResponseHeaders", error.Guidance);
     }
 
     [Fact]

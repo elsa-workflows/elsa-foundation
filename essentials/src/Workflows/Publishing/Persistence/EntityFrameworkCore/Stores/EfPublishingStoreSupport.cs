@@ -1,6 +1,6 @@
 using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;

@@ -35,7 +35,9 @@ public sealed class HttpFormFilesTests
     public async Task The_files_survive_a_suspend_and_resume()
     {
         // SC-004: a mid-flow endpoint between the upload and the script suspends the workflow; a second request resumes it,
-        // and the script reads the files from the persisted variable.
+        // and the script reads the files from the persisted variable. The start is Sync and the workflow waits before it
+        // answers, so the host holds the start request until the request deadline and then answers 408 (unlike Elsa 3,
+        // which answered when the workflow suspended). The resume comes after that, so the files outlive the first request.
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var collection = Collection();
         var root = collection[0]!["root"]!;
@@ -54,7 +56,7 @@ public sealed class HttpFormFilesTests
         await ImportAndPublishAsync(host, collection);
 
         using var started = await host.Client.PostAsync(Endpoint, Upload());
-        Assert.True(started.StatusCode == HttpStatusCode.Accepted, await started.Content.ReadAsStringAsync());
+        Assert.True(started.StatusCode == HttpStatusCode.RequestTimeout, $"{(int)started.StatusCode}: {await started.Content.ReadAsStringAsync()}");
         using var resumed = await host.Client.GetAsync(Endpoint + "/read");
 
         await AssertListsTheFilesAsync(resumed);

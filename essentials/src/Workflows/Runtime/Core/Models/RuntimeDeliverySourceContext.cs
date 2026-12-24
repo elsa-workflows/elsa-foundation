@@ -1,3 +1,5 @@
+using Elsa.Persistence.Core.Models;
+
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>One coherent actual outbox claim and scope. Providers still verify physical content and authority.</summary>

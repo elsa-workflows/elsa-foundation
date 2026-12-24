@@ -57,11 +57,12 @@ Decisions are by Sipke Schoorstra, the owner, for [program #4229](https://github
 |---|---|---|
 | 12 Nov | The fence goes in the batch by default; the fence as its own statement stays an option. | [Sketch, the commit](../reports/clean-slate-kernel/design-sketch-draft-5.md#the-commit) |
 | 13 Nov | SQL Server's default fence is the checked fence, as its own statement (E9); other engines keep the fence in the batch. Narrowed on 16 November to the EF reference path (next rows). | [Sketch, decided 13 November](../reports/clean-slate-kernel/design-sketch-draft-5.md#decided-13-november) |
-| 16 Nov | The kernel writes its own commit SQL on PostgreSQL, SQL Server, SQLite and MySQL; EF keeps the schema, migrations and cold paths. The checked fence is one multi-row statement. | [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md#defaults) |
+| 16 Nov | The kernel writes its own commit SQL on PostgreSQL, SQL Server, SQLite and MySQL; EF keeps the schema, migrations and cold paths. The checked fence is one multi-row statement. (Replaced 23 December: see the last row of this table. The current code stays until its replacement lands.) | [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md#defaults) |
 | 16 Nov | SQL Server's owned commit uses the fence in the batch; the EF reference path keeps the checked fence. | [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md#defaults) (#4698) |
 | 12 Nov | Snapshot plus journal stays the default; a lazy snapshot is the fallback spike if measurements demand it. | [Write volume](write-volume.md) |
 | 12 Nov | Large values are stored by reference (decision 10), with a size benchmark in the cost runs. | Sketch, decisions (walkthrough 10) |
 | 15 Nov | The message table stays the inbox queue; the fit of a partitioned inbox is reported once virtual partitions change the keys, and it is built only if cheap (round 5 D). The write-volume page proposes keeping it out of release 1. | [#4229 comment](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6887994219); [write volume](write-volume.md) |
+| 23 Dec | The engine uses standard EF persistence: every table in the EF model with normal migrations, no database triggers, no comparison with an expected catalog, and one storage contract that MongoDB can implement. Startup migrates, or fails while a migration is pending. Amended 24 December: it also fails when a worker index is missing or changed. Its tables carry no version column (#2119): the marker versions the store. The busiest save uses one writer that builds its SQL from the EF model. This withdraws the 25 November decision to keep all guard triggers. | [ADR 0102](../adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) |
 
 ## Messages, jobs, events and recovery
 
@@ -379,6 +380,25 @@ The four palette intrinsics besides Set Variable run on the kernel: Set Output, 
 ## Owner decisions on definitions on the kernel (25 November)
 
 A kernel host replaces `IWorkflowActivationCoordinator` with a kernel coordinator that maps the compiled executable to a Native workflow and serves it. Designer expressions, JavaScript and Liquid, run as one host-evaluated binding kind through the portable expression evaluator. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153650829); [Designer definitions on the kernel](definitions-on-the-kernel.md)
+
+## Owner decisions on GA scope (25 November)
+
+Elsa 3 to Elsa 4 conversion (#3052) ships in 4.0 in full, ported onto the kernel; every converter defect is release 1 scope (#4919, #5664, #5681, #5686, #5697). Complete value capture (#5647) ships behind a host setting, up to the checkpoint cap, the size limit of one checkpointed state. Custom storage drivers (#5698) are refused at publish, and values by reference stays cut. K7's G1 to G5 are the 4.0 join behaviour, with no per-arrival mode, and the join initiative (#4193) continues after the release. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153943674); [plan, added scope](../program-goals/clean-slate-kernel.md#added-scope-owner-25-november-2026); [GA scope triage](../reports/ga-scope-triage-2026-11-25/joey-issues.md)
+
+## Owner decision on catalog validation cadence (1 December)
+
+On PostgreSQL the catalog proof of the pinned source runs in the first pinned transaction of a process, when the
+shipped host starts, at every heartbeat and take, on a changed marker table, schema or format generation, after a
+SQLSTATE class 42 error, and when a process's proof is older than one second. It no longer runs in every pinned
+READ COMMITTED transaction of the shipped profile (the transactions that hold the advisory format lock), and the
+per-transaction table locks go with it. The owner accepted that DDL done outside the
+migrator (a trigger disabled, an index dropped, a function body replaced, a source table other than the marker swapped)
+is detected within one heartbeat, where it was refused by the next transaction; as built, the bound is the next
+heartbeat, or at most two seconds on a host that sends none. Kept per transaction: the format triple and definitions
+revision, the marker table and schema identity, the `search_path` pin and the exclusion with a migration, at
+READ COMMITTED through a transaction-level advisory lock. Measured reason: the proof and its locks
+were 12 to 14 % of PostgreSQL CPU per mixed workflow on the dedicated VM. Plan and evidence:
+[#6350](https://github.com/elsa-workflows/elsa-foundation/issues/6350).
 
 ## Process
 

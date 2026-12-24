@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using CShells.Features;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Activities.Primitives.Activities;
@@ -7,7 +9,7 @@ using Elsa.Activities.Runtime.Contracts;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +35,26 @@ public class ActivitiesPrimitivesFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Event))
+        {
+            KeyPrefix = EventTriggerIndex.Namespace,
+            PublishStart = true,
+            PersistedFrameType = "Kernel.Native.Event",
+            ReadsVersionZeroWaitState = true
+        });
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.PublishEvent))
+        {
+            KeyPrefix = EventTriggerIndex.Namespace
+        });
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLine)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLines)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Log)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Fault)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Inline)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Break)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.ReadLine),
+            _ => "This host has no interactive console for Read Line. Choose an input or a form instead."));
+
         // The CLR activator binds each activity's scope to the partition of the scope it activates in.
         services.AddPersistenceCore();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityActivationStrategy, ClrActivityActivator>());
@@ -43,13 +65,15 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         // Contribute the Event start-trigger's stimulus provider so the publish-time trigger extractor
         // can recognize published Event nodes and index them. Enumerable so other activity features add their own.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityTriggerStimulusProvider, EventTriggerStimulusProvider>());
+        services.AddSingleton(new ActivityContracts::Elsa.Activities.ActivityKeyNamespace(EventTriggerIndex.Namespace,
+            AllowsTestDelivery: true, TracksResumption: false) { AllowsLegacyTestDelivery = true });
+        services.AddSingleton(new ActivityContracts::Elsa.Activities.ActivityKeyNamespace(EventTriggerIndex.CorrelationNamespace,
+            AllowsTestDelivery: false, TracksResumption: false) { OwnerPrefix = EventTriggerIndex.Namespace });
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ActivityContracts::Elsa.Activities.ITriggerIndex, EventTriggerIndex>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunTriggerDriver, EventTestRunDriver>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunWaitDriver, EventTestRunWaitDriver>());
 
-        // The PublishEvent durable-first send surface. The invocation-keyed staging buffer mirrors the
-        // DispatchWorkflow stager's layering (registered as both the activity-facing stager and the engine-facing
-        // accessor the invoke handler drains); the post-commit handler routes the staged stimulus in StartAndResume
-        // mode. Registered additively per the AddRuntimePostCommitIntentHandler pattern (a distinct intent kind).
+        // Preserve the named Event wire and producer identity. Actor Hosting owns live delivery.
         services.TryAddSingleton<PublishStimulusStagingBuffer>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStimulusDeliveryIntentAdapter, PublishStimulusIntentAdapter>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IRuntimeCheckpointCommitEnricher, PublishStimulusSchemaGuard>());
@@ -60,12 +84,6 @@ public class ActivitiesPrimitivesFeature : IShellFeature
             serviceProvider => serviceProvider.GetRequiredService<PublishStimulusStagingBuffer>());
         services.TryAddSingleton<IPublishStimulusStagingAccessor>(
             serviceProvider => serviceProvider.GetRequiredService<PublishStimulusStagingBuffer>());
-        services.TryAddScoped<PublishStimulusExecutor>(PublishStimulusExecutor.Create);
-        services.AddRuntimePostCommitIntentHandler<PublishStimulusExecutor>(
-            PublishStimulusConstants.PublishStimulusIntentKind,
-            new RuntimePostCommitRetryPolicy(maxAttempts: 4, delay: TimeSpan.FromSeconds(1)),
-            requiresDurableSource: true, stimulusDeliveryProtocolVersion: StimulusDeliverySnapshot.CurrentVersion,
-            subscriptionDeliveryProtocolVersion: RuntimeSubscriptionDelivery.CurrentVersion);
         if (!services.Any(item => item.ServiceType == typeof(WorkflowEventSourceRegistration)))
         {
             if (services.Any(item => item.ServiceType == typeof(StandaloneTriggerSourceDescriptor) && item.IsKeyedService &&

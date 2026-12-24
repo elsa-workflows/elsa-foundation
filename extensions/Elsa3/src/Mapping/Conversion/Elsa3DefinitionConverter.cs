@@ -42,6 +42,7 @@ internal sealed class Elsa3DefinitionConverter(
                 return Elsa3MigrationResult<Elsa3ConvertedDefinition>.Failure(Ordered(plan.Diagnostics));
 
             var state = stateMapper.Map(plan);
+            var layout = BuildLayout(plan, state.RootActivity);
             // A reusable workflow is a schema-2 graph: the root's natural completion is its boundary's done (D-5). The
             // source is the reference key the root's own contract emits: a built-in's Done, or an imported reusable's
             // done (spec 246: compiling against the published contracts is what checks it).
@@ -49,7 +50,10 @@ internal sealed class Elsa3DefinitionConverter(
                 ? [new Elsa3GraphOutcomeMapping(RootDoneKey(plan), Elsa3OutcomeKey.DoneKey)]
                 : [];
             return Elsa3MigrationResult<Elsa3ConvertedDefinition>.Success(
-                new Elsa3ConvertedDefinition(state, boundaryOutcomes, outcomeMappings),
+                new Elsa3ConvertedDefinition(state, boundaryOutcomes, outcomeMappings)
+                {
+                    Layout = layout
+                },
                 Ordered(plan.Diagnostics));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -88,6 +92,51 @@ internal sealed class Elsa3DefinitionConverter(
         plan.Definition.Root is { } root && plan.Find(root)?.Resolved?.Source == Elsa3ResolvedSource.Replacement
             ? Elsa3OutcomeKey.DoneKey
             : Elsa3ActivityOutcomes.Done;
+
+    private static IReadOnlyList<Elsa3ConvertedNodePosition> BuildLayout(Elsa3ConversionPlan plan, ActivityNode? root)
+    {
+        var retainedNodeIds = RetainedNodeIds(root);
+        return plan.Nodes.Values
+            .Where(node => node.GraphConstruct is null && node.SynthesizedFrom is null)
+            .Select(node => (NodeId: Elsa3ConversionDiagnostics.NodeId(node.Node), Position: node.Node.Metadata?.Designer?.Position))
+            .Where(item => retainedNodeIds.Contains(item.NodeId) &&
+                           item.Position is { } position &&
+                           double.IsFinite(position.X) && double.IsFinite(position.Y))
+            .Select(item => new Elsa3ConvertedNodePosition(item.NodeId, item.Position!.X, item.Position.Y))
+            .OrderBy(item => item.NodeId, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static HashSet<string> RetainedNodeIds(ActivityNode? root)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (root is null)
+            return result;
+
+        result.Add(root.NodeId);
+        if (root.Structure is { } structure)
+            CollectNodeIds(structure.Payload, result);
+        return result;
+    }
+
+    private static void CollectNodeIds(JsonElement element, ISet<string> nodeIds)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty("nodeId", out var nodeId) &&
+                nodeId.ValueKind == JsonValueKind.String &&
+                element.TryGetProperty("activityVersionId", out _))
+                nodeIds.Add(nodeId.GetString()!);
+
+            foreach (var property in element.EnumerateObject())
+                CollectNodeIds(property.Value, nodeIds);
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+                CollectNodeIds(child, nodeIds);
+        }
+    }
 
     public async ValueTask<Elsa3MigrationResult<Elsa3NodeConversionContext>> PrepareAsync(
         Elsa3ConversionRequest request,
@@ -389,8 +438,8 @@ internal sealed class Elsa3DefinitionConverter(
         return new Elsa3MigrationDiagnostic(
             Elsa3MigrationDiagnosticSeverity.Error,
             Elsa3MigrationDiagnosticCodes.DefinitionMappingFailed,
-            $"Elsa 3 workflow definition '{definitionId}' could not be mapped: the converter failed with {exception.GetType().Name}.",
-            guidance: "Review the Elsa 3 definition and installed Elsa 4 activity catalog before retrying import.",
+            $"Elsa 3 workflow definition '{definitionId}' could not be converted: the converter stopped on an error it did not expect ({exception.GetType().Name}). The cause is a definition it cannot read at all (one without a root activity, for example) or a fault in the converter, not a setting of the workflow.",
+            guidance: "Check that the definition is a complete Elsa 3 export with a root activity, and export it from Elsa 3 again when it is not. Check also that the Elsa 4 host has the activities the workflow uses. When both are in order, report this finding with the definition and the error name above: the converter should have named the cause.",
             metadata: metadata);
     }
 }

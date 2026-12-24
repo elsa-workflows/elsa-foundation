@@ -59,7 +59,10 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         catch
         {
             if (app is not null)
+            {
+                await DrainAsync(app);
                 await app.DisposeAsync();
+            }
             Delete(root);
             throw;
         }
@@ -69,6 +72,7 @@ internal sealed class MigratedHostRun : IAsyncDisposable
     {
         try
         {
+            await DrainAsync(_app);
             await _app.DisposeAsync();
         }
         finally
@@ -77,9 +81,37 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         }
     }
 
+    /// <summary>How long one shell gets to drain, as the migration tool allows (MigrationComposition.ShellStopBudget).</summary>
+    private static readonly TimeSpan ShellStopBudget = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Stops what the shells run (#6799), best effort. The app is never started, so disposing it stops nothing: the kernel
+    /// runtime, its periodic workers and the EF backfill loops stop when the shell is drained, through its terminators.
+    /// Without this each test left a running runtime behind, with its database files open. A drain that fails or overruns
+    /// its budget must not hide the test's own outcome, nor keep the app from being disposed.
+    /// </summary>
+    private static async Task DrainAsync(WebApplication app)
+    {
+        try
+        {
+            var registry = app.Services.GetRequiredService<IShellRegistry>();
+            foreach (var shell in registry.GetActiveShells().ToArray())
+            {
+                var drain = await registry.DrainAsync(shell).WaitAsync(ShellStopBudget);
+                await drain.WaitAsync().WaitAsync(ShellStopBudget);
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
     private static void Delete(string root)
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        // The pools of this folder's own databases only (#2185): a process-wide clear can close another test's connection.
+        if (Directory.Exists(root))
+            foreach (var database in Directory.EnumerateFiles(root, "*.db", SearchOption.AllDirectories))
+                Microsoft.Data.Sqlite.SqliteConnection.ClearPool(new($"Data Source={database}"));
         try
         {
             Directory.Delete(root, recursive: true);

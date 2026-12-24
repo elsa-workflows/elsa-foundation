@@ -292,10 +292,10 @@ Elsa.Activities.Bpmn.Models.BpmnStructure.Variables.get -> System.Collections.Ge
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.ActivitiesSlotName = "Bpmn.Activities" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.CanStartWorkflowInput = "CanStartWorkflow" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.DecisionOutcomeInput = "Outcome" -> string!
-const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.DecisionType = "Elsa.Activities.Bpmn.Activities.BpmnDecision" -> string!
+const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.DecisionType = "Elsa.BpmnDecision" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.ModelInput = "Model" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.ProcessAlias = "Elsa.BpmnProcess" -> string!
-const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.ProcessType = "Elsa.Activities.Bpmn.Activities.BpmnProcess" -> string!
+const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.ProcessType = "Elsa.BpmnProcess" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.RunType = "Elsa.Activities.Bpmn.Activities.RunBpmn" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.StructureKind = "elsa.bpmn.structure" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.StructureSchemaVersion = "1.0.0" -> string!

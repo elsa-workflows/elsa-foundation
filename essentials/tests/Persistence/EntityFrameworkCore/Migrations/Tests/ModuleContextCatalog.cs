@@ -2,6 +2,7 @@ using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using System.Reflection;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Cluster.EntityFrameworkCore;
 using Elsa.Connections.Persistence.EntityFrameworkCore;
 using Elsa.Decisions.Persistence.EntityFrameworkCore;
@@ -15,7 +16,6 @@ using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Distributed.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +31,7 @@ internal static class ModuleContextCatalog
     internal static readonly Assembly[] Modules =
     [
         typeof(ActivitiesDesignDbContext).Assembly,
+        typeof(ActorFoundationDbContext).Assembly,
         typeof(WeaverDbContext).Assembly,
         typeof(ClusterMembershipDbContext).Assembly,
         typeof(ConnectionsDbContext).Assembly,
@@ -45,7 +46,6 @@ internal static class ModuleContextCatalog
         typeof(StudioPreferencesDbContext).Assembly,
         typeof(WorkflowsDesignDbContext).Assembly,
         typeof(PublishingSnapshotReviewDbContext).Assembly,
-        typeof(ExecutionPlacementDbContext).Assembly,
         typeof(RuntimeDbContext).Assembly,
         typeof(Elsa3ImportDbContext).Assembly
     ];
@@ -82,7 +82,7 @@ internal static class ModuleContextCatalog
     /// </summary>
     public static readonly string[] OrdinalModules =
     [
-        "ExternalAuthentication", "ActivitiesDesign", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
+        "ExternalAuthentication", "ActivitiesDesign", "ActorFoundation", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
         "PublishingSnapshotReview", "Secrets", "Agent", "Weaver", "WorkflowsDesign"
     ];
 

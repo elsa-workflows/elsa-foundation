@@ -1,6 +1,6 @@
 #nullable enable
 Elsa.Agent.Connections.AgentConnectionModelProvider
-Elsa.Agent.Connections.AgentConnectionModelProvider.AgentConnectionModelProvider(Elsa.Connections.Core.Contracts.IConnectionResolver! resolver, Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextAccessor! access) -> void
+Elsa.Agent.Connections.AgentConnectionModelProvider.AgentConnectionModelProvider(Elsa.Connections.Core.Contracts.IConnectionResolver! resolver, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! access) -> void
 abstract Elsa.Agent.Connections.AgentConnectionModelProvider.ProviderKey.get -> string!
 abstract Elsa.Agent.Connections.AgentConnectionModelProvider.ConnectionTypeName.get -> string!
 abstract Elsa.Agent.Connections.AgentConnectionModelProvider.ProtocolProfile.get -> string!

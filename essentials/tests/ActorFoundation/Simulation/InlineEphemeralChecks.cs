@@ -9,7 +9,7 @@ internal static class InlineEphemeralChecks
     {
         string[] shapes = flaws.HasFlag(Flaw.ForgetShortWaits) ? ["promote"]
             : flaws.HasFlag(Flaw.IgnoreLeaseDeadline) ? ["stale"]
-            : ["finish", "timer", "job", "timed", "timed-fast", "promote", "handover", "overlong", "child", "hold", "refused", "refused-later", "refused-both", "lost-before", "lost-after", "fallback", "stale", "park-cutoff", "subscribe", "subscribe-later"];
+            : ["finish", "timer", "job", "timed", "timed-fast", "promote", "promote-long", "handover", "overlong", "child", "hold", "refused", "refused-later", "refused-both", "lost-before", "lost-after", "fallback", "stale", "park-cutoff", "subscribe", "subscribe-later"];
         foreach (var shape in shapes)
             await new Schedule(shape, check, flaws).Run();
     }
@@ -30,6 +30,9 @@ internal static class InlineEphemeralChecks
                 ShortWait = TimeSpan.FromMilliseconds(100), Monotonic = () => _now - Start,
                 Transport = new Transport(requests), Flaws = flaws
             };
+            // A short wait longer than the horizon lets a write before the wait ends promote a timer past the hand-over
+            // bound; the horizon is short so the timer comes due within the lease.
+            if (shape == "promote-long") options = options with { ShortWait = TimeSpan.FromSeconds(10), Horizon = TimeSpan.FromSeconds(1) };
             var loss = shape is "lost-before" or "lost-after";
             var commits = 0;
             var lost = false;
@@ -57,7 +60,7 @@ internal static class InlineEphemeralChecks
                 shape == "handover" ? "promote" :
                 shape == "refused-both" ? "refused-later" : shape;
             var target = new Contract.Target.Start(new Contract.StartSpec(shape == "fallback" ? "unregistered" : actor.Type, recipe, null, Ephemeral: true));
-            var deadline = _now + (shape == "promote" ? 60 : 400);
+            var deadline = _now + (shape == "promote" ? 60 : shape == "promote-long" ? 10_000 : 400);
             if (shape == "stale") deadline += (long)options.Lease.TotalMilliseconds;
             var reply = ingress.RequestAsync(_scope, target, shape, Contract.Kinds.Start, null, null,
                 new("caller", deadline, Inline: true)).AsTask();
@@ -90,6 +93,27 @@ internal static class InlineEphemeralChecks
                     if (shape == "promote") await worker.FlushAsync();
                     else await Pass(owner);
                 }
+            }
+
+            if (shape == "promote-long")
+            {
+                // The subscription at +10 writes the instance and promotes its timer due at +5 s, past the hand-over bound.
+                // The store writes that row unseen, so the owner must not act on it from memory as if seen: the poll marks
+                // it at this epoch first, so a death in its turn is counted.
+                check(await reads.GetAsync(_scope, reference) is null, "inline promote-long waits in memory first");
+                _now = Start + 10;
+                await Pass(owner);
+                check(await reads.GetAsync(_scope, reference) is not null && store.Messages.Values.Single() is { Seen: 0, Done: false },
+                    "inline promotion writes a timer due past the hand-over bound unseen");
+                _now = Start + 4_500;
+                await Pass(owner);
+                check(store.Messages.Values.Single() is { Seen: > 0, Done: false },
+                    "the poll marks the promoted long timer seen once it comes within the horizon, before it is due");
+                _now = Start + 5_000;
+                await Pass(owner);
+                check(await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Finished } && store.Messages.Count == 0,
+                    "the promoted long timer finishes the same actor and leaves no row");
+                return;
             }
 
             if (shape is "promote" or "handover")
@@ -314,6 +338,10 @@ internal static class InlineEphemeralChecks
                     switch (turn.Header.TypeData)
                     {
                         case "timer": turn.Send(turn.Header.Ref, "timer", dueAt: turn.Now + 20); break;
+                        case "promote-long":
+                            turn.Send(turn.Header.Ref, "arm-subscription", dueAt: turn.Now + 10);
+                            turn.Send(turn.Header.Ref, "timer", dueAt: turn.Now + 5_000);
+                            break;
                         case "promote":
                             turn.Send(turn.Header.Ref, "timer", dueAt: turn.Now + 60);
                             turn.State = "checkpoint";

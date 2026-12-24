@@ -1,3 +1,5 @@
+using Elsa.Activities.Runtime.Core.Models;
+
 namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>
@@ -5,27 +7,44 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// (<see cref="NativeExecutableMapper.Map(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable, KernelHostCapabilities)"/>),
 /// so publishing reports it as <c>definition_unsupported</c>, naming the node and what to change.
 /// </summary>
-/// <param name="Schedules">Schedule actors, which run Timer and Cron triggers.</param>
+/// <param name="Schedules">Managed recurrence for publication triggers.</param>
 /// <param name="Timers">Timers, self-sends with a due time, which a Delay waits on.</param>
 /// <param name="Children">Child workflows, which a Dispatch Workflow starts, waited or not.</param>
-/// <param name="HttpWaits">
-/// An HTTP edge that serves wait routes: requests to an HttpEndpoint a running workflow waits at. Without them only an
-/// HttpEndpoint that starts a run is served, and any other is refused.
-/// </param>
+/// <param name="RequestWaits">The store supports resuming a workflow through a held request.</param>
 /// <param name="SelfSends">
 /// Self-sends, with which a turn that reaches the activity cap continues in the next. The host sets
 /// <c>NativeExecutionOptions.SelfSends</c> from it: without them the Native model runs a burst on to its next wait, within its
 /// bounds, past which the workflow faults (<c>native.burst.limit</c>).
 /// </param>
 public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers = true, bool Children = true, bool SelfSends = true,
-    bool HttpWaits = true)
+    bool RequestWaits = true) : IRuntimeActivityCapabilities
 {
-    /// <summary>A host whose foundation runs everything a published workflow may need.</summary>
+    /// <summary>A host whose foundation runs the complete built-in workflow capability set.</summary>
     public static KernelHostCapabilities All { get; } = new();
 
-    /// <summary>Why a Timer or Cron is refused on a host without schedule actors.</summary>
+    /// <summary>Whether this shell serves authored HTTP endpoints.</summary>
+    public bool RequestEndpoints { get; init; } = true;
+
+    /// <summary>Whether the shell composes the exact decision execution port.</summary>
+    public bool Decisions { get; init; }
+
+    /// <summary>
+    /// The installed .NET activities this shell runs, which refuse one it does not; null where mapping only reconstructs a
+    /// workflow published before, whose installed activities were checked when it was published.
+    /// </summary>
+    internal RegisteredLeafInvocation? HostedActivities { get; init; }
+
+    /// <summary>
+    /// These capabilities for a slot that is already published: without the installed-activity check, which ran
+    /// when it was published. A shell restores its publications before its startup tasks fill the type registry the
+    /// installed-activity check reads, so that check would refuse them all after a restart. An installed activity that has
+    /// gone since faults when it runs.
+    /// </summary>
+    internal KernelHostCapabilities Published => HostedActivities is null ? this : this with { HostedActivities = null };
+
+    /// <summary>Why a recurrence is refused on a host without schedule actors.</summary>
     public const string SchedulesUnavailable =
-        "Timer and Cron triggers don't run on this host yet. Remove the Timer or Cron, or start the workflow from an HTTP endpoint, an event or a Dispatch.";
+        "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start.";
 
     /// <summary>Why a Delay is refused on a host without timers.</summary>
     public const string DelayUnavailable =
@@ -35,27 +54,16 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     public const string DispatchUnavailable =
         "Dispatch Workflow doesn't run on this host yet. Remove it, or start the other workflow from an HTTP endpoint or an event.";
 
-    /// <summary>
-    /// Why an HTTP Endpoint that waits is refused on a host whose edge serves no wait routes: one anywhere but where the
-    /// workflow begins, or one there whose start-a-workflow option is off.
-    /// </summary>
-    public const string HttpWaitUnavailable =
-        "An HTTP Endpoint that waits for a request doesn't run on this host yet: only one that starts the workflow does. " +
-        "Turn on its start-a-workflow option and put it where the workflow begins, or wait for an event instead.";
-
     /// <summary>The first node of <paramref name="workflow"/>, by id, that needs what this host lacks, with why; or null.</summary>
     internal (string Node, string Reason)? Refusal(Kernel.Native.Workflow workflow)
     {
-        var starts = HttpWaits ? null : Kernel.Native.NativeStartTriggers.StartEndpoints(workflow).ToHashSet();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
-            var activity = node.Type;
-            var reason = !Schedules && (activity == typeof(Kernel.Native.Timer) || activity == typeof(Kernel.Native.Cron)) ? SchedulesUnavailable :
-                !Timers && activity == typeof(Kernel.Native.Delay) ? DelayUnavailable :
-                !Children && activity == typeof(Kernel.Native.DispatchWorkflow) ? DispatchUnavailable :
-                starts is not null && activity == typeof(Kernel.Native.HttpEndpoint) && !starts.Contains(node) ? HttpWaitUnavailable : null;
-            if (reason is not null) return (node.Id, reason);
+            if (node.Hosted is { PinnedVersion: null } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
+            if (NativeActivityShape.RefusePrototype(this, workflow, node) is { } prototypeRefusal)
+                return (node.Id, prototypeRefusal);
         }
         return null;
     }
+
 }

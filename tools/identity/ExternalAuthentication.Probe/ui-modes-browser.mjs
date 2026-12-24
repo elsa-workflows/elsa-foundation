@@ -13,7 +13,7 @@ const root = process.env.ELSA_EXTERNAL_AUTH_PROBE_ROOT;
 if (!root || readFileSync(join(root, ".elsa-3579-owned-probe"), "utf8") !== "elsa-external-authentication-probe/v1") throw new Error("An owned Studio runner root is required.");
 const settings = JSON.parse(readFileSync(join(root, "probe-settings.json"), "utf8"));
 const buildProvenance = await verifyUiBuild();
-const { chromium, expect: baseExpect } = await import(pathToFileURL(join(repo, "Studio/node_modules/@playwright/test/index.mjs")));
+const { chromium, expect: baseExpect } = await import(pathToFileURL(join(repo, "studio/node_modules/@playwright/test/index.mjs")));
 const expect = baseExpect.configure({ timeout: 30_000 });
 const instance = randomUUID(); const log = openSync(join(root, "host.log"), "w", 0o600);
 const host = spawn(buildProvenance.toolchain.dotnet.launcher.path, [join(repo, "tools/identity/ExternalAuthentication.Probe/bin/Debug/net10.0/ExternalAuthentication.Probe.dll"),
@@ -46,11 +46,11 @@ try {
     const metadata = JSON.parse(readFileSync(join(root, "probe.json"), "utf8"));
     await page.getByLabel("Issuer URL", { exact: true }).fill(metadata.CompanyIssuer); await page.getByLabel("Client ID", { exact: true }).fill(metadata.ClientId);
     await page.getByLabel("Client secret reference", { exact: true }).fill(metadata.CompanySecret); await page.getByLabel("Secret scope (optional)", { exact: true }).fill("identity/external");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Save draft", exact: true });
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Save", exact: true });
     await expect(dialog).toBeVisible();
     await uiEvidence.capture(page, "first-draft-confirmation", { region: '[role="dialog"]', action: "save-first-disabled-draft" });
-    await dialog.getByRole("button", { name: "Save draft", exact: true }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
     const row = page.locator(".external-auth-row").filter({ hasText: "First fixture" }); await expect(row).toBeEnabled(); await row.focus(); await page.keyboard.press("Enter");
     await expect(page.getByLabel("Connection key", { exact: true })).toHaveValue("first-fixture");
     await expect(page.getByRole("button", { name: "Enable sign-in", exact: true })).toBeDisabled();
@@ -114,7 +114,7 @@ try {
     }
     await expect(page.getByText("Loading user access…", { exact: true })).toHaveCount(0);
   }
-  await page.addScriptTag({ path: join(repo, "Studio/node_modules/axe-core/axe.min.js") });
+  await page.addScriptTag({ path: join(repo, "studio/node_modules/axe-core/axe.min.js") });
   async function accessibility() {
     return page.evaluate(async () => (await globalThis.axe.run(globalThis.document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] } })).violations.map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target) })));
   }

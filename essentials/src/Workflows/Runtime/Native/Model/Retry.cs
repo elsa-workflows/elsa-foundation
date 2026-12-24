@@ -4,10 +4,13 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native;
 
-// Private ordinary recovery control; not chart input or a product operator API.
+// The host's operator API can request only an item marked for selective retry.
 internal sealed record NativeRetry(string Id, string Source, string Incident, string Reason)
 {
     internal const string Kind = "native.retry-intervention";
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RequireSelective { get; init; }
 }
 internal sealed record RetryChild(string Source, string Successor, string Node, string? Tag, IReadOnlyDictionary<string, JsonNode?>? Scope = null, string? Parent = null, string? LexicalScope = null, InvocationInbox? Inbox = null);
 internal sealed record NativeRetryReceipt(NativeRetry Request, Frame Source, string Successor, string Resolution = "Retried");
@@ -71,7 +74,8 @@ internal static class NativeRetries
             if (f.RetrySource is { } source)
             {
                 var old = Lineage(source, f.Id).Source;
-                if (f.RecoveryStateful != old.RecoveryStateful || f.Node != old.Node || f.Parent != old.Parent || f.Tag != old.Tag || f.OperationKey != old.OperationKey || !Borrowed(f.LexicalScope, old.LexicalScope) ||
+                if (f.RecoveryStateful != old.RecoveryStateful || f.SelectiveRetry != old.SelectiveRetry ||
+                    f.Node != old.Node || f.Parent != old.Parent || f.Tag != old.Tag || f.OperationKey != old.OperationKey || !Borrowed(f.LexicalScope, old.LexicalScope) ||
                     !JsonNode.DeepEquals(Values.From(f.Scope), Values.From(old.Scope)) ||
                     !JsonNode.DeepEquals(f.RecoveryInputs, old.RecoveryInputs) || !JsonNode.DeepEquals(f.RecoveryMaterial, old.RecoveryMaterial))
                     throw new InvalidOperationException("Invalid native successor frame provenance.");
@@ -85,7 +89,8 @@ internal static class NativeRetries
                 continue;
             }
             var old = Lineage(w.RetrySource, w.Frame).Source;
-            if (w.Resume || w.Node != old.Node || w.Parent != old.Parent || w.Tag != old.Tag || w.OperationKey != old.OperationKey || w.Attempt is < 0 or > 1 || !Borrowed(w.LexicalScope, old.LexicalScope) ||
+            if (w.Resume || w.SelectiveRetry != old.SelectiveRetry || w.Node != old.Node || w.Parent != old.Parent || w.Tag != old.Tag ||
+                w.OperationKey != old.OperationKey || w.Attempt is < 0 or > 1 || !Borrowed(w.LexicalScope, old.LexicalScope) ||
                 !JsonNode.DeepEquals(Values.From(w.Scope), Values.From(old.Scope)) ||
                 !JsonNode.DeepEquals(w.RecoveryInputs, old.RecoveryInputs) || !JsonNode.DeepEquals(w.RecoveryMaterial, old.RecoveryMaterial))
                 throw new InvalidOperationException("Invalid native successor work provenance.");
@@ -96,18 +101,28 @@ internal static class NativeRetries
 internal sealed partial class Burst
 {
     private bool _retryAccepted;
-    private NativeRetryResult Retry(Contract.Message message)
+    private void AcceptRetry(Contract.Message message)
     {
         NativeRetry? request;
         try { request = message.Payload is null ? null : Read<NativeRetry>(message); }
-        catch (System.Text.Json.JsonException) { return new("", "Invalid"); }
+        catch (System.Text.Json.JsonException) { request = null; }
+        var result = Retry(message, request);
+        // Selective operator delivery is one-way. Its exact durable lineage is the receipt.
+        if (request?.RequireSelective != true) turn.Reply(message, result);
+        turn.Record($"recovery:{result.Id}:{result.Result}:{result.Successor}");
+    }
+
+    private NativeRetryResult Retry(Contract.Message message, NativeRetry? request)
+    {
         NativeRetryResult Result(string result, string? successor = null) => new(request?.Id ?? "", result, successor);
         if (request is null || string.IsNullOrEmpty(request.Id) || request.Id.Length > 128 || string.IsNullOrEmpty(request.Source) ||
             string.IsNullOrEmpty(request.Incident) || string.IsNullOrEmpty(request.Reason) || request.Reason.Length > 1024) return Result("Invalid");
         if (!turn.TargetsCurrentLife(message)) return Result("CreationMismatch");
         if (_s.Retries?.GetValueOrDefault(request.Id) is { } previous)
             return previous.Request == request ? Result("Duplicate", previous.Successor) : Result("Conflict");
-        if (!_s.InterventionEnabled || !_s.Frames.TryGetValue(request.Source, out var source) || source.Intervention is not { Outcome: "WaitForIntervention" } incident || incident.Id != request.Incident)
+        if (!_s.InterventionEnabled || !_s.Frames.TryGetValue(request.Source, out var source) ||
+            request.RequireSelective && !source.SelectiveRetry ||
+            source.Intervention is not { Outcome: "WaitForIntervention" } incident || incident.Id != request.Incident)
             return Result("NotEligible");
         if (source.RecoveryMaterial is null) return Result("MaterialIdentityUnavailable"); // v5 incidents are not blessed by the newest registry
         Frame? parent = null;
@@ -115,7 +130,8 @@ internal sealed partial class Burst
         { if (!_s.Frames.TryGetValue(parentId, out parent) || Blocked(parent.Id)) return Result("ParentUnavailable"); }
         else if (!NativeInterventions.Root(_s, source)) return Result("RootUnavailable");
         if (!JsonNode.DeepEquals(source.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))) return Result("MaterialUnavailable");
-        if (!_wf.Nodes.TryGetValue(source.Node, out var node) || !RecoverableKind(node) || node.Background || source.RecoveryInputs is null ||
+        if (!_wf.Nodes.TryGetValue(source.Node, out var node) || !RecoverableKind(node) ||
+            node.Background && !source.SelectiveRetry || source.RecoveryInputs is null ||
             Hydrator.Of(node.Type).Any(p => !source.RecoveryInputs.ContainsKey(p.Name)) || !InterventionBoundary(source)) return Result("UnsupportedBoundary");
         if (_s.Waits.Values.Any(w => w.Frame == source.Id) || _s.Frames.Values.Any(f => f.Parent == source.Id) ||
             _s.Agenda.Any(w => w.Frame == source.Id || w.Parent == source.Id) || (_s.LexicalScopes?.Values.Any(s => s.Owner == source.Id) ?? false)) return Result("SourceBusy");
@@ -130,20 +146,31 @@ internal sealed partial class Burst
             if (parent is not null)
             {
                 var parentNode = _wf.Nodes[parent.Node];
-                var scheduling = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal);
-                var inbox = _s.Inboxes?.GetValueOrDefault(parent.Id);
-                prepared = ((IInterventionParent)Activator.CreateInstance(parentNode.Type)!).PrepareRetry(parentNode, parent.State?.DeepClone(), new(source.Id, successor, source.Node, source.Tag, scheduling, parent.Id, source.LexicalScope,
-                    inbox is null ? null : System.Text.Json.JsonSerializer.Deserialize<InvocationInbox>(System.Text.Json.JsonSerializer.Serialize(inbox))!));
+                if (parentNode.Type == typeof(HostedComposite))
+                {
+                    if (!TryPrepareHostedRetry(parentNode, parent, source, out prepared))
+                        return Result("ParentObligationUnavailable");
+                }
+                else
+                {
+                    var scheduling = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal);
+                    var inbox = _s.Inboxes?.GetValueOrDefault(parent.Id);
+                    prepared = ((IInterventionParent)Activator.CreateInstance(parentNode.Type)!).PrepareRetry(parentNode, parent.State?.DeepClone(), new(source.Id, successor, source.Node, source.Tag, scheduling, parent.Id, source.LexicalScope,
+                        inbox is null ? null : System.Text.Json.JsonSerializer.Deserialize<InvocationInbox>(System.Text.Json.JsonSerializer.Serialize(inbox))!));
+                }
             }
         }
         catch (Exception error) when (error is InvalidOperationException or System.Text.Json.JsonException) { return Result("ParentObligationUnavailable"); }
         var archived = System.Text.Json.JsonSerializer.Deserialize<Frame>(System.Text.Json.JsonSerializer.Serialize(source))!;
         var work = new Work { Frame = successor, Node = source.Node, Parent = source.Parent, Tag = source.Tag, LexicalScope = source.LexicalScope,
+            SelectiveRetry = source.SelectiveRetry,
             Scope = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal), RetrySource = source.Id,
             RecoveryInputs = (JsonObject)source.RecoveryInputs.DeepClone(), RecoveryMaterial = (JsonObject)source.RecoveryMaterial.DeepClone(), OperationKey = source.OperationKey };
         // All preparation completed. One normal checkpoint owns resolution, parent rebind and the owed successor.
         (_s.Retries ??= new(StringComparer.Ordinal)).Add(request.Id, new(request, archived, successor));
         _s.Frames.Remove(source.Id); if (parent is not null) parent.State = prepared; _s.Next++; _s.Agenda.Add(work); _retryAccepted = true;
+        // The successor carries the source's scope under its own id, and its variables' versions with it (spec 1221 FR-014, #6796).
+        MoveVersions(source.Id, successor);
         turn.Record($"retry:{request.Id}:{source.Id}:{successor}");
         return Result("Accepted", successor);
     }

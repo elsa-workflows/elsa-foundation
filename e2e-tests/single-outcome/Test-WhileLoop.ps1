@@ -23,8 +23,8 @@ param(
 
 Write-Host "== While loop (body Set terminates, #977) ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
-$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence' }
-$while    = Invoke-Step "resolve While"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.While.Activities.While' }
+$sequence = Invoke-Step "resolve Sequence" { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence' }
+$while    = Invoke-Step "resolve While"    { Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.While' }
 
 $flip = New-SetVariableNode -NodeId "flip" -VariableKey "KeepGoing" -Value $false -ValueAlias "Boolean"
 $loop = New-ActivityNode -NodeId "loop" -VersionId $while -Inputs @(

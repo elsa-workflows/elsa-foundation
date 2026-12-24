@@ -205,7 +205,7 @@ public sealed class Elsa3DispatchInputNamesTests
 
         await ApplyAsync(command, child, caller);
 
-        var stored = command.Mutation!.Workflows.Single(workflow => workflow.Version.Id == "acme-caller-v1").Version.State;
+        var stored = command.Mutation!.Workflows.Single(workflow => workflow.Version.Id == ReusableActivityImportIdentity.WorkflowVersion("acme-caller-v1", Elsa3.Mapping.Services.Elsa3ConverterRevision.CurrentRevision)).Version.State;
         Assert.Equal("""{"OrderId":1}""", Text(Input(Node(stored, "dispatch"), "Inputs")));
     }
 

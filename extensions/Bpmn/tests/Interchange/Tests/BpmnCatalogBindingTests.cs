@@ -166,9 +166,9 @@ public sealed class BpmnCatalogBindingTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             IActivityDefinition[] definitions = inventory == "missing-delay"
-                ? [new Definition("catalog-process", "Elsa.Activities.Bpmn.Activities.BpmnProcess")]
-                : [new Definition("catalog-process", "Elsa.Activities.Bpmn.Activities.BpmnProcess"),
-                    new Definition("catalog-delay", "Elsa.Activities.Scheduling.Activities.Delay")];
+                ? [new Definition("catalog-process", "Elsa.BpmnProcess")]
+                : [new Definition("catalog-process", "Elsa.BpmnProcess"),
+                    new Definition("catalog-delay", "Elsa.Delay")];
             return Task.FromResult<IEnumerable<IActivityDefinition>>(definitions);
         }
         public Task<IEnumerable<ActivityDefinitionVersionSummary>> ListVersions(string definitionId, CancellationToken cancellationToken = default)

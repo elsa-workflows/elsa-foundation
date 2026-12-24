@@ -44,7 +44,7 @@ namespace Elsa.Workflows.Publishing;
     name: "WorkflowsPublishing",
     DisplayName = "Workflows Publishing",
     Description = "Endpoint-free engine that compiles designed workflow definitions into canonical executables.",
-    DependsOn = new object[] { "WorkflowsRuntimeTriggers", "Events", "WorkflowDesignValidations" }
+    DependsOn = new object[] { "Events", "WorkflowDesignValidations" }
 )]
 public class WorkflowsPublishingFeature : IShellFeature
 {
@@ -53,12 +53,7 @@ public class WorkflowsPublishingFeature : IShellFeature
         var assembly = GetType().Assembly;
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityContractStorageDriverProvider, RuntimeActivityContractStorageDriverProvider>());
-        services.TryAddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
-        services.TryAddSingleton<IWorkflowExecutableSourceReferenceStore, InMemoryWorkflowExecutableSourceReferenceStore>();
-        services.TryAddScoped<IWorkflowExecutableSourceReferenceReader>(serviceProvider =>
-            serviceProvider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>());
-        services.TryAddScoped<IExecutableActivityTemplateReader>(serviceProvider =>
-            serviceProvider.GetRequiredService<IExecutableActivityTemplateStore>());
+        WorkflowPublicationDefaults.Add(services);
         // Only claim registrations that this feature actually added, for the reason given at the policy and
         // projection-intent stores below.
         PublishingPersistenceFamilyBackend.TryAddInMemory<IPublicationRecordStore, InMemoryPublicationRecordStore>(
@@ -86,10 +81,6 @@ public class WorkflowsPublishingFeature : IShellFeature
         // Deterministic policies hold no request or persistence state and remain safe singletons.
         services.TryAddSingleton<IPublicationPolicyResolver, PublicationPolicyResolver>();
         services.TryAddSingleton<IPublicationPreflightService, PublicationPreflightService>();
-        // Runtime owns activation authority, lifecycle coordination, and serving projections. The runtime core
-        // feature normally supplies these services; keep provider-neutral fallbacks here for engine-only
-        // compositions that do not mount the complete runtime feature.
-        services.AddWorkflowActivationDefaults();
         // Publishing operations consume provider-overridable stores. Durable providers register those stores as
         // scoped services, so their aggregators must share the request scope instead of capturing it globally.
         services.TryAddScoped<IPublicationActivator, PublicationActivator>();
@@ -137,12 +128,14 @@ public class WorkflowsPublishingFeature : IShellFeature
         services.TryAddScoped<ActivityTreeProjector>();
         services.TryAddScoped<WorkflowExecutableAuthoredInputsSidecar>();
         services.TryAddScoped<ExecutableNodeCompiler>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, WorkflowReferencePinSource>());
         // Spec 261 FR-513: the side-effect profile the compiler would compile, for design-time validators.
         services.TryAddScoped<IActivitySideEffectProfileReader, ActivitySideEffectProfileReader>();
         services.TryAddScoped<WorkflowExecutablePlacementSidecarContext>();
         services.TryAddScoped<IActivityTemplateProviderCompilerRegistry, ActivityTemplateProviderCompilerRegistry>();
         services.TryAddScoped<IActivityTemplateDependencyDiscovererRegistry, ActivityTemplateDependencyDiscovererRegistry>();
         services.TryAddSingleton<IActivityPlacementHasher, Sha256ActivityPlacementHasher>();
+        services.TryAddScoped<IGlobalClrActivityMaterialReader, GlobalClrActivityMaterialReader>();
         services.TryAddScoped<ActivityTemplatePlacer>();
         services.TryAddScoped<IActivityTemplateCompiler, ActivityTemplateCompiler>();
         services.TryAddScoped<IActivityPublicationReadiness, ActivityPublicationReadiness>();
@@ -167,7 +160,6 @@ public class WorkflowsPublishingFeature : IShellFeature
         // event. Only acts on claims whose source opted in (PublishOnReconcile); never throws.
         services.AddEventHandler<WorkflowVersionsReconciled, PublishReconciledWorkflowVersions>();
         services.TryAddScoped<IWorkflowExecutableCompiler, WorkflowExecutableCompiler>();
-        services.TryAddSingleton(TimeProvider.System);
         services.AddRequestHandlersFrom(assembly);
     }
 }

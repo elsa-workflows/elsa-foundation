@@ -10,7 +10,7 @@ Choose a path:
 
 - [Try Elsa locally](essentials/quickstart.md), then [create your first workflow](essentials/first-workflow.md).
 - [Essentials](essentials/README.md) for the server, source-build instructions, and architecture.
-- [Extensions](extensions/README.md) for optional modules and their extension points.
+- [Extensions](extensions/README.md) for optional modules and their extension points, or [find packages and test a custom activity](extensions/README.md#find-elsa-4-preview-packages-for-a-custom-activity).
 - [Studio](studio/README.md) for the visual client and the documented Workbench pairing.
 
 `Elsa.Workbench` is a reference host that composes Elsa features; a custom host can include a different set. Studio is the visual client used with that server. The quickstart uses a pinned, recorded image pair.

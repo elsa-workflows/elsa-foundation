@@ -8,6 +8,7 @@ namespace Elsa3.Activities.Design.Import.Endpoints;
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ReusableActivityImportSelectionRequest))]
 [JsonSerializable(typeof(ReusableActivityImportApplyHttpRequest))]
+[JsonSerializable(typeof(ReusableActivityDraftApplyHttpRequest))]
 [JsonSerializable(typeof(ReusableActivityImportUploadResult))]
 [JsonSerializable(typeof(ReusableActivityImportAnalysisPage))]
 [JsonSerializable(typeof(ReusableActivityImportSelectionReadiness))]
@@ -34,4 +35,11 @@ internal sealed record ReusableActivityImportProblem(
     string Instance,
     string ErrorCode,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<Elsa3MigrationDiagnostic>? Diagnostics);
+    IReadOnlyList<Elsa3MigrationDiagnostic>? Diagnostics)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDefinitionId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowDraftId { get; init; }
+}

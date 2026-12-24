@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using Elsa.Activities.Flowchart.Exceptions;
 using Elsa.Activities.Flowchart.Internal;
 using Elsa.Activities.Runtime.Core.Abstractions;
@@ -8,6 +10,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using ActivityApi = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Flowchart.Activities;
 
@@ -24,17 +27,22 @@ namespace Elsa.Activities.Flowchart.Activities;
 /// (surfacing a composite incident), mirroring the <c>Parallel</c> composite's default-threshold behavior where
 /// a single faulted branch faults the join. The faulted leaf keeps its own blocking incident regardless.
 /// </remarks>
-[Activity(Icon = "Workflow")]
+[Activity("Elsa.Flowchart", Icon = "Workflow")]
 [ActivityStructure("elsa.flowchart.structure", "1.0.0", Mode = "flowchart", SupportsScopedVariables = true)]
 [ActivityChildSlot("Flowchart.Activities", "activities", "Activities", ActivityChildSlotCardinalities.Many)]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Flowchart(FlowchartExecutionEngine executionEngine) : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler
+[ActivityApi.LegacyCompositeCheckpoint("Kernel.Native.Flowchart")]
+public sealed partial class Flowchart(FlowchartExecutionEngine executionEngine) : ActivityApi.CompositeActivity, IActivity,
+    IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler
 {
     public const string ActivitiesSlotName = "Flowchart.Activities";
     public const string StructureKind = "elsa.flowchart.structure";
     public const string StructureSchemaVersion = "1.0.0";
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("Flowchart must be invoked through its structural callbacks.");
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext context) => executionEngine.StartAsync(context);
 

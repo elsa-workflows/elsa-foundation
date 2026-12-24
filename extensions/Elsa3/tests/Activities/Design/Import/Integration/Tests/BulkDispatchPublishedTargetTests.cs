@@ -1,7 +1,8 @@
 using System.Net;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
+using Kernel.Foundation.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -31,9 +32,9 @@ public sealed class BulkDispatchPublishedTargetTests
         var run = await host.RunAsync(caller);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Contains(run.Activities, state => state.Execution.ExecutableNodeId == "after" && state.Status == ActivityExecutionStatus.Completed);
-        var children = await host.ReadAsync(services => services.GetRequiredService<IWorkflowExecutionStateStore>().ListAsync().AsTask());
-        Assert.Equal(3, children.Count(execution => execution.PinnedExecutable.ArtifactId == target.ArtifactId &&
-                                                    execution.Status == WorkflowExecutionStatus.Completed));
+        Assert.Contains(run.Activities, state => state.AuthoredActivityId == "after" && state.Status == ActivityExecutionStatus.Completed);
+        var targetDefinitionId = Elsa3ImportHost.Required(targetImport.Item("output-target-v1"), "workflowDefinitionId");
+        var children = await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync(targetDefinitionId).ToListAsync();
+        Assert.Equal(3, children.Count(child => child.Run.Workflow == target.ArtifactId && child.View.Header.Status == ActorStatus.Finished));
     }
 }

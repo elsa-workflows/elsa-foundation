@@ -3,10 +3,21 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <summary>Deterministic identity of the source reference minted for an activation.</summary>
 public static class WorkflowActivationReferenceIdentity
 {
+    private const string Prefix = "activation-ref:";
+
     public static string Create(string activationId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(activationId);
-        return $"activation-ref:{activationId}";
+        return Prefix + activationId;
+    }
+
+    /// <summary>The activation whose reference <paramref name="sourceReferenceId"/> names, or <see langword="null"/> for any other reference.</summary>
+    public static string? ActivationIdOf(string sourceReferenceId)
+    {
+        ArgumentNullException.ThrowIfNull(sourceReferenceId);
+        return sourceReferenceId.StartsWith(Prefix, StringComparison.Ordinal) && sourceReferenceId.Length > Prefix.Length
+            ? sourceReferenceId[Prefix.Length..]
+            : null;
     }
 }
 
@@ -19,7 +30,10 @@ public enum WorkflowActivationOutcome
     Failed,
     Deactivated,
     AlreadyInactive,
-    ChannelNotAllowed
+    ChannelNotAllowed,
+
+    /// <summary>The exact slot transition committed and its external serving projection still needs acknowledgment.</summary>
+    CommittedPending
 }
 
 /// <summary>Which step of the activation lifecycle failed.</summary>
@@ -43,7 +57,10 @@ public enum WorkflowActivationStep
     /// A kernel host refused what the executable would serve beside the rest of its serving set: a route that conflicts,
     /// or a recurring start trigger it does not accept. Nothing was minted.
     /// </summary>
-    ServingCheck
+    ServingCheck,
+
+    /// <summary>A persisted node no longer has a compatible installed activity and its slot needs republishing.</summary>
+    ActivityRegistration
 }
 
 /// <summary>Where one activation's serving projection stands in a projection store.</summary>

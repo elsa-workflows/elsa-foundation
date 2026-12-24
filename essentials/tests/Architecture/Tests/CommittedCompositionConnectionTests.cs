@@ -1,5 +1,6 @@
 using System.Reflection;
 using CShells.Configuration;
+using CShells.Features;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -90,7 +91,8 @@ public sealed class CommittedCompositionConnectionTests
     /// </summary>
     private static readonly HashSet<string> ContextSharingFeatures = new(StringComparer.Ordinal)
     {
-        "WorkflowsDashboardEntityFrameworkCore"
+        "WorkflowsDashboardPortfolioEntityFrameworkCore",
+        "WorkflowsRuntimePublicationEntityFrameworkCorePersistence"
     };
 
     // The compose stacks run in Production, where shells.Production.json sits above the composition the stack
@@ -99,14 +101,14 @@ public sealed class CommittedCompositionConnectionTests
     // class does not care about connections.
     [Theory]
     [InlineData("docker-compose.yml", "docker/compose/elsa-workbench.shells.json")]
-    [InlineData("docker-compose.images.yml", "apps/Elsa.Workbench.Host/shells.json")]
+    [InlineData("docker-compose.images.yml", "server/apps/Elsa.Workbench.Host/shells.json")]
     public void Every_ef_feature_a_production_compose_stack_composes_resolves_a_connection(string composeFile, string shellsJson) =>
         AssertEveryEfFeatureResolves(ComposeStack(composeFile, shellsJson), $"{composeFile} over {shellsJson}");
 
     // The compositions a host runs directly, with no overlay and no environment.
     [Theory]
-    [InlineData("apps/Elsa.Workbench.Host/shells.json")]
-    [InlineData("apps/Elsa.Workbench.Host/shells.baseline.json")]
+    [InlineData("server/apps/Elsa.Workbench.Host/shells.json")]
+    [InlineData("server/apps/Elsa.Workbench.Host/shells.baseline.json")]
     public void Every_ef_feature_a_committed_shell_composition_composes_resolves_a_connection(string shellsJson) =>
         AssertEveryEfFeatureResolves(
             WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).Build(),
@@ -120,14 +122,14 @@ public sealed class CommittedCompositionConnectionTests
     /// no longer throws.
     /// </summary>
     [Theory]
-    [InlineData("apps/Elsa.Workbench.Host/shells.json")]
-    [InlineData("apps/Elsa.Workbench.Host/shells.baseline.json")]
+    [InlineData("server/apps/Elsa.Workbench.Host/shells.json")]
+    [InlineData("server/apps/Elsa.Workbench.Host/shells.baseline.json")]
     public void Every_ef_feature_a_committed_shell_composition_composes_selects_sqlite(string shellsJson)
     {
         var configuration = WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).Build();
         var failures = Features(configuration)
             .Where(entry => EfFeatures.ContainsKey(entry.Key))
-            .Select(entry => (entry.Key, Provider: string.IsNullOrWhiteSpace(entry["Provider"]) ? EfFeatures[entry.Key].Provider : entry["Provider"]!))
+            .Select(entry => (entry.Key, Provider: ProviderFor(entry)))
             .Where(entry => EfRelationalProviderBinding.Normalize(entry.Provider) != "sqlite")
             .Select(entry => $"  {entry.Key} selects {entry.Provider}.")
             .Order(StringComparer.Ordinal)
@@ -170,7 +172,8 @@ public sealed class CommittedCompositionConnectionTests
     private static IConfiguration ComposeStack(string composeFile, string shellsJson) =>
         WorkbenchConfiguration()
             .AddJsonFile(Path.Join(RepoRoot, shellsJson))
-            .AddJsonFile(Path.Join(RepoRoot, "apps", "Elsa.Workbench.Host", "shells.Production.json"))
+            .AddJsonFile(Path.Join(RepoRoot, "server/apps", "Elsa.Workbench.Host", "shells.Production.json"))
+            .AddJsonFile(Path.Join(RepoRoot, "server/apps", "Elsa.Workbench.Host", "shells.Actor.Production.json"))
             .AddInMemoryCollection(ReadWorkbenchEnvironment(Path.Join(RepoRoot, "docker", "compose", composeFile))
                 .Select(entry => KeyValuePair.Create(entry.Key.Replace("__", ":"), (string?)entry.Value)))
             .Build();
@@ -182,18 +185,63 @@ public sealed class CommittedCompositionConnectionTests
     /// deployment moved its connection string out of <c>environment:</c> and into an appsettings file.
     /// </summary>
     private static IConfigurationBuilder WorkbenchConfiguration() =>
-        new ConfigurationBuilder().AddJsonFile(Path.Join(RepoRoot, "apps", "Elsa.Workbench.Host", "appsettings.json"));
+        new ConfigurationBuilder().AddJsonFile(Path.Join(RepoRoot, "server/apps", "Elsa.Workbench.Host", "appsettings.json"));
 
     private static IEnumerable<(string Name, IConfiguration Configuration)> Compositions()
     {
         yield return ("docker-compose.yml", ComposeStack("docker-compose.yml", "docker/compose/elsa-workbench.shells.json"));
-        yield return ("docker-compose.images.yml", ComposeStack("docker-compose.images.yml", "apps/Elsa.Workbench.Host/shells.json"));
-        foreach (var shellsJson in new[] { "apps/Elsa.Workbench.Host/shells.json", "apps/Elsa.Workbench.Host/shells.baseline.json" })
+        yield return ("docker-compose.images.yml", ComposeStack("docker-compose.images.yml", "server/apps/Elsa.Workbench.Host/shells.json"));
+        foreach (var shellsJson in new[] { "server/apps/Elsa.Workbench.Host/shells.json", "server/apps/Elsa.Workbench.Host/shells.baseline.json" })
             yield return (shellsJson, WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).Build());
     }
 
-    private static IEnumerable<IConfigurationSection> Features(IConfiguration configuration) =>
-        configuration.GetSection("CShells:Shells:default:Features").GetChildren();
+    [Fact]
+    public void Connection_checks_use_the_winning_shell_settings_before_applying_Elsa_defaults()
+    {
+        const string feature = "DiagnosticsOpenTelemetryEntityFrameworkCore";
+        const string shell = "CShells:Shells:default";
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile(Path.Join(RepoRoot, "docker/compose/elsa-workbench.shells.json"))
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"{shell}:Values:Engine"] = "PostgreSql",
+                [$"{shell}:Values:Store"] = "Telemetry",
+                [$"{shell}:Configuration:{feature}:Provider"] = "$value:Overridden",
+                [$"{shell}:Features:{feature}:Provider"] = "$value:Engine",
+                [$"{shell}:Features:{feature}:ConnectionName"] = "$value:Store"
+            }).Build();
+
+        var settings = Features(configuration).Single(entry => entry.Key == feature);
+        Assert.Equal("PostgreSql", settings.Provider);
+        Assert.Equal("Telemetry", settings.ConnectionName);
+
+        configuration[$"{shell}:Features:{feature}:Provider"] = "$value:Missing";
+        var error = Assert.Throws<InvalidOperationException>(() => Features(configuration));
+        Assert.Contains($"{feature}:Provider", error.Message);
+    }
+
+    private sealed record ConnectionSettings(string Key, string? Provider, string? ConnectionName, string? ConnectionString);
+
+    private static IReadOnlyList<ConnectionSettings> Features(IConfiguration configuration)
+    {
+        var shell = configuration.GetSection("CShells:Shells:default");
+        var inspection = ShellConfigurationInspector.Inspect(new ShellBuilder(shell.Key).FromConfiguration(shell),
+            EfFeatures.Keys.Select(name => new ShellFeatureDescriptor(name)), hostConfiguration: configuration);
+
+        // The catalog covers the EF features checked here. Keep every requested name for the coverage guard.
+        // A missing reference must fail before the resolver can mistake it for an omitted setting.
+        foreach (var diagnostic in inspection.Diagnostics.Where(d => !d.IsConditional && d.Code == "MissingValue"))
+            throw new InvalidOperationException($"Missing named value for {diagnostic.Path}.");
+
+        return inspection.RequestedFeatures.Select(name => new ConnectionSettings(name,
+            Setting(name, "Provider"), Setting(name, "ConnectionName"), Setting(name, "ConnectionString"))).ToArray();
+
+        string? Setting(string name, string key) =>
+            inspection.BindingPreview.GetValueOrDefault($"{name}:{key}")?.GetValue();
+    }
+
+    private static string ProviderFor(ConnectionSettings entry) =>
+        string.IsNullOrWhiteSpace(entry.Provider) ? EfFeatures[entry.Key].Provider : entry.Provider;
 
     private static void AssertEveryEfFeatureResolves(IConfiguration configuration, string composition)
     {
@@ -211,11 +259,11 @@ public sealed class CommittedCompositionConnectionTests
             Environment.NewLine + string.Join(Environment.NewLine, failures));
     }
 
-    private static string? Failure(IServiceProvider services, IConfigurationSection entry)
+    private static string? Failure(IServiceProvider services, ConnectionSettings entry)
     {
-        var provider = string.IsNullOrWhiteSpace(entry["Provider"]) ? EfFeatures[entry.Key].Provider : entry["Provider"]!;
-        var source = string.IsNullOrWhiteSpace(entry["ConnectionString"])
-            ? $"ConnectionStrings:{(string.IsNullOrWhiteSpace(entry["ConnectionName"]) ? ConnectionNameFor(entry.Key) : entry["ConnectionName"]!)}"
+        var provider = ProviderFor(entry);
+        var source = string.IsNullOrWhiteSpace(entry.ConnectionString)
+            ? $"ConnectionStrings:{(string.IsNullOrWhiteSpace(entry.ConnectionName) ? ConnectionNameFor(entry.Key) : entry.ConnectionName)}"
             : "its ConnectionString";
         try
         {
@@ -225,8 +273,8 @@ public sealed class CommittedCompositionConnectionTests
                 services,
                 entry.Key,
                 provider,
-                entry["ConnectionString"],
-                entry["ConnectionName"],
+                entry.ConnectionString,
+                entry.ConnectionName,
                 ConnectionNameFor(entry.Key));
 
             // Name the keyword Sqlite rejected rather than the connection string itself: these settings are

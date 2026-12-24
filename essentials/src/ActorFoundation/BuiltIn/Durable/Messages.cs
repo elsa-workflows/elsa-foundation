@@ -15,10 +15,18 @@ public enum History { Full, State, Minimal }
 /// <summary>What a message needs to create its target when the target does not exist.</summary>
 public sealed record CreationStart(long Generation, long Previous, string Intent);
 
+/// <param name="Labels">The birth labels in the canonical text <see cref="StartLabels.Encode"/> writes, or null for none. A
+/// label-free start serializes without the member, so its creation fingerprint is the one it had before labels existed.</param>
 public sealed record StartSpec(string Model, string Definition, string? Input = null, string? Parent = null, bool Ephemeral = false, History History = History.Full,
-    CreationStart? Creation = null, long ParentCreation = 0, TimeSpan? ShortWait = null)
+    CreationStart? Creation = null, long ParentCreation = 0, TimeSpan? ShortWait = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Labels = null)
 {
     internal string? FoundationInlineTenant { get; init; }
+    // Set for a durable start whose first turn commits inline: the receipt key of the same operation on durable
+    // admission, so a repeated operation is recognised whichever route its attempts take.
+    internal string? InlineCommitOperation { get; init; }
+    internal bool RequiresInlineCommit => InlineCommitOperation is not null;
 }
 
 public sealed record SendOptions(TimeSpan? Delay = null, StartSpec? Start = null, long? TargetCreation = null, long? DueAt = null);
@@ -61,6 +69,7 @@ internal sealed record FoundationOperatorCommand(string? Selection)
     internal bool RootThenDelete { get; init; }
     internal bool RootHeldReply { get; init; }
     internal ParkRecoveryMode? RecoverMode { get; init; }
+    internal string? FailedDeliveryProof { get; init; }
     internal IReadOnlyList<string>? RecoverHandles { get; init; }
     // A qualified root recover: the Park mark its selection sealed, the admission's ordinary window in milliseconds
     // for the rows it restores or clears, and the store's Park facts read when it was polled.
@@ -75,8 +84,39 @@ internal sealed record FoundationTerminalStamp(long Revision, long At);
 
 internal sealed record FoundationParkMark(long Revision, long At);
 
+internal sealed record FoundationRootParkTimer(string Id, long Sequence, ParkKeepReason? KeptBy, long Bytes, string Envelope)
+{
+    internal static string Digest(Message timer) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        DurableKeyJson.CodeUnits(DurableKeyJson.Write(new { timer.Id, timer.Kind, timer.Due, timer.Payload }))));
+
+    // The SQLite wire holds escaped text in base64. PostgreSQL splits it into a compact byte column.
+    internal static long RearmBytes(ParkTimerRecipe recipe)
+    {
+        if (recipe.Payload is not { } payload) return InMemoryStore.RestoreWaitAllowance;
+        long size = System.Text.Encoding.UTF8.GetByteCount(payload);
+        if (payload.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(payload)) size = (size + 2) / 3 * 4;
+        return InMemoryStore.RestoreWaitAllowance + size;
+    }
+}
+
+internal sealed record FoundationFailedParkDelivery(string Id, long Scope, long Sequence, long Bytes, string Proof,
+    string? EventKey, string? EventWait, string? EventId, string Target, int Partition);
+
 internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, int Arrived, int Consumed, bool FitsPage, string KeptDigest)
 {
+    internal FoundationFailedParkDelivery? FailedInput { get; init; }
+    internal bool RetryFitsPage { get; init; }
+    internal bool RestoresFailedDelivery(FoundationOperatorCommand command) =>
+        command.RecoverMode == ParkRecoveryMode.Retry && RetryFitsPage &&
+        FailedInput is { } input && input.Proof == command.FailedDeliveryProof;
+
+    internal Message? InlineRetry { get; init; }
+    internal bool KeepsInlineRetry { get; init; }
+    internal bool KeepsQueuedCreator { get; init; }
+    internal string? RecoverableJobRegistry { get; init; }
+    internal bool KeepsRegisteredJob { get; init; }
+    internal string? RestorableTimers { get; init; }
+
     // S5b: the row holds jobs, children, custom handles or subscriptions, which a parked Terminate cannot dispose of yet.
     internal bool Outstanding { get; init; }
     // S5b-3a: a pending row other than a direct input, which the retirement of a Terminate-then-delete refuses.
@@ -88,6 +128,14 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, int Arr
     internal string? Clearing { get; init; }
     internal long Cleared { get; init; }
     internal int Page { get; init; }
+    internal const int MaxProtectionRefusals = 5;
+    internal long ProtectionRefusals { get; init; }
+
+    internal bool StopsForUnreadableProtection => ProtectionRefusals >= MaxProtectionRefusals - 1;
+    internal static string ProtectionRefusal(string operation) => Json.Write(new { Outcome = "refused", Operation = operation, Reason = "unavailable" });
+    internal static string ProtectionStopped(string operation, long cleared) =>
+        Json.Write(new { Outcome = "clearing-stopped", Operation = operation, Reason = "unavailable", Cleared = cleared });
+
     // S5b-2: the store marks the root's pending inputs unseen in a clearing's Open (EfStore.ClearsParkInPages), so the owner
     // forgets the copies it read ahead and the poll withholds them until the end.
     internal bool ClearsInPages { get; init; }
@@ -103,6 +151,9 @@ public sealed record Message(
     // Qualified identity returned with a generated creator by its PostgreSQL poll. Never accepted from external ingress.
     internal (string Actor, string Tenant, string Reference)? FoundationRootBinding { get; init; }
     internal bool BindFoundationChild { get; init; }
+    internal bool FoundationRootChildNotice { get; init; }
+    internal bool FoundationRootChildInput { get; init; }
+    internal (string Tenant, string ActorType)? FoundationScheduleControl { get; init; }
     internal bool StoreStartInputOnce { get; init; }
     internal Message? StoredEnvelope { get; init; }
     internal EventMatch? ProjectedEvent { get; init; }
@@ -143,7 +194,8 @@ public sealed record Message(
     // Creation provenance is assigned by the accepted event insert or StartChild. Outside entry points
     // discard their supplied scope. Ordinary application sends can address an already running child.
     internal bool SuppliedCreator => Start is not null &&
-        (Target.ChildAddress && InboxScope != InboxKey.ChildCreatorScope ||
+        (Target.ChildAddress && InboxScope != InboxKey.ChildCreatorScope &&
+            !(BindFoundationChild && FoundationRootBinding is not null) ||
          Target.EventStartAddress && (EventMatch is null || InboxScope > -2));
     public T Read<T>() => Json.Read<T>(Payload!);
 }

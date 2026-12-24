@@ -213,7 +213,7 @@ public sealed class WorkflowExecutableCompiler(
                     projection,
                     state.Variables,
                     activity.NodeId,
-                    CompileBoundaryInputs(activity, publication.Contract, template.Root.Descriptor, policyNodeCompiler.ConversionCompilerFor(template.Root.Descriptor, request.Warnings, activity.NodeId), callWorkflowInputs, out var effectiveInputs));
+                    CompileBoundaryInputs(activity, publication.Contract, template.Root, policyNodeCompiler.ConversionCompilerFor(template.Root, request.Warnings, activity.NodeId), callWorkflowInputs, out var effectiveInputs));
                 compiledBoundaryInputs.Add(activity.NodeId, effectiveInputs);
                 var outputCaptures = outputCaptureCompiler.CompileBoundaryOutputs(
                     activity.NodeId,
@@ -378,7 +378,7 @@ public sealed class WorkflowExecutableCompiler(
     private static IReadOnlyDictionary<string, RuntimeInputBinding> CompileBoundaryInputs(
         Elsa.Workflows.Design.Core.Models.ActivityNode activity,
         Elsa.Activities.Design.Core.Models.ActivityContract contract,
-        RuntimeActivityDescriptor boundaryDescriptor,
+        ExecutableNode templateRoot,
         RuntimeInputBindingCompiler compiler,
         IReadOnlyCollection<InputDefinition> workflowInputs,
         out ImmutableArray<ArgumentState> effectiveInputs)
@@ -416,7 +416,7 @@ public sealed class WorkflowExecutableCompiler(
         // whole node before any input is compiled.
         compiler.EnsureSecretBindingsAdmissible(
             activity.NodeId,
-            boundaryDescriptor,
+            templateRoot,
             inputStates.Where(x => x.State is not null).Select(x => x.State!));
         var result = new Dictionary<string, RuntimeInputBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var (input, inputState) in inputStates)
@@ -660,14 +660,14 @@ public sealed class WorkflowExecutableCompiler(
         }
 
         var conflictingNode = snapshot
-            .GroupBy(claim => claim.ExecutableNodeId, StringComparer.Ordinal)
+            .GroupBy(claim => (claim.ExecutableNodeId, claim.ReferenceInput))
             .FirstOrDefault(group => group
                 .Select(claim => (claim.ArtifactId, claim.ArtifactHash))
                 .Distinct()
                 .Skip(1)
                 .Any());
         if (conflictingNode is not null)
-            throw new ArgumentException($"Executable node '{conflictingNode.Key}' has conflicting dependency claims.");
+            throw new ArgumentException($"Executable node '{conflictingNode.Key.ExecutableNodeId}' has conflicting dependency claims.");
 
         var dependencies = new List<WorkflowExecutableDependency>();
         foreach (var artifactGroup in snapshot

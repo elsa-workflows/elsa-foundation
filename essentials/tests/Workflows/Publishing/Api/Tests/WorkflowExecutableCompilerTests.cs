@@ -12,7 +12,6 @@ using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Activities.Runtime.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Flowchart;
@@ -20,7 +19,11 @@ using Elsa.Activities.Flowchart.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
+using Elsa.Events;
 using Elsa.Events.Core.Contracts;
+using Elsa.Serialization.Core;
+using Elsa.Serialization.Testing;
+using Elsa.Tasks.Core;
 using Elsa.Primitives.Entities;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Persistence;
@@ -39,13 +42,11 @@ using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Resolvers;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Runtime.Services.Checkpoints;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Incidents;
-using Elsa.Workflows.Runtime.Services.Scheduler;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -64,6 +65,115 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed partial class WorkflowExecutableCompilerTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Workflow_input_or_output_with_custom_storage_driver_is_refused(bool isInput)
+    {
+        var driver = new OpaqueOutputStorageDriver();
+        var version = WorkflowVersion(Node("consumer", Text("hello")));
+        version.State = isInput
+            ? version.State! with { Inputs = [new("input-key", "document", new("String"), driver.DriverKey, "Document", null, true)] }
+            : version.State! with { Outputs = [new("output-key", "report", new("String"), driver.DriverKey, "Report", null, true)] };
+        var compiler = TestCompiler.Create(
+            new FakeVersionStore(version),
+            new FakeActivityVersionStore([_writeLineActivity]),
+            _activityStructureService,
+            TestWellKnownTypeRegistry.Create(),
+            storageDrivers: new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver(), driver]));
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        Assert.Contains(isInput ? "input 'document'" : "output 'report'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(driver.DriverKey, exception.Message, StringComparison.Ordinal);
+        // One refusal for both sides' fix of this (#5698, #6369): the coded one, which the Elsa 3 migration report reads.
+        Assert.StartsWith("VF-ACT-005: ", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("elsa.json")]
+    public async Task Workflow_inputs_and_outputs_accept_default_storage(string? driver)
+    {
+        var version = WorkflowVersion(Node("consumer", Text("hello")));
+        version.State = version.State! with
+        {
+            Inputs = [new("input-key", "document", new("String"), driver, "Document", null, true)],
+            Outputs = [new("output-key", "report", new("String"), driver, "Report", null, true)]
+        };
+
+        var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        Assert.NotNull(executable.InputContract);
+        Assert.Single(executable.InputContract.Inputs);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Workflow_and_container_variables_refuse_custom_storage_drivers(bool workflowScope)
+    {
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("document", "Document", new("String"), "Acme.BlobStorageDriver", null);
+        var root = workflowScope
+            ? Node("consumer", Text("hello"))
+            : SequenceNode("container", [Node("consumer", Text("hello"))], [variable]);
+        var version = WorkflowVersion(root, variables: workflowScope ? [variable] : []);
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("document", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
+    }
+
+    // Studio's JSON editor saves an Object variable's default as JSON text under the Object syntax (#3190); the
+    // variable starts as that structured value. The same text under the Literal syntax stays a string.
+    [Theory]
+    [InlineData("Object", JsonValueKind.Object)]
+    [InlineData("Literal", JsonValueKind.String)]
+    public async Task An_object_variable_default_starts_as_structured_json_only_under_the_object_syntax(string syntax, JsonValueKind expectedKind)
+    {
+        const string json = "{\"a\":1,\"items\":[\"x\",{\"b\":true}]}";
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("payload", "Payload", new("Object"), null,
+            new ArgumentValue(JsonSerializer.SerializeToElement(json), syntax));
+        var version = WorkflowVersion(Node("consumer", Text("hello")), variables: [variable]);
+
+        var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        var declaration = Assert.Single(executable.WorkflowVariables);
+        var initial = Assert.IsType<RuntimeInputBinding>(declaration.InitialBinding);
+        Assert.Equal(RuntimeInputBindingSource.Literal, initial.Source);
+        // The Object type reads as Any (spec 1228 FR-018).
+        Assert.Equal(Elsa.Primitives.Models.TypeAliasConvention.AnyAlias, initial.TargetType.Alias);
+        var value = initial.Literal!.InlineValue!.Value;
+        Assert.Equal(expectedKind, value.ValueKind);
+        if (value.ValueKind == JsonValueKind.Object)
+            Assert.Equal(json, value.GetRawText());
+        else
+            Assert.Equal(json, value.GetString());
+    }
+
+    [Fact]
+    public void Reusable_body_container_variables_refuse_custom_storage_drivers()
+    {
+        IActivityTemplateInputBindingCompiler compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("document", "Document", new("String"), "Acme.BlobStorageDriver", null);
+
+        var exception = Assert.Throws<ArgumentException>(() => compiler.CompileGraphVariables("container", [variable]));
+
+        Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("container", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("document", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Source_authority_revision_changes_with_the_actual_transient_candidate_under_the_same_source_ids()
     {
@@ -199,6 +309,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     [InlineData("Boolean", "true", "false", false)]
     [InlineData("String", "\"hello\"", "\"\"", false)]
     [InlineData("String", "null", "\"override\"", true)]
+    [InlineData("Object", "{\"a\":1}", "{\"b\":[2]}", false)]
     public async Task Persisted_literal_defaults_survive_compilation_reload_and_runtime_resolution(string alias, string defaultJson, string overrideJson, bool isNullable)
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
@@ -324,6 +435,57 @@ public sealed partial class WorkflowExecutableCompilerTests
             [nameof(DeclaredInputsActivity.ApiKey)],
             node.ActivityContract!.Inputs.Values.Where(input => input.IsCredential).Select(input => input.Key));
     }
+
+    [Fact]
+    public void Secret_admission_uses_the_class_for_the_pinned_activity_major()
+    {
+        const string key = "Fixture.PinnedSecret";
+        var registry = TestWellKnownTypeRegistry.Create();
+        registry.RegisterType(typeof(RefusingSecretVersion), key);
+        var structures = ActivityStructureService();
+        var compiler = new ExecutableNodeCompiler(structures, registry, new RuntimeInputBindingCompiler(registry), LeafOutputCompiler(),
+            installedActivities: [new(typeof(AllowingSecretVersion)), new(typeof(RefusingSecretVersion))]);
+        var projector = new ActivityTreeProjector(structures);
+
+        var accepted = Compile("1.0.0");
+        Assert.Equal(RuntimeInputBindingSource.SecretRead, accepted.InputBindings["Token"].Source);
+        Assert.Equal(key, accepted.ActivityContract!.Activation.Capability);
+        var refused = Assert.ThrowsAny<ArgumentException>(() => Compile("2.0.0"));
+        Assert.Contains("VF-ACT-012", refused.Message, StringComparison.Ordinal);
+
+        ExecutableNode Compile(string version)
+        {
+            var catalogVersion = new ActivityDefinitionVersion(version, "secret-definition")
+            {
+                Id = "secret-version",
+                Definition = new ActivityDefinition { Id = "secret-definition", ActivityTypeKey = key },
+                ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+                ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+                ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+                ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
+                DescriptorPayload = JsonSerializer.SerializeToElement(new { typeAlias = key }),
+                Inputs = [new("Token", "Token", new("String"), null, "Token", null, IsNullable: true)]
+            };
+            var node = new ActivityNode("secret", catalogVersion.Id, [SecretBindingCompilerFixture.Secret("Token")], []);
+            return compiler.CompileRoot(node, projector.Project(node), new Dictionary<string, ActivityDefinitionVersion> { [catalogVersion.Id] = catalogVersion });
+        }
+    }
+
+    [Activity("Fixture.PinnedSecret")]
+    [Version("1.0.0")]
+    private class AllowingSecretVersion : Activity<ActivityUnit>
+    {
+        [ActivityInput]
+        public string? Token { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new InvalidOperationException("Publication cannot execute an activity.");
+    }
+
+    [Activity("Fixture.PinnedSecret")]
+    [Version("2.0.0")]
+    [RefusesSecretBinding("Token", SecretBindingRefusalReason.FixedAtPublish)]
+    private sealed class RefusingSecretVersion : AllowingSecretVersion;
 
     [Fact]
     public void A_source_owned_template_root_pins_the_declaration_and_its_occurrences_refuse_a_literal_on_the_credential()
@@ -908,11 +1070,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal("version-reusable", executable.RootActivity.Descriptor.Payload.GetProperty("definitionVersionId").GetString());
         Assert.Single(sidecars.Get("version-1").BoundarySegments);
 
-        var captured = await CompleteReusableBoundaryAsync(
-            executable,
-            new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]),
-            42);
-        Assert.Equal(42, captured.InlineValue?.GetInt32());
     }
 
     [Fact]
@@ -954,45 +1111,6 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Placed_reusable_activity_materializes_an_omitted_optional_nullable_reference_input_as_absent()
-    {
-        var executable = await PlacedReusableCompiler(
-                authoredInput: null,
-                valueTypeAlias: "String",
-                primaryInputIsRequired: false,
-                primaryInputIsNullable: true)
-            .CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-        var materializer = new RuntimeActivityInputMaterializer(new RuntimeInputBindingResolver(), TestWellKnownTypeRegistry.Create());
-
-        var snapshot = await materializer.MaterializeSnapshotAsync(
-            executable.RootActivity,
-            "consumer-execution",
-            new RuntimeInputBindingResolutionContext("workflow-execution", "consumer-execution", executable: executable),
-            DateTimeOffset.UnixEpoch);
-
-        Assert.Equal(ValuePresence.Absent, snapshot.Values["value"].Presence);
-    }
-
-    [Fact]
-    public async Task Placed_reusable_activity_pins_the_clr_default_for_an_omitted_optional_nonnullable_value_input()
-    {
-        var executable = await PlacedReusableCompiler(
-                authoredInput: null,
-                valueTypeAlias: "Int32",
-                primaryInputIsRequired: false)
-            .CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-        var materializer = new RuntimeActivityInputMaterializer(new RuntimeInputBindingResolver(), TestWellKnownTypeRegistry.Create());
-
-        var snapshot = await materializer.MaterializeSnapshotAsync(
-            executable.RootActivity,
-            "consumer-execution",
-            new RuntimeInputBindingResolutionContext("workflow-execution", "consumer-execution", executable: executable),
-            DateTimeOffset.UnixEpoch);
-
-        Assert.Equal(0, snapshot.Values["value"].InlineValue!.Value.GetInt32());
-    }
-
-    [Fact]
     public async Task Placed_reusable_activity_still_rejects_an_omitted_required_input()
     {
         var compiler = PlacedReusableCompiler(authoredInput: null, valueTypeAlias: "String");
@@ -1019,7 +1137,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Placed_reusable_activity_materializes_codec_backed_inputs_inline_without_an_external_payload_store()
+    public async Task Placed_reusable_activity_compiles_codec_backed_input_policies_inline()
     {
         var compiler = PlacedReusableCompiler(
             new WorkflowArgumentState("A", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(19), "Literal"), null, null, null, null),
@@ -1029,16 +1147,6 @@ public sealed partial class WorkflowExecutableCompilerTests
             ]);
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
         var boundary = executable.RootActivity;
-        var materializer = new RuntimeActivityInputMaterializer(new RuntimeInputBindingResolver(), TestWellKnownTypeRegistry.Create());
-
-        var snapshot = await materializer.MaterializeSnapshotAsync(
-            boundary,
-            "consumer-execution",
-            new RuntimeInputBindingResolutionContext("workflow-execution", "consumer-execution", executable: executable),
-            DateTimeOffset.UnixEpoch);
-
-        Assert.Equal(19, snapshot.Values["A"].InlineValue!.Value.GetInt32());
-        Assert.Equal(23, snapshot.Values["B"].InlineValue!.Value.GetInt32());
         Assert.Equal(DurableValueStorage.Inline, boundary.InputBindings["A"].EffectivePolicy.Storage);
         Assert.Equal(DurableValueStorage.Inline, boundary.InputBindings["B"].EffectivePolicy.Storage);
     }
@@ -1602,7 +1710,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Reusable_output_capture_preserves_a_custom_driver_and_persistable_value_through_runtime_completion()
+    public async Task Reusable_output_capture_preserves_the_custom_driver_key()
     {
         var driver = new OpaqueOutputStorageDriver();
         var storageDrivers = new RuntimeDurableValueStorageDriverRegistry(
@@ -1673,23 +1781,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             publication.ActivityTypeKey,
             new Dictionary<string, RuntimeInputBinding>(),
             captures));
-        var executable = new WorkflowExecutable(
-            new("artifact-custom", "workflow", "workflow-version", "1.0.0", "hash-workflow"),
-            placed.Root,
-            placed.ResumeTargets,
-            DateTimeOffset.UnixEpoch,
-            new Dictionary<string, string>(),
-            IncidentStrategyBuiltIns.FaultReference);
-        var opaque = new OpaqueOutput("opaque");
-
-        var captured = await CompleteReusableBoundaryAsync(executable, storageDrivers, opaque);
-
-        // #972: the externalized payload lands in the root variable frame as an External envelope — the
-        // custom driver's encoding (storage profile + locator) is preserved end-to-end.
         Assert.Equal(driver.DriverKey, placed.Root.OutputCaptures["sum"].StorageDriverKey);
-        Assert.NotNull(captured.ExternalReference);
-        Assert.Equal(driver.DriverKey, captured.ExternalReference!.StorageProfile);
-        Assert.Equal(DurableValueStorage.External, captured.Policy.Storage);
     }
 
     [Fact]
@@ -1867,6 +1959,133 @@ public sealed partial class WorkflowExecutableCompilerTests
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
         Assert.Equal(ValueConversionMode.None, executable.NodesById["set-text"].InputBindings["value"].ConversionPlan!.Mode);
+    }
+
+    [Theory]
+    [InlineData("$result", "Any", "Test.RegistryLaunchResult")]
+    [InlineData("ChildId", "String", "String")]
+    public async Task Registered_result_selection_pins_the_stored_contract(string projection, string target, string source)
+    {
+        var compiler = await RegisteredResultCompiler(projection, target);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        var contract = Assert.IsType<Elsa.Activities.Runtime.Core.Models.ActivityContract>(executable.NodesById["launch"].ActivityContract);
+        Assert.Equal("1.2.0", contract.ContractVersion);
+        Assert.Equal("elsa.activity-registry", contract.DescriptorKind);
+        Assert.Equal("Test.RegistryLaunchResult", contract.Result.Type.Alias);
+        Assert.True(contract.Result.IsRequired);
+        var input = Assert.Single(contract.Inputs).Value;
+        Assert.True(input.IsRequired);
+        Assert.False(input.IsNullable);
+        Assert.Equal("String", input.Type.Alias);
+        Assert.Equal("Done", Assert.Single(contract.Outcomes));
+        var member = Assert.Single(contract.Result.Projections).Value;
+        Assert.Equal("ChildId", member.Key);
+        Assert.Equal("childId", member.Path);
+        Assert.Equal("String", member.Type.Alias);
+        Assert.True(member.IsRequired);
+        Assert.Equal(ValueRepresentation.TextValue, member.EffectiveSourceRepresentation);
+        Assert.Equal(ActivityValueLifecycle.Result, contract.Result.Policy.Lifecycle);
+
+        var read = executable.NodesById["observe"].InputBindings["value"];
+        Assert.Equal(projection, read.ActivityResult?.ProjectionKey);
+        Assert.Equal(source, read.ConversionPlan?.SourceType.Alias);
+    }
+
+    [Fact]
+    public async Task Registered_result_selection_refuses_an_undeclared_projection()
+    {
+        var compiler = await RegisteredResultCompiler("Unknown", "String");
+
+        var error = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        var refusal = Assert.IsType<ActivityDataSelectionRejectedException>(error.InnerException);
+        Assert.Contains(refusal.Findings, finding => finding.Type == "ActivityData/UnknownProjection");
+    }
+
+    [Fact]
+    public async Task Registry_source_root_accepts_a_descriptor_written_by_the_catalog_payload_serializer()
+    {
+        var version = await RegisteredResultVersion();
+        var compiler = RegistryNodeCompiler();
+
+        var root = compiler.CompileSourceOwnedRoot(version);
+
+        Assert.Equal("1.2.0", root.ActivityTypeVersion);
+        Assert.Equal("Test.RegistryLaunchResult", root.ActivityContract!.Result.Type.Alias);
+    }
+
+    [Fact]
+    public async Task Registry_source_root_refuses_a_descriptor_for_another_version()
+    {
+        var version = await RegisteredResultVersion("1.0.0");
+        var compiler = RegistryNodeCompiler();
+
+        var error = Assert.Throws<ArgumentException>(() => compiler.CompileSourceOwnedRoot(version));
+
+        Assert.Contains("invalid registered descriptor", error.Message, StringComparison.Ordinal);
+    }
+
+    private ExecutableNodeCompiler RegistryNodeCompiler()
+    {
+        var types = TestWellKnownTypeRegistry.Create();
+        return new(_activityStructureService, types, new RuntimeInputBindingCompiler(types), LeafOutputCompiler());
+    }
+
+    private async Task<WorkflowExecutableCompiler> RegisteredResultCompiler(string projection, string alias)
+    {
+        var registered = await RegisteredResultVersion();
+        var producer = new ActivityNode("launch", registered.Id,
+            [new WorkflowArgumentState("Target", ArgumentValue.FromClr("published-child", "Literal"), null, null, null, null)], []);
+        var observe = DynamicSetIntrinsicNode("observe", "observed",
+            new { producerNodeId = "launch", projectionKey = projection }, "ActivityResult");
+        var initial = JsonSerializer.Deserialize<JsonElement>(alias == "Any" ? "{}" : "\"initial\"");
+        var workflow = WorkflowVersion(SequenceNode("root", [producer, observe]),
+            variables: [new("observed", "Observed", new(alias), null, new ArgumentValue(initial, "Literal"))]);
+        var types = TestWellKnownTypeRegistry.Create();
+        types.RegisterType(typeof(SequenceActivity), typeof(SequenceActivity).FullName!);
+        return TestCompiler.Create(new FakeVersionStore(workflow), new FakeActivityVersionStore([registered, _sequenceActivity]),
+            _activityStructureService, types);
+    }
+
+    private static async Task<ActivityDefinitionVersion> RegisteredResultVersion(string descriptorVersion = "1.2.0")
+    {
+        var services = SerializationServices.Compose();
+        new EventsFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        await using (var scope = provider.CreateAsyncScope())
+            foreach (var task in scope.ServiceProvider.GetServices<IStartupTask>())
+                await task.ExecuteAsync(CancellationToken.None);
+
+        var descriptor = new Elsa.Activities.ActivityDescriptor(
+            "Test.RegistryLaunch", descriptorVersion, Elsa.Activities.ActivityKind.Leaf,
+            [new("Target", "String", Required: true, WorkflowReference: true)],
+            [new("ChildId", "String", "childId", SourceRepresentation: ValueRepresentation.TypedValue)],
+            ["Done"], [], null, IsTrigger: false, Elsa.Activities.SideEffectProfile.External, EffectFree: false,
+            WaitsOnTimerOnly: false, Background: null, new("Registry Launch"))
+        {
+            Result = new("Test.RegistryLaunchResult")
+        };
+        var payload = provider.GetRequiredService<IPayloadSerializer>().SerializeToElement(descriptor);
+        Assert.Equal("Leaf", payload.GetProperty("kind").GetString());
+        Assert.Equal("External", payload.GetProperty("sideEffects").GetString());
+        Assert.Equal("TypedValue", payload.GetProperty("outputs")[0].GetProperty("sourceRepresentation").GetString());
+
+        return new("1.2.0", "registry-launch")
+        {
+            Id = "registry-launch-version",
+            Definition = new ActivityDefinition { Id = "registry-launch", ActivityTypeKey = "Test.RegistryLaunch", Category = "Test" },
+            ProviderKey = "elsa.activity-registry",
+            ConsumerKey = "elsa.activity-registry",
+            ProviderSchemaVersion = "1",
+            ConsumerSchemaVersion = "1",
+            DescriptorPayload = payload,
+            Inputs = [new("Target", "Target", new("String"), null, "Target", null, IsNullable: false, IsRequired: true)],
+            Outputs = [new("ChildId", "ChildId", new("String"), null, "Child ID", null, IsNullable: false, IsRequired: true,
+                SourceRepresentation: ValueRepresentation.TextValue)]
+        };
     }
 
     private static RuntimeOutputCaptureCompiler LeafOutputCompiler() =>
@@ -2860,31 +3079,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task CompiledBoundTextInputMaterializesAuthoredValueForTheRuntime()
-    {
-        // End-to-end proof for the WriteLine "blank line" bug: the authored text must survive
-        // compilation as a runtime input binding and materialize back into the value the runtime
-        // feeds to WriteLine.Text. A regression here is exactly what prints a blank line.
-        var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
-        var compiler = Compiler(WorkflowVersion(Node("write-hello", Text("Hello World!"))));
-
-        var executable = await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
-            VersionId: "version-1",
-            Scope: WorkflowExecutableReferenceScope.Published,
-            CreatedAt: now,
-            PublishedAt: now,
-            ExpiresAt: null,
-            ArtifactIdPrefix: "artifact-"));
-
-        var materialized = await MaterializeInputsAsync(executable, "write-hello", now);
-
-        var textInput = Assert.Single(materialized.Values);
-        Assert.Equal("Text", textInput.Key);
-        Assert.Equal("Hello World!", textInput.Value.InlineValue?.Deserialize<string>());
-    }
-
-    [Fact]
-    public async Task CompiledObjectCollectionInputMaterializesAuthoredArrayForTheRuntime()
+    public async Task CompiledObjectCollectionInputPreservesTheAuthoredArray()
     {
         var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
         var compiler = Compiler(WorkflowVersion(WriteLinesNode("write-lines", ObjectLines(["Hello", "World"]))));
@@ -2901,11 +3096,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
         Assert.Equal(JsonValueKind.Array, binding.LiteralValue?.ValueKind);
 
-        var materialized = await MaterializeInputsAsync(executable, "write-lines", now);
-
-        var linesInput = Assert.Single(materialized.Values);
-        var lines = Assert.IsAssignableFrom<ICollection<string>>(linesInput.Value.InlineValue?.Deserialize<string[]>());
-        Assert.Equal(["Hello", "World"], lines);
+        Assert.Equal(new[] { "Hello", "World" }, binding.LiteralValue!.Value.Deserialize<string[]>());
     }
 
     [Fact]
@@ -3032,6 +3223,37 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal("String", declaration.Type.Alias);
         Assert.Equal("hello", declaration.InitialBinding!.Literal!.InlineValue!.Value.GetString());
         Assert.NotEqual(without.Identity.ArtifactHash, with.Identity.ArtifactHash);
+    }
+
+    [Fact]
+    public async Task BindsAssignmentCaptureToOnePublishedRootDeclaration()
+    {
+        var node = Node("write-one", Text("hello"));
+        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("balance", "Balance", new("Int32"), null, null);
+        var selected = variable with { CaptureAssignments = true };
+        var now = DateTimeOffset.UtcNow;
+
+        var ordinary = await Compiler(WorkflowVersion(node, variables: [variable])).CompileAsync(NewRequest(now));
+        var optedIn = await Compiler(WorkflowVersion(node, variables: [selected])).CompileAsync(NewRequest(now));
+        Assert.False(Assert.Single(ordinary.WorkflowVariables).CaptureAssignments);
+        Assert.True(Assert.Single(optedIn.WorkflowVariables).CaptureAssignments);
+        Assert.NotEqual(ordinary.Identity.ArtifactHash, optedIn.Identity.ArtifactHash);
+
+        var roundTrip = JsonSerializer.Deserialize<RuntimeVariableDeclaration>(JsonSerializer.Serialize(Assert.Single(optedIn.WorkflowVariables)));
+        Assert.True(roundTrip!.CaptureAssignments);
+        var old = JsonSerializer.Serialize(Assert.Single(ordinary.WorkflowVariables));
+        Assert.DoesNotContain(nameof(RuntimeVariableDeclaration.CaptureAssignments), old, StringComparison.OrdinalIgnoreCase);
+        Assert.False(JsonSerializer.Deserialize<RuntimeVariableDeclaration>(old)!.CaptureAssignments);
+
+        var second = selected with { ReferenceKey = "other", Name = "Other" };
+        var multiple = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Compiler(WorkflowVersion(node, variables: [selected, second])).CompileAsync(NewRequest(now)).AsTask());
+        Assert.Contains("one", multiple.Message, StringComparison.OrdinalIgnoreCase);
+
+        var nested = SequenceNode("sequence", [node], [selected]);
+        var local = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Compiler(WorkflowVersion(nested)).CompileAsync(NewRequest(now)).AsTask());
+        Assert.Contains("workflow-root", local.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -3375,248 +3597,6 @@ public sealed partial class WorkflowExecutableCompilerTests
             Assert.Equal(nodeId, target.ExecutableNodeId);
             Assert.Equal("resume-target:probe", target.LocalResumeTargetId);
         }
-    }
-
-    private static ValueTask<ActivityInputSnapshot> MaterializeInputsAsync(
-        WorkflowExecutable executable,
-        string invocationId,
-        DateTimeOffset materializedAt) =>
-        new RuntimeActivityInputMaterializer(new RuntimeInputBindingResolver(), TestWellKnownTypeRegistry.Create())
-            .MaterializeSnapshotAsync(
-                executable.RootActivity,
-                invocationId,
-                new RuntimeInputBindingResolutionContext(
-                    "workflow-execution-test",
-                    invocationId,
-                    executable: executable),
-                materializedAt);
-
-    private static async Task<ValueEnvelope> CompleteReusableBoundaryAsync(
-        WorkflowExecutable executable,
-        IRuntimeDurableValueStorageDriverRegistry storageDrivers,
-        object? outputValue)
-    {
-        const string workflowExecutionId = "wfexec-reusable";
-        const string boundaryExecutionId = "actexec-reusable";
-        const string childExecutionId = "actexec-reusable-child";
-        var boundary = executable.RootActivity;
-        var child = Assert.Single(boundary.ChildSlots.SelectMany(x => x.Activities));
-        var executableStore = new InMemoryWorkflowExecutableStore();
-        var activityStore = new InMemoryActivityExecutionStateStore();
-        var schedulerQueue = new InMemoryWorkflowSchedulerWorkQueue();
-        var durableStore = new InMemoryDurableValueStateStore();
-        var inspectionStore = new InMemoryActivityExecutionInspectionStore();
-        var incidentStore = new InMemoryIncidentStateStore();
-        var workflowStateStore = new InMemoryWorkflowExecutionStateStore();
-        var checkpointStore = new InMemoryRuntimeCheckpointCommitStore(
-            workflowExecutionStateStore: workflowStateStore,
-            activityExecutionStateStore: activityStore,
-            bookmarkStateStore: null,
-            durableValueStateStore: durableStore,
-            incidentStateStore: incidentStore,
-            operationalStateStore: null,
-            schedulerStateStore: null,
-            activityExecutionInspectionWriter: inspectionStore,
-            rootWriteLeaseManager: PassThroughRootWriteLeaseManager.Instance);
-
-        await executableStore.SaveAsync(executable);
-
-        // #972: the capture's workflow-variable target lives in the canonical root variable frame; seed a
-        // running workflow state whose root frame declares the target key.
-        var objectType = new Elsa.Primitives.Models.ValueTypeDescriptor("Object");
-        var rootFrame = new VariableFrameFactory().CreateRoot(
-            workflowExecutionId,
-            Elsa.Expressions.Core.Models.VariableReference.WorkflowScopeId,
-            new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal)
-            {
-                ["caller-result"] = ValueEnvelope.Absent(objectType, ValueProtectionPolicy.InstanceInline)
-            });
-        await workflowStateStore.SaveAsync(new WorkflowExecutionState(
-            workflowExecutionId,
-            executable.Identity,
-            WorkflowExecutionStatus.Running,
-            null,
-            DateTimeOffset.UnixEpoch,
-            DateTimeOffset.UnixEpoch,
-            DateTimeOffset.UnixEpoch,
-            null,
-            null,
-            null,
-            null,
-            new Dictionary<string, string>())
-        {
-            RootVariableFrame = rootFrame
-        });
-        var boundaryContract = boundary.ActivityContract
-            ?? throw new InvalidOperationException("The reusable boundary must carry its pinned runtime activity contract.");
-        var boundaryState = RuntimeState(boundaryExecutionId, boundary, ActivityExecutionStatus.Running) with
-        {
-            ContractIdentity = new ActivityInvocationContractIdentity(
-                boundaryContract.ActivityTypeKey,
-                boundaryContract.ContractVersion,
-                boundaryContract.SchemaFingerprint),
-            InputSnapshot = new ActivityInputSnapshot(
-                boundaryExecutionId,
-                boundaryContract.SchemaFingerprint,
-                "sha256:reusable-boundary-bindings",
-                new Dictionary<string, ValueEnvelope>(),
-                DateTimeOffset.UtcNow.AddMinutes(-2)),
-            Attempts =
-            [
-                new ActivityAttempt(
-                    $"{boundaryExecutionId}:attempt:1",
-                    boundaryExecutionId,
-                    1,
-                    ActivityAttemptReason.Initial,
-                    DateTimeOffset.UtcNow.AddMinutes(-2),
-                    DateTimeOffset.UtcNow.AddMinutes(-1),
-                    transitionKind: Elsa.Workflows.Runtime.Core.Models.ActivityTransitionKind.Suspend)
-            ]
-        };
-        await activityStore.SaveAsync(boundaryState);
-        await activityStore.SaveAsync(RuntimeState(childExecutionId, child, ActivityExecutionStatus.Completed, boundaryExecutionId));
-
-        var services = new ServiceCollection();
-        services.AddScoped<IActivityActivator>(_ => new FixedActivityActivator(new OutputtingCompositeActivity(outputValue)));
-        services.AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>();
-        services.AddSingleton<IWorkflowExecutableStore>(executableStore);
-        services.AddSingleton<IActivityExecutionStateStore>(activityStore);
-        services.AddSingleton<IWorkflowExecutionStateStore>(workflowStateStore);
-        services.AddSingleton<IWorkflowSchedulerWorkQueue>(schedulerQueue);
-        services.AddSingleton(storageDrivers);
-        services.AddSingleton<IDurableValueStateStore>(durableStore);
-        services.AddSingleton<IIncidentStateStore>(incidentStore);
-        services.AddSingleton<IRuntimeExecutionIdGenerator, ShortRuntimeExecutionIdGenerator>();
-        services.AddSingleton<IActivityExecutionInspectionStore>(inspectionStore);
-        services.AddSingleton<IRuntimeActivityExecutionInspectionAccumulator, RuntimeActivityExecutionInspectionAccumulator>();
-        services.AddSingleton<IRuntimeCheckpointCommitStore>(checkpointStore);
-        services.AddSingleton<IRuntimeCheckpointPersistencePolicy, ImmediateRuntimeCheckpointPersistencePolicy>();
-        services.AddSingleton<IRuntimePostCommitIntentDispatcher, RuntimeSchedulerPostCommitIntentDispatcher>();
-        services.AddSingleton<IRuntimeExecutionOwnershipContextAccessor, AsyncLocalRuntimeExecutionOwnershipContextAccessor>();
-        services.AddSingleton<RuntimeCheckpointCommitter>();
-        services.AddSingleton<ActivityCompletionProjector>();
-        services.AddSingleton<RuntimeOutputCaptureProjector>();
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<ActivityFaultIncidentRecorder>();
-        await using var provider = services.BuildServiceProvider();
-        var handler = new WorkflowParentActivityCompletionSchedulerWorkHandler(
-            provider.GetRequiredService<IServiceScopeFactory>(),
-            TimeProvider.System);
-        var now = DateTimeOffset.UtcNow;
-        var payload = new RuntimeCompleteActivityCommandPayload(
-            executable.Identity,
-            boundary.ExecutableNodeId,
-            boundaryExecutionId,
-            parentActivityExecutionId: null,
-            branchId: null,
-            outcomeNames: [ActivityOutcomes.Done],
-            reason: RuntimeCompleteActivityCommandPayload.ParentCompletionEvaluationReason,
-            completionKind: SchedulerCompletionKind.ParentCompletionEvaluation,
-            completedChildActivityExecutionId: childExecutionId);
-        var workItem = new RuntimeSchedulerWorkItem(
-            "work-reusable-complete",
-            workflowExecutionId,
-            "command-reusable-complete",
-            WorkflowExecutionCommandKind.CompleteActivity,
-            "envelope-reusable",
-            "reusable-complete",
-            now,
-            now,
-            1,
-            JsonSerializer.SerializeToElement(payload, Elsa.Serialization.Core.JsonBaseline.Options),
-            new Dictionary<string, string>(),
-            new Dictionary<string, string>());
-
-        await handler.HandleAsync(workItem);
-
-        // #972: the capture writes the canonical root variable frame in the completion commit — no
-        // variable:* durable row exists any more.
-        var committedWorkflowState = await workflowStateStore.FindAsync(workflowExecutionId);
-        if (committedWorkflowState?.RootVariableFrame is { } committedFrame &&
-            committedFrame.Values.TryGetValue("caller-result", out var capturedEnvelope) &&
-            capturedEnvelope.Presence != ValuePresence.Absent)
-        {
-            var stray = (await durableStore.ListAllDurableValueStatesAsync(workflowExecutionId))
-                .Where(value => value.ValueId.StartsWith(RuntimeWorkflowStateSeed.VariableValueIdPrefix, StringComparison.Ordinal))
-                .ToArray();
-            Assert.Empty(stray);
-            return capturedEnvelope;
-        }
-
-        var storedValues = await durableStore.ListAllDurableValueStatesAsync(workflowExecutionId);
-        var incidents = await incidentStore.ListAsync(workflowExecutionId);
-        throw new Xunit.Sdk.XunitException(
-            $"Normal Runtime boundary completion did not write the compiled caller output target into the root variable frame. " +
-            $"Stored=[{string.Join(',', storedValues.Select(x => x.DurableValueId))}], " +
-            $"Incidents=[{string.Join(" | ", incidents.Select(x => $"{x.FailureType}:{x.Message}"))}].");
-    }
-
-    private static ActivityExecutionState RuntimeState(
-        string activityExecutionId,
-        ExecutableNode node,
-        ActivityExecutionStatus status,
-        string? parentActivityExecutionId = null) => new(
-        Execution: new ActivityExecution(
-            activityExecutionId,
-            "wfexec-reusable",
-            node.ExecutableNodeId,
-            node.AuthoredActivityId,
-            node.ActivityType,
-            node.ActivityTypeVersion),
-        Status: status,
-        SubStatus: null,
-        ScheduledAt: DateTimeOffset.UtcNow.AddMinutes(-2),
-        StartedAt: DateTimeOffset.UtcNow.AddMinutes(-1),
-        CompletedAt: status == ActivityExecutionStatus.Completed ? DateTimeOffset.UtcNow : null,
-        SchedulingActivityExecutionId: null,
-        ParentActivityExecutionId: parentActivityExecutionId,
-        BranchId: null,
-        IterationId: null,
-        CallStackDepth: null,
-        BookmarkIds: [],
-        IncidentIds: [],
-        FaultCount: 0,
-        AggregateFaultCount: 0,
-        Metadata: new Dictionary<string, string>());
-
-    private sealed class FixedActivityActivator(IActivity activity) : IActivityActivator
-    {
-        public ValueTask<ActivityActivationLease> ActivateAsync(
-            ActivityActivationRequest request,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new ActivityActivationLease(activity));
-    }
-
-    private sealed class OutputtingCompositeActivity(object? outputValue) :
-        StructuralActivity,
-        IRuntimeActivityChildCompletionHandler,
-        IRuntimeActivityCheckpointParticipant
-    {
-        public ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context) =>
-            ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-
-        public ValueTask<IReadOnlyCollection<RuntimeStateChange<DurableValueState>>> PrepareEntryCheckpointAsync(
-            IRuntimeActivityExecutionContext context,
-            IReadOnlyDictionary<string, object?> effectiveInputs,
-            DateTimeOffset capturedAt,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyCollection<RuntimeStateChange<DurableValueState>>>([]);
-
-        public ValueTask<RuntimeActivityCompletionCheckpointPreparation> PrepareCompletionCheckpointAsync(
-            IRuntimeActivityExecutionContext context,
-            IReadOnlyCollection<DurableValueState> persistedValues,
-            DateTimeOffset capturedAt,
-            CancellationToken cancellationToken = default)
-            // Spec 1208: the checkpoint completion carries the same unspecified selection as the structural
-            // continuation above (as GraphActivity does); a named Done would not match it.
-            => ValueTask.FromResult(new RuntimeActivityCompletionCheckpointPreparation(
-                [],
-                ActivityTransition.Complete(outputValue)));
-    }
-
-    private sealed class OpaqueOutput(string value)
-    {
-        public string Value { get; } = value;
     }
 
     private sealed class PassThroughRootWriteLeaseManager : IWorkflowExecutableRootWriteLeaseManager

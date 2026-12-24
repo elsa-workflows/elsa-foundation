@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using System.Text.Json;
 using CShells.Lifecycle;
 using Elsa.Expressions.Core.Contracts;
@@ -143,7 +144,8 @@ public sealed partial class ExpressionCapabilityTests
         await using var provider = Build();
         await using var scope = provider.CreateAsyncScope();
 
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => EvaluateBindingAsync(scope, "parseGuid('not a guid')"));
+        var exceptionFailure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateBindingAsync(scope, "parseGuid('not a guid')"));
+        var exception = Assert.IsType<JavaScriptException>(exceptionFailure.InnerException);
         Assert.Contains("parseGuid", exception.Message, StringComparison.Ordinal);
     }
 
@@ -184,7 +186,8 @@ public sealed partial class ExpressionCapabilityTests
         await using var provider = Build();
         await using var scope = provider.CreateAsyncScope();
 
-        await Assert.ThrowsAsync<JavaScriptException>(() => EvaluateBindingAsync(scope, "stringFromBase64('not base64!')"));
+        var invalidBase64 = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateBindingAsync(scope, "stringFromBase64('not base64!')"));
+        Assert.IsType<JavaScriptException>(invalidBase64.InnerException);
         // 0xFF is not UTF-8: Elsa 3 decoded it to U+FFFD.
         var replaced = await EvaluateBindingAsync(scope, "stringFromBase64('/w==')");
         Assert.Equal("�", replaced.GetString());
@@ -225,7 +228,8 @@ public sealed partial class ExpressionCapabilityTests
         await using var provider = Build(services => services.AddSingleton(echo));
         await using var scope = provider.CreateAsyncScope();
 
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() => EvaluateBindingAsync(scope, "acme.echo(() => 1)"));
+        var exceptionFailure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(() => EvaluateBindingAsync(scope, "acme.echo(() => 1)"));
+        var exception = Assert.IsType<JavaScriptException>(exceptionFailure.InnerException);
         Assert.Contains("acme.echo", exception.Message, StringComparison.Ordinal);
     }
 

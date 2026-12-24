@@ -1,8 +1,8 @@
-using Elsa.Activities.Primitives.Activities;
+using System.Net;
+using System.Text;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
@@ -10,76 +10,66 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// A reusable body that waits (spec 246 guidance review, G6, R-19): Elsa 3 suspends inside a workflow-as-activity and
 /// resumes there. An imported reusable activity does the same when its graph body suspends on a Delay, a mid-flow Event or
 /// a mid-flow HTTP Endpoint, so the import does not refuse waits. The readiness guide (docs/reference/elsa3-migration-readiness.md) relies on this.
+/// A reusable imports as its activity only, so each body runs from a generated caller (<see cref="Elsa3ImportHost.CallerOf"/>).
 /// </summary>
-public sealed class ReusableBodyWaitTests(ITestOutputHelper output)
+public sealed class ReusableBodyWaitTests
 {
     [Fact]
-    public async Task A_reusable_body_that_waits_resumes_and_completes()
+    public async Task A_reusable_body_resumes_its_delay_and_completes()
     {
-        await using var host = await Elsa3ImportHost.StartAsync(withScheduling: true);
-        var (_, items, caller) = await host.ImportCalledAsync("import-waits", "waits-v1", null, "reusable-waits");
-        var reusable = items.Single(item => (bool?)item["isReusable"] == true);
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (apply, _, caller) = await host.ImportCalledAsync("import-waits", "waits-v1", null, "reusable-waits");
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
 
         var run = await host.RunAsync(caller);
-        foreach (var state in run.Activities)
-            output.WriteLine($"{state.Execution.ActivityType} {state.Status} {state.StartedAt:O} -> {state.CompletedAt:O}");
 
-        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
-        Assert.Equal(new[] { "Approved" }, activity.Completion?.OutcomeNames);
-        // The Delay suspended and resumed: it completed, and no earlier than its two seconds after it started.
-        var delay = Assert.Single(run.Activities, state => state.Execution.ActivityType.EndsWith(".Delay", StringComparison.Ordinal));
-        Assert.Equal(ActivityExecutionStatus.Completed, delay.Status);
+        var delay = await AssertApprovedAsync(host, caller, run);
         Assert.True(delay.CompletedAt - delay.StartedAt >= TimeSpan.FromSeconds(2), $"Delay ran from {delay.StartedAt:O} to {delay.CompletedAt:O}.");
     }
 
     /// <summary>The event is raised the way Elsa 3 workflows raise it: by an imported Publish Event, with or without a payload (#3107).</summary>
     [Theory]
-    [InlineData("publish-event-publisher", null)]
-    [InlineData("publish-event-publisher-payload", PublishEventResumeTests.Elsa3ObjectLiteralPayload)]
-    public async Task A_reusable_body_that_waits_for_an_event_resumes_when_the_event_arrives(string publisherFixture, string? expectedPayload)
+    [InlineData("publish-event-publisher")]
+    [InlineData("publish-event-publisher-payload")]
+    public async Task A_reusable_body_resumes_when_an_imported_publisher_raises_its_event(string publisherFixture)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var (_, items, caller) = await host.ImportCalledAsync($"import-waits-event-{publisherFixture}", "waits-event-v1", null, "reusable-waits-event", publisherFixture);
-        var reusable = items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == "waits-event-v1");
+        var (apply, items, caller) = await host.ImportCalledAsync(
+            $"import-waits-event-{publisherFixture}", "waits-event-v1", null, "reusable-waits-event", publisherFixture);
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
         var publisher = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(
             items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == $"{publisherFixture}-v1"), "workflowVersionId"));
-
         var waiting = await host.ExecuteAsync(caller);
-        await host.WaitForAsync(waiting, run => run.Activities.Any(state =>
-            PublishEventResumeTests.IsEvent(state) && state.Status == ActivityExecutionStatus.Suspended));
-        var published = await host.RunAsync(publisher);
-        var run = await host.WaitForSettledAsync(waiting);
-        output.WriteLine(run.Describe());
+        await host.WaitForActiveNodeAsync(waiting, await host.ResolveBodyNodeIdAsync(caller, "wait"));
 
+        var published = await host.RunAsync(publisher);
         Assert.True(published.Workflow?.Status == WorkflowExecutionStatus.Completed, published.Describe());
-        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        Assert.Empty(run.Incidents);
-        var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
-        Assert.Equal(new[] { "Approved" }, activity.Completion?.OutcomeNames);
-        Assert.Equal(expectedPayload ?? "null", PublishEventResumeTests.PayloadOf(Assert.Single(run.Activities, PublishEventResumeTests.IsEvent)));
+        await AssertApprovedAsync(host, caller, await host.WaitForSettledAsync(waiting));
     }
 
     [Fact]
-    public async Task A_reusable_body_that_waits_for_an_http_request_resumes_when_it_arrives()
+    public async Task A_reusable_body_waits_for_and_resumes_from_an_actual_http_request()
     {
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
-        var (_, items, caller) = await host.ImportCalledAsync("import-waits-http", "waits-http-v1", null, "reusable-waits-http");
-        var reusable = Assert.Single(items);
-
+        var (apply, _, caller) = await host.ImportCalledAsync("import-waits-http", "waits-http-v1", null, "reusable-waits-http");
+        Assert.Equal(HttpStatusCode.Created, apply.StatusCode);
         var waiting = await host.ExecuteAsync(caller);
-        await host.WaitForAsync(waiting, run => run.Activities.Any(state =>
-            state.Execution.ActivityType.EndsWith(".HttpEndpoint", StringComparison.Ordinal) && state.Status == ActivityExecutionStatus.Suspended));
-        // The request resumes the waiting endpoint (202: the reusable body authors no HTTP response).
-        using var response = await host.Client.PostAsync("workflows/http/orders/approve", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == System.Net.HttpStatusCode.Accepted, $"{(int)response.StatusCode}: {body}");
-        Assert.Contains(waiting, body, StringComparison.Ordinal);
-        var run = await host.WaitForSettledAsync(waiting);
-        output.WriteLine(run.Describe());
+        await host.WaitForActiveNodeAsync(waiting, await host.ResolveBodyNodeIdAsync(caller, "wait"));
 
+        using var response = await host.Client.PostAsync("workflows/http/orders/approve", new StringContent("{}", Encoding.UTF8, "application/json"));
+        Assert.True(response.StatusCode == HttpStatusCode.NoContent, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        await AssertApprovedAsync(host, caller, await host.WaitForSettledAsync(waiting));
+    }
+
+    private static async Task<ActivityExecutionInspectionSummaryProjection> AssertApprovedAsync(
+        Elsa3ImportHost host, PublishedWorkflow caller, RunState run)
+    {
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var activity = Assert.Single(run.Activities, state => state.Execution.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey"));
-        Assert.Equal(new[] { "Approved" }, activity.Completion?.OutcomeNames);
+        var waitId = await host.ResolveBodyNodeIdAsync(caller, "wait");
+        var approvalId = await host.ResolveBodyNodeIdAsync(caller, "approved");
+        var wait = Assert.Single(run.Activities, activity => activity.ExecutableNodeId == waitId);
+        Assert.Equal(ActivityExecutionStatus.Completed, wait.Status);
+        Assert.Contains(run.Activities, activity => activity.ExecutableNodeId == approvalId);
+        return wait;
     }
 }

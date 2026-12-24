@@ -47,7 +47,7 @@ internal sealed class ShippingHashAssemblies : IDisposable
         if (errors.Count != 0) return new(projects, [], errors, static (_, _) => null);
         bool Studio(Project project) => IsStudioProject(repoRoot, project.Path);
         var backend = projects.Where(project => !Studio(project)).ToArray();
-        var studio = projects.Where(Studio).OrderByDescending(project => Path.GetFileName(project.AssemblyPath) == "Elsa.Studio.Web.dll").ToArray();
+        var studio = projects.Where(Studio).OrderByDescending(project => Path.GetFileName(project.AssemblyPath) == "Elsa.Studio.Workbench.Host.dll").ToArray();
         var resolvers = backend
             .Select(project => new AssemblyDependencyResolver(project.AssemblyPath)).ToArray();
         Assembly? Resolve(AssemblyLoadContext context, AssemblyName name)
@@ -126,7 +126,7 @@ internal sealed class ShippingHashAssemblies : IDisposable
     }
 
     internal static IReadOnlyList<Project> Discover(string repoRoot, string configuration) =>
-        ModuleRoots.Resolve(repoRoot, [.. ModuleRoots.Production, "Studio/src", "extensions/*/studio"])
+        ModuleRoots.Resolve(repoRoot, [.. ModuleRoots.Production, "studio/src", "extensions/*/studio"])
             .SelectMany(root => Directory.EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories))
             .Where(path => !RepoPaths.IsBuildOutput(repoRoot, path) && ModuleRoots.IsNotTestFile(repoRoot, path))
             .Distinct(StringComparer.Ordinal)
@@ -136,7 +136,7 @@ internal sealed class ShippingHashAssemblies : IDisposable
     internal static bool IsStudioProject(string repoRoot, string project)
     {
         var parts = Relative(repoRoot, project).Split('/');
-        return parts.Length > 2 && parts[0] == "Studio" && parts[1] == "src" ||
+        return parts.Length > 2 && parts[0] == "studio" && parts[1] == "src" ||
             parts.Length > 3 && parts[0] == "extensions" && parts[2] == "studio";
     }
 

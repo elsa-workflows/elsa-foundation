@@ -3,6 +3,7 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Models;
 using Elsa.Expressions.JavaScript.Jint.Services;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -69,7 +70,7 @@ public sealed class PromiseResultTests
     [Fact]
     public async Task A_script_returning_a_rejected_Promise_faults_as_a_throw_would()
     {
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() =>
+        var exception = await ThrowsEngineFailureAsync<JavaScriptException>(() =>
             EvaluateScriptAsync("return (async () => { throw new Error('acme failed'); })();"));
 
         Assert.Contains("acme failed", exception.Message, StringComparison.Ordinal);
@@ -127,7 +128,7 @@ public sealed class PromiseResultTests
     [Fact]
     public async Task An_input_expression_returning_a_rejected_Promise_faults_as_a_throw_would()
     {
-        var exception = await Assert.ThrowsAsync<JavaScriptException>(() =>
+        var exception = await ThrowsEngineFailureAsync<JavaScriptException>(() =>
             EvaluateBindingAsync("Promise.reject(new Error('acme failed'))"));
 
         Assert.Contains("acme failed", exception.Message, StringComparison.Ordinal);
@@ -176,5 +177,13 @@ public sealed class PromiseResultTests
             JsonSerializer.SerializeToElement(new { }),
             ExpressionCapabilityProfiles.BindingReadonlyV1);
         return await evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, CancellationToken.None));
+    }
+
+    // An engine failure reaches the caller wrapped; the tests assert on the engine exception inside.
+    private static async Task<T> ThrowsEngineFailureAsync<T>(Func<Task> work)
+        where T : Exception
+    {
+        var failure = await Assert.ThrowsAsync<JavaScriptEvaluationException>(work);
+        return Assert.IsType<T>(failure.InnerException);
     }
 }

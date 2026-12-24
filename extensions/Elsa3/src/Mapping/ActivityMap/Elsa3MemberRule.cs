@@ -152,6 +152,13 @@ public enum Elsa3ValueContract
     HttpMethodSupported,
 
     /// <summary>
+    /// The workflow a DispatchWorkflow or ExecuteWorkflow starts (spec 1255 FR-018): a literal id is carried and pinned
+    /// at publication; an expression is carried too, and reported, because Elsa 4 then chooses the workflow when the
+    /// step runs and checks nothing at publication.
+    /// </summary>
+    DispatchTarget,
+
+    /// <summary>
     /// An HttpEndpoint's supported methods (#6310): a fixed list of method names, whether Elsa 3 declared it
     /// <c>String[]</c> or <c>List&lt;String&gt;</c> and held it as a literal or an Object expression. Elsa 4 fixes the
     /// methods when the workflow is published, so a computed list is refused.
@@ -201,6 +208,12 @@ public enum Elsa3ValueContract
     /// </summary>
     DispatchInputs,
 
-    /// <summary>A sequential ForEach collection. Elsa 3 converts literal JSON text to a collection before iterating.</summary>
+    /// <summary>
+    /// A sequential ForEach collection. A binding Elsa 3 read as a value (a literal, an Object expression, a bare value)
+    /// converts to the JSON array of the items Elsa 3 iterated: JSON text as read, other text as its characters. A value
+    /// Elsa 3 could not load or faulted on every run, one whose items depended on the Elsa 3 host's culture, and one whose
+    /// items Elsa 4 cannot hold are refused (#6010). In a loop without a body, or with an empty Flowchart or Sequence as its
+    /// body, no activity read an item, so it converts those last two to an empty list.
+    /// </summary>
     ForEachCollection
 }

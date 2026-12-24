@@ -419,10 +419,10 @@ public sealed class SecretsProjectionContractTests
     }
 
     [Fact]
-    public async Task Required_payload_properties_follow_case_insensitive_deserializer_semantics()
+    public async Task Required_payload_properties_follow_exact_deserializer_semantics()
     {
         await using var fixture = await SqliteProjectionFixture.CreateAsync();
-        var record = SecretDocument.FromSecret(CreateSecret("text", "case-insensitive-shape")).ToRecord();
+        var record = SecretDocument.FromSecret(CreateSecret("text", "other-casing-shape")).ToRecord();
         var payload = JsonNode.Parse(record.Payload)!.AsObject();
         var serializedSecret = payload["secret"]!.AsObject();
         serializedSecret["Versions"] = serializedSecret["versions"]!.DeepClone();
@@ -434,7 +434,11 @@ public sealed class SecretsProjectionContractTests
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
-        await SecretsProjectionContract.EnsureCurrentAsync(fixture.Context);
+        // The document's serializer matches member names exactly (ADR 0091), so members in another casing are not
+        // read and the row is refused as damaged instead of being read as an empty document.
+        var exception = await Assert.ThrowsAsync<SecretsProjectionException>(
+            () => SecretsProjectionContract.EnsureCurrentAsync(fixture.Context));
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 
     [Fact]

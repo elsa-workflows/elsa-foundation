@@ -1,4 +1,5 @@
 using CShells.Lifecycle;
+using Elsa.Modularity.Core.Contracts;
 
 namespace Elsa.Foundation.Hosting;
 
@@ -45,7 +46,7 @@ public sealed record ShellActivationFailure(
 /// can clear the failure even when its notification was provisional.
 /// </para>
 /// </remarks>
-public sealed class ShellActivationTracker(TimeProvider? timeProvider = null) : IShellLifecycleSubscriber
+public sealed class ShellActivationTracker(TimeProvider? timeProvider = null) : IShellLifecycleSubscriber, IShellActivationDiagnostics
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, ShellActivationFailure> _failing = new(StringComparer.OrdinalIgnoreCase);
@@ -54,6 +55,11 @@ public sealed class ShellActivationTracker(TimeProvider? timeProvider = null) : 
 
     /// <summary>The clock that stamps Attention observations.</summary>
     public TimeProvider TimeProvider { get; } = timeProvider ?? TimeProvider.System;
+
+    ShellActivationSnapshot IShellActivationDiagnostics.Read() => new(TimeProvider.GetUtcNow(),
+        [.. Failing().Select(failure => new ShellActivationDiagnostic(
+            failure.Shell, failure.Attempts, failure.FailureType, failure.FirstFailedAt, failure.NextAttemptAt,
+            failure.Refusal?.Module, failure.Refusal?.Code, failure.Refusal?.PendingMigrations ?? []))]);
 
     internal void Observe(IShellRegistry registry)
     {

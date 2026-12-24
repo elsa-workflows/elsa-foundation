@@ -33,10 +33,10 @@ internal sealed class JintJavaScriptScriptEvaluator(
 
         // Issue #4901: run on a large-stack evaluation thread, so deep script calls cannot overflow the host's stack.
         var prepared = PreparedJavaScript.Script(request.Source);
-        return ValueTask.FromResult(JintEvaluationThreads.Run(() => Evaluate(request, prepared), featureOptions.Value));
+        return ValueTask.FromResult(JintEvaluationThreads.Run(() => JavaScriptFailures.Cancelling(() => Evaluate(request, prepared), request.CancellationToken), featureOptions.Value));
     }
 
-    private JavaScriptScriptEvaluationResult Evaluate(JavaScriptScriptEvaluationRequest request, Prepared<Acornima.Ast.Script> prepared)
+    private JavaScriptScriptEvaluationResult Evaluate(JavaScriptScriptEvaluationRequest request, PreparedJavaScript.Code code)
     {
         var options = featureOptions.Value;
         var engine = IsolatedJintEngine.Create(options, request.CancellationToken, timeProvider);
@@ -64,22 +64,38 @@ internal sealed class JintJavaScriptScriptEvaluator(
         // Parsed before the count starts, on the caller's thread: a parse (on a cache miss) is not the script's work.
         EvaluationLimits.Start(engine);
         // Issue #5687: a returned Promise yields the value it settled with, as in Elsa 3.
-        var returned = JavaScriptPromiseResults.Settle(engine, engine.Evaluate(prepared));
-        if (completions.TryGet(returned, out var settling))
-            settling.Settle(engine);
+        JsValue returned;
+        try
+        {
+            returned = JavaScriptPromiseResults.Settle(engine, engine.Evaluate(code.Script));
+            if (completions.TryGet(returned, out var settling))
+                settling.Settle(engine);
+        }
+        catch (Exception failure) when (JavaScriptFailures.TranslateEngineFailure(failure, code, serializing: false, request.CancellationToken) is { } translated)
+        {
+            throw translated;
+        }
         // Writing the result and the variables runs the script's own toJSON and getters: a phase of its own, as before.
         EvaluationLimits.Start(engine);
 
         // Only the script's own top-level returned value selects, wherever it was created (a `return f()` counts).
         JavaScriptScriptEvaluationResult result;
         IReadOnlyList<JavaScriptPrecisionLoss> losses;
-        if (completions.TryGet(returned, out var completion))
+        try
         {
-            var (state, names) = completion.ResolveSelection();
-            result = new JavaScriptScriptEvaluationResult(Write(completions, values, completion.Result, out losses), state, names);
+            if (completions.TryGet(returned, out var completion))
+            {
+                var (state, names) = completion.ResolveSelection();
+                result = new JavaScriptScriptEvaluationResult(Write(completions, values, completion.Result, out losses), state, names);
+            }
+            else
+                result = new JavaScriptScriptEvaluationResult(Write(completions, values, returned, out losses));
         }
-        else
-            result = new JavaScriptScriptEvaluationResult(Write(completions, values, returned, out losses));
+        // A toJSON or getter in the result runs while it is written, so its failures are the program's too.
+        catch (Exception failure) when (JavaScriptFailures.TranslateEngineFailure(failure, code, serializing: true, request.CancellationToken) is { } translated)
+        {
+            throw translated;
+        }
 
         request.WorkflowState?.ThrowIfRefused();
 

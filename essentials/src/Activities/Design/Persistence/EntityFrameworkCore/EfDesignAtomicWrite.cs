@@ -6,7 +6,7 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 
 namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 

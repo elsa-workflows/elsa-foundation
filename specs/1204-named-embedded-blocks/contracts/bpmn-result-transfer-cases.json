@@ -4,7 +4,7 @@
   "catalog": [
     {
       "activityVersionId": "activity-sequence-v1",
-      "activityTypeKey": "Elsa.Activities.Sequence.Activities.Sequence",
+      "activityTypeKey": "Elsa.Sequence",
       "version": "1.0.0",
       "category": "Composition",
       "displayName": "Sequence",
@@ -58,7 +58,7 @@
     },
     {
       "activityVersionId": "activity-flowchart-v1",
-      "activityTypeKey": "Elsa.Activities.Flowchart.Activities.Flowchart",
+      "activityTypeKey": "Elsa.Flowchart",
       "version": "1.0.0",
       "category": "Composition",
       "displayName": "Flowchart",
@@ -116,7 +116,7 @@
     },
     {
       "activityVersionId": "bpmn@1",
-      "activityTypeKey": "Elsa.Activities.Bpmn.Activities.BpmnProcess",
+      "activityTypeKey": "Elsa.BpmnProcess",
       "version": "1.0.0",
       "category": "BPMN",
       "displayName": "BPMN Process",
@@ -149,7 +149,7 @@
     },
     {
       "activityVersionId": "activity-while-v1",
-      "activityTypeKey": "Elsa.Activities.While.Activities.While",
+      "activityTypeKey": "Elsa.While",
       "version": "1.0.0",
       "category": "Control Flow",
       "displayName": "While",
@@ -181,7 +181,7 @@
     },
     {
       "activityVersionId": "inline-version",
-      "activityTypeKey": "Elsa.Activities.Primitives.Activities.Inline",
+      "activityTypeKey": "Elsa.Inline",
       "version": "1.0.0",
       "category": "Primitives",
       "displayName": "Write Line",
@@ -321,10 +321,10 @@
     }
   ],
   "versions": {
-    "activity-sequence-v1": "Elsa.Activities.Sequence.Activities.Sequence",
-    "bpmn@1": "Elsa.Activities.Bpmn.Activities.BpmnProcess",
-    "activity-while-v1": "Elsa.Activities.While.Activities.While",
-    "inline-version": "Elsa.Activities.Primitives.Activities.Inline"
+    "activity-sequence-v1": "Elsa.Sequence",
+    "bpmn@1": "Elsa.BpmnProcess",
+    "activity-while-v1": "Elsa.While",
+    "inline-version": "Elsa.Inline"
   },
   "cases": [
     {

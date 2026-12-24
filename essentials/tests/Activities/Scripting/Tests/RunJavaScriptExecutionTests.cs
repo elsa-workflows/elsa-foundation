@@ -5,7 +5,7 @@ using Elsa.Activities.Scripting.Activities;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Jint;
-using Elsa.Workflows.Runtime.Services.ActivityExecutions;
+using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -81,6 +81,35 @@ public sealed class RunJavaScriptExecutionTests
         Assert.Equal("undefined", result[1].GetString());
         Assert.Equal("undefined", result[2].GetString());
         Assert.Equal(42, arguments.GetProperty("order").GetProperty("total").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("""["Approved",7,1.00]""", """["Approved","7","1.00"]""")]
+    [InlineData("[]", "[]")]
+    [InlineData("null", "null")]
+    public void Possible_outcomes_round_trip_through_the_publication_collection(string authored, string expected)
+    {
+        var property = typeof(RunJavaScript).GetProperty(nameof(RunJavaScript.PossibleOutcomes))!;
+        var target = typeof(List<string>);
+        var contract = JsonConversionContract.For(target, property);
+        using var literal = JsonDocument.Parse(authored);
+
+        var names = contract.Read(literal.RootElement, target);
+
+        if (authored != "null") Assert.IsType<List<string>>(names);
+        Assert.Equal(expected, contract.Write(names, target).GetRawText());
+    }
+
+    [Fact]
+    public void Possible_outcomes_refuse_non_text_non_numeric_items_at_publication()
+    {
+        var property = typeof(RunJavaScript).GetProperty(nameof(RunJavaScript.PossibleOutcomes))!;
+        var target = typeof(List<string>);
+        var contract = JsonConversionContract.For(target, property);
+        using var literal = JsonDocument.Parse("[true]");
+
+        var refused = Assert.Throws<JsonConversionException>(() => contract.Read(literal.RootElement, target));
+        Assert.Equal("javascript.outcomes.invalid", refused.Code);
     }
 
     // Spec 1208 (S-3), User Story 1: a script selects outcomes only by returning complete(result, outcomes).
@@ -262,12 +291,8 @@ public sealed class RunJavaScriptExecutionTests
 
     private static async ValueTask<ActivityTransition> ExecuteAsync(RunJavaScript activity)
     {
-        var context = new SimpleActivityExecutionContext(
-            activity,
-            CancellationToken.None,
-            invocationId: "script-1",
-            executableNodeId: "script-node");
-        return await ((IActivity)activity).ExecuteAsync(context.ToActivityExecutionContext());
+        var context = new ActivityExecutionContext("workflow-1", "script-1", "attempt-1", "script-node", CancellationToken.None);
+        return await ((IActivity)activity).ExecuteAsync(context);
     }
 
     private static ServiceProvider BuildProvider(int? maxStatements = null)

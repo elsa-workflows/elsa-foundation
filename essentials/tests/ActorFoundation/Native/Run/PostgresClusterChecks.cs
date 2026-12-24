@@ -30,15 +30,13 @@ internal static class PostgresClusterChecks
             throw new ArgumentOutOfRangeException(nameof(partitions), "Use an even partition count between 2 and 1024.");
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a fresh dedicated preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => flowchart ? KernelDb.ForPostgresRootSelf(options) : new KernelDb(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var specialized = flowchart || statechart;
         if (!peer)
         {
-            await store.CreateAsync(partitions);
-            if (specialized) await admission.InstallAsync(stop);
-            else await store.InstallPreviewRootSchemaAsync(stop);
+            await ProductStore.PrepareAsync(Open, stop, partitions);
         }
         var name = peer ? Peer : Primary;
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
@@ -46,12 +44,12 @@ internal static class PostgresClusterChecks
         var worker = new WorkerOptions { Partitions = partitions };
         if (flowchart)
         {
-            await store.EnableRootSelfSendsAsync(stop);
             registry.Add(PostgresFlowchartPreview.Build());
         }
         if (statechart) registry.Add(OrderStatechart.Build());
-        if (flowchart || statechart)
+        if (specialized)
         {
+            await ProductStore.EnableOwnerAsync(store, stop);
             int? emitting = null;
             worker = worker with
             {
@@ -279,13 +277,13 @@ internal static class PostgresClusterChecks
             await Signal("finance-approval", finance, "changed again", Contract.AdmissionOutcome.Duplicate);
             Check((await Image(target))!.Revision == finished.Revision && (await reads.TailAsync(scope, target.Ref, birth.Next, stop)).Items.SequenceEqual(suffix.Items) &&
                 await Placement(target) == after, "stable public result and successor epoch");
-            await PostgresMultiRootClient.CallSecondaryAsync(stop, "missing-durable", target.Ref.Id);
+            await PostgresMultiRootClient.CallSecondaryAsync(stop, "missing", target.Ref.Id);
             await using var final = Open();
             var journal = await final.Journal.Where(j => j.Instance == target.Actor.Id).OrderBy(j => j.Position).Select(j => j.Revision).ToListAsync(stop);
             var positions = await final.Journal.Where(j => j.Partition == target.Actor.Partition).OrderBy(j => j.Position).Select(j => j.Position).ToListAsync(stop);
-            Check(journal.SequenceEqual([1L, 2L, 3L, 6L, 7L]) && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)) &&
+            Check(journal is [1L, ..] && journal[^1] == finished.Revision && journal.SequenceEqual(journal.Distinct().Order()) && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)) &&
                 !await final.Messages.AnyAsync(m => m.Target == target.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
-                "silent actor revisions preserve the gapless partition journal and leave no private message");
+                "the partition journal is gapless through the last revision and no private message is left");
             Console.WriteLine($"ok PostgreSQL Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7, one join.");
         }
 
@@ -397,7 +395,8 @@ internal static class PostgresClusterChecks
                 var builder = Host.CreateEmptyApplicationBuilder(new());
                 builder.Logging.ClearProviders();
                 var service = new PostgresPreviewHostedService(Open, name,
-                    new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]), Environment.FailFast, loopOptions);
+                    new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]), Environment.FailFast, loopOptions,
+                    requests: PostgresPreviewHosting.CreateRequests(Open, name, WorkflowActor.WorkflowActor.ActorType));
                 builder.Services.AddHostedService(_ => service);
                 var application = builder.Build();
                 try

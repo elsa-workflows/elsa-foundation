@@ -37,8 +37,14 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
         new(RuntimeActivationSlotEfModule.SchemaFamily, Runtime, [RuntimeActivationSlotEfModule.SchemaVersion]),
         new(RuntimeActivityExecutionEfModule.SchemaFamily, Runtime, [RuntimeActivityExecutionEfModule.SchemaVersion]),
         new(RuntimeArtifactEfModule.SchemaFamily, Runtime, [RuntimeArtifactEfModule.SchemaVersion, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion]),
+        new("RuntimeAuthoredEventCohort", Runtime, ["1.0.0"]),
         new(RuntimeBackgroundActivityWorkEfModule.SchemaFamily, Runtime, [RuntimeBackgroundActivityWorkEfModule.SchemaVersion]),
         new("RuntimeHistory", Runtime, ["1.0.0"]),
+        new("RuntimeKernelEventPublication", Runtime, ["1.0.0"]),
+        new("RuntimeKernelExecutablePin", Runtime, ["1.0.0"]),
+        new("RuntimeKernelExecutableProtection", Runtime, ["1.0.0"]),
+        new("RuntimeKernelScheduleControl", Runtime, ["1.0.0", "1.1.0"]),
+        new("RuntimeKernelScheduleOccurrence", Runtime, ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]),
         // Model state/input is a separately versioned family; keep this expectation independent of discovery.
         new("RuntimeModelState", Runtime, ["1.0.0", "1.1.0"]),
         new(RuntimeOperationalStateEfModule.SchemaFamily, Runtime,
@@ -50,6 +56,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
         // The adoption's checked chain retains the legacy reader while adding the durable-cohort format.
         // Keep the predecessor literal independent of the discovered declaration so losing that reader fails here.
         new(RuntimePostCommitOutboxEfModule.SchemaFamily, Runtime, ["1.0.0", RuntimePostCommitOutboxEfModule.StimulusSchemaVersion, RuntimePostCommitOutboxEfModule.SchemaVersion]),
+        new("RuntimeRegisteredWaitAcknowledgment", Runtime, ["1.0.0"]),
         new("RuntimeSchedulerWork", Runtime, ["1.0.0", "2.0.0", "3.0.0", "4.0.0"]),
         new(RuntimeSchedulerPoisonEfModule.SchemaFamily, Runtime, [RuntimeSchedulerPoisonEfModule.SchemaVersion]),
         new(RuntimeTriggerBindingEfModule.SchemaFamily, Runtime, [RuntimeTriggerBindingEfModule.SchemaVersion, RuntimeTriggerBindingEfModule.SemanticReservationsSchemaVersion]),

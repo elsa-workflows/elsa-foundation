@@ -39,7 +39,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
             {
                 diagnostics.Add(Diagnostic(
                     ReusableActivityImportDiagnosticCodes.DuplicateSourceVersion,
-                    $"Elsa 3 source version identity '{group.Key}' is blank or duplicated.",
+                    $"The export holds a workflow version without a version id, or holds version id '{group.Key}' more than once. Every workflow version in an export needs a version id of its own (the 'id' at the top of its definition), so keep one copy of each version in the export.",
                     group.Key,
                     metadata: new Dictionary<string, string> { ["count"] = group.Count().ToString() }));
                 continue;
@@ -83,19 +83,19 @@ public sealed class ReusableActivityCollectionAnalyzer(
             {
                 itemDiagnostics.Add(Diagnostic(
                     ReusableActivityImportDiagnosticCodes.InvalidSource,
-                    "Elsa 3 workflow definition has no root activity.",
+                    "This Elsa 3 workflow definition has no root activity (no 'root' in the export), so there is nothing to convert.",
                     source.Id,
                     "/root",
-                    guidance: "Repair or re-export the Elsa 3 workflow definition before importing it."));
+                    guidance: "In Elsa 3, open the workflow, check that it shows its activities, save it and export it again. When the new export has no 'root' either, leave this definition out of the import."));
             }
 
             if (isReusable && string.IsNullOrWhiteSpace(source.DefinitionId))
             {
                 itemDiagnostics.Add(Diagnostic(
                     ReusableActivityImportDiagnosticCodes.InvalidSource,
-                    "Elsa 3 reusable workflow definition identity is blank.",
+                    "This reusable workflow has no definition id (an empty 'definitionId' in the export). The workflows that use it as an activity find it by that id.",
                     source.Id,
-                    guidance: "Assign the reusable Elsa 3 workflow a stable definition identity before importing it."));
+                    guidance: "Export the workflow from Elsa 3 again. When you change the export by hand, give 'definitionId' the id the workflow has in Elsa 3."));
             }
 
             foreach (var (activity, path, isRoot) in EnumerateActivities(source.Root))
@@ -105,19 +105,19 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 {
                     itemDiagnostics.Add(Diagnostic(
                         ReusableActivityImportDiagnosticCodes.InvalidSource,
-                        "Elsa 3 activity node identity is blank.",
+                        "An activity in this workflow has no node id (an empty or missing 'nodeId' in the export). The import tells the activities of a workflow apart by that id.",
                         source.Id,
                         path,
-                        guidance: "Assign every activity node a unique stable identity before importing the collection."));
+                        guidance: "In Elsa 3, open the workflow, save it and export it again. When you change the export by hand, give every activity a 'nodeId' that no other activity of the same workflow has."));
                 }
                 else if (!nodePaths.TryAdd(activity.NodeId, path))
                 {
                     itemDiagnostics.Add(Diagnostic(
                         ReusableActivityImportDiagnosticCodes.DuplicateNodeId,
-                        $"Elsa 3 activity node identity '{activity.NodeId}' is duplicated in one workflow version.",
+                        $"Two activities in this workflow version have the same node id '{activity.NodeId}'. The import tells the activities of a workflow apart by that id.",
                         source.Id,
                         path,
-                        guidance: "Assign every activity node a unique stable identity before importing the collection.",
+                        guidance: "In Elsa 3, open the workflow, save it and export it again. When you change the export by hand, give every activity a 'nodeId' that no other activity of the same workflow has.",
                         metadata: new Dictionary<string, string>
                         {
                             ["nodeId"] = activity.NodeId,
@@ -172,7 +172,9 @@ public sealed class ReusableActivityCollectionAnalyzer(
                     var (unresolvedMessage, unresolvedGuidance) = code == ReusableActivityImportDiagnosticCodes.MissingReference
                         ? MissingReference(activity, reference, allByDefinition)
                         : ($"Reusable workflow reference at node '{activity.NodeId}' could not be resolved to one exact reusable Elsa 3 workflow version.",
-                            "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead. The import does not carry its outputs over (a captured Execute Workflow result is refused); a caller that uses an output reads it after import from the Elsa 4 Dispatch Workflow's Result, which holds the outputs when it waits for completion.");
+                            "Include the exact reusable target version in the analyzed collection. A workflow that is not usable as an activity cannot be used as one: call it with Dispatch Workflow or Execute Workflow instead, in Elsa 3. " +
+                            "A caller that uses an output of the called workflow keeps it this way: use Execute Workflow, capture its Result into a variable of type Object, and read the output from that variable's Output member " +
+                            "('getAcmeCheck().Output.AcmeTotal' for Result captured into variable 'AcmeCheck'); that capture and that read convert.");
                     itemDiagnostics.Add(Diagnostic(
                         code,
                         unresolvedMessage,
@@ -236,7 +238,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 rewrites.OrderBy(x => x.NodeId, StringComparer.Ordinal).ThenBy(x => x.TargetSourceVersionId, StringComparer.Ordinal).ToArray(),
                 directStarts.OrderBy(x => x.NodeId, StringComparer.Ordinal).ToArray(),
                 OrderDiagnostics(itemDiagnostics),
-                _converterRevision);
+                _converterRevision) { SourceName = source.Name };
             items.Add(item);
             diagnostics.AddRange(item.Diagnostics);
         }
@@ -244,12 +246,12 @@ public sealed class ReusableActivityCollectionAnalyzer(
         var cycles = FindCycles(items.Where(x => x.IsReusable).ToArray());
         foreach (var cycle in cycles)
         {
-            var message = $"Reusable Elsa 3 composition contains a cycle: {string.Join(" -> ", cycle)}.";
+            var message = $"These reusable workflow versions use each other as an activity in a circle: {string.Join(" -> ", cycle)}. Each one uses the next, and the last one uses the first again.";
             var cycleDiagnostic = Diagnostic(
                 ReusableActivityImportDiagnosticCodes.DependencyCycle,
                 message,
                 cycle[0],
-                guidance: "Break the recursive reusable composition; it cannot be converted into separate-workflow execution.",
+                guidance: "An activity cannot contain itself, so Elsa 4 cannot build these workflows as activities. In Elsa 3, change one of them so that it no longer uses the next one as an activity, then export again and run the migration again.",
                 metadata: new Dictionary<string, string>
                 {
                     ["cyclePath"] = string.Join("|", cycle),
@@ -399,7 +401,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
         $"In Elsa 3, choose one of two changes and run the migration again. " +
         $"(1) Keep '{target}' an activity: replace this activity with '{target}' used as an activity step, with the same inputs. It then runs inside this workflow instead of as a workflow instance of its own, " +
         "so this workflow waits for it and nothing runs in the background; for Bulk Dispatch Workflows use a For Each over the items with the activity in its body, which runs the items one after another. " +
-        $"(2) Make '{target}' a regular workflow: clear 'Usable as activity' in its settings and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
+        $"(2) Make '{target}' a regular workflow: clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
         $"'{target}' is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it: " +
         "a Complete with several outcomes is refused (a workflow finishes with one outcome), and a caller reads its outputs from the result of the Dispatch Workflow that waits for it. " +
         "Before: Dispatch Workflow 'AcmeStartEnrich' starts 'AcmeEnrichOrder', which is usable as an activity. " +
@@ -442,7 +444,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
             $"(1) Export the pinned version as well: export definition '{definitionId}' from Elsa 3 with all of its versions (or {pinned} of it) and add the file to the export. Nothing changes in the workflow. " +
             (newest is null
                 ? "(2) When the definition no longer exists in Elsa 3, this activity cannot run there either: remove the activity or replace it, then export this workflow again. "
-                : $"(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version {newest.Version} of '{definitionId}', publish and export it again. " +
+                : $"(2) Move this workflow to a version the export holds: in Elsa 3 open this workflow, update the activity to version {newest.Version} of '{definitionId}' (in the workflow's JSON: this activity's 'version', and its 'workflowDefinitionVersionId' when it has one, which then holds the id of that version), publish and export it again. " +
                   $"Check before choosing (2): compare {pinned} with version {newest.Version} of '{definitionId}'; the workflow then runs the newer version's logic, inputs, outputs and outcomes" +
                   (newest.IsPublished ? ". " : $", and version {newest.Version} is not published in Elsa 3, so publish it first if it is the one to use. ")) +
             "Before: activity 'AcmeEnrichOrder' pinned to version 3, export holds version 5. After (1): the export also holds version 3. After (2): the activity uses version 5.");
@@ -621,6 +623,12 @@ public sealed class ReusableActivityCollectionAnalyzer(
         };
         if (source.Options?.IncidentStrategyType is { } strategy)
             fields.AddRange(["incident-strategy", strategy]);
+        if (source.Options?.ActivationStrategyType is { } activation)
+            fields.AddRange(["activation-strategy", activation]);
+        if (source.Options?.ActivityCategory is { } category)
+            fields.AddRange(["activity-category", category]);
+        if (source.Options?.CommitStrategyName is { } commit)
+            fields.AddRange(["commit-strategy", commit]);
         foreach (var input in source.Inputs ?? [])
             fields.AddRange(["input", input.Name, input.Type, input.StorageDriverType ?? string.Empty, input.DisplayName ?? string.Empty, input.Description ?? string.Empty]);
         foreach (var output in source.Outputs ?? [])
@@ -640,8 +648,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 activity.CustomProperties?.CanStartWorkflow.ToString() ?? string.Empty,
                 activity.CustomProperties?.RunAsynchronously.ToString() ?? string.Empty,
                 activity.Metadata?.DisplayText ?? string.Empty,
-                activity.Metadata?.Designer.Position.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
-                activity.Metadata?.Designer.Position.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                activity.Metadata?.Designer.Position?.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                activity.Metadata?.Designer.Position?.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
                 activity.Metadata?.Designer.Size.Width.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
                 activity.Metadata?.Designer.Size.Height.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty
             ]);

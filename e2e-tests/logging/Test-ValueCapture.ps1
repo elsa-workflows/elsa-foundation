@@ -64,9 +64,9 @@ function Get-ActivityEvidence {
 }
 
 $marker = "captured-$(Get-Random -Max 999999)"
-$wl = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Primitives.Activities.WriteLine'
-$send = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Http.Activities.SendHttpRequest'
-$seq = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Activities.Sequence.Activities.Sequence'
+$wl = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.WriteLine'
+$send = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.SendHttpRequest'
+$seq = Get-ActivityVersionId -Ctx $ctx -TypeKey 'Elsa.Sequence'
 $healthUrl = "$($BaseUrl.TrimEnd('/'))/"
 
 # Sequence supplies a representative workflow around two typed leaf activities.

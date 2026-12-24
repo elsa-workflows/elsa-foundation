@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CShells.Features;
+using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -7,6 +8,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Activities.Primitives.StandaloneTriggers;
 
 /// <summary>Broadcast Event authoring metadata, independently composable from activity execution and delivery.</summary>
+[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestFeatureCategory("Activities")]
+[ManifestFeatureCategory("Design")]
+[ManifestFeatureCategory("Triggers")]
 [ShellFeature(name: "StandaloneEventTriggerAuthoring", DisplayName = "Event trigger authoring", Description = "Describe independent broadcast Event entry points.")]
 public class StandaloneEventTriggerAuthoringFeature : IShellFeature
 {

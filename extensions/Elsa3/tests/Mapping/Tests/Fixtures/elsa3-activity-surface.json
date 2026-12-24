@@ -1,5 +1,5 @@
 {
-  "source": "docs/reports/evidence/activity-contract-parity/elsa3-surface.json (elsa-core 5b0c2d73), corrected per spec 236 research R-4",
+  "source": "docs/reports/evidence/activity-contract-parity/elsa3-surface.json (elsa-core 5b0c2d73), corrected per spec 236 research R-4; Elsa.Log from elsa-extensions release/3.6.4 (f519f397), module Elsa.Logging (spec 1254)",
   "activities": [
     {
       "type": "Elsa.Break",
@@ -593,6 +593,36 @@
       "type": "Elsa.NotFoundActivity",
       "module": "Elsa.Workflows.Core",
       "members": []
+    },
+    {
+      "type": "Elsa.Log",
+      "module": "Elsa.Logging",
+      "members": [
+        {
+          "name": "Message",
+          "kind": "input"
+        },
+        {
+          "name": "Arguments",
+          "kind": "input"
+        },
+        {
+          "name": "Attributes",
+          "kind": "input"
+        },
+        {
+          "name": "Level",
+          "kind": "input"
+        },
+        {
+          "name": "Category",
+          "kind": "input"
+        },
+        {
+          "name": "SinkNames",
+          "kind": "input"
+        }
+      ]
     },
     {
       "type": "Elsa.Parallel",

@@ -5,6 +5,7 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Jint.Options;
 using Elsa.Expressions.JavaScript.Jint.Services;
 using Elsa.Primitives.Models;
+using Elsa.Expressions.JavaScript.Core.Exceptions;
 using Jint.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -177,8 +178,10 @@ public sealed class JintStackExhaustionTests
             ExpressionCapabilityProfiles.BindingReadonlyV1);
         var request = new ExpressionEvaluationRequest(definition, new Dictionary<string, JsonElement>(), CancellationToken.None);
 
-        var exception = await RunOnSmallStackAsync(() =>
+        var failure = await RunOnSmallStackAsync(() =>
             Record.Exception(() => evaluator.EvaluateAsync(request).AsTask().GetAwaiter().GetResult()));
+        var wrapper = Assert.IsType<JavaScriptEvaluationException>(failure);
+        var exception = wrapper.InnerException;
 
         Assert.IsType<RecursionDepthOverflowException>(exception);
     }
@@ -230,7 +233,16 @@ public sealed class JintStackExhaustionTests
         string source,
         Action<JintFeature>? configure = null,
         Action<IServiceCollection>? services = null) =>
-        (await EvaluateScriptValueFromSmallStackAsync(source, configure, services)).Exception;
+        UnwrapEvaluationFailure((await EvaluateScriptValueFromSmallStackAsync(source, configure, services)).Exception);
+
+    // A failure the engine raised reaches the caller wrapped; the tests assert on the engine exception inside.
+    private static Exception? UnwrapEvaluationFailure(Exception? failure)
+    {
+        if (failure is null)
+            return null;
+        var wrapper = Assert.IsType<JavaScriptEvaluationException>(failure);
+        return wrapper.InnerException;
+    }
 
     private static async Task<(JsonElement? Value, Exception? Exception)> EvaluateScriptValueFromSmallStackAsync(
         string source,

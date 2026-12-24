@@ -56,6 +56,22 @@ public sealed class ActivitySideEffectProfileReaderTests
         Assert.Null(await NewReader().ReadAsync(activityVersionId));
     }
 
+    [Theory]
+    [InlineData("1.0.0", SideEffectProfile.ReplaySafe)]
+    [InlineData("2.0.0", SideEffectProfile.External)]
+    [InlineData("3.0.0", null)]
+    public async Task A_versioned_warning_uses_the_same_registration_as_publication(string typeVersion, SideEffectProfile? expected)
+    {
+        const string alias = "Tests.VersionedCompensationSideEffects";
+        var typeRegistry = TestWellKnownTypeRegistry.Create();
+        typeRegistry.RegisterType(typeof(ReplaySafeFirstMajor), alias);
+        var version = ClrVersion("activity-versioned", alias: alias, typeVersion: typeVersion);
+        RuntimeActivityRegistration[] registrations = [new(typeof(ReplaySafeFirstMajor)), new(typeof(ExternalSecondMajor))];
+        var reader = new ActivitySideEffectProfileReader(new VersionStore([version]), typeRegistry, registrations);
+
+        Assert.Equal(expected, await reader.ReadAsync(version.Id));
+    }
+
     [Fact]
     public void The_publishing_composition_hands_the_compiler_the_script_read_resolver()
     {
@@ -89,8 +105,8 @@ public sealed class ActivitySideEffectProfileReaderTests
         return new ActivitySideEffectProfileReader(new VersionStore([ReplaySafeVersion, UnmarkedVersion, SequenceVersion, GhostVersion, GraphVersion]), registry);
     }
 
-    private static ActivityDefinitionVersion ClrVersion(string id, Type? activityType = null, string? alias = null) =>
-        new("1.0.0", $"{id}-definition")
+    private static ActivityDefinitionVersion ClrVersion(string id, Type? activityType = null, string? alias = null, string typeVersion = "1.0.0") =>
+        new(typeVersion, $"{id}-definition")
         {
             Id = id,
             ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
@@ -112,6 +128,23 @@ public sealed class ActivitySideEffectProfileReaderTests
     {
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
             ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+
+    [Activity("Tests.VersionedCompensationSideEffects")]
+    [Version("1.0.0")]
+    [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
+    private sealed class ReplaySafeFirstMajor : Activity<ActivityUnit>
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new InvalidOperationException("Reading an activity profile must not execute it.");
+    }
+
+    [Activity("Tests.VersionedCompensationSideEffects")]
+    [Version("2.0.0")]
+    private sealed class ExternalSecondMajor : Activity<ActivityUnit>
+    {
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new InvalidOperationException("Reading an activity profile must not execute it.");
     }
 
     // Throws for a missing version, as the persistence stores do.

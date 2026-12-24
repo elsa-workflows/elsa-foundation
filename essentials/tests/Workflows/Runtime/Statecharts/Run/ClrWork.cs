@@ -28,7 +28,7 @@ internal sealed class ClrWait : StatefulActivity<int, int, JsonNode?>
     protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> c)
     {
         ClrWork.Record(c, Local, "start"); ClrWork.Fail("start");
-        return new(ClrWork.Kind == "resume" ? Suspend(Local, new EventTrigger("release")) : Complete(Local));
+        return new(ClrWork.Kind == "resume" ? Suspend(Local, TestWf.EventWait("release")) : Complete(Local));
     }
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> c)
     {

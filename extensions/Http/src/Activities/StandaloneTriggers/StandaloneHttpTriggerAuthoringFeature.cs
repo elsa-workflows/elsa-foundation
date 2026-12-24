@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CShells.Features;
+using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Activities.Http.Activities;
 using Microsoft.AspNetCore.Routing.Patterns;
@@ -9,6 +10,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Activities.Http.StandaloneTriggers;
 
 /// <summary>HTTP trigger authoring metadata only; this feature installs no HTTP listener or runtime source.</summary>
+[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestFeatureCategory("Activities")]
+[ManifestFeatureCategory("Design")]
+[ManifestFeatureCategory("Triggers")]
 [ShellFeature(name: "StandaloneHttpTriggerAuthoring", DisplayName = "HTTP trigger authoring", Description = "Describe and validate independent HTTP entry points.")]
 public class StandaloneHttpTriggerAuthoringFeature : IShellFeature
 {

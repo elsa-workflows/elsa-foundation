@@ -486,8 +486,8 @@ internal static class WorkerSetChecks
             $"a turn in 0 and a mark in 1 land in one batch fencing both: fenced [{string.Join(" ", batch.Fenced.Select(f => f.Partition))}], landed {store.Instances.ContainsKey("0/x")}");
     }
 
-    // A timer beyond the horizon, handed over in memory (written seen at the old epoch), survives a refused fence: the
-    // new epoch's poll reads it once it comes within the horizon, and it fires.
+    // A timer beyond the horizon is written unseen and not held in memory (#6485), so a refused fence leaves nothing of it
+    // behind in memory: the new epoch's poll reads it once it comes within the horizon, and it fires once.
     private static async Task TimerAcrossReset(Action<bool, string> check)
     {
         long time = 100;
@@ -497,8 +497,8 @@ internal static class WorkerSetChecks
         var e0 = worker.EpochOf(0);
         await store.AddAsync(new("arm", InstanceRef.In(0, "t"), "arm", Start: Ticker.Spec));
         await Step(worker);
-        await worker.FlushAsync();      // the timer, 60 s out, handed over
-        var handedOver = store.Messages.Values.SingleOrDefault(m => m.Message.Kind == "timer")?.Seen;
+        await worker.FlushAsync();      // the timer, 60 s out, written unseen
+        var written = store.Messages.Values.SingleOrDefault(m => m.Message.Kind == "timer")?.Seen;
         await store.AddAsync(Add(InstanceRef.In(1, "y"), "two"));
         await Step(worker);
         store.Nodes[store.Partitions[1].Owner!].LeaseUntil = 0;
@@ -512,8 +512,8 @@ internal static class WorkerSetChecks
             await worker.WokenAsync(null);
             await worker.RunAsync();
         }
-        check(handedOver == e0 && worker.Owns && Fired(store) == 1,
-            $"a handed-over timer beyond the horizon fires after a refused fence: written seen at {handedOver} (epoch {e0}), fired {Fired(store)}");
+        check(written == 0 && worker.Owns && Fired(store) == 1,
+            $"a timer beyond the horizon, written unseen, fires once after a refused fence: written seen at {written} (epoch {e0}), fired {Fired(store)}");
         static int Fired(InMemoryStore store) => store.Instances.TryGetValue("0/t", out var row) ? Json.Read<TickerState>(row.State).Fired : 0;
     }
 

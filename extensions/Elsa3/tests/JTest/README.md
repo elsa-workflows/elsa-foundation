@@ -85,7 +85,7 @@ To see what Elsa 3 does with an original definition, run the setup suite unchang
 
 The Elsa 4 side takes the path an Elsa 3 user takes (spec Q16): the
 [migration CLI](../../src/Migration/Tooling/README.md) (spec 1237) converts the run set into a `migrated/` folder, and
-the [migration host](../../../../apps/Elsa.Migration.Host/README.md) (spec 1236) loads that folder on an empty store
+the [migration host](../../../../server/apps/Elsa.Migration.Host/README.md) (spec 1236) loads that folder on an empty store
 and runs it. Ledger runs 15 to 43 used the Workbench with the Elsa 3 startup reconciliation; that procedure is in this
 file's history.
 
@@ -118,7 +118,7 @@ A fresh store for every run (delete `data/`), with the host's two settings point
 checkpoints are already part of the host's composition.
 
 ```powershell
-$hostDir = (Resolve-Path ../../../../apps/Elsa.Migration.Host).Path
+$hostDir = (Resolve-Path ../../../../server/apps/Elsa.Migration.Host).Path
 Remove-Item -Recurse -Force "$hostDir/data" -ErrorAction SilentlyContinue
 $feature = 'CShells__Shells__default__Features__'
 [Environment]::SetEnvironmentVariable("${feature}JsonWorkflowReconciliation__Options__FolderPath", "$run/out/migrated/workflows", 'Process')
@@ -128,12 +128,12 @@ dotnet run --project $hostDir
 
 Ready when `GET http://localhost:5096/health/ready` returns 200. After every start, set capture (it lives in memory):
 snapshot level for activity inputs and outputs, and the `variableWrites` override. The seeded development admin comes
-from `apps/Elsa.Migration.Host/shells.json`. The identity cookie is larger than curl's 8 KB cookie limit, so this uses a
+from `server/apps/Elsa.Migration.Host/shells.json`. The identity cookie is larger than curl's 8 KB cookie limit, so this uses a
 PowerShell web session:
 
 ```powershell
 $base = 'http://localhost:5096'
-$seed = (Get-Content ../../../../apps/Elsa.Migration.Host/shells.json -Raw | ConvertFrom-Json).CShells.Shells.default.Features.FoundationIdentityAspNetCoreIdentityEntityFrameworkCore
+$seed = (Get-Content ../../../../server/apps/Elsa.Migration.Host/shells.json -Raw | ConvertFrom-Json).CShells.Shells.default.Features.FoundationIdentityAspNetCoreIdentityEntityFrameworkCore
 $login = @{ username = $seed.SeedAdminUserName; password = $seed.SeedAdminPassword } | ConvertTo-Json
 Invoke-RestMethod -Method Post "$base/_elsa/identity/login" -ContentType 'application/json' -Body $login -SessionVariable session | Out-Null
 $token = (Invoke-RestMethod "$base/_elsa/identity/token" -WebSession $session).accessToken

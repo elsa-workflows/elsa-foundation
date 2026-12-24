@@ -23,12 +23,14 @@ class CurrentEtlFixtureBindingTests(unittest.TestCase):
                                  for database in family['databases'].values()))
 
     def test_a_store_cannot_be_removed_with_its_manifest_entry(self):
-        for family, path in [('current-continuous', 'runtime.db'), ('current-v1', 'published/workflow.db')]:
+        # published/workflow.db is kept as a lossless gzip copy; its manifest entry names the captured file.
+        for family, path, stored in [('current-continuous', 'runtime.db', 'runtime.db'),
+                                     ('current-v1', 'published/workflow.db', 'published/workflow.db.gz')]:
             with self.subTest(family=family), tempfile.TemporaryDirectory(prefix='s9-etl-omit-', dir=TEMP_ROOT) as temporary:
                 root = Path(temporary) / 'fixtures'
                 shutil.copytree(HERE / 'fixtures/etl', root)
                 folder = root / family
-                (folder / path).unlink()
+                (folder / stored).unlink()
                 manifest_path = folder / 'manifest.json'
                 manifest = json.loads(manifest_path.read_bytes())
                 manifest['files'] = [item for item in manifest['files'] if item['path'] != path]

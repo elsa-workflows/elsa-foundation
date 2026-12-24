@@ -59,7 +59,8 @@ public sealed class OpenIddictStoreEnginesTests
         var store = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>();
 
         Assert.IsType<OpenIddictIdentityPostgreSqlDbContext>(store);
-        Assert.Equal(Shared, store.Database.GetConnectionString());
+        // The shared PostgreSQL string, with the Npgsql defaults every Elsa module adds to it (#6350).
+        Assert.Equal(Elsa.Persistence.EntityFramework.EfPostgresConnectionDefaults.Apply(Shared), store.Database.GetConnectionString());
     }
 
     /// <summary>SQLite is the single-node default, and its file is the store's own, not the shared connection's.</summary>

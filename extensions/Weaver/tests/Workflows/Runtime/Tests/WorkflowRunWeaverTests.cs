@@ -211,6 +211,21 @@ public sealed class WorkflowRunWeaverTests
     }
 
     [Fact]
+    public async Task A_run_whose_host_does_not_count_activities_or_incidents_says_so_rather_than_zero()
+    {
+        using var host = new WorkflowRuntimeWeaverTestHost();
+        host.Runs.Read = request =>
+        {
+            var run = Run(request);
+            return run with { Instance = run.Instance with { ActivityCount = null, IncidentCount = null } };
+        };
+        var session = await host.SessionAsync();
+        var run = Assert.Single((await host.CollectRunAsync(session, RunReference())).Attachments, item => item.ContentType == "workflows.run");
+        Assert.Contains("incidents not counted by this host, activity executions not counted by this host", run.Summary);
+        Assert.DoesNotContain(" 0 incidents", run.Summary);
+    }
+
+    [Fact]
     public async Task A_run_still_in_progress_is_attributed_to_the_read_time()
     {
         using var host = new WorkflowRuntimeWeaverTestHost();

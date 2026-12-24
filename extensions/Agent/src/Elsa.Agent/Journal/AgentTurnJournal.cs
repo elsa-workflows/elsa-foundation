@@ -6,7 +6,7 @@ using System.Text.Json;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.Services;
 using Elsa.Secrets.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
 
 namespace Elsa.Agent.Journal;
 

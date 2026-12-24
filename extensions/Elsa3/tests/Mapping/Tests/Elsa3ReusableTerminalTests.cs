@@ -163,7 +163,7 @@ public sealed class Elsa3ReusableTerminalTests
         var result = await ConversionServices.ConvertAsync(catalog, Reusable(Sequence("root", loop)), isReusable: true);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal(catalog.VersionIdOf("Elsa.Activities.Primitives.Activities.Break"), Node(result.Value!.State, "break").ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf("Elsa.Break"), Node(result.Value!.State, "break").ActivityVersionId);
     }
 
     [Fact]

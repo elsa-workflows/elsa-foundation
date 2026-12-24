@@ -1,4 +1,18 @@
-# Source revision contracts
+# Persistence core
+
+Provider-neutral persistence-scope primitives and source revision contracts.
+
+## Persistence scope
+
+`PersistenceScope`, `PersistenceAccessContext`, `PersistenceAccessPolicy` and `PersistenceAccessPurpose`
+(`Elsa.Persistence.Core.Models`), the accessor, binder, scope source, scope runner and operation-scope factory contracts
+(`Elsa.Persistence.Core.Contracts`), and `AddPersistenceCore` with its default single-scope registrations
+(`Elsa.Persistence.Core.Extensions`) form the shared persistence-scope vocabulary of
+[ADR 0097](../../../../docs/adr/0097-elsa-4-multi-tenancy-contract-level-scope.md). They moved here from
+`Elsa.Workflows.Runtime.Core` (#4136) so that Identity, Design and other domains reach them without a Runtime reference.
+A persistence scope is a storage partition, not a source revision `SourceScope`.
+
+## Source revision contracts
 
 Provider-neutral working-copy, snapshot and retained-reference contracts shared by typed authoring
 adapters. A source concurrency revision is not a release version; a snapshot is not executable material.

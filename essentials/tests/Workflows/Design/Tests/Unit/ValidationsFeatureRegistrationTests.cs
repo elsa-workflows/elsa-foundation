@@ -89,6 +89,25 @@ public sealed class ValidationsFeatureRegistrationTests
         Assert.Equal(7, options.MaxRecursionDepth);
     }
 
+    // The options and the feature each carry the default, so a host that composes only one of them gets the same answer.
+    [Fact]
+    public void Member_reads_are_on_by_default()
+    {
+        using var provider = BuildProvider(_ => { });
+
+        Assert.True(provider.GetRequiredService<IOptions<WorkflowDesignValidatorOptions>>().Value.MemberReads);
+        Assert.True(new WorkflowDesignValidatorOptions().MemberReads);
+        Assert.True(new WorkflowDesignValidationsFeature().MemberReads);
+    }
+
+    [Fact]
+    public void Feature_property_turns_member_reads_off_on_the_bound_options()
+    {
+        using var provider = BuildProvider(feature => feature.MemberReads = false);
+
+        Assert.False(provider.GetRequiredService<IOptions<WorkflowDesignValidatorOptions>>().Value.MemberReads);
+    }
+
     // Kept beside the composition test: forwarding, one credential literal validator instance behind both contracts.
     [Fact]
     public void Feature_registers_the_credential_literal_validator_once_as_its_contract_and_as_a_draft_validator()

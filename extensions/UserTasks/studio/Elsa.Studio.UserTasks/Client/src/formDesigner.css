@@ -103,3 +103,14 @@
   .user-task-designer__section-heading h3 { white-space: normal; }
   .user-task-designer__section-heading > span { flex-basis: 100%; }
 }
+/*
+ * Phone-width sheet (#6383). The class comes from useStudioSidePanelLayout, which measures the designer
+ * rather than the viewport: an open properties panel takes the whole designer, and its heading offers
+ * the way back to the canvas. These rules follow the viewport rules above so they win their ties.
+ */
+.user-task-designer__layout.phone-layout.inspector-sheet { grid-template-columns: minmax(0, 1fr); }
+.user-task-designer__layout.phone-layout.inspector-sheet > .user-task-designer__properties { grid-column: 1; border-left: 0; }
+.user-task-designer__layout.phone-layout.inspector-sheet > :is(.user-task-designer__palette, .user-task-designer__canvas, .studio-side-resize-handle, .studio-side-resize-spacer) { display: none; }
+.user-task-designer__back-button { flex: 0 0 auto; gap: var(--studio-space-1); }
+.user-task-designer__back-button > svg { width: 1rem; height: 1rem; flex: 0 0 1rem; }
+.user-task-designer__properties .user-task-designer__panel-heading:has(.user-task-designer__back-button) h3 { flex: 1 1 auto; }

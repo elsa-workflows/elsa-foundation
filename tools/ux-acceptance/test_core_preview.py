@@ -1,7 +1,10 @@
 """Synthetic controls for the Core Preview acceptance runner, never product or screenshot evidence."""
 import importlib.util
 import json
+import shutil
+import sqlite3
 from pathlib import Path
+from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -30,20 +33,20 @@ class CorePreviewVerdictTests(unittest.TestCase):
         return {"suites": [{"specs": [{"title": self.journey, "tests": list(tests)}]}]}
 
     def test_a_complete_single_desktop_execution_passes(self):
-        self.assertEqual(1, acceptance.verdict(self.report(self.test), self.root))
+        self.assertEqual(1, acceptance.verdict(self.report(self.test), self.root, [self.journey]))
 
     def test_another_project_or_a_second_execution_is_refused(self):
         other = dict(self.test, projectName="desktop-dark")
         with self.assertRaises(ValueError):
-            acceptance.verdict(self.report(other), self.root)
+            acceptance.verdict(self.report(other), self.root, [self.journey])
         with self.assertRaises(ValueError):
-            acceptance.verdict(self.report(self.test, self.test), self.root)
+            acceptance.verdict(self.report(self.test, self.test), self.root, [self.journey])
 
     def test_a_missing_receipt_is_refused(self):
         stripped = json.loads(json.dumps(self.test))
         stripped["results"][0]["attachments"] = [item for item in stripped["results"][0]["attachments"] if item["name"] != "core-preview-smoke.json"]
         with self.assertRaises(ValueError):
-            acceptance.verdict(self.report(stripped), self.root)
+            acceptance.verdict(self.report(stripped), self.root, [self.journey])
 
     def test_an_artifact_outside_the_evidence_directory_is_refused(self):
         outside = tempfile.NamedTemporaryFile(delete=False)
@@ -52,7 +55,7 @@ class CorePreviewVerdictTests(unittest.TestCase):
         moved = json.loads(json.dumps(self.test))
         moved["results"][0]["attachments"][-1]["path"] = outside.name
         with self.assertRaises(ValueError):
-            acceptance.verdict(self.report(moved), self.root)
+            acceptance.verdict(self.report(moved), self.root, [self.journey])
 
     def test_unknown_journeys_are_refused(self):
         with self.assertRaises(ValueError):
@@ -60,25 +63,67 @@ class CorePreviewVerdictTests(unittest.TestCase):
 
 
 class CorePreviewCompositionTests(unittest.TestCase):
-    def test_the_kernel_switches_and_store_reach_only_this_composition(self):
-        env = acceptance.kernel_environment("Host=127.0.0.1;Port=1;Database=x")
-        self.assertEqual({"Elsa__CorePreview__Enabled": "true", "Elsa__CorePreview__Publications": "true",
-                          "Elsa__CorePreview__Tenant": acceptance.TENANT,
-                          "ConnectionStrings__KernelCorePreview": "Host=127.0.0.1;Port=1;Database=x"}, env)
+    def test_postgresql_actor_store_uses_the_stock_host_and_a_separate_platform_store(self):
+        connection = "Host=127.0.0.1;Port=1;Database=x"
+        runtime = Path("owned") / "runtime.sqlite"
+        env = acceptance.kernel_environment(runtime, connection)
+        feature = acceptance.KERNEL_HOSTING_FEATURE
+        self.assertEqual({f"{feature}__Provider": "PostgreSQL", f"{feature}__Tenant": acceptance.TENANT,
+                          f"{feature}__PostgresConnectionString": connection, f"{feature}__SqlitePath": "",
+                          "ConnectionStrings__Elsa": f"Data Source={runtime}"}, env)
 
-    def test_kernel_serving_is_the_serving_line_and_its_failures_are_named(self):
+    def test_sqlite_uses_only_its_owned_database(self):
         with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "backend.log"
-            process = MagicMock(); process.poll.return_value = None
-            log.write_text("info: x[0]\n      The Core Preview serves the publications of shell default on the kernel: 0 of 0 active slots serve.\n")
-            self.assertIn(acceptance.SERVING_LINE, acceptance.wait_for_kernel_serving(log, process, timeout=1))
-            log.write_text("fail: x[0]\n      The Core Preview could not serve the publications of shell default on the kernel.\n")
-            with self.assertRaises(RuntimeError):
-                acceptance.wait_for_kernel_serving(log, process, timeout=1)
-            log.write_text("info: starting\n")
-            process.poll.return_value = 1
-            with self.assertRaises(RuntimeError):
-                acceptance.wait_for_kernel_serving(log, process, timeout=1)
+            path = Path(directory) / "kernel.sqlite"
+            runtime = Path(directory) / "runtime.sqlite"
+            env = acceptance.kernel_environment(runtime, sqlite_path=path)
+            feature = acceptance.KERNEL_HOSTING_FEATURE
+            self.assertEqual({f"{feature}__Provider": "SQLite", f"{feature}__Tenant": acceptance.TENANT,
+                              f"{feature}__SqlitePath": str(path), f"{feature}__PostgresConnectionString": "",
+                              "ConnectionStrings__Elsa": f"Data Source={runtime}"}, env)
+            with self.assertRaises(sqlite3.OperationalError):
+                acceptance.sqlite_markers(path)
+            self.assertFalse(path.exists())
+
+    def test_the_shipped_marker_comes_from_the_store_source(self):
+        source = """
+            internal const int StoreSchemaVersion = 3;
+            internal const int JournalCodecVersion = 1;
+            internal static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
+            internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
+        """
+        with patch.object(acceptance, "STORE_VERSIONS") as versions:
+            versions.read_text.return_value = source
+            self.assertEqual([(1, 3, 42, 1)], acceptance.shipped_markers())
+            for invalid in (source.replace('= 42 }', '= unknown }'), source.replace('StoreSchemaVersion = 3', 'StoreSchemaVersion = Other'),
+                            source + source):
+                versions.read_text.return_value = invalid
+                with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
+                    acceptance.shipped_markers()
+
+    def test_a_store_that_an_earlier_preview_installed_is_refused(self):
+        expected = acceptance.shipped_markers()
+        with self.assertRaisesRegex(ValueError, 'shipped markers'):
+            acceptance.require_markers('SQLite', [*expected, (2, 2, 42, 34)], expected)
+
+    def test_a_different_sqlite_profile_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "kernel.sqlite"
+            expected = acceptance.shipped_markers()
+            with closing(sqlite3.connect(path)) as store:
+                store.execute('PRAGMA journal_mode = WAL')
+                store.execute('CREATE TABLE "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")')
+                store.executemany('INSERT INTO "KernelStoreVersions" VALUES (?, ?, ?, ?)', expected)
+                store.commit()
+                self.assertEqual((0, 0, 0), store.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone())
+            checkpointed = path.with_name('checkpointed.sqlite')
+            shutil.copyfile(path, checkpointed)
+            self.assertEqual(expected, acceptance.sqlite_markers(checkpointed))
+            self.assertFalse(checkpointed.with_name('checkpointed.sqlite-shm').exists())
+            with closing(sqlite3.connect(path)) as store, store:
+                store.execute('UPDATE "KernelStoreVersions" SET "MessageProtocol" = "MessageProtocol" + 1 WHERE "Id" = 1')
+            with self.assertRaisesRegex(ValueError, "Expected SQLite shipped markers"):
+                acceptance.require_markers('SQLite', acceptance.sqlite_markers(path), expected)
 
     def test_the_password_stays_out_of_argv_and_an_interrupted_run_still_stops_its_container(self):
         calls = []

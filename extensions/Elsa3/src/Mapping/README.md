@@ -79,6 +79,24 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
 ## Behaviour worth knowing
 
+- **Workflow options** (#6068). Each option of an Elsa 3.6.3 workflow converts or is reported:
+  - `incidentStrategyType`: `FaultStrategy` becomes `Fault` and `ContinueWithIncidentsStrategy` becomes
+    `ContinueWithIncidents`, fixed on the workflow. Any other type is `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`. A
+    workflow without one takes the default of the Elsa 4 host that publishes it, as it took the Elsa 3 host's; the
+    [readiness page](../../../../docs/reference/elsa3-migration-readiness.md#incident-handling) says how to match it.
+  - `activationStrategyType`: Always, or none, converts, because Elsa 4 starts a run for every start request. Singleton,
+    Correlated singleton, Correlation and custom strategies are `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
+    at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
+  - `activityCategory`: the imported activity's category, from the definition's oldest version like its display name.
+    Both are part of the activity definition's identity, so a newer version's category does not change it; a version
+    with another category gets the info `ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION`. Without one the category is
+    `Elsa 3 reusable workflows`.
+  - `autoUpdateConsumingWorkflows` on a reusable workflow: converts with warning `ELS3-BEHAVIOUR-CONSUMERS-PINNED`. Elsa 4
+    keeps a published workflow on the activity version it was published with.
+  - `usableAsActivity` decides whether the workflow imports as a reusable activity (spec 246). A reusable workflow
+    imports as an activity only, and its incident, activation and commit strategies are not read: Elsa 3 ignored them
+    when the workflow ran as an activity, and the calling workflow's strategies apply in Elsa 4 too.
 - **Variable expressions** (#3201). An Elsa 3 `Variable` expression reads the variable's declared id, using the
   nearest enclosing container's scope or workflow scope. Its embedded name and storage-driver metadata do not
   select another variable. Missing, ambiguous, malformed and out-of-scope references are refused during import;
@@ -97,12 +115,23 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **Dispatch Workflow and Execute Workflow** (spec 1245). Both become an Elsa 4 Dispatch Workflow, whose outputs are
   `ChildWorkflowExecutionId`, `Status` (the selected outcome's name) and `Output` (the completed child's named outputs;
   `{}` after a faulted, cancelled or failed child; absent on `Dispatched`).
+  - **A waited child is cancelled with its caller** (spec 1245 FR-028): Elsa 4's Dispatch Workflow has no Cancel child
+    on parent cancellation, so nothing is emitted for it. Every Execute Workflow, and a Dispatch Workflow that waits
+    or whose wait is an expression, gets warning `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`: Elsa 3 left the
+    child running when its caller was cancelled.
+  - **A `WorkflowDefinitionId` given by an expression** (spec 1255): it converts as the Elsa 4 target expression, with
+    warning `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED`. Elsa 4 chooses the workflow when the step runs, as Elsa 3 did,
+    and starts the version published at that moment. The conversion cannot check the workflow or the inputs passed to
+    it, so a literal `Input` map is carried as written. An empty expression is `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`.
+    The migration report lists the step under `computedTargets`.
   - **Dispatch Workflow `Result`** (FR-006): an awaited Elsa 3 dispatch's `Result` was the child's output dictionary, so a
     capture becomes an `Output` capture into the same variable, whatever `WaitForCompletion` is. Not awaited, Elsa 3
     never set it; Elsa 4 leaves `Output` absent there, so the variable keeps its value.
   - **Execute Workflow always waits** (FR-008): `WaitForCompletion` is literal `true` whatever the Elsa 3 value, with one
     `ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE` warning. Unless the Elsa 3 value was literal true it adds that Elsa 4 waits
-    for a child that suspends, where Elsa 3 continued (Elsa 3 ran an unset value as false).
+    for a child that suspends, where Elsa 3 continued (Elsa 3 ran an unset value as false). The warning also says that
+    the child no longer shares the caller's HTTP request: it cannot read it, and a Write HTTP Response in the child
+    does not answer it.
   - **Execute Workflow `Result`** (FR-010): Elsa 3's value was an `ExecuteWorkflowResult` wrapping the output. The node
     captures `Output` into the same variable `V`, and every read of `V` becomes the Elsa 4 value it stood for:
 
@@ -235,9 +264,11 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
   A null output is captured by nothing, and a null member of an activity resolved by name gets no binding. An input
   holding a literal null follows that table except for the named declared-default corrections below. So does a typed
-  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null; without a `typeName`
-  Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
-  editor left on such an input is the input's own slot and is dropped (#6320). Nothing above
+  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null. Any `typeName` makes it
+  typed, whatever its JSON kind (`null` or a number too), because Elsa 3's `InputJsonConverter` checked only that one was
+  there; without a `typeName` Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
+  editor left on such an input is the input's own slot and is dropped (#6320). Such a literal with an escaped half of a
+  character outside the Basic Multilingual Plane stays as written, because Elsa 3 could not load it. Nothing above
   reports a warning, except one case (#3293). On an
   alias or a verbatim catalog key, Elsa 3 ran a null with its own activity's default, which the conversion cannot see.
   Where the Elsa 4 input declares a default, the member converts with `ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT`, which
@@ -283,6 +314,19 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   Elsa 4 sends the JSON. An object with a non-JSON or computed content type and binary content are
   `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`; a script with a typed declaration is `VF-IMP-008` (above). A content type expression with
   a blank script is dropped.
+- **Log** (`Elsa.Log` of the Elsa 3 `Elsa.Logging` module, spec 1254) converts to Elsa 4's Log activity. Message,
+  level, category and attributes carry over. A null level converts to `Trace`, which is what Elsa 3 ran with, and a
+  null message is refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`, because Elsa 3 faults the step on it. Three things
+  differ, and each is reported:
+  - Elsa 3 queued the entry and a worker wrote it to the host's default sinks (`LoggingFramework` configuration), with
+    the definition's id, version id and version. Elsa 4 writes it during the step to the host's own logging under the
+    step's category, with the workflow instance id only. Every converted Log carries
+    `ELS3-BEHAVIOUR-LOG-DESTINATION`, which says what to configure in the Elsa 4 host and how to keep a definition id.
+  - Bound `Arguments` carry `ELS3-BEHAVIOUR-LOG-ARGUMENTS-BY-NAME`: for `Acme order {OrderId}` and `{ OrderId: 42 }`
+    Elsa 3 wrote `Acme order [OrderId, 42]`, Elsa 4 writes `Acme order 42`.
+  - Named sinks (`SinkNames` with a name, or an expression) are refused with `ELS3-ACTIVITY-REMOVED-INPUT-BOUND`: Elsa 4
+    has no named sinks. The guidance says to clear Sinks in Elsa 3, give the step a category of its own and route that
+    category in the Elsa 4 host's logging. No sinks, null or an empty list converts.
 - **JavaScript** converts when Elsa 4 runs it the same, and is refused otherwise. See
   [Migrating Elsa 3 JavaScript](#migrating-elsa-3-javascript).
 - **Reusable workflows** (collection import, `IsReusable`):
@@ -392,8 +436,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **BulkDispatchWorkflows** (spec 1242). It becomes the Elsa 4 structural activity `BulkDispatchWorkflows` with the
   same `Items` and branches. The conversion generates its `Dispatch` slot child, a `DispatchWorkflow` with id
   `{elsa3NodeId}.dispatch`, from the Elsa 3 dispatch members:
-  - `WorkflowDefinitionId` must be a literal (it is pinned at publish); `StartNewTrace` and `ChannelName` must be unset,
-    false or empty (`ELS3-ACTIVITY-REMOVED-INPUT-BOUND`); `CancelChildOnParentCancellation` is `false`.
+  - `WorkflowDefinitionId` is a literal (pinned at publish) or an expression (see the point on an expression below); `StartNewTrace` and `ChannelName` must be unset,
+    false or empty (`ELS3-ACTIVITY-REMOVED-INPUT-BOUND`). A bulk dispatch that waits, or whose wait is an expression, gets
+    `ELS3-BEHAVIOUR-WAITED-CHILD-CANCELLED-WITH-PARENT`: Elsa 4 cancels a waited child with its caller, where Elsa 3
+    left it running.
   - `WaitForCompletion` goes to the Dispatch node: missing is `true` (Elsa 3's default), null or a valueless literal is
     `false`, a literal is read in any letter case, an expression is carried and now evaluated once per item.
   - `CorrelationIdFunction` becomes the Dispatch node's `CorrelationId`. `get{DefaultItemInputKey}()` (for example
@@ -403,11 +449,19 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     declares (matched in any letter case, passed in the declared spelling), or any other item under the item key when
     the target declares it. The item wins a clash. `ParentInstanceId` is not passed. The target's declared inputs come
     from the same import or from a workflow already published in Elsa 4 (read by the reusable-activity materializer
-    from the newest live published executable, when the host registers the runtime's executable and source-reference
+    from the newest live published executable of the import's tenant or of no tenant, when the host registers the runtime's executable and source-reference
     stores; a Design-only host knows same-import targets only); a target in neither is
     `ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN`. A target declaring two inputs that differ only in letter case is
     `ELS3-LITERAL-KEY-AMBIGUOUS`. A literal `Items`, an expression or blank `DefaultItemInputKey` and an
     expression `Input` are `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`.
+  - **A `WorkflowDefinitionId` given by an expression** (spec 1255 FR-021) is carried to the Dispatch node, with
+    warnings `ELS3-BEHAVIOUR-DISPATCH-TARGET-COMPUTED` and `ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED`. The
+    conversion cannot read the inputs the chosen workflow declares, so `Inputs` is the literal `Input` map's entries,
+    unchecked, and then every member of a map item under its own name, or any other item under the item key. What
+    differs from Elsa 3: a member the chosen workflow does not declare, or spells in another letter case, faults that
+    item's dispatch; an item that is not a map faults it when the workflow does not declare the item key; and the
+    expression is evaluated for each item. To make the conversion exact, make `Items` give objects that carry exactly
+    the declared inputs: `return getAcmeOrders().map(order => ({ OrderId: order.orderId }));`.
   - With a literal-false wait `Completed` is never emitted, and it is dropped with
     `ELS3-BEHAVIOUR-DEAD-CONNECTION-REMOVED`, as is `Canceled` (never emitted), also where `Done` reaches the same
     target. Otherwise `Completed` is dropped silently where `Done` already reaches its target (not a WaitAll join). Any other route, and any
@@ -544,7 +598,7 @@ collections and the String text `"null"` cannot acquire a declared default by be
 | Both HTTP request ContentTypes | Missing/defaulted or null with potentially non-null Content refuses the legacy no-body mismatch. Blank ContentType with potentially non-null Content refuses the selected 3.6 JSON writer's header difference: Elsa 4 appends a charset parameter. Known-null Content retains no body. |
 | Both HTTP request Contents (spec 1250) | Elsa 4 sends empty text as an empty body, as Elsa 3 did. Elsa 3 stored every Content as `Object` and picked the writer by exact media type, so the content type decides: literal content (empty included) converts whatever the content type; for a literal JSON, text or XML content type, Liquid content, a String variable, and a static `Object` value (its authored text, sent as is) convert. JavaScript for the JSON writer (`application/json`, `text/json`, or any type no other writer claims) becomes a String script that sends a string as is and any other value as its JSON text; for the text and XML writers, a script that sends a string as is and faults at run time on any other value (`ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY`). A form content type, a computed content type, and a Variable of a non-String type refuse with guidance for each (`application/octet-stream` is the JSON fallback: Elsa 3.6.3 never registers its binary writer). |
 | Both HTTP request RequestHeaders / Authorization (spec 1250) | Elsa 4 reads one string or an array per header, so a literal or static `Object` map (several values included) and a JavaScript map convert (a string result is parsed as JSON, as Elsa 3 did); a Liquid map refuses. A JavaScript `Authorization`, or a Variable reading a String or untyped workflow variable, is folded into RequestHeaders as one script that adds `Authorization` when the value is not blank (warning: move it to an http connection; a second warning when Elsa 3 validated it). A literal credential refuses (`ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`); Liquid, Object and other Variable sources, or a Variable header map (or a literal map that names Authorization itself) beside a folded value, refuse. |
-| Both HTTP request ParsedContent / Result (spec 1250) | A ParsedContent capture into an Object workflow variable captures `ResponseBody` with a `Json` conversion, with `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` (an empty or non-JSON response faults the capture; a JSON body under a non-JSON content type is parsed where Elsa 3 returned the text). Other variable types, String included, and captures into anything that is not a workflow variable refuse with guidance. A Result capture that nothing uses is dropped: Elsa 3's value was the live response object, which was never persisted, so the capture changed nothing (#6418). Every read of the variable or memory slot it was captured into (a binding, a JavaScript or Liquid expression that names it or its generated accessor, a computed variable read, a script construct that can reach a variable without naming it, such as `globalThis` or `eval`; read from the parsed script and wider than a real read, which does not find a member name built at run time to reach run-time code, #6433) refuses where it is read, with guidance to capture StatusCode, ParsedContent or ResponseHeaders instead; a capture into a container variable, into an id declared more than once, or into an undeclared slot with the id of a loop's per-pass variable refuses at the capture. `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a non-flow request connected from Done in a Flowchart. |
+| Both HTTP request ParsedContent / Result (spec 1250) | A ParsedContent capture into an Object workflow variable captures `ResponseBody` with a `Json` conversion, with `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` (an empty or non-JSON response faults the capture; a JSON body under a non-JSON content type is parsed where Elsa 3 returned the text). A ParsedContent capture into a String workflow variable captures `ResponseBody` as it is, the body as text, with `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT` (Elsa 3 stored null for an empty body, a file for a content type that is not JSON, XML, text/plain or text/html, and read the bytes as UTF-8 whatever charset the answer named, where Elsa 4 reads the named charset and fails the activity when the host does not know it). Other variable types and captures into anything that is not a workflow variable refuse with guidance. A Result capture that nothing uses is dropped: Elsa 3's value was the live response object, which was never persisted, so the capture changed nothing (#6418). Every read of the variable or memory slot it was captured into (a binding, a JavaScript or Liquid expression that names it or its generated accessor, a computed variable read, a script construct that can reach a variable without naming it, such as `globalThis` or `eval`; read from the parsed script and wider than a real read, which does not find a member name built at run time to reach run-time code, #6433) refuses where it is read, with guidance to capture StatusCode, ParsedContent or ResponseHeaders instead; a capture into a container variable, into an id declared more than once, or into an undeclared slot with the id of a loop's per-pass variable refuses at the capture. `ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE` is raised only for a non-flow request connected from Done in a Flowchart. |
 | FlowSendHttpRequest.ExpectedStatusCodes | Missing/defaulted and bare JSON null emit `[200]`. Literal null, blank, `[]` and JSON-list text `[]` refuse: legacy Done on 404/500 differs from target Failed. A nonempty list keeps one outcome per code (#6306): a `Literal` (or bare, unwrapped JSON array) of numbers, or an `Object` (or obsolete `Json`) value whose items are numbers or quoted integers (`["200","201"]`, read as Elsa 3's `IntegerJsonConverter` reads them), whatever its declared type (`Int32[]`, `List<Int32>`). It is stored as distinct `List<Int32>` numbers. Quoted items in a `Literal` (Elsa 3 faults on them), an expression, and a misspelled expression type such as `literal` (Elsa 3 ran its default `[200]`) refuse. A connection on a code the list does not name refuses as one Elsa 3 never fired. |
 | For.OuterBoundInclusive / Delay.TimeSpan | Missing/defaulted and bare JSON null retain true/one minute. Literal null/omitted Literal value and blank literals emit false/explicit zero duration. |
 | Timer.Interval | Missing/defaulted and bare JSON null retain one minute; authored intervals must be positive literals. Null, blank, zero, negative and invalid intervals refuse. |

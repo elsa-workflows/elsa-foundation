@@ -321,7 +321,10 @@ copy the skill folder into a workspace's `.agents/skills/` and see the agent fin
   folder of the plan's last report: the workflows folder at `<output>/migrated/workflows` and the activities file at
   `<output>/migrated/activities/activities.json`. This local setup is a temporary development setup, not
   the production go-live: that comes with an Elsa 3 migration app profile once Elsa 4's distribution channels are
-  decided, and the handoff is updated then. The skill performs no publishing or deployment step.
+  decided, and the handoff is updated then. The skill performs no publishing or deployment step. The handoff also
+  says that a workflow whose Elsa 3 source names no incident strategy takes the default of the Elsa 4 host that
+  publishes it, which is `Fault` on the migration host, and links to the incident handling section of
+  `docs/reference/elsa3-migration-readiness.md` for a source host that set a different default (#6068).
 - **FR-021**: The skill and the README section MUST state what is out of scope: live workflow instances, running
   Elsa 3 next to Elsa 4, persistence data migration, identity and authentication migration, Elsa 3 Studio
   extensions, and C# and Python expressions.

@@ -14,8 +14,8 @@ The run is built for several sessions sharing one machine:
   single hung test and a wall-clock cap for the whole project.
 
 Usage:
-  local_tests.py [--base <ref>] [--tier pr|full] [--all] [--only <text>]... [--select-only] [--update-locks]
-                 [--configuration Debug|Release] [--no-fetch] [--summary <file>] [--out <dir>]
+  local_tests.py [--base <ref>] [--tier pr|full] [--all] [--only <text>]... [--filter <expression>] [--select-only]
+                 [--update-locks] [--configuration Debug|Release] [--no-fetch] [--summary <file>] [--out <dir>]
   local_tests.py --self-test
 
 See docs/contributing/merging.md#local-affected-tests.
@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -45,6 +46,7 @@ import test_results  # noqa: E402
 
 MANIFEST = "tools/ci/test-tiers.json"
 SOLUTION = affected_tests.SOLUTION
+ARCHITECTURE_TESTS = "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj"
 WORK_DIR = "artifacts/local-tests"
 HANG_TIMEOUT = "10m"  # run_shard.py's value: one test that makes no progress
 DEFAULT_PROJECT_MINUTES = 15
@@ -147,11 +149,12 @@ def select(decision: affected_tests.Decision, manifest: dict, tier: str, contain
             continue
         if entry["tier"] == "pr":
             selection.run.append({"project": project, "tier": "pr", "suite": "", "env": {}})
-        elif tier != "full":
-            selection.skipped.append({"project": project, "tier": entry["tier"], "why": "integration tier; run with --tier full"})
         elif project == secrets.get("project"):
             selection.skipped.append({"project": project, "tier": entry["tier"],
-                                      "why": "needs the PostgreSQL service CI starts; run it in CI"})
+                                      "why": "This PostgreSQL suite is skipped in both local tiers. "
+                                             "Run the project directly with Docker or use full-tier CI."})
+        elif tier != "full":
+            selection.skipped.append({"project": project, "tier": entry["tier"], "why": "integration tier; run with --tier full"})
         elif project in suites and not containers:
             selection.skipped.append({"project": project, "tier": entry["tier"], "why": "container suite; no container runtime is reachable"})
         elif project in suites:
@@ -178,6 +181,23 @@ def narrow(selection: Selection, only: list[str] | None) -> None:
         else:
             selection.skipped.append({**run, "why": "left out by --only; affected, and not run here"})
     selection.run = kept
+
+
+def filter_refusal(test_filter: str | None, only: list[str] | None, runs: list[dict] | None = None) -> str | None:
+    """Why `--filter` cannot be used as given, or None. It needs --only, so it never runs against every affected
+    project, and it applies to `dotnet test` only, so no Studio package may be left in `runs`."""
+    if test_filter is None:
+        return None
+    if not test_filter.strip():
+        return "--filter needs an expression, for example --filter \"FullyQualifiedName~MyTests\"."
+    if not only:
+        return ("--filter needs --only: name the test project(s) the filter is meant for, "
+                "so it does not run against every affected project.")
+    packages = [_name(run) for run in runs or [] if run.get("package")]
+    if packages:
+        return ("--filter applies to `dotnet test` only, and this run would also run Studio packages: "
+                + ", ".join(packages) + ". Narrow --only to the .NET test projects.")
+    return None
 
 
 def project_minutes(manifest: dict, project: str) -> float:
@@ -207,6 +227,7 @@ def selection_markdown(base: str, merge_base: str, paths: list[str], selection: 
 STUDIO_WORKSPACE = re.compile(r"studio/pnpm-workspace\.yaml", re.IGNORECASE)  # `Studio/` before the root restructure
 # Files directly in studio/ that every workspace package builds or tests with.
 STUDIO_SHARED_SUFFIXES = (".json", ".yaml", ".yml", ".ts", ".js", ".mjs", ".cjs")
+VITEST_EMPTY_REASON = "Vitest found no test files"
 
 
 def studio_packages(tree: affected_tests.Tree) -> dict[str, dict]:
@@ -281,21 +302,64 @@ def package_manager() -> list[str] | None:
 
 
 def vitest_counters(report: str) -> tuple[dict[str, int], list[str]]:
-    """Counters and failed test names from a vitest JSON report; no file reads as no results."""
+    """Counters and failed test names from a Vitest JSON report. An unreadable or malformed report supplies no results."""
     empty = {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}
     try:
         with open(report, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         return empty, []
-    failed = [test.get("fullName") or test.get("title", "?") for suite in data.get("testResults", [])
-              for test in suite.get("assertionResults", []) if test.get("status") == "failed"]
-    # A file that fails to load has no assertion, only a failed suite.
-    failed += [f"{os.path.basename(suite.get('name', '?'))}: {str(suite.get('message', '')).splitlines()[0][:120] if suite.get('message') else 'failed to run'}"
-               for suite in data.get("testResults", []) if suite.get("status") == "failed" and not suite.get("assertionResults")]
-    total, pending = int(data.get("numTotalTests", 0)), int(data.get("numPendingTests", 0)) + int(data.get("numTodoTests", 0))
-    return {"files": 1, "total": total, "executed": total - pending, "passed": int(data.get("numPassedTests", 0)),
-            "failed": max(int(data.get("numFailedTests", 0)), len(failed))}, failed
+    if not isinstance(data, dict):
+        return empty, []
+    counters = [data.get(key) for key in ("numTotalTests", "numPassedTests", "numFailedTests",
+                                          "numPendingTests", "numTodoTests")]
+    if any(type(count) is not int or count < 0 for count in counters):
+        return empty, []
+    total, passed, failed_count, pending, todo = counters
+    if max(passed, failed_count, pending + todo) > total:
+        return empty, []
+    suites = data.get("testResults")
+    if not isinstance(suites, list):
+        return empty, []
+    failed = []
+    assertion_count = 0
+    for suite in suites:
+        if not isinstance(suite, dict) or suite.get("status") not in ("passed", "failed"):
+            return empty, []
+        assertions = suite.get("assertionResults")
+        if not isinstance(assertions, list):
+            return empty, []
+        assertion_count += len(assertions)
+        for test in assertions:
+            if not isinstance(test, dict) or test.get("status") not in ("passed", "failed", "pending", "skipped", "todo"):
+                return empty, []
+            if test["status"] == "failed":
+                full_name = test.get("fullName", "")
+                if not isinstance(full_name, str):
+                    return empty, []
+                name = full_name or test.get("title", "?")
+                if not isinstance(name, str):
+                    return empty, []
+                failed.append(name)
+        # A file that fails to load has no assertion, only a failed suite.
+        if suite["status"] == "failed" and not assertions:
+            name = suite.get("name", "?")
+            if not isinstance(name, str):
+                return empty, []
+            message = str(suite.get("message", ""))
+            detail = message.splitlines()[0][:120] if message else "failed to run"
+            failed.append(f"{os.path.basename(name)}: {detail}")
+    if assertion_count != total:
+        return empty, []
+    return {"files": 1, "total": total, "executed": total - pending - todo, "passed": passed,
+            "failed": max(failed_count, len(failed))}, failed
+
+
+def vitest_found_no_files(report: str, last_line: str, exit_code: int, timed_out: bool) -> bool:
+    # Vitest 2 prints this when discovery finds no files and --passWithNoTests is set,
+    # then exits without calling the JSON reporter. Require the report to be absent.
+    return (not timed_out and exit_code == 0 and last_line == "No test files found, exiting with code 0"
+            and not os.path.lexists(report))
 
 
 def _name(run: dict) -> str:
@@ -559,15 +623,46 @@ def restore_command(target: str) -> list[str]:
     return ["dotnet", "restore", target, "--locked-mode", "-p:WarningsNotAsErrors=NU1603", "-nologo"]
 
 
+def architecture_restore_commands(projects: list[str], update_locks: bool, all_projects: bool) -> list[list[str]]:
+    """EfCoreDependencyGuardTests needs both graphs regardless of the requested build configuration."""
+    if ARCHITECTURE_TESTS not in projects or (update_locks and not all_projects):
+        return []
+    # Match tools/architecture/restore-ci-project-graph.sh without requiring Bash on Windows.
+    return [[*restore_command(SOLUTION), "-p:Configuration=Release"],
+            [*restore_command(SOLUTION), "-p:Configuration=Debug", "-p:BaseIntermediateOutputPath=obj/ef-guard/Debug/"]]
+
+
+def lock_recovery_command(merge_base: str, architecture: bool, tier: str, only: list[str] | None) -> str:
+    """Recheck the same locked graphs, including the selected projects outside the solution."""
+    command = ["python" if sys.platform == "win32" else "python3", "tools/ci/local_tests.py", "--update-locks"]
+    if architecture:
+        command.append("--all")
+    command.extend(["--base", merge_base])
+    if tier == "full":
+        command.extend(["--tier", tier])
+    command.extend(f"--only={text}" for text in only or [])
+    return shlex.join(command)
+
+
 def build_command(target: str, configuration: str, workers: int) -> list[str]:
     return ["dotnet", "build", target, "--no-restore", "-c", configuration, f"-m:{workers}", "-nodeReuse:false",
             "-p:WarningsNotAsErrors=NU1603", "-clp:ErrorsOnly;Summary", "-nologo"]
 
 
-def test_command(project: str, configuration: str, results: str) -> list[str]:
+def _filter_arguments(test_filter: str | None) -> list[str]:
+    return ["--filter", test_filter] if test_filter else []
+
+
+def list_command(project: str, configuration: str, test_filter: str | None = None) -> list[str]:
+    """`--list-tests` takes the same `--filter`, so the listed count stays comparable with what the filtered run ran."""
+    return ["dotnet", "test", project, "-c", configuration, "--no-build", "--list-tests",
+            "-p:WarningsNotAsErrors=NU1603", "-nologo", *_filter_arguments(test_filter)]
+
+
+def test_command(project: str, configuration: str, results: str, test_filter: str | None = None) -> list[str]:
     return ["dotnet", "test", project, "-c", configuration, "--no-build", "-p:WarningsNotAsErrors=NU1603", "-nologo",
             "--logger", "trx", "--logger", "console;verbosity=normal", "--results-directory", results,
-            "--blame-hang-timeout", HANG_TIMEOUT, "--blame-hang-dump-type", "none"]
+            "--blame-hang-timeout", HANG_TIMEOUT, "--blame-hang-dump-type", "none", *_filter_arguments(test_filter)]
 
 
 def _tail(text: str, lines: int = 30) -> str:
@@ -621,10 +716,11 @@ class Outcome:
 
 def judge(run: dict, counters: dict[str, int], listed: int | None, failed: list[str], aborted: list[str],
           quarantine: set[str], timed_out: bool, minutes: float, seconds: float, last_line: str = "",
-          exit_code: int = 0) -> Outcome:
+          exit_code: int = 0, filtered: bool = False) -> Outcome:
     """The verdict for one project run. Pure, so the self-test covers it. `listed` is compared with the TRX total,
     which counts skipped tests as `--list-tests` does. `exit_code` is passed for a vitest run only: `dotnet test`
-    also exits non-zero for a quarantined failure, so there the TRX decides, as in CI."""
+    also exits non-zero for a quarantined failure, so there the TRX decides, as in CI. `filtered` marks a run under
+    `--filter`: `dotnet test` passes such a run when the filter matches nothing, so here it fails instead."""
     notes = []
     real = [test for test in failed if test not in quarantine]
     quarantined = [test for test in failed if test in quarantine]
@@ -646,6 +742,9 @@ def judge(run: dict, counters: dict[str, int], listed: int | None, failed: list[
     if listed is not None and counters["total"] < listed:
         passed = False
         notes.append(f"ran fewer tests ({counters['total']}) than it lists ({listed})")
+    if filtered and not timed_out and counters["files"] and not counters["total"]:
+        passed = False
+        notes.append("--filter matched no test in this project")
     if not notes and counters["failed"] and not failed:
         passed = False
         notes.append(f"{counters['failed']} failed")
@@ -663,12 +762,15 @@ def _duration(seconds: float) -> str:
 
 
 def summary_markdown(base: str, merge_base: str, paths: list[str], selection: Selection, outcomes: list[Outcome],
-                     build_seconds: float, total_seconds: float) -> str:
+                     build_seconds: float, total_seconds: float, test_filter: str | None = None) -> str:
     verdict = "passed" if outcomes and all(outcome.passed for outcome in outcomes) else "FAILED" if outcomes else "nothing to run"
     lines = [f"### Local affected tests: {verdict}", "",
              f"- Base: `{base}`, merge base `{merge_base[:10]}`; {len(paths)} changed path(s).",
              f"- Selection: {'everything: ' if selection.everything else ''}{selection.reason}.",
              f"- Build {_duration(build_seconds)}; total {_duration(total_seconds)}.", ""]
+    if test_filter:
+        lines[-1:-1] = [f"- Filter: `{test_filter}` (`dotnet test --filter`): only the matching tests ran, so these are not "
+                        "whole-project results."]
     if outcomes:
         lines += ["| Test project | Tier | Outcome | Executed | Listed | Duration | Note |", "|---|---|---|---|---|---|---|"]
         for outcome in outcomes:
@@ -676,11 +778,15 @@ def summary_markdown(base: str, merge_base: str, paths: list[str], selection: Se
             lines.append(f"| `{_name(outcome.run)}` | {outcome.run['tier']} | {'passed' if outcome.passed else '**failed**'} "
                          f"| {outcome.executed} | {listed} | {_duration(outcome.seconds)} | {outcome.note} |")
         lines.append("")
-    if selection.skipped and selection.everything:
-        lines += [f"Skipped: {len(selection.skipped)} test project(s) of the integration tier or without what they need here.", ""]
-    elif selection.skipped:
-        lines.append(f"Skipped ({len(selection.skipped)}):")
-        lines += [f"- `{_name(skip)}`: {skip['why']}" for skip in selection.skipped]
+    skipped = selection.skipped
+    if selection.everything:
+        skipped = [skip for skip in skipped if skip["why"] == VITEST_EMPTY_REASON]
+        other_skips = len(selection.skipped) - len(skipped)
+        if other_skips:
+            lines += [f"Skipped: {other_skips} test project(s) of the integration tier or without what they need here.", ""]
+    if skipped:
+        lines.append(f"Skipped ({len(skipped)}):")
+        lines += [f"- `{_name(skip)}`: {skip['why']}" for skip in skipped]
         lines.append("")
     for project in selection.untiered:
         lines.append(f"Not in `{MANIFEST}`, so not run: `{project}`. Add it to a tier.")
@@ -698,20 +804,19 @@ def container_runtime() -> bool:
         return False
 
 
-def _restore(targets: list[str], out: str, root: str, slot: Slot) -> list[str]:
+def _restore(commands: list[list[str]], out: str, root: str, slot: Slot) -> list[str]:
     """Locked-mode restore of every target. Returns the projects whose lock files are stale; raises on another failure."""
     stale: list[str] = []
-    for index, target in enumerate(targets):
-        code, output, timed_out = _logged(restore_command(target), os.path.join(out, f"restore-{index}.log"),
-                                          timeout=RESTORE_TIMEOUT_SECONDS, slot=slot)
+    for index, command in enumerate(commands):
+        log = os.path.join(out, f"restore-{index}.log")
+        code, output, timed_out = _logged(command, log, timeout=RESTORE_TIMEOUT_SECONDS, slot=slot)
         if timed_out:
-            raise RuntimeError(f"restore was stopped after {RESTORE_TIMEOUT_SECONDS // 60} minutes; "
-                               f"see {os.path.join(out, f'restore-{index}.log')}")
+            raise RuntimeError(f"restore was stopped after {RESTORE_TIMEOUT_SECONDS // 60} minutes; see {log}")
         if code != 0:
             found = stale_lock_projects(output, root)
             if not found:
                 print(_tail(output), flush=True)
-                raise RuntimeError(f"restore failed; see {os.path.join(out, f'restore-{index}.log')}")
+                raise RuntimeError(f"restore failed; see {log}")
             stale += found
     return sorted(set(stale))
 
@@ -747,6 +852,9 @@ def emit(summary: str, out: str | None, summary_path: str | None) -> None:
 
 def run(args: argparse.Namespace) -> int:
     started = time.time()
+    refusal = filter_refusal(args.filter, args.only)
+    if refusal:
+        raise Refused(refusal)
     root = _git("rev-parse", "--show-toplevel").stdout.strip()
     # --out and --summary are the caller's paths; everything else is relative to the repository root.
     args.out = os.path.abspath(args.out) if args.out else None
@@ -770,7 +878,12 @@ def run(args: argparse.Namespace) -> int:
         selection.run.append({"project": directory, "tier": "studio", "suite": "", "env": {},
                               "package": packages[directory]["name"]})
     narrow(selection, args.only)
+    refusal = filter_refusal(args.filter, args.only, selection.run)
+    if refusal:
+        raise Refused(refusal)
     print(selection_markdown(base, merge_base, paths, selection), flush=True)
+    if args.filter:
+        print(f"- Filter: `{args.filter}` (`dotnet test --filter`).", flush=True)
     if studio:
         print(f"- Studio: {studio_reason}.", flush=True)
     if args.select_only:
@@ -781,7 +894,7 @@ def run(args: argparse.Namespace) -> int:
     # The locked restore runs whenever a server project is affected, also when no test project is left to run here.
     restore_needed = decision.everything or bool(decision.affected & graph.solution)
     if not selection.run and not restore_needed:
-        emit(summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started), None, args.summary)
+        emit(summary_markdown(base, merge_base, paths, selection, [], 0, time.time() - started, args.filter), None, args.summary)
         return 1 if selection.untiered else 0
 
     out = args.out or os.path.join(WORK_DIR, time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
@@ -802,34 +915,39 @@ def run(args: argparse.Namespace) -> int:
         targets.insert(0, filters[-1])
     # The locked restore covers every affected project, also the ones this run leaves out (the integration tier,
     # --only): a stale lock file there would otherwise wait for CI.
-    restore_targets = []
-    if restore_needed or projects:
+    restore_commands = []
+    architecture_restores = architecture_restore_commands(projects, args.update_locks, args.all)
+    if architecture_restores:
+        # Restore outside projects first so their dependencies cannot overwrite the guard's Release assets.
+        restore_commands = [restore_command(project) for project in outside] + architecture_restores
+    elif restore_needed or projects:
         if decision.everything:
-            restore_targets = [SOLUTION]
+            restore_commands = [restore_command(SOLUTION)]
         else:
             restore_json, _ = solution_filter(sorted(decision.affected | set(projects)), graph.solution)
             if restore_json["solution"]["projects"]:
                 filters.append(os.path.join(WORK_DIR, f"restore-{os.getpid()}.slnf"))
                 with open(filters[-1], "w", encoding="utf-8") as handle:
                     json.dump(restore_json, handle, indent=2)
-                restore_targets = [filters[-1]]
-        restore_targets += outside
+                restore_commands = [restore_command(filters[-1])]
+        restore_commands.extend(restore_command(project) for project in outside)
 
     workers = _int_env("ELSA_LOCAL_TESTS_BUILD_WORKERS", max(1, (os.cpu_count() or 2) // 2))
     build_started = time.time()
     try:
         with Slot("build", _int_env("ELSA_LOCAL_TESTS_BUILD_SLOTS", 1), worktree=root) as build_slot:
             build_started = time.time()
-            stale = _restore(restore_targets, out, root, build_slot)
+            stale = _restore(restore_commands, out, root, build_slot)
             if args.update_locks:
                 if not stale:
-                    print("Every lock file is current; nothing to regenerate.")
+                    print("No stale lock files found in the checked projects.")
                     return 0
                 return update_locks(stale, out, build_slot)
             if stale:
+                recovery = lock_recovery_command(merge_base, bool(architecture_restores), args.tier, args.only)
                 raise Refused("These projects' packages.lock.json no longer match their references:\n"
                               + "\n".join(f"  {project}" for project in stale)
-                              + "\nRegenerate exactly those with: python tools/ci/local_tests.py --update-locks"
+                              + "\nRecheck the same projects and regenerate only stale locks with:\n  " + recovery
                               + "\nThen commit the lock files that changed and run this command again.")
             for index, target in enumerate(targets):
                 code, output, timed_out = _logged(build_command(target, args.configuration, workers),
@@ -857,7 +975,7 @@ def run(args: argparse.Namespace) -> int:
                 os.remove(path)
     build_seconds = time.time() - build_started
     if not selection.run:
-        emit(summary_markdown(base, merge_base, paths, selection, [], build_seconds, time.time() - started), out, args.summary)
+        emit(summary_markdown(base, merge_base, paths, selection, [], build_seconds, time.time() - started, args.filter), out, args.summary)
         return 1 if selection.untiered else 0
 
     quarantine = {entry["test"] for entry in manifest.get("quarantine", [])}
@@ -875,12 +993,16 @@ def run(args: argparse.Namespace) -> int:
                 with Slot("test", test_slots, worktree=root) as test_slot:
                     test_started = time.time()
                     code, output, timed_out = _logged(
-                        [*pnpm, "--filter", entry["package"], "test", "--reporter=default",
+                        [*pnpm, "--filter", entry["package"], "test", "--no-color", "--reporter=default",
                          "--reporter=json", f"--outputFile.json={report}"],
                         os.path.join(results, "test.log"), studio_env, minutes * 60, cwd=studio_root, slot=test_slot)
                     seconds = time.time() - test_started
-                counters, failed = vitest_counters(report)
                 last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
+                if vitest_found_no_files(report, last_line, code, timed_out):
+                    selection.skipped.append({**entry, "why": VITEST_EMPTY_REASON})
+                    print(f"  skipped: {_name(entry)}; {VITEST_EMPTY_REASON}", flush=True)
+                    continue
+                counters, failed = vitest_counters(report)
                 outcome = judge(entry, counters, None, failed, [], set(), timed_out, minutes, seconds, last_line,
                                 exit_code=0 if timed_out else code)
             print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
@@ -889,21 +1011,20 @@ def run(args: argparse.Namespace) -> int:
             continue
         with Slot("test", test_slots, worktree=root) as test_slot:
             test_started = time.time()
-            _, listing, _ = _logged(["dotnet", "test", entry["project"], "-c", args.configuration, "--no-build", "--list-tests",
-                                     "-p:WarningsNotAsErrors=NU1603", "-nologo"],
+            _, listing, _ = _logged(list_command(entry["project"], args.configuration, args.filter),
                                     os.path.join(results, "list.log"), entry["env"], LIST_TIMEOUT_SECONDS, slot=test_slot)
-            _, output, timed_out = _logged(test_command(entry["project"], args.configuration, results),
+            _, output, timed_out = _logged(test_command(entry["project"], args.configuration, results, args.filter),
                                            os.path.join(results, "test.log"), entry["env"], minutes * 60, slot=test_slot)
             seconds = time.time() - test_started
         trx = test_results.read_trx(results)
         last_line = next((line.strip() for line in reversed(output.splitlines()) if line.strip()), "")[:160]
         outcome = judge(entry, trx_counters(results), listed_count(listing), trx.failed(), trx.aborted, quarantine,
-                        timed_out, minutes, seconds, last_line)
+                        timed_out, minutes, seconds, last_line, filtered=bool(args.filter))
         print(f"  {'passed' if outcome.passed else 'FAILED'}: {_name(entry)}, {outcome.executed} executed, "
               f"{_duration(seconds)}{'; ' + outcome.note if outcome.note else ''}", flush=True)
         outcomes.append(outcome)
 
-    emit(summary_markdown(base, merge_base, paths, selection, outcomes, build_seconds, time.time() - started), out, args.summary)
+    emit(summary_markdown(base, merge_base, paths, selection, outcomes, build_seconds, time.time() - started, args.filter), out, args.summary)
     if selection.untiered:
         print(f"Failed: {len(selection.untiered)} affected test project(s) are missing from {MANIFEST}; CI fails on that too.")
     return 0 if all(outcome.passed for outcome in outcomes) and not selection.untiered else 1
@@ -932,6 +1053,20 @@ def self_test() -> int:
     affected = {"tests/A/A.Tests.csproj", "tests/B/B.Tests.csproj", "tests/C/C.ProviderTests.csproj", "tests/S/S.Tests.csproj",
                 "tests/New/New.Tests.csproj", "tests/Shared/Shared.csproj", "src/A/A.csproj"}
     decision = affected_tests.Decision(False, "affected projects only", set(), affected, [], set(), known)
+    integration = "integration tier; run with --tier full"
+    for tier, containers, other_reasons in (
+        ("pr", False, [integration, integration]),
+        ("pr", True, [integration, integration]),
+        ("full", False, ["container suite; no container runtime is reachable"]),
+        ("full", True, []),
+    ):
+        reasons = {s["project"]: s["why"] for s in select(decision, manifest, tier, containers).skipped}
+        why = reasons.pop(manifest["secretsCompositionSuite"]["project"], "")
+        case = f"{tier}, containers={containers}"
+        check(f"Secrets explains how to run outside the local runner ({case})",
+              "both local tiers" in why and "PostgreSQL" in why and "directly with Docker" in why
+              and "full-tier CI" in why and "--tier full" not in why)
+        check(f"other integration suites keep their usual skip advice ({case})", list(reasons.values()) == other_reasons)
     chosen = select(decision, manifest, "pr", containers=False)
     check("pr tier runs only the affected PR-tier project", [r["project"] for r in chosen.run] == ["tests/A/A.Tests.csproj"])
     check("pr tier names the integration projects it skips",
@@ -1061,11 +1196,55 @@ def self_test() -> int:
               f"{absolute} : error NU1004: again\nsrc/D/D.csproj : error NU1101: Unable to find package\n")
     check("stale lock files are read from NU1004 only", stale_lock_projects(output, root) == ["src/A/A.csproj", "src/C/C.csproj"])
     check("restore is locked", "--locked-mode" in restore_command("x.slnf"))
+
+    analyzer = "essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj"
+    guard = Selection(False, "affected", run=[{"project": path, "suite": ""} for path in (analyzer, ARCHITECTURE_TESTS)])
+    projects = [r["project"] for r in guard.run]
+    graphs = architecture_restore_commands(projects, update_locks=False, all_projects=False)
+    check("Architecture restores Release and isolated Debug once each", graphs == [
+        [*restore_command(SOLUTION), "-p:Configuration=Release"],
+        [*restore_command(SOLUTION), "-p:Configuration=Debug", "-p:BaseIntermediateOutputPath=obj/ef-guard/Debug/"]])
+    merge_base = "0123456789abcdef" * 2 + "01234567"
+    recovery = shlex.split(lock_recovery_command(merge_base, bool(graphs), "pr", None))
+    check("the Architecture repair rechecks the same graphs, including stale projects outside the affected set",
+          recovery[1:] == ["tools/ci/local_tests.py", "--update-locks", "--all", "--base", merge_base]
+          and architecture_restore_commands(projects, "--update-locks" in recovery, "--all" in recovery) == graphs)
+    check("ordinary --update-locks stays scoped to affected projects",
+          not architecture_restore_commands(projects, update_locks=True, all_projects=False))
+    check("repair preserves tier and repeated --only for projects outside the solution",
+          shlex.split(lock_recovery_command(merge_base, False, "full", ["Analyzers", "Other [native]"]))[2:] == [
+              "--update-locks", "--base", merge_base, "--tier", "full", "--only=Analyzers", "--only=Other [native]"])
+    narrow(guard, ["Analyzers"])
+    for update in (False, True):
+        check("Architecture narrowed out leaves the affected restore alone even with --all",
+              not architecture_restore_commands([r["project"] for r in guard.run], update, all_projects=True))
+        check("no tests need no guard restores", not architecture_restore_commands([], update, all_projects=True))
+
     command = build_command("x.slnf", "Debug", 6)
     check("build does not restore and caps its workers", "--no-restore" in command and "-m:6" in command)
     command = test_command("tests/A/A.Tests.csproj", "Debug", "out/0")
     check("tests do not build and carry the hang timeout",
           "--no-build" in command and command[command.index("--blame-hang-timeout") + 1] == HANG_TIMEOUT)
+    dotnet_run = {"project": "tests/A/A.Tests.csproj", "tier": "pr", "suite": "", "env": {}}
+    studio_run = {"project": "studio/packages/ui", "tier": "studio", "suite": "", "env": {}, "package": "@elsa/ui"}
+    check("no --filter is never refused", filter_refusal(None, None, [studio_run]) is None)
+    check("--filter without --only is refused", "needs --only" in (filter_refusal("Name=One", None) or ""))
+    check("an empty --filter is refused", "needs an expression" in (filter_refusal(" ", ["A.Tests"]) or ""))
+    check("--filter with --only and .NET runs only is accepted", filter_refusal("Name=One", ["A.Tests"], [dotnet_run]) is None)
+    check("--filter with a Studio package left to run is refused and names it",
+          "@elsa/ui" in (filter_refusal("Name=One", ["A"], [dotnet_run, studio_run]) or ""))
+    check("without --filter neither command filters",
+          "--filter" not in command and "--filter" not in list_command("tests/A/A.Tests.csproj", "Debug"))
+    expression = "FullyQualifiedName~A.Tests.Two|Name=One"
+    filtered_command = test_command("tests/A/A.Tests.csproj", "Debug", "out/0", expression)
+    check("--filter reaches dotnet test as one argument, beside --no-build and the hang timeout",
+          filtered_command[filtered_command.index("--filter") + 1] == expression and "--no-build" in filtered_command
+          and filtered_command[filtered_command.index("--blame-hang-timeout") + 1] == HANG_TIMEOUT
+          and filtered_command[:len(command)] == command)
+    filtered_listing = list_command("tests/A/A.Tests.csproj", "Debug", expression)
+    check("the listing takes the same --filter, so the listed count matches the filtered run",
+          "--list-tests" in filtered_listing and "--no-build" in filtered_listing
+          and filtered_listing[filtered_listing.index("--filter") + 1] == expression)
 
     # Results.
     listing = ("Test run for A.Tests.dll (.NETCoreApp,Version=v10.0)\nThe following Tests are available:\n"
@@ -1103,6 +1282,13 @@ def self_test() -> int:
           "hung" in judge(entry, good, 3, [], ["a.trx: the test host hung in A.Tests.Two"], set(), False, 15, 4).note)
     check("a run that wrote no results fails",
           not judge(entry, {"files": 0, "total": 0, "executed": 0, "passed": 0, "failed": 0}, None, [], [], set(), False, 15, 4).passed)
+    empty = {"files": 1, "total": 0, "executed": 0, "passed": 0, "failed": 0}
+    unmatched = judge(entry, empty, 0, [], [], set(), False, 15, 4, filtered=True)
+    check("a --filter that matches no test fails the project and says so",
+          not unmatched.passed and "--filter matched no test" in unmatched.note)
+    check("a filtered run that ran its listed tests passes", judge(entry, good, 3, [], [], set(), False, 15, 4, filtered=True).passed)
+    check("a filtered run that ran fewer tests than its filtered list fails",
+          not judge(entry, {**good, "total": 2, "executed": 2}, 3, [], [], set(), False, 15, 4, filtered=True).passed)
     chosen = select(decision, manifest, "pr", containers=False)
     summary = summary_markdown("origin/main", "0123456789abcdef", ["a"], chosen, [judge(entry, good, 3, [], [], set(), False, 15, 64), short],
                                30, 100)
@@ -1110,6 +1296,9 @@ def self_test() -> int:
           "### Local affected tests: FAILED" in summary and "| `A.Tests` | pr | passed | 3 | 3 | 1 m 04 s |  |" in summary
           and "merge base `0123456789`" in summary and "`B.Tests`: integration tier" in summary
           and "Not in `tools/ci/test-tiers.json`" in summary)
+    check("a filtered summary names the filter and says it is not whole-project evidence",
+          "- Filter: `Name=One` (`dotnet test --filter`)" in summary_markdown("b", "m", [], chosen, [], 1, 2, "Name=One")
+          and "Filter:" not in summary)
     check("a summary of all passing runs says passed",
           "passed" in summary_markdown("b", "m", [], chosen, [judge(entry, good, 3, [], [], set(), False, 15, 4)], 1, 2).splitlines()[0])
 
@@ -1156,19 +1345,84 @@ def self_test() -> int:
     for path in ("studio/README.md", "studio/src/Hosting/Ui/README.md", "studio/docs/guide.md", "studio/tests/browser/a.spec.ts",
                  "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "essentials/src/A/A.cs"):
         check(f"no vitest suite for {path}", studio_selection([path], members) == ([], ""))
+    studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
     with tempfile.TemporaryDirectory() as directory:
         report = os.path.join(directory, "vitest.json")
         with open(report, "w", encoding="utf-8") as handle:
-            json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "testResults": [
+            json.dump({"numTotalTests": 5, "numPassedTests": 3, "numFailedTests": 1, "numPendingTests": 1, "numTodoTests": 0, "testResults": [
                 {"name": "/w/a.test.ts", "status": "failed", "assertionResults": [
-                    {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"}]},
+                    {"fullName": "a works", "status": "passed"}, {"fullName": "a breaks", "status": "failed"},
+                    {"fullName": "a waits", "status": "skipped"}, {"fullName": "a repeats", "status": "passed"},
+                    {"fullName": "a finishes", "status": "passed"}]},
                 {"name": "/w/b.test.ts", "status": "failed", "message": "SyntaxError: bad import\n at x", "assertionResults": []}]}, handle)
         counters, broken = vitest_counters(report)
         check("vitest counters and failures are read, a file that fails to load included",
               counters == {"files": 1, "total": 5, "executed": 4, "passed": 3, "failed": 2}
               and broken == ["a breaks", "b.test.ts: SyntaxError: bad import"])
-        check("a missing vitest report reads as no results", vitest_counters(os.path.join(directory, "none.json"))[0]["files"] == 0)
-    studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
+        missing_report = os.path.join(directory, "none.json")
+        empty_message = "No test files found, exiting with code 0"
+        check("a missing Vitest report is only skipped after successful zero-file discovery",
+              vitest_found_no_files(missing_report, empty_message, 0, False)
+              and not vitest_found_no_files(missing_report, "Unhandled Rejection", 0, False)
+              and not vitest_found_no_files(missing_report, empty_message, 1, False)
+              and not vitest_found_no_files(missing_report, empty_message, 0, True))
+        missing, _ = vitest_counters(missing_report)
+        check("a Vitest process that exits without results still fails",
+              not judge(studio_entry, missing, None, [], [], set(), False, 15, 3, exit_code=1).passed)
+        check("a present Vitest report takes precedence over the empty-suite message",
+              not vitest_found_no_files(report, empty_message, 0, False))
+        for bad_json in ("{", "{}"):
+            with open(report, "w", encoding="utf-8") as handle:
+                handle.write(bad_json)
+            malformed, _ = vitest_counters(report)
+            check(f"malformed Vitest report {bad_json!r} fails even with the empty-suite message",
+                  not vitest_found_no_files(report, empty_message, 0, False)
+                  and not judge(studio_entry, malformed, None, [], [], set(), False, 15, 3).passed)
+        report_fields = {"numTotalTests": 1, "numPassedTests": 1, "numFailedTests": 0,
+                         "numPendingTests": 0, "numTodoTests": 0}
+        valid_suite = {"name": "/w/a.test.ts", "status": "passed",
+                       "assertionResults": [{"status": "passed", "fullName": "a works"}]}
+        valid_report = {**report_fields, "testResults": [valid_suite]}
+        invalid_reports = [
+            (f"{key}={value!r}", {**valid_report, key: value})
+            for key in report_fields for value in (True, "1", 0.5, -1)
+        ]
+        invalid_reports += [
+            (f"{key} exceeds the total", {**valid_report, key: 2})
+            for key in ("numPassedTests", "numFailedTests", "numPendingTests", "numTodoTests")
+        ]
+        invalid_reports += [
+            ("combined pending and todo counts exceed the total", {**valid_report, "numPendingTests": 1, "numTodoTests": 1}),
+            ("fractional total with no suite records", {**valid_report, "numTotalTests": 0.5, "testResults": []}),
+            ("a claimed pass without assertion records",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": []}]}),
+            ("a suite container that is not a list", {**valid_report, "testResults": {}}),
+            ("a missing suite record", {**valid_report, "testResults": [{}]}),
+            ("a suite entry that is not an object", {**valid_report, "testResults": [None]}),
+            ("an assertion container that is not a list",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": {}}]}),
+            ("an assertion entry that is not an object",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [None]}]}),
+            ("an assertion without a status",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{}]}]}),
+            ("a failed assertion with a nonstring name",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{"status": "failed", "fullName": ["broken"]}]}]}),
+            ("a failed assertion with a nonstring fallback title",
+             {**valid_report, "testResults": [{**valid_suite, "assertionResults": [{"status": "failed", "title": ["broken"]}]}]}),
+            ("a failed suite with a nonstring name",
+             {**valid_report, "testResults": [{"status": "failed", "name": ["broken"], "assertionResults": []}]}),
+        ]
+        for label, payload in invalid_reports:
+            with open(report, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle)
+            malformed, failures_read = vitest_counters(report)
+            check(f"Vitest rejects {label}", malformed["files"] == 0 and not failures_read)
+        with open(report, "w", encoding="utf-8") as handle:
+            json.dump({**report_fields, "numTotalTests": 0, "numPassedTests": 0, "testResults": [
+                {**valid_suite, "status": "failed", "assertionResults": [], "message": 123}]}, handle)
+        numeric_setup_error, details = vitest_counters(report)
+        check("a numeric Vitest setup error is retained as a failed suite with no assertions",
+              numeric_setup_error["files"] == 1 and numeric_setup_error["failed"] == 1 and details == ["a.test.ts: 123"])
     check("a Studio run is named by its package", _name(studio_entry) == "@x/ui")
     check("a Studio run with a failed test fails", not judge(studio_entry, counters, None, broken, [], set(), False, 15, 3).passed)
     clean = {"files": 1, "total": 4, "executed": 4, "passed": 4, "failed": 0}
@@ -1205,10 +1459,14 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--base", help="the branch this work merges into (default: the open PR's base, else origin/main)")
     parser.add_argument("--tier", choices=["pr", "full"], default="pr")
-    parser.add_argument("--all", action="store_true", help="confirm a full run when the changes select everything")
+    parser.add_argument("--all", action="store_true", help="confirm a full run when the changes select everything; "
+                        "with --update-locks, recheck both solution graphs when Architecture is selected")
     parser.add_argument("--only", action="append", metavar="TEXT",
                         help="run only the selected projects whose name contains TEXT (repeatable); the others are "
                              "listed as affected and not run")
+    parser.add_argument("--filter", metavar="EXPRESSION",
+                        help="pass EXPRESSION to `dotnet test --filter` for the projects --only keeps (needs --only), "
+                             "for example \"FullyQualifiedName~MyTests\"")
     parser.add_argument("--select-only", action="store_true", help="print the selection and stop")
     parser.add_argument("--update-locks", action="store_true", help="regenerate the lock files a locked restore names as stale")
     parser.add_argument("--configuration", default="Debug")

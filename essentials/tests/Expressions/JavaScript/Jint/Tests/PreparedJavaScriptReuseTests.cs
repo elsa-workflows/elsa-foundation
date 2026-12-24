@@ -68,6 +68,40 @@ public sealed class PreparedJavaScriptReuseTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData("return args.value + 1; // Expected output: 2")]
+    [InlineData("const x = args.value;\nreturn x + 1 // Expected output: 2")]
+    [InlineData("const x = args.value;\r\nreturn x + 1 // Expected output: 2")]
+    public async Task Script_ending_in_line_comment_preserves_explicit_return(string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(i + 1, (await Evaluate(scope, new string(source.AsSpan()), i, script: true))!.Value.GetInt32());
+    }
+
+    [Theory]
+    [InlineData("var x = 1; x + 1 // Expected output: 2")]
+    [InlineData("// A comment-only script")]
+    [InlineData("return; // No value")]
+    public async Task Script_without_return_value_remains_undefined(string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        Assert.Null(await Evaluate(scope, source, 1, script: true));
+    }
+
+    [Theory]
+    [InlineData("const x = args.value; x + 1 // Completion value")]
+    [InlineData("return args.value + 1; // Explicit return")]
+    [InlineData("args.value + 1 // Expression value")]
+    public async Task Binding_ending_in_line_comment_preserves_value(string source)
+    {
+        using var provider = JintTestHost.Build();
+        using var scope = provider.CreateScope();
+        Assert.Equal(2, (await Evaluate(scope, source, 1, script: false))!.Value.GetInt32());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Preparation_does_not_keep_discarded_source_alive(bool script)

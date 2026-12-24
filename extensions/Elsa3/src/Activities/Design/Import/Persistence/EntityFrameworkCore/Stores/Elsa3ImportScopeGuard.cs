@@ -1,5 +1,5 @@
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa3.Activities.Design.Import.Models;
 
 namespace Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Stores;

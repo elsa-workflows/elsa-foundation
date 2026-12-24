@@ -7,6 +7,8 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Elsa.Foundation.Identity.ExternalAuthentication;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -94,8 +96,8 @@ public sealed partial class ExternalAuthenticationHttpTests
             }
         });
         await using var node = host.RuntimeNode(catalog: catalog); await using var request = node.CreateAsyncScope();
-        request.ServiceProvider.GetRequiredService<Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextBinder>()
-            .Bind(Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.Scoped(new("default")));
+        request.ServiceProvider.GetRequiredService<Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder>()
+            .Bind(Elsa.Persistence.Core.Models.PersistenceAccessContext.Scoped(new("default")));
         var actor = await request.ServiceProvider.GetRequiredService<IPrincipalFactory>().CreateAsync(new("default", actorId));
         var result = await request.ServiceProvider.GetRequiredService<IConnectionWriter>().ApplyAsync(
             new(ConnectionChange.Disable, before.Revision, before.Records.Single(record => record.Key == "company")), actor);
@@ -118,8 +120,8 @@ public sealed partial class ExternalAuthenticationHttpTests
             await roles.SaveAsync((await roles.FindAsync("default", "reader"))! with { Permissions = new HashSet<string> { "*" } });
         });
         await using var node = host.RuntimeNode(catalog: catalog); await using var request = node.CreateAsyncScope();
-        request.ServiceProvider.GetRequiredService<Elsa.Workflows.Runtime.Core.Contracts.IPersistenceAccessContextBinder>()
-            .Bind(Elsa.Workflows.Runtime.Core.Models.PersistenceAccessContext.Scoped(new("default")));
+        request.ServiceProvider.GetRequiredService<Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder>()
+            .Bind(Elsa.Persistence.Core.Models.PersistenceAccessContext.Scoped(new("default")));
         var actor = await request.ServiceProvider.GetRequiredService<IPrincipalFactory>().CreateAsync(new("default", user));
         var result = await request.ServiceProvider.GetRequiredService<IConnectionWriter>().ApplyAsync(new(ConnectionChange.Create, null,
             new() { Key = "draft", Admission = new() { Type = "jit", DefaultRoleIds = ["reader"] } }), actor);

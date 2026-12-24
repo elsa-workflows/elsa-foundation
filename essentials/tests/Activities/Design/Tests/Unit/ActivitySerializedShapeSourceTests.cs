@@ -74,6 +74,59 @@ public sealed class ActivitySerializedShapeSourceTests
     public sealed class ScopedMemberResultActivity : MetadataResultActivity<ScopedMemberPayload>;
 
     [Fact]
+    public async Task A_member_kept_out_of_the_shape_is_serialized_and_not_offered()
+    {
+        var wire = JsonSerializer.SerializeToElement(new ShapeIgnoredPayload(), ActivityValueJsonProfile.CreateOptions());
+        Assert.Equal("on the wire", wire.GetProperty("carried").GetString());
+        Assert.Equal("on the wire", wire.GetProperty("inherited").GetString());
+        using var host = ResultHost(typeof(ShapeIgnoredResultActivity));
+        var version = host.Version<ShapeIgnoredResultActivity>();
+
+        var root = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+        var carried = (await host.Source.DescribeResultAsync(version, "$result", ["carried"], new()))!;
+        var inherited = (await host.Source.DescribeResultAsync(version, "$result", ["inherited"], new()))!;
+
+        Assert.Equal(ActivitySerializedShapeState.Known, root.State);
+        Assert.Equal(["offered"], root.Members.Select(member => member.SerializedName));
+        Assert.Equal("activity.shape.member-not-declared", carried.ReasonCode);     // a read of it is refused at publication
+        Assert.Equal("activity.shape.member-not-declared", inherited.ReasonCode);   // an override keeps its base's marker
+    }
+
+    [Fact]
+    public async Task The_HTTP_endpoints_request_offers_its_form_and_not_its_files()
+    {
+        // #6954: the endpoint gives uploaded files as its Files result and leaves them off its Request.
+        using var host = new Host();
+        host.CopyMetadataAssembly(typeof(Elsa.Activities.Http.Activities.HttpEndpoint).Assembly);
+        var version = host.Version<Elsa.Activities.Http.Activities.HttpEndpoint>();
+
+        // As an author picks: below the endpoint's Request output.
+        var request = (await host.Source.DescribeResultAsync(version, "Request", [], new()))!;
+        var files = (await host.Source.DescribeResultAsync(version, "Request", ["files"], new()))!;
+        var result = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+
+        Assert.True(request.State == ActivitySerializedShapeState.Known, request.ReasonCode);
+        Assert.Contains(request.Members, member => member.SerializedName == "form");
+        Assert.DoesNotContain(request.Members, member => member.SerializedName == "files");
+        Assert.Equal("activity.shape.member-not-declared", files.ReasonCode);
+        Assert.Contains(result.Members, member => member.SerializedName == "files");     // the endpoint's own Files result
+    }
+
+    public abstract class ShapeIgnoredBasePayload
+    {
+        [JsonShapeIgnore]
+        public virtual string Inherited { get; set; } = "on the wire";
+    }
+    public sealed class ShapeIgnoredPayload : ShapeIgnoredBasePayload
+    {
+        public string Offered { get; set; } = "offered";
+        [JsonShapeIgnore]
+        public string Carried { get; set; } = "on the wire";
+        public override string Inherited { get; set; } = "on the wire";
+    }
+    public sealed class ShapeIgnoredResultActivity : MetadataResultActivity<ShapeIgnoredPayload>;
+
+    [Fact]
     public async Task Scoped_member_conversion_inherits_across_an_ancestor_without_a_declaration()
     {
         var wire = JsonConversionContract.SerializeToElement(new ScopedDerivedPayload());
@@ -259,6 +312,32 @@ public sealed class ActivitySerializedShapeSourceTests
         Assert.Equal(ActivitySerializedShapeState.Unknown, shape.State);
         Assert.Equal("activity.shape.override-contract-unsupported", shape.ReasonCode);
         Assert.Empty(shape.Members);
+    }
+
+    [Fact]
+    public async Task A_declared_activity_key_resolves_its_exact_result_metadata()
+    {
+        using var host = ResultHost(typeof(DeclaredKeyResultActivity));
+        var version = host.Version<DeclaredKeyResultActivity>();
+        Assert.Equal("Fixture.DeclaredKey", version.Definition.ActivityTypeKey);
+
+        var shape = await host.Source.DescribeResultAsync(version, "$result", [], new());
+
+        Assert.Equal(ActivitySerializedShapeState.Known, shape!.State);
+        Assert.Equal(new TypeReference("TimeSpan"), shape.Type);
+    }
+
+    [Fact]
+    public async Task A_declared_activity_key_does_not_select_an_older_CLR_class_with_that_full_name()
+    {
+        using var host = ResultHost(typeof(global::Fixture.VersionedResultV2), "2.0.0");
+        var version = host.Version<global::Fixture.VersionedResultV2>();
+        Assert.Equal(typeof(global::Fixture.VersionedResult).FullName, version.Definition.ActivityTypeKey);
+
+        var shape = await host.Source.DescribeResultAsync(version, "$result", [], new());
+
+        Assert.Equal(ActivitySerializedShapeState.Known, shape!.State);
+        Assert.Equal(new TypeReference("Int32"), shape.Type);
     }
 
     [Fact]
@@ -588,17 +667,21 @@ public sealed class ActivitySerializedShapeSourceTests
     }
 
     public sealed class InheritedResult : SerializedShapeBasePayload;
-    public sealed class InheritedResultActivity : Activity<InheritedResult>
+    public sealed class InheritedResultActivity : Runtime.Core.Models.Activity<InheritedResult>
     {
-        protected override ValueTask<ActivityTransition<InheritedResult>> ExecuteAsync(ActivityExecutionContext context) =>
+        protected override ValueTask<Runtime.Core.Models.ActivityTransition<InheritedResult>> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
 
-    public abstract class MetadataResultActivity<T> : Activity<T>
+    public abstract class MetadataResultActivity<T> : Runtime.Core.Models.Activity<T>
     {
-        protected override ValueTask<ActivityTransition<T>> ExecuteAsync(ActivityExecutionContext context) =>
+        protected override ValueTask<Runtime.Core.Models.ActivityTransition<T>> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
+    [Runtime.Core.Attributes.Activity("Fixture.DeclaredKey")]
+    [Runtime.Core.Attributes.Version("1.0.0")]
+    public sealed class DeclaredKeyResultActivity : MetadataResultActivity<TimeSpan>;
+
     public sealed class MetadataOnlyResultActivity : MetadataResultActivity<MetadataOnlyPayload>;
     public sealed class ConverterResultActivity : MetadataResultActivity<ConverterPayload>;
     public sealed class ConvertedNullableEnumResultActivity : MetadataResultActivity<ConvertedEnum?>;
@@ -639,16 +722,16 @@ public sealed class ActivitySerializedShapeSourceTests
             writer.WriteEndObject();
         }
     }
-    public sealed class UntypedActivity : IActivity
+    public sealed class UntypedActivity : Runtime.Core.Contracts.IActivity
     {
-        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        public ValueTask<Runtime.Core.Models.ActivityTransition> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
 
-    private static Host ResultHost(Type activityType)
+    private static Host ResultHost(Type activityType, string version = "1.0.0")
     {
-        var descriptor = new ClrActivityDescriptor(activityType.FullName!);
-        var model = new ActivityVersionReconciliationModel(null, "1.0.0", descriptor.TypeAlias, "Metadata result", "Tests", null,
+        var descriptor = new ClrActivityDescriptor(Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(activityType) ?? activityType.FullName!);
+        var model = new ActivityVersionReconciliationModel(null, version, descriptor.TypeAlias, "Metadata result", "Tests", null,
             "elsa.clr-activity", ClrAssemblyScanner.SchemaVersion, "elsa.clr-activity", "1", descriptor, [], [], []);
         var host = new Host(scanner: new FixedScanner(model));
         host.CopyMetadataAssembly(activityType.Assembly);
@@ -728,7 +811,8 @@ public sealed class ActivitySerializedShapeSourceTests
 
         public ActivityDefinitionVersionModel Version(Type activityType)
         {
-            var model = _scope.ServiceProvider.GetRequiredService<IClrAssemblyScanner>().Scan(_folder).Single(x => x.ActivityTypeKey == activityType.FullName);
+            var key = Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(activityType) ?? activityType.FullName;
+            var model = _scope.ServiceProvider.GetRequiredService<IClrAssemblyScanner>().Scan(_folder).Single(x => x.ActivityTypeKey == key);
             var definition = new ActivityDefinitionModel("definition", model.ActivityTypeKey, model.Category ?? string.Empty, model.DisplayName, model.Description);
             var version = new ActivityDefinitionVersionModel("version", model.Version, definition.Id, model.ProviderKey, model.ProviderSchemaVersion,
                 model.ConsumerKey, model.ConsumerSchemaVersion, JsonSerializer.SerializeToElement(model.Descriptor, new JsonSerializerOptions(JsonSerializerDefaults.Web)),

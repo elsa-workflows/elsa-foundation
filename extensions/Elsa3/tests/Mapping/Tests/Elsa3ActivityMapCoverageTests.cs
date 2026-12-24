@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa3.Mapping.ActivityMap;
 using Elsa3.Mapping.Resolution;
 using Elsa3.Mapping.Tests.Support;
@@ -358,6 +359,12 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default,
             Elsa3ActivityDiagnosticCodes.DispatchInputNames,
             Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
+            // #6068: the workflow options pass raises these for a commit strategy and for auto-updated consumers.
+            Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried,
+            Elsa3ActivityDiagnosticCodes.ConsumersPinned,
+            // Spec 1255: the dispatch target contract and the bulk dispatch rewrite raise these for a computed target.
+            Elsa3ActivityDiagnosticCodes.DispatchTargetComputed,
+            Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed,
             // Spec 1242: the bulk dispatch rewrite raises the item-input warning, and lowering the outer-write warning.
             Elsa3ActivityDiagnosticCodes.BulkDispatchItemInputs,
             Elsa3ActivityDiagnosticCodes.BulkDispatchOuterWrite,
@@ -365,13 +372,19 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.UploadAboveInline,
             // Retired by spec 1247 FR-012: kept, never raised.
             Elsa3ActivityDiagnosticCodes.FormPostNotParsed,
+            // Retired 2026-12-10: Elsa 3 behaves the same there, so nothing is to be said. Kept, never raised.
+            Elsa3ActivityDiagnosticCodes.WhilePersistedCondition,
+            Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation,
+            Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome,
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
             Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
             // Spec 1250: the SendHttpRequest authorization rewrite raises the first two when it folds an Authorization;
-            // value-flow lowering raises the third for a ParsedContent capture.
+            // the member pass raises the third for a ParsedContent capture into an Object variable and the fourth for one
+            // into a String variable.
             Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
             Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
             Elsa3ActivityDiagnosticCodes.HttpParsedContentJson,
+            Elsa3ActivityDiagnosticCodes.HttpParsedContentText,
             // Spec 1250 FR-011a: the member pass raises it for JavaScript content with a text or XML content type.
             Elsa3ActivityDiagnosticCodes.HttpContentTextOnly
         ];
@@ -444,13 +457,15 @@ public sealed class Elsa3ActivityMapCoverageTests
         _ => throw new InvalidOperationException($"Intrinsic input type '{type.Alias}' has no CLR type in this test; add it.")
     };
 
-    /// <summary>The CLR property behind a catalog input: the activity type key is the CLR type name, the input name the property.</summary>
+    /// <summary>The CLR property behind an input in the catalog's declared activity version.</summary>
     private static PropertyInfo InputProperty(string activityTypeKey, InputDefinition input)
     {
         var type = RealActivityCatalog.Anchors
             .Select(anchor => anchor.Assembly).Distinct()
-            .Select(assembly => assembly.GetType(activityTypeKey))
-            .Single(type => type is not null)!;
+            .SelectMany(assembly => assembly.GetTypes())
+            .Single(type => StringComparer.Ordinal.Equals(
+                type.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? type.FullName,
+                activityTypeKey));
         return type.GetProperty(input.Name) ?? throw new InvalidOperationException($"'{activityTypeKey}' has no property '{input.Name}'.");
     }
 

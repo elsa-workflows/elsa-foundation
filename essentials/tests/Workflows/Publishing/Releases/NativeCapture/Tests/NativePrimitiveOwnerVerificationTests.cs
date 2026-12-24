@@ -1,9 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Serialization.Core;
-using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
@@ -94,7 +92,7 @@ public sealed class NativePrimitiveOwnerVerificationTests
             else Assert.Equal(Elsa.Workflows.Runtime.Core.Models.ValuePresence.Absent, changedNode.InputBindings["text"].Literal!.Presence);
             var inspector = f.ServicesOf<IReleaseOccurrenceInspector>().Single(value => value.Identity.Name == "elsa.primitive-release-profile");
             var result = await inspector.InspectAsync(new(member.Key, [], child.ExecutableNodeId, null,
-                new(ReleaseRuntimeSiteKinds.ClrActivity, TypeAliasConvention.CanonicalAlias(typeof(WriteLine)), 1),
+                new(ReleaseRuntimeSiteKinds.ClrActivity, PublishedNativeFixture.WriteLineKey, 1),
                 JsonSerializer.SerializeToElement(new { nodeId = child.ExecutableNodeId })), changed);
             Assert.Equal(ReleaseSemanticStatus.Invalid, result.Status);
             Assert.Contains(result.Diagnostics, value => value.Code == code);

@@ -30,12 +30,12 @@ internal static class NativeInternalPhaseWitness
         var definition = new StructuralDefinition(nodes.ToArray(), [new("go", 0, "A", "Done", VisitMode.Reenter,
             kind == TriggerKind.Event ? "go" : "", phase == "action" ? "dependency" : "action", Kind: kind)]);
         Node Mark(string id) => Wf.Node<ChartMark>(id, ("Name", Binding.Literal(id)), ("Local", Binding.Var("local")));
-        var work = new List<Node> { Control(), Wf.Event("gate", "phase-start"), Wf.Node<ChartDependency>("dependency", ("Local", Binding.Var("local"))) };
+        var work = new List<Node> { Control(), TestWf.Event("gate", "phase-start"), Wf.Node<ChartDependency>("dependency", ("Local", Binding.Var("local"))) };
         work.AddRange(new[] { "exit", "action", "entry" }.Where(id => id != phase).Select(Mark));
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(definition)),
             ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 8, 120000))),
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(8, "internal")))).With(work.ToArray());
-        var wf = Wf.Workflow("machine-inbox", nested ? Wf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
+        var wf = Wf.Workflow("machine-inbox", nested ? TestWf.Flowchart("flow", [machine, Wf.Set("returned", "returned", true)], [new("machine", "returned")]) : machine);
         wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
         var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;
         MachineState Chart() => h.State.Frames[frame].State!.Deserialize<MachineState>()!;
