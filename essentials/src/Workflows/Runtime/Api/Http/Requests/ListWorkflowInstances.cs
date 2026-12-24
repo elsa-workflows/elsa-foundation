@@ -22,17 +22,14 @@ public sealed record ListWorkflowInstances(
     /// </summary>
     public string? IncidentHealth { get; init; }
 
-    internal WorkflowInstanceListPagingContract PagingContract { get; private init; } = WorkflowInstanceListPagingContract.Paged;
+    private bool IsLegacyArray { get; init; }
+
+    /// <summary>The runs the page holds at most.</summary>
+    internal int PageSize => IsLegacyArray ? Math.Clamp(Take ?? 100, 1, 500) : Math.Clamp(Take ?? 25, 1, 100);
 
     /// <summary>
     /// Selects the historical array route's paging bounds without adding an HTTP-bound request field. The legacy
     /// route calls this before mediation; the additive page route uses the bounded default contract.
     /// </summary>
-    public ListWorkflowInstances ForLegacyArray() => this with { PagingContract = WorkflowInstanceListPagingContract.LegacyArray };
-}
-
-internal enum WorkflowInstanceListPagingContract
-{
-    Paged,
-    LegacyArray
+    public ListWorkflowInstances ForLegacyArray() => this with { IsLegacyArray = true };
 }
