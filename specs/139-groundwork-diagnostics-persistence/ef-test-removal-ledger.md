@@ -150,4 +150,4 @@ harness contract cleanup is deferred to its owning follow-up rather than represe
 
 ### Shared-kernel follow-up — 2026-09-07
 
-The subsequent #1484 candidate removes the shared EF kernel and executable EF Secret comparator that were outside the diagnostics-only slice above. Its disposition is recorded in [the spec 144 ledger](../144-zero-ef-final-removal/test-retention-ledger.md#shared-ef-kernel-disposition--2026-09-07). Vendor-host OpenIddict EF remains. These staged implementation changes are not a final merge or broad validation receipt.
+The subsequent #1484 candidate removes the shared EF kernel and executable EF Secret comparator that were outside the diagnostics-only slice above. Its disposition is recorded in [the spec 144 ledger](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/144-zero-ef-final-removal/test-retention-ledger.md#shared-ef-kernel-disposition--2026-09-07). Vendor-host OpenIddict EF remains. These staged implementation changes are not a final merge or broad validation receipt.
