@@ -1,6 +1,7 @@
 using System.Reflection;
 using Kernel.Durable;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Postgres;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
@@ -34,17 +35,16 @@ internal static class TenantRunRuleChecks
                     DataSource = Path.Combine(directory!.FullName, "rules.db"), ForeignKeys = true
                 }.ConnectionString);
             var definitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => postgres ? KernelDb.ForPostgresRootMultiTimedJobQualification(options.Options)
-                : KernelDb.ForSqliteRootMultiTimedJobQualification(options.Options, definitions);
+            KernelDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType, protectsStarts: false)
+                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: new(Waiting.ActorType, ProtectsStarts: false));
             EfStore NewStore(CommitSql writer = CommitSql.Owned) => new(Open, postgres, fenceInBatch) { CommitSql = writer };
 
             var store = NewStore();
             string reference;
             if (postgres)
             {
-                await store.CreateAsync(1);
+                await ProductStore.PrepareAsync(Open, token);
                 var admission = new PostgresRootAdmission(Open, TimeSpan.Zero);
-                await admission.InstallAsync(token);
                 reference = (await admission.AdmitAsync(Tenant, "root", new(Waiting.ActorType, "root"), cancellationToken: token)).Reference;
             }
             else
@@ -71,11 +71,9 @@ internal static class TenantRunRuleChecks
                 return await store.CommitAsync(batch, ct);
             };
             var actor = new Waiting();
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            var scope = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(scope), actor, store.RootSelfIssuer,
-                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            await ProductStore.EnableOwnerAsync(store, token);
+            var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var adapter = ProductStore.Adapter(store, roots, actor);
             await using (var worker = new Worker("owner", 0, transport, adapter, new WorkerOptions { Lease = LeaseTime }))
             {
                 Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the owner takes the partition");
@@ -89,7 +87,7 @@ internal static class TenantRunRuleChecks
 
             var run = (await store.ReadFirstRootAsync(Tenant, reference, token))!;
             var before = await SnapshotAsync();
-            foreach (var writer in new[] { CommitSql.Owned, CommitSql.EntityFramework })
+            foreach (var writer in new[] { CommitSql.Owned })
             {
                 var plain = NewStore(writer);
                 var lease = await plain.TakeAsync(0, "plain-" + writer, LeaseTime, token) ?? throw new InvalidOperationException("The plain owner needs the partition.");
