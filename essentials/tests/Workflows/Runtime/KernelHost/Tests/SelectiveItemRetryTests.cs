@@ -152,7 +152,8 @@ public sealed class SelectiveItemRetryTests
                 Composite = malformedPass with { Prefix = [new(SwitchActivity.ConditionInputKey("repair"), true)] }
             };
             var beforeRetry = trace.Count;
-            var reordered = await waiting.DeliverMigratedAsync(Open(), workflow, malformed, Retry(malformedSource, "reordered"));
+            var reordered = await DrainAsync(
+                await waiting.DeliverMigratedAsync(Open(), workflow, malformed, Retry(malformedSource, "reordered")));
             Assert.DoesNotContain(reordered.Native.Frames.Values, frame => frame.Node == "second");
             Assert.Equal(["callback:second"], trace.Skip(beforeRetry).Where(entry => entry.EndsWith("second", StringComparison.Ordinal)));
             Assert.Equal(callsBeforeMalformed, called);
