@@ -1,8 +1,11 @@
 using CShells.Lifecycle;
+using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.HostMigration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace Elsa.Persistence.EntityFramework.HostMigration;
+// The namespace of AddElsa, so that an app needs one using for both.
+namespace Elsa.Hosting;
 
 /// <summary>Lets an app apply Elsa's migrations through its own executable, before it runs.</summary>
 public static class ElsaMigrationHostExtensions

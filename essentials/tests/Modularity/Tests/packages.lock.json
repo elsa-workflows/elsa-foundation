@@ -10,9 +10,9 @@
       },
       "Elsa.Specifications.PackageManifest.Generator": {
         "type": "Direct",
-        "requested": "[0.0.1-preview.8, )",
-        "resolved": "0.0.1-preview.8",
-        "contentHash": "2oIY7sSleqZv2y1wfBPZxa4GcaR3+PVsxuo3Pd2bXMRpsUAWzAMYf83eAKrzp3FIX6OE5e89lawTaiALKT8/hQ=="
+        "requested": "[0.0.2, )",
+        "resolved": "0.0.2",
+        "contentHash": "fIGua52SvhGcvBC3nQpgUnGHoQtLiNHXhZMOxdGYyctfZUX6f2qnMkJFa4i6aMpqnSE8mFvKmW2EMsrk563CoQ=="
       },
       "Microsoft.AspNetCore.TestHost": {
         "type": "Direct",
@@ -2143,7 +2143,7 @@
           "CShells": "[0.0.36, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
-          "Elsa.Specifications.PackageManifests": "[0.0.1-preview.8, )",
+          "Elsa.Specifications.PackageManifests": "[0.0.2, )",
           "Nuplane.Admin": "[0.0.15, )"
         }
       },
@@ -3388,9 +3388,9 @@
       },
       "Elsa.Specifications.PackageManifests": {
         "type": "CentralTransitive",
-        "requested": "[0.0.1-preview.8, )",
-        "resolved": "0.0.1-preview.8",
-        "contentHash": "d5Ka7jRMEJ5pzxNXPAWtCmfssmXz2/PtLo5bbXcod7K0ZcuCvUMmDZUEIkF6TlGO00dBBT07kTs3ShuNv58PRQ==",
+        "requested": "[0.0.2, )",
+        "resolved": "0.0.2",
+        "contentHash": "ltVZ03hzQzebFKPmIMByEpd4pIIYTsVbU+Swmo3SW6MStCToXCjrIG37Qk+7wmO6kf4oY8/rgAuKyz5FRezoRg==",
         "dependencies": {
           "JsonSchema.Net": "9.2.0"
         }

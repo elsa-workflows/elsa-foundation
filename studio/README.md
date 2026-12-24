@@ -209,9 +209,9 @@ the public package and inherits the active theme. A standalone host imports `sty
 `tokens.css` remains available for consumers that need only the token layer. No copied component
 CSS is required. See [building module UIs](docs/module-ui.md) for composition and examples.
 
-Preview builds (`4.0.0-preview.<n>`) publish to the elsa-4 feedz.io npm feed on every push to
-`main`; published GitHub Releases ship the tagged version to npmjs.org (see
-`.github/workflows/packages.yml`).
+Preview builds (`4.0.0-preview.<n>`) go to the elsa-4 feedz.io npm feed when a maintainer runs the
+[Studio Packages workflow](../.github/workflows/studio-packages.yml) with `feedz-preview`. A stable version goes
+through the [Release workflow](../.github/workflows/release.yml).
 
 ## Docker
 

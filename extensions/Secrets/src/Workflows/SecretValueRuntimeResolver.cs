@@ -1,7 +1,6 @@
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Secrets.Workflows;
 

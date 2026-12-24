@@ -218,12 +218,28 @@ the inbox and no scheduler library is the timer engine.
 
 ### 10. Release 1 scope
 
-The kernel with the built-in runtime; Embedded and Cluster; the native model with structured containers, Flowchart on
-the extracted graph engine and StateMachine; synchronous HTTP; PostgreSQL, SQL Server and SQLite tuned, MySQL
-supported; Studio on the new core with run views on the projections; agents as native activities;
-basic trace context and metrics, retention and delete, admission control, simple instance migration; parked-work
-inspect, retry and discard; values by reference
-([sketch, release 1](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november)).
+Release 1 is 4.0 GA. The owner trimmed the scope on 24 November 2026
+([decision](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7142657677)) and has amended it
+since; this section states the current result.
+
+**In:** the kernel with the built-in runtime, Embedded and Cluster; the native model with structured containers and
+Flowchart on the extracted graph engine; synchronous HTTP; PostgreSQL tuned and SQLite for local development, with SQL
+Server and MySQL engine support required for GA (24 December,
+[#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)); Studio on the new core with run views on the
+projections; admission control, retention and delete, basic trace context and metrics, one-page recover of parked work;
+complete value capture behind a host setting ([#5647](https://github.com/elsa-workflows/elsa-foundation/issues/5647));
+Elsa 3 conversion in full ([#3052](https://github.com/elsa-workflows/elsa-foundation/issues/3052)); memory-only variable
+storage and host-registered storage drivers (22 December,
+[decision](https://github.com/elsa-workflows/elsa-foundation/issues/3052#issuecomment-7946106641)).
+
+**Out:** native agents (24 December), compensation
+([#6855](https://github.com/elsa-workflows/elsa-foundation/issues/6855)), StateMachine, parked-work discard, retry
+selection and multi-page drain, the migration plan runner and simple instance migration, values by reference, and traces
+and metrics beyond the basics.
+
+**Toolbox (24 November):** core activities run, Timer and Cron included, except Compensation Scope, Compensate, Confirm,
+the three BPMN activities, Create User Task and Read Line, which were to be hidden. Create User Task has since been built on the
+kernel.
 
 MongoDB remains a prototype. Its qualification and production support are [on hold](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7108927599). The storage contract remains provider-neutral.
 
@@ -333,7 +349,8 @@ The gate 2 review added an eighth page, [tenancy](../architecture/tenancy.md), w
   guarantees. That is a research priority after release 1; release 1 protects the boundary with the contracts package
   (section 8) (owner, 16 and 19 November).
 - The Log profile.
-- BPMN (its prototype stream is parked until after release 1), ETL and its combiner tree, and a dedicated agent model.
+- BPMN (its prototype stream is parked until after release 1), ETL and its combiner tree, native agents and a dedicated agent
+  model.
 - MongoDB production support, on hold.
 - Standalone Elsa.Jobs, named Hangfire and Wolverine adapters, a general queue product, and a language-independent worker SDK.
 

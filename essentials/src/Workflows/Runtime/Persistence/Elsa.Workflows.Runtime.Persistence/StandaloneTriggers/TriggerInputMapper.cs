@@ -18,10 +18,7 @@ internal sealed class TriggerInputMapper(IWorkflowExecutableInputValidator valid
         .Select(handler => handler.Language).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public WorkflowExecutableInputValidation ValidateMappings(WorkflowExecutableInputContract contract,
-        IReadOnlyList<TriggerInputMapping> mappings) => ValidateMappings(contract, mappings, WorkflowValuePolicies.Off);
-
-    public WorkflowExecutableInputValidation ValidateMappings(WorkflowExecutableInputContract contract,
-        IReadOnlyList<TriggerInputMapping> mappings, WorkflowValuePolicies policies, TriggerInputSemantics semantics = TriggerInputSemantics.Native)
+        IReadOnlyList<TriggerInputMapping> mappings, TriggerInputSemantics semantics = TriggerInputSemantics.Native)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(mappings);
@@ -36,7 +33,7 @@ internal sealed class TriggerInputMapper(IWorkflowExecutableInputValidator valid
         }
         if (findings.Count > 0) return WorkflowExecutableInputValidation.Failure(findings);
         var known = validator.ValidateKnownInputs(contract, mappings.Where(mapping => mapping.Binding is TriggerLiteralBinding)
-            .Select(mapping => KeyValuePair.Create(mapping.InputName, ((TriggerLiteralBinding)mapping.Binding).Value)), policies);
+            .Select(mapping => KeyValuePair.Create(mapping.InputName, ((TriggerLiteralBinding)mapping.Binding).Value)));
         if (!known.IsValid) return known;
         var names = mappings.Select(mapping => mapping.InputName).ToHashSet(StringComparer.Ordinal);
         foreach (var input in contract.Inputs.Where(input => input.IsRequired && !names.Contains(input.Name) && (semantics == TriggerInputSemantics.Native || !input.DefaultValue.HasValue)))
@@ -46,15 +43,11 @@ internal sealed class TriggerInputMapper(IWorkflowExecutableInputValidator valid
     }
 
     public async ValueTask<WorkflowExecutableInputValidation> MapAsync(WorkflowExecutableInputContract contract,
-        IReadOnlyList<TriggerInputMapping> mappings, JsonElement sourceEnvelope, CancellationToken cancellationToken = default) =>
-        await MapAsync(contract, mappings, sourceEnvelope, WorkflowValuePolicies.Off, cancellationToken);
-
-    public async ValueTask<WorkflowExecutableInputValidation> MapAsync(WorkflowExecutableInputContract contract,
-        IReadOnlyList<TriggerInputMapping> mappings, JsonElement sourceEnvelope, WorkflowValuePolicies policies,
-        CancellationToken cancellationToken = default, TriggerInputSemantics semantics = TriggerInputSemantics.Native)
+        IReadOnlyList<TriggerInputMapping> mappings, JsonElement sourceEnvelope, TriggerInputSemantics semantics = TriggerInputSemantics.Native,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var preflight = ValidateMappings(contract, mappings, policies, semantics);
+        var preflight = ValidateMappings(contract, mappings, semantics);
         if (!preflight.IsValid) return preflight;
         if (sourceEnvelope.ValueKind != JsonValueKind.Object)
             return Failure("triggers.mapping.source-envelope", "A trigger source envelope must be a detached JSON object.");
@@ -107,7 +100,7 @@ internal sealed class TriggerInputMapper(IWorkflowExecutableInputValidator valid
                     return Failure("triggers.mapping.binding-unsupported", "The input binding is not supported.", mapping.InputName);
             }
         }
-        return semantics == TriggerInputSemantics.Native ? validator.Validate(contract, values, policies)
+        return semantics == TriggerInputSemantics.Native ? validator.Validate(contract, values)
             : ModelInputValidation.Normalize(validator, contract, values);
     }
 

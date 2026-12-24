@@ -679,9 +679,9 @@ internal sealed class RegisteredLeafInvocation
                         continue;
                     }
                     if (!call.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out var typeDefault))
-                        return Fault(Native.NullContract.RefusedCode, $"{Native.NullContract.RefusedCode}: {type.Name}'s input '{key}' does not accept null.");
+                        return Fault(Native.NullInputCodes.Refused, $"{Native.NullInputCodes.Refused}: {type.Name}'s input '{key}' does not accept null.");
                     admitted = JsonSerializer.SerializeToNode(typeDefault, property.PropertyType);
-                    call.Warn?.Invoke(new Native.NativeWarning(Native.NullContract.DefaultedCode,
+                    call.Warn?.Invoke(new Native.NativeWarning(Native.NullInputCodes.Defaulted,
                         $"{type.Name}'s input '{key}' used its type default because DefaultOnNull is enabled.", Information: true));
                 }
                 // Publishing keeps the authored value, so an enum arrives as the member name the catalog records and Studio

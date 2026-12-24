@@ -127,6 +127,9 @@ public sealed class EfCoreDependencyGuardTests
                 BuiltInActorFoundationEfPackages,
             // #6591 extracts the existing provider selection into in-process hosting. The compatibility web host still uses it.
             ["essentials/src/Workflows/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj"] =
+                BuiltInActorFoundationEfPackages,
+            // #6544: AddElsa() chooses the database for an app that embeds Elsa.
+            ["extensions/Hosting/src/Elsa.Hosting/Elsa.Hosting.csproj"] =
                 BuiltInActorFoundationEfPackages
         };
 

@@ -2235,16 +2235,19 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     { id: "timeline", label: "Timeline", icon: <ListTree size={15} />, panelIndex: null },
     { id: "diagram", label: "Diagram", icon: <WorkflowIcon size={15} />, panelIndex: null }
   ];
+  // Inspecting an event's owning execution clears the event selection; returning to the events restores it.
+  const reopenInspectedEvent = () => {
+    const anchor = timelineReturn.current;
+    if (historyLocation.selection || activeInspectorTab !== "activity" || anchor?.context !== browserContext
+      || anchor.activityExecutionId !== selectedEvidenceId || !observationIsCurrent()) return false;
+    void openHistoryEvent(anchor, true);
+    return true;
+  };
   const selectRunView = (id: string) => {
     if (id === "timeline") {
       if (timelineDocked) expandTimeline();
       beginEvidenceNavigation(); setHistoryLocation(value => ({ ...value, view: "timeline" }));
-      const anchor = timelineReturn.current;
-      if (!historyLocation.selection && activeInspectorTab === "activity" && anchor?.context === browserContext
-        && anchor.activityExecutionId === selectedEvidenceId && observationIsCurrent()) {
-        void openHistoryEvent(anchor, true);
-        return;
-      }
+      if (reopenInspectedEvent()) return;
       const cursor = playback.cursor;
       if (!historyLocation.selection && activeInspectorTab === "activity" && cursor && cursor.activityExecutionId === selectedEvidenceId
         && !playback.outsideSelection && playback.phase !== "failed" && !playback.error)
@@ -2443,7 +2446,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
                   type="button"
                   className="wf-timeline-mode-btn"
                   aria-pressed={timelineMode === "events"}
-                  onClick={() => setTimelineMode("events")}
+                  onClick={() => { setTimelineMode("events"); reopenInspectedEvent(); }}
                 >
                   Events
                 </button>

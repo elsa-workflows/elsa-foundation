@@ -551,7 +551,6 @@ export interface WorkflowOutput {
 // default-value editor (text/number/checkbox/date/none — tolerate unknown values). `typeName` is a
 // legacy fallback for older backends that returned it instead of `alias`.
 export interface VariableTypeDescriptor {
-  supportsNull?: boolean;
   alias: string;
   displayName?: string | null;
   category?: string | null;
@@ -638,8 +637,6 @@ export interface WorkflowTestRunInputContract {
     name: string;
     type: ArgumentType;
     isRequired: boolean;
-    isNullable?: boolean;
-    supportsNull?: boolean;
     defaultValue?: unknown | null;
     hasDefaultValue?: boolean;
   }>;

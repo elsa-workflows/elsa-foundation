@@ -328,9 +328,8 @@ DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` again
 - Workflows design, activities design, publishing and retained Runtime metadata use EF modules in
   the platform database. The Actor Foundation owns the separate `elsa_actors` database, which the
   source Compose stack creates before Workbench starts. Its EF module, `ActorFoundation`, creates the tables under the
-  same migration policy. It uses the default schema of its connection: `Elsa__Persistence__EntityFramework__Schema` does
-  not move it. Apply its migrations with `--modules ActorFoundation`, its own connection and no `--schema`; `--all` and
-  `--from-host` leave it out and say so.
+  same migration policy and in the same configured schema as every other module. Apply its migrations with
+  `--modules ActorFoundation`, its own connection and the same `--schema`, if any; `--all` and `--from-host` leave it out and say so.
 
 - The stock Actor Production overlay clears the development recovery continuation signing key.
   Supply `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence.RecoveryContinuationSigningKey`

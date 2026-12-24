@@ -119,9 +119,9 @@ export function ActivityAuthoringFixture() {
         if (url === "/fixture/authoring-capabilities") return {
           contractSchemaVersions: ["1"], providers: agent ? [{ providerKey: "elsa.agent", displayName: "Agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }] : [{ providerKey: "elsa.activity-graph", displayName: "Designer", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [] }],
           types: [
-            { alias: "Decimal", displayName: "Number", category: "Numbers", defaultEditor: "number", supportsNull: true, supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
-            { alias: "String", displayName: "Text", category: "Text", defaultEditor: "text", supportsNull: true, supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
-            { alias: "Boolean", displayName: "Yes / No", category: "Common", defaultEditor: "checkbox", supportsNull: false, supportsDurability: true, supportedCollectionKinds: ["Single"], compatibleStorageDriverKeys: ["elsa.json"] }
+            { alias: "Decimal", displayName: "Number", category: "Numbers", defaultEditor: "number", supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
+            { alias: "String", displayName: "Text", category: "Text", defaultEditor: "text", supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
+            { alias: "Boolean", displayName: "Yes / No", category: "Common", defaultEditor: "checkbox", supportsDurability: true, supportedCollectionKinds: ["Single"], compatibleStorageDriverKeys: ["elsa.json"] }
           ], storageDriverKeys: ["elsa.json"], snapshotFingerprint: "sha256:fixture"
         };
         if (url === "/fixture/expressions") return { items: [{ type: "Input", displayName: "Activity input", editingMode: "reference" }, { type: "Literal", displayName: "Value", editingMode: "literal" }] };

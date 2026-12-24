@@ -9,34 +9,14 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 public sealed class WorkflowInputContractHashTests
 {
     [Fact]
-    public void Input_nullability_changes_the_behavioral_hash()
-    {
-        var type = new TypeReference("String");
-
-        Assert.NotEqual(
-            Hash(new WorkflowDeclaredInput("value", type, false, defaultValue: null, isNullable: false)),
-            Hash(new WorkflowDeclaredInput("value", type, false, defaultValue: null, isNullable: true)));
-    }
-
-    [Fact]
-    public void Default_false_nullability_preserves_the_existing_hash()
-    {
-        var type = new TypeReference("String");
-
-        Assert.Equal(
-            Hash(new WorkflowDeclaredInput("value", type, false)),
-            Hash(new WorkflowDeclaredInput("value", type, false, defaultValue: null, isNullable: false)));
-    }
-
-    [Fact]
     public void An_explicit_null_default_is_distinct_from_an_absent_default()
     {
         var type = new TypeReference("String");
         var nullDefault = JsonSerializer.SerializeToElement<string?>(null);
 
         Assert.NotEqual(
-            Hash(new WorkflowDeclaredInput("value", type, false, defaultValue: null, isNullable: true)),
-            Hash(new WorkflowDeclaredInput("value", type, false, defaultValue: nullDefault, isNullable: true)));
+            Hash(new WorkflowDeclaredInput("value", type, false, defaultValue: null)),
+            Hash(new WorkflowDeclaredInput("value", type, false, defaultValue: nullDefault)));
     }
 
     [Fact]
@@ -55,7 +35,7 @@ public sealed class WorkflowInputContractHashTests
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var input = new WorkflowDeclaredInput("value", new TypeReference("Int32"), false,
-            JsonSerializer.SerializeToElement<int?>(null), isNullable: true);
+            JsonSerializer.SerializeToElement<int?>(null));
         var restored = JsonSerializer.Deserialize<WorkflowDeclaredInput>(JsonSerializer.Serialize(input, options), options)!;
 
         Assert.Equal(Hash(input), Hash(restored));

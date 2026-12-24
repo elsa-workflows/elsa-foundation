@@ -1,5 +1,3 @@
-using Elsa.Expressions.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Services;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Elsa.Expressions.Core.Models;
@@ -73,8 +71,8 @@ internal static class Elsa3VariableMapper
     };
 
     /// <summary>Maps a variable whose starting value <see cref="TryMap"/> accepts; synthesized variables have none.</summary>
-    public static VariableDefinition Map(IWellKnownTypeRegistry wellKnownTypeRegistry, IObjectConverter objectConverter, Elsa3Variable source, IVariableTypeDescriptorCatalog? typeDescriptors = null) =>
-        TryMap(wellKnownTypeRegistry, objectConverter, source, out var variable, out var refusal, typeDescriptors)
+    public static VariableDefinition Map(IWellKnownTypeRegistry wellKnownTypeRegistry, IObjectConverter objectConverter, Elsa3Variable source) =>
+        TryMap(wellKnownTypeRegistry, objectConverter, source, out var variable, out var refusal)
             ? variable
             : throw new InvalidOperationException(refusal!.Message);
 
@@ -104,7 +102,6 @@ internal static class Elsa3VariableMapper
         Elsa3Variable source,
         out VariableDefinition variable,
         out Elsa3VariableRefusal? refusal,
-        IVariableTypeDescriptorCatalog? typeDescriptors = null,
         Elsa3ConversionOptions? options = null,
         Action<Elsa3LiteralConversion.Note>? report = null)
     {
@@ -138,16 +135,7 @@ internal static class Elsa3VariableMapper
         }
 
         if (!hasStart)
-        {
-            if (shape.Type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(shape.Type, wellKnownTypeRegistry, typeDescriptors) &&
-                shape.ClrType is { } clrType && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
-            {
-                refusal = new($"Variable '{source.Name}' of type '{shape.Type.Alias}' has no starting value. In Elsa 4 a variable of this type cannot be empty (null), and the type has no default that the conversion can start it with.",
-                    "In Elsa 3, give the variable a starting value of its type, or change its type to String or Object (Object converts to Any) when the workflow can work with that, and run the migration again.");
-                return false;
-            }
             return true;
-        }
 
         if (!TryStart(shape, source, typeName, options ?? new(), report ?? (_ => { }), out var json, out refusal))
             return false;
@@ -163,8 +151,7 @@ internal static class Elsa3VariableMapper
         Elsa3ConversionOptions options,
         Action<Elsa3LiteralConversion.Note> report,
         out JsonElement json,
-        out Elsa3VariableRefusal? refusal,
-        IVariableTypeDescriptorCatalog? typeDescriptors = null)
+        out Elsa3VariableRefusal? refusal)
     {
         var value = source.Value!;
         refusal = null;
