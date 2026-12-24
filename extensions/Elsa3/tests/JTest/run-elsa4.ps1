@@ -8,6 +8,7 @@ suites with JTest and prints one line per suite. See README.md, "Elsa 4".
 .EXAMPLE
 ./run-elsa4.ps1 'tests/branching/*' 'tests/http/*'
 #>
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(ValueFromRemainingArguments)] [string[]] $Suites = @('tests/**/*'),
     [int] $Port = 5096,
