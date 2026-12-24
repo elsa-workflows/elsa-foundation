@@ -79,13 +79,13 @@ public static class EfSchema
         }
 
         var trimmed = schema.Trim();
-        // A schema reaches DDL and the migrations history table. Delimiters, dots and whitespace are refused here
-        // rather than escaped, because a name that needs escaping is a configuration mistake, not a schema.
-        if (trimmed.Length > MaxLength || !trimmed.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '$'))
+        // A schema reaches DDL, the migrations history table, a PostgreSQL search path and commands that an operator pastes.
+        // Delimiters, dots, whitespace and '$' (a variable in the last two) are refused here rather than escaped, because a
+        // name that needs escaping is a configuration mistake, not a schema.
+        if (trimmed.Length > MaxLength || !trimmed.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
         {
             throw new InvalidOperationException(
-                $"{owner} EF schema '{schema}' is not a plain identifier. Use up to {MaxLength} ASCII letters, digits, " +
-                "'_' or '$'.");
+                $"{owner} EF schema '{schema}' is not a plain identifier. Use up to {MaxLength} ASCII letters, digits or '_'.");
         }
 
         return trimmed;
