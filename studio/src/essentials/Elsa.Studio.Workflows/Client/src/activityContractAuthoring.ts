@@ -38,9 +38,19 @@ export function defaultStorageDriver(
   return drivers.includes(workflowStateStorage) ? workflowStateStorage : drivers[0] ?? "";
 }
 
+const memoryOnlyStorage = "elsa.memory";
+
 /** How a storage choice reads: Elsa's own two in words, a host's driver by its key. */
 export function storageDriverLabel(driver: string) {
-  return driver === workflowStateStorage ? "Workflow state" : driver === "elsa.memory" ? "Memory only, until the workflow waits" : driver;
+  return driver === workflowStateStorage ? "Saved with the workflow" : driver === memoryOnlyStorage ? "Memory only" : driver;
+}
+
+/** What an author must know about a memory-only value, or null for other storage. A variable reads as an input; an output has no default to return to. */
+export function memoryOnlyNote(driver: string, member: "input" | "output") {
+  if (driver !== memoryOnlyStorage) return null;
+  return member === "output"
+    ? "Not saved. The value is lost when the workflow waits."
+    : "Not saved. After the workflow waits, the value starts from its default again.";
 }
 
 export function findContractType(

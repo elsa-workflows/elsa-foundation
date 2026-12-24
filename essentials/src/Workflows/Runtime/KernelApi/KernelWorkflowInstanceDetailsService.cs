@@ -70,6 +70,8 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             show is null ? item.Incident : item.Incident with { Message = show(item.Incident.Message) }, canInspectSensitive))];
     }
 
+    private const string MemoryOnly = "Memory-only values are not saved.";
+
     // Spec 1266: each declared workflow variable, by name, under the reader's rule.
     private static IReadOnlyList<WorkflowVariableView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
         frame is null || run.Executable is not { } executable
@@ -78,7 +80,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
                 .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
                 .Select(declaration => declaration.StorageDriverKey == WellKnownRuntimeDurableValueStorageDrivers.Memory
-                    ? new WorkflowVariableView(declaration.VariableKey, declaration.Name, null, null, true, "The variable is kept in memory only.")
+                    ? new WorkflowVariableView(declaration.VariableKey, declaration.Name, null, null, true, MemoryOnly)
                     : WorkflowVariableView.From(declaration.VariableKey, declaration.Name, frame.Values[declaration.VariableKey], canInspectSensitive))
                 .ToArray();
 
@@ -101,7 +103,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             if (stored?.TryGetValue(name, out value) == true || values?.RootElement.TryGetProperty(name, out value) == true)
                 return new(value.Clone(), false, null, at) { CaptureMode = nameof(RuntimePayloadCaptureMode.Payload) };
             return new(null, true, drivers?.GetValueOrDefault(name) == WellKnownRuntimeDurableValueStorageDrivers.Memory
-                ? "The output is kept in memory only."
+                ? MemoryOnly
                 : "The retained workflow output is unavailable.", at);
         }
     }

@@ -42,9 +42,9 @@ public sealed partial class KernelRunVariablesTests
         var view = await DetailsAsync(shell, "ended");
 
         Assert.Equal(["Blob=" + (driverFails ? "redacted:Storage driver 'Acme.BlobStorageDriver' cannot read the value." : "\"in the blob store\""),
-            "Card=redacted:The variable is kept in memory only."], Describe(view));
+            "Card=redacted:Memory-only values are not saved."], Describe(view));
         Assert.Equal(["Plain=1", "Receipt=" + (driverFails ? "The retained workflow output is unavailable." : "\"in the blob store\""),
-            "Secret=The output is kept in memory only."], Outputs(view));
+            "Secret=Memory-only values are not saved."], Outputs(view));
         Assert.DoesNotContain(Canary, JsonSerializer.Serialize(view), StringComparison.Ordinal);
     }
 

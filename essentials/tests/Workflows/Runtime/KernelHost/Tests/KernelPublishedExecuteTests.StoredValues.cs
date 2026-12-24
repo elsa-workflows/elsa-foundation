@@ -59,7 +59,7 @@ public sealed partial class KernelPublishedExecuteTests
         var details = await host.ReadDetailsAsync(run, token);
         Assert.Equal(["CardAfter=declared default", "CardBefore=canary-card", "LetterAfter=canary-letter"], details.Outputs
             .OrderBy(output => output.Key, StringComparer.Ordinal).Select(output => $"{output.Key}={output.Value.Value}"));
-        Assert.Equal(["Card=The variable is kept in memory only.", "Letter=canary-letter", "Plain=canary-plain"], details.Variables!
+        Assert.Equal(["Card=Memory-only values are not saved.", "Letter=canary-letter", "Plain=canary-plain"], details.Variables!
             .Select(variable => $"{variable.Name}={variable.RedactionReason ?? variable.Value.ToString()}"));
 
         async Task AssertStoredAsync()

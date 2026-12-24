@@ -45,7 +45,7 @@ export async function memoryOnlyStorageJourney(page: Page, info: TestInfo, captu
   const savedStorage = async (members: "variables" | "outputs") =>
     (await api<{ state: Record<typeof members, Stored[]> }>(`/design/workflows/drafts/${draft.id}`)).state[members].map(member => member.storageDriverType ?? null);
 
-  const memoryOnly = { label: "Memory only, until the workflow waits" };
+  const memoryOnly = { label: "Memory only" };
   const storage = (noun: "Variable" | "Output") => page.getByRole("combobox", { name: `${noun} storage driver`, exact: true }).first();
   async function show(view: "Variables" | "Outputs") {
     await page.getByRole("tablist", { name: "Editor view tabs", exact: true }).getByRole("tab", { name: view, exact: true }).click();
@@ -56,12 +56,16 @@ export async function memoryOnlyStorageJourney(page: Page, info: TestInfo, captu
   await expect(storage("Variable").locator("option:checked")).toHaveText("Default");
   await storage("Variable").selectOption(memoryOnly);
   await expect.poll(() => savedStorage("variables"), { timeout: 30_000 }).toEqual(["elsa.memory"]);
-  await storage("Variable").scrollIntoViewIfNeeded();
+  const variableNote = page.getByText("Not saved. After the workflow waits, the value starts from its default again.", { exact: true });
+  await variableNote.scrollIntoViewIfNeeded();
+  await expect(variableNote).toBeVisible();
   await capture(page, info, "memory-only-variable");
   await show("Outputs");
   await storage("Output").selectOption(memoryOnly);
   await expect.poll(() => savedStorage("outputs"), { timeout: 30_000 }).toEqual(["elsa.memory", null]);
-  await storage("Output").scrollIntoViewIfNeeded();
+  const outputNote = page.getByText("Not saved. The value is lost when the workflow waits.", { exact: true });
+  await outputNote.scrollIntoViewIfNeeded();
+  await expect(outputNote).toBeVisible();
   await capture(page, info, "memory-only-output");
 
   await page.goto(editor);
@@ -91,10 +95,10 @@ export async function memoryOnlyStorageJourney(page: Page, info: TestInfo, captu
   const maximize = page.getByRole("button", { name: "Maximize run details panel", exact: true });
   if (await maximize.isVisible()) await maximize.click();
   const temporary = page.getByRole("region", { name: "Workflow outputs", exact: true }).getByRole("listitem").filter({ has: page.getByText("Temporary", { exact: true }) });
-  await expect(temporary).toContainText("The output is kept in memory only.");
+  await expect(temporary).toContainText("Memory-only values are not saved.");
   await temporary.scrollIntoViewIfNeeded();
   await capture(page, info, "memory-only-run-output");
   await page.getByRole("tab", { name: "Variables", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Current variable values", exact: true })).toContainText("The variable is kept in memory only.");
+  await expect(page.getByRole("region", { name: "Current variable values", exact: true })).toContainText("Memory-only values are not saved.");
   await capture(page, info, "memory-only-run-variable");
 }

@@ -5,7 +5,7 @@ import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { listVariableTypeDescriptors } from "./api/expressions";
 import { getActivityAuthoringCapabilities } from "./api/activityDesign";
-import { storageDriverLabel } from "./activityContractAuthoring";
+import { memoryOnlyNote, storageDriverLabel } from "./activityContractAuthoring";
 import { isJsonTypeName } from "./jsonType";
 import type { ActivityAuthoringCapabilities } from "./activityDefinitionTypes";
 import { IncidentStrategySection } from "./IncidentStrategySection";
@@ -166,12 +166,13 @@ function buildCollectionOps<T extends Record<string, unknown>>(
   };
 }
 
-function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, disabled, onChange }: {
+function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, describedBy, disabled, onChange }: {
   value: string;
   options: PickerOption[] | null;
   placeholder?: string;
   allowEmpty?: boolean;
   ariaLabel: string;
+  describedBy?: string;
   disabled?: boolean;
   onChange(value: string): void;
 }) {
@@ -180,6 +181,7 @@ function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, disabl
     return (
       <StudioField label={ariaLabel}><input
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
         type="text"
         disabled={disabled}
         value={value}
@@ -195,7 +197,7 @@ function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, disabl
   const grouped = groups.length > 0;
 
   return (
-    <StudioField label={ariaLabel}><select aria-label={ariaLabel} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+    <StudioField label={ariaLabel}><select aria-label={ariaLabel} aria-describedby={describedBy} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
       {allowEmpty ? <option value="">{placeholder ?? "—"}</option> : null}
       {/* An alias the descriptor list doesn't know about is preserved but shown as an unresolved, disabled option. */}
       {!hasValue ? <option value={value} disabled>{value} (unresolved)</option> : null}
@@ -702,6 +704,7 @@ function ArgumentsEditor({
   onNameCommitted?(referenceKey: string, oldName: string, newName: string): void;
   onChange(next: unknown[]): void;
 }) {
+  const storageNoteIds = useId();
   // The name each row had when its name field took focus: a rename is reported once, when the edit ends — on blur, or
   // when the editor unmounts while a name field still has focus (a view switch), so no rename goes unreported.
   const namesAtFocus = useRef(new Map<number, string>());
@@ -747,6 +750,9 @@ function ArgumentsEditor({
           ? "json"
           : editorForAlias(argType.alias);
         const isCollection = argType.collectionKind !== "Single";
+        const storageDriver = readStringField(item, storageDriverKeys);
+        const storageNote = memoryOnlyNote(storageDriver, columns.default ? "input" : "output");
+        const storageNoteId = `${storageNoteIds}-${index}`;
         const editor = columns.workflowInputDefault && isCollection ? "json" : typeEditor;
         return (
           <tr key={index} data-variable-index={columns.default && !columns.workflowInputDefault ? index : undefined}>
@@ -819,13 +825,15 @@ function ArgumentsEditor({
             <td data-label="Storage">
               <PickerCell
                 ariaLabel={`${namePrefix} storage driver`}
-                value={readStringField(item, storageDriverKeys)}
+                describedBy={storageNote ? storageNoteId : undefined}
+                value={storageDriver}
                 options={rowStorageOptions}
                 placeholder={storageOptionsStatus === "loading" ? "Loading storage…" : storageOptionsStatus === "unavailable" ? "Storage unavailable" : rowStorageOptions?.length === 0 ? "No compatible storage" : "Default"}
                 disabled={storageOptionsStatus === "loading" || storageOptionsStatus === "unavailable" || rowStorageOptions?.length === 0}
                 allowEmpty
                 onChange={value => update(index, { storageDriverType: value || null })}
               />
+              {storageNote ? <span className="wf-properties-note" id={storageNoteId}>{storageNote}</span> : null}
             </td>
             {columns.required ? (
               <td data-label="Required">
