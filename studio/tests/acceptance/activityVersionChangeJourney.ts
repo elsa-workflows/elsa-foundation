@@ -87,13 +87,14 @@ export async function activityVersionChangeJourney(page: Page, info: TestInfo, c
   await expect(dialog).toContainText(`Current version v${first.version}`);
   await expect(dialog).toContainText(`Target version v${second.version}`);
   await expect(summary).toContainText("Unresolved input bindings");
-  // The actions are pinned, so they are on screen before anyone scrolls.
-  await expect(cancel).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole("button", { name: "Apply to this occurrence", exact: true })).toBeInViewport({ ratio: 1 });
+  const apply = dialog.getByRole("button", { name: "Apply to this occurrence", exact: true });
   await capture(page, info, "version-change-review");
   await dialog.getByText("Detailed technical evidence", { exact: true }).press("Enter");
   await dialog.evaluate(element => element.scrollTo({ top: element.scrollHeight / 3 }));
+  // On a phone the evidence is longer than the screen, so this only holds while the actions are pinned.
+  if (phone) expect(await dialog.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeGreaterThan(100);
   await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(apply).toBeInViewport({ ratio: 1 });
   await capture(page, info, "version-change-evidence");
   await dialog.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await capture(page, info, "version-change-evidence-end");
@@ -106,7 +107,7 @@ export async function activityVersionChangeJourney(page: Page, info: TestInfo, c
   await expect(dialog.getByRole("button", { name: "Apply to 2 occurrences", exact: true })).toBeEnabled();
   await capture(page, info, "version-change-all");
   await dialog.getByRole("radio", { name: "This occurrence only", exact: true }).press("Space");
-  await dialog.getByRole("button", { name: "Apply to this occurrence", exact: true }).press("Enter");
+  await apply.press("Enter");
   await expect(dialog).toBeHidden();
   await expect.poll(versions).toEqual([second.definitionVersionId, first.definitionVersionId]);
   await capture(page, info, "version-change-applied");
