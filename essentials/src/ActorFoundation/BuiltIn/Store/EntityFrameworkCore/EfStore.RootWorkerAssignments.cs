@@ -69,8 +69,8 @@ public sealed partial class EfStore
         await RequireReceiptDueIndexAsync(db, token);
         // A column name alone does not establish index ordering. Check the three five-key scans together
         // during startup, without adding catalog work to individual grants or polling.
-        if (!await db.Database.SqlQuery<bool>($"""
-            SELECT count(*) = 3 AS "Value"
+        var ordered = await db.Database.SqlQuery<string>($"""
+            SELECT c.relname::text AS "Value"
             FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
             JOIN pg_catalog.pg_am am ON am.oid = c.relam
             WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass
@@ -91,9 +91,15 @@ public sealed partial class EfStore
                     WHERE a.attcollation IS DISTINCT FROM i.indcollation[k.n] OR o.opcdefault IS DISTINCT FROM true
                         OR o.opcnamespace IS DISTINCT FROM 'pg_catalog'::regnamespace
                         OR o.opcmethod IS DISTINCT FROM am.oid OR o.opcintype IS DISTINCT FROM a.atttypid)
-            """).SingleAsync(token))
-            throw new StoreFormatException("The PostgreSQL worker indexes are missing or differ from this build.");
+            """).ToListAsync(token);
+        foreach (var index in new[] { RootWorkerAssignmentSlotIndex, WorkerPickupIndex, WorkerCompletionPendingIndex })
+            if (!ordered.Contains(index, StringComparer.Ordinal))
+                throw WorkerIndexRefusal(index);
     }
+
+    // The host stops on this, so it names the index and says how to continue.
+    private static StoreFormatException WorkerIndexRefusal(string index) =>
+        new($"The worker index {index} is missing or differs from this build. Create it again as this build's engine migration defines it, then restart.");
 
     // The slot invariant depends on this unique partial index, even on an already initialized store.
     private static async Task RequirePostgresAssignmentSlotIndexAsync(KernelDb db, CancellationToken token)
@@ -111,7 +117,7 @@ public sealed partial class EfStore
                     AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"Slot" IS NOT NULL'
             ) AS "Value"
             """).SingleAsync(token))
-            throw new StoreFormatException("The PostgreSQL worker assignment slot constraint differs from this build.");
+            throw WorkerIndexRefusal(RootWorkerAssignmentSlotIndex);
     }
 
     // The qualification host classifies its own work-carrier type. The provider takes its origin from

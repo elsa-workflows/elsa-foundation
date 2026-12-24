@@ -223,7 +223,7 @@ internal static class MigratedWorkerPairChecks
                     await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.Validate }, token);
                     var refused = false;
                     try { await PrepareHostAsync(); }
-                    catch (StoreFormatException) { refused = true; }
+                    catch (StoreFormatException error) when (error.Message.Contains("IX_FoundationWorkerAssignments_" + suffix, StringComparison.Ordinal)) { refused = true; }
                     var damage = $"{change} {suffix}";
                     Check(await SeedsAsync() == before, $"tenant-free preparation preserves seed rows with {damage} (prepared={prepared})");
                     Check(refused, $"tenant-free preparation refuses {damage} with current history (prepared={prepared})");
@@ -252,7 +252,7 @@ internal static class MigratedWorkerPairChecks
         static async Task<bool> RefusesMissingIndexAsync(Func<Task> operation)
         {
             try { await operation(); }
-            catch (StoreFormatException error) when (error.Message == "The receipt expiry index differs from this build.") { return true; }
+            catch (StoreFormatException error) when (error.Message.Contains("IX_FoundationWorkerAssignments_ReceiptDue", StringComparison.Ordinal)) { return true; }
             return false;
         }
     }

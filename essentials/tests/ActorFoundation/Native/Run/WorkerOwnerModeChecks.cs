@@ -14,11 +14,17 @@ internal static class WorkerOwnerModeChecks
 {
     internal static async Task<int> RunAsync(bool postgres, bool dispatcher, bool inBatch)
     {
+        var folder = Directory.CreateTempSubdirectory("worker-owner-mode-");
+        try { return await RunAsync(Path.Combine(folder.FullName, "mode.db"), postgres, dispatcher, inBatch); }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    private static async Task<int> RunAsync(string path, bool postgres, bool dispatcher, bool inBatch)
+    {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = limit.Token;
         const string tenant = "owner-a";
         var options = new DbContextOptionsBuilder<KernelDb>();
-        var path = Path.GetFullPath("mode.db");
         var workflow = Wf.Workflow("ordinary-root", TestWf.WriteLine("step","done"));
         var actor = new WorkflowActorType([new NativeExecutionModel(new WorkflowRegistry().Add(workflow))]);
         var role = dispatcher ? tenant : null;

@@ -22,6 +22,10 @@ for fence in checked in-batch; do
   # Also refuses a changed deadline, a reused job generation and a job counter that goes back.
   dotnet "$runner" root-timed-job-overlap sqlite "$fence" overlap
   dotnet "$runner" migrated-worker-pair sqlite "$fence"
+  # A store keeps the worker tenant, or the absence of one, of its first owner.
+  for role in direct assigned; do
+    dotnet "$runner" worker-owner-mode sqlite "$fence" "$role"
+  done
   for check in sqlite-root-timed-jobs sqlite-root-held-replies sqlite-root-terminate sqlite-root-retirement \
       sqlite-root-held-operators sqlite-root-park-opening sqlite-root-park-arrivals sqlite-root-park-inspection sqlite-root-parked-operators \
       sqlite-root-park-recovery sqlite-root-park-cohort sqlite-root-actor-reads sqlite-root-workflow-history; do

@@ -152,7 +152,7 @@ public sealed partial class EfStore
                      Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns)
                  })
             if (!installed.Contains(index))
-                throw new StoreFormatException($"The SQLite worker index {index.Name} is missing or differs from this build.");
+                throw WorkerIndexRefusal(index.Name);
     }
 
     private const string SqliteConnectionPolicy = """
