@@ -1226,7 +1226,6 @@ public sealed partial class KernelPublishedExecuteTests
     // shared_preload_libraries = 'pg_stat_statements' and pg_stat_statements.track_planning = on, after
     // CREATE EXTENSION pg_stat_statements in the database that KERNEL_EXECUTE_SHARED_POSTGRES names.
     //
-    //
     // The host's connection string asks for prepared statements, as the KernelHosting README tells a host to do. Without
     // that nothing is prepared and every statement is planned on every call, whatever the kernel does.
     [SkippableFact]
@@ -1280,7 +1279,6 @@ public sealed partial class KernelPublishedExecuteTests
             // also the case that showed the cost: a batch of one start carries arrays of one element.
             for (var warm = 0; warm < 60; warm++) await RunAsync();
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
-            var measuring = System.Diagnostics.Stopwatch.StartNew();
             for (var measured = 0; measured < 100; measured++) await RunAsync();
 
             // The three statements of the first turn's shared commit, the continuation's load, its lock and its
@@ -1312,25 +1310,6 @@ public sealed partial class KernelPublishedExecuteTests
                 reused &= calls >= 80 && plans * 2 <= calls;
             }
             Assert.True(reused, string.Join("; ", report));
-
-            // The catalog proof of the pinned source and its table locks are not sent by every pinned transaction: the
-            // process proves at each heartbeat and when its proof is older than a second, so the count follows the time
-            // the runs took, a few a second. Each run has several pinned transactions, so one proof per transaction
-            // would be several hundred calls here, whatever the time.
-            var proofs = await ScalarAsync<long>($"""
-                SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements
-                WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
-                    AND query LIKE 'SELECT marker.oid, marker.relnamespace, (%'
-                """);
-            // The host goes on proving while the statistics are read, so the time runs up to here.
-            Assert.InRange(proofs, 1, 10 + 4 * (long)Math.Ceiling(measuring.Elapsed.TotalSeconds));
-            // And whatever the time: fewer proofs than pinned transactions, each of which sends the pin statement.
-            var pins = await ScalarAsync<long>($"""
-                SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements
-                WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
-                    AND query LIKE 'SELECT pg_catalog.set_config(%pg_catalog.quote_ident(ns.nspname)%'
-                """);
-            Assert.True(pins >= 300 && proofs * 2 < pins, $"{proofs} proofs for {pins} pinned transactions");
 
             async Task RunAsync()
             {

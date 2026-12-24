@@ -2,22 +2,18 @@ extern alias ActivityContracts;
 
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Models;
-using Elsa.Activities.Http.Serialization;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.Http.Kernel;
 
-/// <summary>Reads both retained historical responses and the registered response instruction.</summary>
+/// <summary>Turns the response instruction of a run into the reply its HTTP request receives.</summary>
 internal static class HttpWorkflowResponse
 {
-    private static readonly JsonSerializerOptions Wire = new(HttpWorkflowRequest.WireOptions)
-    {
-        Converters = { new HttpHeaderValuesJsonConverter() }
-    };
-
     internal const string WorkflowInstanceIdHeader = "x-elsa-workflow-instance-id";
     private const string TestRunReplyProtocol = "elsa.http.test-run.v1";
     private const string TextType = "text/plain; charset=utf-8";
@@ -69,9 +65,8 @@ internal static class HttpWorkflowResponse
 
     internal static WorkflowTestRunHeldReply CaptureTestRunReply(HttpRequestReply reply, bool ownerAccepted)
     {
-        var retainedBytes = sizeof(char) *
-            ((long)(reply.Body?.Length ?? 0) + reply.ContentType.Length + reply.Headers.Sum(field => (long)field.Key.Length + field.Value.Sum(value => (long)value.Length)));
-        return new(TestRunReplyProtocol, JsonSerializer.SerializeToElement(reply), Math.Max(1, retainedBytes),
+        var payload = JsonSerializer.SerializeToElement(reply);
+        return new(TestRunReplyProtocol, payload, JsonMarshal.GetRawUtf8Value(payload).Length,
             timedOut: reply.StatusCode == 408, ownerAccepted: ownerAccepted);
     }
 
@@ -87,7 +82,7 @@ internal static class HttpWorkflowResponse
     {
         try
         {
-            return payload.Deserialize<HttpResponseInstruction>(Wire) is
+            return payload.Deserialize<HttpResponseInstruction>(JsonBaseline.Options) is
                 { StatusCode: >= 100 and < 1000, Headers: not null } response ? response : null;
         }
         catch (JsonException)

@@ -4,10 +4,7 @@
     "samples/",
     "tools/"
   ],
-  "allowedExternalProjectReferences": [
-    "extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj",
-    "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"
-  ],
+  "allowedExternalProjectReferences": [],
   "profiles": [
     {
       "outputPath": "Elsa.Server.Core.slnf",

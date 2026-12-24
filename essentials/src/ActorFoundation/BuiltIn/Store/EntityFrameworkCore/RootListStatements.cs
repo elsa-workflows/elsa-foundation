@@ -33,12 +33,14 @@ internal sealed class PostgresRootListStatements : RootListStatements
     {
         var listed = header is null ? null : ReadRootListHeader(header);
         var rows = JsonSerializer.Serialize(new object?[] { new object?[] { actor, listed?.Type, listed?.Labels, listed?.DefinitionKey, listed?.CorrelationKey } });
-        await db.Database.ExecuteSqlRawAsync(RootListRows(db, """
+        await db.Database.ExecuteSqlRawAsync(RootListRows("""
             (SELECT j.value ->> 0 AS "vId", j.value ->> 1 AS "vType", j.value ->> 2 AS "vLabels",
                 decode(j.value ->> 3, 'base64') AS "vDefinitionKey", decode(j.value ->> 4, 'base64') AS "vCorrelationKey"
                 FROM json_array_elements({0}::json) AS j(value)) w
             """), [rows], token);
     }
+
+    private const string Clock = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
     /// <summary>
     /// The statement that projects the checkpoint rows of the actors in <paramref name="actors"/>, a derived table <c>w</c>
@@ -47,60 +49,48 @@ internal sealed class PostgresRootListStatements : RootListStatements
     /// columns are replaced only when it is given. The history row takes the revision and its time (the terminal time at the
     /// terminal revision, the clock otherwise) when the revision advanced.
     /// </summary>
-    internal static string RootListRows(KernelDb db, string actors)
-    {
-        var projection = ActorListProjection.Of(db);
-        const string clock = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
-        // The columns only some store formats have: each with its value in the source, and in the list row.
-        var optional = new List<(string Name, string Source, string Listed)>();
-        void Follow(string name, string source) => optional.Add((name, source, $"s.{name}"));
-        void FollowHeader(string name, string source) => optional.Add((name, source, $"CASE WHEN s.\"Type\" IS NULL THEN stored.{name} ELSE s.{name} END"));
-        if (projection.Park)
-        {
-            Follow("\"ParkAt\"", "i.\"FoundationParkAt\"");
-            Follow("\"ParkFault\"", "CASE WHEN i.\"FoundationParkAt\" IS NULL THEN NULL ELSE i.\"Fault\" END");
-        }
-        if (projection.ParkRevision) Follow("\"ParkRevision\"", "i.\"FoundationParkRevision\"");
-        if (projection.ParkResolution) Follow("\"ParkResolution\"", ParkResolutionSql("i").Trim());
-        if (ActorListFilter.HasKeys(db))
-        {
-            optional.Add(("\"SortAt\"", clock, "COALESCE(s.\"EndedAt\", stored.\"SortAt\", s.\"SortAt\")"));
-            FollowHeader("\"DefinitionKey\"", "w.\"vDefinitionKey\"");
-            FollowHeader("\"CorrelationKey\"", "w.\"vCorrelationKey\"");
-        }
-        string Each(Func<(string Name, string Source, string Listed), string> text) => string.Concat(optional.Select(column => ", " + text(column)));
-        return $"""
-            WITH source AS MATERIALIZED (
-                SELECT i."Id", i."Partition", i."FoundationTenant" AS "Tenant", i."FoundationReference" AS "Reference", i."Status",
-                    i."FoundationTerminalAt" AS "EndedAt", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationHeader" AS "Header",
-                    i."Revision", i."Retired", w."vType"::jsonb AS "Type", w."vLabels"::jsonb AS "Labels"{Each(column => $"{column.Source} AS {column.Name}")}
-                FROM {actors} JOIN "Instances" i ON i."Id" = w."vId"
-                WHERE i."FoundationReference" IS NOT NULL
-            ), retired AS (
-                DELETE FROM "FoundationActorList" l USING source s
-                WHERE s."Retired" AND l."Tenant" = s."Tenant" AND l."Reference" = s."Reference"
-            ), listed AS (
-                INSERT INTO "FoundationActorList" AS l ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels"{Each(column => column.Name)})
-                SELECT s."Tenant", s."Reference", s."Status", s."EndedAt", s."TerminalRevision", s."Header",
-                    COALESCE(s."Type", stored."Type"), COALESCE(s."Labels", stored."Labels"){Each(column => column.Listed)}
-                FROM source s LEFT JOIN "FoundationActorList" stored ON stored."Tenant" = s."Tenant" AND stored."Reference" = s."Reference"
-                WHERE NOT s."Retired"
-                ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
-                    "TerminalRevision" = excluded."TerminalRevision", "Header" = excluded."Header", "Type" = excluded."Type",
-                    "Labels" = excluded."Labels"{Each(column => $"{column.Name} = excluded.{column.Name}")}
-                WHERE (l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."Type", l."Labels"{Each(column => $"l.{column.Name}")}) IS DISTINCT FROM
-                    (excluded."Status", excluded."EndedAt", excluded."TerminalRevision", excluded."Header", excluded."Type", excluded."Labels"{Each(column => $"excluded.{column.Name}")})
-            )
-            INSERT INTO "FoundationWorkflowHistory" AS h ("Tenant", "Reference", "Revision", "UpdatedAt")
-            SELECT s."Tenant", s."Reference", s."Revision", CASE WHEN s."TerminalRevision" = s."Revision" THEN s."EndedAt"
-                ELSE {clock} END
-            FROM source s JOIN "FoundationRootBirths" b ON b."Tenant" = s."Tenant" AND b."Reference" = s."Reference"
-                AND b."Actor" = s."Id" AND b."Partition" = s."Partition" AND b."Creation" = 1
-            WHERE NOT s."Retired" AND s."Revision" > 0
-            ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Revision" = excluded."Revision", "UpdatedAt" = excluded."UpdatedAt"
-            WHERE h."Revision" < excluded."Revision"
-            """;
-    }
+    internal static string RootListRows(string actors) => $"""
+        WITH source AS MATERIALIZED (
+            SELECT i."Id", i."Partition", i."FoundationTenant" AS "Tenant", i."FoundationReference" AS "Reference", i."Status",
+                i."FoundationTerminalAt" AS "EndedAt", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationHeader" AS "Header",
+                i."Revision", i."Retired", w."vType"::jsonb AS "Type", w."vLabels"::jsonb AS "Labels",
+                i."FoundationParkAt" AS "ParkAt", CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."Fault" END AS "ParkFault",
+                i."FoundationParkRevision" AS "ParkRevision", {ParkResolutionSql("i").Trim()} AS "ParkResolution",
+                w."vDefinitionKey" AS "DefinitionKey", w."vCorrelationKey" AS "CorrelationKey"
+            FROM {actors} JOIN "Instances" i ON i."Id" = w."vId"
+            WHERE i."FoundationReference" IS NOT NULL
+        ), retired AS (
+            DELETE FROM "FoundationActorList" l USING source s
+            WHERE s."Retired" AND l."Tenant" = s."Tenant" AND l."Reference" = s."Reference"
+        ), listed AS (
+            INSERT INTO "FoundationActorList" AS l ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
+                "ParkAt", "ParkFault", "ParkRevision", "ParkResolution", "SortAt", "DefinitionKey", "CorrelationKey")
+            SELECT s."Tenant", s."Reference", s."Status", s."EndedAt", s."TerminalRevision", s."Header",
+                COALESCE(s."Type", stored."Type"), COALESCE(s."Labels", stored."Labels"),
+                s."ParkAt", s."ParkFault", s."ParkRevision", s."ParkResolution", COALESCE(s."EndedAt", stored."SortAt", {Clock}),
+                CASE WHEN s."Type" IS NULL THEN stored."DefinitionKey" ELSE s."DefinitionKey" END,
+                CASE WHEN s."Type" IS NULL THEN stored."CorrelationKey" ELSE s."CorrelationKey" END
+            FROM source s LEFT JOIN "FoundationActorList" stored ON stored."Tenant" = s."Tenant" AND stored."Reference" = s."Reference"
+            WHERE NOT s."Retired"
+            ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
+                "TerminalRevision" = excluded."TerminalRevision", "Header" = excluded."Header", "Type" = excluded."Type",
+                "Labels" = excluded."Labels", "ParkAt" = excluded."ParkAt", "ParkFault" = excluded."ParkFault",
+                "ParkRevision" = excluded."ParkRevision", "ParkResolution" = excluded."ParkResolution", "SortAt" = excluded."SortAt",
+                "DefinitionKey" = excluded."DefinitionKey", "CorrelationKey" = excluded."CorrelationKey"
+            WHERE (l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."Type", l."Labels",
+                l."ParkAt", l."ParkFault", l."ParkRevision", l."ParkResolution", l."SortAt", l."DefinitionKey", l."CorrelationKey") IS DISTINCT FROM
+                (excluded."Status", excluded."EndedAt", excluded."TerminalRevision", excluded."Header", excluded."Type", excluded."Labels",
+                excluded."ParkAt", excluded."ParkFault", excluded."ParkRevision", excluded."ParkResolution", excluded."SortAt", excluded."DefinitionKey", excluded."CorrelationKey")
+        )
+        INSERT INTO "FoundationWorkflowHistory" AS h ("Tenant", "Reference", "Revision", "UpdatedAt")
+        SELECT s."Tenant", s."Reference", s."Revision", CASE WHEN s."TerminalRevision" = s."Revision" THEN s."EndedAt"
+            ELSE {Clock} END
+        FROM source s JOIN "FoundationRootBirths" b ON b."Tenant" = s."Tenant" AND b."Reference" = s."Reference"
+            AND b."Actor" = s."Id" AND b."Partition" = s."Partition" AND b."Creation" = 1
+        WHERE NOT s."Retired" AND s."Revision" > 0
+        ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Revision" = excluded."Revision", "UpdatedAt" = excluded."UpdatedAt"
+        WHERE h."Revision" < excluded."Revision"
+        """;
 }
 
 /// <summary>The SQLite root list writer: one command that reads Type and Labels from the header.</summary>
@@ -113,40 +103,32 @@ internal sealed class SqliteRootListStatements : RootListStatements
     internal override async Task WriteAsync(KernelDb db, string actor, string? header, CancellationToken token)
     {
         var listed = header is null ? null : ReadRootListHeader(header);
-        await db.Database.ExecuteSqlRawAsync(ActorListFilter.HasKeys(db) ? SortedRootListRows : RootListRows,
+        await db.Database.ExecuteSqlRawAsync(SortedRootListRows,
             [actor, listed is not null, listed?.DefinitionKey!, listed?.CorrelationKey!], token);
     }
 
-    /// <summary>
-    /// SQLite's statements for the root {0}, in one command: the list row from the Instances row (removed once retired) with
-    /// its Park metadata, Type and Labels read from the header with SQLite's <c>-&gt;</c> as the readers compare them, then the
-    /// history row when the revision advanced. SQLite's JSON functions are cheap; the shipped SQLite list always carries the
-    /// Park columns.
-    /// </summary>
-    private static readonly string RootListRows = ListRows(sorted: false);
-
     /// <summary>The same for a store that also keeps the sort time, and the keys {2} and {3} of the header when {1} says it was written.</summary>
-    private static readonly string SortedRootListRows = ListRows(sorted: true);
+    private static readonly string SortedRootListRows = ListRows();
 
-    private static string ListRows(bool sorted) => $$"""
+    private static string ListRows() => $$"""
         DELETE FROM "FoundationActorList" WHERE EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = {0} AND i."Retired"
             AND i."FoundationTenant" = "FoundationActorList"."Tenant" AND i."FoundationReference" = "FoundationActorList"."Reference");
         INSERT INTO "FoundationActorList" ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
-            "ParkAt", "ParkRevision", "ParkFault", "ParkResolution"{{(sorted ? """, "SortAt", "DefinitionKey", "CorrelationKey" """ : "")}})
+            "ParkAt", "ParkRevision", "ParkFault", "ParkResolution", "SortAt", "DefinitionKey", "CorrelationKey" )
         SELECT i."FoundationTenant", i."FoundationReference", i."Status", i."FoundationTerminalAt", i."FoundationTerminalRevision",
             i."FoundationHeader", i."FoundationHeader" -> '$.Model', i."FoundationHeader" -> '$.Labels',
             i."FoundationParkAt", i."FoundationParkRevision", CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."Fault" END,
             CASE i."FoundationParkClearingKind" WHEN '{{Kinds.Terminate}}' THEN '{{ParkTerminating}}' WHEN '{{Kinds.Delete}}' THEN '{{ParkDeleting}}' END
-            {{(sorted ? $$""", COALESCE(i."FoundationTerminalAt", {{SqliteCommitDialect.MillisecondClock}}), {2}, {3}""" : "")}}
+            {{$$""", COALESCE(i."FoundationTerminalAt", {{SqliteCommitDialect.MillisecondClock}}), {2}, {3}"""}}
         FROM "Instances" i WHERE i."Id" = {0} AND i."FoundationReference" IS NOT NULL AND NOT i."Retired"
         ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
             "TerminalRevision" = excluded."TerminalRevision", "Header" = excluded."Header", "Type" = excluded."Type", "Labels" = excluded."Labels",
             "ParkAt" = excluded."ParkAt", "ParkRevision" = excluded."ParkRevision", "ParkFault" = excluded."ParkFault",
             "ParkResolution" = excluded."ParkResolution"
-            {{(sorted ? """
+            {{"""
                 , "SortAt" = COALESCE(excluded."EndedAt", "SortAt"), "DefinitionKey" = CASE WHEN {1} THEN excluded."DefinitionKey" ELSE "DefinitionKey" END,
                 "CorrelationKey" = CASE WHEN {1} THEN excluded."CorrelationKey" ELSE "CorrelationKey" END
-                """ : "")}}
+                """}}
         WHERE "Status" IS NOT excluded."Status" OR "EndedAt" IS NOT excluded."EndedAt" OR "TerminalRevision" IS NOT excluded."TerminalRevision"
             OR "Header" IS NOT excluded."Header" OR "Type" IS NOT excluded."Type" OR "Labels" IS NOT excluded."Labels"
             OR "ParkAt" IS NOT excluded."ParkAt" OR "ParkRevision" IS NOT excluded."ParkRevision" OR "ParkFault" IS NOT excluded."ParkFault"

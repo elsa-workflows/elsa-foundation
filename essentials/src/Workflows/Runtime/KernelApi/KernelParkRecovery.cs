@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Api.AspNetCore;
@@ -7,6 +6,7 @@ using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -236,7 +236,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
                 ActivityRetryToken(actor, frame.Id, frame.Intervention.Id)))];
 
     private static string ActivityRetryToken(ActorRef actor, string frameId, string incidentId) =>
-        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { actor.Id, frameId, incidentId })));
+        JsonHashInput.Hash(new[] { actor.Id, frameId, incidentId });
 
     private async Task<KernelRunReader.Run?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
     {

@@ -36,12 +36,12 @@ internal static class PostgresRootRetentionChecks
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = await cold.OpenPreviewRootReadsAsync(pageSize: 2, cancellationToken: stop);
+        var reads = await ProductStore.OpenReadsAsync(cold, Open, stop, pageSize: 2);
         var blue = ContractScopes.Bind("retention-blue");
         var red = ContractScopes.Bind("retention-red");
         var extended = ContractScopes.Bind("retention-extended");
-        var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-            (scope, _) => ReferenceEquals(scope, blue), stop, (scope, _) => ReferenceEquals(scope, blue));
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, _) => ReferenceEquals(scope, blue), (scope, _) => ReferenceEquals(scope, blue));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(Expiring, TestWf.Sequence("done")))
@@ -136,7 +136,7 @@ internal static class PostgresRootRetentionChecks
                 "the stored retention envelope is distinguishable from either older operator framing");
             try
             {
-                PostgresRootAdmission.DecodeOperator(row, expired.Id, true, true, true);
+                PostgresRootAdmission.DecodeOperator(row, expired.Id, true);
                 throw new InvalidOperationException("The prior profile accepted a retention delete.");
             }
             catch (StoreException error) when (error.Failure == Failure.Definite)

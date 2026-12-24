@@ -13,7 +13,7 @@ public static partial class SqliteEmbeddedHosting
     // Share this edge with ingress and the running owner, including admissions made before it starts.
     // A successor can recover durable work through a different edge. An earlier wait may then time out.
     internal static SqliteDirectRequests CreateRequests(string databasePath, string node, string actorType,
-        TimeSpan? deduplicationWindow = null, RootAdmissionPressure? pressure = null, StoreFormat? qualificationFormat = null,
+        TimeSpan? deduplicationWindow = null, RootAdmissionPressure? pressure = null,
         ProtectRootStartAsync? protectRootStart = null, string? authoredStandaloneTenant = null)
     {
         RequireFoundationActorType(actorType);
@@ -23,13 +23,11 @@ public static partial class SqliteEmbeddedHosting
         var window = deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         using var file = AcquireFile(databasePath);
-        using var db = KernelDb.ForSqliteRootShipped(file.Options, qualificationFormat);
-        if (db.UsesRootDueBacklog) pressure ??= RootAdmissionPressure.CreateDefault();
-        var publicEventHost = db.UsesRootPublicEventHost
-            ? new RootPublicEventHost(actorType, protectRootStart is not null) { AuthoredStandaloneTenant = authoredStandaloneTenant }
-            : null;
+        using var db = KernelDb.ForRoots(file.Options);
+        pressure ??= RootAdmissionPressure.CreateDefault();
+        var publicEventHost = new RootPublicEventHost(actorType, protectRootStart is not null) { AuthoredStandaloneTenant = authoredStandaloneTenant };
         return new(file.Path, node, actorType, window, publicEventHost,
-            pressure, qualificationFormat, protectRootStart);
+            pressure, protectRootStart);
     }
 
     internal sealed class SqliteDirectRequests : IReplyTransport
@@ -43,12 +41,11 @@ public static partial class SqliteEmbeddedHosting
         private RuntimeNode? startWake;
         private readonly ConcurrentDictionary<Task, byte> abandonedWrites = new();
 
-        internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, RootPublicEventHost? publicEventHost, RootAdmissionPressure? pressure = null, StoreFormat? qualificationFormat = null,
+        internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, RootPublicEventHost? publicEventHost, RootAdmissionPressure? pressure = null,
             ProtectRootStartAsync? protectRootStart = null)
         {
             (this.path, this.node, this.actorType, DeduplicationWindow) = (path, node, actorType, window);
             Pressure = pressure;
-            QualificationFormat = qualificationFormat;
             PublicEventHost = publicEventHost;
             this.protectRootStart = protectRootStart;
             admission = new(this, path, window, protectRootStart);
@@ -57,7 +54,6 @@ public static partial class SqliteEmbeddedHosting
 
         internal TimeSpan DeduplicationWindow { get; }
         internal RootAdmissionPressure? Pressure { get; }
-        internal StoreFormat? QualificationFormat { get; }
         internal RootPublicEventHost? PublicEventHost { get; }
         internal Requests Pending => edge.Pending;
         internal HeldRootRequests HeldEdge => edge;
@@ -209,10 +205,6 @@ public static partial class SqliteEmbeddedHosting
         private sealed class Admission(SqliteDirectRequests owner, string path, TimeSpan window, ProtectRootStartAsync? protectRootStart)
             : IHeldRootAdmission
         {
-            public bool SupportsEvents => true;
-            public bool SupportsPublicEvents => true;
-            public bool SupportsKeys => true;
-
             public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
                     admission.PublishRequestAsync(request, key, payload, ct, attempt), token);
@@ -366,8 +358,7 @@ public static partial class SqliteEmbeddedHosting
             public async ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token)
             {
                 using var file = AcquireFile(path);
-                var store = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-                    owner.QualificationFormat), postgres: false);
+                var store = new EfStore(() => KernelDb.ForRoots(file.Options), postgres: false);
                 return (Contract.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;
             }
 
@@ -384,7 +375,7 @@ public static partial class SqliteEmbeddedHosting
             }
 
             private SqliteRootAdmission ForFile(FileLease file) =>
-                CreateAdmission(file, window, owner.Pressure, owner.QualificationFormat, owner.PublicEventHost);
+                CreateAdmission(file, window, owner.Pressure, owner.PublicEventHost);
 
             private Task<T> WriteAsync<T>(string tenant, RootAdmissionKind kind,
                 Func<SqliteRootAdmission, RootAdmissionPressure.Attempt?, CancellationToken, Task<T>> admit, CancellationToken token) =>

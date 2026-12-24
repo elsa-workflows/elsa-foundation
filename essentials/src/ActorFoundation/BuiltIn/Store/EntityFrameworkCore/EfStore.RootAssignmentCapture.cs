@@ -8,97 +8,13 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string AssignmentOccurrences = "FoundationAssignmentOccurrences";
-    private const string AssignmentPayloads = "FoundationAssignmentPayloads";
-    private const string AssignmentPayloadReads = "FoundationAssignmentPayloadReads";
-    private const string AssignmentExpiry = "IX_FoundationAssignmentPayloads_Expiry";
-    private const string AssignmentKey = """
-        "Tenant", "Reference", "Revision", "Ordinal"
-        """;
-    private const string AssignmentAuditOccurrence = "IX_FoundationAssignmentPayloadReads_Occurrence";
     private const int AssignmentPageLimit = 200;
-
-    private static IEnumerable<SqliteDefinition> SqliteAssignmentDefinitions()
-    {
-        yield return Table(AssignmentOccurrences, AssignmentOccurrenceColumns("TEXT", "INTEGER"));
-        yield return Table(AssignmentPayloads, AssignmentPayloadColumns("TEXT", "INTEGER", "BLOB"));
-        yield return Table(AssignmentPayloadReads, AssignmentReadColumns("TEXT", "INTEGER"));
-        yield return Index(AssignmentAuditOccurrence, AssignmentPayloadReads, $"({AssignmentKey})");
-        yield return Index(AssignmentExpiry, AssignmentPayloads, """
-            ("Tenant", "ExpiresAt", "Reference", "Revision", "Ordinal")
-            """);
-    }
-
-    private static string AssignmentOccurrenceColumns(string text, string number) => $"""
-        "Tenant" {text} NOT NULL, "Reference" {text} NOT NULL,
-        "Revision" {number} NOT NULL CHECK ("Revision" > 0),
-        "Ordinal" integer NOT NULL CHECK ("Ordinal" > 0),
-        "Declaration" {text} NOT NULL, "ActivityExecution" {text} NOT NULL,
-        "RecordedAt" {number} NOT NULL, "Disposition" integer NOT NULL CHECK ("Disposition" BETWEEN 0 AND 3),
-        PRIMARY KEY ({AssignmentKey}),
-        FOREIGN KEY ("Tenant", "Reference") REFERENCES "FoundationWorkflowHistory" ("Tenant", "Reference") ON DELETE CASCADE
-        """;
-
-    private static string AssignmentPayloadColumns(string text, string number, string binary) => $"""
-        "Tenant" {text} NOT NULL, "Reference" {text} NOT NULL, "Revision" {number} NOT NULL, "Ordinal" integer NOT NULL,
-        "ExpiresAt" {number} NOT NULL, "Payload" {binary} NOT NULL,
-        PRIMARY KEY ({AssignmentKey}),
-        FOREIGN KEY ({AssignmentKey}) REFERENCES "{AssignmentOccurrences}" ({AssignmentKey}) ON DELETE CASCADE
-        """;
-
-    private static string AssignmentReadColumns(string text, string number) => $"""
-        "Id" {text} PRIMARY KEY NOT NULL, "Tenant" {text} NOT NULL, "Reference" {text} NOT NULL,
-        "Revision" {number} NOT NULL, "Ordinal" integer NOT NULL, "ReadAt" {number} NOT NULL,
-        "Subject" {text} NOT NULL, "Correlation" {text} NOT NULL,
-        FOREIGN KEY ({AssignmentKey}) REFERENCES "{AssignmentOccurrences}" ({AssignmentKey}) ON DELETE CASCADE
-        """;
-
-    private static Task InstallPostgresAssignmentsAsync(KernelDb db, CancellationToken token)
-    {
-        const string text = """text COLLATE "C" """;
-        return db.Database.ExecuteSqlRawAsync($"""
-            CREATE TABLE "{AssignmentOccurrences}" ({AssignmentOccurrenceColumns(text, "bigint")});
-            CREATE TABLE "{AssignmentPayloads}" ({AssignmentPayloadColumns(text, "bigint", "bytea")});
-            CREATE TABLE "{AssignmentPayloadReads}" ({AssignmentReadColumns(text, "bigint")});
-            CREATE INDEX "{AssignmentAuditOccurrence}" ON "{AssignmentPayloadReads}" ({AssignmentKey});
-            CREATE INDEX "{AssignmentExpiry}" ON "{AssignmentPayloads}" ("Tenant", "ExpiresAt", "Reference", "Revision", "Ordinal")
-            """, token);
-    }
-
-    private static async Task RequirePostgresAssignmentSchemaAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.UsesMigrations) return;
-        if (!await db.Database.SqlQueryRaw<bool>("""
-            SELECT (
-                SELECT count(*) = 3 FROM pg_catalog.pg_class relation
-                WHERE relation.oid IN (to_regclass('"FoundationAssignmentOccurrences"'),
-                    to_regclass('"FoundationAssignmentPayloads"'), to_regclass('"FoundationAssignmentPayloadReads"'))
-                  AND relation.relkind = 'r'
-                  AND relation.relnamespace = (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = to_regclass('"Instances"'))
-            ) AND (
-                SELECT count(*) = 3 FROM pg_catalog.pg_constraint key
-                WHERE key.contype = 'f' AND key.confdeltype = 'c' AND key.convalidated
-                  AND ((key.conrelid = to_regclass('"FoundationAssignmentOccurrences"')
-                        AND key.confrelid = to_regclass('"FoundationWorkflowHistory"')
-                        AND key.conkey = ARRAY[1, 2]::smallint[] AND key.confkey = ARRAY[1, 2]::smallint[])
-                    OR (key.conrelid = to_regclass('"FoundationAssignmentPayloads"')
-                        AND key.confrelid = to_regclass('"FoundationAssignmentOccurrences"')
-                        AND key.conkey = ARRAY[1, 2, 3, 4]::smallint[] AND key.confkey = ARRAY[1, 2, 3, 4]::smallint[])
-                    OR (key.conrelid = to_regclass('"FoundationAssignmentPayloadReads"')
-                        AND key.confrelid = to_regclass('"FoundationAssignmentOccurrences"')
-                        AND key.conkey = ARRAY[2, 3, 4, 5]::smallint[] AND key.confkey = ARRAY[1, 2, 3, 4]::smallint[]))
-            ) AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The assignment capture tables are missing or incomplete in the installed root schema.");
-    }
 
     internal sealed record RootAssignmentCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<Contract.ActorAssignmentCapture> Assignments)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootAssignmentCapture) return false;
-
             var committedAt = await db.Database.SqlQuery<long?>($"""
                 SELECT history."UpdatedAt" AS "Value"
                 FROM "FoundationWorkflowHistory" history
@@ -174,7 +90,6 @@ public sealed partial class EfStore
         long afterRevision, int afterOrdinal, int limit, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootAssignmentCapture) return [];
         await using var transaction = await BeginAssignmentOperationAsync(db, writes: false, token);
         var now = await ReadInlineClockAsync(db, token);
         var expired = (int)Contract.ActorAssignmentDisposition.Expired;
@@ -200,7 +115,6 @@ public sealed partial class EfStore
             return null;
 
         await using var db = create();
-        if (!db.UsesRootAssignmentCapture) return null;
         await using var transaction = await BeginAssignmentOperationAsync(db, writes: true, token);
         var found = await LockAssignmentAsync(db, tenant, reference, revision, ordinal, token);
         if (found is not { } disposition) return null;
@@ -231,7 +145,6 @@ public sealed partial class EfStore
     internal async Task<bool> EraseRootAssignmentAsync(string tenant, string reference, long revision, int ordinal, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootAssignmentCapture) return false;
         await using var transaction = await BeginAssignmentOperationAsync(db, writes: true, token);
         var disposition = await LockAssignmentAsync(db, tenant, reference, revision, ordinal, token);
         if (disposition == Contract.ActorAssignmentDisposition.Captured)
@@ -248,7 +161,6 @@ public sealed partial class EfStore
     internal async Task<int> ExpireRootAssignmentsAsync(string tenant, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootAssignmentCapture) return 0;
         await using var transaction = await BeginAssignmentOperationAsync(db, writes: true, token);
         var now = await ReadInlineClockAsync(db, token);
         var due = await db.Database.SqlQuery<AssignmentPosition>($"""

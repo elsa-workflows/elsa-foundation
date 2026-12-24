@@ -31,11 +31,12 @@ internal static partial class WorkerPickupRouteChecks
         try
         {
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "capacity.db"),
-                token, Format, new RootPublicEventHost(Kind, true));
+                token,
+                new RootPublicEventHost(Kind, true), ProductStore.MigrateSqliteAsync);
             var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind("default");
-            var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, qualificationFormat: Format, protectRootStart: Protect);
+            var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
-            var reads = SqliteEmbeddedHosting.CreateFoundationReads(path, qualificationFormat: Format);
+            var reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
             var errors = new ConcurrentQueue<Exception>();
             using var release = new ManualResetEventSlim();
             var entered = new ConcurrentDictionary<string, byte>();
@@ -108,8 +109,7 @@ internal static partial class WorkerPickupRouteChecks
                 }
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                     { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()).Options;
-                IWorkerJobStore jobs = new EfStore(() => KernelDb.ForSqliteRootRuntime(options,
-                    new SqliteAdmissionDefinitions(), Format, new RootPublicEventHost(Kind, true)), false, fenceInBatch);
+                IWorkerJobStore jobs = new EfStore(() => KernelDb.ForRoots(options, new RootPublicEventHost(Kind, true)), false, fenceInBatch);
                 var page = await jobs.ReadQueuedWorkerJobsAsync(scope.Tenant, 0, null, 24, token);
                 Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
                     $"queued siblings remain visible with the exact count of {limit} occupied slots");

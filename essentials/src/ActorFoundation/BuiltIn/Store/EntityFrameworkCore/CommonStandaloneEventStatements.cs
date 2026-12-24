@@ -1,12 +1,10 @@
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
-using static Kernel.EntityFramework.RootPublicEventStarts;
 
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The authored standalone Event statements PostgreSQL and SQLite share: both run the same text, bound to their own source
-/// by the caller. Each engine supplies how it holds the publisher scope.
+/// The authored standalone Event statements PostgreSQL and SQLite share: both run the same text. Each engine supplies how it holds the publisher scope.
 /// </summary>
 internal abstract class CommonStandaloneEventStatements : StandaloneEventStatements
 {
@@ -18,44 +16,34 @@ internal abstract class CommonStandaloneEventStatements : StandaloneEventStateme
             INSERT INTO "FoundationAuthoredStandaloneEventHost" ("Singleton", "Tenant") VALUES (true, {tenant})
             """, token);
 
-    internal override Task<HostSelection> ReadHostAsync(KernelDb db, Func<FormattableString, FormattableString>? bind,
-        CancellationToken token)
+    internal override Task<HostSelection?> ReadHostAsync(KernelDb db, CancellationToken token)
     {
         FormattableString query = $"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/), authority AS MATERIALIZED (
-                SELECT host."Singleton", host."Tenant" FROM source, "FoundationAuthoredStandaloneEventHost" host
-                WHERE source."SourceReady" AND host."Singleton" = true /*lock-host*/
-            )
-            SELECT source."SourceReady", authority."Singleton" AS "Installed", authority."Tenant"
-            FROM source LEFT JOIN authority ON true
+            SELECT host."Tenant" FROM "FoundationAuthoredStandaloneEventHost" host WHERE host."Singleton" = true /*lock-host*/
             """;
-        if (LockHost is { Length: > 0 } lockHost)
-            query = FormattableStringFactory.Create(query.Format.Replace("/*lock-host*/", lockHost, StringComparison.Ordinal),
-                query.GetArguments());
-        return db.Database.SqlQuery<HostSelection>(Bind(query, bind)).SingleAsync(token);
+        query = FormattableStringFactory.Create(query.Format.Replace("/*lock-host*/", LockHost, StringComparison.Ordinal),
+            query.GetArguments());
+        return db.Database.SqlQuery<HostSelection>(query).SingleOrDefaultAsync(token);
     }
 
     internal override Task<int> InsertTransferAsync(KernelDb db, EfStore.WorkerRoot root, string occurrence, string tenant, string name,
-        string? payload, bool escaped, long committed, string fingerprint, Func<FormattableString, FormattableString>? bind,
+        string? payload, bool escaped, long committed, string fingerprint,
         CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync(Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
+        db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "FoundationAuthoredStandaloneEventTransfers"
                 ("Occurrence", "Publisher", "Partition", "EventName", "Payload", "PayloadEscaped", "CommittedAt", "Fingerprint")
             SELECT {occurrence}, b."Reference", b."Partition", {name}, {payload}, {escaped}, {committed}, {fingerprint}
-            FROM source, "FoundationRootBirths" b, "FoundationAuthoredStandaloneEventHost" host
-            WHERE source."SourceReady" AND host."Singleton" = true AND host."Tenant" = {tenant}
+            FROM "FoundationRootBirths" b, "FoundationAuthoredStandaloneEventHost" host
+            WHERE host."Singleton" = true AND host."Tenant" = {tenant}
                 AND b."Tenant" = {tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
                 AND b."Partition" = {root.Partition} AND b."Creation" = 1 AND b."Fingerprint" = {root.Fingerprint}
-            """, bind), token);
+            """, token);
 
-    internal override Task<List<Transfer>> ReadTransfersAsync(KernelDb db, long committedAfter, string occurrenceAfter, int pageSize,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token) =>
-        db.Database.SqlQuery<Transfer>(Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/), page AS MATERIALIZED (
+    internal override Task<List<Transfer>> ReadTransfersAsync(KernelDb db, long committedAfter, string occurrenceAfter, int pageSize, CancellationToken token) =>
+        db.Database.SqlQuery<Transfer>($"""
+            WITH page AS MATERIALIZED (
                 SELECT "Occurrence", "CommittedAt", CAST(coalesce(octet_length("Payload"), 0) + 2048 AS BIGINT) AS "Bytes"
-                FROM "FoundationAuthoredStandaloneEventTransfers" WHERE (SELECT "SourceReady" FROM source)
-                    AND ("CommittedAt", "Occurrence") > ({committedAfter}, {occurrenceAfter})
+                FROM "FoundationAuthoredStandaloneEventTransfers" WHERE ("CommittedAt", "Occurrence") > ({committedAfter}, {occurrenceAfter})
                 ORDER BY "CommittedAt", "Occurrence" LIMIT {pageSize}
             ), budget AS (
                 SELECT "Occurrence", row_number() OVER ordered AS "Position", sum("Bytes") OVER ordered AS "Bytes"
@@ -64,17 +52,15 @@ internal abstract class CommonStandaloneEventStatements : StandaloneEventStateme
             SELECT e.* FROM budget JOIN "FoundationAuthoredStandaloneEventTransfers" e USING ("Occurrence")
             WHERE budget."Position" = 1 OR budget."Bytes" <= {FoundationMetadataLimits.MessageContentBytes}
             ORDER BY e."CommittedAt", e."Occurrence"
-            """, bind)).ToListAsync(token);
+            """).ToListAsync(token);
 
-    internal override Task<int> DeleteTransferAsync(KernelDb db, string occurrence, string fingerprint, string tenant,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync(Bind($"""
-            WITH source AS MATERIALIZED (/*public-event-start-source*/)
+    internal override Task<int> DeleteTransferAsync(KernelDb db, string occurrence, string fingerprint, string tenant, CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "FoundationAuthoredStandaloneEventTransfers"
-            WHERE "Occurrence" = {occurrence} AND "Fingerprint" = {fingerprint} AND (SELECT "SourceReady" FROM source)
+            WHERE "Occurrence" = {occurrence} AND "Fingerprint" = {fingerprint}
                 AND EXISTS (SELECT 1 FROM "FoundationAuthoredStandaloneEventHost"
                     WHERE "Singleton" = true AND "Tenant" = {tenant})
-            """, bind), token);
+            """, token);
 }
 
 /// <summary>

@@ -303,15 +303,11 @@ internal static partial class KernelAuthoredEventChecks
                 else await ((SqliteEmbeddedHostedService)host).StopAsync(token);
             }
 
-            async Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, string[] keys)
+            async Task LockAsync(KernelDb db, string[] keys)
             {
-                if (provider == "sqlite") return null;
-                var marker = await db.Database.SqlQueryRaw<long>("""
-                    SELECT pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint AS "Value"
-                    """).SingleAsync(token);
-                var bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, checked((uint)marker), token);
+                if (provider == "sqlite") return;
+                await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
                 await RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
-                return bind;
             }
 
             async Task<RootPublicEventStarts.CatchUpKey> ReadStartCatchUpAsync(KernelDb db, string tenant, string key, string wait)
@@ -320,11 +316,11 @@ internal static partial class KernelAuthoredEventChecks
                     SELECT "Incarnation" AS "Value" FROM "FoundationPublicEventStarts"
                     WHERE "Tenant" = {tenant} AND "Key" = {key} AND "Wait" = {wait}
                     """).SingleAsync(token);
-                return new(true, tenant, key, wait, registration);
+                return new(tenant, key, wait, registration);
             }
 
             // The owner is stopped, so the caller's transaction runs the first start page of the owner's match step.
-            async Task MatchStartsAsync(KernelDb db, string qualified, Func<FormattableString, FormattableString>? bind)
+            async Task MatchStartsAsync(KernelDb db, string qualified)
             {
                 var stored = await db.Database.SqlQuery<PendingPublication>($"""
                     SELECT "Occurrence", "Tenant", "EventId", "Payload", "PayloadEscaped", "KeepUntil"
@@ -332,7 +328,7 @@ internal static partial class KernelAuthoredEventChecks
                     """).SingleAsync(token);
                 var page = await RootPublicEventStarts.MatchPageAsync(db, new(stored.Occurrence, stored.Tenant, qualified,
                     DurableKeyJson.Read<string>(stored.EventId), (stored.Payload, stored.PayloadEscaped), stored.KeepUntil,
-                    RootPublicEventDispatch.Cursor.Initial with { LiveComplete = true }), bind, token);
+                    RootPublicEventDispatch.Cursor.Initial with { LiveComplete = true }), token);
                 if (!page.Complete) throw new InvalidOperationException("One start needs one page.");
             }
 
@@ -355,11 +351,11 @@ internal static partial class KernelAuthoredEventChecks
 
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                var bound = await PinPublicationSourceAsync(db, [Qualify(rawKey), Qualify(escapedKey)]);
+                await LockAsync(db, [Qualify(rawKey), Qualify(escapedKey)]);
                 var candidate = await ReadStartCatchUpAsync(db, encodingScope.Tenant, Qualify(escapedKey), "after");
-                Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, bound, token),
+                Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token),
                     "late start catch-up captures the escaped publication");
-                await MatchStartsAsync(db, Qualify(rawKey), bound);
+                await MatchStartsAsync(db, Qualify(rawKey));
                 await VerifyStoredPayloadAsync(rawKey, raw, escaped: false);
                 await VerifyStoredPayloadAsync(escapedKey, escaped, escaped: true);
                 await transaction.RollbackAsync(token);
@@ -397,7 +393,7 @@ internal static partial class KernelAuthoredEventChecks
                 var now = await ReadClockAsync();
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                var bind = await PinPublicationSourceAsync(db, [qualified]);
+                await LockAsync(db, [qualified]);
                 var emptyRows = InMemoryStore.ParkPageLimit + 1;
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     WITH RECURSIVE receipt(n) AS (
@@ -415,18 +411,17 @@ internal static partial class KernelAuthoredEventChecks
                     """).SingleAsync(token);
                 var newOccurrence = FoundationRootCreator.OperationDigest("bounded-page-proof");
                 await RootPublicEventPublications.InsertAsync(db, tenant, qualified, "after-page", newOccurrence, Guid.NewGuid(),
-                    newOccurrence, "retained after receipts", now, now + 60000, now + 60000,
-                    sql => RootPublicEventStarts.Bind(sql, bind), token);
-                await RootPublicEventStarts.SetAsync(db, tenant, qualified, wait, replacement, now, bind, token);
+                    newOccurrence, "retained after receipts", now, now + 60000, now + 60000, token);
+                await RootPublicEventStarts.SetAsync(db, tenant, qualified, wait, replacement, now, token);
                 var candidate = await ReadStartCatchUpAsync(db, tenant, qualified, wait);
-                Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, bind, token), "a receipt-only page still advances the start cursor");
+                Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token), "a receipt-only page still advances the start cursor");
                 var bounded = await db.Database.SqlQuery<bool>($"""
                     SELECT "CatchAfter" = {pageEnd} AND "CatchAfter" < "CatchThrough" AND NOT EXISTS (
                         SELECT 1 FROM "FoundationPublicEventTargets" WHERE "Tenant" = {tenant} AND "Key" = {qualified}) AS "Value"
                     FROM "FoundationPublicEventStarts" WHERE "Tenant" = {tenant} AND "Key" = {qualified} AND "Wait" = {wait}
                     """).SingleAsync(token);
                 Check(bounded, "one start-catch-up step examines only a bounded page and leaves the later eligible Event pending");
-                Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, bind, token), "the next start page reaches the eligible Event");
+                Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token), "the next start page reaches the eligible Event");
                 var later = await db.Database.SqlQuery<bool>($"""
                     SELECT "CatchAfter" = "CatchThrough" AND EXISTS (
                         SELECT 1 FROM "FoundationPublicEventTargets" WHERE "Tenant" = {tenant} AND "Key" = {qualified}
@@ -460,11 +455,11 @@ internal static partial class KernelAuthoredEventChecks
 
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                var bind = await PinPublicationSourceAsync(db,
+                await LockAsync(db,
                     [Qualify("swept"), Qualify("retained"), zeroOutsideKey, zeroAuthoredKey, qualifiedHeldKey, scope.Tenant + "_" + key]);
 
                 var previous = await RootPublicEventPublications.ReadReplayAsync(db, scope.Tenant, scope.Tenant + "_" + key, "event\0id",
-                    FoundationRootCreator.OperationDigest("event\0id"), 50, sql => RootPublicEventStarts.Bind(sql, bind), token);
+                    FoundationRootCreator.OperationDigest("event\0id"), 50, token);
                 Check(previous?.Incarnation == recreated.Publication!.Incarnation, "a clock backstep after id reuse returns the newest receipt");
                 var olderPayload = await db.Database.SqlQuery<bool>($"""
                     SELECT "ReceiptUntil" IS NULL AND "KeepUntil" IS NOT NULL AND "Payload" = {"outside payload"} AS "Value"
@@ -481,12 +476,12 @@ internal static partial class KernelAuthoredEventChecks
                     SELECT "KeepUntil" AS "Value" FROM "FoundationPublicEventPublications"
                     WHERE "Tenant" = {zeroScope.Tenant} AND "Key" = {zeroOutsideKey}
                     """).SingleAsync(token) ?? throw new InvalidOperationException("An ordinary zero-window Event has a keep deadline.");
-                await RootPublicEventStarts.SetAsync(db, zeroScope.Tenant, zeroAuthoredKey, "initial", replacement, zeroAt, bind, token);
+                await RootPublicEventStarts.SetAsync(db, zeroScope.Tenant, zeroAuthoredKey, "initial", replacement, zeroAt, token);
                 var authored = FoundationRootCreator.OperationDigest("authored-zero");
                 await RootPublicEventPublications.InsertAsync(db, zeroScope.Tenant, zeroAuthoredKey, "~authored-zero", authored, Guid.NewGuid(),
-                    authored, "authored zero payload", zeroAt, receiveThrough: null, zeroAt, sql => RootPublicEventStarts.Bind(sql, bind), token);
-                await MatchStartsAsync(db, zeroOutsideKey, bind);
-                await MatchStartsAsync(db, zeroAuthoredKey, bind);
+                    authored, "authored zero payload", zeroAt, receiveThrough: null, zeroAt, token);
+                await MatchStartsAsync(db, zeroOutsideKey);
+                await MatchStartsAsync(db, zeroAuthoredKey);
                 var recorded = await db.Database.SqlQuery<bool>($"""
                     SELECT count(*) = 2 AS "Value"
                     FROM "FoundationPublicEventPublications" p JOIN "FoundationPublicEventLiveReceipts" r ON r."Occurrence" = p."Occurrence"
@@ -502,9 +497,9 @@ internal static partial class KernelAuthoredEventChecks
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "FoundationPublicEventHorizons" SET "Through" = 0 WHERE "Tenant" = {scope.Tenant}
                     """, token);
-                await RootPublicEventStarts.SetAsync(db, scope.Tenant, qualifiedHeldKey, "after-held-zero", replacement, zeroAt - 1000, bind, token);
+                await RootPublicEventStarts.SetAsync(db, scope.Tenant, qualifiedHeldKey, "after-held-zero", replacement, zeroAt - 1000, token);
                 var heldCandidate = await ReadStartCatchUpAsync(db, scope.Tenant, qualifiedHeldKey, "after-held-zero");
-                await RootPublicEventStarts.CatchUpAsync(db, heldCandidate, bind, token);
+                await RootPublicEventStarts.CatchUpAsync(db, heldCandidate, token);
                 var heldExcluded = await db.Database.SqlQuery<bool>($"""
                     SELECT "CatchAfter" = "CatchThrough" AND NOT EXISTS (
                         SELECT 1 FROM "FoundationPublicEventTargets" WHERE "Registration" = {heldCandidate.Registration}
@@ -524,19 +519,19 @@ internal static partial class KernelAuthoredEventChecks
                     SELECT "Ordinal" AS "Value" FROM "FoundationPublicEventPublications" WHERE "Tenant" = {clockScope.Tenant}
                         AND "Key" = {Qualify("swept")}
                     """).SingleAsync(token);
-                Check(!await RootPublicEventPublications.CleanupAsync(db, new(true, clockScope.Tenant, Qualify("swept"), swept),
-                    anchor + 500, bind, token), "the sweep keeps an expired publication that is still waiting for its match step");
+                Check(!await RootPublicEventPublications.CleanupAsync(db, new(clockScope.Tenant, Qualify("swept"), swept),
+                    anchor + 500, token), "the sweep keeps an expired publication that is still waiting for its match step");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "FoundationPublicEventDispatch" SET "Status" = 1 WHERE "Occurrence" IN (
                         SELECT "Occurrence" FROM "FoundationPublicEventPublications" WHERE "Tenant" = {clockScope.Tenant})
                     """, token);
-                Check(await RootPublicEventPublications.CleanupAsync(db, new(true, clockScope.Tenant, Qualify("swept"), swept),
-                    anchor + 500, bind, token), "the bounded sweep closes only the selected retained publication");
+                Check(await RootPublicEventPublications.CleanupAsync(db, new(clockScope.Tenant, Qualify("swept"), swept),
+                    anchor + 500, token), "the bounded sweep closes only the selected retained publication");
                 foreach (var candidate in new[] { "swept", "retained" })
-                    await RootPublicEventStarts.SetAsync(db, clockScope.Tenant, Qualify(candidate), "after-backstep", replacement, retainedUntil, bind, token);
+                    await RootPublicEventStarts.SetAsync(db, clockScope.Tenant, Qualify(candidate), "after-backstep", replacement, retainedUntil, token);
 
                 var sweptCandidate = await ReadStartCatchUpAsync(db, clockScope.Tenant, Qualify("swept"), "after-backstep");
-                await RootPublicEventStarts.CatchUpAsync(db, sweptCandidate, bind, token);
+                await RootPublicEventStarts.CatchUpAsync(db, sweptCandidate, token);
                 var keepsExactSelection = await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventHorizons" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Through" = {sweptUntil})
@@ -557,9 +552,9 @@ internal static partial class KernelAuthoredEventChecks
                 async Task VerifyZeroCatchUpAsync(string qualified, long registeringAt, string payload)
                 {
                     const string wait = "after-zero";
-                    await RootPublicEventStarts.SetAsync(db, zeroScope.Tenant, qualified, wait, replacement, registeringAt, bind, token);
+                    await RootPublicEventStarts.SetAsync(db, zeroScope.Tenant, qualified, wait, replacement, registeringAt, token);
                     var candidate = await ReadStartCatchUpAsync(db, zeroScope.Tenant, qualified, wait);
-                    Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, bind, token),
+                    Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token),
                         "an eligible zero-window Event has durable catch-up work");
                     var matched = await db.Database.SqlQuery<bool>($"""
                         SELECT count(*) = 1 AS "Value" FROM "FoundationPublicEventTargets"

@@ -113,13 +113,13 @@ internal sealed partial class ActorAdapter
                   throw new ArgumentException("The actor reference was not found.", nameof(target));
             if (kind is Contract.Kinds.Start or Contract.Kinds.Event or Contract.Kinds.ChildFinished or Contract.Kinds.JobFinished)
                 throw new ArgumentException("The foundation issues this message kind.", nameof(kind));
-            if (_issueSelf is not null && _issueSelf.Allows(dueAt) && target == Header.Ref)
+            if (_issueSelf is not null && target == Header.Ref)
                 return _turn.SendToSelf(_issueSelf.Handle, kind, payload, dueAt, recordOrdinal: true);
             if (target != Header.Ref && _roots?.ChildMessageHandle is { } issue)
             {
                 if (!_children.Contains(address) || dueAt is not null ||
                     !(Durable.FoundationMetadataLimits.IsOrdinaryKind(kind) || kind == Contract.Kinds.Terminate && payload is null))
-                    throw new NotSupportedException("This profile sends only immediate ordinary inputs or Terminate to an attached child.");
+                    throw new NotSupportedException("A root sends only immediate ordinary inputs or Terminate to an attached child.");
                 return _turn.SendFromActor(issue, new(address.Id), address.Creation, kind, payload, dueAt, rootChild: true);
             }
             return _turn.SendFromActor(Store, new(address.Id), address.Creation, kind, payload, dueAt);
@@ -144,7 +144,7 @@ internal sealed partial class ActorAdapter
             if (_primaryChildType is { } primary && (Header.Type != primary || spec.Type != primary))
                 throw new NotSupportedException("Only the primary root type can start children of its own type on this owner.");
             if (_roots?.SupportsChildren == true && placement != Contract.Placement.WithParent)
-                throw new NotSupportedException("This PostgreSQL profile places children in their parent's partition.");
+                throw new NotSupportedException("The store places children in their parent's partition.");
             var destination = placement == Contract.Placement.Spread
                 ? InstanceRef.Spread(FormattableString.Invariant($"{Header.Ref.Id}/{_turn.Revision}/{_turn.Ordinal}"), _input.Services.Partitions)
                 : _turn.Actor.Partition;
@@ -162,7 +162,7 @@ internal sealed partial class ActorAdapter
         {
             HeaderLimits.RequireName(key, nameof(key), preservesCodeUnits: true);
             if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobs)
-                throw new NotSupportedException("This PostgreSQL job profile supports untimed jobs.");
+                throw new NotSupportedException("This store supports only untimed jobs.");
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
             long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
             try { _turn.StartJobWithPayload(key, arguments, deadline, boundMessage: true); }
@@ -204,21 +204,19 @@ internal sealed partial class ActorAdapter
         {
             HeaderLimits.RequireName(key, nameof(key));
             HeaderLimits.RequireName(wait, nameof(wait));
-            RequireLiveWait(key, wait, keep);
+            RequireLiveWait(key, wait);
             _turn.Subscribe(Qualify(key), wait, keep, Header.Tenant);
         }
 
         public void Unsubscribe(string key, string wait)
         {
-            RequireLiveWait(key, wait, keep: false);
+            RequireLiveWait(key, wait);
             _turn.Unsubscribe(Qualify(key), wait, Header.Tenant);
         }
 
-        private void RequireLiveWait(string key, string wait, bool keep)
+        private void RequireLiveWait(string key, string wait)
         {
-            if (_roots?.TakesLiveEventWaits != true) return;
-            if (keep && _roots.KeepsEventWaits != true)
-                throw new InvalidOperationException("This root profile supports live waits without keeping unreceived events.");
+            if (_roots is null) return;
             if (!Durable.FoundationMetadataLimits.FitsLiveWaitName(key) || !Durable.FoundationMetadataLimits.FitsLiveWaitName(wait))
                 throw new ArgumentException("The live event key and wait name must fit the relational text encoding.");
         }
@@ -227,7 +225,7 @@ internal sealed partial class ActorAdapter
         {
             HeaderLimits.RequireName(key, nameof(key));
             HeaderLimits.RequireContent(payload, nameof(payload), Durable.FoundationMetadataLimits.EventContentBytes);
-            if (_roots?.PublishesAuthoredEvents == true && _issueSelf is { } issuer)
+            if (_roots is not null && _issueSelf is { } issuer)
             {
                 if (!Durable.FoundationMetadataLimits.FitsLiveWaitName(key))
                     throw new ArgumentException("The event key must fit the relational text encoding.", nameof(key));
@@ -382,7 +380,7 @@ internal sealed partial class ActorAdapter
 
         private Contract.Message Project(Durable.Message message)
         {
-            if (_roots?.RecoversInlineInitialRoots == true && _issueSelf is { } issuer &&
+            if (_roots is not null && _issueSelf is { } issuer &&
                 Durable.FoundationInlineRetry.Matches(issuer, _row, message))
                 return new(message.Id, Contract.Kinds.Start, message.Payload);
             var sender = message.Sender == _row.Id && message.SenderCreation == _row.Creation ? Header.Ref

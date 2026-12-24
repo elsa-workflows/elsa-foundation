@@ -12,8 +12,8 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         var statements = RootAdmissionStatements.For(db);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        var pin = db.RequiresPinnedRootNamespace ? await statements.PinAsync(db, loadIssuer: false, token) : null;
-        var fingerprint = await statements.ReadBirthFingerprintAsync(db, pin, tenant, reference, token);
+        await statements.LockFormatAsync(db, token);
+        var fingerprint = await statements.ReadBirthFingerprintAsync(db, tenant, reference, token);
         await transaction.CommitAsync(token);
         return fingerprint;
     }

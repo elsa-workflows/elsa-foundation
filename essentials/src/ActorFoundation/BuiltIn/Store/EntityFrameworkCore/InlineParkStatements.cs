@@ -18,11 +18,10 @@ internal abstract class InlineParkStatements
 
     /// <summary>
     /// Enqueues the root's Park inputs <paramref name="inputs"/> (a JSON array of id, kind, payload, due and position) as private
-    /// self rows in position order, bound to the prepared start source by <paramref name="bindSource"/>. Inputs due by
+    /// self rows in position order. Inputs due by
     /// <paramref name="at"/> are kept as arrived. Returns how many it wrote.
     /// </summary>
-    internal abstract Task<int> InsertParkInputsAsync(KernelDb db, string actor, int partition, long at, string inputs,
-        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+    internal abstract Task<int> InsertParkInputsAsync(KernelDb db, string actor, int partition, long at, string inputs, CancellationToken token);
 
     /// <summary>
     /// The root's private self rows <paramref name="ids"/> in sequence order: kept as arrived when due by <paramref name="at"/>,

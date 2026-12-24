@@ -6,6 +6,7 @@ using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
 using Elsa.Api.AspNetCore;
 using Elsa.Http.Core;
+using Elsa.Serialization.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -65,7 +66,7 @@ internal sealed class HttpWorkflowRequestHandler(
                 return;
             }
 
-            var payload = JsonSerializer.SerializeToElement(result.Request, HttpWorkflowRequest.WireOptions);
+            var payload = JsonSerializer.SerializeToElement(result.Request, JsonBaseline.Options);
             if (Encoding.UTF8.GetByteCount(payload.GetRawText()) > MaxPayloadBytes)
             {
                 await TextAsync(context.Response, 413, $"the request is over the {MaxPayloadBytes:N0} bytes a workflow message can hold", drop.Token);

@@ -6,15 +6,15 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
 
-    internal sealed record ParkInboxProjection(bool SourceReady, long? ParkCheckpoint, long AsOf, int? StoreSchema,
-        int? MessageProtocol, int? JournalCodec, string? DefinitionStamp, long? Sequence, string? Id, long? Scope,
+    internal sealed record ParkInboxProjection(long? ParkCheckpoint, long AsOf, int? StoreSchema,
+        int? MessageProtocol, int? JournalCodec, long? Sequence, string? Id, long? Scope,
         string? Kind, long? Due, int? Attempts, short? Reason, string? Header, bool? HasReply);
 
     internal async Task<ParkInboxSnapshot?> ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark,
         long afterRevision, ParkPageCursor after, int limit, CancellationToken token)
     {
         await using var db = create();
-        if (Engine is not null || !db.UsesRootParkRecovery || (postgres ? !db.Database.IsNpgsql() : !db.UsesSqliteRootRuntime))
+        if (Engine is not null || (postgres ? !db.Database.IsNpgsql() : !db.Database.IsSqlite()))
             throw new NotSupportedException("Park inbox inspection requires a composed root provider.");
 
         var statements = ParkInboxStatements.For(db);
@@ -36,9 +36,9 @@ public sealed partial class EfStore
                     Attempts: >= 0, Reason: { } reason, HasReply: { } hasReply })
                 throw new StoreFormatException("The root Park inbox has invalid kept-delivery metadata.");
             var metadata = PostgresRootAdmission.IsStoredDirect(row.Header)
-                ? PostgresRootAdmission.InspectDirectHeader(db, row.Header, reference, id, kind, due, hasReply)
+                ? PostgresRootAdmission.InspectDirectHeader(row.Header, reference, id, kind, due, hasReply)
                 : PostgresRootAdmission.IsStoredOperator(row.Header)
-                    ? PostgresRootAdmission.InspectOperatorHeader(db, row.Header!, reference, id, kind, due, hasReply)
+                    ? PostgresRootAdmission.InspectOperatorHeader(row.Header!, reference, id, kind, due, hasReply)
                     : (Id: id, Kind: kind, Due: due == 0 ? null : (long?)due);
             var publicKind = (scope, metadata.Kind) switch
             {

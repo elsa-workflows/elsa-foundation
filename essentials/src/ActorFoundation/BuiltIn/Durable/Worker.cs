@@ -2798,7 +2798,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     // A qualified raw job has a separate durable worker attempt. Reading its ticket in the workflow
     // owner does not enter a callback or supply evidence for the workflow owner's poison trial.
-    private bool UsesWorkerAssignment(Message message) => _type is ActorAdapter { UsesWorkerAssignments: true } &&
+    private bool UsesWorkerAssignment(Message message) => _type is ActorAdapter { HoldsRoots: true } &&
         message is { Kind: Kinds.Job, InboxScope: > 0 };
 
     private void StartJob(Delivery ticket, CancellationToken cancellationToken)
@@ -4141,7 +4141,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         if (unit.FoundationCatchUpStep is not null || unit.Subscribed.Exists(wait => wait.FoundationKeepsEvents)) _woken = true;
         if (release == ReplyRelease.AfterCommit && !unit.OpensPark && unit.Sent.Count != 0 &&
-            _type is ActorAdapter { UsesWorkerAssignments: true } owner && Volatile.Read(ref owner.WakeQueued) is { } notify)
+            _type is ActorAdapter { HoldsRoots: true } owner && Volatile.Read(ref owner.WakeQueued) is { } notify)
             foreach (var queued in unit.Sent)
                 if (UsesWorkerAssignment(queued) && !unit.Volatile.Contains(queued.InboxKey)) notify(queued.Target.Partition);
         if (unit is { Slot.Row.Jobs: { } registered, Row: { } next } && next.Jobs != registered && _type is ActorAdapter { WakeRunning: { } recheck })

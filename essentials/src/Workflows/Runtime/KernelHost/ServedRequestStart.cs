@@ -1,6 +1,5 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using Elsa.Activities;
+using Elsa.Serialization.Core;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -8,7 +7,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 internal static class ServedRequestStart
 {
     internal static string Token(KernelServedSlot slot, string node, TriggerStart start) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+        JsonHashInput.Hash(
             new { slot.SlotId, slot.DefinitionId, slot.Revision, slot.ActivationId, Workflow = slot.Workflow.Id,
-                slot.Workflow.ExecutableSelection, Node = node, start.Key })));
+                slot.Workflow.ExecutableSelection, Node = node, start.Key });
 }

@@ -244,27 +244,25 @@ public sealed partial class EfStore
 
     /// <summary>
     /// The range and the Playback rows of one journal row just appended through EF's connection (inline promotion, and
-    /// fixtures that append raw rows), on a profile with the sequenced journal. Returns the ranges written: 1 for a
+    /// fixtures that append raw rows). Returns the ranges written: 1 for a
     /// qualified row, 0 otherwise. Each statement reads its rows from one JSON parameter, so its text does not depend on
     /// the row count and a null parent needs no provider type.
     /// </summary>
     internal static async Task<int> WriteRootHistoryAsync(KernelDb db, int partition, long position, string entries, CancellationToken token)
     {
-        if (!db.UsesRootSequencedJournal) return 0;
         var statements = WorkflowHistoryStatements.For(db);
         var written = await db.Database.ExecuteSqlRawAsync(statements.JournalRanges(
             statements.JsonRows("r", [("vPartition", "integer"), ("vPosition", "bigint"), ("vCount", "bigint")])),
             [JsonSerializer.Serialize(new object[] { new object[] { partition, position, SequencedJournalEntryCount(entries) } })], token);
-        if (written == 0 || !db.UsesRootPlayback) return written;
+        if (written == 0) return written;
         var (candidates, invalid) = statements.ClassifyPlayback(partition, position, entries);
         if (candidates.Count != 0)
         {
             var rows = JsonSerializer.Serialize(candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent }));
             (string, string)[] columns = [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer"), ("vActivity", "text"),
                 ("vObservation", "text"), ("vParent", "text")];
-            await db.Database.ExecuteSqlRawAsync(PlaybackRows(statements.JsonRows("f", columns), db.UsesRootPlaybackDescendants), [rows], token);
-            if (db.UsesRootPlaybackDescendants)
-                await db.Database.ExecuteSqlRawAsync(PlaybackScopeRowsFromWriter(statements.JsonRows("f", columns)), [rows], token);
+            await db.Database.ExecuteSqlRawAsync(PlaybackRows(statements.JsonRows("f", columns), true), [rows], token);
+            await db.Database.ExecuteSqlRawAsync(PlaybackScopeRowsFromWriter(statements.JsonRows("f", columns)), [rows], token);
         }
         if (invalid is not null)
             await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(statements.JsonRows("i", [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer")])),

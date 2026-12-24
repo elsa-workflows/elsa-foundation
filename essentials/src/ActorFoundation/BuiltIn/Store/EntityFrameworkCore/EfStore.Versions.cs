@@ -26,158 +26,32 @@ internal sealed class StoreVersionEntity
 
 internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol, int JournalCodec)
 {
-    internal static StoreFormat Current { get; } = new(StoreVersionEntity.StoreSchemaVersion,
+    /// <summary>The plain store, which the contract checks and simulations use.</summary>
+    internal static StoreFormat Plain { get; } = new(StoreVersionEntity.StoreSchemaVersion,
         StoreVersionEntity.MessageProtocolVersion, StoreVersionEntity.JournalCodecVersion);
 
-    internal static StoreFormat SqlServerMySqlDefinitionsQualification => Current with { MessageProtocol = 145 };
-    internal static StoreFormat RootMultiTimedJobQualification => Current with { MessageProtocol = 146 };
-    internal static StoreFormat RootParkedTimedJobsQualification => Current with { MessageProtocol = 147 };
-    // 154 and 155 preserve a staged completion across lease expiry until its original deadline.
-    // Owners on 150 or 152 could discard the body and grant a replacement before that deadline.
-    internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 154 };
-    // 159 retains that behavior and requires the partial worker receipt expiry index.
-    internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 159 };
-
-    // The store hosts use, which the EF migrations create. Protocol 160 adds worker assignments to the
-    // migrated store. The formats above belong to private checks and worker stores, which still install themselves.
-    internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 160 };
+    /// <summary>The store of a host, which the EF migrations create.</summary>
+    internal static StoreFormat Shipped { get; } = Plain with { MessageProtocol = 160 };
 
     public override string ToString() =>
         $"schema={StoreSchema}, message protocol={MessageProtocol}, journal codec={JournalCodec}";
 }
 
-// What a store format selects in the generated-root protocol. A later protocol in one chain carries the earlier
-// capabilities of that chain, so a set is always written out closed. Marker and refusal checks compare formats.
-[Flags]
-internal enum RootCapabilities : long
+/// <summary>What a tenant's run looks like in the store of a host.</summary>
+internal static class RootState
 {
-    None = 0,
-    SelfProtocol = 1 << 0,
-    Timers = 1 << 1,
-    OperatorProtocol = 1 << 2,
-    Termination = 1 << 3,
-    StableBody = 1 << 4,
-    TerminalSelection = 1 << 5,
-    Retirement = 1 << 6,
-    TerminateThenDelete = 1 << 7,
-    Retention = 1 << 8,
-    OperatorReplies = 1 << 9,
-    JobProtocol = 1 << 10,
-    TimedJobSettlement = 1 << 13,
-    TimedJobPreview = 1 << 14,
-    ReplyProtocol = 1 << 16,
-    ParkOpening = 1 << 17,
-    ParkInspection = 1 << 18,
-    ParkArrivals = 1 << 19,
-    ParkRecovery = 1 << 20,
-    DueBacklog = 1 << 21,
-    TimerRearm = 1 << 22,
-    Children = 1 << 23,
-    TerminalOutput = 1 << 24,
-    SequencedJournal = 1 << 25,
-    LiveEventWaits = 1 << 26,
-    Playback = 1 << 27,
-    RetentionPolicy = 1 << 28,
-    PlaybackDescendants = 1 << 29,
-    ScheduleInventory = 1 << 30,
-    ScheduleSettlement = 1L << 31,
-    ScheduleControls = 1L << 32,
-    ScheduleLineage = 1L << 33,
-    PreparedStarts = 1L << 34,
-    InlinePromotion = 1L << 35,
-    AuthoredEvents = 1L << 36,
-    EventStarts = 1L << 37,
-    EventStartReceipts = 1L << 38,
-    EventStartScan = 1L << 39,
-    PublicEventStarts = 1L << 40,
-    DirectTestRuns = 1L << 41,
-    KeyedStarts = 1L << 43,
-    PublicEventHost = 1L << 44,
-    PagedPublicEvents = 1L << 45,
-    HeldEphemeralRequestTestRuns = 1L << 46,
-    RetainedRootResponse = 1L << 47,
-    AuthoredStandaloneEvents = 1L << 48,
-    PreparedWaitDelivery = 1L << 49,
-    UserTaskWaits = 1L << 50,
-    AssignmentCapture = 1L << 51,
-    FailedDeliveryRecovery = 1L << 52,
-    ProtectedPublicEventStarts = 1L << 53
+    /// <summary>Every checkpoint state starts with this, and a read refuses a state that does not.</summary>
+    internal const string Prefix = StoredState.Family + "13:public-root-composed:timed-jobs+stable-body+replies:";
+
+    internal static bool Ends(InstanceStatus status) =>
+        status is InstanceStatus.Finished or InstanceStatus.Cancelled or InstanceStatus.Faulted;
 }
 
-internal static class RootProfiles
-{
-    /// <summary>What a store needs to hold several timed jobs per root, without Park.</summary>
-    internal const RootCapabilities SelfTimedQualification = RootCapabilities.OperatorProtocol | RootCapabilities.Termination |
-        RootCapabilities.StableBody | RootCapabilities.JobProtocol | RootCapabilities.TimedJobSettlement | RootCapabilities.TimedJobPreview |
-        RootCapabilities.SelfProtocol | RootCapabilities.Timers;
-
-    /// <summary>Everything the store of a host does. The private worker stores do the same.</summary>
-    internal const RootCapabilities Shipped = SelfTimedQualification |
-        RootCapabilities.TerminalSelection | RootCapabilities.Retirement | RootCapabilities.TerminateThenDelete |
-        RootCapabilities.Retention | RootCapabilities.OperatorReplies | RootCapabilities.ReplyProtocol |
-        RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery |
-        RootCapabilities.DueBacklog | RootCapabilities.TimerRearm | RootCapabilities.Children | RootCapabilities.TerminalOutput |
-        RootCapabilities.SequencedJournal | RootCapabilities.LiveEventWaits | RootCapabilities.Playback | RootCapabilities.RetentionPolicy |
-        RootCapabilities.PlaybackDescendants | RootCapabilities.ScheduleInventory | RootCapabilities.ScheduleSettlement |
-        RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage | RootCapabilities.PreparedStarts |
-        RootCapabilities.InlinePromotion | RootCapabilities.AuthoredEvents | RootCapabilities.EventStarts |
-        RootCapabilities.EventStartReceipts | RootCapabilities.EventStartScan | RootCapabilities.PublicEventStarts |
-        RootCapabilities.DirectTestRuns | RootCapabilities.KeyedStarts | RootCapabilities.PublicEventHost |
-        RootCapabilities.PagedPublicEvents | RootCapabilities.HeldEphemeralRequestTestRuns | RootCapabilities.RetainedRootResponse |
-        RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery | RootCapabilities.UserTaskWaits |
-        RootCapabilities.AssignmentCapture | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts;
-}
-
-// The state family of a capability set: the prefix its qualified root writers put before each checkpoint state, which
-// its reads require, and the statuses besides Finished that end a root of the family. Termination ends Cancelled
-// roots and timed-job settlement ends Faulted ones. A set with at most one family capability keeps that family's
-// shipped prefix bytes. A set with several writes one composed prefix that names each, so it carries all their
-// terminal statuses and no shipped reader accepts it.
-internal sealed record RootStateFamily(string Prefix, bool EndsCancelled, bool EndsFaulted)
-{
-    internal const string Public = StoredState.Family + "4:public-root:";
-    internal const string TimedJobs = StoredState.Family + "6:public-root-timed-jobs:";
-    internal const string Replies = StoredState.Family + "7:public-root-replies:";
-    internal const string Termination = StoredState.Family + "11:public-root-termination:";
-    internal const string StableBody = StoredState.Family + "12:public-root-stable-body:";
-    internal const string Composed = StoredState.Family + "13:public-root-composed:";
-
-    internal static RootStateFamily Of(RootCapabilities capabilities)
-    {
-        bool Has(RootCapabilities capability) => (capabilities & capability) != 0;
-        var stableBody = Has(RootCapabilities.StableBody);
-        // The order is the shipped selection order: the first present family won when a set could carry only one.
-        (RootCapabilities Capability, string Prefix, string Name)[] families =
-        [
-            (RootCapabilities.TimedJobSettlement, TimedJobs, "timed-jobs"),
-            (RootCapabilities.Termination, stableBody ? StableBody : Termination, stableBody ? "stable-body" : "termination"),
-            (RootCapabilities.ReplyProtocol, Replies, "replies")
-        ];
-        var present = families.Where(family => Has(family.Capability)).ToArray();
-        var prefix = present switch
-        {
-            [] => Public,
-            [var only] => only.Prefix,
-            _ => Composed + string.Join("+", present.Select(family => family.Name)) + ":"
-        };
-        return new(prefix, Has(RootCapabilities.Termination), Has(RootCapabilities.TimedJobSettlement));
-    }
-
-    // Whether a non-running status ends a root of this family. A Cancelled or Faulted row also needs the family's prefix.
-    internal bool Ends(InstanceStatus status) => status switch
-    {
-        InstanceStatus.Finished => true,
-        InstanceStatus.Cancelled => EndsCancelled,
-        InstanceStatus.Faulted => EndsFaulted,
-        _ => false
-    };
-}
-
-// EF caches one model per key. Profiles seed different markers, so the key carries the format and the capabilities.
+// EF caches one model per key, and a context type has two stores.
 internal sealed class KernelModelCacheKeyFactory : IModelCacheKeyFactory
 {
     public object Create(DbContext context, bool designTime) => context is KernelDb db
-        ? (context.GetType(), db.RequiredFormat, db.Capabilities, db.SqliteShippedInstall, designTime)
+        ? (context.GetType(), db.HoldsRoots, designTime)
         : (context.GetType(), designTime);
 }
 
@@ -201,67 +75,37 @@ internal static class NodeAdvertisement
 
 public sealed partial class EfStore
 {
-    private enum FormatLock { None, Shared, Exclusive }
+    internal static async Task RequireStoreVersionsAsync(KernelDb db, CancellationToken cancellationToken) =>
+        RequireFormat(db, await ReadStoreFormatAsync(db, locked: false, cancellationToken));
 
-    internal static Task RequireStoreVersionsAsync(KernelDb db, CancellationToken cancellationToken)
-        => RequireStoreVersionsAsync(db, cancellationToken, FormatLock.None);
+    internal static async Task LockCompatibleStoreFormatAsync(KernelDb db, CancellationToken cancellationToken)
+    {
+        var stored = await ReadStoreFormatAsync(db, locked: true, cancellationToken);
+        // The locked read can wait for a migration. Read the row again after the lock on the same transaction.
+        if (db.HoldsRoots && db.Database.IsNpgsql()) stored = await ReadStoreFormatAsync(db, locked: false, cancellationToken);
+        RequireFormat(db, stored);
+    }
 
-    internal static Task LockCompatibleStoreFormatAsync(KernelDb db, CancellationToken cancellationToken, bool exclusive = false)
-        => RequireStoreVersionsAsync(db, cancellationToken, exclusive ? FormatLock.Exclusive : FormatLock.Shared);
+    private static void RequireFormat(KernelDb db, StoreFormat stored) =>
+        RequireSnapshotFormat(db, stored.StoreSchema, stored.MessageProtocol, stored.JournalCodec);
 
-    internal static void RequireSnapshotFormat(KernelDb db, int? schema, int? protocol, int? codec, string? definitionStamp)
+    internal static void RequireSnapshotFormat(KernelDb db, int? schema, int? protocol, int? codec)
     {
         if (schema is null || protocol is null || codec is null)
             throw new StoreFormatException("The kernel store version marker is missing.");
         var stored = new StoreFormat(schema.Value, protocol.Value, codec.Value);
         if (stored != db.RequiredFormat)
             throw new StoreFormatException($"Unsupported kernel store versions. Stored {stored}. This build reads {db.RequiredFormat}.");
-        StoreDefinitionsRevision.Require(db, definitionStamp);
     }
 
-    private static async Task RequireStoreVersionsAsync(KernelDb db, CancellationToken cancellationToken,
-        FormatLock formatLock)
+    private static async Task<StoreFormat> ReadStoreFormatAsync(KernelDb db, bool locked, CancellationToken cancellationToken)
     {
-        RefuseSqliteShippedRuntime(db);
-        await RequireInstalledStoreVersionsAsync(db, formatLock, cancellationToken);
-    }
-
-    private static async Task RequireInstalledStoreVersionsAsync(KernelDb db, FormatLock formatLock, CancellationToken token)
-    {
-        var (stored, definitions) = await ReadVersionMarkersAsync(db, formatLock, token);
-        // A locked read can wait for a concurrent change. Re-sample both rows after the lock on the same transaction.
-        if (db.SeparateRootFormatLock &&
-            formatLock != FormatLock.None && db.Database.IsNpgsql())
-            (stored, definitions) = await ReadVersionMarkersAsync(db, FormatLock.None, token);
-        RequireSnapshotFormat(db, stored.StoreSchema, stored.MessageProtocol, stored.JournalCodec,
-            definitions is null ? null : StoreDefinitionsRevision.Stamp(definitions));
-    }
-
-    private static async Task<StoreFormat> ReadStoreFormatAsync(KernelDb db, FormatLock formatLock, CancellationToken cancellationToken)
-    {
-        var (stored, _) = await ReadVersionMarkersAsync(db, formatLock, cancellationToken);
-        return stored.Format;
-    }
-
-    private static async Task<(StoreVersionEntity Format, StoreVersionEntity? Definitions)> ReadVersionMarkersAsync(
-        KernelDb db, FormatLock formatLock, CancellationToken cancellationToken)
-    {
-        var withDefinitions = StoreDefinitionsRevision.Seed(db) is not null;
         List<StoreVersionEntity> rows;
         try
         {
-            // The exclusive side takes the advisory lock before the rows. A pinned READ COMMITTED operation holds only
-            // the advisory lock, so this is what makes a migration wait for it and makes it wait for a migration.
-            if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
-            {
-                if (db.Database.CurrentTransaction is null)
-                    throw new InvalidOperationException("The exclusive store format lock is held by a transaction.");
-                await StoreFormatLock.TakeExclusiveAsync(db, cancellationToken);
-            }
-            var sql = FormatReadSql(db, formatLock, withDefinitions);
+            var sql = locked ? LockedFormatSql(db) : null;
             rows = sql is null
-                ? await db.StoreVersions.AsNoTracking().Where(row => row.Id == StoreVersionEntity.MarkerId ||
-                    withDefinitions && row.Id == StoreDefinitionsRevision.MarkerId).ToListAsync(cancellationToken)
+                ? await db.StoreVersions.AsNoTracking().Where(row => row.Id == StoreVersionEntity.MarkerId).ToListAsync(cancellationToken)
                 : await db.StoreVersions.FromSqlRaw(sql, StoreVersionEntity.MarkerId).AsNoTracking()
                     .ToListAsync(cancellationToken);
         }
@@ -270,25 +114,17 @@ public sealed partial class EfStore
             throw new StoreFormatException("The kernel store version marker table is missing.", error);
         }
 
-        // The rows just locked must be those of the table whose advisory lock is held.
-        if (formatLock == FormatLock.Exclusive && db.Database.IsNpgsql())
-            await StoreFormatLock.RequireLockedMarkerAsync(db, cancellationToken);
         var stored = rows.SingleOrDefault(row => row.Id == StoreVersionEntity.MarkerId)
             ?? throw new StoreFormatException("The kernel store version marker is missing.");
-        return (stored, rows.SingleOrDefault(row => row.Id == StoreDefinitionsRevision.MarkerId));
+        return stored.Format;
     }
 
-    // Ownership and the marker advance take their locks in the same order. SQLite holds its writer transaction.
-    private static string? FormatReadSql(KernelDb db, FormatLock formatLock, bool withDefinitions)
+    // SQLite holds its writer transaction, so it locks no row.
+    private static string? LockedFormatSql(KernelDb db)
     {
-        if (formatLock == FormatLock.None || db.Database.IsSqlite()) return null;
-        var exclusive = formatLock == FormatLock.Exclusive;
-        var predicate = withDefinitions
-            ? FormattableString.Invariant($$""" "Id" IN ({0}, {{StoreDefinitionsRevision.MarkerId}}) ORDER BY "Id" """)
-            : """ "Id" = {0} """;
-        if (db.Database.IsSqlServer())
-            return $"""SELECT * FROM "KernelStoreVersions" WITH ({(exclusive ? "XLOCK, " : "")}HOLDLOCK, ROWLOCK) WHERE {predicate}""";
-        var sql = $"""SELECT * FROM "KernelStoreVersions" WHERE {predicate} FOR {(exclusive ? "UPDATE" : "SHARE")}""";
+        if (db.Database.IsSqlite()) return null;
+        if (db.Database.IsSqlServer()) return """SELECT * FROM "KernelStoreVersions" WITH (HOLDLOCK, ROWLOCK) WHERE "Id" = {0}""";
+        const string sql = """SELECT * FROM "KernelStoreVersions" WHERE "Id" = {0} FOR SHARE""";
         return db.Database.IsNpgsql() ? sql : sql.Replace('"', '`');
     }
 
@@ -305,142 +141,18 @@ public sealed partial class EfStore
 }
 
 // PostgreSQL only. A pinned operation at READ COMMITTED holds the shared form of one transaction-level advisory lock,
-// keyed from the marker table, from its first statement to its end. A migration, the root installer of those profiles
-// and the workflow-history installer hold the exclusive form, and still lock the marker rows FOR UPDATE: an operation at REPEATABLE READ
-// or SERIALIZABLE keeps the shared row locks, because its snapshot is fixed by the statement that would take the
-// advisory lock, and so does a node of an earlier build. The row locks gave every pinned transaction a transaction id
-// and a WAL record; the advisory lock gives it neither.
+// keyed from the marker table, from its first statement to its end. Unlike a row lock it costs no transaction id and
+// no WAL record. An operation at REPEATABLE READ or SERIALIZABLE locks the marker row instead, because the statement
+// that would take the advisory lock fixes its snapshot.
 //
-// The key is the marker table's OID, so two stores in one database have two locks. The class is apart from the
-// installer's own advisory locks (48602345).
+// A migration that changes the marker while hosts run must take the exclusive form (pg_advisory_xact_lock with the same
+// key) and lock the marker row FOR UPDATE. The key is the marker table's OID, so two stores in one database have two locks.
+// The class is apart from the lock that prepares a new store (48602345).
 internal static class StoreFormatLock
 {
-    private const string Key = """48602346, (marker.oid::bigint - 2147483648)::integer""";
-    private const string Marker = """pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
-
     // Returns the OID the lock was keyed from. The marker read that follows must come from that table.
-    internal const string SharedSql = "SELECT marker.oid, pg_catalog.pg_advisory_xact_lock_shared(" + Key + ") FROM " + Marker;
-    private const string ExclusiveSql = """SELECT marker.oid::bigint AS "Value" FROM pg_catalog.pg_class marker, """ +
-        "LATERAL (SELECT pg_catalog.pg_advisory_xact_lock(" + Key + ")) taken " +
-        """WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
-    private const string Changed = "The kernel store version marker changed its physical table.";
-
-    // The lock is keyed from the table that the name led to when the statement ran. A schema renamed while the
-    // statement waited makes the name lead to another table, whose pinned operations this lock does not exclude. So the
-    // holder remembers the table, checks the rows it locks next, and checks every marker write by the table it reports.
-    internal static async Task TakeExclusiveAsync(KernelDb db, CancellationToken token) =>
-        db.ExclusiveFormatMarker = (await db.Database.SqlQueryRaw<long>(ExclusiveSql).ToListAsync(token)) is [var marker] ? marker : null;
-
-    internal static async Task RequireLockedMarkerAsync(KernelDb db, CancellationToken token)
-    {
-        var tables = await db.Database.SqlQueryRaw<long>(
-            """SELECT DISTINCT v.tableoid::bigint AS "Value" FROM "KernelStoreVersions" v""").ToListAsync(token);
-        // An empty marker table has no row to lock. The caller reports the missing marker.
-        if (tables is []) return;
-        if (tables is not [var table] || table != db.ExclusiveFormatMarker) throw new StoreFormatException(Changed);
-    }
-
-    private static void RequireLockedWrite(KernelDb db, List<long> written)
-    {
-        if (db.ExclusiveFormatMarker is not { } locked)
-            throw new InvalidOperationException("A marker write requires the exclusive store format lock.");
-        if (written is not [var table] || table != locked) throw new StoreFormatException(Changed);
-    }
-
-    internal static async Task WriteMarkerAsync(KernelDb db, StoreFormat next, CancellationToken token) =>
-        RequireLockedWrite(db, await db.Database.SqlQuery<long>($"""
-            UPDATE "KernelStoreVersions" SET "StoreSchema" = {next.StoreSchema}, "MessageProtocol" = {next.MessageProtocol},
-                "JournalCodec" = {next.JournalCodec}
-            WHERE "Id" = {StoreVersionEntity.MarkerId} RETURNING tableoid::bigint AS "Value"
-            """).ToListAsync(token));
-
-    // The generation counts the changes that a migration or an installer made to an established store. It has a row of
-    // its own: the three fields of row 2 are the definitions stamp, which every reader compares whole. No row means 0.
-    internal const string GenerationSql = """coalesce((SELECT g."StoreSchema" FROM "KernelStoreVersions" g WHERE g."Id" = 7), 0)""";
-
-    // The caller holds the exclusive lock, taken through this context.
-    internal static async Task IncrementGenerationAsync(KernelDb db, CancellationToken token) =>
-        RequireLockedWrite(db, await db.Database.SqlQueryRaw<long>("""
-            INSERT INTO "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec") VALUES (7, 1, 0, 0)
-            ON CONFLICT ("Id") DO UPDATE SET "StoreSchema" = "KernelStoreVersions"."StoreSchema" + 1
-            RETURNING tableoid::bigint AS "Value"
-            """).ToListAsync(token));
-}
-
-// Row 1 retains the shared protocol marker. Row 2 uses the three existing fields for engine, revision and reserved zero.
-internal static class StoreDefinitionsRevision
-{
-    internal const int MarkerId = 2;
-    private const int PostgreSql = 1;
-    private const int Sqlite = 2;
-    private const int SqlServer = 3;
-    private const int MySql = 4;
-    private const int AdditionalRelationalInitialRevision = 1;
-    private const int LegacyPostgreSqlRevision = 1;
-
-    internal static StoreVersionEntity? Seed(KernelDb db)
-    {
-        if (db.UsesMigrations) return null;
-        if (db.RequiredFormat == StoreFormat.SqlServerMySqlDefinitionsQualification)
-            return new StoreVersionEntity
-            {
-                Id = MarkerId,
-                StoreSchema = db.Database.ProviderName switch
-                {
-                    "Microsoft.EntityFrameworkCore.SqlServer" => SqlServer,
-                    "MySql.EntityFrameworkCore" => MySql,
-                    _ => throw new InvalidOperationException("The provider definitions qualification requires SQL Server or MySQL.")
-                },
-                MessageProtocol = AdditionalRelationalInitialRevision
-            };
-
-        var sqliteQualification = db.UsesSqliteShippedInstall && db.RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
-        if (!db.SeparateRootFormatLock && !sqliteQualification) return null;
-        var sqlite = db.Database.IsSqlite();
-        return new StoreVersionEntity
-        {
-            Id = MarkerId,
-            StoreSchema = sqlite ? Sqlite : PostgreSql,
-            MessageProtocol = db.RequiredFormat switch
-            {
-                _ when sqliteQualification => 1,
-                _ when db.UsesRootWorkerAssignments => sqlite ? 46 : 43,
-                _ when db.UsesRootParkedTimedJobs => sqlite ? 43 : 40,
-                _ => throw new StoreFormatException($"Store format {db.RequiredFormat} has no definitions revision.")
-            },
-            // The writer writes the projections, with no projection triggers (#6350): 1 the sequenced journal's ranges,
-            // 2 also the Playback rows (a Parent column, no projector or deferred validator); 2 more where it also keeps the
-            // actor list and workflow history (EfStore.RootListWriter.cs, no projection triggers on Instances). 20 more (past every
-            // earlier value, so no older store collides) for the Executable columns of the root birth and the root
-            // preparation (#6350). 10 more where C# holds the job counter, retirement, first revision and child notice rules,
-            // and PostgreSQL keeps a private message in one piece, with no triggers for them (#7095). 10 more where C# also holds
-            // the checkpoint, parked job and operator outcome rules, so a shipped store has no triggers at all (#7095).
-            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 40
-        };
-    }
-
-    internal static string Stamp(StoreVersionEntity row) =>
-        FormattableString.Invariant($"{row.StoreSchema}/{row.MessageProtocol}/{row.JournalCodec}");
-
-    internal static void Require(KernelDb db, string? stored)
-    {
-        if (Seed(db) is not { } expected) return;
-        var actual = stored ?? (db.Database.IsNpgsql() ? FormattableString.Invariant($"{PostgreSql}/{LegacyPostgreSqlRevision}/0") : null);
-        if (!string.Equals(actual, Stamp(expected), StringComparison.Ordinal))
-            throw new StoreFormatException($"Incompatible kernel store definitions revision. Stored {actual ?? "missing"}. " +
-                $"This build reads {Stamp(expected)}. Recreate or migrate the database.");
-    }
-
-    // Query the stamp inside the same statement as the format, so a reader cannot combine two store revisions.
-    private static readonly string PostgresStampSql = FormattableString.Invariant($"""
-        SELECT d."StoreSchema"::text || '/' || d."MessageProtocol"::text || '/' || d."JournalCodec"::text
-        FROM /*physical-relation*/"KernelStoreVersions" d WHERE d."Id" = {MarkerId}
-        """);
-
-    internal static string AddPostgresStampSql(string sql, bool lockDefinitions = false, bool only = false) =>
-        sql.Replace("/*definitions-stamp*/", "(" + PostgresStampSql.Replace("/*physical-relation*/", only ? "ONLY " : "", StringComparison.Ordinal)
-            + (lockDefinitions ? " FOR SHARE OF d)" : ")"), StringComparison.Ordinal);
-
-    internal static FormattableString AddPostgresStamp(FormattableString sql) =>
-        FormattableStringFactory.Create(AddPostgresStampSql(sql.Format), sql.GetArguments());
+    internal const string SharedSql = """
+        SELECT marker.oid, pg_catalog.pg_advisory_xact_lock_shared(48602346, (marker.oid::bigint - 2147483648)::integer)
+        FROM pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
+        """;
 }

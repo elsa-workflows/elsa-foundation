@@ -96,20 +96,6 @@ internal static class ShippedScheduleOwnerModeChecks
         await using (var restarted = await StartOwnerAsync("schedule-mode-restarted", managed)) { }
         Check(true, "the mode survives stopping all owners and permits only a matching restart");
 
-        if (postgres)
-        {
-            await using var db = Open();
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationScheduleOwnerMode" SET UNLOGGED""", token);
-            await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-unlogged", managed), "selected physical root store");
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationScheduleOwnerMode" SET LOGGED""", token);
-            Check(true, "PostgreSQL refuses an unlogged replacement of the durable mode table");
-
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationScheduleOwnerMode" ENABLE ROW LEVEL SECURITY""", token);
-            await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-row-security", managed), "selected physical root store");
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationScheduleOwnerMode" DISABLE ROW LEVEL SECURITY""", token);
-            Check(true, "PostgreSQL refuses schedule storage whose owner record could be hidden by policy");
-        }
-
         var scheduled = await CountControlsAsync();
         await using (var db = Open())
         {
@@ -123,8 +109,7 @@ internal static class ShippedScheduleOwnerModeChecks
             Check(modes == 0 && await CountControlsAsync() == scheduled, "a missing owner mode refuses either owner even after reinstall");
         }
 
-        KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options) :
-            KernelDb.ForSqliteRootShipped(options.Options);
+        KernelDb Open() => KernelDb.ForRoots(options.Options);
 
         async Task<IAsyncDisposable> StartOwnerAsync(string ownerNode, bool wantsManaged)
         {

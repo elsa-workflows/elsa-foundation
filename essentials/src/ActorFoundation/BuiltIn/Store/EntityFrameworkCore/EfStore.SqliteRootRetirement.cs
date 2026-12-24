@@ -12,7 +12,7 @@ public sealed partial class EfStore
         var park = retire.Park;
         var ending = running || park is not null;
         var scope = InboxKey.FoundationOccurrenceScope;
-        var clearsPrivate = park is null && db.UsesRootPrivateParkInputs;
+        var clearsPrivate = park is null;
         // The owned immediate transaction holds the position and prevents a concurrent admission during retirement.
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "Instances" i
@@ -25,7 +25,7 @@ public sealed partial class EfStore
                     AND i."FoundationTerminalAt" IS NOT DISTINCT FROM {current.TerminalAt}
                     AND i."FoundationParkAt" IS NOT DISTINCT FROM {park?.Mark.At}
                     AND i."Jobs" IS NULL AND i."Children" IS NULL AND i."CustomHandles" IS NULL
-                    AND (i."Parent" IS NULL OR {db.UsesRootChildren && !ending} AND i."FoundationTerminalRevision" = i."Revision")
+                    AND (i."Parent" IS NULL OR {!ending} AND i."FoundationTerminalRevision" = i."Revision")
                     AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = i."Id")
                     AND ({clearsPrivate} OR NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
                         AND NOT m."Done" AND (m."InboxScope" <> {scope} OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL))))
@@ -72,10 +72,10 @@ public sealed partial class EfStore
         {
             // Retirement ends every pending route, including a Park-selected command admitted before an earlier command settled.
             var message = PostgresRootAdmission.IsOperatorOccurrence(new(row.Id, row.InboxScope))
-                ? PostgresRootAdmission.DecodeOperator(row, root.Reference, terminations: true, retirements: true, terminateThenDelete: true,
+                ? PostgresRootAdmission.DecodeOperator(row, root.Reference, terminateThenDelete: true,
                     retentionDeletes: true, operatorReplies: true, parkedTerminate: true)
-                : PostgresRootAdmission.DecodeDirect(row, root.Reference, replies: true, liveEventWaits: db.UsesRootLiveEventWaits, scheduleControls: db.UsesRootScheduleControls,
-                    authoredEvents: db.UsesRootAuthoredEvents, publicEvents: db.UsesRootPublicEventStarts, keyedStarts: db.UsesRootKeyedStarts);
+                : PostgresRootAdmission.DecodeDirect(row, root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
+                    authoredEvents: true, publicEvents: true, keyedStarts: true);
             if (message.ReplyTo is { } route)
                 (db.RetiredReplies ??= []).Add(new(row.Id, new(route, root.Tenant)));
         }
@@ -102,7 +102,7 @@ public sealed partial class EfStore
                 AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))
             """, token) == 1 &&
-            (!db.UsesRootScheduleLineage || await RootScheduleLineage.MarkRetiredAsync(db, root.Tenant, root.Reference,
+            (await RootScheduleLineage.MarkRetiredAsync(db, root.Tenant, root.Reference,
                 root.Actor, root.Partition, retire.Position, token));
     }
 }
