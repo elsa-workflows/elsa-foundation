@@ -7,8 +7,8 @@ using Microsoft.Extensions.Logging;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.AddElsa(elsa => elsa
-    .UseEmbedded(options => options.SchemaMode = ElsaSchemaMode.ApplyMigrations)
     .UseSqlite("Data Source=hello.db")
+    .ApplyMigrationsAtStart()
     .AddActivity<Greet>()
     .AddWorkflow<HelloWorkflow>());
 

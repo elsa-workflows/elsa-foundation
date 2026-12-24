@@ -2,16 +2,9 @@
 Elsa.Hosting.ElsaBuilder
 Elsa.Hosting.ElsaBuilder.AddActivity<TActivity>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.AddWorkflow<TWorkflow>() -> Elsa.Hosting.ElsaBuilder!
-Elsa.Hosting.ElsaBuilder.UseEmbedded(System.Action<Elsa.Hosting.ElsaEmbeddedOptions!>? configure = null) -> Elsa.Hosting.ElsaBuilder!
+Elsa.Hosting.ElsaBuilder.ApplyMigrationsAtStart() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.UsePostgreSql(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.UseSqlite(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
-Elsa.Hosting.ElsaEmbeddedOptions
-Elsa.Hosting.ElsaEmbeddedOptions.ElsaEmbeddedOptions() -> void
-Elsa.Hosting.ElsaEmbeddedOptions.SchemaMode.get -> Elsa.Hosting.ElsaSchemaMode
-Elsa.Hosting.ElsaEmbeddedOptions.SchemaMode.set -> void
-Elsa.Hosting.ElsaSchemaMode
-Elsa.Hosting.ElsaSchemaMode.ApplyMigrations = 1 -> Elsa.Hosting.ElsaSchemaMode
-Elsa.Hosting.ElsaSchemaMode.ValidateOnly = 0 -> Elsa.Hosting.ElsaSchemaMode
 Elsa.Hosting.ElsaServiceCollectionExtensions
 Elsa.Hosting.EmbeddedWorkflowsFeature
 Elsa.Hosting.EmbeddedWorkflowsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

@@ -11,16 +11,18 @@ public sealed class ElsaBuilder
 {
     private readonly IServiceCollection _services;
     private readonly EmbeddedWorkflows _workflows = new();
-    private ElsaEmbeddedOptions? _embedded;
+    private EfMigratePolicy _migratePolicy = EfMigratePolicy.Validate;
     private Action<ShellBuilder>? _database;
 
     internal ElsaBuilder(IServiceCollection services) => _services = services;
 
-    /// <summary>Runs the workflow engine inside this app, for one tenant.</summary>
-    public ElsaBuilder UseEmbedded(Action<ElsaEmbeddedOptions>? configure = null)
+    /// <summary>
+    /// Creates and updates Elsa's database tables when the app starts. Meant for development. Without it the app does not start when a
+    /// migration is missing, and its database user needs no permission to create tables.
+    /// </summary>
+    public ElsaBuilder ApplyMigrationsAtStart()
     {
-        _embedded ??= new ElsaEmbeddedOptions();
-        configure?.Invoke(_embedded);
+        _migratePolicy = EfMigratePolicy.AutoMigrate;
         return this;
     }
 
@@ -52,13 +54,10 @@ public sealed class ElsaBuilder
 
     internal Action<ShellBuilder> BuildShell()
     {
-        if (_embedded is null)
-            throw new InvalidOperationException("AddElsa needs to know how Elsa runs. Call UseEmbedded().");
         if (_database is not { } database)
             throw new InvalidOperationException("AddElsa needs a database. Call UseSqlite(...) or UsePostgreSql(...).");
 
-        var policy = _embedded.SchemaMode == ElsaSchemaMode.ApplyMigrations ? EfMigratePolicy.AutoMigrate : EfMigratePolicy.Validate;
-        _services.Configure<EfMigrateOptions>(options => options.Policy = policy);
+        _services.Configure<EfMigrateOptions>(options => options.Policy = _migratePolicy);
         return shell =>
         {
             EmbeddedShell.Configure(shell, _workflows);

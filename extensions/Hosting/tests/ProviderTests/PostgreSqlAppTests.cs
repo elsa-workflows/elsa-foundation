@@ -77,7 +77,6 @@ public sealed class PostgreSqlAppTests : IAsyncLifetime
     }
 
     private TestApp CreateApp() => new(elsa => elsa
-        .UseEmbedded()
         .UsePostgreSql(_database.GetConnectionString())
         .AddActivity<PriceOrder>()
         .AddWorkflow<OrderWorkflow>()

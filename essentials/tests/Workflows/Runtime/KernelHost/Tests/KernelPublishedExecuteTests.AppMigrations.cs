@@ -1,6 +1,6 @@
 using CShells.Lifecycle;
+using Elsa.Hosting;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.HostMigration;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;

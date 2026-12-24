@@ -77,13 +77,13 @@ public sealed class AddElsaTests : IDisposable
     [Fact]
     public async Task By_default_an_app_does_not_start_before_its_database_is_migrated()
     {
-        await using (var unmigrated = Build(ElsaSchemaMode.ValidateOnly, elsa => elsa.AddWorkflow<WaitingWorkflow>()))
+        await using (var unmigrated = Build(elsa => elsa.AddWorkflow<WaitingWorkflow>()))
             await Assert.ThrowsAsync<EfPendingMigrationsException>(() => unmigrated.StartAsync(Token));
 
-        await using (var migrating = Build(ElsaSchemaMode.ValidateOnly, elsa => elsa.AddWorkflow<WaitingWorkflow>()))
+        await using (var migrating = Build(elsa => elsa.AddWorkflow<WaitingWorkflow>()))
             await migrating.MigrateElsaAsync(Token);
 
-        await using var app = Build(ElsaSchemaMode.ValidateOnly, elsa => elsa.AddWorkflow<WaitingWorkflow>());
+        await using var app = Build(elsa => elsa.AddWorkflow<WaitingWorkflow>());
         await app.StartAsync(Token);
     }
 
@@ -104,17 +104,16 @@ public sealed class AddElsaTests : IDisposable
     [InlineData("Data Source=")]
     [InlineData("Data Source=app.db;Password=secret")]
     public void UseSqlite_refuses_a_database_that_is_not_a_plain_file(string connectionString) =>
-        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddElsa(elsa => elsa.UseEmbedded().UseSqlite(connectionString)));
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddElsa(elsa => elsa.UseSqlite(connectionString)));
 
     [Fact]
     public void AddElsa_says_what_is_missing()
     {
-        Assert.Contains("UseEmbedded", Refusal(elsa => elsa.UseSqlite("Data Source=app.db")), StringComparison.Ordinal);
-        Assert.Contains("UseSqlite", Refusal(elsa => elsa.UseEmbedded()), StringComparison.Ordinal);
-        Assert.Contains("once", Refusal(elsa => elsa.UseEmbedded().UseSqlite("Data Source=app.db").UsePostgreSql("Host=db")), StringComparison.Ordinal);
+        Assert.Contains("UseSqlite", Refusal(_ => { }), StringComparison.Ordinal);
+        Assert.Contains("once", Refusal(elsa => elsa.UseSqlite("Data Source=app.db").UsePostgreSql("Host=db")), StringComparison.Ordinal);
 
-        var services = new ServiceCollection().AddElsa(elsa => elsa.UseEmbedded().UseSqlite("Data Source=app.db"));
-        Assert.Throws<InvalidOperationException>(() => services.AddElsa(elsa => elsa.UseEmbedded().UseSqlite("Data Source=app.db")));
+        var services = new ServiceCollection().AddElsa(elsa => elsa.UseSqlite("Data Source=app.db"));
+        Assert.Throws<InvalidOperationException>(() => services.AddElsa(elsa => elsa.UseSqlite("Data Source=app.db")));
 
         static string Refusal(Action<ElsaBuilder> configure) =>
             Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddElsa(configure)).Message;
@@ -147,12 +146,11 @@ public sealed class AddElsaTests : IDisposable
 
     private async Task<TestApp> StartAsync(Action<ElsaBuilder> configure)
     {
-        var app = Build(ElsaSchemaMode.ApplyMigrations, configure);
+        var app = Build(elsa => configure(elsa.ApplyMigrationsAtStart()));
         await app.StartAsync(Token);
         return app;
     }
 
-    private TestApp Build(ElsaSchemaMode schemaMode, Action<ElsaBuilder> configure) => new(elsa => configure(elsa
-        .UseEmbedded(options => options.SchemaMode = schemaMode)
+    private TestApp Build(Action<ElsaBuilder> configure) => new(elsa => configure(elsa
         .UseSqlite($"Data Source={Path.Join(_directory.FullName, "app.db")};Pooling=False")));
 }

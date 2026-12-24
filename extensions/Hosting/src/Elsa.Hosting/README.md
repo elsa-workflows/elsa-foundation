@@ -6,7 +6,6 @@ Adds Elsa to a .NET app and runs workflows written in C#. The [HelloElsa sample]
 using Elsa.Hosting;
 
 builder.Services.AddElsa(elsa => elsa
-    .UseEmbedded()
     .UsePostgreSql(connectionString)
     .AddActivity<PriceOrder>()
     .AddWorkflow<OrderWorkflow>());
@@ -15,8 +14,6 @@ var app = builder.Build();
 if (args.Contains("--migrate-elsa")) { await app.MigrateElsaAsync(); return; }
 await app.RunAsync();
 ```
-
-`MigrateElsaAsync` is in the namespace `Elsa.Persistence.EntityFramework.HostMigration`.
 
 ## Write a workflow
 
@@ -63,7 +60,7 @@ var result = await runner.RunAsync<OrderWorkflow, OrderRequest, decimal>(new("A-
 
 ## What to know
 
-- **Starting.** Elsa starts and stops with the host. By default it only checks its tables and refuses to start when a migration is missing. For development, `UseEmbedded(options => options.SchemaMode = ElsaSchemaMode.ApplyMigrations)` applies them at start.
+- **Starting.** Elsa starts and stops with the host. By default it only checks its tables and refuses to start when a migration is missing. For development, `ApplyMigrationsAtStart()` applies them at start.
 - **Changing a workflow.** The app publishes its workflows when it starts. New runs use the new code. Runs that started before keep the version they started with. While two releases of an app run side by side, the one that started last decides.
 - **Renaming a workflow class** makes it a new workflow. The old one stays published.
 - **Databases.** PostgreSQL can be shared by any number of instances. SQLite is for development and single-process apps. The engine keeps its runs in a second file: `app.db` gets `app.engine.db`.

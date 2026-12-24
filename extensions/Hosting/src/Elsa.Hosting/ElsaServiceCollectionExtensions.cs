@@ -1,6 +1,5 @@
 using CShells.DependencyInjection;
 using CShells.Lifecycle;
-using Elsa.Persistence.EntityFramework.HostMigration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Hosting;
@@ -9,10 +8,10 @@ namespace Elsa.Hosting;
 public static class ElsaServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds Elsa to this app. It starts and stops with the host, and an app applies its database migrations with
+    /// Adds Elsa to this app and runs the workflow engine inside it, for one tenant. It starts and stops with the host, and an app applies its database migrations with
     /// <see cref="ElsaMigrationHostExtensions.MigrateElsaAsync"/>.
     /// </summary>
-    /// <example><code>services.AddElsa(elsa => elsa.UseEmbedded().UseSqlite("Data Source=app.db").AddWorkflow&lt;OrderWorkflow&gt;());</code></example>
+    /// <example><code>services.AddElsa(elsa => elsa.UseSqlite("Data Source=app.db").AddWorkflow&lt;OrderWorkflow&gt;());</code></example>
     public static IServiceCollection AddElsa(this IServiceCollection services, Action<ElsaBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(services);
