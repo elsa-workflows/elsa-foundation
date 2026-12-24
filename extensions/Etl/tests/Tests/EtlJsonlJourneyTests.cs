@@ -15,7 +15,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1190: JSON Lines runs through the real worker, store and child worker processes.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlJsonlJourneyTests : EtlJourneyTestBase
 {
     // Four records over two partitions: Ada and Bram are accepted, skip is filtered, the broken line is rejected.
     private const string JsonlJourneySource =

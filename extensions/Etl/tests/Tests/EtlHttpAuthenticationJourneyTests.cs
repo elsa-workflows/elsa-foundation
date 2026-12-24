@@ -19,7 +19,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlHttpAuthenticationJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Source_authentication_is_resolved_again_for_a_durable_retry_and_rotation_reaches_the_wire()

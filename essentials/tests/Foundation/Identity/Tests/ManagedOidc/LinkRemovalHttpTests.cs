@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class LinkRemovalHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Theory]
     [InlineData(false, false)]
@@ -156,23 +156,5 @@ public sealed partial class ExternalAuthenticationHttpTests
         state = await AccessDocument(administrator, $"/users/{user}/links");
         using var removed = await ManagementPost(host, administrator, $"/users/{user}/links/remove", RemoveRequest(state, "company"));
         Assert.Equal(HttpStatusCode.OK, removed.StatusCode); Assert.Equal(user, (await Session(partner)).Subject);
-    }
-
-    private static async Task<string> SignInCompanyAndPartner(HttpHost host, HttpClient company, HttpClient partner)
-    {
-        var callback = await host.StartAndAuthorize(company);
-        using (var returned = await company.GetAsync(callback)) Assert.Equal(HttpStatusCode.Found, returned.StatusCode);
-        var user = (await Session(company)).Subject!; await LinkPartnerToSameUser(host, user);
-        callback = await host.StartAndAuthorize(partner, "partner");
-        using (var returned = await partner.GetAsync(callback)) Assert.Equal(HttpStatusCode.Found, returned.StatusCode);
-        Assert.Equal(user, (await Session(partner)).Subject); return user;
-    }
-
-    private static Dictionary<string, object?> RemoveRequest(JsonElement state, string provider)
-    {
-        var link = state.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("provider").GetString() == provider);
-        return new() { ["provider"] = provider, ["issuer"] = link.GetProperty("issuer").GetString(), ["subject"] = link.GetProperty("subject").GetString(),
-            ["expectedLinkRevision"] = link.GetProperty("revision").GetString(), ["expectedUserRevision"] = state.GetProperty("userRevision").GetString(),
-            ["expectedCatalogRevision"] = state.GetProperty("catalogRevision").GetString() };
     }
 }

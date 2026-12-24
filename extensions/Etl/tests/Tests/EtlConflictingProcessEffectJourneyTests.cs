@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlConflictingProcessEffectJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Actual_replacement_worker_refuses_conflicting_published_effect_without_advancing_cursor()

@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1197: keyed SQL delivery through the real worker and store, on the SQLite test engine.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlSqlJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task A_csv_pipeline_upserts_its_accepted_records_into_a_keyed_table_with_one_ledger_row_per_batch()
@@ -87,13 +87,6 @@ public sealed partial class EtlRuntimeJourneyTests
         Assert.Contains(committed[0], ledger);
     }
 
-    private static async Task<EtlRunView> AdmitAndWaitAsync(RuntimeFiles files, Microsoft.Extensions.Hosting.IHost host,
-        EtlInvocation invocation, EtlStoreStatus expected = EtlStoreStatus.Applied)
-    {
-        await files.AdmitAsync(host, invocation, expected);
-        return await files.WaitForTerminalAsync(host, invocation.RunId);
-    }
-
     private static EtlPipelineV2 SqlPipeline() => CsvRoutePipeline("csv", csvErrors: false) with
     {
         Routes = new(new EtlSqlDestination("warehouse", "people", ["id"]), new EtlJsonlDestination("errors")),
@@ -105,26 +98,4 @@ public sealed partial class EtlRuntimeJourneyTests
         TenantId = scope.TenantId, PersistencePartition = scope.PersistencePartition, Alias = "warehouse", Role = "MainOutput",
         Revision = "v1", Provider = "sqlite", ConnectionString = connectionString, AllowedTables = ["people"]
     };
-
-    private static void ExecuteSql(string connectionString, string sql)
-    {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
-    }
-
-    private static string[] QuerySql(string connectionString, string sql)
-    {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        using var reader = command.ExecuteReader();
-        var rows = new List<string>();
-        while (reader.Read())
-            rows.Add(string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "" : Convert.ToString(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture))));
-        return rows.ToArray();
-    }
 }

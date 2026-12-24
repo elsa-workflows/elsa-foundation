@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1198: SQL snapshot reads through the real worker, store and child worker processes, on the SQLite test engine.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlSqlSourceJourneyTests : EtlJourneyTestBase
 {
     // Four rows over two partitions: Ada, Bram and Cleo are accepted; the NULL name is rejected to the error route.
     private const string SqlSourceRows = "INSERT INTO people VALUES (1, 'Ada'), (2, NULL), (3, 'Bram'), (4, 'Cleo')";
