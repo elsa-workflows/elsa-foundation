@@ -275,10 +275,14 @@ last published version and carries no prerelease label: `4.0.31-preview` becomes
 preview and is left out. The versions follow `publish-state`'s tip, so a preview published afterwards makes the
 candidate stale; compare the `state_commit` in its `plan.json`.
 
-The run uploads the packages, their SBOMs and the plan, and publishes nothing. It is refused on `main`, because image
-builds and the publish job take runs from `main` only. Packing fails when a stable package depends on a prerelease one
+The run uploads the packages, their SBOMs and the plan, attests them, and publishes nothing. To verify a candidate or
+released package, pass its branch: `verify.py <package> --source-ref refs/heads/release/4.0`. NuGet.org adds a
+signature to the archive, so verify the file from the release artifact. It is refused on `main`, because image builds
+and the publish job take runs from `main` only. Packing fails when a stable package depends on a prerelease one
 (NU5104). `publish` refuses versions without a prerelease label, so emptying `ElsaPrereleaseLabel` cannot start a
-stable release by accident. The order of a whole release is in [Releasing Elsa 4.0](../../docs/contributing/releasing.md).
+stable release by accident. After the Release workflow has pushed the packages, `record-release --plan-dir <dir>`
+writes their versions to `publish-state`, once. The order of a whole release is in [Releasing Elsa
+4.0](../../docs/contributing/releasing.md).
 
 ## Repair
 

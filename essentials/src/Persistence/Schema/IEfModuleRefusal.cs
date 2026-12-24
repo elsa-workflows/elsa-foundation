@@ -8,7 +8,8 @@ namespace Elsa.Persistence.Schema;
 /// </summary>
 /// <remarks>
 /// Implemented by the exceptions that stop a module's shell from activating for a reason an operator resolves outside the
-/// host: pending migrations, a contracting migration that may not be applied yet, and the finalization gate's refusal.
+/// host: pending migrations, a contracting migration that may not be applied yet, a database another version created, and the
+/// finalization gate's refusal.
 /// None of the members carries a connection string or any other restored secret.
 /// </remarks>
 public interface IEfModuleRefusal
@@ -21,6 +22,9 @@ public interface IEfModuleRefusal
 
     /// <summary><see cref="Code"/> for a module the finalization gate refuses to activate.</summary>
     const string SchemaActivationRefusedCode = "schema-activation-refused";
+
+    /// <summary><see cref="Code"/> for a module whose migrations cannot continue from what the database holds.</summary>
+    const string IncompatibleStoreCode = "incompatible-store";
 
     /// <summary>
     /// What a <see cref="Command"/> prints for <c>--host</c> when its author does not know the host's directory. A host that

@@ -4,6 +4,7 @@ runner=${1:?Pass the path to Kernel.Native.Run.dll}
 
 dotnet "$runner" sqlite-shipped-install
 dotnet "$runner" sqlite-root-ingress
+dotnet "$runner" worker-index-startup sqlite
 dotnet "$runner" shipped-child-workflows sqlite in-batch
 # A restarted owner settles a protected parent from its child's store-written completion notice (#6350).
 dotnet "$runner" inline-root-promotion sqlite in-batch

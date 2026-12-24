@@ -136,7 +136,9 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
 
         try
         {
-            var commit = state.Write(Updated(record, recorded, computation.Commit), plan.StateCommit, Message(plan, recorded));
+            var commit = state.Write(
+                Updated(record, recorded.Select(outcome => new PublishedPackage(outcome.PackageId, PackageVersionNumber.Parse(outcome.Version, outcome.PackageId), computation.Commit)), computation.Commit),
+                plan.StateCommit, Message(plan, recorded));
             log.WriteLine($"Recorded {recorded.Length} package(s) on {GitPublishState.DefaultBranch} as {commit}.");
             return new PublishReport(plan, outcomes, commit, failure);
         }
@@ -313,12 +315,11 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
     }
 
     /// <summary>The record with an entry for each recorded package, and this commit as its latest publish; no entry is removed (FR-014).</summary>
-    private static PublishedVersions Updated(PublishedVersions record, IReadOnlyList<PackageOutcome> recorded, string commit)
+    internal static PublishedVersions Updated(PublishedVersions record, IEnumerable<PublishedPackage> published, string commit)
     {
-        var ids = recorded.Select(outcome => outcome.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new PublishedVersions(commit, record.Packages
-            .Where(entry => !ids.Contains(entry.PackageId))
-            .Concat(recorded.Select(outcome => new PublishedPackage(outcome.PackageId, PackageVersionNumber.Parse(outcome.Version, outcome.PackageId), commit))));
+        var entries = published.ToArray();
+        var ids = entries.Select(entry => entry.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new PublishedVersions(commit, record.Packages.Where(entry => !ids.Contains(entry.PackageId)).Concat(entries));
     }
 
     private static string Message(PublishPlan plan, IReadOnlyList<PackageOutcome> recorded)

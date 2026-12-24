@@ -193,12 +193,13 @@ jobs:
   attest:
     name: Attest affected packages
     needs: pack
-    # Attestation requires the same explicit authority and plan as the package writer.
+    # Attestation requires the same explicit authority and plan as the package writer, or a release candidate, whose
+    # packages a later promotion publishes unchanged.
     if: >-
-      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main'
-      && github.event_name == 'workflow_dispatch'
+      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch'
+      && (needs.pack.outputs.mode == 'candidate' || (github.ref == 'refs/heads/main'
       && ((inputs.publish == true && needs.pack.outputs.mode == 'publish')
-      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))
+      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))))
       && needs.pack.outputs.affected != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
