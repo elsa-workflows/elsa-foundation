@@ -18,6 +18,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
     /// <summary>How a run is started, where a test needs other than the usual.</summary>
     public sealed record Options
     {
+        public PersistenceMode? Mode { get; init; }
         public int ActivitiesPerTurn { get; init; } = 1000;
         public JsonObject? Input { get; init; }
         public WorkflowDeclaredInput[] Inputs { get; init; } = [];
@@ -63,7 +64,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
         var plain = Compiled.Executable(root, variables);
         return new WorkflowExecutable(plain.Identity, root, plain.ResumeTargets, plain.CreatedAt, plain.CompatibilityMetadata,
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, options.Inputs), dependencies: null,
-            runtimeRequirements: null, storageDriverRequirements: null, plain.IncidentStrategy, persistenceMode: null, variables, valuePolicies: null,
+            runtimeRequirements: null, storageDriverRequirements: null, plain.IncidentStrategy, options.Mode, variables, valuePolicies: null,
             options.OutputDrivers);
     }
 
