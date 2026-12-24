@@ -8,7 +8,8 @@
   "exitCode": 1,
   "redacted": true,
   "options": {
-    "allVersions": false
+    "allVersions": false,
+    "sourceHttpTimeout": "00:01:40"
   },
   "summary": {
     "definitions": 38,

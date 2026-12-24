@@ -990,7 +990,6 @@ public sealed class Elsa3ExpressionRewriter(
     private static string FinalCompletion(string? selection) =>
         selection is null ? string.Empty : $"\nreturn complete(undefined, {selection});";
 
-    /// <summary>The <c>return</c> statements outside every function, which Elsa 3 allowed and evaluated as the result.</summary>
     /// <summary>
     /// Whether a statement never completes normally: every path through it returns or throws. Loops, switches and
     /// labelled statements are not followed; they count as able to complete.
@@ -1005,6 +1004,7 @@ public sealed class Elsa3ExpressionRewriter(
         _ => false,
     };
 
+    /// <summary>The <c>return</c> statements outside every function, which Elsa 3 allowed and evaluated as the result.</summary>
     private static void CollectTopLevelReturns(Node node, List<ReturnStatement> returns)
     {
         foreach (var child in node.ChildNodes)
