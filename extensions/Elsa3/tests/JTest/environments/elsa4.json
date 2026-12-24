@@ -22,6 +22,10 @@
         "writeHttpResponseStatus": "Completed"
     },
     "xmlRequestBodyStatusCode": 202,
+    "acceptedStatusCode": 202,
+    "dispatchOutputName": "Output",
+    "workflowOutputValue": ".value",
+    "bigDataFilePath": "${BIG_DATA_FILE}",
     "storedCorrelationHeader": "['Correlation-ID']",
     "aliasChangedArrayLength": 4,
     "aliasChangeWarningCount": 2
