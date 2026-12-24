@@ -645,7 +645,7 @@ it("keeps local edits visible when a shared draft save detects a stale revision"
   await editFirstForm();
   const name = [...container.querySelectorAll("label")].find(item => item.textContent?.startsWith("Name"))!.control as HTMLInputElement;
   await input(name, "Edited purchase"); await click("Save");
-  expect(container.textContent).toContain("This form changed elsewhere");
+  await vi.waitFor(() => expect(container.textContent).toContain("This form changed elsewhere"));
   expect(name.value).toBe("Edited purchase");
   expect(post.mock.calls[0][1]).toMatchObject({ revision: 0, form: { id: "purchase", name: "Edited purchase" } });
 });
