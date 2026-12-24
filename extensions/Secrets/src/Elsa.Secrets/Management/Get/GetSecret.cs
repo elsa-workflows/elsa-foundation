@@ -1,0 +1,14 @@
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Persistence;
+
+namespace Elsa.Secrets.Management.Get;
+
+internal sealed class GetSecret(ISecretRepository repository, ISecretNameValidator nameValidator, SecretModelMapper mapper)
+{
+    public async ValueTask<SecretMetadata?> HandleAsync(string tenantId, string name, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        var secret = await repository.FindAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
+        return secret is { Status: not SecretStatus.Deleted } ? mapper.Map(secret) : null;
+    }
+}

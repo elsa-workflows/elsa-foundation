@@ -24,4 +24,32 @@ public sealed class Secret
         .Where(x => x.Status == SecretStatus.Active && !x.IsExpired())
         .OrderByDescending(x => x.Version)
         .FirstOrDefault();
+
+    /// <summary>Retires every active version and makes a new one current.</summary>
+    public SecretVersion AddVersion(SecretPayload payload, DateTimeOffset? expiresAt, DateTimeOffset now)
+    {
+        SetActiveVersions(SecretStatus.Retired);
+        var version = new SecretVersion
+        {
+            Version = Versions.Count == 0 ? 1 : Versions.Max(x => x.Version) + 1,
+            CreatedAt = now,
+            ExpiresAt = expiresAt,
+            Payload = payload
+        };
+        Versions.Add(version);
+        Status = SecretStatus.Active;
+        return version;
+    }
+
+    public void Revoke()
+    {
+        SetActiveVersions(SecretStatus.Revoked);
+        Status = SecretStatus.Revoked;
+    }
+
+    private void SetActiveVersions(SecretStatus status)
+    {
+        foreach (var version in Versions.Where(x => x.Status == SecretStatus.Active))
+            version.Status = status;
+    }
 }
