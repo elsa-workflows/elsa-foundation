@@ -1,6 +1,6 @@
 <!--
 SYNC IMPACT REPORT — 6.1.1 -> 7.0.0 (2026-12-24)
-MAJOR: §2.1, §2.2 and §2.20 redefined by ADR 0103. A layer is a dependency rule, not a project: a `.Core` project exists only when something outside the module uses it, and a module groups its code by capability and operation. Endpoints live in their module. Folders are not named after kinds of types. `.Persistence.Core` is retired. Each rule applies to a module from the pull request that moves it.
+MAJOR: §2.1, §2.2, §2.9 and §2.20 redefined by ADR 0103. A layer is a dependency rule, not a project: a `.Core` project exists only when something outside the module uses it, and a module groups its code by capability and operation. Endpoints live in their module. Folders are not named after kinds of types. `.Persistence.Core` is retired. Each rule applies to a module from the pull request that moves it.
 Templates requiring updates: .specify/memory/constitution.md (re-pin v7.0.0); docs/contributing/review-checklist.md (§2.1, §2.2, §2.20). Speckit templates pin no layout.
 Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103), on his authority alone; open to revision if Joey Barten or Frans van Ek dissent, as with 6.0.0. Reports before 7.0.0 are removed; git keeps them.
 -->
@@ -122,7 +122,7 @@ An extension method body over **three lines** is reviewed before merge. Branchin
 
 The framework mandates no base `DbContext`, no `IEntitySavingHandler`/`IEntityLoadingHandler`, no `I<App>DbContext`. Consumer-owned `DbContext` types stay first-class and MUST be able to install application mappings and contracts without inheriting an application base context; a base context is an opt-in capability of the derived constitution. The only contract-layer constraint is `where TDbContext : DbContext`.
 
-Persistence invariants (immutable properties, audit timestamps, tenant scoping, append-only) belong to the model and hold on every provider. `*.Persistence.Core` carries store contracts, persistence models and invariants, never provider mechanism; `*.Persistence.<Provider>` enforces them its own way.
+Persistence invariants (immutable properties, audit timestamps, tenant scoping, append-only) belong to the model and hold on every provider. Store contracts, stored models and their invariants live in the module, next to the code that uses them, and in its `.Core` only when something outside the module needs them (§2.1). They never name a provider mechanism; `*.Persistence.<Provider>` enforces them its own way.
 
 **§2.9.1 Domain-level "shadow" properties.** A persistence-only field is a real entity property omitted from the read interface (`I<Entity>`), never a provider shadow property; those are for provider bookkeeping the application never touches ([rationale](../../docs/reference/architecture-rationale.md#domain-level-shadow-properties)).
 
