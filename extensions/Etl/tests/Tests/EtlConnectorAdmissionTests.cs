@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlConnectorAdmissionTests : EtlJourneyTestBase
 {
     [Theory]
     [InlineData(false, "etl.binding-unavailable")]

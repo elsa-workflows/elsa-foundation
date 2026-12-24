@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlHttpAttemptReplacementJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Http_attempt_replacement_keeps_capacity_through_cancellation_and_reuses_the_published_page_once()

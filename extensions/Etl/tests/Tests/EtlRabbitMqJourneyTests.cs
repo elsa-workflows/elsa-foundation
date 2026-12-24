@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1200: RabbitMQ delivery with publisher confirms through the real worker and store, on a test publisher.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlRabbitMqJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task A_csv_pipeline_publishes_each_accepted_record_as_one_confirmed_message()

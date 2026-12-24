@@ -8,10 +8,8 @@ namespace Elsa.Etl.Tests;
 /// Captures the spec 1192 continuous-run fixture in <c>Shared/Fixtures/Continuous1192</c>. It only runs when
 /// <c>ETL_1192_FIXTURE_CAPTURE_PATH</c> names the database to write, on the 1192 writer the fixture README names.
 /// </summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlContinuousFixtureCaptureTests : EtlJourneyTestBase
 {
-    internal const int Continuous1192FixturePort = 29196;
-
     [Fact]
     public async Task Capture_the_spec_1192_continuous_run_fixture()
     {
