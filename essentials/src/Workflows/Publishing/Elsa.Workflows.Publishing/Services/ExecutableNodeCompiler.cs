@@ -1224,16 +1224,13 @@ public sealed class ExecutableNodeCompiler(
         // reflects the matching method back at resume time. Activities without resume targets (all existing
         // activities) contribute nothing, so the map stays empty for them.
         var resumeTargets = new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal);
+        var installedKeys = InstalledRegistry?.All.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
 
         foreach (var node in root.DescendantsAndSelf())
         {
             if (precompiledNodeIds?.Contains(node.ExecutableNodeId) == true)
                 continue;
-            var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities);
-            if (activityType is null &&
-                wellKnownTypeRegistry.TryGetTypeOrDefault(node.ActivityType, out var registeredActivityType) &&
-                registeredActivityType != typeof(object))
-                activityType = registeredActivityType;
+            var activityType = ResumeTargetDeclaration(node, installedKeys);
             if (activityType is null)
                 continue;
 
@@ -1266,6 +1263,26 @@ public sealed class ExecutableNodeCompiler(
         }
 
         return resumeTargets;
+    }
+
+    private Type? ResumeTargetDeclaration(ExecutableNode node, IReadOnlySet<string>? installedKeys)
+    {
+        if (node.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity && installedKeys?.Contains(node.ActivityType) == true)
+        {
+            var alias = ClrActivityTypeResolver.ReadAlias(node.Descriptor);
+            var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, node.ActivityType, node.ActivityTypeVersion);
+            if (registration?.ImplementationType is not { } implementation)
+                return null;
+
+            // Both the catalog key and the historical CLR name can identify the selected declaration.
+            return alias == node.ActivityType || alias == TypeAliasConvention.CanonicalAlias(implementation) ||
+                (wellKnownTypeRegistry.TryGetTypeOrDefault(alias, out var aliasedType) && aliasedType == implementation)
+                ? implementation : null;
+        }
+
+        var legacy = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities);
+        return legacy ?? (wellKnownTypeRegistry.TryGetTypeOrDefault(node.ActivityType, out var aliasedActivity) && aliasedActivity != typeof(object)
+            ? aliasedActivity : null);
     }
 
     private static void ValidateResumeTargetSignature(Type activityType, MethodInfo method)
