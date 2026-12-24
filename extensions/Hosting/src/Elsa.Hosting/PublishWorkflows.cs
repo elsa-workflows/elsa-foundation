@@ -1,7 +1,7 @@
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Tasks.Core;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;

@@ -14,7 +14,7 @@ using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 using WhileActivity = Elsa.Activities.While.Activities.While;
 
 // The namespace of the builder these methods extend, so that a workflow class needs no extra using.
-namespace Elsa.Workflows.Design.Core.Authoring;
+namespace Elsa.Workflows;
 
 /// <summary>
 /// Branches, loops and parallel steps for workflows written in C#. The delegates only describe the steps: each one runs once,

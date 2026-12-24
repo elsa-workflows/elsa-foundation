@@ -1,6 +1,5 @@
 using Elsa.Activities;
-using Elsa.Workflows.Design.CodeGeneration.Generated;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 
 namespace Elsa.Hosting.Tests;
 
@@ -139,6 +138,11 @@ public sealed class TotalWorkflow : WorkflowDefinition<Basket, decimal>
         });
         workflow.Return(total.Value);
     }
+}
+
+public sealed class NoResultWorkflow : WorkflowDefinition<Basket>
+{
+    protected override void Build(IWorkflowBuilder<Basket> workflow) => workflow.WriteLine(text: workflow.From(basket => basket.To.City));
 }
 
 /// <summary>A variable can belong to a branch or a loop body. It starts again on each pass.</summary>

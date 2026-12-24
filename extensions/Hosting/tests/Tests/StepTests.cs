@@ -1,4 +1,4 @@
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 using Xunit;
 
 namespace Elsa.Hosting.Tests;
@@ -52,6 +52,13 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
     }
 
     [Fact]
+    public async Task A_workflow_can_have_no_result()
+    {
+        var result = await app.Runner.RunAsync<NoResultWorkflow, Basket>(Basket, CancellationToken.None);
+        Assert.Equal(WorkflowRunStatus.Completed, result.Status);
+    }
+
+    [Fact]
     public async Task Classes_need_no_namespace()
     {
         var parcel = new Parcel(ParcelSize.Small, new ParcelAddress("Ghent"));
@@ -91,6 +98,7 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
                 .AddWorkflow<BodyVariableWorkflow>()
                 .AddActivity<PriceLine>()
                 .AddWorkflow<TotalWorkflow>()
+                .AddWorkflow<NoResultWorkflow>()
                 .AddActivity<RouteParcel>()
                 .AddWorkflow<ParcelWorkflow>());
             await _app.StartAsync(CancellationToken.None);

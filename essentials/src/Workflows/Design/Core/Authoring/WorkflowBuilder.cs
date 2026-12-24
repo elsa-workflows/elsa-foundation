@@ -11,17 +11,14 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using RegisteredActivityInputAttribute = ActivityContracts::Elsa.Activities.ActivityInputAttribute;
 
-namespace Elsa.Workflows.Design.Core.Authoring;
+namespace Elsa.Workflows;
 
 /// <summary>
 /// Describes a workflow in C#. The calls add steps, they do not run them: values are read when the workflow runs, with
 /// <see cref="From{T}"/>, <see cref="Expression{T}"/>, a variable, or the result of an earlier activity.
 /// </summary>
-public interface IWorkflowBuilder<TRequest, TResult> : ISequenceBuilder
+public interface IWorkflowBuilder<TRequest> : ISequenceBuilder
 {
-    WorkflowRequestSource<TRequest> Request { get; }
-    ISequenceBuilder Sequence { get; }
-
     /// <summary>Reads a property of the request, such as <c>order => order.Customer.City</c>.</summary>
     WorkflowRequestRead<T> From<T>(System.Linq.Expressions.Expression<Func<TRequest, T>> member);
 
@@ -33,7 +30,11 @@ public interface IWorkflowBuilder<TRequest, TResult> : ISequenceBuilder
     /// as <c>args.name</c>: <c>Expression&lt;bool&gt;("JavaScript", "args.quantity &gt; 10", ("quantity", workflow.From(order => order.Quantity)))</c>.
     /// </summary>
     ExpressionSource<T> Expression<T>(string language, string source, params (string Name, IWorkflowValue Value)[] arguments);
+}
 
+/// <summary>Describes a workflow that returns a <typeparamref name="TResult"/>.</summary>
+public interface IWorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TRequest>
+{
     /// <summary>Ends the workflow with this result.</summary>
     void Return(WorkflowValue<TResult> result);
 }
@@ -47,8 +48,6 @@ public interface ISequenceBuilder
     Variable<T> Variable<T>(string name, T? initialValue = default);
 
     void Set<T>(Variable<T> variable, WorkflowValue<T> value);
-    void Merge<T>(Variable<T> variable, WorkflowValue<T> mergedValue);
-    void Reduce<T>(Variable<T> variable, WorkflowValue<T> reducedValue);
 
     /// <summary>Ties the run to something in your app, such as an order number, so that events can find it.</summary>
     void SetCorrelationId(WorkflowValue<string> correlationId);
@@ -64,8 +63,6 @@ public interface ISequenceBuilder
 
     /// <summary>Ends the workflow with this result, also from within a branch or a loop.</summary>
     void Return<T>(WorkflowValue<T> result);
-
-    void Control(string outcomeKey);
 
     /// <summary>Adds an activity by its version id. Workflow classes use the generated method of the activity instead, such as <c>WriteLine(...)</c>.</summary>
     ActivityCall<TResult> Add<TActivity, TResult>(
@@ -105,11 +102,6 @@ public interface IActivityInputBuilder<TActivity>
     IActivityInputBuilder<TActivity> Value<T>(string inputKey, T? literal);
 }
 
-public sealed class WorkflowRequestSource<TRequest>
-{
-    public WorkflowRequestRead<T> Member<T>(string memberKey) => new(memberKey, []);
-}
-
 public sealed class Variable<T>
 {
     internal Variable(string name, VariableReference authoredReference, string declaringScopeId)
@@ -124,36 +116,43 @@ public sealed class Variable<T>
     public VariableRead<T> Value { get; }
 }
 
-public sealed record ActivityNodeHandle(string NodeId, string ScopeId);
-
-public sealed record ActivityOutcomeSource(ActivityNodeHandle Node, string OutcomeKey);
-
+/// <summary>An activity that was added to the workflow. Later steps read its result.</summary>
 public sealed class ActivityCall<TResult>
 {
-    internal ActivityCall(ActivityNodeHandle node)
+    private readonly string _nodeId;
+    private readonly string _scopeId;
+
+    internal ActivityCall(string nodeId, string scopeId)
     {
-        Node = node;
-        Result = new ActivityResultSource<TResult>(node.NodeId, "$result", node.ScopeId);
+        _nodeId = nodeId;
+        _scopeId = scopeId;
     }
 
-    public ActivityNodeHandle Node { get; }
-    public ActivityResultSource<TResult> Result { get; }
-    public ActivityResultSource<T> Output<T>(string projectionKey) => new(Node.NodeId, projectionKey, Node.ScopeId);
-    public ActivityOutcomeSource Outcome(string outcomeKey) => new(Node, outcomeKey);
+    public ActivityResultSource<TResult> Result => Output<TResult>("$result");
+    public ActivityResultSource<T> Output<T>(string projectionKey) => new(_nodeId, projectionKey, _scopeId);
 }
 
-internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TRequest, TResult>
+internal sealed class WorkflowBuilder<TRequest, TResult>() : WorkflowBuilder<TRequest>(typeof(TResult)), IWorkflowBuilder<TRequest, TResult>
+{
+    public void Return(WorkflowValue<TResult> result) => Return<TResult>(result);
+}
+
+internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
 {
     private readonly HashSet<string> _nodeIds = new(StringComparer.Ordinal) { "root" };
     private readonly SequenceBuilder _root;
+    private readonly Type? _resultType;
     private int _nodeOrdinal;
     private bool _returnsResult;
 
-    public WorkflowBuilder() => _root = new SequenceBuilder(this, "root", "root", null, isWorkflowRoot: true);
+    /// <param name="resultType">What the workflow promises to return, or null when it returns nothing.</param>
+    public WorkflowBuilder(Type? resultType)
+    {
+        _resultType = resultType;
+        _root = new SequenceBuilder(this, "root", "root", null, isWorkflowRoot: true);
+    }
 
-    public WorkflowRequestSource<TRequest> Request { get; } = new();
     public string ScopeId => _root.ScopeId;
-    public ISequenceBuilder Sequence => _root;
 
     public Variable<T> Variable<T>(string name, T? initialValue = default) => _root.Variable(name, initialValue);
 
@@ -171,12 +170,6 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     public void Set<T>(Variable<T> variable, WorkflowValue<T> value)
         => _root.Set(variable, value);
 
-    public void Merge<T>(Variable<T> variable, WorkflowValue<T> mergedValue)
-        => _root.Merge(variable, mergedValue);
-
-    public void Reduce<T>(Variable<T> variable, WorkflowValue<T> reducedValue)
-        => _root.Reduce(variable, reducedValue);
-
     public void SetCorrelationId(WorkflowValue<string> correlationId)
         => _root.SetCorrelationId(correlationId);
 
@@ -189,9 +182,6 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     public void Finish(string outcomeKey = "Done")
         => _root.Finish(outcomeKey);
 
-    public void Control(string outcomeKey)
-        => _root.Control(outcomeKey);
-
     public ActivityCall<TActivityResult> Add<TActivity, TActivityResult>(
         string activityVersionId,
         Action<IActivityInputBuilder<TActivity>>? inputs = null,
@@ -202,22 +192,27 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         Action<IActivityInputBuilder<TActivity>>? inputs = null,
         string? nodeId = null) => _root.AddStructured<TActivity, TActivityResult>(structure, inputs, nodeId);
 
-    public void Return(WorkflowValue<TResult> result)
-        => _root.Return(result);
-
     public void Return<T>(WorkflowValue<T> result)
         => _root.Return(result);
 
     internal WorkflowDefinitionState BuildState()
     {
-        var root = _root.Lower();
-        return new WorkflowDefinitionState(_root.Variables.ToArray(), root, WorkflowRequestInputs.Declare(typeof(TRequest)), _returnsResult ? [ResultOutput()] : [], null);
+        if (_resultType is not null && !_returnsResult)
+            throw new InvalidOperationException(
+                $"The workflow promises a '{_resultType}' but never returns one. Call workflow.Return(...), or derive from WorkflowDefinition<{typeof(TRequest).Name}> when it has no result.");
+
+        return new WorkflowDefinitionState(
+            _root.Variables.ToArray(),
+            _root.Lower(),
+            WorkflowRequestInputs.Declare(typeof(TRequest)),
+            _resultType is null ? [] : [ResultOutput(_resultType)],
+            null);
     }
 
-    private static OutputDefinition ResultOutput() => new(
+    private static OutputDefinition ResultOutput(Type type) => new(
         ICodeFirstWorkflow.ResultOutputName,
         ICodeFirstWorkflow.ResultOutputName,
-        TypeReferenceFactory.FromClrType(typeof(TResult), TypeAliasConvention.CanonicalAlias),
+        TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias),
         StorageDriverType: null,
         DisplayName: "Result",
         Category: null,
@@ -270,7 +265,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         ?? member.Name;
 
     private sealed class SequenceBuilder(
-        WorkflowBuilder<TRequest, TResult> owner,
+        WorkflowBuilder<TRequest> owner,
         string scopeId,
         string nodeId,
         SequenceBuilder? parent,
@@ -303,13 +298,19 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         }
 
         public void Set<T>(Variable<T> variable, WorkflowValue<T> value)
-            => AddVariableWriteIntrinsic(AuthoredWorkflowIntrinsicKind.Set, variable, value);
-
-        public void Merge<T>(Variable<T> variable, WorkflowValue<T> mergedValue)
-            => AddVariableWriteIntrinsic(AuthoredWorkflowIntrinsicKind.Merge, variable, mergedValue);
-
-        public void Reduce<T>(Variable<T> variable, WorkflowValue<T> reducedValue)
-            => AddVariableWriteIntrinsic(AuthoredWorkflowIntrinsicKind.Reduce, variable, reducedValue);
+        {
+            ArgumentNullException.ThrowIfNull(variable);
+            ArgumentNullException.ThrowIfNull(value);
+            EnsureVisible(variable.Value);
+            EnsureVisible(value);
+            AddIntrinsic(
+                WorkflowIntrinsicAuthoringIds.Set,
+                new AuthoredWorkflowIntrinsic(
+                    AuthoredWorkflowIntrinsicKind.Set,
+                    TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias),
+                    variable.Value.AuthoredReference),
+                [new ArgumentState(WorkflowIntrinsicAuthoringInputKeys.Value, value.Lower(), null, null, null, null)]);
+        }
 
         public void SetCorrelationId(WorkflowValue<string> correlationId)
             => AddValueEffectIntrinsic(AuthoredWorkflowIntrinsicKind.SetCorrelationId, correlationId);
@@ -345,21 +346,14 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         public void Return<T>(WorkflowValue<T> result)
         {
             ArgumentNullException.ThrowIfNull(result);
-            if (!typeof(TResult).IsAssignableFrom(typeof(T)))
-                throw new ArgumentException($"The workflow returns '{typeof(TResult)}', not '{typeof(T)}'.", nameof(result));
+            if (owner._resultType is not { } resultType)
+                throw new InvalidOperationException($"The workflow has no result. Derive from WorkflowDefinition<{typeof(TRequest).Name}, {typeof(T).Name}> to return one, or call Finish() to end it.");
+            if (!resultType.IsAssignableFrom(typeof(T)))
+                throw new ArgumentException($"The workflow returns '{resultType}', not '{typeof(T)}'.", nameof(result));
             // The engine has no Return step: a return is the workflow's result output, and then the end.
             owner._returnsResult = true;
             SetOutput(ICodeFirstWorkflow.ResultOutputName, result);
             Finish();
-        }
-
-        public void Control(string outcomeKey)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(outcomeKey);
-            AddIntrinsic(
-                WorkflowIntrinsicAuthoringIds.Control,
-                new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.Control),
-                [new ArgumentState(WorkflowIntrinsicAuthoringInputKeys.Outcome, ArgumentValue.FromClr(outcomeKey, AuthoringExpressionTypes.Literal), null, null, null, null)]);
         }
 
         public ActivityCall<TActivityResult> Add<TActivity, TActivityResult>(
@@ -415,33 +409,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
             inputs?.Invoke(inputBuilder);
             var authoredStructure = structure?.Invoke(new ActivityStructureBuilder(owner, this, nodeId));
             _activities.Add(new ActivityNode(nodeId, activityVersionId, inputBuilder.Build(), [], authoredStructure));
-            var handle = new ActivityNodeHandle(nodeId, ScopeId);
-            return new ActivityCall<TActivityResult>(handle);
-        }
-
-        private void AddVariableWriteIntrinsic<T>(
-            AuthoredWorkflowIntrinsicKind kind,
-            Variable<T> variable,
-            WorkflowValue<T> value)
-        {
-            ArgumentNullException.ThrowIfNull(variable);
-            ArgumentNullException.ThrowIfNull(value);
-            EnsureVisible(variable.Value);
-            EnsureVisible(value);
-            var id = kind switch
-            {
-                AuthoredWorkflowIntrinsicKind.Set => WorkflowIntrinsicAuthoringIds.Set,
-                AuthoredWorkflowIntrinsicKind.Merge => WorkflowIntrinsicAuthoringIds.Merge,
-                AuthoredWorkflowIntrinsicKind.Reduce => WorkflowIntrinsicAuthoringIds.Reduce,
-                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Intrinsic is not a variable write.")
-            };
-            AddIntrinsic(
-                id,
-                new AuthoredWorkflowIntrinsic(
-                    kind,
-                    TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias),
-                    variable.Value.AuthoredReference),
-                [new ArgumentState(WorkflowIntrinsicAuthoringInputKeys.Value, value.Lower(), null, null, null, null)]);
+            return new ActivityCall<TActivityResult>(nodeId, ScopeId);
         }
 
         private void AddValueEffectIntrinsic<T>(AuthoredWorkflowIntrinsicKind kind, WorkflowValue<T> value)
@@ -492,7 +460,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
                     return this;
                 if (argument.Kind == ActivityArgumentKind.Source)
                     sequence.EnsureVisible(argument.Source!);
-                return Add(inputKey, argument.Lower(inputKey, FindInput(inputKey)), argument.Conversion);
+                return Add(inputKey, argument.Lower(inputKey, FindInput(inputKey)));
             }
 
             public IActivityInputBuilder<TActivity> From<T>(string inputKey, IWorkflowValue<T> source)
@@ -515,9 +483,9 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
                         (legacy.Key ?? property.Name) == inputKey);
             }
 
-            private ActivityInputBuilder<TActivity> Add(string inputKey, ArgumentValue value, AuthoredValueConversionRequest? conversion = null)
+            private ActivityInputBuilder<TActivity> Add(string inputKey, ArgumentValue value)
             {
-                _inputs[inputKey] = new ArgumentState(inputKey, value, null, null, null, null, conversion);
+                _inputs[inputKey] = new ArgumentState(inputKey, value, null, null, null, null);
                 return this;
             }
 
@@ -528,7 +496,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     }
 
     private sealed class ActivityStructureBuilder(
-        WorkflowBuilder<TRequest, TResult> owner,
+        WorkflowBuilder<TRequest> owner,
         SequenceBuilder parent,
         string nodeId) : IActivityStructureBuilder
     {
@@ -557,9 +525,6 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
 internal static class WorkflowIntrinsicAuthoringIds
 {
     public const string Set = "elsa.intrinsic.set@1";
-    public const string Merge = "elsa.intrinsic.merge@1";
-    public const string Reduce = "elsa.intrinsic.reduce@1";
-    public const string Control = "elsa.intrinsic.control@1";
     public const string SetCorrelationId = "elsa.intrinsic.set-correlation-id@1";
     public const string SetInstanceName = "elsa.intrinsic.set-instance-name@1";
     public const string SetOutput = "elsa.intrinsic.set-output@1";

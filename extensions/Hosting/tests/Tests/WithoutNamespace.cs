@@ -1,6 +1,5 @@
 using Elsa.Activities;
-using Elsa.Workflows.Design.CodeGeneration.Generated;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 
 // These classes have no namespace on purpose, as the classes in a top-level Program.cs.
 public sealed record Parcel(ParcelSize Size, ParcelAddress To);

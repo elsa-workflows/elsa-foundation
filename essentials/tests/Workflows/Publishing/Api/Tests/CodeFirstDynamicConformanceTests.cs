@@ -15,11 +15,10 @@ using Elsa.Activities.Sequence.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Entities;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
-using Elsa.Workflows.Design.CodeGeneration.Generated;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -54,7 +53,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None));
 
-        var state = new RegisteredNoteWorkflow().Compile();
+        var state = Compile(new RegisteredNoteWorkflow());
         var child = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
         Assert.Equal("note", child.NodeId);
         Assert.Equal("Acme.Note", entry.ActivityTypeKey);
@@ -82,7 +81,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), registry);
         var versions = (await source.Read(CancellationToken.None)).ToDictionary(entry => entry.ActivityTypeKey, StringComparer.Ordinal);
 
-        var state = new StockActivityWorkflow().Compile();
+        var state = Compile(new StockActivityWorkflow());
         var nodes = Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities
             .ToDictionary(node => node.NodeId, StringComparer.Ordinal);
 
@@ -165,7 +164,7 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(registration.Descriptor.Version, entry.Version);
         Assert.Equal(new[] { "Break" }, DeclaredPortKeys(entry.DesignFacets));
         var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
-        var state = new StockBreakWorkflow().Compile();
+        var state = Compile(new StockBreakWorkflow());
         var authored = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
         Assert.Equal(versionId, authored.ActivityVersionId);
         var version = new ActivityDefinitionVersion(entry.Version, "break-definition")
@@ -282,7 +281,7 @@ public sealed class CodeFirstDynamicConformanceTests
     [InlineData(true)]
     public async Task Typed_authoring_and_publication_use_the_same_input_member_contract(bool sourceLiteral)
     {
-        var state = new MemberScopedWorkflow(sourceLiteral).Compile();
+        var state = Compile(new MemberScopedWorkflow(sourceLiteral));
         var child = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
         var authored = Assert.Single(child.Inputs).Value.Value!.Value;
         Assert.Equal("retained name", authored.GetProperty("member_name").GetString());
@@ -298,7 +297,7 @@ public sealed class CodeFirstDynamicConformanceTests
     [Fact]
     public async Task EquivalentGeneratedCodeFirstAndDynamicDefinitionsCompileToTheSameCanonicalBindingsAndHash()
     {
-        var codeFirstState = new ConformanceWorkflow().Compile();
+        var codeFirstState = Compile(new ConformanceWorkflow());
         var dynamicState = DynamicState();
 
         var codeFirst = await CompileAsync(codeFirstState);
@@ -341,7 +340,7 @@ public sealed class CodeFirstDynamicConformanceTests
     [Fact]
     public async Task CodeFirstAndDynamicDefinitionsReceiveTheSamePublicationValidation()
     {
-        var codeFirstState = new InvalidLiteralWorkflow().Compile();
+        var codeFirstState = Compile(new InvalidLiteralWorkflow());
         var dynamicState = InvalidLiteralDynamicState();
 
         var codeFirst = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(codeFirstState));
@@ -350,6 +349,8 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(dynamic.Message, codeFirst.Message);
         Assert.Contains("cannot be converted to alias 'Int32'", codeFirst.Message, StringComparison.Ordinal);
     }
+
+    private static WorkflowDefinitionState Compile(ICodeFirstWorkflow workflow) => workflow.Compile();
 
     private static async Task<WorkflowExecutable> CompileAsync(WorkflowDefinitionState state,
         List<ActivityDefinitionVersion>? activityVersions = null, Elsa.Activities.IActivityRegistry? installedRegistry = null)
@@ -523,12 +524,12 @@ public sealed class CodeFirstDynamicConformanceTests
         return services.BuildServiceProvider().GetRequiredService<IActivityStructureService>();
     }
 
-    private sealed class MemberScopedWorkflow(bool sourceLiteral) : WorkflowDefinition<ConformanceRequest, string>
+    private sealed class MemberScopedWorkflow(bool sourceLiteral) : WorkflowDefinition<ConformanceRequest>
     {
-        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        protected override void Build(IWorkflowBuilder<ConformanceRequest> workflow)
         {
             var value = new MemberScopedLiteral { Name = "retained name" };
-            workflow.Sequence.Add<MemberScopedActivity, string>(MemberVersionId, inputs =>
+            workflow.Add<MemberScopedActivity, string>(MemberVersionId, inputs =>
             {
                 if (sourceLiteral) inputs.From("payload-custom", workflow.Value(value));
                 else inputs.Value("payload-custom", value);
@@ -536,48 +537,43 @@ public sealed class CodeFirstDynamicConformanceTests
         }
     }
 
-    private sealed class RegisteredNoteWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    private sealed class RegisteredNoteWorkflow : WorkflowDefinition<ConformanceRequest>
     {
-        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        protected override void Build(IWorkflowBuilder<ConformanceRequest> workflow)
         {
-            var call = workflow.Sequence.RegisteredNoteActivity(inputs: "hello", nodeId: "note");
+            var call = workflow.RegisteredNoteActivity(inputs: "hello", nodeId: "note");
             ActivityResultSource<string> result = call.Result;
-            Assert.Equal("note", call.Node.NodeId);
-            Assert.Equal("Written", call.Outcomes.Written.OutcomeKey);
-            Assert.NotNull(result);
+            Assert.Equal(("note", "$result"), (result.ProducerNodeId, result.ProjectionKey));
         }
     }
 
-    private sealed class StockBreakWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    private sealed class StockBreakWorkflow : WorkflowDefinition<ConformanceRequest>
     {
-        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        protected override void Build(IWorkflowBuilder<ConformanceRequest> workflow)
         {
-            var call = workflow.Sequence.Break(nodeId: "break");
+            var call = workflow.Break(nodeId: "break");
             ActivityResultSource<ActivityUnit> result = call.Result;
             Assert.Equal("$result", result.ProjectionKey);
-            Assert.Equal("Break", call.Outcomes.Break.OutcomeKey);
         }
     }
 
-    private sealed class StockActivityWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    private sealed class StockActivityWorkflow : WorkflowDefinition<ConformanceRequest>
     {
-        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        protected override void Build(IWorkflowBuilder<ConformanceRequest> workflow)
         {
-            workflow.Sequence.WriteLine(text: "ready", nodeId: "line");
-            workflow.Sequence.WriteLines(nodeId: "lines");
-            workflow.Sequence.Fault(nodeId: "fault");
-            workflow.Sequence.Event(eventName: "wake", nodeId: "event");
+            workflow.WriteLine(text: "ready", nodeId: "line");
+            workflow.WriteLines(nodeId: "lines");
+            workflow.Fault(nodeId: "fault");
+            workflow.Event(eventName: "wake", nodeId: "event");
 
-            var request = workflow.Sequence.SendHttpRequest(
+            var request = workflow.SendHttpRequest(
                 url: new Uri("https://example.invalid/"), method: "GET", nodeId: "request");
             ActivityResultSource<int?> status = request.Outputs.StatusCode;
             ActivityResultSource<string> body = request.Outputs.ResponseBody;
             workflow.Switch(body, new() { ["ready"] = ready => ready.WriteLine(text: "matched") }, nodeId: "switch");
 
-            Assert.Equal("request", request.Node.NodeId);
             Assert.Equal(("request", "$result"), (request.Result.ProducerNodeId, request.Result.ProjectionKey));
             Assert.Equal(("request", "StatusCode"), (status.ProducerNodeId, status.ProjectionKey));
-            Assert.Equal(("request", "Timeout"), (request.Outcomes.Timeout.Node.NodeId, request.Outcomes.Timeout.OutcomeKey));
         }
     }
 
@@ -596,14 +592,14 @@ public sealed class CodeFirstDynamicConformanceTests
             ValueTask.FromResult(ActivityTransition.Complete(Payload.Name));
     }
 
-    private sealed class ConformanceWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    private sealed class ConformanceWorkflow : WorkflowDefinition<ConformanceRequest>
     {
-        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        protected override void Build(IWorkflowBuilder<ConformanceRequest> workflow)
         {
             var retry = workflow.Variable<int>("RetryCount", 3);
-            var producer = workflow.Sequence.GeneratedProducerActivity(nodeId: "producer");
+            var producer = workflow.GeneratedProducerActivity(nodeId: "producer");
 
-            workflow.Sequence.GeneratedConsumerActivity(
+            workflow.GeneratedConsumerActivity(
                 request: workflow.From(request => request.CustomerId),
                 retry: retry.Value,
                 priorResult: producer.Result,
@@ -613,10 +609,10 @@ public sealed class CodeFirstDynamicConformanceTests
         }
     }
 
-    private sealed class InvalidLiteralWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    private sealed class InvalidLiteralWorkflow : WorkflowDefinition<ConformanceRequest>
     {
-        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow) =>
-            workflow.Sequence.Add<GeneratedConsumerActivity, string>(
+        protected override void Build(IWorkflowBuilder<ConformanceRequest> workflow) =>
+            workflow.Add<GeneratedConsumerActivity, string>(
                 ConsumerVersionId,
                 inputs => inputs.Value("retry", "not-an-integer"),
                 "consumer");

@@ -21,8 +21,7 @@ A workflow takes a request and returns a result. Both are ordinary C# types. An 
 
 ```csharp
 using Elsa.Activities;
-using Elsa.Workflows.Design.CodeGeneration.Generated; // a method per activity, such as PriceOrder(...)
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows; // brings a method per activity, such as PriceOrder(...)
 
 public sealed record OrderRequest(string OrderId, int Quantity);
 
@@ -49,6 +48,8 @@ public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, decimal>
 ```
 
 `Build` describes the workflow. It runs when the app starts, not when the workflow runs, so read request values with `From` and step results with `Result`.
+
+A workflow that has no result derives from `WorkflowDefinition<OrderRequest>`. One that promises a result but never calls `Return` is refused when the app starts.
 
 ## Branches, loops and expressions
 

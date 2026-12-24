@@ -1,8 +1,8 @@
 using Elsa.Workflows.Design.Core.Models;
 
-namespace Elsa.Workflows.Design.Core.Authoring;
+namespace Elsa.Workflows;
 
-/// <summary>A workflow written in C#. Derive from <see cref="WorkflowDefinition{TRequest,TResult}"/>.</summary>
+/// <summary>A workflow written in C#. Derive from <see cref="WorkflowDefinition{TRequest,TResult}"/>, or from <see cref="WorkflowDefinition{TRequest}"/> when it has no result.</summary>
 public interface ICodeFirstWorkflow
 {
     /// <summary>The workflow output that holds what the workflow returned.</summary>

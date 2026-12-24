@@ -3,7 +3,7 @@ using System.Reflection;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 
-namespace Elsa.Workflows.Design.Core.Authoring;
+namespace Elsa.Workflows;
 
 /// <summary>
 /// A value that a step reads when the workflow runs: a request property, a variable, an activity's result, an expression or a literal.

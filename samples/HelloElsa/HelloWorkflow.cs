@@ -1,5 +1,4 @@
-using Elsa.Workflows.Design.CodeGeneration.Generated;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 
 namespace HelloElsa;
 
