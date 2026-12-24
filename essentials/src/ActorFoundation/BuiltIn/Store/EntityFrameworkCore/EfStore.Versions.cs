@@ -116,11 +116,6 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // would settle that ticket without delivering the staged authorities.
     internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
 
-    internal static StoreFormat RootShippedBeforeAssignmentCapture => Current with { MessageProtocol = 39 };
-
-    // The previous composed format is used only by the coordinated upgrade and compatibility checks.
-    internal static StoreFormat RootShippedBeforeUserTasks => Current with { MessageProtocol = 38 };
-
     public override string ToString() =>
         $"schema={StoreSchema}, message protocol={MessageProtocol}, journal codec={JournalCodec}";
 }
@@ -212,7 +207,7 @@ internal static class RootProfiles
     /// The shared shipped format includes owned children, durable self-sends and timers, one-page Park Resume,
     /// fenced due pressure, sequenced workflow history, live event waits, tenant retention policy and ranked workflow Playback.
     /// The growth rule: each widening of this set takes a new protocol number, and a database installed with an older set
-    /// is refused by an ordinary open. A supported upgrade advances the exact prior marker with an ownership fence.
+    /// is refused by an ordinary open.
     /// </summary>
     private const RootCapabilities Shipped29 = TimerRearmQualification | RootCapabilities.DueBacklog | RootCapabilities.TerminalOutput;
     private const RootCapabilities Shipped31 = Shipped29 | RootCapabilities.Children | RootCapabilities.SequencedJournal;
@@ -220,13 +215,12 @@ internal static class RootProfiles
     private const RootCapabilities Shipped34 = Shipped33 | RootCapabilities.Playback | RootCapabilities.PlaybackDescendants;
     private const RootCapabilities Shipped37 = KeyedStartsQualification | PublicEventHostQualification | PagedPublicEventsQualification |
         RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns;
-    internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
-    internal const RootCapabilities ShippedBeforeAssignmentCapture = ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits;
+    internal const RootCapabilities Shipped = OptionalAuthoredStandaloneEventsQualification | RootCapabilities.UserTaskWaits |
+        RootCapabilities.AssignmentCapture;
     internal const RootCapabilities RetainedResponseQualification = Shipped37 | RootCapabilities.RetainedRootResponse;
     internal const RootCapabilities AuthoredStandaloneEventQualification = Shipped37 | RootCapabilities.AuthoredStandaloneEvents;
-    internal const RootCapabilities ShippedBeforeUserTasks =
+    internal const RootCapabilities OptionalAuthoredStandaloneEventsQualification =
         AuthoredStandaloneEventQualification | RootCapabilities.RetainedRootResponse | RootCapabilities.PreparedWaitDelivery;
-    internal const RootCapabilities OptionalAuthoredStandaloneEventsQualification = ShippedBeforeUserTasks;
     internal const RootCapabilities PreparedWaitQualification = RetainedResponseQualification | RootCapabilities.PreparedWaitDelivery;
     // Freeze this private profile to the base it qualified. Playback has its own qualification profile.
     internal const RootCapabilities ScheduleInventoryQualification = Shipped31 | RootCapabilities.LiveEventWaits |
@@ -720,9 +714,7 @@ internal static class StoreDefinitionsRevision
                 _ when db.UsesRootParkedTimedJobs => sqlite ? 43 : 40,
                 _ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,
                 _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
-                _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ||
-                    db.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks ||
-                    db.RequiredFormat == StoreFormat.RootOptionalAuthoredStandaloneEventsQualification =>
+                _ when db.RequiredFormat == StoreFormat.RootOptionalAuthoredStandaloneEventsQualification =>
                     sqlite ? SqliteOptionalAuthoredStandaloneEventsRevision : PostgreSqlOptionalAuthoredStandaloneEventsRevision,
                 _ when db.RequiredFormat == StoreFormat.RootPreparedWaitQualification =>
                     sqlite ? SqlitePreparedWaitRevision : PostgreSqlPreparedWaitRevision,

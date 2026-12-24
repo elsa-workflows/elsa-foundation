@@ -398,7 +398,7 @@ public sealed partial class EfStore
         yield return Table("FoundationRootReceipts", """
             "Tenant" TEXT NOT NULL,
             "Operation" TEXT NOT NULL,
-            "Reference" TEXT NOT NULL REFERENCES "FoundationRootBirths" ("Reference") DEFERRABLE INITIALLY DEFERRED,
+            "Reference" TEXT NOT NULL REFERENCES "FoundationRootBirths" ("Reference"),
             "Until" INTEGER NOT NULL,
             PRIMARY KEY ("Tenant", "Operation")
             """);

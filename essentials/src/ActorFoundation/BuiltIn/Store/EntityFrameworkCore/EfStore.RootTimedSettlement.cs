@@ -145,9 +145,8 @@ public sealed partial class EfStore
 
     internal static async Task<bool> DeleteRootTimedRowsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token)
     {
-        var removed = await RootSelfStatements.For(db).DeleteTimedInputsAsync(db, actor, ids, token);
-        if (removed != ids.Length) return false;
+        // The protection references the message, so it goes first. A refusal rolls both back.
         await ReleaseProtectedTimedJobsAsync(db, actor.Id, ids, token);
-        return true;
+        return await RootSelfStatements.For(db).DeleteTimedInputsAsync(db, actor, ids, token) == ids.Length;
     }
 }

@@ -85,7 +85,7 @@ public sealed partial class EfStore
     private static string LiveJobReferencesColumns(string scopeType) => $"""
         "Id" text NOT NULL, "InboxScope" {scopeType} NOT NULL, "Actor" text NOT NULL,
         PRIMARY KEY ("Id", "InboxScope"),
-        FOREIGN KEY ("Id", "InboxScope") REFERENCES "Messages" ("Id", "InboxScope") DEFERRABLE INITIALLY DEFERRED
+        FOREIGN KEY ("Id", "InboxScope") REFERENCES "Messages" ("Id", "InboxScope")
         """;
 
     // The protected membership survives Recover. A later running job transition may remove

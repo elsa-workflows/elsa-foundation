@@ -242,8 +242,6 @@ public class KernelDb : DbContext
 
     internal static KernelDb ForPostgresRootShipped(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootShipped, RootProfiles.Shipped, publicEventHost: publicEventHost);
-    internal static KernelDb ForPostgresRootShippedBeforeAssignmentCapture(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
-        new(options, StoreFormat.RootShippedBeforeAssignmentCapture, RootProfiles.ShippedBeforeAssignmentCapture, publicEventHost: host);
     internal static KernelDb ForPostgresFailedDeliveryRecovery(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresParkedTimedJobsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
@@ -252,8 +250,6 @@ public class KernelDb : DbContext
         new(options, StoreFormat.RootWorkerAssignmentsQualification, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: host);
     internal static KernelDb ForPostgresWorkerPickupQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
         new(options, StoreFormat.RootWorkerPickupQualification, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: host);
-    internal static KernelDb ForPostgresRootShippedBeforeUserTasks(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
-        new(options, StoreFormat.RootShippedBeforeUserTasks, RootProfiles.ShippedBeforeUserTasks, publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresRootSequencedJournalQualification(DbContextOptions<KernelDb> options) =>
         ForUnshippedComposition(options, StoreFormat.RootSequencedJournalQualification, RootProfiles.SequencedJournalQualification);
     internal static KernelDb ForPostgresRootPlaybackQualification(DbContextOptions<KernelDb> options) =>
@@ -373,12 +369,6 @@ public class KernelDb : DbContext
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions);
         if (qualificationFormat == StoreFormat.RootPreparedWaitQualification)
             return new(options, qualificationFormat.Value, RootProfiles.PreparedWaitQualification,
-                sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
-        if (qualificationFormat == StoreFormat.RootShippedBeforeAssignmentCapture)
-            return new(options, qualificationFormat.Value, RootProfiles.ShippedBeforeAssignmentCapture,
-                sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
-        if (qualificationFormat == StoreFormat.RootShippedBeforeUserTasks)
-            return new(options, qualificationFormat.Value, RootProfiles.ShippedBeforeUserTasks,
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
         if (qualificationFormat == StoreFormat.RootRetainedResponseQualification)
             return new(options, qualificationFormat.Value, RootProfiles.RetainedResponseQualification,
