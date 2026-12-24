@@ -206,7 +206,8 @@ with an empty `--force-reason` means none, so the workflow passes its dispatch i
 
 The workflow runs nightly on `main` and by hand; a push to `main` does not start it. The nightly run packs what a publish
 would push, as a check, and publishes nothing. `docker.yml` builds images from the artifact of a nightly or manual run, so
-run Packages on the commit first.
+run Packages on the commit first. A run with `publish` or `bootstrap` refuses at once unless `Build & test` has passed on
+its commit (#4002).
 
 **`plan`**, the pack job's first publisher step, asks the remote whether `publish-state` exists (an unanswered question fails;
 it is never taken for "no") and decides the run's mode:

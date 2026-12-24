@@ -656,7 +656,8 @@ jobs:
   # The ExtensionBoundary guard that enforces the rule directly also runs inside "Build & test",
   # because it lives under tests/ and references no Testcontainers, so it is already covered by a
   # required check. This job adds the thing that guard cannot prove on its own: that the core
-  # actually compiles and passes its tests with every optional module absent.
+  # actually compiles and passes its tests with every optional module absent. The two required checks
+  # catch a core-to-extension reference on every change, so this one runs nightly.
 
   core-only:
     name: Core-only build & test

@@ -73,6 +73,16 @@ public sealed class PackagesWorkflowTests
         Assert.Equal(condition, Jobs["attest"]["if"]);
     }
 
+    /// <summary>A red commit was published once (#4002), so a publishing run checks CI before it does anything else.</summary>
+    [Fact]
+    public void A_publishing_run_requires_green_ci_first()
+    {
+        var first = (Dictionary<object, object>)((List<object>)Jobs["pack"]["steps"])[0];
+
+        Assert.Equal("${{ inputs.publish || inputs.bootstrap }}", first["if"]);
+        Assert.Contains("check_name=Build%20%26%20test", (string)first["run"], StringComparison.Ordinal);
+    }
+
     /// <summary>The pack job builds exactly what the plan names, through the plan's own files.</summary>
     [Fact]
     public void The_pack_job_packs_through_the_plans_files()
