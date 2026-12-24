@@ -18,10 +18,12 @@
     "349d9d5033bec8e93586a8e5b94a8e630cfcee25": {"journey": "run error names the step as authored", "attempts": 6},
     "29291cf592cab63534995bc4db28d8c612f0eb1a": {"journey": "Object variable default starts as structured data", "attempts": 6},
     "df7b1e18ec1c1635fada510f1440d1002e6f8e0f": {"journey": "choose memory-only storage", "attempts": 6},
+    "223dee7e26244ec2a6bae444ef913ea68eadc5b4": {"journey": "Log step authored in Studio writes to the host log", "attempts": 6},
     "8b47f91d088e19849568af74c1288ecdd7e617db": {"journey": "installed activity runs on its own from Studio", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "Log step authored in Studio writes to the host log": {"maxTraceSeconds": 11.743, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "Object variable default starts as structured data": {"maxTraceSeconds": 10.908, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "activity definition identity survives reopening": {"maxTraceSeconds": 12.105, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "activity validation explains and locates graph settings": {"maxTraceSeconds": 10.779, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
