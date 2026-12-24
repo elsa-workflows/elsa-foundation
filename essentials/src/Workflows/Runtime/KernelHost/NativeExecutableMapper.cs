@@ -540,7 +540,7 @@ public static partial class NativeExecutableMapper
         {
             if (storage is null) return;
             node.ResultStorage[member] = node.ResultStorage.TryGetValue(member, out var other) ? Stricter(other, storage) : storage;
-            if (node.ResultStorage.ContainsKey("")) node.ResultStorage[""] = node.ResultStorage.Values.Aggregate(Stricter);
+            if (node.ResultStorage.TryGetValue("", out var whole)) node.ResultStorage[""] = node.ResultStorage.Values.Aggregate(whole, Stricter);
 
             static Native.NativeValueStorage Stricter(Native.NativeValueStorage one, Native.NativeValueStorage other) =>
                 other == Native.NativeValueStorage.Memory ? other : one;

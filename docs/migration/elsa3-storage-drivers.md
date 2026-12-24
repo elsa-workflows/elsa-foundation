@@ -142,5 +142,7 @@ services.AddSingleton<IRuntimeDurableValueStorageDriver, BlobStorageDriver>();
 ```
 
 The workflow instance stores the driver's key and what `EncodeAsync` returned, here the blob's name. Override `Stores`
-when the driver cannot keep every type. A workflow that names a driver this host does not have is refused when it is
-published, with the member and the driver in the message.
+when the driver cannot keep every type. A variable that captures an activity's result keeps that result with its driver
+too, so the driver must store the result's type, also when the capture converts it. A workflow that names a driver this
+host does not have, or one that does not store the type, is refused when it is published, with the member and the driver
+in the message.

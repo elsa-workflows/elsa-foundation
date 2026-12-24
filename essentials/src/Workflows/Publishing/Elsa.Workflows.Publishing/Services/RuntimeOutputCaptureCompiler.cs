@@ -5,6 +5,7 @@ using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Services;
@@ -19,7 +20,8 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 public sealed class RuntimeOutputCaptureCompiler(
     ValueConversionPlanResolver? conversionPlanResolver = null,
-    IWellKnownTypeRegistry? wellKnownTypeRegistry = null)
+    IWellKnownTypeRegistry? wellKnownTypeRegistry = null,
+    IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null)
 {
     private const string VariableExpressionType = "Variable";
 
@@ -112,6 +114,7 @@ public sealed class RuntimeOutputCaptureCompiler(
                 throw new ArgumentException(
                     $"VF-ACT-005: Activity node '{nodeId}' output '{output.ReferenceKey}' has source representation '{ValueRepresentation.TransientResource}' and cannot be captured into graph variable '{variable.Name}'.");
 
+            RequireStorable(variable.StorageDriverKey, sourceType, variable.Name, output.ReferenceKey, nodeId);
             var alias = variable.Type.ValueKind == System.Text.Json.JsonValueKind.Object &&
                         variable.Type.TryGetProperty("alias", out var aliasElement)
                 ? aliasElement.GetString() ?? "object"
@@ -148,6 +151,11 @@ public sealed class RuntimeOutputCaptureCompiler(
 
         return captures;
     }
+
+    // The variable's driver also keeps the activity's result, which has the type from before a conversion.
+    private void RequireStorable(string driverKey, ValueTypeDescriptor sourceType, string variable, string output, string nodeId) =>
+        StorageDriverChoice.Resolve(storageDrivers, driverKey, sourceType.Alias,
+            $"The value that variable '{variable}' captures from output '{output}' on activity node '{nodeId}'");
 
     private static CollectionKind CollectionKindOf(System.Text.Json.JsonElement type) =>
         type.ValueKind == System.Text.Json.JsonValueKind.Object &&
@@ -223,6 +231,7 @@ public sealed class RuntimeOutputCaptureCompiler(
                     "Use an execution-local activity-result binding for live resources, or model an explicit DurableReference/resource-handle output before persisting.");
             }
 
+            RequireStorable(storageDriverKey, sourceType, variable.Name, definition.ReferenceKey, nodeId);
             var targetType = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
             var conversionPlan = output.Conversion is null
                 ? null

@@ -5,6 +5,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Models;
+using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
@@ -105,6 +106,31 @@ public sealed partial class WorkflowExecutableCompilerTests
             () => CompileWithDriverAsync(StoredMember.WorkflowVariable, driver, captureAssignments: true, new BlobStorageDriver()));
 
         Assert.Contains($"VF-ACT-005: Workflow variable 'Document' captures its assignments, which would keep its values outside storage driver '{driver}'.", exception.Message);
+    }
+
+    /// <summary>The driver keeps the activity's result as well as the variable, and the result has the type from before the conversion.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_captured_value_whose_own_type_the_variables_driver_does_not_store_is_refused(bool insideReusableActivity)
+    {
+        IReadOnlyDictionary<string, RuntimeOutputCapture> Capture(params string[] storedTypes)
+        {
+            var compiler = new RuntimeOutputCaptureCompiler(storageDrivers: new RuntimeDurableValueStorageDriverRegistry([new BlobStorageDriver(storedTypes)]));
+            ActivityResultProjectionContract[] results = [new("amount", "$", new("Double"), isRequired: false, ActivityValuePolicy.Default)];
+            WorkflowArgumentState[] outputs = [new("amount", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "document", declaringScopeId = "workflow" }), "Variable"),
+                null, null, null, null, new AuthoredValueConversionRequest())];
+            return insideReusableActivity
+                ? compiler.CompileGraphVariableOutputs("measure", results, outputs,
+                    [new("document", "Document", JsonSerializer.SerializeToElement(new { alias = "String", collectionKind = "Single" }), BlobDriver)], "placed")
+                : compiler.CompileResultProjectionOutputs("measure", results, outputs, [new("document", "Document", new("String"), BlobDriver, null)]);
+        }
+
+        var exception = Assert.Throws<ArgumentException>(() => Capture("String"));
+
+        Assert.Contains($"VF-ACT-005: The value that variable 'Document' captures from output 'amount' on activity node 'measure' uses storage driver '{BlobDriver}', " +
+            "which does not store values of type 'Double'.", exception.Message);
+        Assert.Equal(BlobDriver, Assert.Single(Capture("String", "Double")).Value.StorageDriverKey);
     }
 
     private Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, params IRuntimeDurableValueStorageDriver[] registered) =>

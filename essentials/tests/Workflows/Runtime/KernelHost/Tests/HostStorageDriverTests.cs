@@ -165,6 +165,21 @@ public sealed class HostStorageDriverTests
         Assert.Contains("'Acme.BlobStorageDriver'", refused.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_result_that_a_variable_takes_whole_is_kept_by_that_variables_driver()
+    {
+        // The activity's own output names another driver, which may not store the type of the whole result.
+        var other = new RememberingStorageDriver("Acme.OtherDriver");
+        var placed = MappingStructureTests.Graph("approve", out _, outputDriver: other.DriverKey);
+        var root = Node("approve", placed.ActivityType, [.. placed.InputBindings.Values], slots: [.. placed.ChildSlots],
+            captures: [Capture("$result", "Card")], descriptorType: "elsa.graph-activity", descriptor: placed.DescriptorPayload);
+        var options = Host with { Drivers = [_driver, other] };
+
+        var workflow = BurstRun.Map(options, BurstRun.Compile(options, root, StoredVariable(RememberingStorageDriver.Key, "card", "Card")));
+
+        Assert.Equal(NativeValueStorage.In(RememberingStorageDriver.Key), workflow.Nodes["approve"].ResultStorage[""]);
+    }
+
     private static ExecutableNode Wait() => Node("wait", Types.Event, [Literal("EventName", "acme.paid", "String")]);
 
     private sealed class OpenSessions : INativeExpressions, INativeExpressionSession
