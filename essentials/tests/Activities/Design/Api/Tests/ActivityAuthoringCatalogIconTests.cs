@@ -76,7 +76,7 @@ public sealed class ActivityAuthoringCatalogIconTests
 
     private sealed class NoFeatureAttribution : Elsa.Activities.Design.Api.Contracts.IActivityFeatureAttributionResolver
     {
-        public ValueTask<string?> ResolveProvidingFeatureAsync(string activityTypeKey, CancellationToken cancellationToken) =>
+        public ValueTask<string?> ResolveProvidingFeatureAsync(Type activityType, CancellationToken cancellationToken) =>
             ValueTask.FromResult<string?>(null);
     }
 }

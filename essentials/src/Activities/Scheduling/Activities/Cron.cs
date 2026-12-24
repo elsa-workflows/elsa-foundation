@@ -1,9 +1,4 @@
-extern alias ActivityContracts;
-
-using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Elsa.Primitives.Models;
 
 namespace Elsa.Activities.Scheduling.Activities;
 
@@ -34,33 +29,23 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Expression), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity(ActivityType, Icon = Icon)]
+[Activity(ActivityType, Icon = "CalendarClock")]
 [TriggerActivity]
-public sealed class Cron : Activity<CronResult>, Contracts.IActivity
+public sealed class Cron : Activity<CronResult>
 {
     /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>
     public const string ActivityType = "Elsa.Cron";
-    private const string Icon = "CalendarClock";
 
     /// <summary>
     /// The cron expression, as an authored literal (UTC). Five fields = standard cron; six/seven fields enable
     /// the seconds field. Drives the stimulus hash and the recurring schedule.
     /// </summary>
-    [Contracts.ActivityInput(Key = nameof(Expression))]
     [ActivityInput(Key = nameof(Expression))]
     [Required]
     public string Expression { get; set; } = null!;
 
-    internal static Contracts.ActivityRegistration Register(IServiceProvider services) =>
-        SchedulingRegistration.RegisterRecurrence<Cron, CronResult>(services, ActivityType, Icon, nameof(Expression),
-            resultPath: "expression", static _ => new Cron());
-
-    protected override ValueTask<ActivityTransition<CronResult>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete(new CronResult(Expression)));
-
-    ValueTask<Contracts.ActivityTransition> Contracts.IActivity.ExecuteAsync(Contracts.ActivityExecutionContext context) =>
-        ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete,
-            JsonSerializer.SerializeToElement(new { expression = Expression }), "Done"));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(new CronResult(Expression)));
 }
 
 /// <summary>The atomic result produced when a recurring cron schedule starts a workflow.</summary>

@@ -84,6 +84,7 @@ flowchart TB
 A compiled runtime descriptor's stable `(ConsumerKey, SchemaVersion)` decides which activation
 strategy owns it:
 
+- `elsa.activity-registry`, schema `1` → the installed registration (`IActivityRegistry`); no activation strategy is involved
 - `elsa.clr-activity`, schema `1` → the CLR consumer (`ClrActivityActivator`)
 - `elsa.graph-activity`, schema `1` → the inline graph-composite consumer (`GraphActivityActivationStrategy`)
 

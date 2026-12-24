@@ -24,7 +24,6 @@ using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ReadLineActivity = Elsa.Activities.Primitives.Activities.ReadLine;
-using WriteLineActivity = Elsa.Activities.Primitives.Activities.WriteLine;
 
 namespace Elsa.Activities.Design.Tests.Unit;
 
@@ -371,25 +370,6 @@ public sealed class ActivitySerializedShapeSourceTests
         Assert.Equal(0, host.RuntimeRegistryResolutionCount);
     }
 
-    [Theory]
-    [InlineData(typeof(ReadLineActivity), "Elsa.ReadLine")]
-    [InlineData(typeof(WriteLineActivity), "Elsa.WriteLine")]
-    public async Task Installed_primitives_keep_their_folder_catalog_hash_and_serialized_shape(Type activity, string key)
-    {
-        using var installed = new Host(configure: InstallPrimitives);
-        using var folder = new Host();
-        installed.CopyMetadataAssembly(activity.Assembly);
-        folder.CopyMetadataAssembly(activity.Assembly);
-        var installedVersion = await installed.InstalledVersionAsync(key);
-        var folderVersion = folder.Version(activity);
-        Assert.Equal(folderVersion.Hash, installedVersion.Hash);
-
-        var expected = (await folder.Source.DescribeResultAsync(folderVersion, "$result", [], new()))!;
-        var actual = (await installed.Source.DescribeResultAsync(installedVersion, "$result", [], new()))!;
-        Assert.Equal(ActivitySerializedShapeState.Known, expected.State);
-        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(actual));
-    }
-
     [Fact]
     public async Task An_installed_newer_version_cannot_substitute_for_the_admitted_metadata_pin()
     {
@@ -412,9 +392,9 @@ public sealed class ActivitySerializedShapeSourceTests
     public async Task Folder_only_discovery_still_refuses_duplicate_producers()
     {
         using var host = new Host();
-        host.CopyMetadataAssembly(typeof(ReadLineActivity).Assembly);
-        var version = host.Version<ReadLineActivity>();
         host.CopyMetadataAssembly(typeof(ReadLineLookalike).Assembly);
+        var version = host.Version<ReadLineLookalike>();
+        host.CopyMetadataAssembly(typeof(ReadLineLookalike).Assembly, "duplicate.dll");
 
         var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
 

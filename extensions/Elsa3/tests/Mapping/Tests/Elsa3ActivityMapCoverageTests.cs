@@ -464,9 +464,11 @@ public sealed class Elsa3ActivityMapCoverageTests
             .Select(anchor => anchor.Assembly).Distinct()
             .SelectMany(assembly => assembly.GetTypes())
             .Single(type => StringComparer.Ordinal.Equals(
-                type.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? type.FullName,
+                type.GetCustomAttribute<Elsa.Activities.ActivityAttribute>(inherit: false)?.Type ??
+                    type.GetCustomAttribute<Elsa.Activities.Runtime.Core.Attributes.ActivityAttribute>(inherit: false)?.Type ?? type.FullName,
                 activityTypeKey));
-        return type.GetProperty(input.Name) ?? throw new InvalidOperationException($"'{activityTypeKey}' has no property '{input.Name}'.");
+        // A registered activity's input is named by its key, "level" for the property Level.
+        return type.GetProperty(input.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase) ?? throw new InvalidOperationException($"'{activityTypeKey}' has no property '{input.Name}'.");
     }
 
     private static IReadOnlySet<string> Slots(IActivityDefinitionVersion version) =>

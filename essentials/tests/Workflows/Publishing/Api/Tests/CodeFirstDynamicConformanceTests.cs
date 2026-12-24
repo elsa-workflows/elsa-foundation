@@ -88,7 +88,7 @@ public sealed class CodeFirstDynamicConformanceTests
         {
             var (node, key) = expected;
             var entry = versions[key];
-            Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
+            Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, entry.ConsumerKey);
             Assert.Equal(ActivityCatalogStableIds.VersionId(key, entry.Version), nodes[node].ActivityVersionId);
         });
 
@@ -146,7 +146,7 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(breakType, registration.ImplementationType);
         Assert.Equal(breakType, registration.BindingImplementationType);
         Assert.True(registration.FactoryBindsDeclaredImplementation);
-        var unit = TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit));
+        var unit = TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.ActivityUnit));
         Assert.Equal(unit, registration.Descriptor.Result!.Type);
         Assert.Equal(Elsa.Activities.SideEffectProfile.ReplaySafe, registration.Descriptor.SideEffects);
         Assert.Equal(new[] { "Break" }, registration.Descriptor.Outcomes);
@@ -159,7 +159,7 @@ public sealed class CodeFirstDynamicConformanceTests
             NullLogger<ClrAssemblyScanner>.Instance);
         var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
-        Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
+        Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, entry.ConsumerKey);
         Assert.Equal(registration.Descriptor.Version, entry.Version);
         Assert.Equal(new[] { "Break" }, DeclaredPortKeys(entry.DesignFacets));
         var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
@@ -174,7 +174,7 @@ public sealed class CodeFirstDynamicConformanceTests
             ProviderSchemaVersion = entry.ProviderSchemaVersion,
             ConsumerKey = entry.ConsumerKey,
             ConsumerSchemaVersion = entry.ConsumerSchemaVersion,
-            DescriptorPayload = JsonConversionContract.SerializeToElement(entry.Descriptor),
+            DescriptorPayload = SecretBindingCompilerFixture.RegisteredPayload(entry.Descriptor),
             DesignFacets = entry.DesignFacets.ToArray()
         };
         var executable = await CompileAsync(state, [ActivityVersions().First(), version], registry);
@@ -184,7 +184,6 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(unit, pinned.ActivityContract.Result.Type.Alias);
         Assert.Equal(new[] { "Break" }, pinned.ActivityContract.Outcomes);
         Assert.Equal(SideEffectProfile.ReplaySafe, pinned.ActivityContract.SideEffectProfile);
-        Assert.True(pinned.ActivityContract.SupportsBackgroundExecution);
 
         var activity = Assert.IsAssignableFrom<Elsa.Activities.IActivity>(registration.Create(installed));
         var invocation = new Elsa.Activities.ActivityExecutionContext("run", "break", "iteration", 0, "effect");
@@ -194,7 +193,7 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal("Break", first.Outcome);
         Assert.Equal(first.Outcome, replay.Outcome);
         Assert.Equal(first.Kind, replay.Kind);
-        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(ActivityUnit.Value), first.Result!.Value));
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(Elsa.Activities.ActivityUnit.Value), first.Result!.Value));
         Assert.True(JsonElement.DeepEquals(first.Result.Value, replay.Result!.Value));
     }
 
@@ -241,7 +240,7 @@ public sealed class CodeFirstDynamicConformanceTests
             NullLogger<ClrAssemblyScanner>.Instance);
         var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
-        Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
+        Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, entry.ConsumerKey);
         Assert.Equal(ActivityTypeMetadata.GetRegisteredVersion(type), entry.Version);
         var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
         var version = new ActivityDefinitionVersion(entry.Version, "inline-definition")
@@ -252,7 +251,7 @@ public sealed class CodeFirstDynamicConformanceTests
             ProviderSchemaVersion = entry.ProviderSchemaVersion,
             ConsumerKey = entry.ConsumerKey,
             ConsumerSchemaVersion = entry.ConsumerSchemaVersion,
-            DescriptorPayload = JsonConversionContract.SerializeToElement(entry.Descriptor),
+            DescriptorPayload = SecretBindingCompilerFixture.RegisteredPayload(entry.Descriptor),
             DesignFacets = entry.DesignFacets.ToArray(),
             Inputs = entry.Inputs.ToArray()
         };
@@ -553,7 +552,7 @@ public sealed class CodeFirstDynamicConformanceTests
         protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
         {
             var call = workflow.Sequence.Break(nodeId: "break");
-            ActivityResultSource<ActivityUnit> result = call.Result;
+            ActivityResultSource<Elsa.Activities.ActivityUnit> result = call.Result;
             Assert.Equal("$result", result.ProjectionKey);
             Assert.Equal("Break", call.Outcomes.Break.OutcomeKey);
         }

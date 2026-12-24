@@ -55,7 +55,6 @@ public sealed class ClrActivityReconciliationSource(
     {
         var descriptor = registration.Descriptor;
         var implementation = registration.ImplementationType;
-        // Only the class that supplied this exact CLR row can supply its serialized shape.
         var legacy = implementation is not null && scanner is ClrAssemblyScanner declaredScanner
             ? declaredScanner.ReadRegistered([implementation]).SingleOrDefault(model =>
                 model.ActivityTypeKey == descriptor.Type && model.Version == descriptor.Version)
@@ -63,6 +62,6 @@ public sealed class ClrActivityReconciliationSource(
         var model = RegisteredActivityCatalogModel.From(descriptor, legacy);
         if (legacy is null && _options.RegisteredClrVersions.GetValueOrDefault(descriptor.Type) == descriptor.Version)
             model = model with { ProviderKey = ClrAssemblyScanner.ProviderKey };
-        return (model, legacy is null ? null : implementation);
+        return (model, implementation);
     }
 }

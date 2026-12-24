@@ -463,7 +463,7 @@ public sealed class MappedRunTests
         new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
         var shell = KernelHostCapabilities.All with { Schedules = canSchedule, Timers = false };
-        services.AddSingleton<IRuntimeActivityCapabilities>(shell);
+        services.AddSingleton(shell.ForActivities);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();

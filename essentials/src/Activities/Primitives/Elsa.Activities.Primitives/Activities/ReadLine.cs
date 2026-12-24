@@ -1,9 +1,4 @@
-extern alias ActivityContracts;
-
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -20,36 +15,11 @@ namespace Elsa.Activities.Primitives.Activities;
 /// a <c>null</c> result rather than blocking. Hosts that need genuine interactive input should suspend
 /// on a bookmark instead; that durable-input pattern is out of scope for this leaf parity port.
 /// </remarks>
-[Activity(ActivityType, Icon = Icon)]
+[Activity("Elsa.ReadLine", Icon = "TextCursorInput")]
 public sealed class ReadLine : Activity<ReadLineResult>
 {
-    private const string ActivityType = "Elsa.ReadLine";
-    private const string Icon = "TextCursorInput";
-    private const string KernelRefusal = "This host has no interactive console for Read Line. Choose an input or a form instead.";
-
-    internal static Contracts.ActivityRegistration Register()
-    {
-        var type = typeof(ReadLine);
-        var text = TypeReferenceFactory.FromClrType(typeof(string), TypeAliasConvention.CanonicalAlias);
-        var result = TypeReferenceFactory.FromClrType(typeof(ReadLineResult), TypeAliasConvention.CanonicalAlias);
-        var output = new Contracts.ActivityOutputDescriptor("Result", text.Alias, "line", IsRequired: false)
-        {
-            CollectionKind = text.CollectionKind.ToString(),
-            DisplayName = nameof(ReadLineResult.Line),
-            IsNullable = true
-        };
-        var descriptor = new Contracts.ActivityDescriptor(ActivityType, ActivityTypeMetadata.GetRegisteredVersion(type),
-            Contracts.ActivityKind.Leaf, [], [output], [], [], Structure: null, IsTrigger: false,
-            Contracts.SideEffectProfile.External, EffectFree: false, WaitsOnTimerOnly: false, Background: null,
-            new Contracts.ActivityPresentation(nameof(ReadLine), Icon: Icon))
-        {
-            Result = new Contracts.ActivityResultDescriptor(result.Alias, result.CollectionKind.ToString())
-        };
-        return new(type, descriptor, static _ => throw new InvalidOperationException(KernelRefusal), unavailable: KernelRefusal);
-    }
-
-    protected override ValueTask<ActivityTransition<ReadLineResult>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete(new ReadLineResult(Console.ReadLine())));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(new ReadLineResult(Console.ReadLine())));
 }
 
 /// <summary>The atomic result of reading one line from standard input.</summary>

@@ -43,7 +43,6 @@ public sealed class RuntimeInputBindingCompiler(
 {
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
     internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
-    internal IReadOnlySet<Contracts.ActivityRegistration>? DirectRegistrations { get; set; }
 
     private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
@@ -56,8 +55,7 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
             ConversionNodeId = ConversionNodeId,
-            InstalledRegistry = InstalledRegistry,
-            DirectRegistrations = DirectRegistrations
+            InstalledRegistry = InstalledRegistry
         };
 
     // A reusable template has no host workflow policy. Its retained null literal is admitted when placed into a host.
@@ -94,8 +92,7 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
             ConversionNodeId = ConversionNodeId,
-            InstalledRegistry = InstalledRegistry,
-            DirectRegistrations = DirectRegistrations
+            InstalledRegistry = InstalledRegistry
         };
 
     /// <summary>Uses the activated type descriptors for authored member nullability.</summary>
@@ -164,25 +161,20 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionRegistration = registration,
             ConversionWarnings = warnings,
             ConversionNodeId = nodeId,
-            InstalledRegistry = InstalledRegistry,
-            DirectRegistrations = DirectRegistrations
+            InstalledRegistry = InstalledRegistry
         };
 
     internal RuntimeInputBindingCompiler ForPlacedOccurrence(ExecutableNode root, string nodeId)
     {
-        // Only a directly installed class that will hydrate this exact pin owns occurrence member conversion.
-        // Bridge and adapted registrations keep their existing placement behavior.
-        if (root.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.ClrActivity ||
-            InstalledRegistry?.Find(root.ActivityType, root.ActivityTypeVersion) is not
-                { FactoryBindsDeclaredImplementation: true, BindingImplementationType: { } implementation } registration ||
-            registration.ImplementationType != implementation || registration.Descriptor.Version != root.ActivityTypeVersion ||
-            DirectRegistrations?.Contains(registration) != true)
+        // The compatible class that will hydrate the occurrence owns its member conversion, whatever version the template pins.
+        if (InstalledRegistry?.Find(root.ActivityType, root.ActivityTypeVersion) is not { BindingImplementationType: { } implementation } registration)
             return this;
 
-        var alias = ClrActivityTypeResolver.ReadAlias(root.Descriptor);
-        return ClrActivityTypeResolver.MatchesDeclarationAlias(wellKnownTypeRegistry, root.ActivityType, alias, implementation)
-            ? WithConversionBoundary(implementation, warnings: null, nodeId, registration)
-            : this;
+        return root.Descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer ||
+            root.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity &&
+            ClrActivityTypeResolver.MatchesDeclarationAlias(wellKnownTypeRegistry, root.ActivityType, ClrActivityTypeResolver.ReadAlias(root.Descriptor), implementation)
+                ? WithConversionBoundary(implementation, warnings: null, nodeId, registration)
+                : this;
     }
 
     private JsonConversionContract ConversionFor(Type type, InputDefinition? input)
@@ -868,6 +860,15 @@ public sealed class RuntimeInputBindingCompiler(
         if (secretInputKeys.Length == 0)
             return;
 
+        if (RegistryActivityDescriptorReader.Read(descriptor) is { } registered)
+        {
+            EnsureSecretInputsAccepted(nodeId, secretInputKeys,
+                registered.Inputs.Where(input => input.SecretBindingRefusal is not null)
+                    .ToDictionary(input => input.Key, input => (SecretBindingRefusalReason)input.SecretBindingRefusal!.Value, StringComparer.Ordinal),
+                registered.ValueOutcomes?.InputKey);
+            return;
+        }
+
         var firstKey = secretInputKeys[0];
         if (!StringComparer.Ordinal.Equals(descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
             throw SecretBindingDiagnostics.NonClrConsumerRefused(nodeId, firstKey, descriptor.ConsumerKey);
@@ -879,7 +880,13 @@ public sealed class RuntimeInputBindingCompiler(
         var refusals = activityType.GetCustomAttributes<RefusesSecretBindingAttribute>(inherit: true)
             .GroupBy(attribute => attribute.InputKey, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
-        var valueOutcomesInputKey = activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true)?.InputKey;
+        EnsureSecretInputsAccepted(nodeId, secretInputKeys, refusals,
+            activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true)?.InputKey);
+    }
+
+    private static void EnsureSecretInputsAccepted(string nodeId, IEnumerable<string> secretInputKeys,
+        IReadOnlyDictionary<string, SecretBindingRefusalReason> refusals, string? valueOutcomesInputKey)
+    {
         foreach (var inputKey in secretInputKeys)
         {
             if (refusals.TryGetValue(inputKey, out var reason))

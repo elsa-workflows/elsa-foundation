@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Releases.Core;
@@ -19,7 +18,7 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
     public ReleaseSemanticAdapterIdentity Identity { get; } = new("elsa.primitive-release-profile", "1");
     public IReadOnlyCollection<ReleaseSiteKey> SupportedSites { get; } = Array.AsReadOnly(new[]
     {
-        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.ClrActivity, WriteLineKey, 1)
+        new ReleaseSiteKey(ReleaseRuntimeSiteKinds.RegisteredActivity, WriteLineKey, 1)
     });
 
     public ValueTask<ReleaseOccurrenceFacts> InspectAsync(ReleaseSemanticSite site, IReleaseContentReader content, CancellationToken cancellationToken = default)
@@ -30,7 +29,7 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
             if (!SupportedSites.Contains(site.Site)) return ValueTask.FromResult(Failed("primitive_activity_unsupported", ReleaseSemanticStatus.Unsupported));
             var context = sites.ReadNode(site, content); var node = context.Node;
             if (site.Input is not null || node.IntrinsicKind is not null || node.ChildSlots.Count != 0 || node.Structure is not null || node.OutputCaptures.Count != 0 ||
-                node.ExecutionPlacement != ActivityExecutionPlacement.Inline || node.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.ClrActivity ||
+                node.ExecutionPlacement != ActivityExecutionPlacement.Inline || node.Descriptor.ConsumerKey != ActivityRegistry.CatalogConsumer ||
                 node.Metadata.ContainsKey(RuntimeMetadataKeys.StructuralFaultHandling) || node.Metadata.ContainsKey(RuntimeMetadataKeys.AcceptsRescheduledFaultedChild) ||
                 node.Metadata.ContainsKey(RuntimeMetadataKeys.ChildControlConsumerKey) || node.Metadata.ContainsKey(RuntimeMetadataKeys.ChildControlConsumerVersion) ||
                 node.Metadata.TryGetValue(TriggerNodeMetadata.ExecutionTypeKey, out var executionType) && executionType != "Action")
@@ -40,15 +39,15 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
             if (index.ByNode.ContainsKey(node.ExecutableNodeId)) return ValueTask.FromResult(Failed("primitive_resume_target_mismatch"));
             var contract = node.ActivityContract;
             if (contract is null) return ValueTask.FromResult(Failed("primitive_contract_unsupported", ReleaseSemanticStatus.Unsupported));
-            var alias = site.Site.Discriminator; const string inputKey = "text";
+            const string inputKey = "text";
             if (contract.ActivityTypeKey != node.ActivityType || contract.ContractVersion != node.ActivityTypeVersion ||
-                contract.DescriptorKind != typeof(ClrActivityDescriptor).FullName || contract.Activation.DescriptorKind != contract.DescriptorKind ||
-                contract.Activation.Capability != alias || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(contract.DescriptorPayload, node.DescriptorPayload) ||
+                contract.DescriptorKind != ActivityRegistry.CatalogConsumer || contract.Activation.DescriptorKind != contract.DescriptorKind ||
+                contract.Activation.Capability != site.Site.Discriminator || !Elsa.Serialization.Core.JsonCanonicalForm.Equals(contract.DescriptorPayload, node.DescriptorPayload) ||
                 contract.SideEffectProfile != RuntimeSideEffectProfile.ReplaySafe ||
                 contract.Result.Type != new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit))) ||
                 !contract.Result.IsRequired || contract.Result.Projections.Count != 0 || !contract.Outcomes.ToHashSet(StringComparer.Ordinal).SetEquals(["Done"]) ||
                 contract.Inputs.Count != 1 || !contract.Inputs.TryGetValue(inputKey, out var input) ||
-                input.Name != nameof(WriteLine.Text) || !input.IsRequired ||
+                input.Name != inputKey || !input.IsRequired ||
                 input.Type != new ValueTypeDescriptor("String", CollectionKind.Single) || input.IsCredential || input.ConnectionType is not null || input.IsStructureInput ||
                 node.InputBindings.Keys.Any(key => key != inputKey))
                 return ValueTask.FromResult(Failed("primitive_contract_mismatch"));

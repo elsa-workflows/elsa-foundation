@@ -6517,25 +6517,6 @@
       ]
     },
     {
-      "identity": "Elsa.Workflows.Runtime.Core|Elsa.Workflows.Runtime.Core.Models.RuntimeChainIdentity::Fingerprint(System.String)->System.String",
-      "classification": "non_json",
-      "reason": "Runtime chain fingerprint hashes opaque logical chain ID text and truncates for routing; no JSON document.",
-      "sources": [
-        "essentials/src/Workflows/Runtime/Core/Models/RuntimeChainIdentity.cs"
-      ],
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "digest-primitive",
-          "target": "System.Security.Cryptography|System.Security.Cryptography.SHA256::HashData(System.Byte[])->System.Byte[]",
-          "operation": "call",
-          "occurrence": 1,
-          "genericArguments": [],
-          "declaringTypeContext": "System.Security.Cryptography.SHA256"
-        }
-      ]
-    },
-    {
       "identity": "Elsa.Workflows.Runtime.Core|Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointCommitFingerprint+<>c::<ComputeCore>b__4_7(Elsa.Workflows.Runtime.Core.Models.BackgroundActivityWorkCancellationRequest)->System.String",
       "classification": "json_routed",
       "reason": "Canonical JSON component used only as the secondary sort key for checkpoint background cancellations: lossless opaque projection of ActivityExecutionIds converted to canonical UTF-8 text. RuntimeCheckpointHashGoldenTests actual Compute traverses this inventory-ordering stage; it is not another digest recipe.",

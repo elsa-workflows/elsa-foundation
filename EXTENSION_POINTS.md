@@ -169,7 +169,7 @@ not automatic constitution violations.
 | Activities graph design — authoring provider, compiler, dependency discovery, and reference rewriting | [`essentials/src/Activities/Graph/Design/EXTENSION_POINTS.md`](essentials/src/Activities/Graph/Design/EXTENSION_POINTS.md) |
 | Activities graph runtime — compiled graph activity consumer and transient activation | [`essentials/src/Activities/Graph/Runtime/EXTENSION_POINTS.md`](essentials/src/Activities/Graph/Runtime/EXTENSION_POINTS.md) |
 | Activities graph release inspection — compiler-free captured provider, plan and overlay verification | [`essentials/src/Activities/Graph/Releases/EXTENSION_POINTS.md`](essentials/src/Activities/Graph/Releases/EXTENSION_POINTS.md) |
-| Primitive release inspection — explicit WriteLine CLR owner profile | [`essentials/src/Activities/Primitives/Releases/EXTENSION_POINTS.md`](essentials/src/Activities/Primitives/Releases/EXTENSION_POINTS.md) |
+| Primitive release inspection — explicit WriteLine owner profile | [`essentials/src/Activities/Primitives/Releases/EXTENSION_POINTS.md`](essentials/src/Activities/Primitives/Releases/EXTENSION_POINTS.md) |
 | Activities BPMN composite (released-semantics adapter and authored trigger bindings) | [BPMN composite](extensions/Bpmn/src/Composite/README.md) |
 | Activities BPMN hosting contracts (scoped publication/execution/inspection replacement) | [`extensions/Bpmn/src/Core/EXTENSION_POINTS.md`](extensions/Bpmn/src/Core/EXTENSION_POINTS.md) |
 | Activities BPMN design (authored structure lowering and publication pinning) | [`extensions/Bpmn/src/Design/EXTENSION_POINTS.md`](extensions/Bpmn/src/Design/EXTENSION_POINTS.md) |

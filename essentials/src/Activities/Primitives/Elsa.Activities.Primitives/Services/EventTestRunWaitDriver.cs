@@ -11,8 +11,7 @@ internal sealed class EventTestRunWaitDriver : ITestRunWaitDriver
 
     public bool Supports(TestRunWaitContext context) =>
         context.Node.ActivityType == Event.ActivityType &&
-        (context.Wait.StimulusType == EventStimulus.StimulusType || context.Wait.StimulusType == EventTriggerIndex.Namespace) &&
-        context.Wait.ResumeTargetId == WorkflowExecutableResumeTarget.ComposeScopedId(context.Node.ExecutableNodeId, Event.ResumeTargetId);
+        (context.Wait.StimulusType == EventStimulus.StimulusType || context.Wait.StimulusType == EventTriggerIndex.Namespace);
 
     public IReadOnlyCollection<TestRunTriggerMode> Describe(TestRunWaitContext context) =>
     [new("event", "Deliver event", "Deliver to this active wait only.", true,

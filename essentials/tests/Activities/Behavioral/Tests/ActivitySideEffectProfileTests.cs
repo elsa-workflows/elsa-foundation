@@ -4,9 +4,6 @@ using Xunit;
 
 namespace Elsa.Activities.Behavioral;
 
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
-
 /// <summary>
 /// Pins the side-effect profile of every shipped activity. A ReplaySafe activity's attempt claim may be
 /// deferred, so a crash before the next commit runs its body again. Nothing at runtime notices an activity that should
@@ -43,7 +40,8 @@ public sealed class ActivitySideEffectProfileTests
     {
         // Resolved the way the publish compiler pins it: the inherited attribute, or External when there is none.
         var replaySafe = ActivityContractInventory.Activities
-            .Where(type => type.GetCustomAttribute<ActivitySideEffectProfileAttribute>(inherit: true)?.Profile == SideEffectProfile.ReplaySafe)
+            .Where(type => type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe ||
+                type.GetCustomAttribute<Runtime.Core.Attributes.ActivitySideEffectProfileAttribute>(inherit: true)?.Profile == Runtime.Core.Models.SideEffectProfile.ReplaySafe)
             .Select(type => type.FullName!)
             .Order(StringComparer.Ordinal);
 

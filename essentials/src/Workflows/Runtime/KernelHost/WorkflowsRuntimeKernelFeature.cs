@@ -52,6 +52,7 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
         services.Replace(ServiceDescriptor.Scoped<Elsa.Activities.IActivityRegistry, KernelActivityRegistry>());
         services.TryAddScoped<IRuntimeActivityCapabilities>(provider =>
             provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All);
+        services.TryAddScoped(provider => (provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All).ForActivities);
     }
 
     public virtual void PostConfigureServices(IServiceCollection services)

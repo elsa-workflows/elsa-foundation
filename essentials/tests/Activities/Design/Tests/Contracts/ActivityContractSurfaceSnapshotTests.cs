@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
+using CShells.Features;
+using Elsa.Activities.Primitives;
+using Elsa.Activities.Scheduling;
 using Elsa.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
@@ -12,14 +15,12 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using BpmnProcess = Elsa.Activities.Bpmn.Activities.BpmnProcess;
 using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
-using Delay = Elsa.Activities.Scheduling.Activities.Delay;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using GraphActivity = Elsa.Activities.Graph.Runtime.Activities.GraphActivity;
 using HttpEndpoint = Elsa.Activities.Http.Activities.HttpEndpoint;
 using IfActivity = Elsa.Activities.If.Activities.If;
 using RunJavaScript = Elsa.Activities.Scripting.Activities.RunJavaScript;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
-using WriteLine = Elsa.Activities.Primitives.Activities.WriteLine;
 
 namespace Elsa.Activities.Design.Tests.Contracts;
 
@@ -30,10 +31,8 @@ namespace Elsa.Activities.Design.Tests.Contracts;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The scanner is used deliberately in preference to <c>ClrActivityContractTestBuilder</c>: the builder reads
-/// only <c>[ActivityOutcome]</c> and would silently drop <c>[ActivityValueOutcomes]</c>, so
-/// <c>SendHttpRequest</c>'s dynamic per-status-code ports — the exact gap class that motivated this guard —
-/// would never appear in the baseline.
+/// The scanner also reads <c>[ActivityValueOutcomes]</c>, so <c>SendHttpRequest</c>'s dynamic per-status-code ports —
+/// the exact gap class that motivated this guard — appear in the baseline.
 /// </para>
 /// <para>
 /// To accept an intended contract change, re-run this test with
@@ -120,8 +119,8 @@ public sealed class ActivityContractSurfaceSnapshotTests
                 $"Assembly '{anchor.Assembly.GetName().Name}' contributed no activities to the contract scan (anchor '{key}' is missing).");
         }
 
-        Assert.Single(models, model => model.ActivityTypeKey == CreateUserTask.ActivityType &&
-            model.ConsumerKey == ActivityRegistry.CatalogConsumer);
+        foreach (var registered in new[] { CreateUserTask.ActivityType, "Elsa.WriteLine", "Elsa.Delay" })
+            Assert.Single(models, model => model.ActivityTypeKey == registered && model.ConsumerKey == ActivityRegistry.CatalogConsumer);
     }
 
     /// <summary>
@@ -148,15 +147,20 @@ public sealed class ActivityContractSurfaceSnapshotTests
             NullLogger<ClrAssemblyScanner>.Instance);
 
         var services = new ServiceCollection();
-        new UserTasksRuntimeFeature().ConfigureServices(services);
+        foreach (var feature in RegisteredModules)
+            feature.ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         var registry = provider.GetRequiredService<IActivityRegistry>();
         var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         return [.. scanner.Scan(folder.Path), .. await source.Read(CancellationToken.None)];
     }
 
+    /// <summary>The modules whose activities are only registered, never scanned from their assembly.</summary>
+    private static IReadOnlyList<IShellFeature> RegisteredModules { get; } =
+        [new UserTasksRuntimeFeature(), new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature()];
+
     /// <summary>
-    /// One anchor type per shipped activity assembly. Referencing a type (rather than probing by assembly
+    /// One anchor type per scanned activity assembly. Referencing a type (rather than probing by assembly
     /// name) makes the compiler enforce that the project reference exists, so deleting a module breaks the
     /// build here instead of quietly shrinking the baseline.
     /// </summary>
@@ -168,8 +172,6 @@ public sealed class ActivityContractSurfaceSnapshotTests
         typeof(FlowchartActivity),
         typeof(GraphActivity),
         typeof(HttpEndpoint),
-        typeof(WriteLine),
-        typeof(Delay),
         typeof(RunJavaScript),
         typeof(SequenceActivity)
     ];

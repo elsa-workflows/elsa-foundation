@@ -2633,3 +2633,7 @@ const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.Kind = "elsa.w
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.SchemaVersion = "1" -> string!
 static Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.AccessesWorkflowState(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
 Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator.AllowsNull(Elsa.Primitives.Models.TypeReference! type) -> bool
+Elsa.Activities.Design.Core.Models.CodeActivityProviders
+const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Clr = "elsa.clr-activity" -> string!
+const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Registry = "elsa.activity-registry" -> string!
+static Elsa.Activities.Design.Core.Models.CodeActivityProviders.Contains(string! providerKey) -> bool

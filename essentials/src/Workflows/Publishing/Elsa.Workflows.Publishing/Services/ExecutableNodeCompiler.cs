@@ -4,7 +4,6 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -145,17 +144,18 @@ public sealed class ExecutableNodeCompiler(
             ?? throw new ArgumentException($"Activity version '{activityVersion.Id}' did not include its activity definition.");
         var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, catalogActivityType, activityVersion.Version);
         var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities, registration);
+        var registered = ReadRegistryDescriptor(activityVersion, descriptor, catalogActivityType);
         var activityType = clrActivityType is null
             ? catalogActivityType
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
         // Registry-backed CLR implementations pin the catalog SemVer. Other source templates retain their consumer contract version.
-        var pinnedVersion = descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer ||
+        var pinnedVersion = registered is not null ||
             clrActivityType?.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type is not null
             ? activityVersion.Version
             : activityVersion.ConsumerSchemaVersion;
         var activity = new ActivityNode("root", activityVersion.Id, [], []);
         var activityContract = BuildActivityContract(activity, activityVersion, inputDefinitions,
-            clrActivityType, activityType, structure: null, contractVersion: pinnedVersion);
+            clrActivityType, activityType, registered, structure: null, contractVersion: pinnedVersion);
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
@@ -206,6 +206,7 @@ public sealed class ExecutableNodeCompiler(
             ?? throw new ArgumentException($"Activity version '{activity.ActivityVersionId}' did not include its activity definition.");
         var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, catalogActivityType, activityVersion.Version);
         var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities, registration);
+        var registered = ReadRegistryDescriptor(activityVersion, descriptor, catalogActivityType);
         var activityType = clrActivityType is null
             ? catalogActivityType
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
@@ -231,16 +232,18 @@ public sealed class ExecutableNodeCompiler(
             : activityVersion.ExecutionType.ToString();
         EnsureDeclaredStructureHasHandler(activity, activityVersion, catalogActivityType);
         var structure = CompileStructure(activity);
-        var registeredState = DeclaresRegisteredWorkflowState(descriptor);
+        var registeredState = registered?.AccessesWorkflowState == true;
         if (registeredState && (activityVersion.ExecutionType is ActivityExecutionType.Trigger or ActivityExecutionType.Job || structure is not null ||
-            childSlots.Count > 0 || activity.ExecutionPlacement == ActivityExecutionPlacement.Background ||
-            descriptor.Payload.TryGetProperty("background", out var background) && background.ValueKind == JsonValueKind.Object))
+            childSlots.Count > 0 || activity.ExecutionPlacement == ActivityExecutionPlacement.Background || registered!.Background is not null))
             throw new ArgumentException($"VF-STATE-002: Node '{activity.NodeId}' must be an inline leaf to access workflow state.");
         var activityContract = BuildActivityContract(activity with { Inputs = projectedInputs.States }, activityVersion, projectedInputs.Definitions,
-            clrActivityType, activityType, structure, inputBindings: inputBindings, outcomeProjection: outcomeProjection,
+            clrActivityType, activityType, registered, structure, inputBindings: inputBindings, outcomeProjection: outcomeProjection,
             structureInputKeys: projectedInputs.StructureKeys);
 
-        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background)
+        // A registered activity declares its own background placement; an author cannot add it.
+        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && registered is { Background: null })
+            throw new InvalidOperationException(new BackgroundEligibilityRefusal(null, activity.NodeId, "the activity does not declare [Background]").Message);
+        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && registered is null)
             EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
             {
                 ActivityType = clrActivityType,
@@ -296,10 +299,6 @@ public sealed class ExecutableNodeCompiler(
         if (pinnedInputs.FirstOrDefault(input => !available.Contains(input)) is { } missing)
             throw new ArgumentException($"Node '{node}': {registration.Descriptor.Type} {registration.Descriptor.Version} does not preserve pinned input '{missing}'.");
     }
-
-    internal static bool DeclaresRegisteredWorkflowState(RuntimeActivityDescriptor descriptor) =>
-        descriptor.ConsumerKey == "elsa.activity-registry" && descriptor.Payload.ValueKind == JsonValueKind.Object &&
-        descriptor.Payload.TryGetProperty("accessesWorkflowState", out var state) && state.ValueKind == JsonValueKind.True;
 
     /// <summary>
     /// Pins the script reads of the inputs a workflow authors on a placed reusable activity (spec 1222): they are compiled
@@ -789,37 +788,12 @@ public sealed class ExecutableNodeCompiler(
         _ => []
     };
 
-    // Catalog reconciliation writes registered descriptors through the composed payload serializer,
-    // whose built-in enum converter uses member names.
-    private static readonly JsonSerializerOptions RegistryDescriptorOptions = new(DescriptorPayloadSerializer.Options)
+    private static Contracts.ActivityDescriptor? ReadRegistryDescriptor(ActivityDefinitionVersion version, RuntimeActivityDescriptor descriptor, string typeKey)
     {
-        Converters = { new JsonStringEnumConverter() }
-    };
-
-    private static Contracts.ActivityDescriptor? ReadRegistryDescriptor(ActivityDefinitionVersion version, string typeKey)
-    {
-        if (version.ConsumerKey != Contracts.ActivityRegistry.CatalogConsumer)
-            return null;
-
-        var message = $"Activity version '{version.Id}' has an invalid registered descriptor.";
-        if (version.ConsumerSchemaVersion != RuntimeActivityDescriptor.InitialSchemaVersion)
-            throw new ArgumentException(message);
-
-        Contracts.ActivityDescriptor? descriptor;
-        try
-        {
-            descriptor = version.DescriptorPayload.Deserialize<Contracts.ActivityDescriptor>(RegistryDescriptorOptions);
-        }
-        catch (JsonException error)
-        {
-            throw new ArgumentException(message, error);
-        }
-
-        if (descriptor is null || descriptor.Type != typeKey || descriptor.Version != version.Version ||
-            descriptor.Inputs is null || descriptor.Outputs is null || descriptor.Outcomes is null ||
-            descriptor.Result is null && descriptor.Outputs.Count > 0)
-            throw new ArgumentException(message);
-        return descriptor;
+        var registered = RegistryActivityDescriptorReader.Read(descriptor);
+        return registered is null || registered.Type == typeKey && registered.Version == version.Version
+            ? registered
+            : throw new ArgumentException($"Activity version '{version.Id}' has a registered descriptor for {registered.Type} {registered.Version}.");
     }
 
     private static TypeReference RegistryType(string alias, string? shape)
@@ -839,13 +813,13 @@ public sealed class ExecutableNodeCompiler(
         IReadOnlyCollection<InputDefinition> inputDefinitions,
         Type? activityType,
         string activityTypeKey,
+        Contracts.ActivityDescriptor? registered,
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings = null,
         ActivityChildOutcomeProjection? outcomeProjection = null,
         IReadOnlySet<string>? structureInputKeys = null,
         string? contractVersion = null)
     {
-        var registered = ReadRegistryDescriptor(activityVersion, activityTypeKey);
         var resultType = activityType is null || registered is not null ? null : FindTypedActivityResult(activityType);
         var resultReference = registered?.Result is { } result
             ? RegistryType(result.Type, result.CollectionKind)

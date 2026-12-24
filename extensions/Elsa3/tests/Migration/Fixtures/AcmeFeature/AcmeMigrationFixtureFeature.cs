@@ -1,5 +1,5 @@
 using CShells.Features;
-using Elsa.Activities.Design.Core.Reconciliation;
+using Elsa.Activities;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,9 +11,8 @@ namespace Acme.Elsa3MigrationFixture;
 /// The fixture feature project of spec 1237 (T003). It provides what the fixture export's definitions miss in a plain
 /// migration host, so a run of <c>assess</c> with this feature enabled clears those findings (SC-007):
 /// <list type="bullet">
-/// <item>the custom activity <c>Acme.NotifyCustomer</c>, cataloged under its Elsa 3 type name by an activity
-/// reconciliation source, so it exists only while this feature is enabled (no CLR activity type a build-folder scan
-/// could find);</item>
+/// <item>the custom activity <c>Acme.NotifyCustomer</c>, registered under its Elsa 3 type name, so it exists only while this
+/// feature is enabled;</item>
 /// <item>the JavaScript host functions <c>acme.lookupCustomer</c>, <c>acme.getConfig</c> and
 /// <c>acme.getCustomerData</c>, which take over the Elsa 3 globals of the same member name;</item>
 /// <item>the variable type alias <c>Acme.Orders.OrderDto</c>.</item>
@@ -43,7 +42,7 @@ public sealed class AcmeMigrationFixtureFeature : IShellFeature
         if (!string.IsNullOrEmpty(Throw))
             throw new InvalidOperationException($"The {FeatureName} feature was told to fail while the shell is composed.");
 
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityReconciliationSource, NotifyCustomerActivitySource>());
+        services.AddActivity<NotifyCustomer>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IVariableTypeDescriptorProvider, OrderDtoTypeDescriptorProvider>());
         foreach (var function in AcmeHostFunctions.All)
             services.AddSingleton(function);

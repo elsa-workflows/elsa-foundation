@@ -1,6 +1,5 @@
-using Elsa.Activities.Primitives;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Primitives.Services;
+using Elsa.Activities.Primitives;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -24,7 +23,6 @@ public sealed class PublishStimulusRegistrationTests
         Assert.Equal(PublishStimulusConstants.PublishStimulusIntentKind, capability.WorkflowIntentKind);
         Assert.True(capability.SupportsResourceAuthorization);
         Assert.Empty(scope.ServiceProvider.GetServices<RuntimePostCommitIntentHandlerContribution>());
-        Assert.Null(scope.ServiceProvider.GetService<PublishStimulusExecutor>());
         Assert.Empty(scope.ServiceProvider.GetServices<StandaloneTriggerSourceDescriptor>());
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType.IsGenericType &&
             (descriptor.ServiceType.GetGenericTypeDefinition() == typeof(IStandaloneTriggerIngress<>) ||

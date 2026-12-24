@@ -35,20 +35,14 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using CronActivity = Elsa.Activities.Scheduling.Activities.Cron;
 using Do = Elsa.Activities.Do.Activities.Do;
-using DelayActivity = Elsa.Activities.Scheduling.Activities.Delay;
-using EventActivity = Elsa.Activities.Primitives.Activities.Event;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
 using If = Elsa.Activities.If.Activities.If;
 using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
-using Publisher = Elsa.Activities.Primitives.Activities.PublishEvent;
-using ReadLineActivity = Elsa.Activities.Primitives.Activities.ReadLine;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
-using TimerActivity = Elsa.Activities.Scheduling.Activities.Timer;
 using While = Elsa.Activities.While.Activities.While;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
@@ -99,12 +93,6 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(ForEach), "Elsa.ForEach")]
     [InlineData(typeof(SequenceActivity), "Elsa.Sequence")]
     [InlineData(typeof(FlowchartActivity), "Elsa.Flowchart")]
-    [InlineData(typeof(Publisher), "Elsa.PublishEvent")]
-    [InlineData(typeof(EventActivity), "Elsa.Event")]
-    [InlineData(typeof(DelayActivity), "Elsa.Delay")]
-    [InlineData(typeof(TimerActivity), "Elsa.Timer")]
-    [InlineData(typeof(CronActivity), "Elsa.Cron")]
-    [InlineData(typeof(ReadLineActivity), "Elsa.ReadLine")]
     [InlineData(typeof(RunJavaScript), RunJavaScript.ActivityType)]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
@@ -115,11 +103,6 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);
         Assert.Equal(JsonSerializer.Serialize(previous, JsonBaseline.Options), JsonSerializer.Serialize(current, JsonBaseline.Options));
         Assert.Equal(Hash(previous), Hash(current));
-        if (activity == typeof(DelayActivity))
-        {
-            var disabled = await ReadCatalog(ConfigureInstalled, new(Timers: false));
-            Assert.Equal(Hash(previous), Hash(disabled));
-        }
 
         static void ConfigureInstalled(IServiceCollection services)
         {
@@ -131,25 +114,41 @@ public sealed class ClassRegistrationPublicationTests
             new ActivitiesScriptingFeature().ConfigureServices(services);
         }
 
-        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure, KernelHostCapabilities? capabilities = null)
+        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure)
         {
             var services = new ServiceCollection().AddLogging();
-            if (capabilities is not null)
-                services.AddSingleton<IRuntimeActivityCapabilities>(capabilities);
             configure(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
             new ClrActivityReconciliationFeature().ConfigureServices(services);
             using var provider = services.BuildServiceProvider();
             using var scope = provider.CreateScope();
             var catalog = scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
-            var row = Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
-            if (capabilities is { Timers: false })
-            {
-                var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
-                Assert.Equal("Delay is unavailable on this host. Wait for an event or an HTTP request instead.",
-                    registry.Find(row.ActivityTypeKey, row.Version)?.Unavailable);
-            }
-            return row;
+            return Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
+        }
+    }
+
+    [Fact]
+    public async Task An_activity_the_host_cannot_run_keeps_its_catalog_row()
+    {
+        var available = await ReadDelay(new());
+        var unavailable = await ReadDelay(new(Timers: false));
+
+        Assert.Null(available.Refusal);
+        Assert.Equal("Delay is unavailable on this host. Wait for an event or an HTTP request instead.", unavailable.Refusal);
+        Assert.Equal(Hash(available.Row), Hash(unavailable.Row));
+
+        static async Task<(ActivityVersionReconciliationModel Row, string? Refusal)> ReadDelay(Activities.ActivityRuntimeCapabilities capabilities)
+        {
+            var services = new ServiceCollection().AddLogging().AddSingleton(capabilities);
+            new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new ClrActivityReconciliationFeature().ConfigureServices(services);
+            using var provider = services.BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var row = Assert.Single(await scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>().Read(default),
+                row => row.ActivityTypeKey == "Elsa.Delay");
+            var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+            return (row, registry.Find(row.ActivityTypeKey, row.Version)?.Unavailable);
         }
     }
 

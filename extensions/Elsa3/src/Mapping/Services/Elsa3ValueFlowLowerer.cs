@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Elsa3.Mapping.Conversion;
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa3.Mapping.ActivityMap.Rewrites;
@@ -16,7 +17,8 @@ namespace Elsa3.Mapping.Services;
 /// Importer-local pass-two implementation. It validates the Elsa 3 reference graph and rewrites a
 /// private definition clone into ordinary Elsa 4 authored bindings before the design mapper sees it.
 /// </summary>
-public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewriter, IWellKnownTypeRegistry typeRegistry)
+public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewriter, IWellKnownTypeRegistry typeRegistry,
+    IActivityRegistry? activityRegistry = null)
 {
     public IReadOnlyList<Elsa3MigrationDiagnostic> Lower(
         Elsa3WorkflowDefinition definition,
@@ -585,11 +587,16 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
     private JsonConversionContract ConversionForInput(Type targetType, string inputKey, string? activityTypeKey)
     {
-        var member = activityTypeKey is not null && typeRegistry.TryGetTypeOrDefault(activityTypeKey, out var activityType)
+        var member = RegisteredInput(activityTypeKey, inputKey) ?? (activityTypeKey is not null && typeRegistry.TryGetTypeOrDefault(activityTypeKey, out var activityType)
             ? activityType.GetProperties(BindingFlags.Public | BindingFlags.Instance).SingleOrDefault(property => InputKey(property) == inputKey)
-            : null;
+            : null);
         return JsonConversionContract.For(targetType, member);
     }
+
+    private PropertyInfo? RegisteredInput(string? activityTypeKey, string inputKey) => activityRegistry?.All
+        .Where(registration => registration.Descriptor.Type == activityTypeKey)
+        .Select(registration => registration.FindInputMember(inputKey))
+        .FirstOrDefault(member => member is not null);
 
     private static string? InputKey(PropertyInfo property)
     {

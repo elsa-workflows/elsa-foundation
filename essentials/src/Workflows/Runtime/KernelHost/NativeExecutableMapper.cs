@@ -170,8 +170,7 @@ public static partial class NativeExecutableMapper
         if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
             return bridge.RunAvailability is { } availability ? availability(capabilities) : registration.Unavailable;
 
-        return registration.UnavailableFor(new(capabilities.Schedules, capabilities.Timers,
-            capabilities.Children, capabilities.RequestEndpoints));
+        return registration.UnavailableFor(capabilities.ForActivities);
     }
 
     private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable,

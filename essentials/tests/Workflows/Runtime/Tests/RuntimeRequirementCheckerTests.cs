@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Activities;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
@@ -73,6 +74,34 @@ public sealed class RuntimeRequirementCheckerTests
             entry => AssertActivityType(entry, string.Empty, ["node-unreadable"], RuntimeRequirementStatus.MissingActivityType));
     }
 
+    [Fact]
+    public void Check_reports_registered_activities_by_their_compatible_registration()
+    {
+        using var module = new ServiceCollection().AddActivity<InstalledActivity>().BuildServiceProvider();
+        var checker = new RuntimeRequirementChecker([], new RuntimeDurableValueStorageDriverRegistry([]), new TestTypeRegistry([]),
+            new TestPayloadSerializer(), module.GetRequiredService<IActivityRegistry>());
+
+        var result = checker.Check(new("artifact-3", [], [],
+        [
+            RegisteredNode("node-installed", "sample.installed", "1.0.0"),
+            RegisteredNode("node-newer-major", "sample.installed", "2.0.0"),
+            RegisteredNode("node-unknown", "sample.unknown", "1.0.0")
+        ]));
+
+        Assert.Collection(
+            result.ActivityTypes,
+            entry => AssertActivityType(entry, "sample.installed", ["node-installed"], RuntimeRequirementStatus.Available),
+            entry => AssertActivityType(entry, "sample.installed", ["node-newer-major"], RuntimeRequirementStatus.MissingActivityType),
+            entry => AssertActivityType(entry, "sample.unknown", ["node-unknown"], RuntimeRequirementStatus.MissingActivityType));
+    }
+
+    [Activity("sample.installed")]
+    [Version("1.0.0")]
+    private sealed class InstalledActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
+    {
+        protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
     private static void AssertRequirement(
         RuntimeRequirementStatusEntry entry,
         string consumerKey,
@@ -117,6 +146,10 @@ public sealed class RuntimeRequirementCheckerTests
             payload,
             new Dictionary<string, RuntimeInputBinding>(),
             new Dictionary<string, string>());
+
+    private static ExecutableNode RegisteredNode(string id, string type, string version) =>
+        new(id, id, type, version, ActivityRegistry.CatalogConsumer, JsonSerializer.SerializeToElement(new { type, version }),
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
 
     private static JsonElement AliasPayload(string alias) =>
         JsonSerializer.SerializeToElement(new ClrActivityDescriptor(alias));

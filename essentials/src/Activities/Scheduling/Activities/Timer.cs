@@ -1,9 +1,4 @@
-extern alias ActivityContracts;
-
-using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Elsa.Primitives.Models;
 
 namespace Elsa.Activities.Scheduling.Activities;
 
@@ -34,33 +29,23 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Interval), SecretBindingRefusalReason.FixedAtPublish)]
-[Activity(ActivityType, Icon = Icon)]
+[Activity(ActivityType, Icon = "Timer")]
 [TriggerActivity]
-public sealed class Timer : Activity<TimerResult>, Contracts.IActivity
+public sealed class Timer : Activity<TimerResult>
 {
     /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>
     public const string ActivityType = "Elsa.Timer";
-    private const string Icon = "Timer";
 
     /// <summary>
     /// The recurrence interval, as an authored literal: an ISO-8601 duration (<c>PT5M</c>) or a
     /// <see cref="TimeSpan"/> string (<c>00:05:00</c>). Drives the stimulus hash and the recurring schedule.
     /// </summary>
-    [Contracts.ActivityInput(Key = nameof(Interval))]
     [ActivityInput(Key = nameof(Interval))]
     [Required]
     public string Interval { get; set; } = null!;
 
-    internal static Contracts.ActivityRegistration Register(IServiceProvider services) =>
-        SchedulingRegistration.RegisterRecurrence<Timer, TimerResult>(services, ActivityType, Icon, nameof(Interval),
-            resultPath: "interval", static _ => new Timer());
-
-    protected override ValueTask<ActivityTransition<TimerResult>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete(new TimerResult(Interval)));
-
-    ValueTask<Contracts.ActivityTransition> Contracts.IActivity.ExecuteAsync(Contracts.ActivityExecutionContext context) =>
-        ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete,
-            JsonSerializer.SerializeToElement(new { interval = Interval }), "Done"));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(new TimerResult(Interval)));
 }
 
 /// <summary>The atomic result produced when a recurring timer starts a workflow.</summary>

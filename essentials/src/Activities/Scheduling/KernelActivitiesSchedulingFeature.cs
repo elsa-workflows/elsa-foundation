@@ -1,12 +1,9 @@
-extern alias ActivityContracts;
-
 using CShells.Features;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scheduling;
 
@@ -23,11 +20,14 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddScoped(Activities.Timer.Register);
-        services.AddScoped(Activities.Cron.Register);
-        services.AddScoped(Activities.Delay.Register);
+        services.AddActivity<Activities.Timer>(options => options.UnavailableWithout(host => host.Schedules,
+            "Timer triggers are unavailable on this host. Choose another workflow start."));
+        services.AddActivity<Cron>(options => options.UnavailableWithout(host => host.Schedules,
+            "Cron triggers are unavailable on this host. Choose another workflow start."));
+        services.AddActivity<Delay>(options => options.UnavailableWithout(host => host.Timers,
+            "Delay is unavailable on this host. Wait for an event or an HTTP request instead."));
 
-        services.TryAddEnumerable(ServiceDescriptor.KeyedSingleton<Contracts.ITriggerIndex, SchedulingTriggerIndex>(Contracts.TriggerReach.Recurrence));
+        services.TryAddEnumerable(ServiceDescriptor.KeyedSingleton<ITriggerIndex, SchedulingTriggerIndex>(TriggerReach.Recurrence));
         services.TryAddSingleton<KernelWorkflowScheduleActivities>();
         services.TryAddSingleton<KernelTimerTestRunIntervalPolicy>();
         services.TryAddEnumerable(new[]
