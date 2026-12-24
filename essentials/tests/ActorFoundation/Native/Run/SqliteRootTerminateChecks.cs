@@ -149,8 +149,7 @@ internal static partial class SqliteHostLifetimeChecks
     {
         var operation = kind == Kinds.Terminate ? "later-park-terminate" : "unsupported-suspend";
         var deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
-        var digest = FoundationRootCreator.OperationDigest(operation);
-        var (id, header) = PostgresRootAdmission.EncodeOperator(reference, operation, digest, 1, kind, null,
+        var (id, header) = OperatorCalls.Encode(reference, operation, kind,
             park: kind == Kinds.Terminate ? new(1, deadline - 60_000) : null,
             window: kind == Kinds.Terminate ? 60_000 : null, replyAddress: replyTo);
         var home = new InstanceRef(actor).Partition;

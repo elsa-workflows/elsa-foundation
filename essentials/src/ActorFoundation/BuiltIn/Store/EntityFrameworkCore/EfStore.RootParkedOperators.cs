@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -28,7 +29,7 @@ public sealed partial class EfStore
         // The refusal keeps the Suspended flag: a Park on a suspended root keeps it, as the in-memory reference does.
         if (turn.Row is not { Status: InstanceStatus.Faulted, Retired: false, FoundationDispatchHeader: { Terminal: null } header } row ||
             turn.Expected is not { } expected || turn.Done is not [var key] || key != command.InboxKey || !root.Owns(key) ||
-            !PostgresRootAdmission.IsOperatorOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
+            !OperatorEnvelope.IsOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
             (command.ReplyTo is not null) != (command.Operator?.RootHeldReply == true) ||
             command.Kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete) ||
             !(stopClearing ? turn.Journal == stoppedEntry :
@@ -55,7 +56,7 @@ public sealed partial class EfStore
         await using var db = create();
         if (turn.Row is not { Status: InstanceStatus.Running, FoundationDispatchHeader: { Terminal: null } header } row ||
             turn.Expected is not { } expected || turn.Done is not [var key] || key != command.InboxKey || !root.Owns(key) ||
-            !PostgresRootAdmission.IsOperatorOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
+            !OperatorEnvelope.IsOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
             turn.Journal != Json.Write(new { Outcome = "refused", Operation = command.Id, Reason = "selection" }) ||
             turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count != 0 ||
             turn.Held is { Count: > 0 } || turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
@@ -149,7 +150,7 @@ public sealed partial class EfStore
         if (turn.Row is not { Retired: false, FoundationDispatchHeader: { Terminal: null } header } row ||
             turn.Expected is not { } expected || settled is not [var key] || key != command.InboxKey || !root.Owns(key) ||
             turn.Consumed.Count + turn.Done.Count != 1 ||
-            !PostgresRootAdmission.IsOperatorOccurrence(key) && !parentTerminate || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
+            !OperatorEnvelope.IsOccurrence(key) && !parentTerminate || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
             command is not { Kind: Kinds.Terminate or Kinds.Delete, Operator: { RootParkMark: { } mark, RootParkWindow: >= 0, RootParkFacts: { } facts } } ||
             (command.ReplyTo is not null) != command.Operator.RootHeldReply || facts.Mark != mark ||
             (facts.Outstanding || (command.Kind == Kinds.Delete || command.Operator.RootThenDelete) && facts.Residue) && !command.Operator.RootParkClear ||

@@ -61,10 +61,11 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
                 return new(Contract.AdmissionOutcome.Refused);
             try
             {
-                var control = await admission.AdmitRootOperatorAsync(scope.Tenant, exact.Actor.Id, id, kind, options?.DueAt,
-                    options?.KeepFor, cancellationToken, requireExactTarget: authorizeExactOperator is not null);
-                return control is null ? new(Contract.AdmissionOutcome.Refused) :
-                    new(control.Duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(control.Reference));
+                // Suspend and Resume take no selection. A Terminate without one is refused.
+                return (await admission.OperateAsync(new(scope.Tenant, exact.Actor.Id, id, kind, Selection: null)
+                {
+                    Due = options?.DueAt, KeepFor = options?.KeepFor, ExactTarget = authorizeExactOperator is not null
+                }, cancellationToken))!;
             }
             catch (RootAdmissionRefused refusal) { return refusal.Admission; }
         }

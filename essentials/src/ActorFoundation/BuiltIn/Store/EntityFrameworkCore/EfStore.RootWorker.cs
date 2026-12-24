@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Contract = Kernel.Foundation.Contracts;
@@ -18,7 +19,7 @@ public sealed partial class EfStore
             0 => key.Id == "root:" + Actor,
             -1 => SelfActor(key) == Actor || DeadlineActor(key) == Actor,
             InboxKey.FoundationOccurrenceScope => key.Id.StartsWith(Reference + "/", StringComparison.Ordinal) ||
-                key.Id.StartsWith(PostgresRootAdmission.OperatorOccurrencePrefix + Reference + "/", StringComparison.Ordinal),
+                key.Id.StartsWith(OperatorEnvelope.OccurrencePrefix + Reference + "/", StringComparison.Ordinal),
             > 0 => JobActor(key) == Actor,
             _ => false
         };
@@ -90,7 +91,7 @@ public sealed partial class EfStore
         if (JobActor(key) is { } job) return (job, true);
         if (key.Match is null && key.Scope == InboxKey.FoundationOccurrenceScope)
         {
-            var start = PostgresRootAdmission.IsOperatorOccurrence(key) ? PostgresRootAdmission.OperatorOccurrencePrefix.Length : 0;
+            var start = OperatorEnvelope.IsOccurrence(key) ? OperatorEnvelope.OccurrencePrefix.Length : 0;
             var split = key.Id.IndexOf('/', start);
             if (split > start) return (key.Id[start..split], false);
         }
@@ -889,7 +890,7 @@ public sealed partial class EfStore
             if (turn != ended || turn.Done.Count + turn.Consumed.Count == 0 || turn.Sent.Count != 0 ||
                 turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
                 !InputsMatch(root, turn)) throw RootShape();
-            if (turn.Done is [var refused] && turn.Consumed.Count == 0 && PostgresRootAdmission.IsOperatorOccurrence(refused) &&
+            if (turn.Done is [var refused] && turn.Consumed.Count == 0 && OperatorEnvelope.IsOccurrence(refused) &&
                 await PrepareLiveCompoundRefusalAsync(root, refused, held, cancellationToken) is { } liveRefusal)
                 return new(null, liveRefusal);
             // A job that was running when its root ended (a Terminate or a Faulted end settled it) finishes where nothing waits

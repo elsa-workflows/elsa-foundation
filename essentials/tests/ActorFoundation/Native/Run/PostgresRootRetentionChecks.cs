@@ -134,15 +134,6 @@ internal static class PostgresRootRetentionChecks
             Check(row.Start is not null && !row.Start.StartsWith("!kernel-operator/1:", StringComparison.Ordinal) &&
                   !row.Start.StartsWith("!kernel-operator/2:", StringComparison.Ordinal),
                 "the stored retention envelope is distinguishable from either older operator framing");
-            try
-            {
-                PostgresRootAdmission.DecodeOperator(row, expired.Id, true);
-                throw new InvalidOperationException("The prior profile accepted a retention delete.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite)
-            {
-                Console.WriteLine("ok the prior operator profile refuses the persisted retention command");
-            }
         }
         Check((await ingress.SendAsync(blue, new Contract.Target.Ref(expired), pending.Id, Contract.Kinds.Delete,
             JsonSerializer.Serialize(new Contract.OperatorCommand(chosen.Selection)), cancellationToken: stop)).Outcome ==

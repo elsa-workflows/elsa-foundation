@@ -1676,11 +1676,11 @@ internal static class PostgresRootParkedOperatorChecks
             await PrivateReadAheadAsync();
 
             // A clearing control's header names a Park; one that names none is refused at decode.
-            var decoded = PostgresRootAdmission.DecodeOperator(ControlRow(true), between.Id, true, operatorReplies: true, parkedTerminate: true);
+            var decoded = OperatorRows.Decode(ControlRow(true), between.Id);
             Check(decoded.Operator is { RootParkClear: true, RootParkMark: not null }, "a clearing control's header decodes as a control that names its Park");
             try
             {
-                PostgresRootAdmission.DecodeOperator(ControlRow(false), between.Id, true, operatorReplies: true, parkedTerminate: true);
+                OperatorRows.Decode(ControlRow(false), between.Id);
                 throw new InvalidOperationException("A clearing control without a Park decoded.");
             }
             catch (StoreException error) when (error.Message == "The operator occurrence differs from its bound reference and operation.")
@@ -2365,8 +2365,7 @@ internal static class PostgresRootParkedOperatorChecks
                 // Seed the same durable envelopes that the joint admission path will write when shipped.
                 var until = parked.AsOf + 600_000;
                 var reply = ReplyTo.Of(HeldCaller, operation, until);
-                var (id, header) = PostgresRootAdmission.EncodeOperator(root.Id, operation, FoundationRootCreator.OperationDigest(operation),
-                    1, Kinds.Terminate, due: null, park: mark, window: 3_600_000, thenDelete: compound, replyAddress: reply);
+                var (id, header) = OperatorCalls.Encode(root.Id, operation, Kinds.Terminate, mark, 3_600_000, compound, reply);
                 await set.ExecuteAsync($"""
                     INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "ReplyTo",
                         "Seen", "Attempts", "Trial", "Done")

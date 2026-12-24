@@ -116,11 +116,11 @@ public sealed partial class EfStore
 
         RootInboxEntry Project(SqliteInboxProjection row)
         {
-            var control = row.Occurrence.StartsWith(PostgresRootAdmission.OperatorOccurrencePrefix, StringComparison.Ordinal);
+            var control = row.Occurrence.StartsWith(OperatorEnvelope.OccurrencePrefix, StringComparison.Ordinal);
             if (!row.SupportedShape || row.Seq <= 0 || row.Header is not { } header)
                 throw new StoreFormatException("The SQLite root inbox has an unsupported occurrence.");
             var (id, kind, due) = control
-                ? PostgresRootAdmission.InspectOperatorHeader(header, reference, row.Occurrence, row.Kind, row.Due, row.HasReply)
+                ? OperatorRows.Inspect(header, reference, row.Occurrence, row.Kind, row.Due, row.HasReply)
                 : PostgresRootAdmission.InspectDirectHeader(header, reference, row.Occurrence, row.Kind, row.Due, row.HasReply);
             return new(row.Seq, row.Occurrence, id, kind, due, row.Attempts, row.Size,
                 row.KeptBy is { } reason ? (ParkKeepReason)reason : null);

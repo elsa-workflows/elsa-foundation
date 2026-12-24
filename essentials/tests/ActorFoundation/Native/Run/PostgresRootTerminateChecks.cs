@@ -152,7 +152,7 @@ internal static class PostgresRootTerminateChecks
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
                 "missing, mismatched and unsupported selections leave both command queues untouched");
 
-            latePause = new CommandPause("""SELECT "Status" AS "Value" FROM "Instances" """.TrimEnd());
+            latePause = new CommandPause("""SELECT i."Status", i."Suspended" """.TrimEnd());
             var delayed = await SelectedRuntime(connection, latePause);
             lateReceipt = contenders.Start(token => delayed.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await latePause.WaitUntilPausedAsync(lateReceipt, stop);

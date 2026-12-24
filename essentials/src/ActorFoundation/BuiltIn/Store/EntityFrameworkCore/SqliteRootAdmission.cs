@@ -11,7 +11,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
 {
     private sealed record Issuer(byte[] Key, int Partitions);
     private sealed record StartAdmission(long Now, string? Reference, byte[]? Key, int? Partitions);
-    private sealed record Target(string Actor, int Partition, bool HasCheckpoint, int? Status, bool Terminal, bool Pending, bool Parked, string? Header);
+    private sealed record Target(string Actor, int Partition, bool HasCheckpoint, int? Status, bool Terminal, bool Pending, bool Parked);
 
     internal Task<int> VerifyAsync(CancellationToken token) => VerifyAsync(bindOwner: false, auxiliaryActor: null, token);
 
@@ -249,8 +249,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     internal static async Task<byte[]> ReadRootIssuerKeyAsync(KernelDb db, CancellationToken token) =>
         (await ReadIssuerAsync(db, token)).Key;
 
-    private static Task<Target?> ReadTargetAsync(KernelDb db, string tenant, string reference, CancellationToken token,
-        bool includeRetentionHeader = false)
+    private static Task<Target?> ReadTargetAsync(KernelDb db, string tenant, string reference, CancellationToken token)
     {
         return db.Database.SqlQuery<Target>($"""
             SELECT b."Actor", b."Partition", i."Id" IS NOT NULL AS "HasCheckpoint",
@@ -264,8 +263,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
                 EXISTS (SELECT 1 FROM "Messages" m
                     WHERE m."Id" = b."Creator" AND m."Target" = b."Actor" AND m."Partition" = b."Partition"
                         AND m."InboxScope" = 0 AND NOT m."Done") AS "Pending",
-                i."FoundationParkAt" IS NOT NULL AS "Parked",
-                CASE WHEN {includeRetentionHeader} THEN i."FoundationHeader" END AS "Header"
+                i."FoundationParkAt" IS NOT NULL AS "Parked"
             FROM "FoundationRootBirths" b
             LEFT JOIN "Instances" i ON i."Id" = b."Actor"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1

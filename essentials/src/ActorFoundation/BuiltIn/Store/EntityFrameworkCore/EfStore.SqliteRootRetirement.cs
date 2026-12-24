@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -71,9 +72,8 @@ public sealed partial class EfStore
         foreach (var row in waiting)
         {
             // Retirement ends every pending route, including a Park-selected command admitted before an earlier command settled.
-            var message = PostgresRootAdmission.IsOperatorOccurrence(new(row.Id, row.InboxScope))
-                ? PostgresRootAdmission.DecodeOperator(row, root.Reference, terminateThenDelete: true,
-                    retentionDeletes: true, operatorReplies: true, parkedTerminate: true)
+            var message = OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
+                ? OperatorRows.Decode(row, root.Reference)
                 : PostgresRootAdmission.DecodeDirect(row, root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
                     authoredEvents: true, publicEvents: true, keyedStarts: true);
             if (message.ReplyTo is { } route)

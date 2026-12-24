@@ -37,8 +37,8 @@ public sealed partial class EfStore
                 throw new StoreFormatException("The root Park inbox has invalid kept-delivery metadata.");
             var metadata = PostgresRootAdmission.IsStoredDirect(row.Header)
                 ? PostgresRootAdmission.InspectDirectHeader(row.Header, reference, id, kind, due, hasReply)
-                : PostgresRootAdmission.IsStoredOperator(row.Header)
-                    ? PostgresRootAdmission.InspectOperatorHeader(row.Header!, reference, id, kind, due, hasReply)
+                : OperatorEnvelope.IsStored(row.Header)
+                    ? OperatorRows.Inspect(row.Header!, reference, id, kind, due, hasReply)
                     : (Id: id, Kind: kind, Due: due == 0 ? null : (long?)due);
             var publicKind = (scope, metadata.Kind) switch
             {

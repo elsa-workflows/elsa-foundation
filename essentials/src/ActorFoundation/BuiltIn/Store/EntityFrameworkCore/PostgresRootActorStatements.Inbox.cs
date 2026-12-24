@@ -69,8 +69,8 @@ internal sealed partial class PostgresRootActorStatements
             if (row.SupportedShape != true || row is not { Seq: > 0, Occurrence: { } occurrence, Kind: { } kind, Header: { } header,
                     Due: { } due, Attempts: { } attempts, Size: { } size, HasReply: { } hasReply })
                 throw new StoreFormatException("The root inbox has an unsupported occurrence.");
-            var (id, publicKind, publicDue) = occurrence.StartsWith(PostgresRootAdmission.OperatorOccurrencePrefix, StringComparison.Ordinal)
-                ? PostgresRootAdmission.InspectOperatorHeader(header, reference, occurrence, kind, due, hasReply)
+            var (id, publicKind, publicDue) = occurrence.StartsWith(OperatorEnvelope.OccurrencePrefix, StringComparison.Ordinal)
+                ? OperatorRows.Inspect(header, reference, occurrence, kind, due, hasReply)
                 : PostgresRootAdmission.InspectDirectHeader(header, reference, occurrence, kind, due, hasReply);
             return new(row.Seq.Value, occurrence, id, publicKind, publicDue, attempts, size, row.KeptBy is { } reason ? (ParkKeepReason)reason : null);
         }
