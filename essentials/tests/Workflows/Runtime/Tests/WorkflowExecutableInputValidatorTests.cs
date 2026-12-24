@@ -109,36 +109,13 @@ public sealed partial class WorkflowExecutableInputValidatorTests
     }
 
     [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, true)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, true)]
-    public void Explicit_null_is_accepted_for_nullable_inputs_independently_of_requiredness(bool isRequired, bool isNullable, bool isValid)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Explicit_null_satisfies_presence_and_does_not_use_the_default(bool isRequired)
     {
         var validator = new WorkflowExecutableInputValidator(Registry(("String", typeof(string))));
         var result = validator.Validate(
-            Contract(new WorkflowDeclaredInput("value", new TypeReference("String"), isRequired, defaultValue: Json("\"fallback\""), isNullable: isNullable)),
-            [Pair("value", Json("null"))]);
-
-        Assert.Equal(isValid, result.IsValid);
-        if (isValid)
-        {
-            Assert.Equal(JsonValueKind.Null, result.NormalizedInputs["value"].ValueKind);
-            return;
-        }
-
-        var finding = Assert.Single(result.Findings);
-        Assert.Equal(WorkflowExecutableInputValidationReasonCodes.NullNotAllowed, finding.ReasonCode);
-        Assert.Equal("value", finding.InputName);
-        Assert.Empty(result.NormalizedInputs);
-    }
-
-    [Fact]
-    public void Required_nullable_input_without_a_default_accepts_supplied_null()
-    {
-        var validator = new WorkflowExecutableInputValidator(Registry(("String", typeof(string))));
-        var result = validator.Validate(
-            Contract(new WorkflowDeclaredInput("value", new TypeReference("String"), true, isNullable: true)),
+            Contract(new WorkflowDeclaredInput("value", new TypeReference("String"), isRequired, defaultValue: Json("\"fallback\""))),
             [Pair("value", Json("null"))]);
 
         Assert.True(result.IsValid);
@@ -150,10 +127,10 @@ public sealed partial class WorkflowExecutableInputValidatorTests
     [InlineData("Int32", typeof(int), true)]
     [InlineData("Boolean", typeof(bool), false)]
     [InlineData("Boolean", typeof(bool), true)]
-    public void Nullable_optional_value_types_accept_explicit_and_defaulted_null(string alias, Type type, bool useDefault)
+    public void Value_types_accept_explicit_and_defaulted_null(string alias, Type type, bool useDefault)
     {
         var validator = new WorkflowExecutableInputValidator(Registry((alias, type)));
-        var contract = Contract(new WorkflowDeclaredInput("value", new TypeReference(alias), false, Json("null"), isNullable: true));
+        var contract = Contract(new WorkflowDeclaredInput("value", new TypeReference(alias), false, Json("null")));
 
         var result = validator.Validate(contract, useDefault ? [] : [Pair("value", Json("null"))]);
 
@@ -182,21 +159,6 @@ public sealed partial class WorkflowExecutableInputValidatorTests
         Assert.Equal(0, result.NormalizedInputs["count"].GetInt32());
         Assert.False(result.NormalizedInputs["enabled"].GetBoolean());
         Assert.Equal(string.Empty, result.NormalizedInputs["label"].GetString());
-    }
-
-    [Fact]
-    public void Default_false_nullability_is_omitted_but_true_nullability_is_serialized()
-    {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var defaultContract = new WorkflowDeclaredInput("legacy", new TypeReference("String"), false);
-        var nullableContract = new WorkflowDeclaredInput("nullable", new TypeReference("String"), false, defaultValue: null, isNullable: true);
-        var defaultJson = JsonSerializer.Serialize(defaultContract, options);
-        var nullableJson = JsonSerializer.Serialize(nullableContract, options);
-
-        Assert.DoesNotContain("isNullable", defaultJson, StringComparison.Ordinal);
-        Assert.Contains("\"isNullable\":true", nullableJson, StringComparison.Ordinal);
-        Assert.False(JsonSerializer.Deserialize<WorkflowDeclaredInput>(defaultJson, options)!.IsNullable);
-        Assert.True(JsonSerializer.Deserialize<WorkflowDeclaredInput>(nullableJson, options)!.IsNullable);
     }
 
     [Fact]

@@ -1,0 +1,37 @@
+namespace Elsa.Hosting;
+
+/// <summary>How far a run came.</summary>
+public record WorkflowRunResult
+{
+    /// <summary>The run's id in Elsa.</summary>
+    public required string RunId { get; init; }
+
+    /// <summary>Whether it ended, and how.</summary>
+    public required WorkflowRunStatus Status { get; init; }
+
+    /// <summary>Why it faulted.</summary>
+    public string? Fault { get; init; }
+}
+
+/// <summary>How far a run came, and what it returned.</summary>
+public sealed record WorkflowRunResult<TResult> : WorkflowRunResult
+{
+    /// <summary>What the workflow returned, once it completed.</summary>
+    public TResult? Output { get; init; }
+}
+
+/// <summary>Whether a run ended, and how.</summary>
+public enum WorkflowRunStatus
+{
+    /// <summary>It ran to its end.</summary>
+    Completed,
+
+    /// <summary>It waits for something, such as an event or a timer.</summary>
+    Suspended,
+
+    /// <summary>It ended with an error.</summary>
+    Faulted,
+
+    /// <summary>It was cancelled.</summary>
+    Cancelled
+}

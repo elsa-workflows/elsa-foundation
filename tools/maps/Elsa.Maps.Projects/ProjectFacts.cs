@@ -66,6 +66,13 @@ public sealed record InternalEdge(string Id, [property: JsonPropertyName("path")
     /// <summary>The target's project name, i.e. its file name without <c>.csproj</c>.</summary>
     [JsonIgnore]
     public string Name => Path.GetFileNameWithoutExtension(RelativePath);
+
+    /// <summary>
+    /// Whether the reference only orders the build (<c>ReferenceOutputAssembly="false"</c>), as for a source generator that is
+    /// packed. NuGet leaves such a project out of the lock file.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsBuildOnly { get; init; }
 }
 
 /// <summary>A <c>PackageReference</c>, with the version central package management resolves for it.</summary>
@@ -174,18 +181,19 @@ public static class ProjectGraph
     /// </remarks>
     private static IEnumerable<InternalEdge> InternalEdges(IRepositoryTree tree, ProjectFile file, IReadOnlyDictionary<string, ProjectFile> byPath) =>
         file.Items("ProjectReference")
-            .Select(item => item.Attribute("Include")?.Value)
-            .OfType<string>()
-            .Select(include =>
+            .Where(item => item.Attribute("Include") is not null)
+            .Select(item =>
             {
+                var include = item.Attribute("Include")!.Value;
+                var isBuildOnly = string.Equals(item.Attribute("ReferenceOutputAssembly")?.Value, "false", StringComparison.OrdinalIgnoreCase);
                 var target = ReferencedPath(file, include);
                 if (byPath.TryGetValue(target, out var node))
-                    return new InternalEdge(node.PackageIdentity, node.RelativePath);
+                    return new InternalEdge(node.PackageIdentity, node.RelativePath) { IsBuildOnly = isBuildOnly };
 
                 if (!tree.Exists(target))
                     throw new InvalidOperationException($"{file.RelativePath}: ProjectReference '{include}' names a project that does not exist ({target}).");
 
-                return new InternalEdge(ProjectFile.Load(tree, target).PackageIdentity, target);
+                return new InternalEdge(ProjectFile.Load(tree, target).PackageIdentity, target) { IsBuildOnly = isBuildOnly };
             })
             .DistinctBy(edge => edge.RelativePath, StringComparer.Ordinal)
             .OrderBy(edge => edge.RelativePath, StringComparer.Ordinal);

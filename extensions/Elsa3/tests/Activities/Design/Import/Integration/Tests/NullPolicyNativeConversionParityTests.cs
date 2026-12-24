@@ -45,7 +45,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             new Case("missing-member-write", "String", "const order = {}; variables.captured = order.discount; return 1;", null, "null", "VF-UNDEF-001", Setter: true,
                 ImportBody: "const order = {}; setVariable('captured', order.discount); return 1;"),
             new Case("undefined-write", "String", "variables.captured = undefined; return 1;", null, "null", "VF-UNDEF-001", Setter: true),
-            new Case("null-write", "Int32", "variables.captured = null; return 1;", null, "0", "VF-ACT-004", ["VF-NULL-001"], Setter: true)
+            new Case("null-write", "Int32", "variables.captured = null; return 1;", "null", "null", Setter: true)
         };
         foreach (var item in cases)
         {
@@ -58,7 +58,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             {
                 Assert.Equal(WorkflowExecutionStatus.Faulted, native.Workflow.Status);
                 foreach (var run in new[] { native, imported })
-                    Assert.Contains(item.Refusal!, await FaultAsync(host, run), StringComparison.Ordinal);
+                    Assert.Contains(item.Refusal!, await host.ReadFaultMessagesAsync(run), StringComparison.Ordinal);
             }
             else
             {
@@ -117,7 +117,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
             var refused = Assert.Single(run.Activities, state => state.AuthoredActivityId == "subject");
             Assert.Null(refused.StartedAt); Assert.NotEqual(ActivityExecutionStatus.Completed, refused.Status); Assert.Equal(0, refused.ValueSnapshotCount);
-            var fault = await FaultAsync(host, run);
+            var fault = await host.ReadFaultMessagesAsync(run);
             Assert.Contains("VF-ACT-004", fault, StringComparison.Ordinal);
             Assert.Contains("EventName", fault);
             Assert.DoesNotContain("non-blank EventName", fault, StringComparison.Ordinal);
@@ -224,7 +224,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
                 {
                     var code = source.Contains("undefined", StringComparison.Ordinal) ? "VF-UNDEF-001" : "VF-ACT-004";
                     Assert.Null(subject.StartedAt); Assert.Equal(0, subject.ValueSnapshotCount);
-                    Assert.Contains(code, await FaultAsync(host, run), StringComparison.Ordinal);
+                    Assert.Contains(code, await host.ReadFaultMessagesAsync(run), StringComparison.Ordinal);
                 }
                 else
                 {
@@ -246,7 +246,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
     {
         await using var source = await Elsa3ImportHost.StartAsync(configureServices: services =>
             services.PostConfigure<Elsa3MappingOptions>(options => options.ApplyElsa3NullPolicies = enabled));
-        var item = new Case("portable-null", "Int32", "variables.captured = null; return 1;", null, "0", "VF-ACT-004", ["VF-NULL-001"], Setter: true);
+        var item = new Case("portable-undefined", "Any", "return {order:{discount:undefined}};", "{\"order\":{}}", "{\"order\":{\"discount\":null}}");
         var convertedVersion = await ImportedVersion(source, item, enabled);
         var original = await source.RunAsync(await source.PublishWorkflowAsync(convertedVersion));
         var version = await source.ReadAsync(services => services.GetRequiredService<Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore>().GetAsync(convertedVersion));
@@ -259,10 +259,11 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         var published = await destination.PublishWorkflowAsync(Elsa3ImportHost.Required(imported, "version", "id"));
         var replay = await destination.RunAsync(published);
         Assert.Equal(original.Workflow!.Status, replay.Workflow!.Status);
-        Assert.Equal(enabled ? WorkflowExecutionStatus.Completed : WorkflowExecutionStatus.Faulted, replay.Workflow.Status);
+        Assert.Equal(WorkflowExecutionStatus.Completed, replay.Workflow.Status);
         var left = original.Workflow.RootVariableFrame!.Values["captured"]; var right = replay.Workflow.RootVariableFrame!.Values["captured"];
         Assert.Equal(left.Presence, right.Presence);
-        if (enabled) Assert.Equal(0, right.InlineValue!.Value.GetInt32());
+        using var expected = JsonDocument.Parse(enabled ? item.On : item.Off!);
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, right.InlineValue!.Value), replay.Describe());
         Assert.Equal(await Diagnostics(source, original), await Diagnostics(destination, replay));
     }
 
@@ -281,17 +282,6 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
 
     private static Task<JsonNode> Inspection(Elsa3ImportHost host, ActivityExecutionInspectionSummaryProjection state) => host.GetJsonAsync(
         $"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(state.ActivityExecutionId)}");
-
-    // The kernel host keeps no terminal output for a faulted run, so the run's fault is its code; the message is on the
-    // faulted step's incident (#6727).
-    private static async Task<string> FaultAsync(Elsa3ImportHost host, RunState run)
-    {
-        var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? throw new Xunit.Sdk.XunitException($"The run has no fault: {run.Describe()}.");
-        var messages = new List<string> { fault };
-        foreach (var activity in run.Activities.Where(activity => activity.Status == ActivityExecutionStatus.Faulted))
-            messages.AddRange(((await Inspection(host, activity))["incidents"]?.AsArray() ?? []).Select(incident => (string?)incident?["message"]).OfType<string>());
-        return string.Join("\n", messages);
-    }
 
     private static async Task<RunState> Native(Elsa3ImportHost host, string scriptVersion, Case item, bool enabled) =>
         await host.RunAsync(await host.PublishWorkflowAsync(await NativeVersion(host, scriptVersion, item, enabled)));

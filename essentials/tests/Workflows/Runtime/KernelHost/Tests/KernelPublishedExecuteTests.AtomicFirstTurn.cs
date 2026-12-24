@@ -549,7 +549,7 @@ public sealed partial class KernelPublishedExecuteTests
         var kernel = new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options;
         // The partition count is fixed at creation, so the store is prepared here, as the host does it. The shell then finds an
         // established store and only checks it.
-        await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(shared, new(), token);
+        await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(shared, new(), cancellationToken: token);
         await Kernel.Foundation.Postgres.PostgresPreviewHosting.PrepareStoreAsync(kernel, Kernel.WorkflowActor.WorkflowActor.ActorType,
             protectsStarts: true, publisherScope: null, token, partitions: 2);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();

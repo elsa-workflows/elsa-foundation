@@ -77,7 +77,7 @@ and it carries an execution-scope model tied to Elsa's per-iteration variable sc
 ([ADR 0027](0027-scoped-variable-references-include-declaring-scope.md),
 [ADR 0028](0028-loop-body-runs-in-a-per-iteration-variable-scope.md)). Expressing that over a BPMN element model
 would require synthesising hidden gateway elements and would break the one-to-one correspondence between authored
-node ids and runtime element ids that inspection, alterations ([ADR 0049](0049-runtime-alterations-use-snapshotted-atomic-jobs.md))
+node ids and runtime element ids that inspection, alterations ([ADR 0049](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0049-runtime-alterations-use-snapshotted-atomic-jobs.md))
 and provenance depend on.
 
 **Shared conformance corpus, not shared code.** An earlier recommendation was to extract the activation-aware join

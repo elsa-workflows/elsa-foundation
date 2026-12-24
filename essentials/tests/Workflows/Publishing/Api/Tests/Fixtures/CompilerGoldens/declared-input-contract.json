@@ -16,7 +16,6 @@
           "a": 1,
           "b": 2
         },
-        "isNullable": true,
         "isRequired": false,
         "name": "alpha",
         "type": {
@@ -26,7 +25,6 @@
       },
       {
         "defaultValue": null,
-        "isNullable": true,
         "isRequired": false,
         "name": "zeta",
         "type": {

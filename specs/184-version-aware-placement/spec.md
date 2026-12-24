@@ -13,7 +13,7 @@ being left to expire. Commit fencing still decides.
 Decisions of record: [ADR 0078](../../docs/adr/0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md)
 ("Invariants every membership or actor provider must preserve", invariants 2, 3 and 4; "The first consumers", its
 "Version-aware placement" and "Draining and failover" paragraphs with the 2026-09-27 amendment; Consequences, on
-`NodeId`) and [ADR 0031](../../docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
+`NodeId`) and [ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
 (durable state is the truth; in-process memory is only a cache). ADR 0078 is accepted with these decisions through B0
 ([#2096](https://github.com/elsa-workflows/elsa-foundation/issues/2096), PR #2118). The owner's decisions on #2093
 (2026-09-27) bind this spec: that failover and draining belong to B7, and Q20 (membership per host), Q22 (a membership

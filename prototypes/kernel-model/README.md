@@ -308,8 +308,8 @@ the ticket, timer, checkpoint and waiting journal row.
 ### Workbench opt-in
 
 This section documents the retired mixed-preview host. Run its commands from the historical
-checkout with the matching Workbench and Native runner. The settings and `PostgresPreviewHosting`
-factories it names exist only there. See the
+checkout with the matching Workbench and Native runner. The settings and the two `PostgresPreviewHosting`
+job context factories it names exist only there. See the
 [Workbench compatibility notes](../../docs/docker.md#workbench-mixed-preview-compatibility).
 
 Run from the repository root with Docker available:

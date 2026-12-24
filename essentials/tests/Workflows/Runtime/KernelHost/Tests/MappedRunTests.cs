@@ -8,6 +8,7 @@ using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Serialization.Core;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.KernelHost.TestSupport;
@@ -815,13 +816,12 @@ public sealed class MappedRunTests
     }
 
     [Theory]
-    [InlineData(false, "null", "activity.graph.output-null")]
-    [InlineData(false, "42.5", null)]
-    [InlineData(true, "null", null)]
-    [InlineData(false, "\"not a number\"", "activity.graph.output-invalid")]
-    public async Task A_scoped_set_output_checks_the_evaluated_value(bool isNullable, string amountJson, string? faultCode)
+    [InlineData("42.5", null)]
+    [InlineData("null", null)]
+    [InlineData("\"not a number\"", "activity.graph.output-invalid")]
+    public async Task A_scoped_set_output_checks_the_evaluated_value(string amountJson, string? faultCode)
     {
-        var graph = MappingStructureTests.Graph("approve", out _, isNullable: isNullable, amount: Request("amount", "amount"), outputType: "Double");
+        var graph = MappingStructureTests.Graph("approve", out _, amount: Request("amount", "amount"), outputType: "Double");
         var root = Sequence("root", graph, SetOutput("approved", "approved", VariableRead("value", "v-out")),
             SetOutput("legacy", "legacy", Literal("value", null)));
         var workflow = MapPrototype(Executable(root, Variable("v-out", "out")));
@@ -926,7 +926,7 @@ public sealed class MappedRunTests
             ServedWorkflow = _ =>
             {
                 registry.Add(replacement);
-                return Native.ServedDefinition.FromWorkflow(child);
+                return Native.ServedDefinition.By(child);
             }
         });
 
@@ -1017,7 +1017,7 @@ public sealed class MappedRunTests
         var reads = 0;
         var served = new FixtureNativeOptions
         {
-            ServedWorkflow = id => id == "invoicing" ? Native.ServedDefinition.By(++reads == 1 ? "invoicing-artifact-4" : "invoicing-artifact-5") : Native.ServedDefinition.None,
+            ServedWorkflow = id => id == "invoicing" ? Served(++reads == 1 ? "invoicing-artifact-4" : "invoicing-artifact-5") : Refused(id),
         };
 
         var resolved = await NativeTurn.StartAsync(workflow, served);
@@ -1047,7 +1047,7 @@ public sealed class MappedRunTests
             ServedWorkflow = _ =>
             {
                 registry.Add(replacement);
-                return Native.ServedDefinition.FromWorkflow(selected);
+                return Native.ServedDefinition.By(selected);
             }
         });
 
@@ -1066,7 +1066,7 @@ public sealed class MappedRunTests
         var resolves = new List<string>();
         var publishing = new FixtureNativeOptions
         {
-            ServedWorkflow = _ => Native.ServedDefinition.None,
+            ServedWorkflow = Refused,
             // A stored artifact of that id exists: the Dispatch still does not reach it.
             ResolveWorkflow = (id, _) =>
             {
@@ -1080,37 +1080,28 @@ public sealed class MappedRunTests
         Assert.Empty(unknown.Children);
         Assert.Empty(resolves);
         Assert.Equal(Contract.ActorStatus.Faulted, unknown.Status);
-        Assert.Equal(("dispatch.unpublished", "Dispatch Workflow names definition 'invoicing', which is not published on this host. Publish it, then run the workflow again."),
+        Assert.Equal((WorkflowTargetFault.Code, WorkflowTargetFault.NotPublished("invoicing")),
             (unknown.Output?["Code"]?.GetValue<string>(), unknown.Output?["Message"]?.GetValue<string>()));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_dispatch_of_a_definition_several_channels_serve_without_a_default_faults(bool wait)
-    {
-        var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
-            [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
-
-        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ServedWorkflow = _ => Native.ServedDefinition.SeveralServe });
-
-        Assert.Empty(turn.Children);
-        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
-        Assert.Equal(("dispatch.ambiguous", "Definition 'invoicing' is published in several channels and none is 'default'. Publish it to the default channel."),
-            (turn.Output?["Code"]?.GetValue<string>(), turn.Output?["Message"]?.GetValue<string>()));
-    }
-
     [Fact]
-    public async Task A_dispatch_of_a_workflow_the_registry_holds_starts_it_on_a_publishing_host()
+    public async Task A_dispatch_of_an_artifact_the_registry_still_holds_faults_when_no_publication_serves_it()
     {
         var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
-            [Literal("WorkflowDefinitionId", "helper", "String"), Literal("WaitForCompletion", true, "Boolean")])));
-        var helper = MapPrototype(ExecutableOf("helper", "helper", WriteLine("w", Literal("text", "help"))));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow).Add(helper),
-            new FixtureNativeOptions { ServedWorkflow = _ => Native.ServedDefinition.None });
+            [Literal("WorkflowDefinitionId", "helper@1", "String"), Literal("WaitForCompletion", true, "Boolean")])));
+        var superseded = MapPrototype(ExecutableOf("helper@1", "helper", WriteLine("w", Literal("text", "help"))));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow).Add(superseded),
+            new FixtureNativeOptions { ServedWorkflow = Refused });
 
         var turn = await NativeTurn.StartAsync(model, workflow);
 
-        Assert.Equal("helper", Assert.Single(turn.Children).Start.Workflow);
+        Assert.Empty(turn.Children);
+        Assert.Equal((Contract.ActorStatus.Faulted, WorkflowTargetFault.Code), (turn.Status, turn.SubStatus));
     }
+
+    private static Native.ServedDefinition Served(string artifact) =>
+        Native.ServedDefinition.By(MapPrototype(ExecutableOf(artifact, "invoicing", WriteLine("w", Literal("text", "served")))));
+
+    private static Native.ServedDefinition Refused(string definition) =>
+        Native.ServedDefinition.Refused(new(WorkflowTargetFault.Code, WorkflowTargetFault.NotPublished(definition)));
 }

@@ -10,7 +10,7 @@ namespace Kernel.Foundation.Hosting;
 /// </summary>
 public interface IEngineStoreProvider
 {
-    /// <summary>The name that selects this provider. Case is ignored.</summary>
+    /// <summary>The name that selects this provider. Case and surrounding spaces are ignored.</summary>
     string Name { get; }
 
     /// <summary>Creates the store of one host. It does not connect yet.</summary>
@@ -69,7 +69,7 @@ public interface ITransactionSharingEngineStore : IEngineStore
     /// <summary>The connection string of this store, or null until <see cref="UseConnection"/> gives it one.</summary>
     string? ConnectionString { get; }
 
-    /// <summary>Gives a store that was configured without a connection string the Runtime store's. Call it before the store is prepared.</summary>
+    /// <summary>Gives a store without a connection string one: the shell's, or else the Runtime store's. Call it before the store is prepared.</summary>
     void UseConnection(string connectionString);
 
     /// <summary>How long a published start's receipt answers a repeated operation. Read it after the store is installed.</summary>

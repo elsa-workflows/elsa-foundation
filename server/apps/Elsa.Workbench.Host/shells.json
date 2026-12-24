@@ -23,7 +23,7 @@
             "Options": {
               "FolderPath": "",
               "RegisteredClrVersions": {
-                "Elsa.CreateUserTask": "2.0.1"
+                "Elsa.CreateUserTask": "2.0.2"
               }
             }
           },

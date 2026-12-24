@@ -49,7 +49,7 @@ improve that implementation instead of assuming it must be introduced.
 - Balanced remains the default. Preserve each mode's documented checkpoint and external-effect boundaries.
 - Keep artifact caching bounded and lifecycle-aware. Mutable execution values and scoped services remain invocation-
   or ownership-scoped; arbitrary process-wide durable-state caching is outside this plan.
-- Keep the [proposed commit journal](../adr/0084-runtime-commit-journal.md) low priority under its existing triggers.
+- Keep the [proposed commit journal](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0084-runtime-commit-journal.md) low priority under its existing triggers.
   No journal rewrite, timing CI gate, general benchmark service, production SLO, release or production deployment
   is introduced by this continuation.
 - Choose the independent-host qualification fixture when implementation is ready to run. Record actual host and

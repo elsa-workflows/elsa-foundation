@@ -4,7 +4,7 @@
 - **Date:** 2026-12-04 (reconciles the November 11 proposal)
 - **Amended:** 2026-12-24, [decided by Sipke](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-8037286586): an embedded app applies its own migrations in a separate run, and starts
   without permission to create tables. It replaces the 2026-12-23 amendment, in which the CLI read the app's setup and which was never built.
-  `MigrateElsaAsync` is implemented; `AddElsa` itself is not yet (#6544).
+  `MigrateElsaAsync` and the first slice of `AddElsa` (#6544) are implemented; see [What is built](#what-is-built).
 - **Program:** [#4132](https://github.com/elsa-workflows/elsa-foundation/issues/4132), simplification #2559 / entry point #2570
 - **Depends on:** the tenancy contract in [ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md), the existing host-auth design #4152 and the GA composition decisions in #5800.
 
@@ -17,7 +17,7 @@ This note specifies a target; it does not certify an implementation.
 
 ## Call shape and composition
 
-One `AddElsa` builder under #2570, with a fluent `UseEmbedded` preset and provider choice. The default embedded preset
+One `AddElsa` builder under #2570, with a fluent provider choice. The embedded preset is what `AddElsa` does, so it needs no call of its own. It
 composes the full workflow backend for defining, publishing and executing Native and Flowchart workflows in-process.
 It activates one configured tenant and requires no Elsa identity stores, separate server, `shells.json`, feature IDs or
 CLI step from the host developer. Advanced hosts retain explicit feature/resource composition where supported.
@@ -32,7 +32,7 @@ explicit Elsa authorization bridge and any application services; the exact bridg
 using Elsa.Hosting;
 var builder = WebApplication.CreateBuilder(args);
 // Host authentication and explicit Elsa authorization are configured here.
-builder.Services.AddElsa(elsa => elsa.UseEmbedded().UseSqlite(builder.Configuration.GetConnectionString("Elsa")!));
+builder.Services.AddElsa(elsa => elsa.UseSqlite(builder.Configuration.GetConnectionString("Elsa")!));
 var app = builder.Build();
 app.UseAuthentication();
 // Elsa tenant/permission integration point, as agreed in #4152.
@@ -42,7 +42,7 @@ if (args.Contains("--migrate-elsa")) { await app.MigrateElsaAsync(); return; }
 await app.RunAsync();
 ```
 
-The host can explicitly enable development initialization in `UseEmbedded` options. The default schema policy validates
+The host can explicitly apply migrations at start with `ApplyMigrationsAtStart()`, for development. The default schema policy validates
 a prepared store. The example is a target call shape, not a runnable application without host configuration and schema.
 The reference app #4154 supplies the complete host-auth, migration, application endpoint and workflow examples.
 
@@ -65,6 +65,18 @@ The reference app #4154 supplies the complete host-auth, migration, application 
 - One activation service with explicit lifecycle policy, readiness reporting and actionable configuration errors (#4149).
   The app applies its own migrations (see [Migrations from CI](#migrations-from-ci)), so embedded apps declare no
   `EfToolingShellDefaults` composer.
+
+## What is built
+
+The [`Elsa.Hosting`](../../extensions/Hosting/src/Elsa.Hosting/README.md) package has `AddElsa`, `UseSqlite`, `UsePostgreSql` and `ApplyMigrationsAtStart`. It also adds
+workflows and activities written in C# (`AddWorkflow`, `AddActivity`) and the typed `IWorkflowRunner` (#2590).
+[`samples/HelloElsa`](../../samples/HelloElsa) uses it (#2570).
+
+- **Activities come from the installed classes.** An embedded app has no designer yet, so it needs no authoring tables, and a changed
+  workflow is recognized by its compiled content. The authoring path of #4150 and #4151 adds the tables when it needs them.
+- **Both databases are in one package.** The runtime stores already bring every EF provider, so a package per database would save an app nothing.
+- **Not built yet:** SQL Server and MySQL (they need the engine to support them, #7095), `MapElsaApi` with `Path` (#4148), `TenantId`,
+  `PersistenceResource`, `ConnectionName`, `StartOnHostStart` and the configuration keys. An option is added when something reads it.
 
 ## Host middleware, authorization and dependency injection
 
@@ -114,11 +126,11 @@ existing supported advanced resource splits. #6462 supplies the current PostgreS
 The host owns selection and connection settings. Elsa owns its schemas and migrations. The four-provider acceptance
 is coordinated through #6252/#6253 and the tenancy program; earlier classic embedded evidence is not GA kernel qualification.
 
-- `ValidateOnly` is the default initialization mode: check the selected installed schema and required configuration;
+- By default a start only checks: it verifies the selected installed schema and required configuration;
   a missing/incompatible store prevents readiness and reports the appropriate next action. It covers the EF module
   tables and the workflow engine's own tables. It creates nothing, not even temporarily, so the app's database user
   needs no permission to create tables.
-- `ApplyMigrations` is explicit opt-in for convenient development initialization. Production migration is an explicit
+- `ApplyMigrationsAtStart()` is explicit opt-in for convenient development initialization. Production migration is an explicit
   host-controlled step before activation (see [Migrations from CI](#migrations-from-ci)).
 - Automatic activation on host start is convenient and configurable. When disabled, the host explicitly starts Elsa
   using the lifecycle contract; readiness follows successful validation and activation. Host stop owns orderly termination.
@@ -139,7 +151,7 @@ The app applies Elsa's migrations itself. A deployment runs the app's own execut
 - **It is safe to run twice, or from several replicas at once.** They wait for each other, and one that finds nothing pending changes nothing.
   A failure leaves the stores before it migrated; the next run continues.
 - **The migration and the app can use different database users.** The migration runs with a user that may create tables. The app then
-  starts under `ValidateOnly` with a user that may not. To switch users, the deployment sets whatever setting the app reads its
+  starts, which only checks the schema, with a user that may not. To switch users, the deployment sets whatever setting the app reads its
   connection from.
 
 The `dotnet elsa persistence` CLI stays for modular hosts and for DBAs who want SQL scripts. It does not read an embedded app's setup.
@@ -158,10 +170,7 @@ acceptance; E-8 delivers the schema and manual-start options' full behavior.
 | Type | Members #4148 establishes |
 |---|---|
 | `ElsaServiceCollectionExtensions` | `AddElsa(this IServiceCollection, Action<ElsaBuilder> configure)` |
-| `ElsaBuilder` | `IServiceCollection Services { get; }`, `IConfiguration Configuration { get; }`; internal constructor |
-| `ElsaEmbeddedBuilderExtensions` | `UseEmbedded(this ElsaBuilder, Action<ElsaEmbeddedOptions>? configure = null)` |
-| `ElsaEmbeddedOptions` | `Path` (`elsa`), `TenantId` (`default`), `PersistenceResource` (`primary`), `ConnectionName` (`Elsa`), `SchemaMode` (`ValidateOnly`), `StartOnHostStart` (`true`); advanced shell name via existing composition configuration |
-| `ElsaSchemaMode` | `ValidateOnly`, `ApplyMigrations` |
+| `ElsaBuilder` | `ApplyMigrationsAtStart()`; without it a start only checks the schema. Settings that nothing reads yet become methods here when they are built: path (`elsa`), tenant id (`default`), persistence resource (`primary`), connection name (`Elsa`), manual start. Internal constructor |
 | `ElsaSqliteBuilderExtensions`, `ElsaPostgreSqlBuilderExtensions`, `ElsaSqlServerBuilderExtensions`, `ElsaMySqlBuilderExtensions` | `UseSqlite`, `UsePostgreSql`, `UseSqlServer`, `UseMySql` respectively, each accepting `ElsaBuilder` and the provider's connection string; contributed by its provider package |
 | `ElsaMigrationHostExtensions` | `MigrateElsaAsync(this IHost, CancellationToken)`, which any CShells host can call too, and `AddElsaMigrations(this IServiceCollection)`, which `AddElsa` calls for the app |
 | `ElsaEndpointRouteBuilderExtensions` | `MapElsaApi(this IEndpointRouteBuilder)`; maps selected backend API, without host middleware changes |

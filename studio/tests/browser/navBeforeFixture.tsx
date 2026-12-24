@@ -27,7 +27,6 @@ const navigation: StudioNavigationContribution[] = [
   { id: "workflows-activity-definitions", label: "Activity Definitions", path: "/workflows/activity-definitions", parentId: "workflows" },
   { id: "workflows-executables", label: "Executables", path: "/workflows/executables", parentId: "workflows" },
   { id: "workflows-runs", label: "Runs", path: "/workflows/instances", parentId: "workflows" },
-  { id: "workflows-runtime-diagnostics", label: "Runtime Diagnostics", path: "/workflows/runtime-diagnostics", parentId: "workflows" },
   { id: "workflows-activity-availability", label: "Activity Availability", path: "/workflows/activity-availability", parentId: "workflows" },
   { id: "secrets", label: "Secrets", path: "/security/secrets", order: 45 },
   { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", order: 900 },

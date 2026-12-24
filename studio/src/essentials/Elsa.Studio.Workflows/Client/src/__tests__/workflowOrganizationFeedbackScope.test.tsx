@@ -8,7 +8,7 @@ import { WorkflowOrganizationButton } from "../workflow-editor/WorkflowOrganizat
 const pending = vi.hoisted(() => [] as Array<() => void>);
 vi.mock("../api/capabilities", () => ({ capabilityIds: { workflowDesign: "design" }, hasCapabilityLink: vi.fn(async () => true) }));
 vi.mock("../api/workflowOrganization", () => ({ getWorkflowOrganization: vi.fn(async () => ({ permissions: { canManageFolders: false } })) }));
-// Only the delayed child-completion boundary is controlled here; real move HTTP success/error is exercised by directBpmnEditor tests.
+// Only the delayed child-completion boundary is controlled here; real move HTTP success/error is exercised by bpmnEditor tests.
 vi.mock("../workflow-editor/WorkflowTagsDialog", () => ({ WorkflowTagsDialog: ({ onSaved, onClose }: { onSaved(): void; onClose(): void }) =>
   <div role="dialog"><button onClick={() => pending.push(() => { onSaved(); onClose(); })}>Start delayed save</button></div> }));
 let root: Root, container: HTMLDivElement;

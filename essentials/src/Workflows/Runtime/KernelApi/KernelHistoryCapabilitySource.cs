@@ -11,9 +11,10 @@ internal sealed class KernelHistoryCapabilitySource(KernelRuns runs) : IApiCapab
     {
         if (!await runs.SupportsSequencedJournalAsync(cancellationToken)) return [];
         var link = new ApiCapabilityLink("workflow-history-page", "runtime/workflows/instances/{workflowExecutionId}/history", templated: true);
+        var exact = new ApiCapabilityLink("workflow-history-event", "runtime/workflows/instances/{workflowExecutionId}/history/events/{historyEventId}", templated: true);
         var live = new ApiCapabilityLink("workflow-history-live", KernelHistoryStream.Route, templated: true);
         return [new(RuntimeApiCapabilities.CapabilityId, 1, await runs.SupportsPlaybackAsync(cancellationToken)
-            ? [link, live, new("workflow-history-occurrences", "runtime/workflows/instances/{workflowExecutionId}/history/occurrences", templated: true)]
-            : [link, live], $"{WorkflowsRuntimeKernelRetainedApiFeature.RouteOwner}.History")];
+            ? [link, exact, live, new("workflow-history-occurrences", "runtime/workflows/instances/{workflowExecutionId}/history/occurrences", templated: true)]
+            : [link, exact, live], $"{WorkflowsRuntimeKernelRetainedApiFeature.RouteOwner}.History")];
     }
 }

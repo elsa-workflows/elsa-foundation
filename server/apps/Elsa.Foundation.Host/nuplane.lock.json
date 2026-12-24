@@ -564,9 +564,9 @@
     },
     {
       "id": "Elsa.Specifications.PackageManifests",
-      "version": "0.0.1-preview.8",
+      "version": "0.0.2",
       "feed": "elsa-4",
-      "hash": "sha512:d5Ka7jRMEJ5pzxNXPAWtCmfssmXz2/PtLo5bbXcod7K0ZcuCvUMmDZUEIkF6TlGO00dBBT07kTs3ShuNv58PRQ==",
+      "hash": "sha512:ntbaXLRwIOKq9X1XhmV433DGNSZowX3tMBNeT47edN5LttlVwoDNh/n8bTRxDtRuVckicfnEWK\u002BbQORUlGIy2g==",
       "timestamp": "2026-11-28T06:06:53.859988+00:00"
     },
     {

@@ -952,8 +952,7 @@
           "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Bpmn.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
-          "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
-          "Elsa.Workflows.Publishing.Core": "[4.0.0-dev, )"
+          "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )"
         }
       },
       "elsa.activities.bpmn.interchange": {
@@ -2122,6 +2121,31 @@
       "elsa.git": {
         "type": "Project"
       },
+      "elsa.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "CShells": "[0.0.36, )",
+          "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
+          "Elsa.Activities.Design.Reconciliation.Clr": "[4.0.0-dev, )",
+          "Elsa.Activities.Flowchart": "[4.0.0-dev, )",
+          "Elsa.Activities.Primitives": "[4.0.0-dev, )",
+          "Elsa.Activities.Scheduling": "[4.0.0-dev, )",
+          "Elsa.Activities.Sequence": "[4.0.0-dev, )",
+          "Elsa.Events": "[4.0.0-dev, )",
+          "Elsa.Expressions": "[4.0.0-dev, )",
+          "Elsa.Expressions.JavaScript": "[4.0.0-dev, )",
+          "Elsa.Expressions.JavaScript.Jint": "[4.0.0-dev, )",
+          "Elsa.Locking.Database": "[4.0.0-dev, )",
+          "Elsa.Locking.FileSystem": "[4.0.0-dev, )",
+          "Elsa.Serialization.SystemText": "[4.0.0-dev, )",
+          "Elsa.Tasks": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Validations": "[4.0.0-dev, )",
+          "Elsa.Workflows.Publishing": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.KernelInProcessHosting": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
+        }
+      },
       "elsa.http": {
         "type": "Project",
         "dependencies": {
@@ -2270,7 +2294,7 @@
           "CShells": "[0.0.36, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
-          "Elsa.Specifications.PackageManifests": "[0.0.1-preview.8, )",
+          "Elsa.Specifications.PackageManifests": "[0.0.2, )",
           "Nuplane.Admin": "[0.0.15, )"
         }
       },
@@ -3378,9 +3402,9 @@
       },
       "Elsa.Specifications.PackageManifests": {
         "type": "CentralTransitive",
-        "requested": "[0.0.1-preview.8, )",
-        "resolved": "0.0.1-preview.8",
-        "contentHash": "d5Ka7jRMEJ5pzxNXPAWtCmfssmXz2/PtLo5bbXcod7K0ZcuCvUMmDZUEIkF6TlGO00dBBT07kTs3ShuNv58PRQ==",
+        "requested": "[0.0.2, )",
+        "resolved": "0.0.2",
+        "contentHash": "ltVZ03hzQzebFKPmIMByEpd4pIIYTsVbU+Swmo3SW6MStCToXCjrIG37Qk+7wmO6kf4oY8/rgAuKyz5FRezoRg==",
         "dependencies": {
           "JsonSchema.Net": "9.2.0"
         }

@@ -40,7 +40,8 @@ internal static partial class Compiled
             .Concat(TestSupport.PrototypeHttpMapping.Supported)
             .Where(pair => !installed.Contains(pair.Key))
             .Select(pair => PrototypeExecutableMapper.Register(new Activities.ActivityRegistration(
-            new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
+            new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf,
+                pair.Key == Types.Dispatch ? [new("WorkflowDefinitionId", "String", Required: true, WorkflowReference: true)] : [], [], ["Done"], [], null, false,
                 Activities.SideEffectProfile.External,
                 pair.Value.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false),
                 pair.Value.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false), null, new(pair.Key)),

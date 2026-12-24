@@ -1,6 +1,6 @@
 import { typeAllowsNull } from "./typeNullability";
 import type { StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import type { ActivityContractTypeCapability, ActivityInputContract } from "./activityDefinitionTypes";
+import type { ActivityInputContract } from "./activityDefinitionTypes";
 import type {
   ActivityDraftTestRunInput,
   ActivityDraftTestRunView
@@ -54,8 +54,7 @@ export function parseActivityTestRunInputs(
   contractInputs: ActivityInputContract[],
   drafts: Record<string, ActivityTestRunInputDraft>,
   editors: StudioWorkflowRunInputEditorContribution[] = [],
-  fallbackInputKeys: ReadonlySet<string> = new Set(),
-  types: readonly ActivityContractTypeCapability[] = []
+  fallbackInputKeys: ReadonlySet<string> = new Set()
 ): ActivityTestRunInputParseResult {
   const inputs: Record<string, ActivityDraftTestRunInput> = {};
   const errors: Record<string, string> = {};
@@ -63,7 +62,6 @@ export function parseActivityTestRunInputs(
 
   for (const contractInput of contractInputs) {
     const input = toWorkflowRunInput(contractInput);
-    input.type = { ...input.type, supportsNull: typeAllowsNull(input.type, types) };
     const current = drafts[input.referenceKey] ?? { presence: "Absent", draft: "" };
     if (current.presence === "Absent") {
       if (input.isRequired) {
@@ -74,7 +72,7 @@ export function parseActivityTestRunInputs(
       continue;
     }
     if (current.presence === "Null") {
-      if (!typeAllowsNull(contractInput.type, types)) {
+      if (!typeAllowsNull(contractInput.type)) {
         errors[input.referenceKey] = `${input.displayName || input.name} does not allow null.`;
       } else {
         inputs[input.referenceKey] = { state: "Present", value: null };

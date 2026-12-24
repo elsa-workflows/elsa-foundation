@@ -117,11 +117,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             return false;
         if (parent.IsRoot && (authority.Source.ArtifactId != selected.Workflow || authority.Source.DefinitionId != selected.Definition))
             throw new InvalidDataException("The attached Test Run child's parent does not match the root executable source.");
-        var material = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(selected.Workflow, bounded.Token);
-        if (material is null || material.Identity != selected.Executable ||
-            !material.Dependencies.Any(dependency => dependency.ArtifactId == pin.Executable.ArtifactId &&
-                dependency.ArtifactHash == pin.Executable.ArtifactHash))
-            throw new InvalidDataException("The attached Test Run child is not an exact dependency of its parent executable.");
+        // The parent's committed turn chose this exact child, as a published run's does. A child chosen by an expression is no
+        // dependency of its parent, and may have been replaced since (spec 1255 FR-007).
         return await services.GetRequiredService<IRuntimeKernelExecutablePinStore>()
             .TryPinAttachedTestRunAsync(pin, authority.Current.Scope, authority.Source, root, bounded.Token);
     }

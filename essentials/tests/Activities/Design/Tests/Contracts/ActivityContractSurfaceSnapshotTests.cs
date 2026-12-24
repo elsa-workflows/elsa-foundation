@@ -151,7 +151,7 @@ public sealed class ActivityContractSurfaceSnapshotTests
         new UserTasksRuntimeFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         var registry = provider.GetRequiredService<IActivityRegistry>();
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
         return [.. scanner.Scan(folder.Path), .. await source.Read(CancellationToken.None)];
     }
 

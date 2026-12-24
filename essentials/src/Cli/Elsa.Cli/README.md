@@ -366,13 +366,11 @@ It does not compare the tables themselves, so a missing index or column goes unn
 
 ## SQL Server
 
-Run each file with `sqlcmd -I -b -i <file>`. Both flags matter:
+Run each file with `sqlcmd -i <file>`. The file sets the session options it needs, and stops at the first error with a non-zero exit
+code, also without `-b` and `-I`.
 
-- Without `-b`, `sqlcmd` continues after an error and still exits 0, so a pipeline would report success for a partial change.
-- Without `-I`, `sqlcmd` turns `QUOTED_IDENTIFIER` off. Some `CREATE INDEX` statements then fail, also on a new database.
-
-A failure leaves the migration history table behind, and the migrations before it stay applied
-([#7149](https://github.com/elsa-workflows/elsa-foundation/issues/7149)).
+The file creates the module's migration history table inside its first transaction, so a failure there leaves nothing behind. Each
+migration has a transaction of its own: when a later one fails, the earlier ones stay.
 
 ## MySQL
 
@@ -391,5 +389,10 @@ consequences for whoever applies it:
   is a client directive that is never sent to the server; a raw ADO client has to consume it itself.
 
 The file carries no `START TRANSACTION`/`COMMIT`: MySQL commits implicitly on every DDL statement, so the
-pair EF emits would promise an atomicity the server cannot deliver. After a failure, the statements before it stay applied. Do
-not run the client with `--force`: it then continues after an error and exits 0.
+pair EF emits would promise an atomicity the server cannot deliver. After a failure, the statements before it stay applied.
+
+So the file first looks for tables that a migration still has to create but that already exist. It then stops without changes and names
+one of them. After a run that failed half-way, that is a table the failed migration created: restore the backup, or drop the tables
+of that migration, before you run the file again. The check does not compare columns or indexes.
+
+Do not run the client with `--force`: it then continues after an error and exits 0.

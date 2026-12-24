@@ -3,9 +3,6 @@ namespace Kernel.Foundation.Contracts;
 /// <summary>Optional indexed reads of each activity's first committed structural observation.</summary>
 public interface IActorPlaybackReads
 {
-    bool SupportsPlayback { get; }
-    bool SupportsDescendantPlayback => false;
-
     /// <summary>Reads one coherent retained window for the exact actor. Null denotes a missing actor.</summary>
     ValueTask<ActorPlaybackPage?> ReadPlaybackAsync(BoundScope scope, ActorRef actor, ActorPlaybackQuery query,
         CancellationToken cancellationToken = default);

@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
-  "rootSignature": "c34f42e1bddf3685c5a3f626427e0fd9dfcc461b7003b181e54504c3a4f7422d",
+  "rootSignature": "7b8dd865bc9614e01f5dbe13f97030bedd92e109888b829987593cbcd4f263f6",
   "authoritySignature": "e0c34a20431b71ed70fe49eca5facecb7cd53c1fae7d3c1c2f7a7b56003f9a82",
-  "moduleSignature": "7fb433ce0cdcef930390397cf39928e0ff38473c83754220e9c33c7be921ec35",
+  "moduleSignature": "bb933e952c3b815f8019f815ae735022556cfbbfff308fb0016e98571f2b867b",
   "owners": [
     {
       "identity": "extensions/Agent/studio/Elsa.Studio.Agent/Client/src/playgroundApi.ts::newIdempotencyKey",
@@ -678,20 +678,6 @@
       ]
     },
     {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/api/bpmnRuntime.ts::prepare",
-      "classification": "random_identity",
-      "reason": "Default BPMN request UUID bound to authenticated session/scope, or caller-supplied identity.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        }
-      ]
-    },
-    {
       "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowOrganization.ts::workflowOperationKey",
       "classification": "random_identity",
       "reason": "Workflow organization/folder/tag mutation UUID; no metadata digest.",
@@ -819,42 +805,6 @@
       "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/switchOutcomePorts.ts::reconcileSwitchOutcomeConnections",
       "classification": "random_identity",
       "reason": "Additional split outcome edges get flow- UUID; first connection ID retained; no content hashing.",
-      "goldenEvidence": [],
-      "sites": [
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 1
-        },
-        {
-          "role": "crypto-authority",
-          "kind": "reference",
-          "target": "typescript/lib/lib.dom.d.ts::Crypto@336370",
-          "occurrence": 2
-        }
-      ]
-    },
-    {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/DirectBpmnPublishAction.tsx::draftHash",
-      "classification": "json_routed",
-      "reason": "hashJsonTextAsync(getDraftSignature(savedDraft)); canonical {state,layout,activityPresentation}, undefined presentation omitted; lowerhex in retained client receipt.",
-      "goldenEvidence": [
-        "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/directBpmnPublication.test.tsx"
-      ],
-      "sites": [
-        {
-          "role": "json-hash-input",
-          "kind": "call",
-          "target": "studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/jsonHashInput.ts::hashJsonTextAsync@1026",
-          "occurrence": 1
-        }
-      ]
-    },
-    {
-      "identity": "studio/src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/DirectBpmnPublishAction.tsx::publish",
-      "classification": "random_identity",
-      "reason": "Independent promotionKey/publicationKey UUIDs retained before network mutation.",
       "goldenEvidence": [],
       "sites": [
         {
@@ -1256,7 +1206,7 @@
       ]
     }
   ],
-  "rootCount": 850,
-  "sourceCount": 1644,
-  "goldenSignature": "da41766fc8d1f3a0db865d3bf369141ee085e9f1e0760b25afc53cde2349e606"
+  "rootCount": 841,
+  "sourceCount": 1634,
+  "goldenSignature": "8d9f86bd8e67385f44fd81fbc95927ef4f0e2dbaaefa7808562229e291892029"
 }

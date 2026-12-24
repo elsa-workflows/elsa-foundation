@@ -2,6 +2,7 @@ extern alias ActivityKit;
 
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Design;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Contract = global::Elsa.Activities;
@@ -50,11 +51,15 @@ public sealed class DispatchWorkflowConformanceTests
     }, waitForCompletion: false);
 
     [Fact]
+    public Task Dispatch_ignores_blanks_around_the_child_target() => Check(async run =>
+        AssertRequest(Assert.IsType<Contract.Wait.Run>(Assert.Single((await run.ExecuteAsync(Context)).Waits!)).Request), child: " child ");
+
+    [Fact]
     public Task Dispatch_refuses_an_empty_child_target() => Check(async run =>
     {
         var faulted = await run.ExecuteAsync(Context);
         Assert.Equal(Contract.ActivityTransitionKind.Fault, faulted.Kind);
-        Assert.Equal("dispatch.input.invalid", faulted.Fault?.Code);
+        Assert.Equal((WorkflowTargetFault.Code, WorkflowTargetFault.NoId()), (faulted.Fault?.Code, faulted.Fault?.Message));
         Assert.Null(faulted.Waits);
         Assert.Null(faulted.Effects);
     }, child: "");

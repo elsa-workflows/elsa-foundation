@@ -15,7 +15,6 @@ describe("registered workflow navigation", () => {
     expect(workflows.path).toBe("/workflows/definitions");
     expect(getChildNavigationItems(visible, workflows).sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000)).map(item => item.label)).toEqual(["Definitions", "Executables"]);
     expect(resolveActiveNavigationItem(workflows.path, visible)?.id).toBe("workflows-definitions");
-    expect(visible.find(item => item.id === "workflows-runtime-diagnostics")?.placement).toBe("runtime");
     expect(visible.find(item => item.id === "workflows-activity-availability")?.placement).toBe("authoring");
   });
   it.each(["/workflows/tags", "/workflows/tags/new", "/workflows/tags/region"])("retains accessible Workflows ownership for %s", path => {

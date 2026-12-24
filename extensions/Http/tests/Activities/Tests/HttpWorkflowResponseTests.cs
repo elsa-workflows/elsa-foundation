@@ -32,8 +32,20 @@ public sealed class HttpWorkflowResponseTests
 
         Assert.Equal(status, response.StatusCode);
         Assert.Equal(body, response.Body);
-        Assert.Equal("2", response.Headers["Retry-After"]);
+        Assert.Equal(["2"], response.Headers["Retry-After"]);
         Assert.False(response.Headers.ContainsKey(HttpWorkflowResponse.WorkflowInstanceIdHeader));
+    }
+
+    [Fact]
+    public void Keeps_every_value_of_a_header_live_and_in_a_held_test_run_reply()
+    {
+        using var document = JsonDocument.Parse("""{"statusCode":200,"headers":{"X-Tag":["one","two"]}}""");
+
+        var live = HttpWorkflowResponse.Present(new EventReply(EventReplyStatus.Replied, document.RootElement));
+        var held = HttpWorkflowResponse.ReadTestRunReply(HttpWorkflowResponse.CaptureTestRunReply(live, ownerAccepted: true));
+
+        Assert.Equal(["one", "two"], live.Headers["X-Tag"]);
+        Assert.Equal(["one", "two"], held!.Headers["x-tag"]);
     }
 
     [Theory]

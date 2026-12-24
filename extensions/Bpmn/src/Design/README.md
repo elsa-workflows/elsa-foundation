@@ -1,15 +1,14 @@
 # BPMN authoring
 
-This package owns the authored structure, child/outcome projection, executable lowering and exact
-published-model reference contribution described by the approved [package boundary](../../../../specs/1179-agents/plan.md#d7--bpmn-runtimeauthoring-separation).
-It depends on [neutral Core](../Core/README.md), Workflows Design Core, Validations Core and Publishing Core, with no
+This package owns the authored structure, child/outcome projection, and executable
+lowering described by the approved [package boundary](../../../../specs/1179-agents/plan.md#d7--bpmn-runtimeauthoring-separation).
+It depends on [neutral Core](../Core/README.md), Workflows Design Core and Validations Core, with no
 reference to the concrete BPMN runtime or interpreter. [Extension points](EXTENSION_POINTS.md) record
 the owning contracts and registration lifetimes.
 
 Enable `ActivitiesBpmnDesign` in an authoring/publishing host. `ActivitiesBpmnInterchange` specializes
 this feature and includes these registrations when configured directly. Repeated composition retains
-one handler per structure kind/schema, two draft validators and one model-reference contribution. Publishing hosts supply their ordinary
-material and source-reference stores. Runtime-only composite hosts enable `ActivitiesBpmn` without this package.
+one handler per structure kind/schema and two draft validators. Runtime-only composite hosts enable `ActivitiesBpmn` without this package.
 Direct BPMN deployments use the [archived classic host](../../../../docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
 
 ## Cross-domain contributions
@@ -19,8 +18,6 @@ Direct BPMN deployments use the [archived classic host](../../../../docs/contrib
   `BpmnDocumentStructureHandler` and `BpmnDocumentScopeViewHandler` provide the retention/query contract below.
 - Workflows Design Validations `IDraftValidator`: scoped `BpmnScopeViewSourceValidator` rejects physical
   derived views; `BpmnDocumentAdmissionValidator` reports the interim execution-closed diagnostic.
-- Workflows Publishing [`IExecutableCompilationSource`](../../../../essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md#iexecutablecompilationsource):
-  the scoped `BpmnEmbeddingPinSource` validates exact live tenant-matched model material and contributes its immutable metadata/dependency pin.
 
 ## Complete-document retention
 
@@ -78,10 +75,8 @@ package and rebuild. There is deliberately no Runtime-to-Design type forwarder.
 
 Neutral graph models move to Core under their original namespaces; the runtime assembly forwards
 those types. Existing activity aliases, `elsa.bpmn.structure` schema `1.0.0`, the `Bpmn.Activities`
-slot, compiled graph JSON and opaque embedding-document encoding are preserved. The runtime's
-`BpmnProcess` and `RunBpmn` identities remain unchanged. The shared private embedding codec belongs
-to Core and is visible only to the BPMN sibling implementations/tests; third-party consumers use the
-public activity/model contracts.
+slot, and compiled graph JSON are preserved. The runtime's
+`BpmnProcess` identity remains unchanged.
 
 This package separation is part of M4. Editorial/native/BPMN execution and independent packaged
 consumer qualification remain separate acceptance tasks in [spec1179](../../../../specs/1179-agents/tasks.md).
