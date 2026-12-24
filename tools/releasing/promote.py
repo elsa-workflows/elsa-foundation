@@ -20,9 +20,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "versioning/package-evidence"))
 from studio_archives import check, nuget_payload
 from studio_nuget_feed import fetch, read_json
-from studio_publish_npm import observed
-
-NPM = "https://registry.npmjs.org/"
+from studio_publish_npm import check_tag, observed
 
 
 class NuGetFeed:
@@ -45,6 +43,16 @@ class NuGetFeed:
         # A package pushed by a stopped run may not be served yet. Skipping it is safe: its content is compared once it is.
         subprocess.run(["dotnet", "nuget", "push", str(path), "--source", self.index,
                         "--api-key", os.environ[self.key_variable], "--skip-duplicate"], check=True)
+
+
+class NpmRegistry:
+    URL = "https://registry.npmjs.org/"
+
+    def integrity(self, row):
+        return observed(f"{row['id']}@{row['version']}", self.URL)
+
+    def check_latest(self, row):
+        check_tag(row["id"], "latest", row["version"], self.URL)
 
 
 class ImageRegistry:
@@ -78,8 +86,8 @@ def dependency_order(rows, files):
     return [by_id[name] for name in TopologicalSorter(graph).static_order()]
 
 
-def preflight(manifest, files, nuget_org, feedz, images, npm=lambda spec: observed(spec, NPM)):
-    """Refuse the whole release before the first write when any destination holds other content."""
+def preflight(manifest, files, nuget_org, feedz, npm, images):
+    """Refuse the whole release before the first write when a destination holds other content or a newer npm latest."""
     conflicts = []
     for row in manifest["nuget"]:
         name = f"{row['id']} {row['version']}"
@@ -89,10 +97,12 @@ def preflight(manifest, files, nuget_org, feedz, images, npm=lambda spec: observ
         if mirrored is not None and mirrored != signed:
             conflicts.append(f"{name} on Feedz")
     conflicts += [f"{row['id']} {row['version']} on npm" for row in manifest["npm"]
-                  if npm(f"{row['id']}@{row['version']}") not in (None, row["integrity"])]
+                  if npm.integrity(row) not in (None, row["integrity"])]
     conflicts += [f"{entry['repository']}:{tag}" for entry in manifest["images"] for tag in entry["tags"]
                   if tag != "latest" and images.digest(entry["repository"], tag) not in (None, entry["digest"])]
     check(not conflicts, "Already published with other content: " + ", ".join(conflicts))
+    for row in manifest["npm"]:
+        npm.check_latest(row)
 
 
 def promote_nuget(manifest, files, nuget_org, feedz):
@@ -137,7 +147,7 @@ if __name__ == "__main__":
     nuget_org = NuGetFeed("https://api.nuget.org/v3/index.json", "NUGET_API_KEY")
     feedz = NuGetFeed("https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json", "FEEDZ_API_KEY")
     if args.step == "preflight":
-        preflight(release, args.files, nuget_org, feedz, ImageRegistry())
+        preflight(release, args.files, nuget_org, feedz, NpmRegistry(), ImageRegistry())
     elif args.step == "nuget":
         promote_nuget(release, args.files, nuget_org, feedz)
     else:

@@ -48,6 +48,17 @@ class FakeFeed:
         self.pushed.append(path.name)
 
 
+class FakeNpm:
+    def __init__(self):
+        self.served, self.newer_latest = None, False
+
+    def integrity(self, row):
+        return self.served
+
+    def check_latest(self, row):
+        promote.check(not self.newer_latest, f"Cannot promote {row['id']} over latest")
+
+
 class FakeRegistry:
     def __init__(self, digests):
         self.archives, self.tags, self.copied = digests, {}, []
@@ -80,7 +91,7 @@ class ReleaseTests(unittest.TestCase):
         self.write_json("images/images.json", [
             {"repository": "elsa/host", "tags": ["4.0.0", "latest"], "archive": "host.tar", "digest": self.digests["host.tar"]},
             {"repository": "elsa/essentials", "tags": ["4.0.0"], "archive": "essentials.tar", "digest": self.digests["essentials.tar"]}])
-        self.nuget_org, self.feedz, self.registry = FakeFeed(signed), FakeFeed(), FakeRegistry(self.digests)
+        self.nuget_org, self.feedz, self.npm, self.registry = FakeFeed(signed), FakeFeed(), FakeNpm(), FakeRegistry(self.digests)
 
     def write(self, path, data):
         (self.files / path).parent.mkdir(parents=True, exist_ok=True)
@@ -107,8 +118,8 @@ class ReleaseTests(unittest.TestCase):
     def build(self):
         return manifest.build(self.files, "4.0.0", {"packages": "1", "studio": "2", "images": "3"})
 
-    def preflight(self, npm=None):
-        promote.preflight(self.build(), self.files, self.nuget_org, self.feedz, self.registry, npm=lambda spec: npm)
+    def preflight(self):
+        promote.preflight(self.build(), self.files, self.nuget_org, self.feedz, self.npm, self.registry)
 
     def test_manifest_names_every_file_and_is_repeatable(self):
         result = self.build()
@@ -158,10 +169,16 @@ class ReleaseTests(unittest.TestCase):
         self.nuget_org.packages["Elsa.Core.4.0.32.nupkg"] = signed(other)
         self.feedz.packages["Elsa.Api.4.0.2.nupkg"] = other
         self.registry.tags["elsa/host", "4.0.0"] = "sha256:other"
+        self.npm.served = "sha512-other"
         with self.assertRaises(ValueError) as refused:
-            self.preflight(npm="sha512-other")
+            self.preflight()
         for name in ("Elsa.Core 4.0.32 on NuGet.org", "Elsa.Api 4.0.2 on Feedz", "@elsa/sdk 4.0.0 on npm", "elsa/host:4.0.0"):
             self.assertIn(name, str(refused.exception))
+
+    def test_preflight_refuses_to_move_npm_latest_backwards(self):
+        self.npm.newer_latest = True
+        with self.assertRaisesRegex(ValueError, "@elsa/sdk over latest"):
+            self.preflight()
 
     def test_a_feed_that_changes_a_package_is_refused(self):
         self.nuget_org.transform = lambda _: nupkg("Elsa.Core", "4.0.32", content="other")
