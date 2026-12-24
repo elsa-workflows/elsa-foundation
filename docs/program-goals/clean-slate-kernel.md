@@ -465,7 +465,11 @@ The [PostgreSQL prototype rehearsal](../../prototypes/kernel-model/README.md#pos
 uses separate runtime builds and checks the physical rows after each refusal. Its tested rollback floor
 is `6f38d98648` for the ordinary relational format (3, 2, 1).
 
-The [PostgreSQL shipped compatibility rehearsal](../../essentials/tests/ActorFoundation/Native/Run/check-postgres-shipped-compatibility.sh)
+**The shipped rehearsals below are a record.** Their scripts pinned preview formats that EF migrations have replaced
+([ADR 0102](../adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)), and were removed with
+those formats. The release rehearsal (K12) runs against two migrated stores.
+
+The PostgreSQL shipped compatibility rehearsal
 builds the shipped format 27 runtime at `fad467643e` and the shipped format 28 runtime at `8b97c31d01`.
 The test creates disposable databases on PostgreSQL 17 and runs both fence modes using the shipped partition count.
 While each owner is live, the other runtime refuses install, startup, take, sweep, projection, Foundation open
@@ -477,11 +481,7 @@ The compatible floor runs in a new process at the next ownership epoch. It resum
 changing its prior journal rows and confirms compatible projection, sweep and reads.
 This is a tested PostgreSQL floor at `3/28/1` and definitions `1/7/0`.
 
-```sh
-bash essentials/tests/ActorFoundation/Native/Run/check-postgres-shipped-compatibility.sh
-```
-
-The [SQLite shipped compatibility rehearsal](../../essentials/tests/ActorFoundation/Native/Run/check-sqlite-shipped-compatibility.sh)
+The SQLite shipped compatibility rehearsal
 builds the actual format 26 runtime at `92c54ac879` and the format 27 runtime at `fad467643e` from pinned archives.
 It uses disposable files and runs the checked and in-batch fences. The candidate installer refuses while the old
 process holds the file. The old owner then commits again at the same epoch. Once the old owner stops, the candidate
@@ -495,19 +495,12 @@ After the candidate owner stops, a separate process runs the pinned format 27 bu
 the file and advances the same actor with the earlier physical journal rows intact. The script prints source revisions,
 provider assembly hashes and the retained receipt directory.
 
-Run the pinned 26 to 27 rehearsal from a checkout that includes the fixture:
-
-```sh
-bash essentials/tests/ActorFoundation/Native/Run/check-sqlite-shipped-compatibility.sh
-```
-
 This is a tested SQLite floor for family versions 3/27/1 and definitions 2/10/0.
 
 ### Shipped protocol 30 to 31 rehearsal
 
-The archive launchers also accept an explicit `--pair`, with a full local Git commit and both stored marker rows for each
-side. Invoking either script without `--pair` still selects its historical pair. Each receipt records the selected
-commits and markers and the provider and store assembly hashes compiled from each archive.
+The same rehearsal ran for this explicit pair. Each receipt records the selected commits and markers and the provider and
+store assembly hashes compiled from each archive.
 
 | Provider | Prior `d12556dd3e` | Candidate `1735303b8c` | Tested compatible reopen |
 |---|---|---|---|
@@ -528,15 +521,6 @@ floor for those protocol 31 stores is the candidate build in the table. To run p
 protocol 30 store or restore its pre-recreation backup before opening it with the matching build. The evidence covers
 this exact pair and the recreation and reopen paths. The final release's published floor remains a release qualification
 item.
-
-```sh
-bash essentials/tests/ActorFoundation/Native/Run/check-postgres-shipped-compatibility.sh --pair \
-  d12556dd3ecce63ede740692a786a4c92312c6e3 '1=3/30/1 2=1/10/0' \
-  1735303b8c164d09d9ae4bb91a3776bc1dc070e9 '1=3/31/1 2=1/11/0'
-bash essentials/tests/ActorFoundation/Native/Run/check-sqlite-shipped-compatibility.sh --pair \
-  d12556dd3ecce63ede740692a786a4c92312c6e3 '1=3/30/1 2=2/13/0' \
-  1735303b8c164d09d9ae4bb91a3776bc1dc070e9 '1=3/31/1 2=2/14/0'
-```
 
 The existing `pg-runtime-cluster 1024 wake` fixture also passed on the candidate product tree using its ordinary relational
 profile on PostgreSQL 17.12. Two local processes owned 512 partitions each, continued the actor through an orderly handoff,

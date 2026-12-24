@@ -29,28 +29,18 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
 - `PostgresPreviewHosting.PrepareStoreAsync` readies the store that Elsa ships, after `ActorFoundationMigrations` created or
   validated its tables. It writes the starting rows of a new store, or checks that an existing one belongs to this host.
   The tables may share a database with other modules.
-- `PostgresPreviewHosting.InstallShippedAsync` readies a dedicated database for a format that only tests use: an empty database is installed, and one whose store marker is the
-  shipped format is installed again, which completes a first install that was cut short and changes nothing in a whole
-  one. Any other is refused, naming what it holds, with the advice to recreate it empty. Objects of PostgreSQL extensions
-  do not count, and hosts starting at once install one after the other (an advisory lock). A multi-node host keeps
-  installation an explicit setup step (`EfStore.CreateAsync` and `InstallPreviewRootSchemaAsync`), run while no node is.
 - The shipped format takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow
   history. Hosts read the selected profile through `TakesSelfSends`, `TakesTimers`, `TakesChildren`, and `TakesSequencedJournal`.
   Timer and Cron start triggers require a schedule-actor host.
 
-The shipped format grows by composition. Each widening of its capability set takes a new protocol number, and a database
-installed with an older set is refused. Before GA a preview database is recreated; after GA a widening migrates, with a
-rollback floor (K12).
-
-An engine advances its definitions revision when its installed functions, triggers, or stored framing change.
-The shared format advances when the supported capabilities grow. Code refers to the current shared format through
-`StoreFormat.RootShipped`.
+The shipped store's tables come from the EF migrations of the `ActorFoundation` module, and its marker holds one format
+number, `StoreFormat.RootFailedDeliveryRecovery`. A host refuses a store with another number or with pending migrations.
+Before GA, delete the engine's tables of an earlier preview and migrate again.
 
 ## PostgreSQL operations
 
-Install into a dedicated database and keep the owner, request ingress and reads on the same installed format. Run setup
-before the owners start. Keep PostgreSQL's durability settings, including `fsync`, `synchronous_commit` and
-`full_page_writes`, enabled. The installer leaves server and table tuning to the deployment.
+Keep the owner, request ingress and reads on the same store. Run its migrations before the owners start. Keep PostgreSQL's durability settings, including `fsync`, `synchronous_commit` and
+`full_page_writes`, enabled. Server and table tuning is left to the deployment.
 
 After an owner exits, its open transaction can still hold the partition row after the lease expires. Check
 `client_connection_check_interval` on the actual PostgreSQL owner session. The prototype's TLS fixture observed an
