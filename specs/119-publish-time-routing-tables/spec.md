@@ -3,7 +3,7 @@
 **Feature Branch**: `worktree-agent-afab78e779b02243f`
 **Created**: 2026-07-21
 **Program**: Runtime Execution Seam
-**ADR**: [ADR 0047](../../docs/adr/0047-replaysafe-activities-execute-as-fused-hops-with-precomputed-routing.md) — **Decision D3 only**
+**ADR**: [ADR 0047](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0047-replaysafe-activities-execute-as-fused-hops-with-precomputed-routing.md) — **Decision D3 only**
 **Work unit**: D3 is deliberately first — pure compile/materialization-time work with zero runtime-semantics
 risk, it benefits External activities too (the discrete completion cascade does the same lookup), and it is the
 piece D1+D2 (hop fusion) will consume. The spec-095 FR wording and ADR 0031 "5–7 hops" amendments belong to the
