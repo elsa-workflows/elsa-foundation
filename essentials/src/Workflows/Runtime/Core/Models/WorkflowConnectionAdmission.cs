@@ -21,6 +21,18 @@ public sealed class WorkflowConnectionAdmission
     /// <summary>False when the host applies no connections to this scope's run.</summary>
     public bool Applies { get; private set; } = true;
 
+    private string? _invocationId;
+
+    internal string? InvocationId => Volatile.Read(ref _invocationId);
+
+    internal void BeginInvocation(string invocationId)
+    {
+        if (Interlocked.CompareExchange(ref _invocationId, invocationId, null) is not null)
+            throw new InvalidOperationException("The run scope already has an active invocation.");
+    }
+
+    internal void EndInvocation() => Volatile.Write(ref _invocationId, null);
+
     /// <summary>Closes the scope: no connection is applied to its run.</summary>
     public void Close() => Applies = false;
 

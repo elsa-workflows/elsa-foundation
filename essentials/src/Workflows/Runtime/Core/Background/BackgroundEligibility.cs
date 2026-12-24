@@ -51,7 +51,7 @@ public sealed record BackgroundEligibilitySubject(string NodeId)
     /// The CLR type is not known to this host but is checked again where the node runs. Template placement sets it
     /// when the publishing host does not register a template node's runtime type (a design-only shell): the criteria
     /// that read the contract and node shape still apply (C9's contract-visible signals too, see
-    /// <see cref="TouchesVariables"/>), and the ones that need the CLR type (the interface part of C1, C2, the CLR-only
+    /// <see cref="TouchesVariables"/>), and the ones that need the CLR type (the CLR checks in C1, C2, the CLR-only
     /// part of C9 and the CLR parts of C3 and C4) are left to admission and the worker, which always re-check them. Only publication honours it:
     /// <see cref="BackgroundEligibility.CheckRunTime"/> ignores it, so a run-time subject without a CLR type is refused.
     /// </summary>
@@ -261,7 +261,7 @@ public static class BackgroundEligibility
             return "structural activities and nodes with children are not supported";
         if (subject.ActivityType is not { } type)
             return subject.TypeCheckedAtRunTime ? null : "the activity type is not a registered CLR activity";
-        if (
+        if (type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) ||
             typeof(IRuntimeStructuralActivity).IsAssignableFrom(type) ||
             typeof(IRuntimeActivityChildCompletionHandler).IsAssignableFrom(type) ||
             typeof(IRuntimeActivityChildFaultHandler).IsAssignableFrom(type) ||

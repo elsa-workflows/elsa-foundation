@@ -67,7 +67,7 @@ export async function corePreviewTestRunInspectorJourney(page: Page, info: TestI
   await expect(page.getByRole("combobox", { name: "Workflow run status", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Run Kind", exact: true })).toHaveCount(0);
   // The list has loaded once its count shows, so an absent row means the run is not listed.
-  await expect(page.getByText(/^Showing \d+ of \d+ matching runs?$/)).toBeVisible();
+  await expect(page.getByText(/^Showing \d+ workflow runs?$/)).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(run.workflowExecutionId!) })).toHaveCount(0);
   await capture(page, info, "runs-page-without-test-runs");
   await receipt(info, "test-run-inspector.json", { run: details.instance, runtimeResponses, isolatedFromProductionList: true,

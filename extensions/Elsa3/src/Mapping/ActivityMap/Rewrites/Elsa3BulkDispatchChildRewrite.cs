@@ -170,9 +170,7 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
         if (Elsa3TypedValues.TryGetLiteral(value, out var literal) && !string.IsNullOrWhiteSpace(literal))
             return literal.Trim();
 
-        JsonElement script = default;
-        var isExpression = Elsa3TypedValues.IsExpression(value) && Elsa3TypedValues.TryGetExpression(value, out _, out script);
-        if (isExpression && !(script.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(script.GetString())))
+        if (Elsa3TypedValues.IsExpression(value))
         {
             computed = value;
             return null;
@@ -180,9 +178,7 @@ internal sealed class Elsa3BulkDispatchChildRewrite : IElsa3NodeRewrite
 
         if (Elsa3TypedValues.IsBound(value) && !Elsa3TypedValues.TryGetLiteral(value, out _))
             context.Error(ValueOutsideContract,
-                isExpression
-                    ? $"Input '{property}' has an empty expression, which names no workflow."
-                    : $"Input '{property}' is neither a literal id nor an expression that gives one.",
+                $"Input '{property}' is neither a literal id nor an expression that gives one.",
                 "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.",
                 property);
         else

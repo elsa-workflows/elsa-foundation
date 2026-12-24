@@ -113,6 +113,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             ReplaceService(typeof(IWorkflowInstanceDeletionService), typeof(KernelWorkflowInstanceDeletionService));
             services.TryAddSingleton<SelectedRunDeletionAvailable>();
             services.TryAddScoped<KernelParkRecovery>();
+            services.TryAddScoped<KernelRecoveryIterationPaths>();
             services.AddApiCapabilitySource<KernelParkRecoveryCapabilitySource>();
             services.TryAddScoped<KernelRunCancellation>();
             services.AddApiCapabilitySource<KernelRunCancellationCapabilitySource>();

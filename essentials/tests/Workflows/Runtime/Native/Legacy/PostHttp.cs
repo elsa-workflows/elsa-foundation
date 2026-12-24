@@ -38,7 +38,7 @@ public static partial class TestWf
         if (expectedStatusCodes is not null) node.Inputs["ExpectedStatusCodes"] = Binding.Literal(expectedStatusCodes);
         if (timeout is { } t) node.Inputs["Timeout"] = Binding.Literal(t.TotalMilliseconds);
         if (connection is not null) node.Inputs["Connection"] = connection;
-        return node;
+        return AsBackground(node, nameof(SendHttpRequest.Timeout), SendHttpRequest.DefaultTimeoutMilliseconds, SendHttpRequest.TimeoutOutcome);
     }
 
     public static Node Break(string id) => Wf.Node<Break>(id);

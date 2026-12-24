@@ -115,7 +115,6 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [Theory]
     [InlineData("Literal", "")]
     [InlineData("Object", " ")]
-    [InlineData("JavaScript", " ")]
     public async Task A_blank_list_is_left_unbound_so_both_route_GET(string expressionType, string value)
     {
         var result = await ConvertAsync(Endpoint(expressionType, value, "String[]"));
@@ -128,7 +127,6 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [InlineData("""{"typeName":"String[]"}""")]
     [InlineData("""{"typeName":"String[]","expression":{}}""")]
     [InlineData("""{"typeName":"List<String>","expression":{"type":"Object","value":null}}""")]
-    [InlineData("""{"typeName":"String[]","memoryReference":{"id":"methods"}}""")]
     public async Task A_value_without_a_list_is_left_unbound_so_both_route_GET(string json)
     {
         var endpoint = Activity("endpoint", "Elsa.HttpEndpoint", ("path", Literal("/orders")), ("supportedMethods", JsonDocument.Parse(json).RootElement.Clone()));

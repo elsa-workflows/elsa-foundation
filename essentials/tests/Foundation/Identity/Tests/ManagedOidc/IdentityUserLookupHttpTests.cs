@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class IdentityUserLookupHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Fact]
     public async Task Access_user_lookup_uses_current_user_read_grants_without_provider_management_and_projects_safe_capabilities()

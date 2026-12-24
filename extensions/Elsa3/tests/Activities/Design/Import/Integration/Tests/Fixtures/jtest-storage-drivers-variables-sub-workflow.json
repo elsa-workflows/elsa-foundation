@@ -13,7 +13,7 @@
             "name": "InputVariableMemory",
             "typeName": "Object",
             "isArray": false,
-            "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
+            "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
         },
         {
             "id": "84e05a5c73d43dc4",
@@ -26,7 +26,7 @@
     "inputs": [
         {
             "uiHint": "singleline",
-            "storageDriverType": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core",
+            "storageDriverType": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core",
             "type": "Object",
             "name": "InputMemory",
             "displayName": "InputMemory",
@@ -164,7 +164,7 @@
                             "id": "fe2fea1874754463",
                             "name": "InputVariableMemory",
                             "typeName": "Object",
-                            "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
+                            "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
                         }
                     }
                 },
@@ -195,7 +195,7 @@
                     "id": "fe2fea1874754463",
                     "name": "InputVariableMemory",
                     "typeName": "Object",
-                    "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
+                    "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
                 },
                 "value": {
                     "typeName": "Object",

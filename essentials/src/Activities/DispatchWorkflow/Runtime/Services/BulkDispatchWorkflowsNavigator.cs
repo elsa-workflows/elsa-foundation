@@ -40,13 +40,6 @@ internal sealed class BulkDispatchWorkflowsNavigator
             Match(executableNode, BulkDispatchWorkflowsConstants.ChildFaultedSlotName, "'ChildFaulted' node", structure.ChildFaulted));
     }
 
-    public bool IsDispatch(string executableNodeId) => Is(Dispatch, executableNodeId);
-
-    public bool IsSlot(string executableNodeId) => Is(ChildCompleted, executableNodeId) || Is(ChildFaulted, executableNodeId);
-
-    private static bool Is(ExecutableNode? node, string executableNodeId) =>
-        node is not null && StringComparer.Ordinal.Equals(node.ExecutableNodeId, executableNodeId);
-
     private static ExecutableNode? Match(ExecutableNode executableNode, string slotName, string declaredPhrase, string? structureNodeId)
     {
         var slotChild = ExecutableStructureReader.ResolveSingleSlotChild(executableNode, slotName, Label, "slot", Fail);

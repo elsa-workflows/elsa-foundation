@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Kernel.Durable;
+using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -11,11 +13,12 @@ public sealed partial class EfStore
         internal long? ParkRevision { get; init; }
         internal string? ParkResolution { get; init; }
         internal string? ParentReference { get; init; }
+        internal long SortAt { get; init; }
     }
     internal sealed record RootListPage(IReadOnlyList<RootListItem> Items, long AsOf);
 
     internal sealed record RootListRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
-        int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference);
+        int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference, long? SortAt);
     internal sealed record RootPointRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference);
 
@@ -274,19 +277,20 @@ public sealed partial class EfStore
         }
     }
 
-    internal async Task<RootListPage> ReadRootActorListAsync(string tenant, string after, string? type, int? status,
-        KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken cancellationToken)
+    internal async Task<RootListPage> ReadRootActorListAsync(string tenant, ActorQuery query, ActorListBookmark after, int limit,
+        CancellationToken cancellationToken)
     {
         if (Engine is not null) throw new NotSupportedException("Qualified root actor lists require the local store.");
         await using var db = create();
+        if (ActorListFilter.NeedsTime(query) && !ActorListFilter.HasKeys(db))
+            throw new NotSupportedException("An actor list by time requires a store from the EF migrations.");
         if (!postgres && db.UsesSqliteRootRuntime)
-            return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
-                cancellationToken);
+            return await RootActorStatements.For(db).ReadListAsync(db, tenant, query, after, limit, cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root actor lists require PostgreSQL or a shipped SQLite root store.");
         var statements = RootActorStatements.For(db);
         try
         {
-            return await statements.ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit, cancellationToken);
+            return await statements.ReadListAsync(db, tenant, query, after, limit, cancellationToken);
         }
         catch (Exception error) when (statements.IsUnreadableSchema(error))
         {

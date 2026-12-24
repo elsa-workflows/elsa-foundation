@@ -47,9 +47,6 @@ internal abstract partial class RootAdmissionStatements
     internal abstract Task<List<MessageEntity>> ReadPendingDirectAsync(KernelDb db, string tenant, string reference,
         CancellationToken token);
 
-    /// <summary>Deletes the input receipts whose window has passed. Returns how many it deleted.</summary>
-    internal abstract Task<int> SweepDirectReceiptsAsync(KernelDb db, CancellationToken token);
-
     /// <summary>
     /// Serialises the admissions of one caller key until the transaction ends. <paramref name="key"/> names the tenant and the
     /// key's digest.

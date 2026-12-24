@@ -20,6 +20,7 @@ public sealed class MemberDefaultParityTests
     [InlineData("absent", 2)]
     [InlineData("null", 2)]
     [InlineData("{}", 2)]
+    [InlineData("{\"typeName\":\"Boolean\",\"memoryReference\":{\"id\":\"inclusive\"}}", 2)]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\"}}", 1)]
     [InlineData("{\"typeName\":\"Object\",\"expression\":{\"type\":\"Literal\",\"value\":null}}", 1)]
     [InlineData("{\"typeName\":\"Boolean\",\"expression\":{\"type\":\"Literal\",\"value\":\" \"}}", 1)]
@@ -34,17 +35,6 @@ public sealed class MemberDefaultParityTests
         var run = await host.RunAsync(workflow);
         Completed(run);
         Assert.Equal(iterations, run.ExecutedNodeIds.Count(id => id == "iteration"));
-    }
-
-    [Fact]
-    public async Task Memory_only_input_is_refused_before_import_writes()
-    {
-        await using var host = await Elsa3ImportHost.StartAsync();
-        var loop = Activity("loop", "Elsa.For");
-        loop["outerBoundInclusive"] = new JsonObject { ["typeName"] = "Boolean", ["memoryReference"] = new JsonObject { ["id"] = "inclusive" } };
-        var definition = Definition(Sequence(loop));
-        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "inclusive", ["name"] = "inclusive", ["typeName"] = "Boolean", ["value"] = "false" });
-        await RefusedWithoutWrites(host, definition, "outerBoundInclusive");
     }
 
     [Theory]
@@ -98,20 +88,6 @@ public sealed class MemberDefaultParityTests
         var call = Activity("call", type);
         call["url"] = Literal(receiver.Url); call["content"] = Literal("hello"); call["contentType"] = Literal(" ");
         await RefusedWithoutWrites(host, Definition(Sequence(call)), "contentType");
-        Assert.Empty(receiver.Requests);
-    }
-
-    [Fact]
-    public async Task Referenced_String_content_without_an_expression_is_refused_before_writing()
-    {
-        await using var receiver = await Receiver.Start();
-        await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
-        var call = Activity("call", "Elsa.FlowSendHttpRequest");
-        call["url"] = Literal(receiver.Url); call["contentType"] = Literal("application/json");
-        call["content"] = new JsonObject { ["typeName"] = "String", ["memoryReference"] = new JsonObject { ["id"] = "body" } };
-        var definition = Definition(Sequence(call));
-        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "body", ["name"] = "body", ["typeName"] = "String", ["value"] = "" });
-        await RefusedWithoutWrites(host, definition, "content");
         Assert.Empty(receiver.Requests);
     }
 

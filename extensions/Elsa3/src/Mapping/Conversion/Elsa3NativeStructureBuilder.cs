@@ -66,7 +66,7 @@ internal static class Elsa3NativeStructureBuilder
         }
 
         if (structure.Payload.SupportsScopedVariables)
-            payload["variables"] = plan.Variables;
+            payload["variables"] = plan.Variables.Select(variable => variable.Definition).ToArray();
 
         foreach (var (key, value) in plan.StructureFields)
             payload[key] = value;

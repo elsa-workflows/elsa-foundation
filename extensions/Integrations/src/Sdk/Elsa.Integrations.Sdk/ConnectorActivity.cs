@@ -74,7 +74,7 @@ public abstract class ConnectorActivity<TResult> : Activity<TResult>
                 "Pass IHttpConnectionApplicator to ConnectorActivity to apply a bound http connection.");
         }
 
-        return ConnectionApplicator.ApplyAsync(request, connection, context, cancellationToken);
+        return ConnectionApplicator.ApplyAsync(request, connection, cancellationToken);
     }
 }
 

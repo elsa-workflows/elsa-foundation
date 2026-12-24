@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1196: current continuous history survives schema checks, resumes and compacts. The historical writer is retained separately.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlContinuousCompactionMigrationTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task A_current_continuous_run_keeps_its_rows_and_compacts_its_history_on_resume()

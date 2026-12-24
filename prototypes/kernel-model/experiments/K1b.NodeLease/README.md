@@ -25,8 +25,10 @@ until the engine reports the sessions waiting, then releases the hold.
   - On release, p's commit in 3 and p's gain take of 5 are sent as well.
 - **`case=mutual`:** two processes past their leases whose set takes cover each other's partitions.
   - Setup: a owns {1, 2} and b owns {3, 4}.
-  - The hold writes both node records in the deadlock controls and the versioned-read controls.
-    The ordered locking-read SQL Server run uses update locks compatible with the peer reads.
+  - The hold writes both node records. Two setups differ:
+    - the ordered locking-read SQL Server run holds update locks, compatible with the peer reads;
+    - the subquery mutations hold partition rows 1 and 3, so both takes have written their own record before either
+      reads the peer's. Held at the records, a take could finish before its peer had written, without a deadlock.
   - a's take of {3, 4} and b's take of {1, 2} are sent, then the hold is released.
 - **`case=heartbeats`:** two heartbeats and the membership reads.
   - Setup: as `heartbeat`. The hold writes partition row 0.

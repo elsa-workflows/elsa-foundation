@@ -42,10 +42,11 @@ public static partial class PackProperties
     /// The commit's <c>VersionLines.props</c> does not assign <c>ElsaPrereleaseLabel</c>, the branch makes no label, or
     /// two packable projects share a name.
     /// </exception>
-    public static string Render(VersionComputation computation, string branch)
-    {
-        var label = LabelFor(computation, branch);
+    public static string Render(VersionComputation computation, string branch) => Render(computation, branch, LabelFor(computation, branch));
 
+    /// <summary>Renders the file with an explicit label, or none for a release candidate.</summary>
+    public static string Render(VersionComputation computation, string branch, string? label)
+    {
         var projects = computation.Packages.Select(package => (Name: Path.GetFileNameWithoutExtension(package.Path), Package: package)).ToArray();
         var invalid = projects.Where(project => !ProjectName().IsMatch(project.Name)).Select(project => project.Package.Path).ToArray();
         if (invalid.Length > 0)

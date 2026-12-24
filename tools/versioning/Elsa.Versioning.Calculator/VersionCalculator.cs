@@ -106,6 +106,31 @@ public static class VersionCalculator
     }
 
     /// <summary>
+    /// Computes a release candidate (spec 150 GA-001): the root packages and every first-party package they reference,
+    /// each advanced past its last published version, so none keeps a preview version. Line A moves as one, so a
+    /// candidate holding one member holds them all. Every other package is left out of the result.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The commit has no packable project for one of <paramref name="rootPackageIds"/>.</exception>
+    public static VersionComputation ComputeCandidate(GitRepository git, string revision, PublishedVersions record, IReadOnlyList<string> rootPackageIds)
+    {
+        using var objects = new ObjectCache(git);
+        var built = new CommitSnapshot(objects, git.ResolveCommit(revision), DatasetSource.Auto);
+        var roots = new ForcedAdvance(rootPackageIds, "release candidate");
+        RequireForcedPackagesExist(built, roots);
+
+        var selected = roots.PackageIds
+            .SelectMany(id => built.ReferenceClosure(built.Map.Packable[id]))
+            .Where(project => project.Packable)
+            .ToHashSet();
+        if (selected.Any(project => project.Line == "A"))
+            selected.UnionWith(built.Map.Packable.Values.Where(project => project.Line == "A"));
+
+        var ids = selected.Select(project => project.PackageId!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var computation = Compute(git, built.Commit, record, new ForcedAdvance(ids, roots.Reason));
+        return computation with { Packages = computation.Packages.Where(package => ids.Contains(package.PackageId)).ToArray() };
+    }
+
+    /// <summary>
     /// FR-021: a publish only moves forward along <c>main</c>. Building older content against a newer record would
     /// compare it with inputs it never had and could publish it at a higher version.
     /// </summary>

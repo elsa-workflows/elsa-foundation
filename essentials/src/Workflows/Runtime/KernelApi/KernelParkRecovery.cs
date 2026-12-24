@@ -20,7 +20,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.KernelApi;
 
 internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns foundation, KernelOperatorIngress operators,
-    NormalizedPrincipalValidator principals, IPermissionAuthorizationService authorization, TimeProvider clock)
+    NormalizedPrincipalValidator principals, IPermissionAuthorizationService authorization, TimeProvider clock,
+    KernelRecoveryIterationPaths? iterationPaths = null)
 {
     internal const string Route = "runtime/workflows/instances/{workflowExecutionId}/recovery";
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
@@ -41,7 +42,11 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
             _ => null
         };
     }
-    internal sealed record ActivityRetry(string ActivityId, string ActivityExecutionId, string IncidentId, string Token);
+    internal sealed record ActivityRetry(string ActivityId, string ActivityExecutionId, string IncidentId, string Token)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<RecoveryIterationPosition>? IterationPath { get; init; }
+    }
     internal sealed record RecoveryView(string Status, DateTimeOffset? ParkedAt = null, string? Token = null)
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -85,11 +90,12 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
 
     private async Task<IResult> ReadAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
     {
-        var view = await ReadAuthorizedAsync(workflowExecutionId, context, token);
-        if (view is null) return Results.NotFound();
+        var run = await ReadAuthorizedAsync(workflowExecutionId, context, token);
+        if (run is null) return Results.NotFound();
+        var view = run.View;
         if (view.Park is not { } park)
         {
-            var retries = await ReadActivityRetriesAsync(view.Header, token);
+            var retries = await ReadActivityRetriesAsync(run, token);
             return Results.Ok(new RecoveryView("NotParked") { ActivityRetries = retries.Count > 0 ? retries : null });
         }
         var at = DateTimeOffset.FromUnixTimeMilliseconds(park.At);
@@ -107,7 +113,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
 
     private async Task<IResult> RecoverAsync(string workflowExecutionId, Selection selection, HttpContext context, CancellationToken token)
     {
-        var view = await ReadAuthorizedAsync(workflowExecutionId, context, token);
+        var view = (await ReadAuthorizedAsync(workflowExecutionId, context, token))?.View;
         if (view is null) return Results.NotFound();
         if (selection.Mode is null && selection.RetryToken is null &&
             (selection.OperationId is not null || selection.Reason is not null ||
@@ -195,11 +201,33 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
             ? new NativeCheckpoint(native, checkpoint.Status, checkpoint.Parked)
             : null;
 
-    private async Task<IReadOnlyList<ActivityRetry>> ReadActivityRetriesAsync(ActorHeader header, CancellationToken token) =>
-        header.Status == ActorStatus.Running &&
-        await ReadNativeCheckpointAsync(header, token) is { Status: ActorStatus.Running, Parked: false } checkpoint
-            ? ReadActivityRetries(header.Ref, checkpoint.State)
-            : [];
+    private async Task<IReadOnlyList<ActivityRetry>> ReadActivityRetriesAsync(KernelRunReader.Run run, CancellationToken token)
+    {
+        var header = run.View.Header;
+        if (header.Status != ActorStatus.Running ||
+            await ReadNativeCheckpointAsync(header, token) is not { Status: ActorStatus.Running, Parked: false } checkpoint)
+            return [];
+
+        var retries = ReadActivityRetries(header.Ref, checkpoint.State);
+        if (retries.Length == 0 || iterationPaths is null || !checkpoint.State.InterventionEnabled)
+            return retries;
+
+        // The checkpoint read does not carry its material identity. Migration refuses an intervention-enabled
+        // checkpoint, so a matching header after this read rules out a material change between authorization and inspection.
+        try
+        {
+            var current = await foundation.GetAsync(header.Ref, token);
+            return current.Run is { View: { Header.Status: ActorStatus.Running, Park: null } view } &&
+                view.Header.TypeData == header.TypeData
+                ? iterationPaths.Project(run, checkpoint.State, retries)
+                : retries;
+        }
+        catch (Exception error) when (error is TimeoutException or System.Data.Common.DbException { IsTransient: true })
+        {
+            token.ThrowIfCancellationRequested();
+            return retries;
+        }
+    }
 
     private static ActivityRetry[] ReadActivityRetries(ActorRef actor, NativeState state) =>
         [.. state.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
@@ -210,12 +238,12 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     private static string ActivityRetryToken(ActorRef actor, string frameId, string incidentId) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { actor.Id, frameId, incidentId })));
 
-    private async Task<ActorView?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
+    private async Task<KernelRunReader.Run?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
     {
         if (KernelRunOperatorCaller.Read(context.User, principals) is not { } caller || !caller.Matches(foundation.Tenant) ||
-            await runs.GetAsync(workflowExecutionId, token) is not { View: { } view, IsolatedReads: null } run) return null;
+            await runs.GetAsync(workflowExecutionId, token) is not { IsolatedReads: null } run) return null;
         var permission = new PermissionEvaluationContext(caller.Principal, WorkflowRuntimePermissions.WorkflowRuntimeManage, caller.Tenant, run.State);
-        return (await authorization.AuthorizeAsync(permission, token)).Succeeded ? view : null;
+        return (await authorization.AuthorizeAsync(permission, token)).Succeeded ? run : null;
     }
 }
 

@@ -1,0 +1,6 @@
+# Packages that become stable although no server image contains them. The images' own packages are read from the image
+# definitions, so they are not listed here (tools/versioning/README.md, Release candidate).
+
+# Database locks between the nodes of a cluster, and the command-line tool that migrates databases
+Elsa.Locking.Database
+dotnet-elsa

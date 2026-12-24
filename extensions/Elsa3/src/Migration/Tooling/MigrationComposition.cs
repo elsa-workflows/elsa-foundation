@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using CShells.Features;
 using CShells.Lifecycle;
@@ -71,12 +72,14 @@ internal sealed class MigrationComposition : IAsyncDisposable
     /// <c>--source-time-zone</c>: when set, the run-override layer sets the CLI's own <c>Elsa3Mapping</c> feature to the
     /// date interpretation <c>SourceTimeZone</c> in this IANA zone. It never touches the migration host's configuration.
     /// </param>
+    /// <param name="sourceHttpTimeout"><c>--source-http-timeout</c>, set in the same way.</param>
     public static async Task<(MigrationComposition? Composition, MigrationRefusal? Refusal)> ComposeAsync(
         MigrationCommand command,
         HostWiring wiring,
         CancellationToken cancellationToken,
         Action<IReadOnlyList<ServiceDescriptor>, IReadOnlyList<ServiceDescriptor>>? observeHostServices = null,
-        string? sourceTimeZone = null)
+        string? sourceTimeZone = null,
+        TimeSpan? sourceHttpTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(wiring);
         var runId = Guid.NewGuid().ToString("N");
@@ -95,7 +98,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
             keepAlive.Open();
 
             var assemblies = ComposedAssemblies();
-            var (layers, facts) = Configure(command, wiring, assemblies, connectionString, new RunFolders(runFolder, workflows, activities), sourceTimeZone);
+            var (layers, facts) = Configure(command, wiring, assemblies, connectionString, new RunFolders(runFolder, workflows, activities), sourceTimeZone, sourceHttpTimeout);
             listedFeatures = facts.Features;
 
             var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
@@ -232,7 +235,8 @@ internal sealed class MigrationComposition : IAsyncDisposable
         IReadOnlyList<Assembly> assemblies,
         string connectionString,
         RunFolders folders,
-        string? sourceTimeZone)
+        string? sourceTimeZone,
+        TimeSpan? sourceHttpTimeout)
     {
         // 1. The host's layers behind the key filter. inventory reads only the committed files.
         // The raw layers are read once and disposed, so their file watchers do not outlive the run.
@@ -293,12 +297,14 @@ internal sealed class MigrationComposition : IAsyncDisposable
         // The kernel keeps its runs in a SQLite file of its own; the run's is in the run folder and goes with it.
         if (listed.Contains(KernelHosting))
             overrides[$"{featuresPath}:{KernelHosting}:SqlitePath"] = Path.Combine(folders.Root, "elsa-kernel.db");
-        // --source-time-zone: a converter setting, so it goes to the CLI's own Elsa3Mapping feature in this run's layer only.
+        // Converter settings, so they go to the CLI's own Elsa3Mapping feature in this run's layer only.
         if (sourceTimeZone is not null)
         {
             overrides[$"{featuresPath}:{Elsa3Mapping}:DateInterpretation"] = "SourceTimeZone";
             overrides[$"{featuresPath}:{Elsa3Mapping}:SourceTimeZone"] = sourceTimeZone;
         }
+        if (sourceHttpTimeout is { } timeout)
+            overrides[$"{featuresPath}:{Elsa3Mapping}:SourceHttpTimeout"] = timeout.ToString("c", CultureInfo.InvariantCulture);
 
         var settingKeys = composed.AsEnumerable()
             .Where(setting => setting.Value is not null && IsRecordedKey(setting.Key, shellName))

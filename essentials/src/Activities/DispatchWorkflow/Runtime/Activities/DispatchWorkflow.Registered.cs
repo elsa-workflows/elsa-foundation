@@ -49,7 +49,7 @@ public sealed partial class DispatchWorkflow
                 DispatchWorkflowDiagnostics.Faulted(receipt.IncidentIds, receipt.IncidentCount)),
             _ => null
         };
-        // Historical children can finish without a terminal receipt. Preserve absence in that case.
+        // A faulted child can lack a terminal receipt; the result then leaves the terminal out.
         var activityResult = terminal is null
             ? JsonSerializer.SerializeToElement(new { childWorkflowExecutionId = child.RunId, status = outcome, output })
             : JsonSerializer.SerializeToElement(new DispatchWorkflowActivityResult(child.RunId, outcome, output, terminal), SerializerOptions);
@@ -61,7 +61,7 @@ public sealed partial class DispatchWorkflow
         ValueTask.FromResult<Contracts.ActivityTransition?>(null);
 
     JsonElement Contracts.IStatefulActivity.MigrateState(int fromVersion, JsonElement state) =>
-        fromVersion is 0 or 1 ? JsonSerializer.SerializeToElement(true) : throw new Contracts.ActivityStateVersionException(fromVersion, 1);
+        throw new Contracts.ActivityStateVersionException(fromVersion, 1);
 
     private static Contracts.ActivityTransition Fault(string code, string message) =>
         new(Contracts.ActivityTransitionKind.Fault, Fault: new Contracts.ActivityFault(code, message));
