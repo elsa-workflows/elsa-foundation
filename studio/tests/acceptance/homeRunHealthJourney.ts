@@ -79,7 +79,7 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
 
   const widget = page.locator(`[data-widget-id="${widgetId}"]`);
   await expect(widget.locator(".workflow-run-health")).toBeVisible({ timeout: 30_000 });
-  const shown = (label: string, value: number) => expect(widget.locator(`[data-metric="${label}"]`)).toContainText(value.toLocaleString("en-US"));
+  const shown = (label: string, value: number) => expect(widget.locator(`[data-metric="${label}"] .studio-stat-tile-value`)).toHaveText(value.toLocaleString("en-US"));
   await shown("Started", health.startedCount);
   await shown("Succeeded", health.succeededCount);
   await shown("Failed", health.failedCount);
