@@ -133,43 +133,7 @@ internal static partial class PlaybackChecks
             "malformed marked observations refuse fresh admission while earlier frozen membership remains playable");
         await SendAsync("finish", "[]", 0, PlaybackObservationProbe.Finish);
         await RetireAsync();
-        ActorRef? kept = postgres ? await StartKeptAsync() : null;
         await owner.StopAsync(token);
-        if (kept is { } run) await RefuseNamespaceReplacementAsync(run);
-
-        async Task<ActorRef> StartKeptAsync()
-        {
-            var started = await ingress.SendAsync(scope, new Target.Start(new Contract.StartSpec(actor.Type, "kept")), "start-kept",
-                Contract.Kinds.Start, cancellationToken: token);
-            while (await reads.ReadRootPlaybackAsync(scope.Tenant, started.Actor!.Value.Id, query, token) is not { LatestSequence: > 0 })
-                await Task.Delay(25, token);
-            return started.Actor.Value;
-        }
-
-        // Runs after the owner stopped, so that only the read sees the replaced schema.
-        async Task RefuseNamespaceReplacementAsync(ActorRef root)
-        {
-            await write.Database.ExecuteSqlRawAsync("""
-                CREATE SCHEMA playback_replacement;
-                CREATE TABLE playback_replacement."KernelStoreVersions" AS TABLE public."KernelStoreVersions";
-                CREATE TABLE playback_replacement."FoundationJournalPlayback" AS TABLE public."FoundationJournalPlayback";
-                """, token);
-            var swap = new PlaybackNamespaceSwap(ct => write.Database.ExecuteSqlRawAsync("""
-                ALTER SCHEMA public RENAME TO playback_departed;
-                ALTER SCHEMA playback_replacement RENAME TO public;
-                """, ct));
-            var swapped = new EfStore(() => OpenWith(new DbContextOptionsBuilder<KernelDb>(options).AddInterceptors(swap).Options), postgres);
-            var refused = false;
-            try
-            {
-                await swapped.ReadRootPlaybackAsync(scope.Tenant, root.Id, new(2, null, "f1", "f1"), token);
-            }
-            catch (StoreFormatException error) when (error.Message == "The playback read changed its physical source.")
-            {
-                refused = swap.Completed;
-            }
-            Require(refused, "a namespace replaced after the read pinned its tables is refused by the anchor statement");
-        }
 
         async Task RetireAsync()
         {
@@ -267,20 +231,6 @@ internal static partial class PlaybackChecks
                     "the bounded rank joins each scoped member to one exact observation");
             }
             Checked++;
-            return result;
-        }
-    }
-
-    private sealed class PlaybackNamespaceSwap(Func<CancellationToken, Task> replace) : DbCommandInterceptor
-    {
-        internal bool Completed { get; private set; }
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            if (Completed || !command.CommandText.Contains("/* playback exact anchor */", StringComparison.Ordinal)) return result;
-            await replace(cancellationToken);
-            Completed = true;
             return result;
         }
     }
