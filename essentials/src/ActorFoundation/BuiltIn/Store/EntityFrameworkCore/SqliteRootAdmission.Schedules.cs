@@ -1,29 +1,64 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
 
 internal sealed partial class SqliteRootAdmission
 {
-    private static async Task<string> InsertScheduleCreatorAsync(KernelDb db, string tenant, ScheduleRootKey key,
-        string actorType, StartSpec specification, CancellationToken ct)
+    internal Task<T> InScheduleTransactionAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, bool writing,
+        CancellationToken token) =>
+        InAdmissionTransactionAsync((db, ct) => work(new ScheduleTransaction(db), ct), token, readOnly: !writing);
+
+    // SQLite has one writer. It holds the store from its first read, so nothing here locks and no insert meets a contender.
+    private sealed class ScheduleTransaction(KernelDb db) : EfScheduleTransaction(db)
     {
-        var issuer = await ReadIssuerAsync(db, ct);
-        var creator = RootScheduleInventory.BuildCreator(key, tenant, specification, issuer.Key, issuer.Partitions, out var reference);
-        var (header, payload) = EncodeCreator(creator);
-        if (!FitsEnvelope(header, payload)) throw new MetadataLimitExceeded(nameof(specification), EfStore.RootContentBytes);
-        var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
-        RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-            VALUES ({tenant}, {reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id}, {fingerprint})
-            """, ct));
-        RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationScheduleRoots" ("Tenant", "Key", "Definition", "Reference", "ActorType")
-            VALUES ({tenant}, {key.Key}, {key.Definition}, {reference}, {actorType})
-            """, ct));
-        await EnqueueAsync(db, creator.Target.Id, creator.Target.Partition, creator.InboxKey.Id, 0, creator.Kind, header,
-            payload, due: null, keepUntil: null, replyTo: null, token: ct);
-        return reference;
+        public override async Task<RootIssuer> ReadIssuerAsync(CancellationToken token)
+        {
+            var issuer = await SqliteRootAdmission.ReadIssuerAsync(Database, token);
+            return new(issuer.Key, issuer.Partitions);
+        }
+
+        public override async Task<bool> TryCreateRootAsync(string tenant, ScheduleRootKey key, string scheduleActorType, RootCreation root,
+            CancellationToken token)
+        {
+            await WriteBirthAsync(tenant, root, token);
+            RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "FoundationScheduleRoots" ("Tenant", "Key", "Definition", "Reference", "ActorType")
+                VALUES ({tenant}, {key.Key}, {key.Definition}, {root.Reference}, {scheduleActorType})
+                """, token));
+            return true;
+        }
+
+        public override async Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token)
+        {
+            await WriteBirthAsync(tenant, workflow, token);
+            RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "FoundationScheduleLineage" ("Tenant", "Reference", "RootReference", "Retired")
+                VALUES ({tenant}, {workflow.Reference}, {workflow.Reference}, false)
+                """, token));
+            return true;
+        }
+
+        public override Task LockControlAsync(string tenant, string key, CancellationToken token) => Task.CompletedTask;
+
+        public override async Task EnqueueControlAsync(StoredScheduleRoot root, ScheduleControlMessage message, TimeSpan keepFor,
+            CancellationToken token)
+        {
+            var keepUntil = checked(await ReadClockAsync(Database, token) + (long)keepFor.TotalMilliseconds);
+            await EnqueueAsync(Database, root.BirthActor!, root.BirthPartition!.Value, message.Id, InboxKey.FoundationOccurrenceScope,
+                message.Kind, message.Header, message.Payload, due: null, keepUntil, replyTo: null, token);
+        }
+
+        private async Task WriteBirthAsync(string tenant, RootCreation root, CancellationToken token)
+        {
+            var creator = root.Creator;
+            var (header, payload) = root.Encode();
+            RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+                VALUES ({tenant}, {root.Reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id}, {root.Fingerprint})
+                """, token));
+            await EnqueueAsync(Database, creator.Target.Id, creator.Target.Partition, creator.InboxKey.Id, 0, creator.Kind, header, payload,
+                due: null, keepUntil: null, replyTo: null, token);
+        }
     }
 }

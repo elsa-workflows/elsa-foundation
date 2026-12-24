@@ -1,9 +1,7 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
-
-/// <summary>The root issuer: the key that signs root references and the number of virtual partitions roots spread over.</summary>
-internal sealed record RootIssuer(byte[] Key, int Partitions);
 
 /// <summary>The rows one root start writes: its receipt, its birth and its creator message.</summary>
 internal sealed record RootStartRow(string Tenant, string Digest, string Reference, long WindowMs, Message Creator,

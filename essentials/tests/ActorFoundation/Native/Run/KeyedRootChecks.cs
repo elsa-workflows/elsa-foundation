@@ -270,7 +270,7 @@ internal static class KeyedRootChecks
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType);
             KernelDb OpenSeparately() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, protectsStarts: false);
             await ExpectAsync<ArgumentException>(() => PostgresPreviewHosting.OpenFoundationAsync(OpenSeparately, ActorType, requests,
-                cancellationToken: token), "share the PostgreSQL store factory");
+                cancellationToken: token), "use the same PostgreSQL store factory");
             Require(true, "the PostgreSQL facade rejects a crossed keyed request edge");
             var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, ActorType, Authorize, requests,
                 cancellationToken: token);

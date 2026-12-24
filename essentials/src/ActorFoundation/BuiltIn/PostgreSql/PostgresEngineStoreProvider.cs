@@ -103,15 +103,9 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         public async ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(OpenDatabase, scope, _host.ActorType, _host.ScheduleActorType, Requests, token);
 
-        private async ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorRef reference,
-            JobSchedule schedule, CancellationToken token)
-        {
-            await using var db = OpenDatabase();
-            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
-            await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-            return await RootScheduleInventory.MatchesAsync(db, job.Tenant, new(schedule.Definition, schedule.Key),
-                _host.ScheduleActorType, reference.Id, job.Actor, job.Partition, token);
-        }
+        private ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
+            new(new RootSchedules(new PostgresRootAdmission.ScheduleStore(OpenDatabase), _host.ScheduleActorType)
+                .OwnsJobAsync(job, reference.Id, schedule, token));
 
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)
         {

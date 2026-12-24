@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text;
 using static Kernel.EntityFramework.StartTargetStatements;
 

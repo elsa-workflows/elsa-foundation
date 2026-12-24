@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Microsoft.Data.Sqlite;
@@ -57,21 +58,6 @@ public static partial class SqliteEmbeddedHosting
         {
             token.ThrowIfCancellationRequested();
             throw new TimeoutException("SQLite retention admission could not acquire its write lock.", error);
-        }
-    }
-
-    internal static async ValueTask<Contract.ScheduleControlResult> ApplyScheduleControlAsync(string path, string tenant, string scheduleActorType, ScheduleControlIntent intent, CancellationToken token)
-    {
-        try
-        {
-            using var file = AcquireFile(path);
-            var admission = new SqliteRootAdmission(() => KernelDb.ForRoots(file.Options), TimeSpan.Zero, scheduleActorType: scheduleActorType);
-            return await admission.ApplyScheduleControlAsync(tenant, intent, token);
-        }
-        catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
-        {
-            token.ThrowIfCancellationRequested();
-            throw new TimeoutException("SQLite schedule control could not acquire its write lock.", error);
         }
     }
 

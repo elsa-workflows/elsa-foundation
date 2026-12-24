@@ -1,11 +1,29 @@
 using System.Globalization;
 using System.Text.Json;
+using Kernel.Durable;
 using Kernel.Foundation.Contracts;
-using Microsoft.EntityFrameworkCore;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
-namespace Kernel.EntityFramework;
+namespace Kernel.Foundation.Hosting;
 
+/// <summary>A schedule's host-owned key, qualified by the tenant on every store access.</summary>
+internal readonly record struct ScheduleRootKey(string Definition, string Key)
+{
+    internal void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Definition) || string.IsNullOrWhiteSpace(Key) ||
+            !FoundationMetadataLimits.FitsLiveWaitName(Definition) || !FoundationMetadataLimits.FitsLiveWaitName(Key))
+            throw new ArgumentException("Invalid schedule root identity.");
+    }
+
+    // Creator operations are local to each generated root. The inventory row owns deduplication by key.
+    internal string CreatorOperation => "schedule/" + FoundationRootCreator.OperationDigest(Key);
+
+    /// <summary>The start of the actor name of every schedule root of the tenant.</summary>
+    internal static string NamePrefix(string tenant) => tenant + "_schedule_";
+}
+
+/// <summary>One trusted Set or Stop of a schedule at a revision, and the message that carries it to the schedule actor.</summary>
 internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision, ScheduleControlKind Kind, string? SetHeader)
 {
     private const string RecurringEventDefinition = "@recurring-event";
@@ -72,21 +90,20 @@ internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision,
     internal string Fingerprint(string tenant, string actorType) =>
         FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new { tenant, actorType, Key.Definition, Key.Key, Revision, KindName, SetHeader }));
 
-    internal (string Id, string Header, string? Payload, string Kind) Encode(string tenant, string actorType, string reference)
+    internal ScheduleControlMark Mark(string tenant, string actorType, string? reference) =>
+        new(tenant, Key.Key, Key.Definition, actorType, Revision, KindName, Fingerprint(tenant, actorType), reference);
+
+    internal ScheduleControlMessage Encode(string tenant, string actorType, string reference)
     {
         var metadata = new StoredScheduleControl(tenant, actorType, Key.Definition, Key.Key, Revision, Kind, Fingerprint(tenant, actorType));
         var (header, body, kind) = EncodeDirect(Operation, 1, MessageKind, Payload, null, held: false, scheduleControl: metadata);
         if (!FitsEnvelope(header, body))
-            throw new Kernel.Durable.MetadataLimitExceeded(nameof(SetHeader), EfStore.RootContentBytes);
-        return ($"{reference}/{FoundationRootCreator.OperationDigest(Operation)}/{Guid.NewGuid():N}", header, body, kind);
+            throw new Kernel.Durable.MetadataLimitExceeded(nameof(SetHeader), FoundationMetadataLimits.RootContentBytes);
+        return new($"{reference}/{FoundationRootCreator.OperationDigest(Operation)}/{Guid.NewGuid():N}", header, body, kind);
     }
-}
 
-internal static class RootScheduleControls
-{
-    internal const long InboxRetentionMilliseconds = 3_600_000;
-
-    internal static void RequireIntent(StoredScheduleControl control, string operation, string kind, string? payload)
+    /// <summary>Checks that a stored control message still says what its recorded intent says.</summary>
+    internal static void RequireStored(StoredScheduleControl control, string operation, string kind, string? payload)
     {
         var intent = new ScheduleControlIntent(new(control.Definition, control.Key), control.Revision, control.Kind,
             control.Kind == ScheduleControlKind.Set ? payload : null);
@@ -95,7 +112,7 @@ internal static class RootScheduleControls
             if (control.Tenant is not { Length: >= 1 and <= 64 } ||
                 control.Tenant.Any(c => c is not (>= 'a' and <= 'z' or >= '0' and <= '9' or '-')))
                 throw new ArgumentException("Invalid schedule control tenant.");
-            RootScheduleInventory.RequireActorType(control.ActorType);
+            RootSchedules.RequireActorType(control.ActorType);
             intent.Validate();
         }
         catch (Exception error) when (error is ArgumentException or JsonException or NotSupportedException)
@@ -105,50 +122,5 @@ internal static class RootScheduleControls
         if (operation != intent.Operation || kind != intent.MessageKind || payload != intent.Payload ||
             control.Fingerprint != intent.Fingerprint(control.Tenant, control.ActorType))
             throw new StoreException(Failure.Definite, "The trusted schedule control differs from its recorded intent.");
-    }
-
-    internal sealed record Watermark(string Tenant, string Key, string Definition, string ActorType,
-        long Revision, string Kind, string Fingerprint, string? Reference)
-    {
-        internal ScheduleControlResult? Classify(string tenant, string actorType, ScheduleControlIntent intent, string? reference)
-        {
-            if (Tenant != tenant || Key != intent.Key.Key || Definition != intent.Key.Definition || ActorType != actorType ||
-                Revision <= 0 || Kind is not ("set" or "stop") || Reference != reference ||
-                Kind == "set" && Reference is null || !FoundationRootCreator.IsGeneratedReference(Fingerprint))
-                throw new StoreFormatException("The schedule control watermark differs from its scoped identity.");
-            if (Revision > intent.Revision) return new(ScheduleControlOutcome.Stale, ActorReference);
-            if (Revision < intent.Revision) return null;
-            return new(Kind == intent.KindName && Fingerprint == intent.Fingerprint(tenant, actorType)
-                ? ScheduleControlOutcome.Duplicate : ScheduleControlOutcome.Conflict, ActorReference);
-        }
-
-        private ActorRef? ActorReference => Reference is null ? null : new(Reference);
-    }
-
-    /// <summary>
-    /// The answer to a control that the key's watermark settles, or null when the control is the key's next one. Without a
-    /// watermark the key can have no schedule root either.
-    /// </summary>
-    internal static ScheduleControlResult? Settle(Watermark? current, string tenant, string actorType, ScheduleControlIntent intent,
-        string? reference)
-    {
-        if (current is not null) return current.Classify(tenant, actorType, intent, reference);
-        if (reference is not null) throw new StoreFormatException("The schedule root has no control watermark.");
-        return null;
-    }
-
-    internal static Task<Watermark?> ReadAsync(KernelDb db, string tenant, ScheduleRootKey key, CancellationToken token) =>
-        RootScheduleStatements.For(db).ReadControlAsync(db, tenant, key.Key, token);
-
-    internal static async Task WriteAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent, string? reference,
-        Watermark? prior, CancellationToken token)
-    {
-        var fingerprint = intent.Fingerprint(tenant, actorType);
-        var statements = RootScheduleStatements.For(db);
-        var written = prior is null
-            ? await statements.InsertControlAsync(db, tenant, actorType, intent, fingerprint, reference, token)
-            : await statements.AdvanceControlAsync(db, tenant, actorType, intent, fingerprint, reference, prior, token);
-        if (written != 1)
-            throw new StoreFormatException("The schedule control watermark changed before its atomic write.");
     }
 }

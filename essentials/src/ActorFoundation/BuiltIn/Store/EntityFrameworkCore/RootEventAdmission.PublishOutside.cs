@@ -1,6 +1,6 @@
 using System.Text;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
 
