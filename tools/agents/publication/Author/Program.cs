@@ -114,7 +114,7 @@ sealed class Ids : IIdentityGenerator { public string Generate() => Guid.NewGuid
 sealed class Capabilities : IActivityContractCapabilityCatalog
 {
     public IReadOnlyCollection<ActivityContractTypeCapability> Types => [new("String", "Text", "Primitives", "text",
-        new HashSet<CollectionKind> { CollectionKind.Single }, true, true)];
+        new HashSet<CollectionKind> { CollectionKind.Single }, true, true, new HashSet<string> { "elsa.json" })];
 }
 // One author process; concurrency ownership is probed separately, never inferred from this fixture lock.
 sealed class SingleProcessLock : IDistributedLockProvider
