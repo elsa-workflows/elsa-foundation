@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class IdentityLinkAdministrationHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Fact]
     public async Task Deployment_only_link_attachment_does_not_require_provider_configuration_persistence()
@@ -132,10 +132,4 @@ public sealed partial class ExternalAuthenticationHttpTests
             Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
         }
     }
-
-    private static object AttachRequest(JsonElement state) => new
-    {
-        connectionRecordId = "deployment:company", subject = "opaque-Subject",
-        expectedCatalogRevision = state.GetProperty("catalogRevision").GetString(), expectedUserRevision = state.GetProperty("userRevision").GetString()
-    };
 }

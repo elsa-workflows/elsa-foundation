@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlPartitionConcurrencyJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Two_real_worker_processes_hold_distinct_nonempty_partitions_and_second_recovers_after_predecessor_exit()

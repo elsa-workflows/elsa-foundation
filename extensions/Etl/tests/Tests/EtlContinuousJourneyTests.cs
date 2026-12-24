@@ -14,7 +14,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Etl.Tests;
 
 /// <summary>Spec 1192: continuous HTTP runs through the real worker and store against a loopback cursor feed.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlContinuousJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Continuous_run_delivers_appended_records_idles_without_growth_and_drains_on_completion()
@@ -197,69 +197,6 @@ public sealed partial class EtlRuntimeJourneyTests
         Assert.Equal(EtlRunStatus.Cancelled, (await files.WaitForTerminalAsync(host, invocation.RunId)).Status);
     }
 
-    private static EtlPipelineV2 ContinuousPipeline(int pollIntervalSeconds)
-    {
-        var baseline = EtlV2TestPipelines.Create();
-        return baseline with
-        {
-            Routes = new(new EtlJsonlDestination("output"), new EtlJsonlDestination("errors")),
-            Continuous = new EtlContinuousRunPolicy(pollIntervalSeconds)
-        };
-    }
-
-    private static async Task<EtlRunView?> FindRunAsync(IServiceProvider services, EtlScope scope, string runId)
-    {
-        await using var operation = services.CreateAsyncScope();
-        return await operation.ServiceProvider.GetRequiredService<IEtlRuntimeStore>().FindRunAsync(scope, runId);
-    }
-
-    private static async Task<EtlRunCompletionOutcome> RequestCompletionAsync(IServiceProvider services, EtlScope scope, string runId)
-    {
-        await using var operation = services.CreateAsyncScope();
-        return await operation.ServiceProvider.GetRequiredService<IEtlConnectorRuntimeStore>().RequestConnectorRunCompletionAsync(scope, runId);
-    }
-
-    /// <summary>Waits until every shard idles (cleared journal, scheduled poll, no lease) with the given accepted count.</summary>
-    private static async Task WaitForIdleAsync(IServiceProvider services, EtlScope scope, string runId, long accepted, TimeSpan? timeout = null)
-    {
-        try
-        {
-            await WaitUntilAsync(async () =>
-            {
-                await using var operation = services.CreateAsyncScope();
-                return await IsIdleAsync(operation.ServiceProvider.GetRequiredService<EtlRuntimeDbContext>(), scope, runId, accepted);
-            }, timeout ?? TimeSpan.FromSeconds(30));
-        }
-        catch (TaskCanceledException exception)
-        {
-            // Name the state the run stopped in, so a timeout is diagnosable without rerunning.
-            var run = await FindRunAsync(services, scope, runId);
-            await using var operation = services.CreateAsyncScope();
-            var partitions = await operation.ServiceProvider.GetRequiredService<EtlRuntimeDbContext>().ConnectorPartitions.AsNoTracking()
-                .Select(row => new { row.PartitionOrdinal, Owned = row.Owner != null, row.NotBeforeUtcTicks, row.CurrentRequestSequence, row.OwedBatchId })
-                .ToListAsync();
-            throw new TimeoutException($"Run {runId} did not idle with {accepted} accepted: status {run?.Status}, accepted {run?.AcceptedRecords}, " +
-                $"diagnostic {run?.TerminalResult?.Diagnostic?.Code}, partitions {string.Join("; ", partitions)}.", exception);
-        }
-    }
-
-    private static async ValueTask<bool> IsIdleAsync(EtlRuntimeDbContext db, EtlScope scope, string runId, long accepted)
-    {
-        var scopeKey = EtlRuntimeIdentity.ScopeKey(scope);
-        var runKey = EtlRuntimeRecordCodec.EncodeIdentity(runId, "run id");
-        var run = await db.Runs.AsNoTracking().SingleOrDefaultAsync(row => row.ScopeKey == scopeKey && row.RunKey == runKey);
-        var partitions = await db.ConnectorPartitions.AsNoTracking()
-            .Where(row => row.ScopeKey == scopeKey && row.RunKey == runKey).ToListAsync();
-        // Earlier requests keep their captured journals; only each shard's current request must be cleared.
-        var current = await db.ConnectorHttpRequests.AsNoTracking()
-            .Where(row => row.ScopeKey == scopeKey && row.RunKey == runKey && row.FetchJson != null)
-            .Select(row => new { row.PartitionOrdinal, row.PageSequence }).ToListAsync();
-        var journals = current.Count(request => partitions.Any(partition =>
-            partition.PartitionOrdinal == request.PartitionOrdinal && partition.CurrentRequestSequence == request.PageSequence));
-        return run?.AcceptedRecords == accepted && partitions.Count == 2 && journals == 0 &&
-               partitions.All(row => row.NotBeforeUtcTicks is not null && row.Owner is null && row.OwedBatchId is null);
-    }
-
     /// <summary>Waits for an idle snapshot and returns its totals, both read in one transaction so a poll cannot interleave.</summary>
     private static async Task<string> WaitForIdleStateAsync(IServiceProvider services, EtlScope scope, string runId, long accepted)
     {
@@ -288,91 +225,5 @@ public sealed partial class EtlRuntimeJourneyTests
             .Select(row => row.MetadataBytes + row.PageBytes + row.SourceInputReservedBytes).SumAsync();
         return string.Join('|', pages, requests, batches, connector.RetainedInputBytes, connector.RetainedMetadataBytes,
             connector.RetainedOutputBytes, connector.SourceInputReservedBytes, partitionBytes);
-    }
-
-    private static async Task WaitUntilAsync(Func<ValueTask<bool>> condition, TimeSpan timeout)
-    {
-        using var deadline = new CancellationTokenSource(timeout);
-        while (!await condition())
-            await Task.Delay(50, deadline.Token);
-    }
-
-
-    private static Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout) => WaitUntilAsync(() => ValueTask.FromResult(condition()), timeout);
-
-    private static string[] ReadJsonlNames(string directory) => Directory.EnumerateFiles(directory, "*.jsonl")
-        .SelectMany(File.ReadAllLines).Where(line => line.Length > 0)
-        .Select(line => JsonDocument.Parse(line).RootElement.GetProperty("name").GetString()!).Order().ToArray();
-
-    /// <summary>A loopback cursor feed: <c>?cursor=n</c> returns the shard's records after position n.</summary>
-    private sealed class CursorFeed
-    {
-        private readonly ConcurrentDictionary<string, List<(long Id, string? Name)>> _shards = new();
-        private readonly ConcurrentDictionary<string, List<DateTimeOffset>> _requestTimes = new();
-        private readonly ConcurrentDictionary<string, HeldPoll> _held = new();
-        private int _caughtUp;
-        private int _requests;
-
-        public bool MoveEmptyCursor { get; init; }
-        /// <summary>At most this many records per page, so a backlog spans many pages (spec 1196).</summary>
-        public int PageSize { get; init; } = int.MaxValue;
-        public int CaughtUpResponses => Volatile.Read(ref _caughtUp);
-        public int Requests => Volatile.Read(ref _requests);
-
-        public IReadOnlyList<DateTimeOffset> RequestTimes(string shard)
-        {
-            var times = _requestTimes.GetOrAdd(shard, _ => []);
-            lock (times) return times.ToArray();
-        }
-
-        public void Append(string shard, long id, string? name)
-        {
-            var records = _shards.GetOrAdd(shard, _ => []);
-            lock (records) records.Add((id, name));
-        }
-
-        public HeldPoll Hold(string shard) => _held.GetOrAdd(shard, _ => new HeldPoll());
-
-        public async ValueTask<EtlHttpLoopbackResponse> RespondAsync(EtlHttpLoopbackRequest request, CancellationToken cancellationToken)
-        {
-            Interlocked.Increment(ref _requests);
-            var target = new Uri(new Uri("http://feed"), request.RawTarget);
-            var shard = target.AbsolutePath.TrimStart('/');
-            var times = _requestTimes.GetOrAdd(shard, _ => []);
-            lock (times) times.Add(DateTimeOffset.UtcNow);
-            var query = System.Web.HttpUtility.ParseQueryString(target.Query);
-            var cursor = long.TryParse(query["cursor"], out var parsed) ? parsed : 0;
-            var records = _shards.GetOrAdd(shard, _ => []);
-            (long Id, string? Name)[] page;
-            lock (records) page = records.Skip((int)Math.Min(cursor, records.Count)).Take(PageSize).ToArray();
-            var response = Page(page, cursor);
-            // The answer is fixed before a held poll waits, as a real request reads the feed before replying.
-            if (_held.TryRemove(shard, out var held))
-            {
-                held.Started.TrySetResult();
-                await held.Release.Task.WaitAsync(cancellationToken);
-            }
-            return response;
-        }
-
-        private EtlHttpLoopbackResponse Page((long Id, string? Name)[] page, long cursor)
-        {
-            if (page.Length == 0)
-            {
-                if (MoveEmptyCursor)
-                    return new(200, $"{{\"records\":[],\"next\":\"{cursor + 1}\"}}");
-                Interlocked.Increment(ref _caughtUp);
-                return new(200, $"{{\"records\":[],\"next\":{(cursor == 0 ? "null" : $"\"{cursor}\"")}}}");
-            }
-            var body = string.Join(',', page.Select(record =>
-                $"{{\"id\":{record.Id},\"name\":{(record.Name is null ? "null" : $"\"{record.Name}\"")}}}"));
-            return new(200, $"{{\"records\":[{body}],\"next\":\"{cursor + page.Length}\"}}");
-        }
-    }
-
-    private sealed class HeldPoll
-    {
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

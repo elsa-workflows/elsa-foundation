@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlUnknownSavedFormatsJourneyTests : EtlJourneyTestBase
 {
     [Theory]
     [InlineData("artifact")]
