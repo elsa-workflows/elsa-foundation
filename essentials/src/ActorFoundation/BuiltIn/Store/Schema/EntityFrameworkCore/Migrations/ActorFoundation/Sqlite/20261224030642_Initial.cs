@@ -232,12 +232,48 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: table => new
                 {
                     Singleton = table.Column<int>(type: "INTEGER", nullable: false),
-                    ScheduleActor = table.Column<string>(type: "TEXT", nullable: true)
+                    ScheduleActor = table.Column<string>(type: "TEXT", nullable: true),
+                    WorkerTenant = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_FoundationScheduleOwnerMode", x => x.Singleton);
                     table.CheckConstraint("CK_FoundationScheduleOwnerMode_Singleton", "\"Singleton\" = 1");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "FoundationWorkerAssignments",
+                columns: table => new
+                {
+                    Tenant = table.Column<string>(type: "TEXT", nullable: false),
+                    Partition = table.Column<int>(type: "INTEGER", nullable: false),
+                    Actor = table.Column<string>(type: "TEXT", nullable: false),
+                    Creation = table.Column<long>(type: "INTEGER", nullable: false),
+                    Generation = table.Column<long>(type: "INTEGER", nullable: false),
+                    JobKey = table.Column<string>(type: "TEXT", nullable: false),
+                    Deadline = table.Column<long>(type: "INTEGER", nullable: false),
+                    OriginPartition = table.Column<int>(type: "INTEGER", nullable: false),
+                    OriginActor = table.Column<string>(type: "TEXT", nullable: false),
+                    OriginCreation = table.Column<long>(type: "INTEGER", nullable: false),
+                    Slot = table.Column<int>(type: "INTEGER", nullable: true),
+                    Worker = table.Column<string>(type: "TEXT", nullable: true),
+                    Attempt = table.Column<string>(type: "TEXT", nullable: true),
+                    LeaseUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    AttemptNumber = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
+                    EnteredAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    ReceiptUntil = table.Column<long>(type: "INTEGER", nullable: true),
+                    ReceiptResult = table.Column<byte[]>(type: "BLOB", nullable: true),
+                    PendingResult = table.Column<string>(type: "TEXT", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_FoundationWorkerAssignments", x => new { x.Tenant, x.Partition, x.Actor, x.Creation, x.Generation });
+                    table.CheckConstraint("CK_Worker_Assignment", "(\"ReceiptUntil\" IS NULL AND \"ReceiptResult\" IS NULL AND\n  ((\"Slot\" IS NULL AND \"Worker\" IS NULL AND \"Attempt\" IS NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NULL) OR\n   (\"Slot\" IS NOT NULL AND \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NOT NULL AND \"AttemptNumber\" > 0))) OR\n(\"ReceiptUntil\" IS NOT NULL AND length(\"ReceiptResult\") = 32 AND \"ReceiptResult\" IS NOT NULL AND \"Slot\" IS NULL AND\n  \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NOT NULL AND \"AttemptNumber\" > 0)");
+                    table.CheckConstraint("CK_Worker_Creation", "\"Creation\" > 0 AND \"OriginCreation\" > 0");
+                    table.CheckConstraint("CK_Worker_Deadline", "\"Deadline\" > 0");
+                    table.CheckConstraint("CK_Worker_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0");
+                    table.CheckConstraint("CK_Worker_Pending", "\"PendingResult\" IS NULL OR (\"ReceiptUntil\" IS NULL AND \"Slot\" IS NOT NULL AND \"EnteredAt\" IS NOT NULL)");
+                    table.CheckConstraint("CK_Worker_Slot", "\"Slot\" > 0");
                 });
 
             migrationBuilder.CreateTable(
@@ -915,6 +951,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: table => new
                 {
                     Reference = table.Column<string>(type: "TEXT", nullable: false),
+                    Jobs = table.Column<string>(type: "TEXT", nullable: true),
                     Revision = table.Column<long>(type: "INTEGER", nullable: false),
                     Cursor = table.Column<int>(type: "INTEGER", nullable: false),
                     Children = table.Column<string>(type: "TEXT", nullable: false)
@@ -922,8 +959,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_FoundationRootChildCascades", x => x.Reference);
-                    table.CheckConstraint("CK_FoundationRootChildCascades_Children", "json_valid(\"Children\") AND \"Cursor\" < json_array_length(\"Children\")");
+                    table.CheckConstraint("CK_FoundationRootChildCascades_Children", "json_valid(\"Children\") AND json_type(\"Children\") = 'array' AND\n\"Cursor\" < json_array_length(\"Children\") + coalesce(json_array_length(\"Jobs\", '$.Entries'), 0)");
                     table.CheckConstraint("CK_FoundationRootChildCascades_Cursor", "\"Cursor\" > 0");
+                    table.CheckConstraint("CK_FoundationRootChildCascades_Jobs", "\"Jobs\" IS NULL OR json_valid(\"Jobs\") AND coalesce(json_array_length(\"Jobs\", '$.Entries') > 0, false)");
                     table.CheckConstraint("CK_FoundationRootChildCascades_Revision", "\"Revision\" > 0");
                     table.ForeignKey(
                         name: "FK_FoundationRootChildCascades_FoundationRootBirths_Reference",
@@ -1191,13 +1229,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
             migrationBuilder.InsertData(
                 table: "FoundationScheduleOwnerMode",
-                columns: new[] { "Singleton", "ScheduleActor" },
-                values: new object[] { 1, null });
+                columns: new[] { "Singleton", "ScheduleActor", "WorkerTenant" },
+                values: new object[] { 1, null, null });
 
             migrationBuilder.InsertData(
                 table: "KernelStoreVersions",
                 columns: new[] { "Id", "JournalCodec", "MessageProtocol", "StoreSchema" },
-                values: new object[] { 1, 1, 42, 3 });
+                values: new object[] { 1, 1, 160, 3 });
 
             migrationBuilder.CreateIndex(
                 name: "IX___ElsaDatabaseIdentity_ElsaActorFoundation_SchemaVersion",
@@ -1435,6 +1473,31 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_FoundationWorkerAssignments_OriginSlot",
+                table: "FoundationWorkerAssignments",
+                columns: new[] { "Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot" },
+                unique: true,
+                filter: "\"Slot\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationWorkerAssignments_PendingResult",
+                table: "FoundationWorkerAssignments",
+                columns: new[] { "Partition", "Tenant", "Actor", "Creation", "Generation" },
+                filter: "\"PendingResult\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationWorkerAssignments_Queued",
+                table: "FoundationWorkerAssignments",
+                columns: new[] { "Tenant", "Partition", "Actor", "Creation", "Generation" },
+                filter: "\"Slot\" IS NULL AND \"ReceiptUntil\" IS NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationWorkerAssignments_ReceiptDue",
+                table: "FoundationWorkerAssignments",
+                columns: new[] { "Tenant", "ReceiptUntil" },
+                filter: "\"ReceiptUntil\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_FoundationWorkflowHistory_Chronology",
                 table: "FoundationWorkflowHistory",
                 columns: new[] { "Tenant", "UpdatedAt", "Reference" },
@@ -1635,6 +1698,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
             migrationBuilder.DropTable(
                 name: "FoundationScheduleOwnerMode");
+
+            migrationBuilder.DropTable(
+                name: "FoundationWorkerAssignments");
 
             migrationBuilder.DropTable(
                 name: "FoundationWorkflowTerminalOutputs");

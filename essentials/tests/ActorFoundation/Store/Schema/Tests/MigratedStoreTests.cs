@@ -77,6 +77,28 @@ public sealed class MigratedStoreTests : IDisposable
         Assert.Contains("earlier Elsa preview", refused.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Sqlite_refuses_a_store_from_an_unrelated_migration_history(bool validate)
+    {
+        var path = Path.Combine(folder.FullName, "previous.db");
+        await PrepareSqliteAsync(path, AutoMigrate);
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        var table = ActorFoundationEfModule.HistoryTableName;
+        await using (var change = connection.CreateCommand())
+        {
+            change.CommandText = $"""UPDATE "{table}" SET "MigrationId" = '20000101000000_PreviousInitial' """;
+            Assert.Equal(1, await change.ExecuteNonQueryAsync());
+        }
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => PrepareSqliteAsync(path, validate ? Validate : AutoMigrate));
+
+        Assert.Contains("Use a new database", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(["20000101000000_PreviousInitial"], await RowsAsync(connection, $"""SELECT "MigrationId" FROM "{table}" """));
+    }
+
     [Fact]
     public async Task Sqlite_refuses_an_isolated_publisher_scope_before_it_opens_the_file()
     {
