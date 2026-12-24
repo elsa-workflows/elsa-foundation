@@ -306,7 +306,7 @@ public sealed partial class EfStore
     {
         if (db.UsesRootWorkerAssignments)
         {
-            yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true));
+            yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true, db.UsesDeferredWorkerBudget));
             yield return Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true);
             yield return Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns);
         }

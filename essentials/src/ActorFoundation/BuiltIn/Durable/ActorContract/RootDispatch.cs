@@ -19,6 +19,7 @@ internal interface IRootDispatchHeaders
     bool SupportsMultipleTimedJobs => false;
     bool SettlesParkedTimedJobs => false;
     bool UsesWorkerAssignments => false;
+    bool DefersJobBudget(Durable.Message creator) => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;
     bool RequiresCommittedTerminal { get; }
@@ -615,7 +616,9 @@ internal sealed partial class ActorAdapter
                 return (rootTimedJobIssuance || rootTimedJobSettlement) && Durable.RootJobTicket.StartsTimedPair(outcome.Sent, row.Id, row.Model) ||
                     outcome.Sent.All(message => SupportedSend(message, row));
             var jobSends = outcome.Sent.Where(Durable.RootJobTicket.IsTimedSend).ToArray();
-            return (jobSends.Length == 0 || Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model, roots?.SupportsMultipleTimedJobs == true)) &&
+            var defers = previous is null && row.Status == Durable.InstanceStatus.Running && roots?.DefersJobBudget(input) == true &&
+                jobSends is [{ HasIssuedTicket: true } dormant] && Durable.RootJobTicket.ReadDeferred(dormant, row.Id, row.Model) is not null;
+            return (jobSends.Length == 0 || defers || Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model, roots?.SupportsMultipleTimedJobs == true)) &&
                 outcome.Sent.Where(message => !Durable.RootJobTicket.IsTimedSend(message)).All(message => SupportedSend(message, row));
         }
 

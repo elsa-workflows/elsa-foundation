@@ -101,6 +101,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootParkedTimedJobsQualification => Current with { MessageProtocol = 147 };
     // The private assignment qualification persists pending worker completions in the assignment row.
     internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 150 };
+    internal static StoreFormat RootDeferredWorkerBudgetQualification => Current with { MessageProtocol = 151 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 
@@ -713,6 +714,7 @@ internal static class StoreDefinitionsRevision
                     sqlite ? SqliteRetainedResponseRevision : PostgreSqlRetainedResponseRevision,
                 _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
                     sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
+                _ when db.UsesDeferredWorkerBudget => sqlite ? 47 : 44,
                 _ when db.UsesRootWorkerAssignments => sqlite ? 46 : 43,
                 _ when db.UsesRootParkedTimedJobs => sqlite ? 43 : 40,
                 _ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,

@@ -18,20 +18,27 @@ public sealed partial class EfStore
         ("Partition", "Tenant", "Actor", "Creation", "Generation") WHERE "PendingResult" IS NOT NULL
         """;
 
-    private static string WorkerAssignmentColumns(bool sqlite)
+    private static string WorkerAssignmentColumns(bool sqlite, bool deferredBudget)
     {
         var text = sqlite ? "TEXT" : "text COLLATE \"C\"";
         var integer = sqlite ? "INTEGER" : "bigint";
+        var deadline = deferredBudget ? $""" "Deadline" {integer} CHECK ("Deadline" > 0) """ :
+            $""" "Deadline" {integer} NOT NULL CHECK ("Deadline" > 0) """;
+        var dormant = deferredBudget ? $"""
+            "DeferredSource" {text},
+            CHECK ("Deadline" IS NOT NULL OR ("DeferredSource" IS NOT NULL AND "EnteredAt" IS NULL AND "ReceiptUntil" IS NULL)),
+            """ : "";
         return $"""
             "Tenant" {text} NOT NULL, "Partition" INTEGER NOT NULL, "Actor" {text} NOT NULL,
             "Creation" {integer} NOT NULL CHECK ("Creation" > 0), "Generation" {integer} NOT NULL CHECK ("Generation" >= 0),
-            "JobKey" {text} NOT NULL, "Deadline" {integer} NOT NULL CHECK ("Deadline" > 0),
+            "JobKey" {text} NOT NULL, {deadline.Trim()},
             "OriginPartition" INTEGER NOT NULL, "OriginActor" {text} NOT NULL,
             "OriginCreation" {integer} NOT NULL CHECK ("OriginCreation" > 0),
             "Slot" INTEGER CHECK ("Slot" > 0), "Worker" {text}, "Attempt" {text}, "LeaseUntil" {integer},
             "AttemptNumber" INTEGER NOT NULL DEFAULT 0 CHECK ("AttemptNumber" >= 0), "EnteredAt" {integer},
             "ReceiptUntil" {integer}, "ReceiptResult" {(sqlite ? "BLOB" : "bytea")},
             "PendingResult" {text},
+            {dormant}
             CHECK ("PendingResult" IS NULL OR ("ReceiptUntil" IS NULL AND "Slot" IS NOT NULL AND "EnteredAt" IS NOT NULL)),
             PRIMARY KEY ("Tenant", "Partition", "Actor", "Creation", "Generation"),
             CHECK (("ReceiptUntil" IS NULL AND "ReceiptResult" IS NULL AND
@@ -45,7 +52,7 @@ public sealed partial class EfStore
     internal static async Task InstallPostgresWorkerAssignmentsAsync(KernelDb db, CancellationToken token)
     {
         await db.Database.ExecuteSqlRawAsync($"""
-            CREATE TABLE IF NOT EXISTS "{RootWorkerAssignmentsTable}" ({WorkerAssignmentColumns(sqlite: false)});
+            CREATE TABLE IF NOT EXISTS "{RootWorkerAssignmentsTable}" ({WorkerAssignmentColumns(sqlite: false, db.UsesDeferredWorkerBudget)});
             CREATE UNIQUE INDEX IF NOT EXISTS "{RootWorkerAssignmentSlotIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerAssignmentSlotColumns};
             CREATE INDEX IF NOT EXISTS "{WorkerCompletionPendingIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerCompletionPendingColumns};
             """, token);
@@ -83,6 +90,22 @@ public sealed partial class EfStore
     private async Task<bool> BindWorkerJobChangesAsync(KernelDb db, QualifiedRootCheckpoint? root,
         IReadOnlyList<TurnCommit> turns, CancellationToken token)
     {
+        if (root is RootCheckpoints firstTurns)
+            foreach (var first in firstTurns.Commands.OfType<FirstRootCheckpoint>())
+            {
+                if (first.DeferredJob is not { } dormant) continue;
+                var actor = first.Row.Id;
+                if (!db.UsesDeferredWorkerBudget || _ordinaryRoots?.DefersJobBudget(first.Creator) != true ||
+                    RootJobTicket.ReadDeferred(dormant, actor, first.Row.Model) is not { } ticket) return false;
+                var sender = first.Creator.Sender!;
+                if (await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO "FoundationWorkerAssignments" ("Tenant", "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline",
+                        "OriginPartition", "OriginActor", "OriginCreation", "DeferredSource")
+                    VALUES ({first.Tenant}, {dormant.Target.Partition}, {actor}, {first.Row.Creation}, {dormant.JobGeneration},
+                        {DurableKeyJson.Write(ticket.Key)}, NULL, {new InstanceRef(sender).Partition}, {sender},
+                        {first.Creator.SenderCreation}, {dormant.Payload})
+                    """, token) != 1) return false;
+            }
         // A terminal checkpoint closes the executing actor's registrations, including any outstanding grants.
         // Origin siblings belong to other executing actors. Accepted acknowledgements survive this cleanup.
         if (root is RootCheckpoints checkpoints)
@@ -148,7 +171,7 @@ public sealed partial class EfStore
 
     private sealed record StoredWorkerJob(int OriginPartition, string OriginActor, long OriginCreation, long Deadline, int AttemptNumber,
         int? Slot, string? Worker, string? Attempt, long? LeaseUntil, long? EnteredAt, long? ReceiptUntil, string? Jobs,
-        string? ParkProof, string? ParkHeader, bool HasPendingCompletion);
+        string? ParkProof, string? ParkHeader, bool HasPendingCompletion, bool HasDeferredSource);
 
     // Only the internal worker host may call this on an eligible job. Publishing an assignment is
     // deliberately after CommitAsync. No workflow-owner epoch is carried in the reservation.
@@ -179,8 +202,12 @@ public sealed partial class EfStore
             priorAttempt is { } expected && queued.AttemptNumber != expected) return null;
 
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
-        if (now >= queued.Deadline) return null;
-        if (await LockOpenWorkerJobInputsAsync(db, job, queued.Deadline, token) is null) return null;
+        if (queued.Deadline == 0)
+        {
+            if (!queued.HasDeferredSource ||
+                (await RootLiveJobStatements.For(db).ReadLiveAsync(db, job.Actor, job.Partition, job.Generation, token)).Length != 0) return null;
+        }
+        else if (now >= queued.Deadline || await LockOpenWorkerJobInputsAsync(db, job, queued.Deadline, token) is null) return null;
 
         var occupied = await db.Database.SqlQuery<int>($"""
             SELECT "Slot" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Slot" IS NOT NULL
@@ -199,7 +226,8 @@ public sealed partial class EfStore
         var attempt = Guid.NewGuid().ToString("N");
         var attemptNumber = checked(queued.AttemptNumber + 1);
         var storedKey = DurableKeyJson.Write(job.Key);
-        var until = Math.Min(checked(now + leaseMs), queued.Deadline);
+        var until = checked(now + leaseMs);
+        if (queued.Deadline != 0) until = Math.Min(until, queued.Deadline);
         try
         {
             if (await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -226,7 +254,7 @@ public sealed partial class EfStore
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var row = await LockWorkerJobAsync(db, grant.Job, token);
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
-        if (!MatchesWorkerGrant(row, grant) || row!.EnteredAt is not null || row.LeaseUntil <= now || row.Deadline <= now) return null;
+        if (!MatchesWorkerGrant(row, grant) || row!.HasDeferredSource || row.EnteredAt is not null || row.LeaseUntil <= now || row.Deadline <= now) return null;
         if (!await MarkWorkerEntryAsync(db, grant, now, token)) return null;
         await tx.CommitAsync(token);
         return now;
@@ -280,7 +308,10 @@ public sealed partial class EfStore
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var row = await LockWorkerJobAsync(db, grant.Job, token, allowSuspended: true, allowParked: true);
-        if (!MatchesWorkerGrant(row, grant) || row!.LeaseUntil > await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token) ||
+        // A lost arming reply can leave the worker with its original lease-only descriptor. It can
+        // invalidate the same expired attempt, but cannot enter, renew or submit a result with it.
+        var expiredGrant = row is { HasDeferredSource: true } && grant.Deadline == 0 ? grant with { Deadline = row.Deadline } : grant;
+        if (!MatchesWorkerGrant(row, expiredGrant) || row!.LeaseUntil > await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token) ||
             row.ParkProof is not null && await LockParkedWorkerJobInputsAsync(db, grant.Job, row, token) is null) return false;
         var job = grant.Job;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -302,11 +333,11 @@ public sealed partial class EfStore
     {
         var storedKey = DurableKeyJson.Write(job.Key);
         FormattableString sql = $"""
-            SELECT a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber",
+            SELECT a."OriginPartition", a."OriginActor", a."OriginCreation", COALESCE(a."Deadline", 0) AS "Deadline", a."AttemptNumber",
                 a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."ReceiptUntil", i."Jobs",
                 CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationParkLiveJob" END AS "ParkProof",
                 CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationHeader" END AS "ParkHeader",
-                a."PendingResult" IS NOT NULL AS "HasPendingCompletion"
+                a."PendingResult" IS NOT NULL AS "HasPendingCompletion", /*deferred-source*/ AS "HasDeferredSource"
             FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
                 AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
             JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
@@ -321,7 +352,8 @@ public sealed partial class EfStore
             """;
         var postgres = db.Database.IsNpgsql();
         // Match the Instances primary key for the point lookup. Assignment and birth identity use ordinal keys.
-        var format = sql.Format.Replace("/*instance-collation*/", postgres ? """ COLLATE "default" """ : "", StringComparison.Ordinal);
+        var format = sql.Format.Replace("/*instance-collation*/", postgres ? """ COLLATE "default" """ : "", StringComparison.Ordinal)
+            .Replace("/*deferred-source*/", db.UsesDeferredWorkerBudget ? """a."DeferredSource" IS NOT NULL""" : "FALSE", StringComparison.Ordinal);
         if (postgres) format += " FOR UPDATE OF i, a";
         sql = FormattableStringFactory.Create(format, sql.GetArguments());
         var row = (await db.Database.SqlQuery<StoredWorkerJob>(sql).ToArrayAsync(token)).SingleOrDefault();

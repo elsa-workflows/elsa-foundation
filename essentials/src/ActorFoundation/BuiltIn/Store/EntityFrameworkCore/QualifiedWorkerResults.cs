@@ -38,6 +38,15 @@ internal sealed class QualifiedWorkerResults
         return reply;
     }
 
+    internal Task<EfStore.DeferredWorkerOutcome?> RunDeferredAsync(EfStore.WorkerJobGrant grant, string worker,
+        ActorAdapter adapter, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Volatile.Read(ref _attachment) is { } binding && MatchesScope(grant.Job)
+            ? binding.Store.RunDeferredWorkerJobAsync(binding.Owner, grant, worker, adapter, binding.Watchdog, binding.WakeLocal, token)
+            : Task.FromResult<EfStore.DeferredWorkerOutcome?>(null);
+    }
+
     private static bool MatchesScope(EfStore.WorkerJobIdentity job)
     {
         try { return new InstanceRef(job.Actor).Partition == job.Partition; }

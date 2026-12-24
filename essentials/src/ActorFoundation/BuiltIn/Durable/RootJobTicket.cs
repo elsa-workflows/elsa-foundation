@@ -8,10 +8,20 @@ internal static class RootJobTicket
 {
     internal static JobTicket? Read(Message message, string actor, string model, bool timed = false)
     {
-        if (message is not { Kind: Kinds.Job, JobGeneration: >= 0 and < long.MaxValue, Payload: { } payload } ||
-            Json.Read<JobTicket>(payload) is not { Key.Length: > 0 } ticket || ticket.Model != model ||
+        var ticket = ReadExact(message, actor, model);
+        if (ticket is null || ticket.DeferredBudget is not null ||
             (timed ? ticket.Deadline is not > 0 || ticket.Timer != DurableTurn.FoundationJobDeadlineId(actor, 1, message.JobGeneration)
                 : ticket.Deadline is not null || ticket.Timer is not null)) return null;
+        return ticket;
+    }
+
+    internal static JobTicket? ReadDeferred(Message message, string actor, string model) =>
+        ReadExact(message, actor, model) is { Deadline: null, Timer: null, DeferredBudget: > 0 } ticket ? ticket : null;
+
+    private static JobTicket? ReadExact(Message message, string actor, string model)
+    {
+        if (message is not { Kind: Kinds.Job, JobGeneration: >= 0 and < long.MaxValue, Payload: { } payload } ||
+            Json.Read<JobTicket>(payload) is not { Key.Length: > 0 } ticket || ticket.Model != model) return null;
 
         var key = InboxKey.Ticket(actor, ticket.Key, 1, message.JobGeneration);
         var expected = (new Message(key.Id, new(actor), Kinds.Job, payload, actor, TargetCreation: 1, SenderCreation: 1)

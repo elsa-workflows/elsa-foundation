@@ -65,6 +65,7 @@ public sealed partial class EfStore
     {
         internal RootChildEffects? ChildEffects { get; init; }
         internal (long BirthTableOid, long Sequence)? CreatorSource { get; init; }
+        internal Message? DeferredJob { get; init; }
 
         internal override async ValueTask CheckBeforeWriteAsync(KernelDb db, CancellationToken cancellationToken)
         {

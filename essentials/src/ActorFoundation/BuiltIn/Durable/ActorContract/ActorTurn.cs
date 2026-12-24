@@ -180,8 +180,10 @@ internal sealed partial class ActorAdapter
             if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobIssuance)
                 throw new NotSupportedException("This PostgreSQL job profile supports untimed jobs.");
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
-            long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
-            try { _turn.StartJobWithPayload(key, arguments, deadline, boundMessage: true); }
+            long? budget = timeout is { } period ? checked((long)period.TotalMilliseconds) : null;
+            var deferred = budget is > 0 && _input.Row is null && _roots?.DefersJobBudget(_input.Taken[_input.From].Message) == true;
+            long? deadline = !deferred && budget is { } milliseconds ? checked(Now + milliseconds) : null;
+            try { _turn.StartJobWithPayload(key, arguments, deadline, boundMessage: true, deferredBudget: deferred ? budget : null); }
             catch (Durable.MetadataLimitExceeded error)
             {
                 throw new Contract.MetadataLimitExceeded(error.ParamName, error.LimitBytes);

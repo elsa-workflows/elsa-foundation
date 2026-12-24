@@ -3,7 +3,7 @@ namespace Kernel.Durable;
 internal enum WorkerResultDisposition { Refused, Accepted, AlreadyAccepted }
 
 internal readonly record struct QualifiedWorkerResult(WorkerResultDisposition Disposition,
-    Committed? Commit = null, Message? Recorded = null, long Deadline = 0, bool FenceRefused = false);
+    Committed? Commit = null, Message? Recorded = null, long Deadline = 0, bool FenceRefused = false, bool PublishedInputs = false);
 
 public sealed partial class Worker
 {
@@ -145,11 +145,11 @@ public sealed partial class Worker
                     lock (_workerResultsSync) request.Reply.TrySetException(UncertainWorkerResult());
                     return;
                 }
-                if (receipt.Commit is { Landed: true } landed && receipt.Recorded is { } recorded)
+                if (receipt.Commit is { Landed: true } landed && (receipt.Recorded is not null || receipt.PublishedInputs))
                 {
-                    // The inbox sequence moved during acceptance. No workflow journal or partition position moved.
+                    // This fenced write only moves the inbox sequence. The workflow journal position stays fixed.
                     Observe(landed.Now);
-                    ReconcileQualifiedWorkerResult(recorded, receipt.Deadline);
+                    if (receipt.Recorded is { } recorded) ReconcileQualifiedWorkerResult(recorded, receipt.Deadline);
                     _woken = true;
                 }
                 lock (_workerResultsSync) request.Reply.TrySetResult(receipt.Disposition);

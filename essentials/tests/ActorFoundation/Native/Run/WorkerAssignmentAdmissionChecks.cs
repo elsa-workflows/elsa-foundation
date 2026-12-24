@@ -28,11 +28,13 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string QueuedJob = "queued-job";
     private const string HoldResultStop = "hold-result-stop";
     private const string CallbackArguments = "{\"proof\":\"committed body\"}";
+    private static readonly TimeSpan DeferredProofBudget = TimeSpan.FromSeconds(7);
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
     internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
-        int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal", bool stagedCompletion = false)
+        int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal", bool stagedCompletion = false,
+        bool deferredBudget = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -49,9 +51,10 @@ internal static class WorkerAssignmentAdmissionChecks
             options.AddInterceptors(observe, txProbe, parkProbe);
             var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootWorkerAssignmentsQualification, eventHost);
-            var actor = new FixtureActor(stagedCompletion);
+            KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost, deferredBudget)
+                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, deferredBudget
+                    ? StoreFormat.RootDeferredWorkerBudgetQualification : StoreFormat.RootWorkerAssignmentsQualification, eventHost);
+            var actor = new FixtureActor(stagedCompletion || deferredBudget, deferredBudget: deferredBudget);
             var partitions = hostMode is null ? 1 : 2;
             EfStore Store() => new(Open, postgres, fenceInBatch)
             {
@@ -496,11 +499,227 @@ internal static class WorkerAssignmentAdmissionChecks
                 catch (Exception error) { commitError = error; throw; }
             };
 
+            if (deferredBudget)
+                return await VerifyDeferredBudgetAsync();
             if (stagedCompletion)
                 return await VerifyCompletionStagingAsync();
             if (cascadeJobs is { } count)
                 return await VerifyCascadePageAsync(count);
             var rollback = await StartAsync("atomic-birth", "waiting");
+
+            async Task<int> VerifyDeferredBudgetAsync()
+            {
+                control.Write = async (batch, ct) =>
+                {
+                    try
+                    {
+                        var result = await store.CommitAsync(batch, ct);
+                        Console.WriteLine($"deferred fixture commit: landed={result.Landed} sends={string.Join(",", batch.Turns.SelectMany(turn => turn.Sent).Select(message => message.Kind))} operators={string.Join(",", batch.Turns.Select(turn => turn.FoundationRootOperator?.Kind))}");
+                        return result;
+                    }
+                    catch (Exception error)
+                    {
+                        commitError = error;
+                        throw;
+                    }
+                };
+                var (first, originalSink, originalAdapter) = await OpenOwnerAsync(store, "before-deferred");
+                await using var releaseFirst = first;
+                var jobs = await CreateRetiredOriginAsync(first, "deferred-origin");
+                var job = new Identity(Tenant, jobs[0].Partition, jobs[0].Actor, jobs[0].Creation, JobKey, jobs[0].Generation);
+                var ordinary = await StartAsync("deferred-waiting-control", "waiting");
+                await DriveAsync(first, async () => await store.ReadFirstRootAsync(Tenant, ordinary.Id, token) is not null);
+                var waitedRoot = (await store.ReadFirstRootAsync(Tenant, ordinary.Id, token))!;
+                var waiting = (await ReadAssignmentsAsync()).Single(row => row.Actor == waitedRoot.Actor.Id);
+                Check(jobs.All(row => row.Deadline == 0 && row.EnteredAt is null && row.Slot is null) &&
+                    waiting.Deadline > 0 && (await ReadTimedAsync(job)).Count == 0,
+                    "the committed retired-origin requests are dormant, and ordinary awaited work already has a deadline");
+                var source = await ReadDormantAsync(job);
+                await UntilClockAsync(await store.ReadRootTimedJobPublicationTimeAsync(token) + (long)DeferredProofBudget.TotalMilliseconds);
+                var preEntry = await GrantAsync(job, 0, TimeSpan.FromMilliseconds(250));
+                await UntilClockAsync(preEntry.LeaseUntil);
+                Check(await store.TryExpireWorkerGrantAsync(preEntry, token) && !await store.TryExpireWorkerGrantAsync(preEntry, token) &&
+                    (await ReadTimedAsync(job)).Count == 0 && await ReadDormantAsync(job) == source && actor.Entries == 0,
+                    "an expired pre-entry lease releases its slot once without arming or losing the source");
+                var grant = await GrantAsync(job, 1, TimeSpan.FromMinutes(1));
+                Check(grant.Slot == preEntry.Slot && grant.Attempt != preEntry.Attempt && grant.AttemptNumber == 2,
+                    "the authorized pre-entry replacement takes the released slot and a new identity");
+                Check(grant.Deadline == 0 && (await ReadTimedAsync(job)).Count == 0 && await ReadDormantAsync(job) == source &&
+                    await new QualifiedWorkerResults().RunDeferredAsync(grant, grant.Worker, originalAdapter, token) is null,
+                    "queued work outlives its budget and the lease-only grant cannot execute without an owner endpoint");
+
+                var pending = originalSink.RunDeferredAsync(grant, grant.Worker, originalAdapter, token);
+                Check(!pending.IsCompleted, "arming waits in the serialized owner queue");
+                var epoch = first.EpochOf(0);
+                await first.ReleaseAsync(token);
+                Check(await pending.WaitAsync(token) is null && await ReadDormantAsync(job) == source &&
+                    (await ReadTimedAsync(job)).Count == 0 && actor.Entries == 0,
+                    "authority transfer before dequeue refuses the old request without consuming its grant or budget");
+
+                var nextStore = Store();
+                var (next, nextSink, nextAdapter) = await OpenOwnerAsync(nextStore, "arm-deferred");
+                await using var releaseNext = next;
+                actor.QualifiedCallback = async (call, _) =>
+                {
+                    var entered = (await ReadAssignmentsAsync()).Single(row => row.Actor == job.Actor);
+                    Check(call.Actor.Id == await PhysicalReferenceAsync(grant) && call.Tenant == Tenant && call.Key == JobKey &&
+                        call.Arguments == CallbackArguments && call.AttemptId == grant.Attempt && call.AttemptNumber == grant.AttemptNumber &&
+                        call.Deadline == entered.Deadline && entered.Deadline - entered.EnteredAt == (long)DeferredProofBudget.TotalMilliseconds &&
+                        (await ReadTimedAsync(job)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) && await ReadDormantAsync(job) == source,
+                        "the callback sees the unchanged source and exact attempt only after the armed pair commits");
+                    return "deferred original";
+                };
+                var run = nextSink.RunDeferredAsync(grant, grant.Worker, nextAdapter, token);
+                if (!run.IsCompleted) await next.RunAsync(token);
+                var executed = await run.WaitAsync(token) ?? throw new InvalidOperationException("The live successor did not arm the exact grant.");
+                var outcome = new JobFinished(JobKey, Json.Write("deferred original"), null);
+                Check(executed.Grant.Attempt == grant.Attempt && executed.Grant.Job == grant.Job && executed.Grant.Origin == grant.Origin &&
+                    executed.Grant.Slot == grant.Slot && executed.Grant.Deadline > 0 && next.EpochOf(0) > epoch &&
+                    executed.Outcome == outcome && actor.Entries == 1, "the newer owner arms the original grant and delivers one callback result");
+                Check(await nextStore.StageWorkerCompletionAsync(executed.Grant, executed.Outcome, token) == Stage.Staged,
+                    "the refreshed grant stages the real callback result");
+                var retained = TimeSpan.FromMinutes(2);
+                var accepting = nextSink.AcceptStagedAsync(executed.Grant, retained, token);
+                if (!accepting.IsCompleted) await next.RunAsync(token);
+                Check(await accepting.WaitAsync(token) == ResultDisposition.Accepted, "the same owner accepts the staged result");
+                var reference = await PhysicalReferenceAsync(grant);
+                await DriveAsync(next, () => Task.FromResult(actor.Applied.ContainsKey(reference)));
+                await next.ReleaseAsync(token);
+                var coldStore = Store();
+                var (cold, coldSink, coldAdapter) = await OpenOwnerAsync(coldStore, "after-deferred");
+                await using var releaseCold = cold;
+                var replay = coldSink.AcceptStagedAsync(executed.Grant, retained, token);
+                if (!replay.IsCompleted) await cold.RunAsync(token);
+                Check(await replay.WaitAsync(token) == ResultDisposition.AlreadyAccepted &&
+                    await coldStore.ReadFirstRootAsync(Tenant, reference, token) is { Revision: 2, TerminalRevision: 2, State: { } state } &&
+                    Json.Read<JobFinished>(state) == outcome && actor.Entries == 1 &&
+                    (await ReadAssignmentsAsync()).Single(row => row.Actor == waiting.Actor).Deadline == waiting.Deadline,
+                    "cold replay keeps the exact result and the awaited work keeps its original deadline");
+                await VerifyRollbackAndLostReplyAsync(cold, coldSink, coldAdapter);
+                await RequireIncompatibleRefusalAsync();
+                return 0;
+
+                async Task VerifyRollbackAndLostReplyAsync(Worker owned, QualifiedWorkerResults sink, ActorAdapter adapter)
+                {
+                    var rollback = new Identity(Tenant, jobs[1].Partition, jobs[1].Actor, jobs[1].Creation, JobKey, jobs[1].Generation);
+                    var rollbackGrant = await GrantAsync(rollback, 0, TimeSpan.FromMinutes(1));
+                    var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == rollback.Actor);
+                    var rollbackSource = await ReadDormantAsync(rollback);
+                    observe.AbortDeferredArm = true;
+                    await ObserveArmFailureAsync(owned, sink, adapter, rollbackGrant, Injected);
+                    Check(!observe.AbortDeferredArm && await ReadDormantAsync(rollback) == rollbackSource &&
+                        (await ReadAssignmentsAsync()).Single(row => row.Actor == rollback.Actor) == before &&
+                        (await ReadTimedAsync(rollback)).Count == 0 && actor.Entries == 1,
+                        "rollback of the first arm preserves the original lease and source and exposes no timer or callback");
+                    await owned.ReleaseAsync(token);
+
+                    var lost = new Identity(Tenant, jobs[2].Partition, jobs[2].Actor, jobs[2].Creation, JobKey, jobs[2].Generation);
+                    var lostSource = await ReadDormantAsync(lost);
+                    var armStore = Store();
+                    var (arming, armSink, armAdapter) = await OpenOwnerAsync(armStore, "lost-arm");
+                    await using var releaseArming = arming;
+                    var old = await GrantAsync(lost, 0, TimeSpan.FromSeconds(1));
+                    observe.LoseDeferredArmReply = true;
+                    await ObserveArmFailureAsync(arming, armSink, armAdapter, old, LostAcknowledgement);
+                    var armed = (await ReadAssignmentsAsync()).Single(row => row.Actor == lost.Actor);
+                    Check(!observe.LoseDeferredArmReply && armed is { EnteredAt: not null, LeaseUntil: not null } &&
+                        armed.Deadline - armed.EnteredAt == (long)DeferredProofBudget.TotalMilliseconds &&
+                        armed.Slot == old.Slot && armed.Attempt == old.Attempt && actor.Entries == 1 &&
+                        (await ReadTimedAsync(lost)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                        await ReadDormantAsync(lost) == lostSource,
+                        "lost arm acknowledgement leaves one committed deadline, the unchanged source and no callback");
+                    await arming.ReleaseAsync(token);
+
+                    var replacementStore = Store();
+                    var (recovery, recoverySink, recoveryAdapter) = await OpenOwnerAsync(replacementStore, "recover-arm");
+                    await using var releaseRecovery = recovery;
+                    Check(await RunOnceAsync(recovery, recoverySink, recoveryAdapter, old) is null && actor.Entries == 1,
+                        "a cold redelivery of the unacknowledged grant cannot start its spent entry");
+                    await UntilClockAsync(armed.LeaseUntil!.Value);
+                    Check(await store.TryExpireWorkerGrantAsync(old, token) && !await store.TryExpireWorkerGrantAsync(old, token),
+                        "the exact expired lease can release its slot even when the arm acknowledgement was lost");
+                    var replacement = await GrantAsync(lost, 1, TimeSpan.FromMinutes(1));
+                    Check(replacement.Attempt != old.Attempt && replacement.Deadline == armed.Deadline &&
+                        replacement.Job == old.Job && replacement.Origin == old.Origin && replacement.Slot == old.Slot,
+                        "post-entry replacement preserves the already armed deadline, origin and job generation");
+                    actor.QualifiedCallback = (call, _) =>
+                    {
+                        Check(call.Key == JobKey && call.Arguments == CallbackArguments && call.AttemptId == replacement.Attempt &&
+                            call.AttemptNumber == 2 && call.Deadline == armed.Deadline,
+                            "the replacement callback sees the original source and frozen deadline");
+                        return ValueTask.FromResult<object?>("replacement result");
+                    };
+                    var recovered = await RunOnceAsync(recovery, recoverySink, recoveryAdapter, replacement);
+                    Check(recovered?.Outcome == new JobFinished(JobKey, Json.Write("replacement result"), null) &&
+                        recovered.Grant.Deadline == armed.Deadline && await ReadDormantAsync(lost) == lostSource &&
+                        await RunOnceAsync(recovery, recoverySink, recoveryAdapter, replacement) is null && actor.Entries == 2,
+                        "replacement enters once without moving the armed horizon and redelivery cannot repeat it");
+                    Check(await replacementStore.StageWorkerCompletionAsync(recovered!.Grant, recovered.Outcome, token) == Stage.Staged,
+                        "the replacement stages its actual completion against the original deadline");
+                    var result = recoverySink.AcceptStagedAsync(recovered.Grant, retained, token);
+                    if (!result.IsCompleted) await recovery.RunAsync(token);
+                    Check(await result.WaitAsync(token) == ResultDisposition.Accepted &&
+                        (await ReadAssignmentsAsync()).Single(row => row.Actor == rollback.Actor) == before,
+                        "only the replacement settles and the rollback sibling keeps its lease-only reservation");
+                }
+
+                async Task ObserveArmFailureAsync(Worker owned, QualifiedWorkerResults sink, ActorAdapter adapter,
+                    Grant attempt, string expected)
+                {
+                    try
+                    {
+                        await RunOnceAsync(owned, sink, adapter, attempt);
+                        throw new InvalidOperationException("The deferred entry cut did not fire.");
+                    }
+                    catch (Exception error) when (error.ToString().Contains(expected, StringComparison.Ordinal)) { }
+                }
+
+                async Task<EfStore.DeferredWorkerOutcome?> RunOnceAsync(Worker owned, QualifiedWorkerResults sink,
+                    ActorAdapter adapter, Grant attempt)
+                {
+                    var queued = sink.RunDeferredAsync(attempt, attempt.Worker, adapter, token);
+                    if (!queued.IsCompleted) await owned.RunAsync(token);
+                    return await queued.WaitAsync(token);
+                }
+
+                async Task<Grant> GrantAsync(Identity identity, int prior, TimeSpan lease) =>
+                    await store.TryGrantDispatchedWorkerJobAsync(identity, prior, "deferred-worker", 2, lease, token) ??
+                    throw new InvalidOperationException("The deferred grant could not reserve capacity.");
+
+                async Task UntilClockAsync(long lower)
+                {
+                    while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= lower)
+                        await Task.Delay(20, token);
+                }
+
+                async Task<string> ReadDormantAsync(Identity identity)
+                {
+                    await using var db = Open();
+                    return await db.Database.SqlQuery<string>($"""
+                        SELECT "DeferredSource" AS "Value" FROM "FoundationWorkerAssignments"
+                        WHERE "Tenant" = {identity.Tenant} AND "Partition" = {identity.Partition} AND "Actor" = {identity.Actor}
+                            AND "Creation" = {identity.Creation} AND "Generation" = {identity.Generation}
+                        """).SingleAsync(token);
+                }
+
+                async Task<List<string>> ReadTimedAsync(Identity identity)
+                {
+                    await using var db = Open();
+                    return await db.Messages.Where(row => row.Target == identity.Actor && row.InboxScope == EfStore.RootTimedJobScope && !row.Done)
+                        .OrderBy(row => row.Seq).Select(row => row.Kind).ToListAsync(token);
+                }
+
+                async Task<(Worker Owner, QualifiedWorkerResults Sink, ActorAdapter Adapter)> OpenOwnerAsync(EfStore backing, string name)
+                {
+                    ActorAdapter? adapter = null;
+                    var owner = await TakeAsync(backing, name == "before-deferred" ? proxy : backing, name,
+                        captureAdapter: value => adapter = value);
+                    var sink = new QualifiedWorkerResults();
+                    sink.Attach(backing, owner, new Watchdog(owner.Lease, message => throw new InvalidOperationException(message)),
+                        partition => Check(partition == 0, "the owner endpoint signals the exact physical partition"));
+                    return (owner, sink, adapter!);
+                }
+            }
 
             async Task<int> VerifyCompletionStagingAsync()
             {
@@ -1392,11 +1611,15 @@ internal static class WorkerAssignmentAdmissionChecks
 
             async Task RequireIncompatibleRefusalAsync()
             {
-                foreach (var prior in new[] { StoreFormat.RootFailedDeliveryRecovery, StoreFormat.RootParkedTimedJobsQualification })
+                StoreFormat[] priors = deferredBudget ? [StoreFormat.RootWorkerAssignmentsQualification] :
+                    [StoreFormat.RootFailedDeliveryRecovery, StoreFormat.RootParkedTimedJobsQualification];
+                foreach (var prior in priors)
                 {
                     KernelDb OpenPrior() => postgres ? prior == StoreFormat.RootFailedDeliveryRecovery
                             ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
-                            : KernelDb.ForPostgresParkedTimedJobsQualification(options.Options, eventHost)
+                            : prior == StoreFormat.RootWorkerAssignmentsQualification
+                                ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
+                                : KernelDb.ForPostgresParkedTimedJobsQualification(options.Options, eventHost)
                         : KernelDb.ForSqliteRootRuntime(options.Options, definitions, prior, eventHost);
                     var before = await CountsAsync();
                     var reader = new EfStore(OpenPrior, postgres, fenceInBatch);
@@ -2267,13 +2490,14 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 await using var db = Open();
                 return await db.Database.SqlQuery<AdmissionRow>($"""
-                    SELECT "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline", "OriginPartition", "OriginActor", "OriginCreation",
+                    SELECT "Partition", "Actor", "Creation", "Generation", "JobKey", COALESCE("Deadline", 0) AS "Deadline",
+                        "OriginPartition", "OriginActor", "OriginCreation",
                         "Slot", "Worker", "Attempt", "LeaseUntil", "AttemptNumber", "EnteredAt", "ReceiptUntil" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {Tenant}
                     """).ToArrayAsync(token);
             }
 
             async Task<Worker> TakeAsync(EfStore backing, IKernelStore writer, string node, Func<long>? monotonic = null, Action? afterCutoff = null,
-                TimeSpan? lease = null)
+                TimeSpan? lease = null, Action<ActorAdapter>? captureAdapter = null)
             {
                 await backing.EnableRootSelfSendsAsync(token);
                 await backing.EnableRootJobsAsync(token);
@@ -2281,6 +2505,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 var roots = postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
                     rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
+                captureAdapter?.Invoke(adapter);
                 var settings = new WorkerOptions { Lease = lease ?? TimeSpan.FromSeconds(35), PassTurnBudget = 1, AfterTimedJobCutoff = afterCutoff };
                 if (monotonic is not null) settings = settings with { Monotonic = monotonic };
                 var worker = new Worker(node, 0, writer, adapter, settings);
@@ -2472,6 +2697,8 @@ internal static class WorkerAssignmentAdmissionChecks
         internal bool HoldGrant { get; set; }
         internal bool HoldRenewal { get; set; }
         internal bool RollBackGrant { get; set; }
+        internal bool AbortDeferredArm { get; set; }
+        internal bool LoseDeferredArmReply { get; set; }
         internal TaskCompletionSource GrantWritten { get; private set; } = NewSignal();
         internal TaskCompletionSource ReleaseGrant { get; private set; } = NewSignal();
 
@@ -2481,6 +2708,20 @@ internal static class WorkerAssignmentAdmissionChecks
         public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
+            if (command.CommandText.StartsWith("UPDATE \"FoundationWorkerAssignments\" SET \"EnteredAt\"", StringComparison.Ordinal) &&
+                command.CommandText.Contains("\"Deadline\" =", StringComparison.Ordinal))
+            {
+                if (AbortDeferredArm)
+                {
+                    AbortDeferredArm = false;
+                    throw new InvalidOperationException(Injected);
+                }
+                if (LoseDeferredArmReply)
+                {
+                    LoseDeferredArmReply = false;
+                    transaction.DropAcknowledgement = true;
+                }
+            }
             if (AbortAdmission && command.CommandText.StartsWith("INSERT INTO \"FoundationWorkerAssignments\"", StringComparison.Ordinal))
             {
                 Check(command.Transaction is not null && result == 1, "the queued record is written inside the real checkpoint transaction");
@@ -2554,7 +2795,7 @@ internal static class WorkerAssignmentAdmissionChecks
         }
     }
 
-    private sealed class FixtureActor(bool callbackArguments = false, string type = Kind) : Contract.IActorType
+    private sealed class FixtureActor(bool callbackArguments = false, string type = Kind, bool deferredBudget = false) : Contract.IActorType
     {
         private bool _holdWithholdsAfterTurn;
         internal Action? HoldWithholds { get; set; }
@@ -2647,7 +2888,7 @@ internal static class WorkerAssignmentAdmissionChecks
             }
             else
             {
-                var timeout = TimeSpan.FromMinutes(2);
+                var timeout = deferredBudget && turn.Header.TypeData == "carrier" ? DeferredProofBudget : TimeSpan.FromMinutes(2);
                 turn.StartJob(JobKey, callbackArguments && turn.Header.TypeData == "carrier" ? CallbackArguments : null, timeout);
                 turn.State = Json.Write(checked(turn.Now + (long)timeout.TotalMilliseconds));
             }

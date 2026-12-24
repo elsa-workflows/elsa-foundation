@@ -43,6 +43,11 @@ public sealed partial class EfStore
         internal bool SupportsMultipleTimedJobs { get; set; }
         internal bool SettlesParkedTimedJobs { get; set; }
         internal bool UsesWorkerAssignments { get; set; }
+        internal Func<string, string, bool>? DeferredJobAdmission { get; set; }
+        internal bool DefersJobBudget(Message creator) =>
+            creator is { BindFoundationChild: true, Sender: not null, SenderCreation: > 0, TargetCreation: 1,
+                Start: { Parent: null, Ephemeral: false, Creation: { Generation: 1, Previous: 0 } } start } &&
+            DeferredJobAdmission?.Invoke(start.Model, start.Definition) == true;
         internal bool EndsCancelled { get; set; }
         internal bool KeepsEventWaits { get; set; }
         internal bool SupportsPublicEventRequests { get; set; }
@@ -99,6 +104,7 @@ public sealed partial class EfStore
         public bool SupportsMultipleTimedJobs => roots.SupportsMultipleTimedJobs;
         public bool SettlesParkedTimedJobs => roots.SettlesParkedTimedJobs;
         public bool UsesWorkerAssignments => roots.UsesWorkerAssignments;
+        public bool DefersJobBudget(Message creator) => roots.DefersJobBudget(creator);
         public bool EndsCancelled => roots.EndsCancelled;
         public bool KeepsEventWaits => roots.KeepsEventWaits;
         public bool SupportsPublicEventRequests => roots.SupportsPublicEventRequests;
@@ -181,6 +187,7 @@ public sealed partial class EfStore
             scope.SupportsMultipleTimedJobs = db.UsesRootMultiTimedJobs;
             scope.SettlesParkedTimedJobs = db.UsesRootParkedTimedJobs;
             scope.UsesWorkerAssignments = db.UsesRootWorkerAssignments;
+            scope.DeferredJobAdmission = db.UsesDeferredWorkerBudget ? SharesWorkerJobOrigin : null;
             scope.EndsCancelled = db.RootStateFamily.EndsCancelled;
             scope.KeepsEventWaits = db.UsesRootPublicEventStarts;
             scope.SupportsPublicEventRequests = db.UsesRootPublicEventStarts;
@@ -1106,10 +1113,18 @@ public sealed partial class EfStore
                 : await ReadWorkerPendingCreatorAsync(root.Tenant, root.Reference, cancellationToken));
             if (creator is null) return null;
             if (row.Model != creator.Start!.Model || row.Definition != creator.Start.Definition || row.History != creator.Start.History || row.Parent != creator.Start.Parent) throw RootShape();
-            return WithSends(PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, state, row.StateVersion,
+            var first = PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, state, row.StateVersion,
                 change.TypeData, change.Labels, turn.Journal, jobState, row.Status, header.TerminalGrowth,
-                creatorSource: observedCreator is null ? null : (observedCreator.BirthTableOid, observedCreator.Sequence)),
-                EncodeRootFirstSends(root, row, turn));
+                creatorSource: observedCreator is null ? null : (observedCreator.BirthTableOid, observedCreator.Sequence));
+            if (_ordinaryRoots?.DefersJobBudget(creator) == true && row.Status == InstanceStatus.Running &&
+                turn.Sent is [{ HasIssuedTicket: true, JobGeneration: 0 } dormant] &&
+                RootJobTicket.ReadDeferred(dormant, row.Id, row.Model) is { } ticket)
+            {
+                if (row.NextJobGeneration != 1 || !JobRegistry.Read(row.Jobs).SequenceEqual([new JobRegistration(ticket.Key, 0)]))
+                    throw RootShape();
+                return WithSends(first with { Checkpoint = ((FirstRootCheckpoint)first.Checkpoint) with { DeferredJob = dormant } }, []);
+            }
+            return WithSends(first, EncodeRootFirstSends(root, row, turn));
         }
 
         var wires = EncodeRootSends(root, row, turn.Sent);
