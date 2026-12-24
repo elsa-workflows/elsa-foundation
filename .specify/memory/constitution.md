@@ -75,7 +75,7 @@ The framework Gate index applies. Elsa-specific gates with an automated check (t
 | §E2.3 | `Elsa.Primitives` has no external package | `ArchitectureGuardTests.Elsa_primitives_has_no_external_package_references` |
 | §E2.7 | Elsa 3 stays behind the import boundary | `Elsa3MigrationBoundaryTests`, `ArchitectureGuardTests.Runtime_projects_do_not_reference_elsa3_compatibility_projects` |
 | §E5 | No project hand-maintains its package version; own-package ranges are bounded at the next major | `NoLiteralProjectVersionGuardTests`, `PackageRangesBuildCheckTests` |
-| §E7 | Every test project is in one CI tier; Testcontainers, or a child host in a project of 2 minutes or more, is integration tier | `Elsa.Maps.Generator test-tiers-check` (in "Generated maps fresh") |
+| §E7 | Every test project is in one CI tier; Testcontainers, or a child host in a project of 2 minutes or more, is integration tier | `Elsa.Maps.Generator test-tiers-check` (in "Generated maps") |
 
 ## Derivation
 

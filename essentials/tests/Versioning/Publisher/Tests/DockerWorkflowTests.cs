@@ -164,8 +164,7 @@ public sealed class DockerWorkflowTests
         Assert.Equal("true", commitInput["required"]);
 
         var resolve = Scripts.Single(script => script.Job == "versions" && script.Script.Contains("workflows/packages.yml/runs", StringComparison.Ordinal)).Script;
-        Assert.Contains("branch=main&status=success&event=push&head_sha=$commit", resolve, StringComparison.Ordinal);
-        Assert.Contains("branch=main&status=success&event=workflow_dispatch&head_sha=$commit", resolve, StringComparison.Ordinal);
+        Assert.Contains("branch=main&status=success&head_sha=$commit", resolve, StringComparison.Ordinal);
         Assert.Contains("workflow_guards.py resolve-packages-run", resolve, StringComparison.Ordinal);
         Assert.Contains("No successful Packages run", resolve, StringComparison.Ordinal);
         Assert.Contains("exit 1", resolve, StringComparison.Ordinal);

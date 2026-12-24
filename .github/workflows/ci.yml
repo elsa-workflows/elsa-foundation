@@ -1,29 +1,18 @@
 name: CI
 
-# All source validation lives here; publishing and trusted maintenance have separate tokens.
-# Required check names stay stable. Every push to a PR, draft or ready, runs the gate, the maps and the stubs in one suite.
-# Marking a PR ready starts no run: the draft's suite ran the same jobs on the same commit, and a second suite makes GitHub
-# wait for the required contexts again (#3708).
-# Focused manual runs select a suite below.
-# Path filters live in tools/ci/workflow-paths.json and are applied by plan-scope.
-# CI starts by itself only for main: pull requests to it, its merge queue and pushes on it. An initiative branch
-# (docs/contributing/initiatives.md) and the pull requests into it run no CI of their own (spec 1251): those pull
-# requests carry the local affected-tests summary (tools/ci/local_tests.py), and the coordinator starts this workflow
-# by hand on the initiative branch (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`).
+# All source validation lives here; publishing and trusted maintenance have their own workflows and tokens.
 #
-# Lean CI (owner-approved 20 Nov 2026): a pull request and a push to main run one gate, `Build & test`: the PR-tier
-# shards, Architecture guards, Core-only, Generated maps and, when Studio changed, the Studio frontend checks. Every
-# heavy suite (the integration and EF container shards, the Studio browser, .NET and composed UX proofs, the backend
-# source journeys, the Weaver witness, the published-image pair and the shuffled Workflows tests) runs in the nightly
-# schedule below and on a manual run (suite and tier inputs), never on a pull request or a push. `alert` files one
-# issue per failing nightly suite. `Full tier` and `Generated maps fresh` are pass-through stubs that keep the two
-# required contexts reporting until ruleset main-2 drops them.
-# Task-specific local visual acceptance remains part of each visible change's review.
+#   pull request, merge queue   `Build & test`, the one required check: the PR-tier test shards, Architecture guards,
+#                               Generated maps and, when Studio changed, the Studio frontend checks. A pull request that
+#                               changes the kernel model also runs `Kernel prototype gate`, which is not required.
+#   push to main                The same gate, but only for a commit the merge queue did not test. Publishes the maps.
+#   nightly                     Everything: both test tiers, Core-only and every heavy suite. `alert` files an issue per
+#                               failing suite.
+#   manual run                  One suite, or one test tier. See the inputs below.
 #
-# The standalone kernel model (prototypes/kernel-model, issue #4229) has its own gate here, folded in from the former
-# kernel-prototype.yml: `Kernel prototype gate` runs on a pull request that changes the kernel model, the gate script
-# or this workflow (plan-scope's `kernel` output), and the `Kernel prototype nightly` jobs run on the nightly schedule.
-# None of them is a required check.
+# `Plan` decides what runs. Its path filters are in tools/ci/workflow-paths.json, the test shards in
+# tools/ci/test-tiers.json. An initiative branch and the pull requests into it start no CI of their own (spec 1251).
+# Details: docs/contributing/merging.md#ci-tiers
 
 on:
   pull_request:
@@ -41,8 +30,6 @@ on:
       - main
   workflow_dispatch:
     inputs:
-      # FR-008: the one way to run the full tier early, on any branch, a draft's head included. The literals "tier"
-      # and "full" are what docs/contributing/merging.md#ci-tiers documents; test_tiers.py check-docs keeps them in step.
       suite:
         description: Validation to run
         type: choice
@@ -50,9 +37,11 @@ on:
         options: [ci, studio, studio-ux, backend-source, weaver, published-images, studio-order, kernel-gate, kernel-nightly]
         default: ci
       tier:
-        description: Which tier to run
+        # full leaves the PR tier out, because the pull request's own run covers it. all is for a branch without one.
+        # docs/contributing/merging.md#ci-tiers documents these; test_tiers.py check-docs keeps them in step.
+        description: 'Tests for suite ci: full = integration and container shards, pr = the pull request gate, all = both and Core-only'
         type: choice
-        options: [full, pr]
+        options: [full, pr, all]
         default: full
   schedule:
     # 02:41 UTC daily. Odd minute to avoid the top-of-hour scheduler surge.
@@ -63,8 +52,8 @@ permissions:
 
 # PR updates cancel the superseded head. Main finishes its active run and keeps only the
 # newest pending push in the same group, so a stream of merges cannot restart validation
-# indefinitely. Intermediate pending pushes are replaced by the latest one; plan-scope then diffs the latest push from
-# the last push run that ran, so the replaced pushes' changes still select their focused proofs (#4713). Manual and
+# indefinitely. Intermediate pending pushes are replaced by the latest one; Plan then diffs the latest push from
+# the last push run that ran, so the replaced pushes' changes still reach its path filters (#4713). Manual and
 # scheduled runs keep their own groups. A cancelled run is not a failure, and the aggregate jobs use !cancelled() so
 # cancellation does not file a red-main issue.
 concurrency:
@@ -76,66 +65,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  plan-scope:
-    name: Select focused validation
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # A push to main diffs from the head of the last push run whose focused proofs ran, not from the event's `before`:
-    # a pending run replaced by a newer push, or a [skip ci] head, validates nothing, and its change would otherwise
-    # never reach a path filter (#4713). Reading the earlier runs needs actions: read.
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      weaver: ${{ steps.scope.outputs.weaver }}
-      studio: ${{ steps.scope.outputs.studio }}
-      studio-heavy: ${{ steps.scope.outputs.studio-heavy }}
-      studio-ux: ${{ steps.scope.outputs.studio-ux }}
-      heavy: ${{ steps.scope.outputs.heavy }}
-      published-images: ${{ steps.scope.outputs.published-images }}
-      studio-order: ${{ steps.scope.outputs.studio-order }}
-      package-evidence: ${{ steps.scope.outputs.package-evidence }}
-      backend-source: ${{ steps.scope.outputs.backend-source }}
-      kernel: ${{ steps.kernel.outputs.kernel }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Select jobs from the event and changed paths
-        id: scope
-        env:
-          CI_FULL_TIER_EVERY_PUSH: ${{ vars.CI_FULL_TIER_EVERY_PUSH }}
-          # Only a push reads the earlier runs; pull request code gets no token here.
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
-        run: python3 tools/ci/workflow_scope.py
-      # The kernel prototype gate's path filter, the former kernel-prototype.yml's `paths`. A pull request diffs from the
-      # first parent of the merge commit GitHub tests (as change_scope.py does); a diff it cannot read runs the gate.
-      - name: Select the kernel prototype gate
-        id: kernel
-        run: |
-          kernel=false
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            if ! changed=$(git diff --name-only "$GITHUB_SHA^1" "$GITHUB_SHA"); then
-              kernel=true
-            elif grep -Eq '^(prototypes/kernel-model/|tools/ci/actor-foundation/check-sqlite-shipped\.sh$|essentials/(src|tests)/ActorFoundation/|essentials/(src|tests)/Workflows/Runtime/(Graph|Native|Statecharts|WorkflowActor)/|essentials/build/Analyzers/|essentials/tests/Directory\.Build\.props$|Directory\.Build\.(props|targets)$|Directory\.Packages\.props$|PackageVersioning\.props$|PackageRanges\.targets$|VersionLines\.props$|\.editorconfig$|tools/ci/kernel_prototype_gate\.py$|tools/architecture/check-kernel-model-references\.targets$|\.github/workflows/ci\.yml$)' <<<"$changed"; then
-              kernel=true
-            fi
-          fi
-          echo "kernel=$kernel" >> "$GITHUB_OUTPUT"
-
   # Python only, so the shards start within a minute: the change scope, the cheap guards, and the shard matrix.
-  plan-tiers:
+  plan:
     if: (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci')
-    name: Plan tiers
+    name: Plan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       issues: read  # check-quarantine reads each tracking issue's state
+      actions: read  # a push reads the earlier push runs (#4713)
       checks: read  # a push looks for the merge queue's result on the same commit
+    env:
+      # What the change is compared with: the first parent of the merge commit GitHub tests for a pull request, not
+      # pull_request.base.sha, which is the base from when the pull request was opened (#2683). Empty on other events.
+      BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      studio: ${{ steps.paths.outputs.studio }}
+      package-evidence: ${{ steps.paths.outputs.package-evidence }}
+      kernel: ${{ steps.paths.outputs.kernel }}
       pr_matrix: ${{ steps.select.outputs.pr_matrix }}
       pr_count: ${{ steps.select.outputs.pr_count }}
       integration_matrix: ${{ steps.select.outputs.integration_matrix }}
@@ -151,47 +100,33 @@ jobs:
       - name: Check the BPMN evidence restorer
         run: python3 tools/bpmn/test_restore_evidence.py
 
-      # Existing mess never fails a pull request; only what the diff adds does. The base is the one "Classify the change
-      # scope" explains.
+      # Existing mess never fails a pull request; only what the diff adds does.
       - name: Check that the change adds no mess
-        env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
         run: |
           python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
           if [[ -n "$BASE_SHA" ]]; then python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"; fi
 
+      # The merge queue lands the very commit it tested, so a push whose head already has a green Build & test is not
+      # built and tested again. A direct merge has no such result and gets the whole gate.
+      - name: Apply the path filters
+        id: paths
+        env:
+          # Only a push reads the API here; pull request code gets no token.
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: python3 tools/ci/workflow_scope.py
+
+      # The classifier exits 0 whatever it finds, and a diff it cannot read classifies as a full run.
       - name: Classify the change scope
         id: scope
-        # Pull requests and merge-queue entries only; every other event is a full run. The classifier exits 0 whatever
-        # it finds, and a diff it cannot read classifies as a full run.
-        #
-        # One exception: the merge queue lands the very commit it tested, so a push to main whose head already has a
-        # green Build & test takes the fast path instead of building and testing the same commit again. A direct merge
-        # has no such result and gets the full run, and so does a push whose result cannot be read.
-        #
-        # BASE_SHA is the first parent of the merge commit GitHub tests: the base branch today (main or initiative/*).
-        # The diff from it is exactly what the pull request would change. pull_request.base.sha is the base from when the
-        # PR was opened or last retargeted, so on an older PR it also counted everything merged into main since, and a
-        # documentation-only PR got a full run (#2683: one docs file, classified by an .editorconfig change on main). A
-        # merge-queue entry's base is merge_group.base_sha, the commit the entry was built on; its head, GITHUB_SHA, is
-        # the merge result.
-        # The same base serves the quarantine guard and the switch check below.
         env:
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
-          BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
+          ALREADY_TESTED: ${{ steps.paths.outputs.already-tested }}
         run: |
           python3 tools/ci/change_scope.py --self-test
-          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+          if [[ -n "$BASE_SHA" ]]; then
             python3 tools/ci/change_scope.py --base "$BASE_SHA" --head "$GITHUB_SHA" \
               --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
-          elif [[ "$GITHUB_EVENT_NAME" == push ]] && green=$(gh api \
-              "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=Build%20%26%20test&filter=all" \
-              --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length') \
-              && [[ "$green" =~ ^[1-9][0-9]*$ ]]; then
-            echo "Build & test already passed on $GITHUB_SHA, in the merge queue: not repeated." | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "docs_only=true" >> "$GITHUB_OUTPUT"
           else
-            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "docs_only=$ALREADY_TESTED" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Check contributor checkpoint workflow guards
@@ -209,9 +144,6 @@ jobs:
           python3 tools/ci/test_studio_docker_publish.py
           python3 -m pip install --no-deps --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/image-evidence-python" -r tools/ci/image_evidence_requirements.txt
           PYTHONPATH="$RUNNER_TEMP/image-evidence-python" python3 -m unittest discover -s tools/ci -p test_verify_image_evidence.py
-
-      - name: Check the package publish gate
-        run: python3 -m unittest discover -s tools/ci -p 'test_await_ci_result.py'
 
       - name: Check the resilient Chromium installer
         run: python3 -m unittest discover -s tools/ci -p 'test_install_playwright_chromium.py'
@@ -249,7 +181,6 @@ jobs:
       - name: Check the quarantine list's tracking issues
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
             python3 tools/ci/test_results.py check-quarantine --base "$BASE_SHA"
@@ -260,17 +191,12 @@ jobs:
       - name: Select the PR-tier shards
         id: select
         env:
-          # select reads ruleset main-2 when a change turns integrationLeavesPrTier on (FR-011); gh needs a token for it.
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
           DISPATCH_TIER: ${{ inputs.tier }}
         run: |
           case "$GITHUB_EVENT_NAME" in
-            # A pull request and a push to main run the PR tier only; the full tier runs nightly and on a manual run.
-            pull_request | merge_group | push) tier="pr" ;;
-            schedule) tier="nightly" ;;
-            workflow_dispatch) [[ "$DISPATCH_TIER" == pr ]] && tier="pr" || tier="nightly" ;;
-            *) tier="push" ;;
+            schedule) tier=all ;;
+            workflow_dispatch) tier="$DISPATCH_TIER" ;;
+            *) tier=pr ;;
           esac
           # --event: on a pull request only the shards its changes can affect run (#3787); every other event, the
           # merge queue included, runs them all. pr_count can be 0, and Build & test accepts skipped shards then.
@@ -280,13 +206,13 @@ jobs:
   # Each runner builds locally. Transferring the 4.2 GB full build cost more than rebuilding (spec 263 research R4).
   pr-shard:
     name: PR shard (${{ matrix.shard }})
-    needs: plan-tiers
-    if: ${{ needs.plan-tiers.outputs.docs_only != 'true' && needs.plan-tiers.outputs.pr_count != '0' }}
+    needs: plan
+    if: ${{ needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.pr_count != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan-tiers.outputs.pr_matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.pr_matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -416,32 +342,28 @@ jobs:
           retention-days: 7
 
   # The required context, and the one gate. It reports one result for the plan, every PR-tier shard, the architecture
-  # guards, the core-only leg, the generated maps (on a pull request) and the Studio frontend checks when Studio changed.
+  # guards, the generated maps (on a pull request) and the Studio frontend checks when Studio changed.
   # The heavy suites run nightly, not here. !cancelled() rather than always(): a superseded run must not turn into a red
   # aggregate.
   build-and-test:
-    name: "${{ github.event_name == 'workflow_dispatch' && inputs.suite != 'ci' && 'Build & test (not requested)' || 'Build & test' }}"
-    needs: [plan-tiers, pr-shard, architecture-guards, core-only, generated-maps, plan-scope, studio-lint-and-test]
-    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci') }}
+    name: "${{ github.event_name == 'workflow_dispatch' && (inputs.suite != 'ci' || inputs.tier == 'full') && 'Build & test (not requested)' || 'Build & test' }}"
+    needs: [plan, pr-shard, architecture-guards, generated-maps, studio-lint-and-test]
+    # A manual tier=full run leaves the PR tier out, so it must not report the required check.
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci' && inputs.tier != 'full') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      docs_only: ${{ needs.plan-tiers.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       # Before the docs-only fast path: a Studio change that is also documentation-only still needs its frontend checks.
-      # The Studio browser, .NET and composed UX proofs run nightly (lean CI), so the frontend checks are the only
+      # The Studio browser, .NET and composed UX proofs run nightly, so the frontend checks are the only
       # Studio proof here. A missing scope fails rather than passes.
       - name: Verify the Studio frontend checks before the docs-only fast path
         env:
-          SCOPE: ${{ needs.plan-scope.result }}
-          STUDIO_SELECTED: ${{ needs.plan-scope.outputs.studio }}
+          PLAN: ${{ needs.plan.result }}
+          STUDIO_SELECTED: ${{ needs.plan.outputs.studio }}
           STUDIO_FRONTEND: ${{ needs.studio-lint-and-test.result }}
         run: |
-          if [[ "$SCOPE" != success ]]; then
-            echo "::error::Select focused validation did not succeed ($SCOPE)."; exit 1
+          if [[ "$PLAN" != success ]]; then
+            echo "::error::Plan did not succeed ($PLAN)."; exit 1
           fi
           if [[ "$STUDIO_SELECTED" == true && "$STUDIO_FRONTEND" != success ]]; then
             echo "::error::Studio frontend lint, typecheck & unit tests did not succeed ($STUDIO_FRONTEND)."; exit 1
@@ -459,46 +381,41 @@ jobs:
           fi
       - name: Verify the PR tier passed
         env:
-          PLAN: ${{ needs.plan-tiers.result }}
-          DOCS_ONLY: ${{ needs.plan-tiers.outputs.docs_only }}
+          DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}
           SHARDS: ${{ needs.pr-shard.result }}
-          PR_COUNT: ${{ needs.plan-tiers.outputs.pr_count }}
+          PR_COUNT: ${{ needs.plan.outputs.pr_count }}
           ARCHITECTURE: ${{ needs.architecture-guards.result }}
-          CORE: ${{ needs.core-only.result }}
         run: |
-          if [[ "$PLAN" != success ]]; then
-            echo "::error::Plan tiers did not succeed ($PLAN)."; exit 1
-          fi
           if [[ "$DOCS_ONLY" == true ]]; then
             echo "Documentation-only change (spec 257), or a commit the merge queue already tested: the .NET build and tests were skipped."; exit 0
           fi
           # A pull request whose changes reach no PR-tier test selects no shard (#3787), and the shard job is skipped.
-          # Only an explicit count of 0 allows that; Architecture guards and Core-only still have to pass.
+          # Only an explicit count of 0 allows that; Architecture guards still have to pass.
           if [[ "$PR_COUNT" == 0 && "$SHARDS" == skipped ]]; then
-            echo "No PR-tier shard is affected by this change (see Plan tiers' summary)."; SHARDS=success
+            echo "No PR-tier shard is affected by this change (see Plan's summary)."; SHARDS=success
           fi
           failed=0
-          for pair in "PR shards:$SHARDS" "Architecture guards:$ARCHITECTURE" "Core-only build & test:$CORE"; do
+          for pair in "PR shards:$SHARDS" "Architecture guards:$ARCHITECTURE"; do
             if [[ "${pair##*:}" != success ]]; then
               echo "::error::${pair%%:*} did not succeed (${pair##*:})."; failed=1
             fi
           done
           exit "$failed"
 
-  # Nightly and manual runs only (lean CI). A push to main plans the PR tier, which selects no integration shard.
+  # Nightly and manual runs only. A push to main plans the PR tier, which selects no integration shard.
   integration-shard:
     name: Integration shard (${{ matrix.shard }})
-    needs: [plan-tiers]
+    needs: [plan]
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request' && needs.plan-tiers.result == 'success'
-      && needs.plan-tiers.outputs.docs_only != 'true' && needs.plan-tiers.outputs.integration_count != '0' }}
+      ${{ !cancelled() && github.event_name != 'pull_request' && needs.plan.result == 'success'
+      && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.integration_count != '0' }}
     runs-on: ubuntu-latest
     # The serial BPMN host cases are split across two shards of about 25 minutes each (#3784).
     # Leave room for setup and artifact upload; run_shard.py still bounds each test.
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan-tiers.outputs.integration_matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.integration_matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -557,18 +474,18 @@ jobs:
   # Several EF suites per job, one after another: the suites' own build is paid once per job instead of once per suite,
   # which keeps the full tier within the organization's 20-job limit (FR-022). Each suite still runs whole, with its
   # required-provider mode armed for that suite only, so an engine that fails to start fails rather than skips.
-  # Nightly and manual runs only (lean CI), like the integration shards.
+  # Nightly and manual runs only, like the integration shards.
   ef-container-shard:
     name: EF container shard (${{ matrix.shard }})
-    needs: [plan-tiers]
+    needs: [plan]
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request' && needs.plan-tiers.result == 'success'
-      && needs.plan-tiers.outputs.docs_only != 'true' && needs.plan-tiers.outputs.container_count != '0' }}
+      ${{ !cancelled() && github.event_name != 'pull_request' && needs.plan.result == 'success'
+      && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.container_count != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan-tiers.outputs.container_matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.container_matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -642,19 +559,19 @@ jobs:
   # !cancelled() rather than always(): a cancelled run must not turn into a red aggregate that files a "main is red" issue.
   full-tier-result:
     name: Full tier result
-    needs: [plan-tiers, integration-shard, ef-container-shard]
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci') }}
+    needs: [plan, integration-shard, ef-container-shard]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.suite == 'ci') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Verify the full-tier shards passed
         env:
-          PLAN: ${{ needs.plan-tiers.result }}
+          PLAN: ${{ needs.plan.result }}
           INTEGRATION: ${{ needs.integration-shard.result }}
           CONTAINERS: ${{ needs.ef-container-shard.result }}
         run: |
           if [[ "$PLAN" != success ]]; then
-            echo "::error::Plan tiers did not succeed ($PLAN)."; exit 1
+            echo "::error::Plan did not succeed ($PLAN)."; exit 1
           fi
           for result in "$INTEGRATION" "$CONTAINERS"; do
             if [[ "$result" != success && "$result" != skipped ]]; then
@@ -670,8 +587,8 @@ jobs:
   # measurement (#1668).
   architecture-guards:
     name: Architecture guards
-    needs: [plan-tiers, plan-scope]
-    if: needs.plan-tiers.outputs.docs_only != 'true'
+    needs: plan
+    if: needs.plan.outputs.docs_only != 'true' && inputs.tier != 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -714,13 +631,13 @@ jobs:
           retention-days: 7
 
       - name: Install the inventory toolchain
-        if: needs.plan-scope.outputs.package-evidence == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: needs.plan.outputs.package-evidence == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
 
       - name: Rehearse source and binary inventory boundaries
-        if: needs.plan-scope.outputs.package-evidence == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: needs.plan.outputs.package-evidence == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           npm ci --prefix tools/versioning/package-evidence --ignore-scripts --no-audit --no-fund
           node --test tools/versioning/package-evidence/test-generation.mjs
@@ -733,7 +650,7 @@ jobs:
   #
   # The filter is generated from tools/solution-filters/profiles.json by expanding the dependency
   # closure of the named core roots, so it cannot drift: add a core-to-extension reference and the
-  # closure grows, the committed .slnf stops matching, and the "Generated maps fresh" job's solution
+  # closure grows, the committed .slnf stops matching, and the "Generated maps" job's solution
   # filter check goes red alongside this one.
   #
   # The ExtensionBoundary guard that enforces the rule directly also runs inside "Build & test",
@@ -743,8 +660,7 @@ jobs:
 
   core-only:
     name: Core-only build & test
-    needs: plan-tiers
-    if: needs.plan-tiers.outputs.docs_only != 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'ci' && inputs.tier == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -790,7 +706,7 @@ jobs:
   # 2026-08-12 the pusher was the person who had just merged through three red checks, so it
   # is not a channel to rely on alone. This files or updates one deduplicated issue as well.
   #
-  # Lean CI: one issue per suite. The gate (Build & test, Architecture guards, Core-only) files "main is red: CI", as
+  # One issue per suite. The gate (Build & test, Architecture guards) files "main is red: CI", as
   # before; each heavy suite that runs only in the nightly schedule files its own "main is red: CI nightly, <suite>", so a
   # red suite names itself and one red suite does not hide another. A Generated maps failure alone files nothing
   # (see generated-maps).
@@ -833,8 +749,9 @@ jobs:
           ACTOR: ${{ github.actor }}
           EVENT_NAME: ${{ github.event_name }}
           GATE_RESULTS: >-
-            ${{ needs.build-and-test.result }} ${{ needs.architecture-guards.result }} ${{ needs.core-only.result }}
+            ${{ needs.build-and-test.result }} ${{ needs.architecture-guards.result }}
           FULL_TIER: ${{ needs.full-tier-result.result }}
+          CORE_ONLY: ${{ needs.core-only.result }}
           STUDIO_BROWSER: ${{ needs.studio-browser-tests.result }}
           STUDIO_UX: ${{ needs.studio-ux-acceptance.result }}
           STUDIO_DOTNET: ${{ needs.studio-dotnet-build-and-test.result }}
@@ -851,7 +768,7 @@ jobs:
           set -euo pipefail
           failed=()
           if [[ " $GATE_RESULTS " == *" failure "* ]]; then failed+=("CI"); fi
-          for pair in "Full tier:$FULL_TIER" "Studio browser tests:$STUDIO_BROWSER" "UX acceptance:$STUDIO_UX" \
+          for pair in "Full tier:$FULL_TIER" "Core-only:$CORE_ONLY" "Studio browser tests:$STUDIO_BROWSER" "UX acceptance:$STUDIO_UX" \
               "Studio .NET build & test:$STUDIO_DOTNET" "Backend source:$BACKEND_SOURCE" \
               "Published image pair:$PUBLISHED_IMAGES" \
               "Workflows unit tests (three shuffled orders):$SHUFFLED" "Kernel prototype nightly:$KERNEL_NIGHTLY" \
@@ -868,7 +785,7 @@ jobs:
               echo "::notice::Only Generated maps failed: stale solution filters are a refresh request, not a red main. No issue filed."
               exit 0
             fi
-            echo "::warning::A need failed, but no gate or suite result reads failure; filing for the gate. Results: gate=[$GATE_RESULTS] maps=$MAPS full-tier=$FULL_TIER studio-browser=$STUDIO_BROWSER studio-ux=$STUDIO_UX studio-dotnet=$STUDIO_DOTNET backend-source=$BACKEND_SOURCE published-images=$PUBLISHED_IMAGES shuffled=$SHUFFLED kernel-nightly=$KERNEL_NIGHTLY kernel-4096=$KERNEL_4096 kernel-nl9=$KERNEL_NL9 kernel-pg-history=$KERNEL_PG_HISTORY kernel-mysql=$KERNEL_MYSQL"
+            echo "::warning::A need failed, but no gate or suite result reads failure; filing for the gate. Results: gate=[$GATE_RESULTS] maps=$MAPS full-tier=$FULL_TIER core-only=$CORE_ONLY studio-browser=$STUDIO_BROWSER studio-ux=$STUDIO_UX studio-dotnet=$STUDIO_DOTNET backend-source=$BACKEND_SOURCE published-images=$PUBLISHED_IMAGES shuffled=$SHUFFLED kernel-nightly=$KERNEL_NIGHTLY kernel-4096=$KERNEL_4096 kernel-nl9=$KERNEL_NL9 kernel-pg-history=$KERNEL_PG_HISTORY kernel-mysql=$KERNEL_MYSQL"
             failed=("CI")
           fi
 
@@ -950,10 +867,8 @@ jobs:
   # main by the "Publish generated maps" job below. Before #1274 this job ran on pull_request only and PR #1202 left
   # main stale for the next three PRs (#1243, #1247, #1248).
   #
-  # Build & test needs this job on a pull request (lean CI); the required context "Generated maps fresh" is now the
-  # pass-through stub below. Until #2622 it lived in maps.yml and the filter check in solution-filters.yml ("Solution
-  # filters fresh"); both were folded in here to cut the workflows a push queues. It runs on pull_request, merge_group,
-  # push to main and this workflow's schedule, on every PR including documentation-only ones.
+  # Build & test needs this job on every pull request, documentation-only ones included, and in the merge queue. It also
+  # runs on a push to main and nightly.
   #
   # A failure of this job alone files no alert issue (alert needs it only to recognise that case), as the former maps
   # workflow also kept these failures separate: stale filters are a request to open a refresh PR, and the actionable output is the refresh
@@ -962,8 +877,8 @@ jobs:
   # The generator is built once and each check runs whenever that build succeeded, so one failing check does not
   # hide another.
   generated-maps:
-    name: "${{ github.event_name == 'workflow_dispatch' && inputs.suite != 'ci' && 'Generated maps (not requested)' || 'Generated maps' }}"
-    if: (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci')
+    name: "${{ github.event_name == 'workflow_dispatch' && (inputs.suite != 'ci' || inputs.tier == 'full') && 'Generated maps (not requested)' || 'Generated maps' }}"
+    if: (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci' && inputs.tier != 'full')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1126,18 +1041,6 @@ jobs:
   # along main (publish-generated-maps.sh skips an older commit), and a newer push supersedes a pending older one.
   # Pushes made with GITHUB_TOKEN start no workflow run. Like generated-maps it is not among the alert job's needs:
   # a failed publication leaves the previous set in place, and the next push to main catches the branch up.
-  # Pass-through stub (lean CI). Build & test now carries the generated maps; `Generated maps fresh` is still a required
-  # check in ruleset main-2, matched by job name, so this job keeps reporting it on every pull request until an admin
-  # drops it; then it is deleted. It needs nothing, so it always reports.
-  generated-maps-fresh:
-    name: Generated maps fresh
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Report the generated maps as part of Build & test
-        run: echo "The generated-maps check runs as the Generated maps job, and Build & test requires it."
-
   publish-maps:
     name: Publish generated maps
     if: ${{ github.event_name == 'push' }}
@@ -1177,24 +1080,9 @@ jobs:
       - name: Commit the maps to the generated-maps branch
         run: bash tools/maps/publish-generated-maps.sh "$RUNNER_TEMP/maps" "$GITHUB_SHA"
 
-  # Pass-through stub (lean CI). The integration and EF container shards run nightly and on a manual run (see
-  # full-tier-result), not on pull requests. `Full tier` is still a required check in ruleset main-2, so this job keeps
-  # reporting it on every pull request until an admin drops it; then it is deleted. It needs nothing, so it always reports.
-  full-tier:
-    name: Full tier
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Report the full tier as nightly
-        run: |
-          echo "The full tier (integration and EF container shards) runs in CI's nightly schedule, not on pull requests."
-          echo "Run it on this branch with: gh workflow run ci.yml --ref <branch> -f tier=full"
-          echo "The other heavy suites: -f suite=studio, backend-source, weaver, published-images or studio-order."
-
   studio-lint-and-test:
-    needs: plan-scope
-    if: needs.plan-scope.outputs.studio == 'true'
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.studio == 'true' || inputs.suite == 'studio') }}
     name: Studio frontend lint, typecheck & unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1227,8 +1115,7 @@ jobs:
   # The heavy suites below run in the nightly schedule and on a manual run that selects them (suite input), never on a
   # pull request or a push (lean CI). `alert` files one issue per failing suite.
   studio-browser-tests:
-    needs: plan-scope
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.studio-heavy == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'studio'
     name: Studio browser tests (Chromium ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     # Keep the complete inventory within the budget as it grows; no cases are omitted.
@@ -1272,8 +1159,7 @@ jobs:
 
   studio-ux-plan:
     name: Plan composed Studio UX
-    needs: plan-scope
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.studio-ux == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && (inputs.suite == 'studio' || inputs.suite == 'studio-ux')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -1448,8 +1334,7 @@ jobs:
             "$MATRIX_RESULT" "$EXTERNAL_RESULT"
 
   studio-dotnet-build-and-test:
-    needs: plan-scope
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.studio == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'studio'
     name: Studio .NET build & test
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -1571,8 +1456,7 @@ jobs:
           done
 
   backend-source:
-    needs: plan-scope
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.backend-source == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'backend-source'
     name: Backend source (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -1777,8 +1661,7 @@ jobs:
           retention-days: 7
 
   package-witness:
-    needs: plan-scope
-    if: github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.weaver == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'weaver'
     name: Replay the classic Weaver package witness
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1857,8 +1740,7 @@ jobs:
           retention-days: 14
 
   published-image-pair:
-    needs: plan-scope
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.published-images == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'published-images'
     name: Exercise pinned published images in a real browser
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -1903,8 +1785,7 @@ jobs:
           if-no-files-found: warn
 
   shuffled-unit-tests:
-    needs: plan-scope
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && needs.plan-scope.outputs.studio-order == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'studio-order'
     name: Workflows unit tests (three shuffled orders)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1946,8 +1827,8 @@ jobs:
   # gate` passes only when both legs succeeded, so the one reported result covers both.
   kernel-prototype-gate-checks:
     name: Kernel prototype gate, checks
-    needs: plan-scope
-    if: ${{ github.event_name == 'pull_request' && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.kernel == 'true' || inputs.suite == 'kernel-gate') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -2080,8 +1961,8 @@ jobs:
 
   kernel-prototype-gate-mutations:
     name: Kernel prototype gate, mutations
-    needs: plan-scope
-    if: ${{ github.event_name == 'pull_request' && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.kernel == 'true' || inputs.suite == 'kernel-gate') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -2134,9 +2015,9 @@ jobs:
 
   kernel-prototype-gate:
     name: Kernel prototype gate
-    needs: [plan-scope, kernel-prototype-gate-checks, kernel-prototype-gate-mutations]
+    needs: [plan, kernel-prototype-gate-checks, kernel-prototype-gate-mutations]
     # !cancelled(), as the other aggregates here: a failed, timed-out or skipped leg fails this gate; out of scope it stays skipped.
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate') }}
+    if: ${{ !cancelled() && (needs.plan.outputs.kernel == 'true' || inputs.suite == 'kernel-gate') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

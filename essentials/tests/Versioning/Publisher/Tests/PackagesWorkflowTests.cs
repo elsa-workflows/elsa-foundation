@@ -4,8 +4,7 @@ namespace Elsa.Versioning.Publisher.Tests;
 
 /// <summary>
 /// <c>.github/workflows/packages.yml</c> stays a thin shell over the publisher, and keeps its workflow-level
-/// requirements for version computation, exact-commit CI before automatic packing, and serialized manual publication
-/// from main. The publisher settles duplicate versions and supplies package versions through the plan.
+/// requirements for version computation and serialized manual publication from main. The publisher settles duplicate versions and supplies package versions through the plan.
 /// </summary>
 public sealed class PackagesWorkflowTests
 {
@@ -87,26 +86,15 @@ public sealed class PackagesWorkflowTests
     }
 
     /// <summary>
-    /// The automatic pack job waits for the exact commit's CI push run before planning (#4002).
-    /// Manual runs do not wait.
+    /// Main is packed nightly and by hand, not on every push. The image builds download the artifact by this name.
     /// </summary>
     [Fact]
-    public void A_push_from_main_waits_for_the_commits_CI_run_before_planning()
+    public void Main_is_packed_nightly_and_not_on_every_push()
     {
-        var push = Map(Map(Workflow, "on"), "push");
-        Assert.Equal(["main"], (List<object>)push["branches"]);
+        Assert.Equal(["release", "schedule", "workflow_dispatch"], Map(Workflow, "on").Keys.Cast<string>().Order(StringComparer.Ordinal));
 
-        var steps = ((List<object>)Jobs["pack"]["steps"]).Cast<Dictionary<object, object>>().ToList();
-        var gate = steps.Single(step => step.TryGetValue("run", out var run) && ((string)run).Contains("tools/ci/await_ci_result.py", StringComparison.Ordinal));
-        var plan = steps.Single(step => step.TryGetValue("id", out var id) && (string)id == "plan");
-        var artifact = steps.Single(step => step.TryGetValue("uses", out var uses) &&
-            ((string)uses).StartsWith("actions/upload-artifact", StringComparison.Ordinal));
-
-        Assert.Equal("${{ github.event_name == 'push' }}", (string)gate["if"]);
-        Assert.Contains("--sha \"$GITHUB_SHA\"", (string)gate["run"], StringComparison.Ordinal);
-        Assert.True(steps.IndexOf(gate) < steps.IndexOf(plan), "The CI gate must run before the publisher plans.");
-        Assert.True(int.Parse((string)Jobs["pack"]["timeout-minutes"]) >= 90, "The pack job must allow for a full CI run before packing.");
-        Assert.Equal("read", Map(Workflow, "permissions")["actions"]);
+        var artifact = ((List<object>)Jobs["pack"]["steps"]).Cast<Dictionary<object, object>>()
+            .Single(step => step.TryGetValue("uses", out var uses) && ((string)uses).StartsWith("actions/upload-artifact", StringComparison.Ordinal));
         Assert.Equal("elsa-foundation-nuget-packages", Map(artifact, "with")["name"]);
     }
 
