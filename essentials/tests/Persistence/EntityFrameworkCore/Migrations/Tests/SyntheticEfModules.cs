@@ -83,6 +83,20 @@ internal static class SyntheticEfModules
         return Assembly.Load(image.ToArray());
     }
 
+    /// <summary>Emits one shell feature, named after its class, that finds the database of <paramref name="moduleName"/> through its own settings.</summary>
+    public static Assembly BuildSelfConnectingFeature(string assemblyName, string featureName, string moduleName)
+    {
+        var builder = new PersistedAssemblyBuilder(new AssemblyName(assemblyName), typeof(object).Assembly, []);
+        var featureType = DefineShellFeature(builder.DefineDynamicModule(assemblyName), $"{featureName}Feature");
+        featureType.SetCustomAttribute(new CustomAttributeBuilder(typeof(UsesEfModuleAttribute).GetConstructor([typeof(string)])!, [moduleName],
+            [typeof(UsesEfModuleAttribute).GetProperty(nameof(UsesEfModuleAttribute.ConnectsItself))!], [true]));
+        featureType.CreateType();
+
+        using var image = new MemoryStream();
+        builder.Save(image);
+        return Assembly.Load(image.ToArray());
+    }
+
     /// <summary>
     /// Emits persisted shell feature metadata without EF enrollment. These features exercise the
     /// normal host discovery and selection path while contributing no participant rows.

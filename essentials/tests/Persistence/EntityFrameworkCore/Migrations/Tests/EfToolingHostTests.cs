@@ -1105,6 +1105,35 @@ public sealed class EfToolingHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Selecting_many_modules_leaves_out_one_that_finds_its_own_database_and_naming_it_runs_it()
+    {
+        const string module = "Studio.Preferences";
+        Assembly[] closure =
+        [
+            typeof(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext).Assembly, typeof(SecretsDbContext).Assembly,
+            SyntheticEfModules.BuildSelfConnectingFeature("Acme.SelfConnecting", "AcmeEngine", module)
+        ];
+        object[] shells = [new { Shell = "default", Feature = "AcmeEngine" }, new { Shell = "default", Feature = "SecretsEntityFrameworkCore", Provider = "Sqlite" }];
+        async Task<(string[] Planned, string[] Skipped)> PlanAsync(object selection)
+        {
+            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "Sqlite", Selection = selection, Shells = shells }, closure);
+            AssertExit(EfToolingExitCode.Success, run);
+            return ([.. run.Response.GetProperty("plan").GetProperty("modules").EnumerateArray().Select(entry => entry.GetProperty("module").GetString()!)],
+                run.Response.TryGetProperty("skipped", out var skipped) ? [.. skipped.EnumerateArray().Select(line => line.GetString()!)] : []);
+        }
+
+        foreach (var kind in new[] { "all", "from-host" })
+        {
+            var (planned, skipped) = await PlanAsync(new { Kind = kind });
+            Assert.Equal(["Secrets"], planned);
+            Assert.StartsWith($"'{module}' has database settings of its own.", Assert.Single(skipped), StringComparison.Ordinal);
+        }
+        var named = await PlanAsync(new { Kind = "modules", Modules = new[] { module } });
+        Assert.Equal([module], named.Planned);
+        Assert.Empty(named.Skipped);
+    }
+
+    [Fact]
     public async Task Selecting_all_modules_refuses_when_none_supports_the_provider_or_another_module_needs_the_missing_one()
     {
         var alone = SyntheticEfModules.Build("Acme.Alone.Modules", new SyntheticModule("Acme.Theta", "AcmeTheta", PostgreSql: typeof(object)));

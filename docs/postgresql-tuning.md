@@ -20,7 +20,7 @@ At startup the host logs one line that names the path it chose. In a database it
 
 ## A separate kernel database
 
-Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different database and the kernel uses it. The reference compose stack in `docker/compose` still uses a separate `elsa_actors` database this way. Published starts then take the two-step path: the start checks its publication and protection in the Runtime database, then commits its birth in the kernel database. Workflows run the same way, with more statements per start and without the atomic first turn. Startup does not refuse this setup. To migrate a separate kernel database from a pipeline, run `dotnet elsa persistence apply --modules ActorFoundation` with that database's connection.
+Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different database and the kernel uses it. The reference compose stack in `docker/compose` still uses a separate `elsa_actors` database this way. Published starts then take the two-step path: the start checks its publication and protection in the Runtime database, then commits its birth in the kernel database. Workflows run the same way, with more statements per start and without the atomic first turn. Startup does not refuse this setup. To migrate the kernel from a pipeline, run `dotnet elsa persistence apply --modules ActorFoundation` with its connection, separate or shared; `--all` leaves it out.
 
 ## Defaults
 

@@ -209,8 +209,8 @@ public static class EfToolingHost
         if (command == EfToolingCommands.List)
             return ListModules(ordered);
 
-        var (supported, skipped) = LeaveOutUnsupported(request.Selection, ordered, provider!);
-        var response = await Run(supported);
+        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!, closure);
+        var response = await Run(kept);
         response.Skipped = skipped;
         return response;
 
@@ -470,19 +470,28 @@ public static class EfToolingHost
             offenders);
 
     /// <summary>
-    /// A module may support fewer providers than the host. Selecting everything leaves it out and says so. Naming it, or a
-    /// host that enables it, still refuses, and so does a selection in which another module needs it or nothing is left.
+    /// What a selection of many modules leaves out, and says so. One connection cannot serve a module whose feature finds its
+    /// database through settings of its own (<see cref="UsesEfModuleAttribute.ConnectsItself"/>), so that module is selected by
+    /// name with its own connection. Selecting everything also leaves out a module without the provider; a host that enables
+    /// such a module still refuses, and so does a selection in which another module needs it. A selection never becomes empty.
     /// </summary>
-    internal static (IReadOnlyList<EfModuleDescriptor> Supported, IReadOnlyList<string>? Skipped) LeaveOutUnsupported(
-        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider)
+    internal static (IReadOnlyList<EfModuleDescriptor> Kept, IReadOnlyList<string>? Skipped) LeaveOut(
+        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider, IReadOnlyCollection<Assembly> closure)
     {
-        if (selection is not (null or { Kind: EfToolingSelection.AllKind })) return (modules, null);
-        var supported = modules.Where(descriptor => descriptor.ProviderContext(provider) is not null).ToArray();
-        var skipped = modules.Except(supported).ToArray();
-        if (skipped.Length == 0 || supported.Length == 0 || supported.Any(kept => kept.DependsOn.Any(name =>
-                skipped.Any(left => string.Equals(left.Name, name, StringComparison.OrdinalIgnoreCase)))))
+        if (selection is { Kind: not (EfToolingSelection.AllKind or EfToolingSelection.FromHostKind) }) return (modules, null);
+        var connectThemselves = EfProviderAgreement.Discover(closure).SelectMany(usage => usage.ConnectsItself).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var all = selection is not { Kind: EfToolingSelection.FromHostKind };
+        var skipped = modules
+            .Select(module => (Module: module, Reason:
+                all && module.ProviderContext(provider) is null ? $"'{module.Name}' does not support {provider}."
+                : connectThemselves.Contains(module.Name) ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name}, its connection and no schema."
+                : null))
+            .Where(entry => entry.Reason is not null).ToArray();
+        var kept = modules.Except(skipped.Select(entry => entry.Module)).ToArray();
+        if (skipped.Length == 0 || kept.Length == 0 || kept.Any(module => module.DependsOn.Any(name =>
+                skipped.Any(entry => string.Equals(entry.Module.Name, name, StringComparison.OrdinalIgnoreCase)))))
             return (modules, null);
-        return (supported, [.. skipped.Select(descriptor => $"'{descriptor.Name}' does not support {provider}.")]);
+        return (kept, [.. skipped.Select(entry => entry.Reason!)]);
     }
 
     private static void ValidateProviderSupport(IReadOnlyList<EfModuleDescriptor> modules, string provider)

@@ -25,9 +25,10 @@ public static class ActorFoundationMigrations
     // Earlier previews created these tables themselves. Their data cannot be kept, so say that before a migration fails on a table.
     private static async Task RefuseEarlierPreviewAsync(ActorFoundationDbContext context, string hasMarker, CancellationToken cancellationToken)
     {
+        // The marker first: another host may be applying the first migration now, which adds the marker and the history together.
         if (!await context.Database.CanConnectAsync(cancellationToken) ||
-            (await context.Database.GetAppliedMigrationsAsync(cancellationToken)).Any() ||
-            !await context.Database.SqlQueryRaw<bool>(hasMarker).SingleAsync(cancellationToken))
+            !await context.Database.SqlQueryRaw<bool>(hasMarker).SingleAsync(cancellationToken) ||
+            (await context.Database.GetAppliedMigrationsAsync(cancellationToken)).Any())
             return;
         throw new InvalidOperationException("This database holds workflow engine tables that an earlier Elsa preview created. " +
             "They cannot be upgraded. Use a new database, or delete the engine's tables, and start again.");

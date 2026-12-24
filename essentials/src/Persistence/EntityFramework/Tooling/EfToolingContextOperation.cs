@@ -299,7 +299,7 @@ internal static class EfToolingContextOperation
         var selected = EfModuleOrder.Sort(names.Select(name => EfModuleCatalog.Find(discovered, name)!).ToArray());
         IReadOnlyList<string>? skipped = null;
         if (!string.IsNullOrWhiteSpace(request.Provider))
-            (selected, skipped) = EfToolingHost.LeaveOutUnsupported(request.Selection, selected, EfToolingHost.Canonical(request.Provider));
+            (selected, skipped) = EfToolingHost.LeaveOut(request.Selection, selected, EfToolingHost.Canonical(request.Provider), closure);
         return (prepared, selected, selected.Select(module => module.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), skipped);
     }
 
