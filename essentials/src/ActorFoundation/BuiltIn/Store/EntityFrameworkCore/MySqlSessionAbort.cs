@@ -182,11 +182,16 @@ internal sealed class MySqlSessionAbort : IDisposable
 
         public async ValueTask DisposeAsync()
         {
-            if (Limits is not null) await Limits.DisposeAsync();        // while the session is still covered
             Task? killing;
             lock (owner._sync) (owner._target, killing) = (null, owner._killing);
             if (killing is not null) await killing;
-            if (Limits is not null) await MySqlSessionLimits.CloseAsync(db);        // the host's connection
+            // Restoration can have to discard a live connection. Retire the target and join a pending
+            // cancellation first so neither the host nor the pool can receive a session still being ended.
+            if (Limits is not null)
+            {
+                await Limits.DisposeAsync();
+                await MySqlSessionLimits.CloseAsync(db);
+            }
         }
     }
 }
