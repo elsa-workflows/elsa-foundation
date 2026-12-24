@@ -119,9 +119,12 @@ public sealed class PrimitiveLeafConformanceTests
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         configure?.Invoke(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(T));
+        using var scope = provider.CreateScope();
+        var registered = scope.ServiceProvider.GetServices<Contract.ActivityRegistration>().Select(item => item.ImplementationType)
+            .Concat(provider.GetServices<RuntimeActivityRegistration>().Select(item => item.ActivityType));
+        Assert.Single(registered, type => type == typeof(T));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<T>(
-            () => (T)ActivatorUtilities.CreateInstance(provider, registration.ActivityType),
+            () => ActivatorUtilities.CreateInstance<T>(scope.ServiceProvider),
             async run => verify(await run.ExecuteAsync(Context)),
             (activity, _) => bind?.Invoke(activity)));
     }

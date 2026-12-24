@@ -2,7 +2,6 @@ extern alias ActivityKit;
 
 using System.Text.Json;
 using Elsa.Activities.Primitives;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Contract = global::Elsa.Activities;
@@ -66,9 +65,11 @@ public sealed class EventConformanceTests
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(EventActivity));
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(),
+            item => item.ImplementationType == typeof(EventActivity));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<EventActivity>(
-            () => (EventActivity)ActivatorUtilities.CreateInstance(provider, registration.ActivityType), scenario, (activity, _) =>
+            () => (EventActivity)registration.Create(scope.ServiceProvider), scenario, (activity, _) =>
             {
                 activity.EventName = "Signed";
                 activity.CorrelationId = "order-7";
