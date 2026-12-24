@@ -88,7 +88,7 @@ test("classic layout keeps the block toolbar on one row until a block is selecte
   await expect(page.getByRole("menuitem", { name: "Promote to reusable activity…", exact: true })).toHaveCount(0);
   // The compact trigger keeps the toolbar to one row and preserves the docked canvas space.
   const rows = await toolbar.evaluate(element =>
-    new Set([...element.querySelectorAll<HTMLElement>(":scope > button")].filter(button => button.offsetWidth > 0)
+    new Set([...element.querySelectorAll<HTMLElement>("button")].filter(button => button.offsetWidth > 0)
       .map(button => Math.round(button.getBoundingClientRect().top))).size);
   expect(rows, "the block toolbar fits on one row").toBe(1);
 });

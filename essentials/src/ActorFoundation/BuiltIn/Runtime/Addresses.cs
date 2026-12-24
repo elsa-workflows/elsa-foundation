@@ -12,7 +12,7 @@ public readonly record struct InstanceRef(string Id)
     public bool ChildAddress => Id.StartsWith('g');
     public bool GeneratedAddress => EventStartAddress || ChildAddress;
     public int Partition => int.Parse(Id.AsSpan(GeneratedAddress ? 1 : 0, Id.IndexOf('/') - (GeneratedAddress ? 1 : 0)), CultureInfo.InvariantCulture);
-    public static InstanceRef ForEvent(int partition, long serial) => new($"e{partition}/{serial}");
+    public static InstanceRef ForEvent(int partition, string unique) => new($"e{partition}/{unique}");
     public static InstanceRef ForChild(int destination, int issuer, long epoch, long ordinal) =>
         new(FormattableString.Invariant($"g{destination}/child/{issuer}.{epoch}.{ordinal}"));
 

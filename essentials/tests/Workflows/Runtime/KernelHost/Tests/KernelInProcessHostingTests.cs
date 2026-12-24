@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CShells;
 using CShells.DependencyInjection;
+using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Events;
 using Elsa.Expressions;
@@ -18,6 +19,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Kernel.Foundation.Contracts;
+using Kernel.Foundation.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -29,8 +31,10 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class KernelInProcessHostingTests
 {
-    [Fact]
-    public async Task Runtime_only_shell_runs_published_workflow_without_mapping_management_routes()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Runtime_only_shell_runs_published_workflow_without_mapping_management_routes(bool storeFromAnotherFeature)
     {
         var directory = Directory.CreateTempSubdirectory("elsa-actor-in-process-");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -40,6 +44,8 @@ public sealed class KernelInProcessHostingTests
             var actorPath = Path.Join(directory.FullName, "actor.db");
             var connection = $"Data Source={Path.Join(directory.FullName, "runtime.db")}";
             await PrepareRuntimeStoreAsync(connection, token);
+            await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplySqliteAsync(
+                $"Data Source={actorPath}", new(), token);
 
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = directory.FullName });
             builder.Services.Configure<EfMigrateOptions>(options => options.Policy = EfMigratePolicy.Validate);
@@ -47,6 +53,7 @@ public sealed class KernelInProcessHostingTests
                 .WithAssemblies(
                     typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
                     typeof(WorkflowsRuntimeKernelFeature).Assembly,
+                    typeof(CustomEngineStoreFeature).Assembly,
                     typeof(WorkflowsPublishingFeature).Assembly,
                     typeof(WorkflowDesignValidationsFeature).Assembly,
                     typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
@@ -56,8 +63,11 @@ public sealed class KernelInProcessHostingTests
                     typeof(SerializationFeature).Assembly,
                     typeof(ExpressionsFeature).Assembly,
                     typeof(JintFeature).Assembly)
-                .AddShell("default", shell => shell
-                    .WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature => feature.SqlitePath = actorPath)
+                .AddShell("default", shell => (storeFromAnotherFeature
+                        // The host comes first, so it cannot see the provider yet when it configures its own services.
+                        ? shell.WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature => feature.Provider = "custom")
+                            .WithFeature<CustomEngineStoreFeature>(feature => feature.Path = actorPath)
+                        : shell.WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature => feature.SqlitePath = actorPath))
                     .WithFeature<RuntimeArtifactsEntityFrameworkCoreFeature>(feature =>
                     {
                         feature.ConnectionString = connection;
@@ -79,6 +89,8 @@ public sealed class KernelInProcessHostingTests
                 Assert.Contains(WorkflowsRuntimeKernelFeature.FeatureName, features);
                 Assert.DoesNotContain("WorkflowsRuntimeKernelRetainedApi", features);
                 Assert.DoesNotContain("ApiCapabilities", features);
+                Assert.Equal(storeFromAnotherFeature ? 1 : 0,
+                    shell.ServiceProvider.GetServices<IEngineStoreProvider>().OfType<CustomEngineStoreProvider>().Sum(provider => provider.Created));
                 var routes = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints);
                 Assert.Equal("/", Assert.IsType<RouteEndpoint>(Assert.Single(routes)).RoutePattern.RawText);
 
@@ -124,6 +136,16 @@ public sealed class KernelInProcessHostingTests
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    /// <summary>Stands in for a package that brings its own engine store.</summary>
+    [ShellFeature(name: "CustomEngineStore", DisplayName = "Custom engine store", Description = "Registers an engine store provider for the host tests.")]
+    public sealed class CustomEngineStoreFeature : IShellFeature
+    {
+        public string Path { get; set; } = "";
+
+        public void ConfigureServices(IServiceCollection services) =>
+            services.AddSingleton<IEngineStoreProvider>(new CustomEngineStoreProvider("Custom", Path));
     }
 
     private static async Task PrepareRuntimeStoreAsync(string connection, CancellationToken token)

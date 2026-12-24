@@ -1120,6 +1120,9 @@
   text-align: left;
 }
 
+/* Workspace styles fill every default button. The run name stays plain text. */
+.studio-button.wf-run-inspect[data-variant] { background: transparent; }
+
 .wf-run-inspect:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 2px;

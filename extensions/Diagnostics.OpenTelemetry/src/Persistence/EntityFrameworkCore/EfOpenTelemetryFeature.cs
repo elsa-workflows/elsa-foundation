@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.opentelemetry")]
 [ManifestFeatureCategory("Diagnostics")]
 [ManifestFeatureCategory("Persistence")]
 [ShellFeature(

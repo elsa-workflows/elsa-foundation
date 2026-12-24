@@ -30,3 +30,18 @@ export async function openRunData(page: Page) {
 export async function openExecutionOutputs(scope: Page | Locator) {
   await (await openExecutionData(scope)).getByRole("tab", { name: "Outputs", exact: true }).click();
 }
+
+/** Instances show the active Diagram tab on phones and keep the live canvas beside the timeline on desktop. */
+export async function expectRunDiagram(page: Page, layout: "tabs" | "docked") {
+  const views = page.getByRole("tablist", { name: "Run workspace views", exact: true });
+  const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
+  await expect(canvas).toBeVisible();
+  await expect(canvas).not.toHaveAttribute("aria-hidden", "true");
+  await expect(canvas).not.toHaveAttribute("inert");
+  if (layout === "tabs") {
+    await expect(views.getByRole("tab", { name: "Diagram", exact: true })).toHaveAttribute("aria-selected", "true");
+  } else {
+    await expect(page.getByRole("separator", { name: "Resize timeline panel", exact: true })).toBeVisible();
+    await expect(views).toHaveCount(0);
+  }
+}

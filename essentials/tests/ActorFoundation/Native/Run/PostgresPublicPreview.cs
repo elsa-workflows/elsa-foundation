@@ -120,7 +120,7 @@ internal static class PostgresPublicPreview
         var node = $"preview-{Environment.ProcessId}";
         List<string[]>? resumedTurns = phase == "standby" || flowchart && !birth ? [] : null;
         var prepared = await PostgresNativeRootOwner.PrepareAsync(store, node, scope.Tenant, actor.Id, registry, stop,
-            resumedTurns is null ? null : (_, inputs, _) => resumedTurns.Add(inputs.Select(input => input.Id).ToArray()));
+            resumedTurns is null ? null : (_, inputs, _) => resumedTurns.Add(inputs.Select(input => input.Id).ToArray()), plain: true);
         await using var owner = phase == "standby" ?
             await PostgresPreviewFailover.TakeAfterExitAsync(prepared, store, data, node, priorEpoch, priorPid, originalUntil, stop) :
             await prepared.TryActivateAsync(stop) ?? throw new InvalidOperationException("The partition is already owned.");

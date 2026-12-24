@@ -12,6 +12,7 @@ namespace Elsa.Workflows.Publishing.Releases.Capture;
 
 /// <summary>Optional complete source capture; selected source adapters and archive persistence are host-owned.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-releases")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "WorkflowReleaseCapture", DisplayName = "Workflow release capture", Description = "Retained owner acquisition and complete verified archive creation.",
     DependsOn = new object[] { "WorkflowReleaseVerification", "Events" })]

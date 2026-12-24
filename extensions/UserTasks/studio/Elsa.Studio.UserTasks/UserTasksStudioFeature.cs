@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.UserTasks;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("User Tasks")]
 [StudioModule("user-tasks", "User Tasks", "navigation", "routes", "http")]

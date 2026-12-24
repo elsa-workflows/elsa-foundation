@@ -42,7 +42,7 @@ internal static partial class RootPublicEventPublications
         if (id.StartsWith('~') || id.Length == 0 || !FoundationMetadataLimits.FitsName(id))
             return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InvalidEventId);
         return key.Length == 0 || !FoundationMetadataLimits.FitsLiveWaitName(key) ||
-            !RootAdmissionWire.FitsRetainedEventPayload(payload) ||
+            !FoundationMetadataLimits.FitsRetainedEventPayload(payload) ||
             add?.DueAt is not null || add?.KeepFor < TimeSpan.Zero
                 ? new(Contract.AdmissionOutcome.Refused) : null;
     }

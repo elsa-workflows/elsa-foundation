@@ -22,7 +22,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     private Task<int> VerifyAsync(bool bindOwner, string? auxiliaryActor, CancellationToken token) => WriteAsync(async (db, _, ct) =>
     {
         if (db.UsesRootPublicEventHost) await RootPublicEventHost.ReadAsync(db, bind: null, ct);
-        if (db.AllowsDisabledAuthoredStandaloneEvents) await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind: null, ct);
+        if (db.UsesAuthoredStandaloneEvents) await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind: null, ct);
         var issuer = await ReadIssuerAsync(db, ct);
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT (count(*) = {issuer.Partitions} AND min("Id") = 0 AND max("Id") = {issuer.Partitions - 1}) AS "Value"
@@ -31,6 +31,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             throw new StoreFormatException("The SQLite root issuer and installed virtual partitions must agree.");
         if (bindOwner)
         {
+            // Preparation may have used a different connection. Check again under the owner binding write lock.
+            if (db.UsesMigrations) await EfStore.RequireSqliteWorkerPickupIndexesAsync(db, ct);
             if (RootScheduleOwnerMode.Applies(db))
                 await RootScheduleOwnerMode.BindAsync(db, auxiliaryActor, ct);
             else if (db.UsesRootScheduleControls && auxiliaryActor is null)
@@ -61,10 +63,10 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         HeldRootRequest? reply, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null, PreparedRootStart? prepared = null,
         string? eventTarget = null)
     {
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var window = ReceiptWindow(deduplicationWindow, keepFor);
         var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            prepared is not null && reply is null ? RootPreparedStarts.OneWayOperation(operation) : operation;
+            prepared is not null && reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
         var digest = FoundationRootCreator.OperationDigest(storedOperation);
         using var localAttempt = reserved is null ? pressure?.Begin(tenant, RootAdmissionKind.Start) : null;
         var attempt = reserved ?? localAttempt;
@@ -136,9 +138,9 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         string? eventTarget = null)
     {
         if (reply is { IsOpen: false }) throw new ArgumentException("A held SQLite start requires an open caller bound to its tenant.", nameof(reply));
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            reply is null ? RootPreparedStarts.OneWayOperation(operation) : operation;
+            reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
         var digest = FoundationRootCreator.OperationDigest(storedOperation);
         return WriteAsync<(string?, PreparedRootStart?, PendingRootStart?)>(async (db, ct) =>
         {
@@ -230,14 +232,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         }, token, readOnly: true);
 
     internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
-        InAdmissionTransactionAsync(async (db, ct) =>
-        {
-            var statements = PreparedStartStatements.For(db);
-            var exact = await statements.HasLiveExecutableAsync(db, scope.Tenant, executable, ct);
-            if (exact != false) return exact;
-            var unknown = await statements.HasLiveExecutableAsync(db, scope.Tenant, EfStore.UnknownLegacySqliteExecutable, ct);
-            return unknown == false ? false : null;
-        }, token, readOnly: true);
+        InAdmissionTransactionAsync((db, ct) => PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, ct),
+            token, readOnly: true);
 
     internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
         CancellationToken token) =>

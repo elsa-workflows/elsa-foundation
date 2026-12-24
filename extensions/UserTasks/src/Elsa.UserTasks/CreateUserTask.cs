@@ -9,7 +9,7 @@ namespace Elsa.UserTasks;
 
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
 [Contracts.Activity("Elsa.CreateUserTask", Icon = "ClipboardCheck")]
-[Contracts.Version("2.0.0")]
+[Contracts.Version("2.0.1")]
 [Contracts.ActivityValueOutcomes(nameof(Actions), SelectsOnEveryCompletion = true)]
 [Contracts.RefusesSecretBinding(nameof(Title), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
 [Contracts.RefusesSecretBinding(nameof(Description), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
@@ -26,7 +26,7 @@ public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivity
 
     [Contracts.ActivityInput(DefaultValue = "User task", DefaultSyntax = "Literal")] public string Title { get; set; } = "User task";
     [Contracts.ActivityInput] public string? Description { get; set; }
-    [Contracts.ActivityInput(UIHint = "user-task-user")] public string? AssigneeId { get; set; }
+    [Contracts.ActivityInput(DisplayName = "Assignee ID", UIHint = "user-task-user")] public string? AssigneeId { get; set; }
     [Contracts.ActivityInput(UIHint = "user-task-group")] public string? GroupId { get; set; }
     [Contracts.ActivityInput(UIHint = "user-task-actions", DefaultValue = "[\"Approve\",\"Reject\"]", DefaultSyntax = "Object")] public ICollection<string> Actions { get; set; } = ["Approve", "Reject"];
     [Contracts.ActivityInput(DefaultValue = "[]", DefaultSyntax = "Object")] public ICollection<string> OptionalFormActions { get; set; } = [];

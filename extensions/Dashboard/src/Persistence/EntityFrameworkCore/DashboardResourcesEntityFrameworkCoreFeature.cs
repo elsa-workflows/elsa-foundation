@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.dashboards")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Persistence")]
 [ShellFeature(name: "StudioDashboardEntityFrameworkCore", DisplayName = "Studio Dashboard Entity Framework Core",

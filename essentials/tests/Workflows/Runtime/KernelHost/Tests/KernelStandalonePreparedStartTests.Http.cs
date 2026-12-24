@@ -479,9 +479,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     Provider = provider, SqlitePath = path, PostgresConnectionString = foundation, PreparedStandaloneStarts = true,
                     PreparedStandaloneRequestFanOut = true, PreparedStandaloneRequestResponses = true
                 };
-                hosting.ConfigureServices(services, actorWaits
-                    ? KernelShellStorage.CreatePreparedRequestWaitQualification(provider, path, foundation)
-                    : KernelShellStorage.CreateRetainedRequestResponseQualification(provider, path, foundation), protectChildExecutables: true);
+                hosting.ConfigureServices(services);
                 var proof = services.Single(descriptor => descriptor.ServiceType == typeof(IRuntimePreparedStartAttemptProof));
                 services.Replace(ServiceDescriptor.Scoped<IRuntimePreparedStartAttemptProof>(provider =>
                     proofs.Wrap((IRuntimePreparedStartAttemptProof)proof.ImplementationFactory!(provider))));

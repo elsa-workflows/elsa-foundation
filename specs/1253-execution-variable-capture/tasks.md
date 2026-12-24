@@ -19,7 +19,7 @@
 
 ## Story 3
 
-- [x] T009 [US3] Prove retained terminal output with capture disabled through essentials/tests/ActorFoundation/Native/Run/WorkbenchTerminalOutputs.cs.
+- [x] T009 [US3] Prove retained terminal output with capture disabled through a check that has since been removed with the Workbench preview.
 
 ## Delivery
 

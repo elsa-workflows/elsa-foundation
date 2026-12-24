@@ -5,8 +5,7 @@ using static Kernel.EntityFramework.EfStore;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The root self-send statements PostgreSQL and SQLite share. Each engine supplies its clock, the relation that holds private
-/// self content, its row locks, the header line split and the identifier collation, and writes and deletes id lists in its own
+/// The root self-send statements PostgreSQL and SQLite share. Each engine supplies its clock, its row locks, the header line split and the identifier collation, and writes and deletes id lists in its own
 /// array form.
 /// </summary>
 internal abstract class CommonRootSelfStatements : RootSelfStatements
@@ -73,7 +72,7 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
                 FROM selected
             ), bodies AS MATERIALIZED (
                 SELECT k."Id", k."Seq", p."Kind", p."Payload", p."Sender", p."Start", p."Due", p."KeepUntil", p."ReplyTo", p."JobGeneration"
-                FROM quote f CROSS JOIN selected k JOIN {{PrivateInbox}} p ON p."Id" = k."Id"
+                FROM quote f CROSS JOIN selected k JOIN "Messages" p ON p."Id" = k."Id"
                     AND p."InboxScope" = {{RootSelfScope}} AND p."EventMatch" IS NULL
                     AND p."Target" = {0} AND p."Partition" = {1}
                 WHERE f."Fits" {{LockBodies(lockRows)}}
@@ -97,7 +96,7 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
             ), bodies AS MATERIALIZED (
                 SELECT q."Id", q."Seq", q."KeptBy", q."Bytes", p."Kind", p."Payload", p."Sender", p."Start", p."Due",
                     p."KeepUntil", p."ReplyTo", p."JobGeneration"
-                FROM quote f CROSS JOIN selected q JOIN {PrivateInbox} p ON p."Id" = q."Id"
+                FROM quote f CROSS JOIN selected q JOIN "Messages" p ON p."Id" = q."Id"
                     AND p."InboxScope" = {RootSelfScope} AND p."EventMatch" IS NULL
                     AND p."Target" = {"{0}"} AND p."Partition" = {"{1}"}
                 WHERE f."Fits" {LockBodies(lockRows)}
@@ -107,9 +106,8 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
 }
 
 /// <summary>
-/// The PostgreSQL root self-send statements: the shared text over the private inbox view with the wall clock and row locks, and
-/// id lists as arrays. The issuer key is read in the pinned root namespace, which installs the private inbox where the store
-/// format allows it.
+/// The PostgreSQL root self-send statements: the shared text with the wall clock and row locks, and
+/// id lists as arrays. The issuer key is read in the pinned root namespace.
 /// </summary>
 internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
 {
@@ -117,25 +115,14 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
 
     private PostgresRootSelfStatements() { }
 
-    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, Func<KernelDb> create, CancellationToken token)
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
     {
-        SelfInstallation install;
-        await using (var pinned = await BeginPinnedRootOperationAsync(db, token))
-        {
-            if (pinned is null) await RequireStoreVersionsAsync(db, token);
-            install = await ReadPostgresRootSelfInstallationAsync(db, token);
-        }
-        if (!install.Installed)
-        {
-            if (db.RequiredFormat == StoreFormat.RootShipped || db.UsesRootAuthoredEvents || db.UsesRootDirectTestRuns)
-                throw new StoreFormatException("The shipped store requires its installed private inbox view and insert trigger.");
-            await new PostgresRootAdmission(create, TimeSpan.Zero).InstallAsync(token);
-        }
-        return install.Key;
+        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
+        if (pinned is null) await RequireStoreVersionsAsync(db, token);
+        return await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
     }
 
     private protected override string Clock => RootClockMilliseconds;
-    internal override string PrivateInbox => PostgresPrivateInboxView;
     private protected override string LockBodies(bool lockRows) => lockRows ? "FOR UPDATE OF p" : "";
     private protected override string LockPage => "FOR UPDATE";
     private protected override string HeaderLine => """split_part(cut, chr(10), 1)""";
@@ -202,14 +189,13 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
 
     private SqliteRootSelfStatements() { }
 
-    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, Func<KernelDb> create, CancellationToken token)
+    internal override async Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token)
     {
         await RequireSqliteOperationalFormatAsync(db, token);
         return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
     }
 
     private protected override string Clock => SqliteCommitDialect.MillisecondClock;
-    internal override string PrivateInbox => "\"Messages\"";
     private protected override string LockBodies(bool lockRows) => "";
     private protected override string LockPage => "";
     private protected override string HeaderLine => """substr(cut, 1, instr(cut || char(10), char(10)) - 1)""";

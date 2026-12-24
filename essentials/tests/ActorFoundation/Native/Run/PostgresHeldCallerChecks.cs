@@ -29,8 +29,7 @@ internal static class PostgresHeldCallerChecks
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-caller check uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("orders", TestWf.Sequence("main",

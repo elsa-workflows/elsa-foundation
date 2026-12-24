@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Security.Cryptography;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +14,11 @@ internal sealed partial class PostgresRootAdmission
         ProtectAndAdmitRootStartAsync protectAndCommit,
         CancellationToken token, CancellationToken caller, Action<InstanceRef>? wake = null)
     {
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var prepared = Volatile.Read(ref _atomicStartSource) ?? await ReadAtomicStartSourceAsync(token);
         var issuer = prepared.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
-        var storedOperation = RootPreparedStarts.OneWayOperation(operation);
-        var digest = RootPreparedStarts.OneWayOperationDigest(operation);
+        var storedOperation = ProtectedStartRules.OneWayOperation(operation);
+        var digest = ProtectedStartRules.OneWayOperationDigest(operation);
         var name = tenant + "_" + Guid.NewGuid().ToString("N");
         var preferred = InstanceRef.Spread(name, issuer.Partitions);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
@@ -81,8 +80,9 @@ internal sealed partial class PostgresRootAdmission
             return await statements.ReadStartReceiptAsync(db, current, tenant, digest, liveOnly, ct);
         }
 
-        async ValueTask<bool> WriteCreatorAsync(DbTransaction transaction, CancellationToken ct)
+        async ValueTask<bool> WriteCreatorAsync(SharedStoreTransaction shared, CancellationToken ct)
         {
+            var transaction = SharedTransactions.Open(shared);
             winner = null;
             await using var db = create();
             RequirePressureProfile(db);
@@ -97,8 +97,8 @@ internal sealed partial class PostgresRootAdmission
                 Interlocked.CompareExchange(ref _atomicStartSource, null, prepared);
                 throw new StoreFormatException("The shared PostgreSQL connection did not resolve the selected root store.");
             }
-            var write = await statements.WriteStartAsync(db, current, new(tenant, digest, reference, window, ClaimFirst: false,
-                creator, fingerprint, Fits: true, header, payload, null), ct);
+            var write = await statements.WriteStartAsync(db, current, new(tenant, digest, reference, window,
+                creator, fingerprint, header, payload, null), ct);
             if (write.Enqueued) return true;
             if (write.Claimed) throw new StoreFormatException("The shared transaction must write its accepted creator.");
             winner = await statements.ReadStartReceiptAsync(db, current, tenant, digest, liveOnly: false, ct);

@@ -1,0 +1,349 @@
+using System.Collections.Concurrent;
+using Kernel.Durable;
+using Kernel.Runtime;
+using Contract = Kernel.Foundation.Contracts;
+
+namespace Kernel.Native.Run;
+
+internal static partial class WorkerStagedWakeChecks
+{
+    internal static async Task<int> RunQueuedWakeAsync()
+    {
+        await VerifyOriginRefillAsync();
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+        var token = budget.Token;
+        var store = new SaturatedStore();
+        var actor = new Actor(store.InvokeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var errors = new ConcurrentQueue<Exception>();
+        var stopChecks = 0;
+        var pump = new QualifiedWorkerPickup(Tenant, store.RouteAsync, TimeSpan.FromMilliseconds(300));
+        // The entire witness completes before periodic discovery can mask a lost hint.
+        var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, IsStopping, errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
+        try
+        {
+            await store.StartupScan.Task.WaitAsync(token);
+            var notify = Volatile.Read(ref adapter.WakeQueued) ?? throw Unexpected();
+            store.Admit(1, "a", "b", "guard-0", "guard-1");
+            store.Admit(2, "at-capacity", "c");
+            notify(1);
+            notify(2);
+            store.ReleaseStartup.TrySetResult();
+            await Task.WhenAll(store.EnteredA.Task, store.EnteredB.Task, store.RenewalHeld.Task).WaitAsync(token);
+            store.ReleaseGuards();
+            store.CompleteB.TrySetResult();
+            await store.AppliedB.Task.WaitAsync(token);
+            var beforeHold = Volatile.Read(ref stopChecks);
+            await Task.Delay(TimeSpan.FromMilliseconds(150), token);
+            // There is already a retained mark for C after the first wake was consumed.
+            notify(2);
+            await Task.Delay(TimeSpan.FromMilliseconds(150), token);
+            Check(store.Reads(2) == 0 && !store.Grants.Contains("c") && !store.ReleaseRenewal.Task.IsCompleted &&
+                  Volatile.Read(ref stopChecks) - beforeHold < 64,
+                "the full pump waits without scanning C or spinning while B's renewal holds the slot");
+            store.ReleaseRenewal.TrySetResult();
+            try { await store.EnteredC.Task.WaitAsync(TimeSpan.FromSeconds(3), token); }
+            catch (TimeoutException)
+            {
+                throw new InvalidOperationException($"No capacity wake reached C after renewal exit. C pages {store.Reads(2)}, broad scans {store.QueuedScans}.");
+            }
+            Check(store.Reads(2) == 1 && store.QueuedScans == 1 && store.Grants.ToArray() is ["a", "b", "c"] or ["b", "a", "c"],
+                "C takes the freed slot on the retained hint without another notification or broad scan");
+            Check(!store.ReadSaturatedDispatch, "a full origin skips dispatch lookup without hiding the next eligible origin");
+            store.CompleteC.TrySetResult();
+            await store.AppliedC.Task.WaitAsync(token);
+
+            store.Admit(3, "stale");
+            notify(3);
+            await store.StaleRouteHeld.Task.WaitAsync(token);
+            store.Withdraw(3);
+            store.ReleaseStale.TrySetResult();
+            store.Admit(4, "refused");
+            notify(4);
+            await store.RefusedRoute.Task.WaitAsync(token);
+            var beforeRefusal = Volatile.Read(ref stopChecks);
+            await Task.Delay(TimeSpan.FromMilliseconds(200), token);
+            Check(store.Reads(3) == 1 && store.Reads(4) == 1 && store.QueuedScans == 1 && store.Grants.Count == 3 &&
+                  Volatile.Read(ref stopChecks) - beforeRefusal < 64,
+                "withdrawn and refused routes neither grant nor reschedule their own scans");
+
+            store.Admit(5, "stop");
+            notify(5);
+            await store.StopRouteHeld.Task.WaitAsync(token);
+            stop.Cancel();
+            await store.StopRouteCancelled.Task.WaitAsync(token);
+            await loop.WaitAsync(token);
+            Check(Volatile.Read(ref adapter.WakeQueued) is null && store.Grants.Count == 3 && errors.IsEmpty,
+                "shutdown detaches the notifier and returns while the cancelled route is still held");
+            store.ReleaseStopRoute.TrySetResult();
+            await store.StopRouteReturned.Task.WaitAsync(token);
+            notify(5);
+            Check(store.Reads(5) == 1 && store.Grants.Count == 3 && actor.Entries == 3 &&
+                  store.Applications.ToArray() is ["b", "c"], "a late route and the detached notification cannot grant or apply");
+            return 0;
+        }
+        finally
+        {
+            stop.Cancel();
+            store.ReleaseStartup.TrySetResult();
+            store.ReleaseGuards();
+            store.ReleaseRenewal.TrySetResult();
+            store.ReleaseStale.TrySetResult();
+            store.ReleaseStopRoute.TrySetResult();
+            await loop;
+        }
+
+        bool IsStopping()
+        {
+            Interlocked.Increment(ref stopChecks);
+            return stop.IsCancellationRequested;
+        }
+    }
+
+    private static async Task VerifyOriginRefillAsync()
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+        var token = budget.Token;
+        var store = new SaturatedStore();
+        var actor = new Actor(store.InvokeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var errors = new ConcurrentQueue<Exception>();
+        var pump = new QualifiedWorkerPickup(Tenant, store.RouteAsync, originLimit: 1);
+        var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
+            errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
+        try
+        {
+            await store.StartupScan.Task.WaitAsync(token);
+            var notify = Volatile.Read(ref adapter.WakeQueued) ?? throw Unexpected();
+            store.Admit(2, "c");
+            notify(2);
+            store.ReleaseStartup.TrySetResult();
+            await store.EnteredC.Task.WaitAsync(token);
+            // Capture the full origin and hold that page across settlement. No periodic tick or
+            // additional enqueue can wake the sibling after this last notification.
+            store.AdmitSibling();
+            notify(2);
+            await store.FullPage.Task.WaitAsync(token);
+            store.CompleteC.TrySetResult();
+            await store.AppliedC.Task.WaitAsync(token);
+            store.ReleasePage.TrySetResult();
+            await store.AppliedSibling.Task.WaitAsync(token);
+            Check(!store.ReadSaturatedDispatch && store.QueuedScans == 1 && store.Reads(2) >= 3 &&
+                store.Grants.ToArray() is ["c", "sibling"] && store.Applications.ToArray() is ["c", "sibling"] &&
+                actor.Entries == 2 && errors.IsEmpty,
+                "settlement wakes the same origin after a full snapshot and grants the sibling once from a fresh page");
+        }
+        finally
+        {
+            stop.Cancel();
+            store.ReleaseStartup.TrySetResult();
+            store.ReleasePage.TrySetResult();
+            await loop;
+        }
+    }
+
+    private sealed class SaturatedStore : IWorkerJobStore
+    {
+        private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new();
+        private readonly ConcurrentDictionary<WorkerJobIdentity, WorkerJobGrant> _entered = new();
+        private readonly ConcurrentDictionary<WorkerJobIdentity, WorkerJobGrant> _staged = new();
+        private readonly ConcurrentDictionary<int, int> _reads = new();
+        private readonly TaskCompletionSource _releaseGuards = Gate();
+        private int _queuedScans;
+        private int _withdrawn = -1;
+        internal bool ReadSaturatedDispatch { get; private set; }
+        internal int QueuedScans => Volatile.Read(ref _queuedScans);
+        internal ConcurrentQueue<string> Grants { get; } = new();
+        internal ConcurrentQueue<string> Applications { get; } = new();
+        internal TaskCompletionSource StartupScan { get; } = Gate();
+        internal TaskCompletionSource ReleaseStartup { get; } = Gate();
+        internal TaskCompletionSource EnteredA { get; } = Gate();
+        internal TaskCompletionSource EnteredB { get; } = Gate();
+        internal TaskCompletionSource EnteredC { get; } = Gate();
+        internal TaskCompletionSource RenewalHeld { get; } = Gate();
+        internal TaskCompletionSource ReleaseRenewal { get; } = Gate();
+        internal TaskCompletionSource CompleteB { get; } = Gate();
+        internal TaskCompletionSource CompleteC { get; } = Gate();
+        internal TaskCompletionSource AppliedB { get; } = Gate();
+        internal TaskCompletionSource AppliedC { get; } = Gate();
+        internal TaskCompletionSource FullPage { get; } = Gate();
+        internal TaskCompletionSource ReleasePage { get; } = Gate();
+        internal TaskCompletionSource AppliedSibling { get; } = Gate();
+        internal void AdmitSibling() => _queued[Job(2, "c") with { Key = "sibling", Generation = 1 }] = 0;
+        internal TaskCompletionSource StaleRouteHeld { get; } = Gate();
+        internal TaskCompletionSource ReleaseStale { get; } = Gate();
+        internal TaskCompletionSource RefusedRoute { get; } = Gate();
+        internal TaskCompletionSource StopRouteHeld { get; } = Gate();
+        internal TaskCompletionSource StopRouteCancelled { get; } = Gate();
+        internal TaskCompletionSource ReleaseStopRoute { get; } = Gate();
+        internal TaskCompletionSource StopRouteReturned { get; } = Gate();
+        public bool SupportsWorkerScopeHints => true;
+        public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value, SupportsTimers: true);
+
+        internal bool Owns(int scope) => scope != Volatile.Read(ref _withdrawn);
+        internal void Withdraw(int scope) => Volatile.Write(ref _withdrawn, scope);
+        internal int Reads(int scope) => _reads.GetValueOrDefault(scope);
+        internal void Admit(int scope, params string[] keys)
+        {
+            foreach (var key in keys) _queued[Job(scope, key)] = 0;
+        }
+
+        internal void ReleaseGuards()
+        {
+            _queued.TryRemove(Job(1, "guard-0"), out _);
+            _queued.TryRemove(Job(1, "guard-1"), out _);
+            _releaseGuards.TrySetResult();
+        }
+
+        internal async ValueTask<bool> RouteAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
+        {
+            switch (dispatch.Queued.Job.Key)
+            {
+                case "guard-0" or "guard-1":
+                    // Extra bounded candidates keep the pump in scope 1 until both eligible routes resolve.
+                    await _releaseGuards.Task.WaitAsync(token);
+                    return false;
+                case "stale":
+                    StaleRouteHeld.TrySetResult();
+                    await ReleaseStale.Task.WaitAsync(token);
+                    return true;
+                case "refused":
+                    RefusedRoute.TrySetResult();
+                    return false;
+                case "stop":
+                    using (token.Register(() => StopRouteCancelled.TrySetResult()))
+                    {
+                        StopRouteHeld.TrySetResult();
+                        await ReleaseStopRoute.Task;
+                    }
+                    StopRouteReturned.TrySetResult();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        internal async ValueTask<object?> InvokeAsync(Contract.IJob job, CancellationToken token)
+        {
+            if (job.Key == "a")
+            {
+                EnteredA.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            else if (job.Key == "b")
+            {
+                EnteredB.TrySetResult();
+                await CompleteB.Task.WaitAsync(token);
+            }
+            else if (job.Key == "c")
+            {
+                EnteredC.TrySetResult();
+                await CompleteC.Task.WaitAsync(token);
+            }
+            return job.Key;
+        }
+
+        public async Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token)
+        {
+            if (scan == WorkerScan.Assigned) return [];
+            if (scan == WorkerScan.Staged) return scopes.Where(scope => _staged.Keys.Any(job => job.Partition == scope)).ToArray();
+            var present = scopes.Where(scope => _queued.Keys.Any(job => job.Partition == scope)).ToArray();
+            if (Interlocked.Increment(ref _queuedScans) == 1)
+            {
+                StartupScan.TrySetResult();
+                await ReleaseStartup.Task.WaitAsync(token);
+            }
+            return present;
+        }
+
+        public async Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after,
+            int limit, CancellationToken token)
+        {
+            _reads.AddOrUpdate(partition, 1, (_, count) => count + 1);
+            var page = new QueuedWorkerJobPage(_queued.Keys.Where(job => job.Partition == partition &&
+                    (after is null || StringComparer.Ordinal.Compare(job.Actor, after.Actor) > 0))
+                .OrderBy(job => job.Actor, StringComparer.Ordinal).Select(job =>
+                    new QueuedWorkerJob(job, 0, job.Key == "at-capacity" ? 2 :
+                        job.Key == "sibling" && !AppliedC.Task.IsCompleted ? 1 : 0)).ToArray(), null);
+            if (page.Jobs is [{ Job.Key: "sibling", OccupiedSlots: 1 }])
+            {
+                FullPage.TrySetResult();
+                await ReleasePage.Task.WaitAsync(token);
+            }
+            return page;
+        }
+
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token)
+        {
+            if (candidate.OccupiedSlots > 0)
+            {
+                ReadSaturatedDispatch = true;
+                return Task.FromResult<QueuedWorkerDispatch?>(null);
+            }
+            return Task.FromResult<QueuedWorkerDispatch?>(_queued.ContainsKey(candidate.Job)
+                ? new(candidate, Model, "published", null, candidate.Job.Key, Binding) : null);
+        }
+
+        public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,
+            int limit, TimeSpan lease, CancellationToken token)
+        {
+            if (!_queued.TryRemove(dispatch.Queued.Job, out _)) return Task.FromResult<WorkerJobGrant?>(null);
+            var job = dispatch.Queued.Job;
+            Grants.Enqueue(job.Key);
+            return Task.FromResult<WorkerJobGrant?>(new(job, new(job.Tenant, job.Partition, job.Actor, job.Creation),
+                worker, "attempt-" + job.Key, 1, 1, Deadline, Deadline));
+        }
+
+        public Task<WorkerEntryResult> TryEnterAsync(WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload,
+            CancellationToken token)
+        {
+            var job = grant.Job;
+            if (expectedPayload != job.Key || !_entered.TryAdd(job, grant)) throw Unexpected();
+            return Task.FromResult(new WorkerEntryResult(new(Binding, InstanceRef.In(job.Partition, job.Actor),
+                new JobTicket(Model, job.Key, null, Deadline))));
+        }
+
+        public async Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token)
+        {
+            if (grant.Job.Key == "b")
+            {
+                RenewalHeld.TrySetResult();
+                await ReleaseRenewal.Task.WaitAsync(token);
+            }
+            return null;
+        }
+
+        public Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
+        {
+            if (outcome.Key != grant.Job.Key || _entered.GetValueOrDefault(grant.Job) != grant || !_staged.TryAdd(grant.Job, grant))
+                throw Unexpected();
+            return Task.FromResult(StageWorkerCompletion.Staged);
+        }
+
+        public Task<StagedWorkerCompletionPage> ReadStagedWorkerCompletionsAsync(string tenant, int partition,
+            WorkerJobIdentity? after, int limit, CancellationToken token) => Task.FromResult(new StagedWorkerCompletionPage(
+                _staged.Values.Where(grant => grant.Job.Partition == partition).ToArray(), null));
+
+        internal Task<WorkerResultDisposition> AcceptAsync(WorkerJobGrant grant, TimeSpan retention, CancellationToken token)
+        {
+            if (!_staged.TryRemove(new KeyValuePair<WorkerJobIdentity, WorkerJobGrant>(grant.Job, grant))) throw Unexpected();
+            Applications.Enqueue(grant.Job.Key);
+            if (grant.Job.Key == "b") AppliedB.TrySetResult();
+            if (grant.Job.Key == "c") AppliedC.TrySetResult();
+            if (grant.Job.Key == "sibling") AppliedSibling.TrySetResult();
+            return Task.FromResult(WorkerResultDisposition.Accepted);
+        }
+
+        public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) => Task.FromResult(0);
+        public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => ValueTask.FromResult(10_000L);
+        public Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
+            WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) => throw Unexpected();
+        public Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int partition,
+            ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
+        public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
+
+        private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+}

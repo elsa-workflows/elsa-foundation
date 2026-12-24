@@ -13,13 +13,12 @@ internal static class PostgresMultiRootClient
 {
     internal const string Primary = "preview-a", Secondary = "preview-b";
 
-    internal static Func<KernelDb> Database(bool durable = false, bool operators = false)
+    internal static Func<KernelDb> Database()
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        if (operators) return () => KernelDb.ForPostgresRootOperators(options);
-        return () => durable ? KernelDb.ForPostgresRootSelf(options) : new KernelDb(options);
+        return () => ProductStore.OpenPostgres(options);
     }
 
     internal static async Task<Contract.ActorRef> Start(PostgresPreviewFoundation foundation, Contract.BoundScope scope, string id, CancellationToken token,
@@ -56,7 +55,7 @@ internal static class PostgresMultiRootClient
     internal static async Task<int> SecondaryAsync(string[] args)
     {
         var scope = EmbeddedTenant.Bind(Secondary);
-        var open = Database(durable: args is ["missing-durable", _], operators: args is ["operator-start"] or ["operator-resume", _] or ["operator-list", _, _]);
+        var open = Database();
         var store = new EfStore(open, postgres: true);
         var ingress = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -93,7 +92,7 @@ internal static class PostgresMultiRootClient
             case ["start-receipt", var operation, var result] when Enum.TryParse<Contract.AdmissionOutcome>(result, out var required):
                 Console.WriteLine((await Start(foundation, scope, operation, token, required)).Id);
                 break;
-            case ["missing" or "missing-durable", var hidden]:
+            case ["missing", var hidden]:
                 var unavailable = new Contract.ActorRef(hidden);
                 var journal = await foundation.TailAsync(scope, unavailable, cancellationToken: token);
                 if (await foundation.GetAsync(scope, unavailable, token) is not null || journal.Items.Count != 0 || journal.Next is not null)

@@ -70,6 +70,25 @@ function type(input: HTMLInputElement, value: string) {
 function select(input: HTMLSelectElement, value: string) { flushSync(() => { input.value = value; input.dispatchEvent(new Event("change", { bubbles: true })); }); }
 
 describe("connection administration page", () => {
+  it("retains the configuration test clicked in the first selected render", async () => {
+    const host = harness();
+    await vi.waitFor(() => expect(host.container.querySelector(".external-auth-row")).not.toBeNull());
+
+    // Click as soon as the selected connection's action is committed, before yielding to its passive effects.
+    const observer = new MutationObserver(() => {
+      const trigger = Array.from(host.container.querySelectorAll("button")).find(item => item.textContent?.trim() === "Test configuration");
+      if (!trigger) return;
+      observer.disconnect();
+      click(trigger);
+    });
+    cleanup.add(() => observer.disconnect());
+    observer.observe(host.container, { childList: true, subtree: true });
+    click(host.container.querySelector(".external-auth-row")!);
+
+    await vi.waitFor(() => expect(host.container.textContent).toContain("Configuration test passed"));
+    expect(host.postJson.mock.calls.filter(([path]) => path.endsWith("/test"))).toHaveLength(1);
+  });
+
   it("reacts to the selected zone for a configuration-test observation while keeping its instant", async () => {
     const previous = getStudioTimeZonePreference();
     try {

@@ -64,7 +64,7 @@ public sealed class DockerWorkflowTests
     {
         var admission = Jobs["admission"];
         Assert.Equal("github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' && " +
-                     "github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)", admission["if"]);
+                     "github.ref == 'refs/heads/main' && !inputs.produce_core_pair", admission["if"]);
         var admissionSteps = ((List<object>)admission["steps"]).Cast<Dictionary<object, object>>().ToList();
         var checkoutStep = admissionSteps.Single(step => step.TryGetValue("uses", out var uses) &&
             ((string)uses).StartsWith("actions/checkout", StringComparison.Ordinal));

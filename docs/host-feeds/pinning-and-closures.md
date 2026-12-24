@@ -344,8 +344,8 @@ that contains `--provider` agrees.
 
 ### Finding the root package for a feature
 
-Roots do not need a hand-maintained feature-to-package table. Every package carries an
-`elsa-package.json` manifest at its root, with `package: { id, version }` and a `features` array whose
+Roots do not need a hand-maintained feature-to-package table. Packages that expose features carry an
+`elsa-package.json` manifest at the archive root, with `package: { id, version }` and a `features` array whose
 entries carry settings, dependencies and required capabilities. A feature id is
 `<PackageId>.<FeatureName>`, so the name you write in `shells.json` is the id with the package prefix
 removed. `Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore` declares eight, including the umbrella
@@ -361,6 +361,32 @@ So "which package provides feature X" is answerable from the feed itself, and a 
 `shells.json` as the only hand-edited file: feature names resolve to root packages through the
 manifests, and the closure follows from the roots. The same manifests back the module-management
 surface (`Elsa.Modularity.Nuplane`).
+
+**When authoring a module**, put `[ManifestFeatureCategory("Activities")]` (or another appropriate category)
+and `[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]` on each server feature. Use `ElsaRuntimeKinds.Studio`
+for features installed in the Studio process. A server feature that supplies authoring metadata to a
+designer still runs on the server. Repeat the attributes for additional categories or supported hosts.
+The pack step checks each feature in the generated manifest, including overrides and files reused by
+`dotnet pack --no-build`. Fix the declaration and rebuild if a category or runtime kind is missing.
+Libraries with no features may have an empty `features` array.
+
+**Grouping related features for discovery.** Put the same optional hint on each feature class
+that belongs to one behavior, even when its server and Studio parts ship in different packages.
+
+```csharp
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
+```
+
+For example, the User Tasks runtime, API, archive persistence and Studio inbox all declare
+`elsa.user-tasks`. The generator emits the string at `features[].extensions.capabilityGroupId`
+in each package’s `elsa-package.json`. Use a stable, lowercase, publisher-prefixed ID and declare
+it once per feature. An assembly-level attribute would describe the package as a whole.
+
+[**Rivetline Studio**](https://github.com/valence-works/rivetline/blob/main/docs/studio-discovery.md#declare-related-features-in-a-package-manifest)
+uses the ID to suggest a capability for review. Keep dependencies and runtime requirements in
+their usual declarations. Grouping does not activate a feature. Leave the hint off shared features
+without a single owner and keep the affected mappings on name-based discovery until the group
+is clear. A partially tagged mapping is shown separately for manual review.
 
 **Keep the exclusions honest.** A declared dependency must be resolvable even when it does nothing at
 runtime. Pruning `Microsoft.EntityFrameworkCore.Analyzers` from a *directory* feed — on the reasoning that

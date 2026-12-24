@@ -26,6 +26,11 @@ internal static class ShippedDelayRecoveryChecks
     private const string Fault = "park-delay-probe";
     private const string Immediate = "pending-metadata";
     private const string Oversized = "record-large-journal-entry";
+    private const string MixedJournalEntries = "record-mixed-journal-entries";
+    private const string OverBudgetCommit = "record-journal-over-page-budget";
+    private const string JournalEnd = "record-journal-end";
+    private const int JournalEntryBytes = 256 * 1024;
+    private const int JournalPageBytes = 1024 * 1024;
     private const int NativeDelay = 10_000;
     private const int FlowDelay = 4_000;
     private const int FarFutureDelay = 120_000;
@@ -49,23 +54,19 @@ internal static class ShippedDelayRecoveryChecks
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ConnectionString);
             var definitions = new SqliteAdmissionDefinitions();
-            StoreFormat? qualification = sequencedJournal ? StoreFormat.RootSequencedJournalQualification : null;
             KernelDb Open() => OpenWith(options.Options);
             KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
-                ? sequencedJournal ? KernelDb.ForPostgresRootSequencedJournalQualification(configuration)
-                    : PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
-                : KernelDb.ForSqliteRootRuntime(configuration, definitions, qualification);
+                ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
+                : KernelDb.ForSqliteRootRuntime(configuration, definitions);
 
             var cold = new EfStore(Open, postgres);
             if (postgres)
             {
                 await using var database = Open();
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
-                await cold.CreateAsync(1);
-                await cold.InstallPreviewRootSchemaAsync(token);
+                await ProductStore.PrepareAsync(Open, token);
             }
-            else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification,
-                publicEventHost: new(PublicActor.ActorType, ProtectsStarts: false));
+            else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, protectsStarts: false, token);
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
             bool Authorize(Contract.BoundScope caller, Contract.ActorRef _, string kind) =>
@@ -81,15 +82,14 @@ internal static class ShippedDelayRecoveryChecks
             else
             {
                 ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,
-                    Authorize, SqliteEmbeddedHosting.CreateRequests(path, "delay-caller", PublicActor.ActorType,
-                        qualificationFormat: qualification), token);
-                reads = SqliteEmbeddedHosting.CreateFoundationReads(path, qualificationFormat: qualification);
+                    Authorize, SqliteEmbeddedHosting.CreateRequests(path, "delay-caller", PublicActor.ActorType), token);
+                reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
             }
 
             var capabilities = new KernelHostCapabilities(Schedules: false,
-                Timers: postgres ? PostgresPreviewHosting.TakesTimers(Open) : SqliteEmbeddedHosting.TakesTimers,
+                Timers: true,
                 Children: false,
-                SelfSends: postgres ? PostgresPreviewHosting.TakesSelfSends(Open) : SqliteEmbeddedHosting.TakesSelfSends,
+                SelfSends: true,
                 RequestWaits: false);
             var serving = new KernelServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
@@ -127,7 +127,7 @@ internal static class ShippedDelayRecoveryChecks
             };
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == (qualification ?? StoreFormat.RootShipped), "the journey verifies its exact store marker");
+            Check(marker.Format == StoreFormat.RootFailedDeliveryRecovery, "the journey verifies its exact store marker");
             Check(await runs.SupportsSequencedJournalAsync(token),
                 "the sequenced reader is available on the selected store profile");
             var sequencedPrefixes = new Dictionary<Contract.ActorRef, Contract.ActorSequencedJournalPage>();
@@ -235,6 +235,7 @@ internal static class ShippedDelayRecoveryChecks
             {
                 await CheckIndexedWindowAsync();
                 oversizedActor = await CheckOversizedAsync();
+                await CheckBoundedEntriesAsync();
             }
             var retaining = await AdmitAsync(TerminalDefinition, "retain-immediate-at-end");
             var retainingTimer = await WaitingAsync(retaining, FarFutureDelay);
@@ -256,23 +257,7 @@ internal static class ShippedDelayRecoveryChecks
                 var newer = await runs.ReadSequencedJournalAsync(retaining, 0, null, 1, token);
                 Check(newer is { Items: [{ Sequence: 1, Revision: > 1 }], CapturedFromStart: false, LastRecordedAt: > 0 },
                     "a newly sequenced suffix starts a stable range with partial coverage");
-                var refused = false;
-                try
-                {
-                    if (postgres)
-                    {
-                        var ordinary = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options.Options), postgres: true);
-                        await ordinary.InstallPreviewRootSchemaAsync(token);
-                    }
-                    else await SqliteEmbeddedHosting.InstallShippedAsync(path, PublicActor.ActorType, protectsStarts: false, token);
-                }
-                catch (StoreFormatException) { refused = true; }
-                Check(refused, "the ordinary shipped install refuses the private sequenced journal store");
-                if (postgres)
-                {
-                    await CheckSourceNamespaceAsync(retaining);
-                    await CheckSequencedRangesAsync(oversizedActor!.Value);
-                }
+                if (postgres) await CheckSequencedRangesAsync(oversizedActor!.Value);
             }
             if (postgres && !sequencedJournal)
             {
@@ -298,8 +283,7 @@ internal static class ShippedDelayRecoveryChecks
                     ? await PostgresPreviewHosting.StartAsync(open, node, actor, failures.Enqueue, with, token, Faulted,
                         (IReplyTransport)PostgresPreviewHosting.CreateRequests(open, node, PublicActor.ActorType), fenceInBatch: inBatch)
                     : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, with, inBatch,
-                        token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType,
-                            qualificationFormat: qualification));
+                        token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType));
             }
 
             async Task CheckSequencedStartAsync(Contract.ActorRef actor, Contract.Page<Contract.JournalEntry> raw)
@@ -330,6 +314,55 @@ internal static class ShippedDelayRecoveryChecks
                 return actor;
             }
 
+            async Task CheckBoundedEntriesAsync()
+            {
+                var actor = await AdmitAsync(TerminalDefinition, "bounded-journal-entries");
+                await WaitingAsync(actor, FarFutureDelay);
+                var prefix = (await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token))!;
+                var tail = await reads.TailAsync(scope, actor, cancellationToken: token);
+                var after = prefix.UpperSequence;
+                await AppendAsync("mixed-one", MixedJournalEntries, 3);
+                await AppendAsync("mixed-two", MixedJournalEntries, 3);
+                await AppendAsync("over-page", OverBudgetCommit, 2);
+                await AppendAsync("end", JournalEnd, 1);
+                var raw = (await reads.TailAsync(scope, actor, tail.JournalCatchUpToken, token)).Items;
+                Check(raw.Count == 9 && raw[0].Entry.Length == JournalEntryBytes &&
+                    raw[1].Entry.Length == JournalEntryBytes + 1 &&
+                    raw[6].Entry.Length > JournalPageBytes && raw[7].Entry == "\"inside-over-budget\"" &&
+                    raw[8].Entry == "\"after-budget\"",
+                    "the raw journal retains exact-limit, oversized-entry, over-budget-commit and successor controls");
+
+                var first = (await runs.ReadSequencedJournalAsync(actor, prefix.UpperSequence, null, 500, token))!;
+                var next = (await runs.ReadSequencedJournalAsync(actor, first.ScannedThroughSequence, first.UpperSequence, 500, token))!;
+                Check(first is { Items.Count: 3 } && first.UpperSequence == after &&
+                    first.ScannedThroughSequence == prefix.UpperSequence + 3 &&
+                    next is { Items.Count: 6 } && next.UpperSequence == after && next.ScannedThroughSequence == after,
+                    "the entire mixed commit is charged before reading and the next page starts with the deferred commit");
+
+                var expectedContents = new[] { raw[0].Entry, null, raw[2].Entry, raw[3].Entry, null,
+                    raw[5].Entry, null, null, raw[8].Entry };
+                var expected = raw.Select((entry, index) =>
+                    (Sequence: prefix.UpperSequence + index + 1, entry.Revision, entry.CommitOrdinal, Entry: expectedContents[index]));
+                var returned = first.Items.Concat(next.Items).Select(entry =>
+                    (entry.Sequence, entry.Revision, CommitOrdinal: (int?)entry.CommitOrdinal, entry.Entry));
+                Check(returned.SequenceEqual(expected),
+                    "mixed commits keep exact raw text and identity for small entries and advance across oversized content");
+                var pinned = (await runs.ReadSequencedJournalAsync(actor, prefix.UpperSequence + 2, first.UpperSequence, 1, token))!;
+                Check(pinned.Items.SequenceEqual(first.Items.Skip(2)) && pinned.UpperSequence == first.UpperSequence &&
+                    pinned.LastRecordedAt == first.LastRecordedAt && pinned.ScannedThroughSequence == first.ScannedThroughSequence,
+                    "a one-entry indexed seek inside a mixed commit keeps its original identity and frozen head");
+
+                async Task AppendAsync(string operation, string kind, int count)
+                {
+                    if (await ingress.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, cancellationToken: token)
+                        is not { Outcome: Contract.AdmissionOutcome.Accepted })
+                        throw new InvalidOperationException("The journal fixture message was not admitted.");
+                    after = (await UntilAsync(async () =>
+                        await runs.ReadSequencedJournalAsync(actor, after, null, 1, token) is { } page &&
+                        page.UpperSequence == after + count ? page : null)).UpperSequence;
+                }
+            }
+
             async Task CheckIndexedWindowAsync()
             {
                 var plan = new SequencedJournalPlan(postgres);
@@ -342,41 +375,6 @@ internal static class ShippedDelayRecoveryChecks
                         line.Contains("\"LastSequence\" >", StringComparison.Ordinal) && line.Contains("\"LastSequence\" <=", StringComparison.Ordinal)
                     : line.Contains("Partition=? AND Actor=? AND LastSequence>? AND LastSequence<?", StringComparison.Ordinal)),
                     "the installed plan bounds both ends of the actor's sequenced segment index");
-            }
-
-            async Task CheckSourceNamespaceAsync(Contract.ActorRef actor)
-            {
-                var settings = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
-                {
-                    SearchPath = "sequenced_shadow,public"
-                };
-                var mixed = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings.ConnectionString);
-                var reader = new EfStore(() => OpenWith(mixed.Options), postgres: true);
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE SCHEMA sequenced_shadow;
-                    CREATE TABLE sequenced_shadow."FoundationRootBirths" (LIKE public."FoundationRootBirths" INCLUDING ALL);
-                    """, token);
-                try
-                {
-                    var birthRefused = await RefusesMixedReadAsync();
-                    await db.Database.ExecuteSqlRawAsync("""
-                        DROP TABLE sequenced_shadow."FoundationRootBirths";
-                        CREATE TABLE sequenced_shadow."Instances" (LIKE public."Instances" INCLUDING ALL);
-                        """, token);
-                    Check(birthRefused && await RefusesMixedReadAsync(),
-                        "the sequenced read refuses birth or instance relations outside the physical format marker schema");
-                }
-                finally
-                {
-                    await db.Database.ExecuteSqlRawAsync("DROP SCHEMA sequenced_shadow CASCADE", token);
-                }
-
-                async Task<bool> RefusesMixedReadAsync()
-                {
-                    try { await reader.ReadRootSequencedJournalAsync(scope.Tenant, actor.Id, 0, null, 1, token); }
-                    catch (StoreFormatException) { return true; }
-                    return false;
-                }
             }
 
             async Task CheckSequencedRangesAsync(Contract.ActorRef actor)
@@ -638,6 +636,24 @@ internal static class ShippedDelayRecoveryChecks
             if (turn.Inbox.Any(input => input.Kind == Oversized))
             {
                 turn.Record(new string('x', 300 * 1024));
+                return ValueTask.CompletedTask;
+            }
+            if (turn.Inbox.Any(input => input.Kind == MixedJournalEntries))
+            {
+                turn.Record(new string('a', JournalEntryBytes - 2));
+                turn.Record(new string('b', JournalEntryBytes - 1));
+                turn.Record(new { Text = "résumé", Exact = "\\n" });
+                return ValueTask.CompletedTask;
+            }
+            if (turn.Inbox.Any(input => input.Kind == OverBudgetCommit))
+            {
+                turn.Record(new string('x', JournalPageBytes));
+                turn.Record("inside-over-budget");
+                return ValueTask.CompletedTask;
+            }
+            if (turn.Inbox.Any(input => input.Kind == JournalEnd))
+            {
+                turn.Record("after-budget");
                 return ValueTask.CompletedTask;
             }
             foreach (var timer in turn.Inbox.Where(input => input.Kind == NativeKinds.Timer && input.Sender == turn.Header.Ref))

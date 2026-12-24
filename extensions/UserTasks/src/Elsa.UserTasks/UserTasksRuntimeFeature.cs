@@ -13,6 +13,7 @@ using Contracts = ActivityContracts::Elsa.Activities;
 namespace Elsa.UserTasks;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "UserTasksRuntime", DisplayName = "User Tasks Runtime",
     Description = "Owns the registered task activity and reconciles accepted task responses.",

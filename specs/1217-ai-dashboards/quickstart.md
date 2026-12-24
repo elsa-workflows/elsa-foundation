@@ -19,7 +19,6 @@ From the repository root, run the existing guards appropriate to this docs-only 
 ```sh
 git diff --check
 python3 tools/maps/check-catalog-links.py
-python3 tools/ci/check_evidence_sizes.py
 ```
 
 Check new spec-relative links and task IDs as well. These checks validate documents, not product behavior.

@@ -91,10 +91,8 @@ public static class EfProviderBindingValidationServiceCollectionExtensions
 
         var requirements = new EfProviderBindingRequirements();
         services.AddSingleton(requirements);
-        services.AddShellInitializer<EfProviderBindingValidator>(LifecyclePhase.Prepare, EfProviderBindingValidator.PrepareOrder);
-        // AddShellInitializer registers the initializer transiently; this last-wins registration makes the shell and
-        // the hosted-service paths resolve one instance.
         services.AddSingleton<EfProviderBindingValidator>();
+        services.AddShellInitializer<EfProviderBindingValidator>(LifecyclePhase.Prepare, EfProviderBindingValidator.PrepareOrder);
         // Registered before any module's migrator, so on a plain host it is the first hosted service to start.
         services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<EfProviderBindingValidator>());
         return requirements;

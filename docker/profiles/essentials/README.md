@@ -1,15 +1,15 @@
 # Essentials server profile
 
-This profile carries the features of the existing `elsaworkflows/elsa-essentials-host` image. It starts
+This profile builds the `elsaworkflows/elsa-essentials-host` image. It starts
 `Elsa.Foundation.Host.dll` with a curated NuGet package set, the shared OpenIddict token store, and module
 management. The shell file stays mountable at `/app/shells.json`. Development and Production keep their
 standard configuration overlays. The default shell includes User Tasks and Forms for workflows that wait for a human response.
 
 The Docker Images workflow qualifies the architecture-specific build before publishing a candidate under
-`elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION`. Supply the same environment variables, signing keys,
-mounts and database settings as the existing Essentials host. In Production, prepare module schemas before
+`elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION`. In Production, prepare module schemas before
 starting the process with its default Validate policy. Use the same preset and connection settings
-for the migration CLI and the running containers.
+for the migration CLI and the running containers. The workflow engine has its own database and needs its own run of
+the CLI. See [Apply the migrations](#apply-the-migrations).
 
 ## Database presets
 
@@ -36,24 +36,47 @@ For the PostgreSQL preset, add both connection strings below. The Actor connecti
 | `ConnectionStrings__Elsa` | PostgreSQL module database |
 | `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString` | Dedicated PostgreSQL Actor Foundation database |
 
-The presets are intended for new deployments. Existing SQLite deployments may have files under `/app`
-or custom connection settings. Point the preset at those existing files if you want to keep using
-them, or move them to the new volume before switching paths. Switching a deployment from SQLite to
-PostgreSQL requires a separate data migration. Keep the same preset and database paths across restarts.
+Switching a deployment from SQLite to PostgreSQL requires a separate data migration. Keep the same preset and
+database paths across restarts.
 
-For Production, supply the existing recovery continuation signing key under
+For Production, supply a recovery continuation signing key under
 `CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey`.
-Move the value from `WorkflowsRuntimeEntityFrameworkCore__RecoveryContinuationSigningKey` when updating an
-existing Essentials deployment. Use at least 32 UTF-8 bytes and the same value on every node. The other Docker profiles
+Use at least 32 UTF-8 bytes and the same value on every node. The other Docker profiles
 have their own [feature settings](../README.md#configure-a-deployment).
+
+## Apply the migrations
+
+Under the Production `Validate` policy the host refuses to start until its migrations are applied. The workflow engine
+has its own database, so this takes two runs of the `dotnet-elsa` tool. Install the tool that matches the image, then run
+it inside the image, because the image's package paths only resolve there:
+
+```sh
+docker run --rm -v "$PWD/elsa-cli:/cli" mcr.microsoft.com/dotnet/sdk:10.0 \
+  dotnet tool install dotnet-elsa --tool-path /cli --version <package version> \
+  --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
+
+export ELSA_EF_CONNECTION="<module database>" ELSA_ENGINE_CONNECTION="<Actor Foundation database>"
+docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
+  --entrypoint sh "elsaworkflows/elsa-essentials-host:profile-$ELSA_VERSION" -ec '
+    apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
+    $apply --restore --all
+    $apply --modules ActorFoundation --connection-env ELSA_ENGINE_CONNECTION'
+```
+
+- `--restore` unpacks the image's own packages. Without it the tool does not find the modules.
+- `--environment PostgreSql` reads [`shells.PostgreSql.json`](shells.PostgreSql.json) from the image. The tool does not
+  see the provider settings in the environment preset.
+- For SQLite, use `--provider Sqlite` without `--environment`, mount the data volume at `/app/data`, and point the
+  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-kernel.db`.
+- Leave `--schema` out. The engine uses the default schema of its connection.
 
 ## Workflow execution
 
 The default shell selects `Foundation: BuiltIn` for Native and Flowchart workflows. `Provider` selects the
 database used by that foundation. Its dedicated
 SQLite file is `/app/data/elsa-kernel.db`. Mount a writable volume at `/app/data` to keep workflow
-execution state across container replacement. Run one process per SQLite file. The existing module
-connections still hold workflow definitions, published executables, identity, and other module data.
+execution state across container replacement. Run one process per SQLite file. The module
+connections hold workflow definitions, published executables, identity, and other module data.
 
 To use a dedicated PostgreSQL database for workflow execution, set these feature values under the
 `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__` environment variable prefix.
@@ -66,19 +89,11 @@ To use a dedicated PostgreSQL database for workflow execution, set these feature
 
 The default shell delivers standalone Event, HTTP, Timer and Cron through the prepared Runtime store and
 the same Actor Foundation execution host. Its installed publisher authority pins the configured tenant and
-handoff mode. Use the [one-time Actor store upgrade](../../../docs/user-tasks.md#upgrading-an-actor-store)
-to retain checkpoints and forms when moving from a supported previous store format. Use a fresh dedicated
-Actor Foundation database for other older formats. The host refuses an incompatible store before changing
-its data or schema. Before upgrading, keep a store snapshot or an untouched copy together with the matching
-earlier image for rollback. Workflow definitions, publication and identity keep their existing module connections.
+handoff mode.
 
-Pause standalone sources and settle any pending deliveries with the previous Runtime owner before
-switching a reused workflow-control database. Use its [delivery inspection and recovery controls](../../../docs/standalone-triggers.md)
-to drain accepted work or cancel eligible pending recipients. Use the earlier Runtime owner for history
-and replay of its standalone receipts. If the old queue still has work, keep it with the earlier owner.
-To run the new preview separately, use a fresh workflow-control database, then publish the workflows and
-bind their standalone resources in that deployment. Keep the matching Runtime database or rollback
-snapshot with each Actor Foundation database.
+An Actor Foundation database created by an earlier preview cannot be upgraded, and the host refuses it at startup.
+Start with an empty one. See the
+[release notes](../../../docs/release-notes/4.0-preview.md#the-workflow-engine-uses-ef-migrations-7095).
 
 ## Build
 

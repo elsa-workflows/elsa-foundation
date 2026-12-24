@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using CShells.Configuration;
 using Elsa.Api.Capabilities;
 using Elsa.Events;
@@ -1066,6 +1067,148 @@ public sealed class EfToolingHostTests : IDisposable
         Assert.Equal(["'Acme.Epsilon' declares no SqlServer context."], Details(run.Response));
     }
 
+    [Fact]
+    public async Task Selecting_all_modules_leaves_out_one_without_the_provider_and_says_so()
+    {
+        var fixture = SyntheticEfModules.Build("Acme.Mixed.Modules",
+            new SyntheticModule("Acme.Eta", "AcmeEta", PostgreSql: typeof(object)),
+            new SyntheticModule("Acme.Lambda", "AcmeLambda", PostgreSql: typeof(object)));
+        var closure = new[] { fixture, typeof(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext).Assembly };
+
+        var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "SqlServer", Selection = new { Kind = "all" } }, closure);
+
+        AssertExit(EfToolingExitCode.Success, run);
+        var planned = Assert.Single(run.Response.GetProperty("plan").GetProperty("modules").EnumerateArray());
+        Assert.Equal("Studio.Preferences", planned.GetProperty("module").GetString());
+        Assert.Equal(["'Acme.Eta' does not support SqlServer.", "'Acme.Lambda' does not support SqlServer."],
+            run.Response.GetProperty("skipped").EnumerateArray().Select(line => line.GetString()));
+    }
+
+    [Fact]
+    public async Task Selecting_all_modules_of_a_configured_host_also_leaves_out_and_names_those_without_the_provider()
+    {
+        var fixture = SyntheticEfModules.Build("Acme.Configured.Modules", new SyntheticModule("Acme.Mu", "AcmeMu", PostgreSql: typeof(object)));
+        var assembly = typeof(EfToolingHostTests).Assembly;
+        using var source = new MemoryStream("""{ "CShells": { "Shells": { "default": { "Name": "default", "Features": {} } } } }"""u8.ToArray());
+        using var context = new EfToolingConfigurationContext(EfToolingConfigurationContext.WorkbenchJson, Path.GetDirectoryName(assembly.Location)!,
+            assembly.GetName().Name!, "Production", "default", explicitSelection: true, new ConfigurationBuilder().AddJsonStream(source).Build());
+        using var request = new MemoryStream("""{"version":2,"command":"plan","selection":{"kind":"all"},"provider":"SqlServer"}"""u8.ToArray());
+        using var response = new MemoryStream();
+
+        var exitCode = await EfToolingContextOperation.RunAsync(request, response, context,
+            [assembly, typeof(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext).Assembly, fixture], CancellationToken.None);
+
+        using var document = JsonDocument.Parse(response.ToArray());
+        Assert.True(exitCode == EfToolingExitCode.Success, document.RootElement.ToString());
+        Assert.DoesNotContain("Acme.Mu", document.RootElement.GetProperty("plan").GetProperty("modules").EnumerateArray()
+            .Select(module => module.GetProperty("module").GetString()));
+        Assert.Equal("'Acme.Mu' does not support SqlServer.", Assert.Single(document.RootElement.GetProperty("skipped").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public async Task Selecting_many_modules_leaves_out_one_that_finds_its_own_database_and_naming_it_runs_it()
+    {
+        const string module = ActorFoundationEfModule.ModuleName;
+        // The module says so itself: the shared tooling host has its migrations and none of the features that use it.
+        Assembly[] tooling = [typeof(ActorFoundationDbContext).Assembly, typeof(SecretsDbContext).Assembly];
+        Assembly[] closure = [.. tooling, SyntheticEfModules.BuildModuleFeature("Acme.SelfConnecting", "AcmeEngine", module)];
+        object[] shells = [new { Shell = "default", Feature = "AcmeEngine" }, new { Shell = "default", Feature = "SecretsEntityFrameworkCore", Provider = "Sqlite" }];
+        async Task<(string[] Planned, string[] Skipped)> PlanAsync(object selection, bool features = true)
+        {
+            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "Sqlite", Selection = selection, Shells = features ? shells : null }, features ? closure : tooling);
+            AssertExit(EfToolingExitCode.Success, run);
+            return ([.. run.Response.GetProperty("plan").GetProperty("modules").EnumerateArray().Select(entry => entry.GetProperty("module").GetString()!)],
+                run.Response.TryGetProperty("skipped", out var skipped) ? [.. skipped.EnumerateArray().Select(line => line.GetString()!)] : []);
+        }
+
+        foreach (var (kind, features) in new[] { ("all", true), ("from-host", true), ("all", false) })
+        {
+            var (planned, skipped) = await PlanAsync(new { Kind = kind }, features);
+            Assert.Equal(["Secrets"], planned);
+            Assert.StartsWith($"'{module}' has database settings of its own.", Assert.Single(skipped), StringComparison.Ordinal);
+        }
+        var named = await PlanAsync(new { Kind = "modules", Modules = new[] { module } });
+        Assert.Equal([module], named.Planned);
+        Assert.Empty(named.Skipped);
+
+        // Its tables always go in the default schema of its own connection.
+        foreach (var host in new[] { closure, tooling })
+        {
+            var elsewhere = await RunAsync(new { Version = 1, Command = "plan", Provider = "PostgreSql", Schema = "elsa", Selection = new { Kind = "modules", Modules = new[] { module } } }, host);
+            AssertExit(EfToolingExitCode.ResolutionFailure, elsewhere);
+            Assert.Equal("module-uses-default-schema", elsewhere.Response.GetProperty("error").GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Selecting_many_modules_refuses_when_only_one_that_finds_its_own_database_is_left()
+    {
+        Assembly[] closure =
+        [
+            typeof(ActorFoundationDbContext).Assembly,
+            SyntheticEfModules.BuildModuleFeature("Acme.OnlySelfConnecting", "AcmeOnlyEngine", ActorFoundationEfModule.ModuleName)
+        ];
+
+        foreach (var kind in new[] { "all", "from-host" })
+        {
+            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "Sqlite", Selection = new { Kind = kind }, Shells = new[] { new { Shell = "default", Feature = "AcmeOnlyEngine" } } }, closure);
+
+            AssertExit(EfToolingExitCode.ResolutionFailure, run);
+            Assert.Equal("module-connects-itself", run.Response.GetProperty("error").GetProperty("code").GetString());
+            Assert.Contains($"--modules {ActorFoundationEfModule.ModuleName}", Assert.Single(Details(run.Response)), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Selecting_all_modules_for_a_resource_leaves_out_one_that_finds_its_own_database()
+    {
+        // The test assembly cannot be the host: it declares a module that no feature here uses.
+        var host = SyntheticEfModules.BuildHost(Path.GetDirectoryName(typeof(EfToolingHostTests).Assembly.Location)!, "Acme.Host", typeof(EfToolingHostTestDefaults));
+        Assembly[] closure =
+        [
+            typeof(ActorFoundationDbContext).Assembly, typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+            typeof(RuntimeDbContext).Assembly, typeof(Elsa.Tasks.TasksFeature).Assembly, host,
+            SyntheticEfModules.BuildModuleFeature("Acme.ResourceSelfConnecting", "AcmeResourceEngine", ActorFoundationEfModule.ModuleName)
+        ];
+        using var context = ToolingContextForTestAssembly("""
+            {
+              "ConnectionStrings": { "Main": "Data Source=main.db" },
+              "Elsa": { "Persistence": { "DefaultResource": "primary", "Resources": { "primary": { "Provider": "Sqlite", "ConnectionName": "Main" } } } },
+              "CShells": { "Shells": { "default": { "Name": "default", "Features": { "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {}, "AcmeResourceEngine": {} } } } }
+            }
+            """, host);
+        using var request = new MemoryStream("""{"version":2,"command":"plan","selection":{"kind":"all"},"provider":"Sqlite","resource":"primary"}"""u8.ToArray());
+        using var response = new MemoryStream();
+
+        var exitCode = await EfToolingContextOperation.RunAsync(request, response, context, closure, CancellationToken.None);
+
+        using var document = JsonDocument.Parse(response.ToArray());
+        Assert.True(exitCode == EfToolingExitCode.Success, document.RootElement.ToString());
+        Assert.Equal(["Workflows.Runtime"], document.RootElement.GetProperty("plan").GetProperty("modules").EnumerateArray().Select(module => module.GetProperty("module").GetString()));
+        Assert.StartsWith("'ActorFoundation' has database settings of its own.",
+            Assert.Single(document.RootElement.GetProperty("skipped").EnumerateArray()).GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Selecting_all_modules_refuses_when_none_supports_the_provider_or_another_module_needs_the_missing_one()
+    {
+        var alone = SyntheticEfModules.Build("Acme.Alone.Modules", new SyntheticModule("Acme.Theta", "AcmeTheta", PostgreSql: typeof(object)));
+        var needed = SyntheticEfModules.Build("Acme.Needed.Modules",
+            new SyntheticModule("Acme.Iota", "AcmeIota", PostgreSql: typeof(object)),
+            new SyntheticModule("Acme.Kappa", "AcmeKappa", SqlServer: typeof(object), DependsOn: ["Acme.Iota"]));
+        // An unrelated module with its own database is not the reason, so the refusal stays the same.
+        var unrelated = SyntheticEfModules.Build("Acme.Unrelated.Modules",
+            new SyntheticModule("Acme.Rho", "AcmeRho", SqlServer: typeof(object), ConnectsItself: true));
+
+        foreach (var closure in new Assembly[][] { [alone], [needed], [needed, unrelated] })
+        {
+            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "SqlServer", Selection = new { Kind = "all" } }, closure);
+
+            AssertExit(EfToolingExitCode.ResolutionFailure, run);
+            Assert.Equal("provider-unsupported-for-module", run.Response.GetProperty("error").GetProperty("code").GetString());
+        }
+    }
+
     /// <summary>
     /// A cancelled run is not a refused one. Reporting it as an exit-3 response would tell an operator the
     /// tool rejected their request when it simply never finished it.
@@ -1217,11 +1360,11 @@ public sealed class EfToolingHostTests : IDisposable
         return new(exitCode, response.RootElement.Clone());
     }
 
-    private static EfToolingConfigurationContext ToolingContextForTestAssembly(string json)
+    private static EfToolingConfigurationContext ToolingContextForTestAssembly(string json, Assembly? host = null)
     {
         using var source = new MemoryStream(Encoding.UTF8.GetBytes(json));
         var configuration = new ConfigurationBuilder().AddJsonStream(source).Build();
-        var assembly = typeof(EfToolingHostTests).Assembly;
+        var assembly = host ?? typeof(EfToolingHostTests).Assembly;
         return new EfToolingConfigurationContext(EfToolingConfigurationContext.WorkbenchJson,
             Path.GetDirectoryName(assembly.Location)!, assembly.GetName().Name!, "Production", "default",
             explicitSelection: true, configuration);

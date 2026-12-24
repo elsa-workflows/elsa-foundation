@@ -10,7 +10,7 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class RootChildStatements
 {
-    internal sealed record StoredCascade(long Revision, int Cursor, string Children);
+    internal sealed record StoredCascade(long Revision, int Cursor, string Children, string? Jobs);
     internal sealed record ProofRead(bool SourceReady, int Proof);
 
     internal static RootChildStatements For(KernelDb db) =>
@@ -57,7 +57,7 @@ internal abstract class RootChildStatements
 
     /// <summary>Records the parent's pending cascade over <paramref name="children"/> from <paramref name="cursor"/>.</summary>
     internal abstract Task<int> OpenCascadeAsync(KernelDb db, string reference, long revision, int cursor, string children,
-        CancellationToken token);
+        string? jobs, CancellationToken token);
 
     /// <summary>Enqueues the cascade control <paramref name="id"/> on the parent. Returns how many it wrote.</summary>
     internal abstract Task<int> EnqueueCascadeAsync(KernelDb db, EfStore.WorkerRoot parent, string id, CancellationToken token);

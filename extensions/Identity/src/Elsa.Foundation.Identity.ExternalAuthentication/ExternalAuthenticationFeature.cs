@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Foundation.Identity.ExternalAuthentication;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.external-authentication")]
 [ManifestFeatureCategory("Identity")]
 [ManifestFeatureCategory("Security")]
 [ShellFeature(name: "FoundationIdentityExternalAuthentication", DisplayName = "External authentication",

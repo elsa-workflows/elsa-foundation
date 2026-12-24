@@ -76,9 +76,7 @@ internal sealed partial class PostgresRootAdmission
     {
         if (kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete or Kinds.Recover) || !retentionDelete && !FoundationMetadataLimits.IsOutsideMessageId(operation))
             throw new ArgumentException("Expected a one-way exact-root operator command.");
-        var window = keepFor is { } keep && keep < deduplicationWindow ? keep : deduplicationWindow;
-        ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
-        var windowMs = (long)window.TotalMilliseconds;
+        var windows = RootAdmissionWire.OperatorWindows(deduplicationWindow, keepFor);
         using var attempt = retentionDelete ? null : pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
         await using var db = create();
         RequirePressureProfile(db);
@@ -217,7 +215,7 @@ internal sealed partial class PostgresRootAdmission
                 if (await LiveReceiptAsync() is { } winner) return await ReplayAsync(winner);
                 throw;
             }
-            var until = await statements.ClaimOperatorReceiptAsync(db, tenant, digest, reference, windowMs, retentionMarker, token);
+            var until = await statements.ClaimOperatorReceiptAsync(db, tenant, digest, reference, windows.ReceiptMs, retentionMarker, token);
             if (until is null)
             {
                 // A competing transaction recorded this operation while we qualified the requested root.
@@ -226,7 +224,7 @@ internal sealed partial class PostgresRootAdmission
             }
             var replyAddress = reply?.Address;
             var (id, header) = EncodeOperator(reference, operation, digest, address.Creation, kind, due, terminal, park,
-                park is not null ? (long)deduplicationWindow.TotalMilliseconds : null, thenDelete, retentionDelete, replyAddress, failed?.Proof);
+                park is not null ? windows.ParkMs : null, thenDelete, retentionDelete, replyAddress, failed?.Proof);
             if (await statements.EnqueueOperatorAsync(db, new(id, actor.Partition, address.Id, kind, header, due ?? 0, until.Value, replyAddress),
                     retentionMarker, token) != 1) return null;
             await tx.CommitAsync(token);
@@ -273,45 +271,6 @@ internal sealed partial class PostgresRootAdmission
     internal static bool IsUnavailableSelectedSchema(PostgresException error) =>
         error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn
             or PostgresErrorCodes.InvalidSchemaName or PostgresErrorCodes.WrongObjectType;
-
-    internal static async Task VerifyEstablishedShippedSourceAsync(KernelDb db, CancellationToken token)
-    {
-        // Pin the physical source. A migration holds the exclusive format lock before this check, which also
-        // binds its subsequent node lease read to the shard's actual namespace.
-        EfStore.RefuseSqliteShippedRuntime(db);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: true, token, writesJournal: true, prove: true)
-            ?? throw new StoreFormatException("The task upgrade requires the selected PostgreSQL root source.");
-        await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", token);
-        var bind = await PinAuthoredEventSourceAsync(db, pin.Marker, token);
-        var host = db.PublicEventHost ?? throw new StoreFormatException("The task upgrade requires the configured public Event host.");
-        await RootPublicEventHost.RequireAsync(db, host, bind, token);
-        await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind, token);
-
-        // Reuse the established installer checks under this exact source and discard the verification DDL. Root
-        // authorities must all exist before verification and their definition twins are temporary to this transaction.
-        var transaction = db.Database.CurrentTransaction!;
-        const string verification = "shipped_root_upgrade_verification";
-        await transaction.CreateSavepointAsync(verification, token);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT pg_catalog.set_config('search_path', pg_catalog.quote_ident(nspname) || ',pg_catalog,pg_temp', true)
-            FROM pg_catalog.pg_namespace WHERE oid::bigint = {(long)pin.Namespace}
-            """, token);
-        var tables = await ReadPersistentTablesAsync();
-        await InstallUnderFormatFenceAsync(db, token, existingAuthoritiesOnly: true);
-        await EfStore.InstallRootWorkflowHistoryUnderFormatFenceAsync(db, token);
-        var verifiedTables = await ReadPersistentTablesAsync();
-        if (!tables.SequenceEqual(verifiedTables))
-            throw new StoreFormatException("The selected PostgreSQL store is missing established root tables.");
-        await transaction.RollbackToSavepointAsync(verification, token);
-
-        Task<long[]> ReadPersistentTablesAsync() => db.Database.SqlQuery<long>($"""
-            SELECT relation.oid::bigint AS "Value"
-            FROM pg_catalog.pg_class relation
-            WHERE relation.relnamespace::bigint = {(long)pin.Namespace}
-                AND relation.relkind IN ('r', 'p') AND relation.relpersistence <> 't'
-            ORDER BY relation.oid
-            """).ToArrayAsync(token);
-    }
 
     internal sealed record PinnedMarkSource(uint Marker, uint Namespace, uint Messages);
 

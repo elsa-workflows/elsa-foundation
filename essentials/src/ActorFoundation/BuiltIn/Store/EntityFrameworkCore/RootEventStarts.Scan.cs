@@ -1,3 +1,5 @@
+using Kernel.Foundation.Hosting;
+
 namespace Kernel.EntityFramework;
 
 internal static partial class RootEventStarts
@@ -22,7 +24,7 @@ internal static partial class RootEventStarts
         var rows = await StartTargetStatements.For(db).ReadPendingPageAsync(db, tenant, after, through, limit, bind, token);
         if (!rows[0].SourceReady) throw SourceChanged();
         return rows[0].Ordinal is null ? [] : rows.Select(row => new EventStartScanItem(row.Ordinal!.Value,
-            Project(tenant, new(row.SourceReady, row.Id, row.Slot, row.Revision, row.EventId, row.Key, row.Payload, row.Authority, null, false)))).ToArray();
+            Project(db, tenant, new(row.SourceReady, row.Id, row.Slot, row.Revision, row.EventId, row.Key, row.Payload, row.Authority, null, false)))).ToArray();
     }
 
     private static void RequireScan(KernelDb db, Func<FormattableString, FormattableString>? bind)

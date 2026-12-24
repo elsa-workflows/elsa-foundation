@@ -155,7 +155,7 @@ try {
   const version = "1";
   const note = "Approved during Essentials qualification; Case Preserved";
   const outputName = "ReviewData";
-  const json = "System.Text.Json.JsonElement";
+  const json = "Any";
   const routeId = encodeURIComponent;
   const definitionPath = "/workflows/definitions";
   const button = name => page.getByRole("button", { name, exact: true });
@@ -172,7 +172,7 @@ try {
   assert.equal(await page.evaluate(() => window.isSecureContext), true);
 
   // Form and inbox controls follow the #6501 composed witness; graph wiring follows
-  // studio/tests/acceptance/userTaskAuthoringJourney.ts from pinned source 46a5109b85.
+  // studio/tests/acceptance/userTaskAuthoringJourney.ts.
   stage = "author and publish form";
   const actor = await get("/runtime/user-task-identity");
   assert.ok(actor.userId, "the fixture actor was not available to the assignment picker");
