@@ -153,8 +153,15 @@ class OciLayoutTests(unittest.TestCase):
         self.assertEqual([entry["annotations"]["vnd.docker.reference.digest"] for entry in index[2:]],
                          [entry["digest"] for entry in index[:2]])
         self.assertEqual({tuple(child["predicates"]) for child in joined["children"].values()}, {("provenance", "sbom")})
-        for entry in index[2:]:
-            self.assertTrue(oci_layout.read_blob(output, entry))
+        self.assertEqual({platform: child["manifest"] for platform, child in
+                          oci_layout.verify(output, joined["index"]).items()},
+                         {platform: child["manifest"] for platform, child in joined["children"].items()})
+
+        index[2]["annotations"]["vnd.docker.reference.digest"] = "sha256:" + "0" * 64
+        content = oci_layout.canonical({"schemaVersion": 2, "mediaType": oci_layout.INDEX_TYPE, "manifests": index})
+        digest = "sha256:" + hashlib.sha256(content).hexdigest()
+        oci_layout.blob_path(output, digest).write_bytes(content)
+        self.assertFails("describes no image", oci_layout.verify, output, digest)
 
     def test_attestations_must_describe_the_image(self):
         image_archive(self.amd64, "linux/amd64", predicates=("sbom",), describes="sha256:" + "0" * 64)

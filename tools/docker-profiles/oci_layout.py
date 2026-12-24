@@ -238,14 +238,23 @@ def verify(layout, index_digest, platforms=PLATFORMS):
     index = json.loads(path.read_bytes())
     if index.get("mediaType") != INDEX_TYPE or index.get("schemaVersion") != 2:
         raise ValueError(f"{index_digest} is not an OCI image index")
+    manifests = index.get("manifests", [])
     children = {}
-    for descriptor in index.get("manifests", []):
+    for descriptor in manifests:
+        if is_attestation(descriptor):
+            continue
         record = image_record(layout, descriptor)
         if record["platform"] in children:
             raise ValueError(f"{index_digest} lists {record['platform']} twice")
         children[record["platform"]] = record
     if sorted(children) != sorted(platforms):
         raise ValueError(f"{index_digest} covers {sorted(children)}, expected {sorted(platforms)}")
+    images = {record["manifest"] for record in children.values()}
+    for descriptor in filter(is_attestation, manifests):
+        image = descriptor["annotations"].get("vnd.docker.reference.digest")
+        if image not in images:
+            raise ValueError(f"Attestation {descriptor.get('digest')} describes no image in {index_digest}")
+        attestation_predicates(layout, descriptor, image)
     return children
 
 
