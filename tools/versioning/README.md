@@ -194,7 +194,7 @@ protocol) and the record branch (`IPublishState`, git) behind interfaces; the wo
 
 ```bash
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- plan \
-  --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/versions" [--bootstrap true|false] \
+  --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/versions" [--bootstrap true|false] [--candidate true|false] \
   [--force-advance <ids> --force-reason <text>] [--github-output <file>] [--summary <file>] [--remote origin]
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
   --ref "$GITHUB_REF" --commit "$GITHUB_SHA" --plan-dir "$RUNNER_TEMP/versions" \
@@ -265,6 +265,20 @@ package artifact or feed write; the release path does not pack or publish it.
 
 To rehearse against a scratch feed, run `plan`, pack as the workflow does, and `publish` with `--feed` at the scratch
 feed and `--remote` at a scratch repository, which then holds the record.
+
+## Release candidate
+
+A manual Packages run from a release branch with `candidate: true` packs the packages of a stable release at their
+final versions (spec 150 GA-001, GA-002). It holds the packages [`release-packages.txt`](release-packages.txt) lists,
+every first-party package they reference, and all of Line A when one member is among them. Each one advances past its
+last published version and carries no prerelease label: `4.0.31-preview` becomes `4.0.32`. Every other package stays a
+preview and is left out. The versions follow `publish-state`'s tip, so a preview published afterwards makes the
+candidate stale; compare the `state_commit` in its `plan.json`.
+
+The run uploads the packages, their SBOMs and the plan, and publishes nothing. It is refused on `main`, because image
+builds and the publish job take runs from `main` only. Packing fails when a stable package depends on a prerelease one
+(NU5104). `publish` refuses versions without a prerelease label, so emptying `ElsaPrereleaseLabel` cannot start a
+stable release by accident. The order of a whole release is in [Releasing Elsa 4.0](../../docs/contributing/releasing.md).
 
 ## Repair
 
