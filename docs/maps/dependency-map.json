@@ -1756,6 +1756,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Durable",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Durable/Elsa.ActorFoundation.BuiltIn.Durable.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.ActorFoundation.BuiltIn.Runtime",
           "path": "essentials/src/ActorFoundation/BuiltIn/Runtime/Elsa.ActorFoundation.BuiltIn.Runtime.csproj"
         },
