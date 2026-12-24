@@ -38,7 +38,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
     DisplayName = "Workflows Runtime Kernel In-Process Hosting",
     Description = "Hosts published workflows in-process on the built-in Actor Foundation.",
     DependsOn = new object[] { WorkflowsRuntimeKernelFeature.FeatureName, "JavaScriptJintEngine", "Tasks" })]
-[UsesEfModule(ActorFoundationEfModule.ModuleName, ConnectsItself = true)]
+[UsesEfModule(ActorFoundationEfModule.ModuleName)]
 public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPostConfigureShellServices
 {
     public const string FeatureName = "WorkflowsRuntimeKernelInProcessHosting";

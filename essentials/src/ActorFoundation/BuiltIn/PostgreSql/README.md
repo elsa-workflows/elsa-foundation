@@ -17,7 +17,7 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
   with a timeout and the root's status. The node answers through `PostgresPreviewFoundation.Requests`, in the order it
   sends, so a turn's response reaches its caller before the turn's end.
 
-- `PostgresPreviewHosting.CreateShippedContext` selects the shipped format: the format 17 operator chain, Native jobs
+- `PostgresPreviewHosting.CreateShippedContext` selects a format that only tests use: the format 17 operator chain, Native jobs
   with timed settlement, direct held replies, Park opening, inspection, arrivals and one-page Recover.
   `InstallPreviewRootSchemaAsync` also installs workflow history. The node takes `requests` for held replies.
   `PostgresPreviewHosting.CreateRequests` makes them before the store is opened, and the host hands the same requests to
@@ -28,7 +28,8 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
   and still accepts a selected Terminate.
 - `PostgresPreviewHosting.PrepareStoreAsync` readies the store that Elsa ships, after `ActorFoundationMigrations` created or
   validated its tables. It writes the starting rows of a new store, or checks that an existing one belongs to this host.
-  The tables may share a database with other modules.
+  Open this store with `PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext`: pass that context to `StartAsync` and
+  `OpenFoundationAsync`. A context from `CreateShippedContext` is refused. The tables may share a database with other modules.
 - `PostgresPreviewHosting.InstallShippedAsync` readies a dedicated database for a format that only tests use: an empty database is installed, and one whose store marker is the
   shipped format is installed again, which completes a first install that was cut short and changes nothing in a whole
   one. Any other is refused, naming what it holds, with the advice to recreate it empty. Objects of PostgreSQL extensions
