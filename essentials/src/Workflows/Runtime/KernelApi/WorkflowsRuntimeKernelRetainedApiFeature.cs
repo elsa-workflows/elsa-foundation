@@ -96,6 +96,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         services.AddScoped<KernelRunManagementAccess>();
         services.TryAddScoped<IRuntimePreparedStandaloneRunReader, KernelPreparedStandaloneRunReader>();
         services.AddScoped<KernelActivityTimeline>();
+        services.AddScoped<KernelStepNames>();
         services.AddScoped<KernelHistoryCursor>();
         services.AddScoped<KernelPlaybackCursor>();
         services.AddApiCapabilitySource<KernelHistoryCapabilitySource>();
