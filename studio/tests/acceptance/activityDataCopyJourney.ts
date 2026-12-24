@@ -247,6 +247,13 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 5);
       expect((await s.saved(created)).state).toEqual(beforePaste); await capture(page, info, `${role}-paste-undo`);
       await page.getByRole("button", { name: "Redo", exact: true }).click(); await waitCount(created, 7);
+      expect((await s.saved(created)).state).toEqual(afterPaste);
+      // Two pastes in quick succession are two Undo steps.
+      await node("consumer").press("ControlOrMeta+v"); await page.keyboard.press("ControlOrMeta+v"); await waitCount(created, 11);
+      await capture(page, info, `${role}-two-pastes`);
+      await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 9);
+      await capture(page, info, `${role}-two-pastes-undo-one`);
+      await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 7);
       expect((await s.saved(created)).state).toEqual(afterPaste); await s.select(pastedConsumer.nodeId);
       await captureReference(role, `${role}-paste-redo`);
       if (sequencePairs) {
