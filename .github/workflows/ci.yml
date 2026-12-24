@@ -5,7 +5,7 @@ name: CI
 # splitting the required contexts across draft/ready suites can block protected merges (#3708).
 # Focused manual runs select a suite below.
 # Path filters live in tools/ci/workflow-paths.json and are applied by plan-scope.
-# CI starts by itself only for main: pull requests to it and pushes on it. An initiative branch
+# CI starts by itself only for main: pull requests to it, its merge queue and pushes on it. An initiative branch
 # (docs/contributing/initiatives.md) and the pull requests into it run no CI of their own (spec 1251): those pull
 # requests carry the local affected-tests summary (tools/ci/local_tests.py), and the coordinator starts this workflow
 # by hand on the initiative branch (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`).
@@ -30,6 +30,12 @@ on:
     branches:
       - main
   push:
+    branches:
+      - main
+  # A merge-queue entry: the pull request merged onto main and the entries ahead of it, on a gh-readonly-queue ref.
+  # Build & test on that commit is what lets the queue land it, so without this trigger every entry times out (#3786).
+  merge_group:
+    types: [checks_requested]
     branches:
       - main
   workflow_dispatch:
@@ -422,9 +428,10 @@ jobs:
             echo "::error::Studio frontend lint, typecheck & unit tests did not succeed ($STUDIO_FRONTEND)."; exit 1
           fi
       # Generated maps runs on every pull request, documentation-only ones included, so it is checked before the fast
-      # path. Only on a pull request: on a push or the nightly run, stale filters stay out of `alert` (see generated-maps).
+      # path. Only on a pull request or a merge-queue entry: on a push or the nightly run, stale filters stay out of
+      # `alert` (see generated-maps). Two pull requests can each pass and still leave the filters stale together.
       - name: Verify the generated maps
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
           MAPS: ${{ needs.generated-maps.result }}
         run: |
@@ -926,8 +933,8 @@ jobs:
   #
   # Build & test needs this job on a pull request (lean CI); the required context "Generated maps fresh" is now the
   # pass-through stub below. Until #2622 it lived in maps.yml and the filter check in solution-filters.yml ("Solution
-  # filters fresh"); both were folded in here to cut the workflows a push queues. It runs on pull_request, push to
-  # main and this workflow's schedule, on every PR including documentation-only ones.
+  # filters fresh"); both were folded in here to cut the workflows a push queues. It runs on pull_request, merge_group,
+  # push to main and this workflow's schedule, on every PR including documentation-only ones.
   #
   # A failure of this job alone files no alert issue (alert needs it only to recognise that case), as the former maps
   # workflow also kept these failures separate: stale filters are a request to open a refresh PR, and the actionable output is the refresh
