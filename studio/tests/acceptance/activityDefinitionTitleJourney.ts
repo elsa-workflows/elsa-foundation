@@ -24,6 +24,7 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
   await capture(page, info, "activity-created");
   const moreActions = page.locator(".ad-authoring-more-actions > summary");
   await moreActions.press("Enter");
+  await page.locator(".ad-authoring-advanced > summary").press("Enter");
   await page.getByRole("button", { name: "Validate saved revision", exact: true }).press("Enter");
   await expect(moreActions).toBeFocused();
   await expect(page.locator(".ad-authoring-more-actions")).toHaveJSProperty("open", true);
