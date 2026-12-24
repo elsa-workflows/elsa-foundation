@@ -36,7 +36,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
     name: FeatureName,
     DisplayName = "Workflows Runtime Kernel In-Process Hosting",
     Description = "Hosts published workflows in-process on the built-in Actor Foundation.",
-    DependsOn = new object[] { WorkflowsRuntimeKernelFeature.FeatureName, "JavaScriptJintEngine", "Tasks" })]
+    DependsOn = new object[] { WorkflowsRuntimeKernelFeature.FeatureName, "Tasks" })]
 [UsesEfModule(ActorFoundationEfModule.ModuleName)]
 public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPostConfigureShellServices
 {
@@ -224,14 +224,19 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.TryAddSingleton<Elsa.Activities.IWorkflowWaits>(sp =>
             new KernelWorkflowWaits(sp.GetRequiredService<KernelShellRuntime>(), tenant));
         // The mapper binds the registered factory. The invoker admits it within this activation's service scope.
-        services.AddSingleton(new RegisteredLeafInvocation(types: null));
+        services.AddSingleton(new RegisteredLeafInvocation());
         // #6396: an installed activity with a connection input resolves the connection through a service that registers the
         // revealed credentials with the mask, under the activity's invocation; RegisteredLeafInvocation masks fault text with it.
         // Scoped, so it holds only the values of the run whose scope it belongs to.
         services.TryAddScoped<IRuntimeSecretMask, Elsa.Workflows.Runtime.Services.Values.DefaultRuntimeSecretMask>();
         // #6396: the installed-activity runner closes it for a run of another tenant; connection applicators read it. A direct
         // Test Run of this shell belongs to its tenant and keeps it open (spec 1261).
-        services.TryAddScoped<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>();
+        services.TryAddScoped<WorkflowConnectionAdmission>();
+        services.TryAddKeyedScoped<Func<WorkflowConnectionAdmission, string?>>(typeof(WorkflowConnectionAdmission), (provider, _) =>
+        {
+            var admission = provider.GetRequiredService<WorkflowConnectionAdmission>();
+            return current => ReferenceEquals(current, admission) ? admission.InvocationId : null;
+        });
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         services.AddSingleton(new WorkflowScheduleCutoverClock(persistenceScope, storage.ReadClockAsync));
@@ -242,8 +247,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             return new KernelServing(capabilities: new KernelHostCapabilities(Schedules: servesSchedules, Timers: true,
                     Children: true, SelfSends: true, RequestWaits: true)
                 {
-                    RequestEndpoints = ServesRequestEndpoints(sp),
-                    Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
+                    RequestEndpoints = ServesRequestEndpoints(sp)
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
                     Elsa.Activities.TriggerReach.Request).ToArray(),
@@ -264,8 +268,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(sp => new KernelEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(),
             new(persistenceScope, tenant.Tenant), tenant, sp.GetRequiredService<KernelServing>().Capabilities,
             () => storage.BindEventStarts(tenant), sp.GetService<TimeProvider>() ?? TimeProvider.System,
-            sp.GetRequiredService<ILogger<KernelEventPublicationRelay>>(), retainsReceipts: true, orderedScan: true,
-            adoptExisting: true));
+            sp.GetRequiredService<ILogger<KernelEventPublicationRelay>>(), retainsReceipts: true, orderedScan: true));
         services.AddSingleton<IKernelEventPublicationRegistration>(sp => sp.GetRequiredService<KernelEventPublicationRelay>());
         services.AddEfMigrateOptions();
         services.AddSingleton(sp =>
@@ -274,8 +277,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant,
-            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture,
-            sp.GetService<Elsa.Activities.ActivityKeyRegistry>());
+            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture);
         });
         if (storage.ServesStandaloneSources)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();

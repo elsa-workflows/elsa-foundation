@@ -34,6 +34,24 @@ public sealed class CompositeConformanceTests
             return Task.CompletedTask;
         }));
 
+    [Fact]
+    public Task Sequence_propagates_break_without_scheduling_its_successor() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<SequenceActivity>(() => new(), run =>
+        {
+            var context = new Contract.ActivityExecutionContext("run", "sequence", "", 0, "effect");
+            var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
+                { [SequenceActivity.ActivitiesSlotName] = ["branch", "never"] }, new Dictionary<string, JsonElement>(),
+                Structure("branch", "never"));
+            Assert.Null(run.StartComposite(context, inputs));
+            var branch = Assert.Single(run.Running);
+            Assert.Equal("branch", branch.Child);
+
+            var completed = run.CompleteChild(context, inputs, Completed(branch) with { Outcomes = ["Done", "Break"] });
+            Assert.Equal("Break", completed?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
     private static JsonElement Structure(params string[] activities) => JsonSerializer.SerializeToElement(new { activities });
 
     private static Contract.ChildCompleted Completed(Contract.ChildActivation child) =>

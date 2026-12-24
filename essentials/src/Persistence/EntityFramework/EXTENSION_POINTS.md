@@ -93,6 +93,12 @@ module author declares one on their own assembly with no Elsa PR required.
 that provider is unsupported for the module rather than a missing case. See the package README's table for
 both types.
 
+A provider context may implement `IEfMigrationPrecondition` to refuse databases that its migrations cannot continue from:
+
+- `GetRefusalAsync` returns the reason, or null. `apply`, `validate` and a host's startup ask it before anything else. `validate`
+  exits with code 1 and `incompatible-store`. `apply` runs none of that module's migrations; modules before it may already have migrated.
+- `GetScriptSql` returns SQL that runs first in every transaction of a generated PostgreSQL script, and must fail on such a database.
+
 ## Schema family declaration
 
 An assembly-level `[EfSchemaFamily(name, module, currentVersion, Upcasters = ...)]` (`AllowMultiple`) is a schema

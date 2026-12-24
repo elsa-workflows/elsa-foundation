@@ -219,7 +219,7 @@ public sealed class SlackErrorTests
 
     private sealed class RefusingApplicator(Exception refusal) : IHttpConnectionApplicator
     {
-        public ValueTask ApplyAsync(HttpRequestMessage request, ConnectionReference? connection, ActivityExecutionContext context,
+        public ValueTask ApplyAsync(HttpRequestMessage request, ConnectionReference? connection,
             CancellationToken cancellationToken = default) => throw refusal;
     }
 }

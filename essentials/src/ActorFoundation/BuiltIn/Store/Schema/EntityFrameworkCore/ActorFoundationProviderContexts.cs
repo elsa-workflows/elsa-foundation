@@ -5,9 +5,15 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
-public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFoundationPostgreSqlDbContext> options) : ActorFoundationDbContext(options)
+public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFoundationPostgreSqlDbContext> options) : ActorFoundationDbContext(options),
+    IEfMigrationPrecondition
 {
     public const string ExpectedProviderName = EfProviderNames.PostgreSql;
+
+    string? IEfMigrationPrecondition.GetScriptSql() => ActorFoundationScriptPrecondition.PostgreSql(this);
+
+    Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => ActorFoundationStorePrecondition.GetRefusalAsync(
+        this, "SELECT to_regclass('\"KernelStoreVersions\"') IS NOT NULL AS \"Value\"", cancellationToken);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
@@ -19,7 +25,12 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
 
         modelBuilder.Entity<RootBirthEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootBirths_Tenant", Tenant));
         modelBuilder.Entity<RetentionPolicyEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRetentionPolicies_Tenant", Tenant));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "\"Cursor\" < jsonb_array_length(\"Children\")"));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", """
+            "Cursor" < jsonb_array_length("Children") + coalesce(jsonb_array_length("Jobs"->'Entries'), 0)
+            """));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Jobs", """
+            "Jobs" IS NULL OR coalesce(jsonb_array_length("Jobs"->'Entries') > 0, false)
+            """));
 
         modelBuilder.Entity<JournalEntryEntity>(b =>
         {
@@ -42,22 +53,33 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
 
         // JSON the database reads into has a type of its own, without an order.
         PropertyBuilder<string>[] documents = [modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Type),
-            modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Labels), modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Children)];
+            modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Labels), modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Children),
+            modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Jobs)];
         foreach (var document in documents) document.HasColumnType("jsonb").Metadata.SetCollation(null);
     }
 
     private const string Tenant = "length(\"Tenant\") BETWEEN 1 AND 64 AND \"Tenant\" !~ '[^a-z0-9-]'";
 }
 
-public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundationSqliteDbContext> options) : ActorFoundationDbContext(options)
+public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundationSqliteDbContext> options) : ActorFoundationDbContext(options),
+    IEfMigrationPrecondition
 {
     public const string ExpectedProviderName = EfProviderNames.Sqlite;
+
+    Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => ActorFoundationStorePrecondition.GetRefusalAsync(
+        this, "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'KernelStoreVersions') AS \"Value\"", cancellationToken);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<RootBirthEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootBirths_Tenant", Tenant));
         modelBuilder.Entity<RetentionPolicyEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRetentionPolicies_Tenant", Tenant));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "json_valid(\"Children\") AND \"Cursor\" < json_array_length(\"Children\")"));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", """
+            json_valid("Children") AND json_type("Children") = 'array' AND
+            "Cursor" < json_array_length("Children") + coalesce(json_array_length("Jobs", '$.Entries'), 0)
+            """));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Jobs", """
+            "Jobs" IS NULL OR json_valid("Jobs") AND coalesce(json_array_length("Jobs", '$.Entries') > 0, false)
+            """));
 
         // Removing an actor from the list removes its history with it. The PostgreSQL store deletes both.
         modelBuilder.Entity<WorkflowHistoryEntity>().HasOne<ActorListItemEntity>().WithMany()

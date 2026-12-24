@@ -3,6 +3,7 @@ using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Options;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
@@ -584,17 +585,13 @@ public sealed class KernelCoordinatorTests
     }
 
     [Fact]
-    public async Task A_restart_serves_an_installed_activity_before_the_shell_registers_its_types()
+    public async Task A_restart_serves_the_installed_version_and_refuses_an_unregistered_pin()
     {
-        using var host = new Host(capabilities: KernelHostCapabilities.All with
-        {
-            HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
-        }, installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
+        using var host = new Host(installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
         var custom = ExecutableOf("custom@1", "custom", InstalledActivityTests.Installed("producer"));
         Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(custom, "custom-1")).Outcome);
 
-        // Publications are restored before the shell's startup tasks fill its type registry.
-        host.Restart(KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry()) });
+        host.Restart();
         var restored = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
         var refused = await host.ActivateAsync(ExecutableOf("other@1", "other", InstalledActivityTests.Installed("producer", version: "2.0.0")), "other-1");
 
@@ -1049,6 +1046,201 @@ public sealed class KernelCoordinatorTests
     });
 
     [Fact]
+    public async Task A_registered_leaf_without_background_cannot_activate_or_reopen_with_background_placement()
+    {
+        var services = new ServiceCollection();
+        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.LeafActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All);
+        Assert.Null(registration.Descriptor.Background);
+
+        var activity = registration.Descriptor;
+        var descriptor = new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1",
+            System.Text.Json.JsonSerializer.SerializeToElement(activity));
+        var background = ExecutableOf("leaf@1", "leaf", new ExecutableNode("leaf", "leaf", activity.Type, activity.Version,
+            descriptor, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>(), ActivityExecutionPlacement.Background));
+        using var host = new Host();
+        var coordinator = host.NewCoordinator(host.Switch, activityRegistry: registry);
+
+        var rejected = await host.ActivateAsync(background, "leaf-background", coordinator: coordinator);
+
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, rejected.FailedStep);
+        Assert.Contains("[Background]", rejected.Diagnostic, StringComparison.Ordinal);
+        Assert.Null(rejected.Slot.ActiveActivationId);
+        Assert.Null(await host.ReferenceAsync("leaf-background"));
+        Assert.False(host.Serving.Registry.Contains(background.Identity.ArtifactId));
+        var reopened = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
+            await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, background.Identity.ArtifactId));
+        Assert.Equal("leaf", reopened.Node);
+        Assert.Contains("[Background]", reopened.Reason, StringComparison.Ordinal);
+
+        var inline = ExecutableOf("leaf@2", "leaf", new ExecutableNode("leaf", "leaf", activity.Type, activity.Version,
+            descriptor, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>()));
+        Assert.True((await host.ActivateAsync(inline, "leaf-inline", coordinator: coordinator)).Succeeded);
+        Assert.False((await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, inline.Identity.ArtifactId))!.Root.Background);
+    }
+
+    [Theory]
+    [InlineData("1.0.0", true)]
+    [InlineData("1.1.0", true)]
+    [InlineData("1.1.0", false)]
+    public async Task A_pinned_registered_worker_cannot_be_replaced_by_an_inline_leaf(string replacementVersion, bool typed)
+    {
+        var services = new ServiceCollection();
+        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCredentialAndBackgroundTests.TimeoutByProperty>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var original = Assert.Single(scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>().All);
+        var pinned = original.Descriptor with { Result = typed ? original.Descriptor.Result : null };
+        var executable = RegisteredWorkerArtifact(pinned);
+        Assert.Equal(ActivityExecutionPlacement.Inline, executable.RootActivity.ExecutionPlacement);
+        var drift = new Elsa.Activities.ActivityRegistry([new(pinned with { Version = replacementVersion, Background = null }, original.Create)]);
+        using var host = new Host();
+        var coordinator = host.NewCoordinator(host.Switch, activityRegistry: drift);
+
+        var refused = await host.ActivateAsync(executable, "worker-missing", coordinator: coordinator);
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, refused.FailedStep);
+        Assert.Contains("pinned background placement", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Null(await host.ReferenceAsync("worker-missing"));
+        Assert.False(host.Serving.Registry.Contains(executable.Identity.ArtifactId));
+
+        var previousRegistry = new Elsa.Activities.ActivityRegistry([new(pinned, original.Create)]);
+        var previous = host.NewCoordinator(host.Switch, activityRegistry: previousRegistry);
+        Assert.True((await host.ActivateAsync(executable, "worker-original", coordinator: previous)).Succeeded);
+        var originalWorkflow = (await NativeExecutableMapper.MapStoredAsync(host.Executables, previousRegistry, executable.Identity.ArtifactId))!;
+        var queued = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(originalWorkflow)), originalWorkflow);
+        Assert.Single(queued.Jobs);
+
+        host.Restart();
+        var cold = host.NewCoordinator(host.Switch, activityRegistry: drift);
+        var restored = Assert.Single(await cold.ServeActiveSlotsAsync());
+        Assert.Equal(WorkflowActivationStep.ActivityRegistration, restored.FailedStep);
+        Assert.False(host.Serving.Registry.Contains(executable.Identity.ArtifactId));
+        var read = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
+            await NativeExecutableMapper.MapStoredAsync(host.Executables, drift, executable.Identity.ArtifactId));
+        Assert.Equal("worker", read.Node);
+        Assert.Contains("pinned background placement", read.Reason, StringComparison.Ordinal);
+
+        var calls = 0;
+        var model = ReloadWorker(host, drift, (call, token) =>
+        {
+            calls++;
+            return new(new Native.Transition(Native.TransitionKind.Complete));
+        });
+        var rejectedJob = await Assert.ThrowsAsync<NativeMappingRefusedException>(() => queued.FinishJobsAsync(model));
+        Assert.Contains("pinned background placement", rejectedJob.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task A_pinned_registered_worker_reopens_with_its_queued_job_on_a_compatible_upgrade()
+    {
+        var services = new ServiceCollection();
+        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCredentialAndBackgroundTests.TimeoutByProperty>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var original = Assert.Single(scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>().All);
+        using var host = new Host();
+        var executable = RegisteredWorkerArtifact(original.Descriptor);
+        await host.Executables.SaveAsync(executable);
+        var before = (await NativeExecutableMapper.MapStoredAsync(host.Executables,
+            scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>(), executable.Identity.ArtifactId))!;
+        var queued = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(before)), before);
+        var arguments = System.Text.Json.JsonSerializer.Deserialize<Native.BackgroundArgs>(Assert.Single(queued.Jobs).Arguments!)!;
+        var deadline = Assert.Single(queued.Native.Waits).Value.Job!.Deadline;
+        Assert.Equal(NativeTurn.DefaultNow + 1_000, deadline);
+
+        var upgraded = new Elsa.Activities.ActivityRegistry([new(original.Descriptor with { Version = "1.1.0" }, original.Create)]);
+        var coordinator = host.NewCoordinator(host.Switch, activityRegistry: upgraded);
+        Assert.True((await host.ActivateAsync(executable, "compatible-worker", coordinator: coordinator)).Succeeded);
+        var calls = 0;
+        var invoker = new RegisteredLeafInvocation();
+        var reopened = ReloadWorker(host, upgraded, (call, token) =>
+        {
+            calls++;
+            Assert.Equal(arguments.EffectKey, call.EffectKey);
+            return invoker.RunAsync(scope.ServiceProvider, call, token);
+        });
+        var completed = await queued.FinishJobsAsync(reopened);
+
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal(1, calls);
+    }
+
+    private static WorkflowExecutable RegisteredWorkerArtifact(Elsa.Activities.ActivityDescriptor activity)
+    {
+        const string consumer = Elsa.Activities.ActivityRegistry.CatalogConsumer;
+        var payload = System.Text.Json.JsonSerializer.SerializeToElement(activity, Elsa.Serialization.Core.JsonBaseline.Options);
+        var contract = activity.Result is null ? null : new ActivityContract(activity.Type, activity.Version, consumer, payload,
+            [new("timeout", "Timeout", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default)],
+            new ActivityResultContract(new ValueTypeDescriptor("String"), true, ActivityValuePolicy.Default, []), activity.Outcomes,
+            new ActivityActivationRequirement(consumer, activity.Type), SideEffectProfile.External, supportsBackgroundExecution: true);
+        return ExecutableOf("worker@1", "worker", new ExecutableNode("worker", "worker", activity.Type, activity.Version,
+            consumer, payload, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract));
+    }
+
+    private static Native.NativeExecutionModel ReloadWorker(Host host, Elsa.Activities.IActivityRegistry registry,
+        Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> worker) =>
+        new(new Native.WorkflowRegistry(), new FixtureNativeOptions
+        {
+            ResolveWorkflow = async (id, token) => NativeExecutableMapper.MapForRun(
+                (await host.Executables.FindAsync(id, token))!, KernelHostCapabilities.All, definition: null, activityRegistry: registry),
+            RunRegisteredLeaf = worker
+        });
+
+    [Fact]
+    public async Task A_historical_clr_leaf_keeps_its_authored_background_placement()
+    {
+        var original = WriteLine("write", Literal("text", "legacy placement"));
+        var contract = original.ActivityContract!;
+        var pinned = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
+            contract.DescriptorPayload, contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation,
+            contract.SideEffectProfile, supportsBackgroundExecution: true);
+        var descriptor = new RuntimeActivityDescriptor(original.DescriptorType, original.DescriptorSchemaVersion, original.DescriptorPayload);
+        var executable = ExecutableOf("historical@1", "historical", new ExecutableNode(original.ExecutableNodeId, original.AuthoredActivityId,
+            original.ActivityType, original.ActivityTypeVersion, descriptor, original.InputBindings, original.OutputCaptures,
+            original.Metadata, ActivityExecutionPlacement.Background, activityContract: pinned));
+        using var host = new Host();
+
+        Assert.True((await host.ActivateAsync(executable, "historical-background")).Succeeded);
+
+        var reopened = await NativeExecutableMapper.MapStoredAsync(host.Executables, host.Coordinator.ActivityRegistry!, executable.Identity.ArtifactId);
+        Assert.True(reopened!.Root.Background);
+        Assert.Equal(new Native.NativeBackgroundPlacement(), reopened.Root.Hosted!.Background);
+    }
+
+    [Fact]
+    public async Task A_compiled_clr_leaf_cannot_activate_or_reopen_without_an_installed_registration()
+    {
+        using var host = new Host();
+        var executable = ExecutableOf("leaf@1", "leaf", WriteLine("write", Literal("text", "must not run")));
+        var coordinator = host.NewCoordinator(host.Switch, useStandaloneMapper: true);
+
+        var rejected = await host.ActivateAsync(executable, "leaf-1", coordinator: coordinator);
+
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, rejected.FailedStep);
+        Assert.Null(rejected.Slot.ActiveActivationId);
+        Assert.Null(await host.ReferenceAsync("leaf-1"));
+        Assert.False(host.Serving.Registry.Contains(executable.Identity.ArtifactId));
+
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var refused = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
+            await NativeExecutableMapper.MapStoredAsync(store, executable.Identity.ArtifactId));
+        Assert.Equal("write", refused.Node);
+        Assert.True(refused.IsRegistrationRefusal);
+        Assert.Contains("Elsa.WriteLine", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_public_coordinator_and_resolver_require_a_registration_for_a_module_composite()
     {
         using var host = new Host();
@@ -1151,7 +1343,7 @@ public sealed class KernelCoordinatorTests
 
         // The refusal names the node by its display name, as every mapping refusal does.
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait a moment' (pause): {KernelHostCapabilities.DelayUnavailable}",
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait a moment' (pause): {FixtureDelayUnavailable}",
             refused.Diagnostic);
         Assert.Null(refused.Slot.ActiveActivationId);
         Assert.Null(await host.ReferenceAsync("pauses-1"));
@@ -1168,7 +1360,7 @@ public sealed class KernelCoordinatorTests
         var refused = await host.ActivateAsync(Dispatches("dispatches@1", wait), "dispatches-1");
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'call': {KernelHostCapabilities.DispatchUnavailable}", refused.Diagnostic);
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'call': {FixtureDispatchUnavailable}", refused.Diagnostic);
         Assert.Null(refused.Slot.ActiveActivationId);
     }
 
@@ -1192,7 +1384,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.False(served.Succeeded);
         Assert.Equal(WorkflowActivationStep.ActivityRegistration, served.FailedStep);
-        Assert.Contains(KernelHostCapabilities.DelayUnavailable, served.Diagnostic, StringComparison.Ordinal);
+        Assert.Contains(FixtureDelayUnavailable, served.Diagnostic, StringComparison.Ordinal);
         Assert.False(host.Serving.Registry.Contains("pauses@1"));
 
         var replacement = await host.ActivateAsync(ExecutableOf("pauses@2", "pauses", WriteLine("line", Literal("text", "Can run"))), "pauses-2");

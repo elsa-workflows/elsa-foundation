@@ -8,15 +8,6 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     private const string RootWorkerAssignmentsTable = "FoundationWorkerAssignments";
-    private const string RootWorkerAssignmentSlotIndex = "IX_FoundationWorkerAssignments_OriginSlot";
-    private const string WorkerAssignmentSlotColumns = """
-        ("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL
-        """;
-
-    private const string WorkerCompletionPendingIndex = "IX_FoundationWorkerAssignments_PendingResult";
-    private const string WorkerCompletionPendingColumns = """
-        ("Partition", "Tenant", "Actor", "Creation", "Generation") WHERE "PendingResult" IS NOT NULL
-        """;
 
     private static string WorkerAssignmentColumns(bool sqlite)
     {
@@ -44,47 +35,12 @@ public sealed partial class EfStore
 
     internal static async Task InstallPostgresWorkerAssignmentsAsync(KernelDb db, CancellationToken token)
     {
+        var indexes = WorkerIndexesFor(db);
         await db.Database.ExecuteSqlRawAsync($"""
             CREATE TABLE IF NOT EXISTS "{RootWorkerAssignmentsTable}" ({WorkerAssignmentColumns(sqlite: false)});
-            CREATE UNIQUE INDEX IF NOT EXISTS "{RootWorkerAssignmentSlotIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerAssignmentSlotColumns};
-            CREATE INDEX IF NOT EXISTS "{WorkerCompletionPendingIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerCompletionPendingColumns};
+            {string.Join('\n', indexes.Select(CreatePostgresWorkerIndex))}
             """, token);
-        if (db.UsesRootWorkerPickup)
-        {
-            await db.Database.ExecuteSqlRawAsync($"""
-                CREATE INDEX IF NOT EXISTS "{ReceiptDueIndex}" ON "{RootWorkerAssignmentsTable}" {ReceiptDueColumns};
-                CREATE INDEX IF NOT EXISTS "{WorkerPickupIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerPickupIndexColumns};
-                """, token);
-            await RequirePostgresWorkerPickupIndexesAsync(db, token);
-        }
-        else await RequirePostgresAssignmentSlotIndexAsync(db, token);
-    }
-
-    internal static async Task RequirePostgresWorkerPickupIndexesAsync(KernelDb db, CancellationToken token)
-    {
-        if (!db.UsesRootWorkerPickup) return;
-        await RequirePostgresAssignmentSlotIndexAsync(db, token);
-        await RequirePostgresWorkerPickupIndexAsync(db, token);
-        await RequireReceiptDueIndexAsync(db, token);
-    }
-
-    // The slot invariant depends on this unique partial index, even on an already initialized store.
-    private static async Task RequirePostgresAssignmentSlotIndexAsync(KernelDb db, CancellationToken token)
-    {
-        if (!await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (
-                SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
-                WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass AND c.relname = {RootWorkerAssignmentSlotIndex}
-                    AND i.indisunique AND i.indisvalid AND i.indimmediate AND i.indnkeyatts = 5 AND i.indnatts = 5
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 1, true) = '"Tenant"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 2, true) = '"OriginPartition"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 3, true) = '"OriginActor"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 4, true) = '"OriginCreation"'
-                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 5, true) = '"Slot"'
-                    AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"Slot" IS NOT NULL'
-            ) AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The PostgreSQL worker assignment slot constraint differs from this build.");
+        await RequirePostgresWorkerIndexesAsync(db, indexes, token);
     }
 
     // The qualification host classifies its own work-carrier type. The provider takes its origin from
@@ -221,7 +177,7 @@ public sealed partial class EfStore
                     AND "Generation" = {job.Generation} AND "JobKey" = {storedKey} AND "Slot" IS NULL AND "AttemptNumber" = {queued.AttemptNumber}
                 """, token) != 1) return null;
         }
-        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation && error.ConstraintName == RootWorkerAssignmentSlotIndex)
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation && error.ConstraintName == OriginSlotIndex.Name)
         {
             // A different job acquired the same origin's final slot in a concurrent transaction.
             return null;
@@ -386,7 +342,7 @@ public sealed partial class EfStore
             : await db.Database.BeginTransactionAsync(token);
         try
         {
-            if (pg) await RequirePostgresAssignmentSlotIndexAsync(db, token);
+            if (pg) await RequirePostgresWorkerIndexAsync(db, OriginSlotIndex, token);
             else await RequireSqliteOperationalFormatAsync(db, token);
             return tx;
         }

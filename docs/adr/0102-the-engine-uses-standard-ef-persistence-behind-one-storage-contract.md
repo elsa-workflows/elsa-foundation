@@ -7,11 +7,13 @@ date: 2026-12-23
 
 Status: accepted (23 December 2026). The direction is the owner's decision of 23 December 2026
 ([Decided by the owner](#decided-by-the-owner)). The owner approved the design below the same day.
+Amended 24 December 2026: startup also checks the [worker indexes](#worker-indexes).
 
 ## In short
 
 - Every engine table is in the EF Core model and is created by normal EF migrations.
 - The application applies migrations at startup, or refuses to start while any are pending. The host chooses.
+- Startup also refuses a store whose worker indexes are missing or changed.
 - The database holds no triggers. The rules they enforced move into C#, with tests.
 - Plain EF is the default. The busiest save uses one generic writer that builds its SQL from the EF model. Any other custom SQL needs a measurement.
 - The engine reaches storage through one contract without EF types, so a MongoDB provider can implement it.
@@ -41,7 +43,7 @@ and fires each at its time (`BuiltIn/Durable/Worker.cs`). This design keeps that
 23 December 2026:
 
 1. The engine gets normal EF migrations.
-2. Startup checks pending migrations and the version marker only. A host set to migrate does so. A host set not to
+2. Startup checks pending migrations and the version marker only (amended on 24 December, see [below](#worker-indexes)). A host set to migrate does so. A host set not to
    migrate fails at startup while any migration is pending.
 3. The comparison of the installed catalog with an expected copy is removed.
 4. EF knows every table. EF Core is one implementation of the persistence contract; MongoDB and later providers must be possible.
@@ -50,6 +52,10 @@ and fires each at its time (`BuiltIn/Durable/Worker.cs`). This design keeps that
 7. The design in this document is approved.
 8. The engine's tables are exempt from the version column of #2119. The marker versions the whole store.
 9. #6993 finishes first. Slice 4 waits for it.
+
+24 December 2026:
+
+10. Startup also checks that the worker indexes exist. This amends decision 2. Decision 3 stands: nothing else in the catalog is compared.
 
 ## Evidence
 
@@ -105,14 +111,30 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 - `dotnet elsa persistence ... --all` fails today when a module lacks the chosen provider. Until slice 6 adds SQL Server and MySQL, it skips
   the engine on those two and says so. A host that selects the engine there still refuses to start.
 - Startup goes through `EfDatabaseMigrator`. `AutoMigrate` applies migrations. `Validate` throws `EfPendingMigrationsException`,
-  which names the module, the pending migrations and the command to run. Nothing new is needed for that.
-- The version marker keeps one job: stop an older application from running against data written by a newer one.
+  which names the module, the pending migrations and the command to run.
+- The version marker has one job: stop an application from running against data of another version. `EfDatabaseMigrator` compares it
+  with the version that the store's migration history leaves, before it applies or validates anything. So startup,
+  `persistence apply` and `persistence validate` all refuse such a store. A newer migration that keeps the version is accepted, so two
+  versions of a host can run side by side during an upgrade.
 - **No version on each engine row.** [#2119](https://github.com/elsa-workflows/elsa-foundation/issues/2119) gives
   every table of an EF module a version column with its own index. The engine's tables have none: the marker versions the whole
   store. Adding the column costs an extra index write for every row in the tables the engine writes most. The engine keeps the marker
   and its tables are exempt. The guard test names that exemption.
 - The running application does not need permission to create or change tables under `Validate`.
 - SQLite's `STRICT` and `WITHOUT ROWID`, which EF cannot express, are dropped.
+
+#### Worker indexes
+
+Startup checks four indexes on `FoundationWorkerAssignments`: `OriginSlot`, `Queued`, `ReceiptDue` and `PendingResult`. A store without
+them has a complete migration history and still goes wrong. Without the unique `OriginSlot`, two workers can hold the same slot of one
+workflow. Without the others, workers scan the table each time they look for work.
+
+- A host refuses to start when one is missing or its definition differs. The message names the index. On PostgreSQL, storage options
+  such as `fillfactor` may differ.
+- The check runs before the first write to a new store, and again before a node takes ownership. It does not depend on whether the
+  host runs workers, because every store has the table. An index that is dropped later is not guaranteed to be noticed until the next start.
+- Indexes that an operator adds are ignored, so the fault in [#6906](https://github.com/elsa-workflows/elsa-foundation/issues/6906) does not return.
+- SQLite compares the index's SQL text. It also refuses an equivalent index that was written by hand with other formatting.
 
 ### 3. No triggers
 

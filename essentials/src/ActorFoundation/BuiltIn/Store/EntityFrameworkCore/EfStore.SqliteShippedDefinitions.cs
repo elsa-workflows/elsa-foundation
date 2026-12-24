@@ -308,13 +308,7 @@ public sealed partial class EfStore
         if (db.UsesRootWorkerAssignments)
         {
             yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true));
-            yield return Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true);
-            yield return Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns);
-            if (db.UsesRootWorkerPickup)
-            {
-                yield return Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns);
-                yield return Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns);
-            }
+            foreach (var index in WorkerIndexesFor(db)) yield return SqliteWorkerIndex(index);
         }
         yield return Table("FoundationRootIssuer", """
             "Singleton" INTEGER NOT NULL PRIMARY KEY CHECK ("Singleton" = 1),

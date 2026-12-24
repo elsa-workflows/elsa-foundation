@@ -22,7 +22,8 @@ public sealed class ConnectionBindingCompilationTests
     private const string NodeId = "http-1";
     private const string InputKey = "Connection";
     private static readonly string Sentinel = $"Bearer sk-live-{Guid.NewGuid():N}";
-    private static readonly string ConnectionAlias = typeof(ConnectionReference).FullName!;
+    private const string ConnectionAlias = "Elsa.Activities.Runtime.Core.Models.ConnectionReference";
+    private const string OrdinaryValue = "plain fixture text";
 
     private readonly RuntimeInputBindingCompiler _compiler = new(TestWellKnownTypeRegistry.Create());
 
@@ -39,6 +40,35 @@ public sealed class ConnectionBindingCompilationTests
         Assert.Contains("acme.api", text, StringComparison.Ordinal);
         Assert.DoesNotContain("token", text, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(text, pinned.Literal!.InlineValue!.Value.GetRawText());
+    }
+
+    [Theory]
+    [InlineData(false, ConnectionAlias, null)]
+    [InlineData(true, ConnectionAlias, null)]
+    [InlineData(false, "String", "test-connection")]
+    [InlineData(true, "String", "test-connection")]
+    public void Either_connection_declaration_requires_a_reference(bool pinned, string alias, string? connectionType)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => CompileSingle(pinned, alias, connectionType, Bound(OrdinaryValue, "Literal")));
+        Assert.Contains("must be a Connection reference", refused.Message, StringComparison.Ordinal);
+
+        var binding = CompileSingle(pinned, alias, connectionType, Bound(new { connection = "fixture" }, "Connection"));
+        Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
+        Assert.Equal(alias, binding.TargetType.Alias);
+        var expected = JsonSerializer.SerializeToElement(new { connection = "fixture", type = connectionType });
+        Assert.True(JsonElement.DeepEquals(expected, binding.Literal!.InlineValue!.Value));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_ordinary_string_declaration_accepts_the_same_literal(bool pinned)
+    {
+        var binding = CompileSingle(pinned, "String", null, Bound(OrdinaryValue, "Literal"));
+
+        Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
+        Assert.Equal("String", binding.TargetType.Alias);
+        Assert.Equal(OrdinaryValue, binding.Literal!.InlineValue!.Value.GetString());
     }
 
     [Theory]
@@ -144,16 +174,25 @@ public sealed class ConnectionBindingCompilationTests
         Assert.Contains("Connection reference", pinned.Message, StringComparison.Ordinal);
     }
 
-    private static InputDefinition CatalogInput(bool isRequired = false) => new(
+    private RuntimeInputBinding CompileSingle(bool pinned, string alias, string? connectionType, WorkflowArgumentState state)
+    {
+        var bindings = pinned
+            ? _compiler.CompileAll(NodeId, [PinnedContract(alias: alias, connectionType: connectionType)], [state])
+            : _compiler.CompileAll(NodeId, [CatalogInput(alias: alias, connectionType: connectionType)], [state]);
+        return Assert.Single(bindings).Value;
+    }
+
+    private static InputDefinition CatalogInput(
+        bool isRequired = false, string alias = ConnectionAlias, string? connectionType = "http") => new(
         InputKey,
         InputKey,
-        new TypeReference(ConnectionAlias),
+        new TypeReference(alias),
         null,
         InputKey,
         null,
         IsNullable: true,
         IsRequired: isRequired,
-        ConnectionType: "http");
+        ConnectionType: connectionType);
 
     private static InputDefinition CatalogInputWithSerializedDefault(string syntax, object? value)
     {
@@ -162,16 +201,17 @@ public sealed class ConnectionBindingCompilationTests
         return json.Deserialize<InputDefinition>(JsonSerializerOptions.Web)!;
     }
 
-    private static RuntimeActivityInputContract PinnedContract(bool isRequired = false) => new(
+    private static RuntimeActivityInputContract PinnedContract(
+        bool isRequired = false, string alias = ConnectionAlias, string? connectionType = "http") => new(
         InputKey,
         InputKey,
-        new ValueTypeDescriptor(ConnectionAlias),
+        new ValueTypeDescriptor(alias),
         isRequired: isRequired,
         isNullable: true,
         hasDefault: false,
         defaultValue: null,
         ActivityValuePolicy.Default,
-        connectionType: "http");
+        connectionType: connectionType);
 
     private static WorkflowArgumentState Bound(object? value, string expressionType) =>
         new(InputKey, new ArgumentValue(JsonSerializer.SerializeToElement(value, Elsa.Serialization.Core.JsonBaseline.Options), expressionType), null, null, null, null);

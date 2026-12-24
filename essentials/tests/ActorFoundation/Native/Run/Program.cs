@@ -41,6 +41,15 @@ if (args is ["workbench-assignment-capture", var captureProvider and ("sqlite" o
     await Elsa.Workbench.Qualification.WorkbenchChecks.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
     return 0;
 }
+if (args is ["worker-owner-mode", var bindingProvider and ("postgres" or "sqlite"), var bindingFence and ("checked" or "in-batch"), var bindingRole and ("direct" or "assigned")])
+    return await WorkerOwnerModeChecks.RunAsync(bindingProvider == "postgres", bindingRole == "assigned", bindingFence == "in-batch");
+if (args is ["worker-index-startup", var indexProvider and ("postgres" or "sqlite")])
+    return await WorkerIndexStartupChecks.RunAsync(indexProvider == "postgres");
+if (args is ["migrated-worker-pair", var pairProvider and ("postgres" or "sqlite"), var pairFence and ("checked" or "in-batch")])
+    return await MigratedWorkerPairChecks.RunAsync(pairProvider, pairFence);
+if (args is ["migrated-worker-pair-replay", var replayProvider and ("postgres" or "sqlite"), var replayFence and ("checked" or "in-batch"),
+    var pairPath, var pairReference])
+    return await MigratedWorkerPairChecks.ReplayAsync(replayProvider, replayFence, pairPath, pairReference);
 if (args is ["profile-capabilities"]) return ProfileCapabilityChecks.Run();
 if (args is ["qualified-inline-root-core"]) return await QualifiedInlineRootCoreChecks.RunAsync();
 if (args is ["inline-root-promotion", var inlineProvider and ("postgres" or "sqlite"), var inlineFence and ("checked" or "in-batch")])

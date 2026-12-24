@@ -96,7 +96,8 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         ReplayComposite(context, inputs, (activity, composite) => activity.OnChildCompleted(composite, child), AfterChild(child.Activation), child.Faulted);
 
     public ActivityTransition? FaultChild(ActivityExecutionContext context, CompositeInputs inputs, ChildFaulted child) =>
-        ReplayComposite(context, inputs, (activity, composite) => activity.OnChildFaulted(composite, child), AfterChild(child.Activation));
+        ReplayComposite(context, inputs, static (activity, composite) => activity.OnChildFaulted(composite, composite.DeliveredChildFault!),
+            AfterChild(child.Activation), childFault: child);
 
     public IReadOnlyList<string> StartChildren(JsonElement? structure) =>
         ReplayProbe(activity => activity.StartChildren(Copy(structure)), children => children.ToArray(), "Start children");
@@ -151,7 +152,8 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
     }
 
     private ActivityTransition? ReplayComposite(ActivityExecutionContext context, CompositeInputs inputs,
-        Action<CompositeActivity, CompositeContext> invoke, IReadOnlyList<ChildActivation> running, bool descendantFaulted = false)
+        Action<CompositeActivity, RecordingCompositeContext> invoke, IReadOnlyList<ChildActivation> running,
+        bool descendantFaulted = false, ChildFaulted? childFault = null)
     {
         _compositeTurn++;
         var actual = RunCallback();
@@ -198,7 +200,8 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         RecordingCompositeContext RunCallback()
         {
             var activity = Require<CompositeActivity>(Fresh(context));
-            var recorder = new RecordingCompositeContext(context.ActivityId, inputs, Copy(State), running, _compositeTurn, descendantFaulted);
+            var recorder = new RecordingCompositeContext(context.ActivityId, inputs, Copy(State), running, _compositeTurn,
+                descendantFaulted, childFault);
             invoke(activity, recorder);
             return recorder;
         }
@@ -259,6 +262,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         {
             State = Copy(transition.State),
             Result = Copy(transition.Result),
+            Outcomes = transition.Outcomes?.ToArray(),
             Waits = transition.Waits?.Select(CaptureWait).ToArray(),
             Effects = transition.Effects?.Select(CaptureEffect).ToArray()
         };
@@ -275,6 +279,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         Effect.Publication publication => publication with { Payload = publication.Payload?.Clone() },
         Effect.DetachedRun run => run with { Request = run.Request with { Input = run.Request.Input?.Clone() } },
         Effect.Response response => response with { Item = response.Item?.Clone() },
+        Effect.BodyExit exit => exit with { ComputedSelection = exit.ComputedSelection?.Clone() },
         Effect.BackgroundWork work => work with { Arguments = work.Arguments?.Clone() },
         _ => effect
     };

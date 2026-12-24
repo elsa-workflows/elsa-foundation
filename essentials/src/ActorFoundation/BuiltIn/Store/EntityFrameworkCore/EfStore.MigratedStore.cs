@@ -30,6 +30,7 @@ public sealed partial class EfStore
             else await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(48602345, 1)", token);
 
             await RequireInstalledStoreVersionsAsync(db, FormatLock.None, token);
+            await RequireWorkerIndexesAsync(db, token);
             var create = !await db.Partitions.AnyAsync(token);
             if (create)
             {

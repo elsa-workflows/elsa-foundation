@@ -10,8 +10,8 @@ These questions can help when reviewing a diff.
 
 ## Framework
 
-- **§2.1** A `.Core` takes only `Microsoft.Extensions.*` Abstractions and `Microsoft.Extensions.Primitives`; an implementation references another only within its provider family, for explicit specialization.
-- **§2.2** No layer-marker segment in any package or namespace; `<Variation>` only when needed; a contributor-only feature is named `<App>.<ModelDomain>.<ConsumerDomain>`.
+- **§2.1** A `.Core` takes only `Microsoft.Extensions.*` Abstractions and `Microsoft.Extensions.Primitives`; an implementation references another only within its provider family, for explicit specialization. A `.Core` exists only when something outside the module uses it. In a module that has moved ([ADR 0103](../adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)), an operation's endpoint and logic sit in one folder and no operation uses another's code.
+- **§2.2** No folder named after a kind of type, and namespace equals folder, in a module that has moved. No layer-marker segment in any package or namespace; `<Variation>` only when needed; a contributor-only feature is named `<App>.<ModelDomain>.<ConsumerDomain>`.
 - **§2.3** A type with a recognisable domain is not in `<App>.Primitives`; no eager `<App>.Foundation.Core`.
 - **§2.4** A helper belongs to one domain, has no `IFeature`, and no `.Core` references it.
 - **§2.5** `ConfigureServices` is `virtual`; a collaborator that is an extension point is registered against a contract.

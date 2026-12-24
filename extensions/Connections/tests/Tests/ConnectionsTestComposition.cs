@@ -2,6 +2,7 @@ using Elsa.Connections.Extensions;
 using Elsa.Connections.Workflows.Extensions;
 using Elsa.Secrets.Extensions;
 using Elsa.Secrets.Options;
+using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -40,7 +41,15 @@ internal static class ConnectionsTestComposition
         services.Configure<SecretsOptions>(options => options.EncryptionKey ??= EncryptionKey);
         Elsa.Connections.Extensions.ConnectionsServiceCollectionExtensions.AddConnections(services, config);
         if (workflows)
+        {
             services.AddConnectionsWorkflows();
+            services.AddScoped<WorkflowConnectionAdmission>();
+            services.AddKeyedScoped<Func<WorkflowConnectionAdmission, string?>>(typeof(WorkflowConnectionAdmission), (provider, _) =>
+            {
+                var admission = provider.GetRequiredService<WorkflowConnectionAdmission>();
+                return current => ReferenceEquals(current, admission) ? "actexec-1" : null;
+            });
+        }
         configure?.Invoke(services);
         return services.BuildServiceProvider();
     }

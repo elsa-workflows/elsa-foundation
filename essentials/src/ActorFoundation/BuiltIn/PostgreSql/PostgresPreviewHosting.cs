@@ -201,7 +201,7 @@ public static partial class PostgresPreviewHosting
                 await PostgresRootAdmission.RequirePublicEventHostAsync(db,
                     new(actorType, requests?.ProtectsRootStarts ?? db.PublicEventHost?.ProtectsStarts ?? false),
                     cancellationToken);
-            await EfStore.RequirePostgresWorkerPickupIndexesAsync(db, cancellationToken);
+            await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
             usesPressure = db.UsesRootDueBacklog;
         }
         if (usesPressure && pressure is null)
@@ -297,13 +297,13 @@ public static partial class PostgresPreviewHosting
         bool nativeJobs, selfSends, liveReplyRelay, publicEventMaintenance;
         string? wakeConnection = null;
         int terminalOutputLimit;
-        if (workerPickup is not null) workerResults ??= new();
         await using (var db = create())
         {
-            if (workerPickup is not null && !db.UsesRootWorkerPickup)
-                throw new NotSupportedException("Worker pickup requires the pickup qualification profile.");
-            if (workerResults is not null && !db.UsesRootWorkerAssignments)
-                throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
+            if (db.UsesMigrations && !StringComparer.Ordinal.Equals(db.WorkerTenant, workerPickup?.Tenant))
+                throw new NotSupportedException("The selected dispatcher must match the configured worker tenant.");
+            if (workerPickup is not null) workerResults ??= new();
+            QualifiedWorkerPickup.RequireOwner(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments,
+                workerPickup, workerResults is not null);
             nativeJobs = db.UsesRootJobProtocol;
             publicEventMaintenance = db.UsesRootPublicEventStarts;
             liveReplyRelay = db.UsesRootPlaybackDescendants;
@@ -321,7 +321,7 @@ public static partial class PostgresPreviewHosting
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
             await PostgresRootAdmission.RequirePublicEventHostAsync(db, new(actor.Type, requestEdge?.ProtectsRootStarts == true),
                 cancellationToken);
-            await EfStore.RequirePostgresWorkerPickupIndexesAsync(db, cancellationToken);
+            await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
             if (db.UsesRootSequencedJournal) await EfStore.RequirePostgresSequencedJournalAsync(db, cancellationToken);
             if (db.UsesRootPlaybackDescendants) await EfStore.RequirePostgresPlaybackAsync(db, cancellationToken);
             if (db.UsesRootScheduleControls) await RootScheduleControls.RequirePostgresDefinitionsAsync(db, cancellationToken);

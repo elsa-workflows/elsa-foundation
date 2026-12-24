@@ -20,7 +20,7 @@ name: Docker Images
 # GitHub-hosted runners, then assembles the multi-platform manifest.
 #
 # MAIN BUILDS TAKE THE PACKAGES WORKFLOW'S OWN COMPUTATION (#2084, spec 150 FR-020). The versions job
-# selects the newest eligible successful push or manual Packages run for the exact main commit and
+# selects the newest eligible successful nightly or manual Packages run for the exact main commit and
 # downloads its `elsa-foundation-nuget-packages` artifact for `package-versions.props`.
 #
 # docker/github-builder always builds the git context at the calling run's own commit (GITHUB_SHA),
@@ -152,7 +152,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
-      # Use the newest successful push/manual Packages run for the requested commit without planning again.
+      # Use the newest successful Packages run for the requested commit without planning again.
       # Metadata-only release runs do not carry a computation artifact.
       - name: Resolve the Packages run to build from
         id: resolve
@@ -167,13 +167,10 @@ jobs:
             echo "::error title=Invalid commit SHA::Dispatch requires a full lowercase commit SHA on main."
             exit 1
           fi
-          push_runs=$(gh api "repos/$REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=push&head_sha=$commit&per_page=100" \
+          runs=$(gh api "repos/$REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&head_sha=$commit&per_page=100" \
             --jq '.workflow_runs')
-          manual_runs=$(gh api "repos/$REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=workflow_dispatch&head_sha=$commit&per_page=100" \
-            --jq '.workflow_runs')
-          runs=$(jq -cn --argjson push "$push_runs" --argjson manual "$manual_runs" '$push + $manual')
           if ! run_id=$(REQUESTED_COMMIT="$commit" python3 tools/contributor-checkpoints/workflow_guards.py resolve-packages-run <<< "$runs"); then
-            echo "::error title=No successful Packages run::No successful Packages workflow run found on main for commit $commit. Push it and wait for Packages to succeed before dispatching an image build for it."
+            echo "::error title=No successful Packages run::No successful Packages workflow run found on main for commit $commit. Run Packages on main and wait for it to succeed before dispatching an image build for it."
             exit 1
           fi
           if [[ ! "$commit" =~ ^[0-9a-f]{40}$ || ! "$run_id" =~ ^[0-9]+$ ]]; then
@@ -493,7 +490,7 @@ jobs:
           cp "docker/profiles/$PROFILE/"{Dockerfile,packages.txt,packages.lock.json,nuplane.lock.json,shells.json} "$bundle/"
           if [ "$PROFILE" = essentials ]; then
             cp -r "docker/profiles/$PROFILE/"{settings,presets} "$bundle/"
-            cp "docker/profiles/$PROFILE/shells.Production.json" "$bundle/"
+            cp "docker/profiles/$PROFILE/"shells.{Production,PostgreSql}.json "$bundle/"
           fi
           printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$bundle/package-versions.props"
           builder_id=$(docker image inspect --format '{{.Id}}' "$PROFILE_BUILDER_IMAGE")

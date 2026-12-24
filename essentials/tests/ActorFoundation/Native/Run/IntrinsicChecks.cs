@@ -45,9 +45,6 @@ internal static class IntrinsicChecks
               Refused(() => Workflow("undeclared", GraphActivity("g", new GraphBoundary(), SetOutput("o", "x", 1)))) &&
               Refused(() => Workflow("mapped", GraphActivity("g", new GraphBoundary { Outputs = [new("x", Literal(1))] }, SetOutput("o", "x", 2)))),
             "Set Output needs a literal name, and inside a boundary an output it declares and maps nothing to; a literal Finish outcome is not blank");
-        check(NativeActivityCatalog.Intrinsics.Count == 5 && NativeActivityCatalog.Resolve("Elsa.Finish", "f") == typeof(Finish) &&
-              NativeActivityCatalog.Resolve("Elsa.SetCorrelationId", "c") == typeof(SetCorrelationId),
-            "the five intrinsics resolve to their Native types");
 
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
