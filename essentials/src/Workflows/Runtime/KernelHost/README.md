@@ -107,16 +107,13 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
 
 - Activations, deactivations and serving checks run one at a time on a host, so each one checks its routes and
   schedules against the serving set it changes.
-- A Dispatch reaches the workflow its definition's `default` slot serves. When no `default` slot serves the definition,
-  it reaches the one slot that does. The host's answer is read once per child start, and that answer both checks and
-  starts the child. A Dispatch faults before a child is minted when:
-  - several other slots serve the definition and none is `default` (`dispatch.ambiguous`, "Definition '…' is published
-    in several channels and none is 'default'. Publish it to the default channel.");
-  - no slot serves it and the registry holds no workflow of that id (`dispatch.unpublished`, "Dispatch Workflow names
-    definition '…', which is not published on this host. Publish it, then run the workflow again.").
-
-  A Dispatch never loads a stored artifact through `ResolveWorkflow`, which serves turns and jobs of instances that
-  exist.
+- A Dispatch with a fixed target starts the version that publication pinned. A Dispatch with a computed target starts the
+  one version its definition's slots serve when the step runs, in a published run and in a Test Run alike. The host's answer
+  is read once per child start. The step faults with `dispatch.target-not-eligible` before a child is minted when no slot
+  serves the definition (`not-published`), or when its slots serve different versions, the `default` slot among them or not
+  (`ambiguous`). [Spec 1255](../../../../../specs/1255-dispatch-computed-target/spec.md) FR-008 lists the reasons.
+  A Dispatch never reaches a stored artifact by its own id: the registry and `ResolveWorkflow` serve turns and jobs of
+  instances that exist.
 - The old core refuses to publish a workflow whose Dispatch names a definition that is not published. A kernel host
   publishes it, and the Dispatch faults when it runs (the owner's choice).
 - When a host starts, `ServeActiveSlotsAsync` finds the definitions with activations from the live activation source

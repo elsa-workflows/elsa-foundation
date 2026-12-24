@@ -14042,3 +14042,10 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.Payload.get -> Syste
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.RetainedBytes.get -> long
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.TimedOut.get -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.OwnerAccepted.get -> bool
+Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowTargetFault
+const Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowTargetFault.Code = "dispatch.target-not-eligible" -> string!
+const Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowTargetFault.MaximumIdLength = 200 -> int
+static Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowTargetFault.Ambiguous(string! definitionId) -> string!
+static Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowTargetFault.NoId() -> string!
+static Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowTargetFault.NotPublished(string! definitionId) -> string!
+static Elsa.Workflows.Runtime.Core.Diagnostics.WorkflowTargetFault.RepublishNeeded(string! definitionId) -> string!

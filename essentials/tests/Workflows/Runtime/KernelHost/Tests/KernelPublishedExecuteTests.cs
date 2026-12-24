@@ -1406,10 +1406,11 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     Node("wait", Types.Delay, [Literal("Duration", "00:00:45", "TimeSpan")]))));
                 var immediate = AttachedParent("attach-immediate", original, logicalDefinition);
                 var delayed = AttachedParent("attach-after-republish", original, logicalDefinition, waitFirst: true);
+                var computed = AttachedParent("attach-computed", original, logicalDefinition, waitFirst: true, computed: true);
                 var terminating = AttachedParent("attach-stop", longChild);
                 var detached = AttachedParent("attach-refuse-detached", original, logicalDefinition, detached: true);
                 var invalidInputs = AttachedParent("attach-refuse-input", original, logicalDefinition, dynamicInputs: true);
-                foreach (var artifact in new[] { original, replacement, longChild, immediate, delayed, terminating, detached, invalidInputs })
+                foreach (var artifact in new[] { original, replacement, longChild, immediate, delayed, computed, terminating, detached, invalidInputs })
                     await materials.SaveAsync(artifact, token);
                 await PublishAsync(PublishedAs(original, logicalDefinition, "1"), "default");
                 await PublishAsync(longChild, "default");
@@ -1423,19 +1424,22 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
 
                 var (first, firstActor) = await StartAsync(immediate);
                 var firstChild = await FindChildAsync(first, firstActor, original, logicalDefinition);
-                await ExpectOriginalCompletionAsync(firstActor, firstChild);
+                await ExpectCompletionAsync(firstActor, firstChild, "original-default");
 
+                // Both parents wait at their gate while the child is republished. A fixed target keeps the version it was pinned to,
+                // and a computed target starts the version that is published when its step runs.
                 var (held, heldActor) = await StartAsync(delayed);
-                var waitControl = services.GetRequiredService<IWorkflowTestRunWaitControl>();
-                WorkflowTestRunActiveWait? wait;
-                while ((wait = (await waitControl.ReadAsync(held, heldActor.Id, token)).SingleOrDefault()) is null)
-                    await Task.Delay(35, token);
+                var (computedTest, computedActor) = await StartAsync(computed,
+                    new Dictionary<string, object?> { ["target"] = logicalDefinition });
+                var gate = await WaitForGateAsync(held, heldActor);
+                var computedGate = await WaitForGateAsync(computedTest, computedActor);
                 await PublishAsync(PublishedAs(replacement, logicalDefinition, "2"), "default", expectedRevision: 1);
-                var digest = TestRunDeliveryReceipt.Digest(null);
-                var delivery = new TestRunDeliveryReceipt(held.ScopeId, Guid.NewGuid().ToString("D"), wait.WaitId, digest, digest);
-                Assert.Equal("Delivered", await waitControl.DeliverAsync(held, heldActor.Id, delivery, null, token));
-                var republishedChild = await FindChildAsync(held, heldActor, original, logicalDefinition);
-                await ExpectOriginalCompletionAsync(heldActor, republishedChild);
+                await OpenGateAsync(held, heldActor, gate);
+                await OpenGateAsync(computedTest, computedActor, computedGate);
+                var pinnedChild = await FindChildAsync(held, heldActor, original, logicalDefinition);
+                await ExpectCompletionAsync(heldActor, pinnedChild, "original-default");
+                var computedChild = await FindChildAsync(computedTest, computedActor, replacement, logicalDefinition);
+                await ExpectCompletionAsync(computedActor, computedChild, "replacement");
 
                 var (stopped, stoppedActor) = await StartAsync(terminating);
                 var runningChild = await FindChildAsync(stopped, stoppedActor, longChild);
@@ -1447,18 +1451,9 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal(Contract.ActorStatus.Cancelled, (await isolated.GetAsync(runningChild, token)).Run?.View.Header.Status);
                 Assert.Equal(stoppedActor.Id, (await scopeStore.FindAsync(stopped.ScopeId, token))?.IsolatedActor?.ActorReference);
 
-                var (refused, _, refusal) = await SubmitEphemeralTestAsync(services, detached);
-                Assert.Equal(WorkflowExecutionCommandDispatchStatus.Rejected, refusal.CommandDispatch.Status);
-                Assert.Contains("Wait for completion", refusal.CommandDispatch.Reason);
-                Assert.Null((await scopeStore.FindAsync(refused.ScopeId, token))?.IsolatedActor);
-
-                var birthsBeforeInvalid = await DurableRowCountAsync(birthsOnly: true);
-                var (_, _, invalid) = await SubmitEphemeralTestAsync(services, invalidInputs,
+                await ExpectNoChildAsync(detached, "dispatch.test.detached");
+                await ExpectNoChildAsync(invalidInputs, "dispatch.test.invalid-input",
                     new Dictionary<string, object?> { ["childInputs"] = new Dictionary<string, int> { ["message"] = 42 } });
-                Assert.Equal(WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted, invalid.CommandDispatch.Status);
-                var invalidRoot = new Contract.ActorRef(Assert.IsType<string>(invalid.WorkflowExecutionId));
-                Assert.Equal("dispatch.test.invalid-input", (await isolated.GetAsync(invalidRoot, token)).Run?.Run.SubStatus);
-                Assert.Equal(birthsBeforeInvalid + 1, await DurableRowCountAsync(birthsOnly: true));
 
                 var provider = app.Services.GetRequiredService<KernelShellStorage>();
                 var retirement = new KernelDirectTestRunRetirement(isolated.Tenant, await shell.ReadAsync(token), provider.OpenOperatorsAsync,
@@ -1471,9 +1466,37 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 while ((await pins.ListPinnedExecutableArtifactIdsAsync(token)).Contains(longChild.Identity.ArtifactId))
                     await Task.Delay(80, token);
 
-                async Task<(WorkflowTestScope Scope, Contract.ActorRef Root)> StartAsync(WorkflowExecutable executable)
+                async Task<string> WaitForGateAsync(WorkflowTestScope test, Contract.ActorRef root)
                 {
-                    var (test, _, started) = await SubmitReadyEphemeralTestAsync(services, executable);
+                    var control = services.GetRequiredService<IWorkflowTestRunWaitControl>();
+                    WorkflowTestRunActiveWait? wait;
+                    while ((wait = (await control.ReadAsync(test, root.Id, token)).SingleOrDefault()) is null)
+                        await Task.Delay(35, token);
+                    return wait.WaitId;
+                }
+
+                async Task OpenGateAsync(WorkflowTestScope test, Contract.ActorRef root, string wait)
+                {
+                    var digest = TestRunDeliveryReceipt.Digest(null);
+                    var delivery = new TestRunDeliveryReceipt(test.ScopeId, Guid.NewGuid().ToString("D"), wait, digest, digest);
+                    Assert.Equal("Delivered", await services.GetRequiredService<IWorkflowTestRunWaitControl>()
+                        .DeliverAsync(test, root.Id, delivery, null, token));
+                }
+
+                async Task ExpectNoChildAsync(WorkflowExecutable executable, string code, IReadOnlyDictionary<string, object?>? inputs = null)
+                {
+                    var births = await DurableRowCountAsync(birthsOnly: true);
+                    var (_, _, receipt) = await SubmitEphemeralTestAsync(services, executable, inputs);
+                    Assert.Equal(WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted, receipt.CommandDispatch.Status);
+                    var root = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+                    Assert.Equal(code, (await isolated.GetAsync(root, token)).Run?.Run.SubStatus);
+                    Assert.Equal(births + 1, await DurableRowCountAsync(birthsOnly: true));
+                }
+
+                async Task<(WorkflowTestScope Scope, Contract.ActorRef Root)> StartAsync(WorkflowExecutable executable,
+                    IReadOnlyDictionary<string, object?>? inputs = null)
+                {
+                    var (test, _, started) = await SubmitReadyEphemeralTestAsync(services, executable, inputs);
                     Assert.True(started.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted, started.CommandDispatch.Reason);
                     Assert.False(started.TestRunCompletedWithoutRecord);
                     var actor = new Contract.ActorRef(Assert.IsType<string>(started.WorkflowExecutionId));
@@ -1505,7 +1528,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     }
                 }
 
-                async Task ExpectOriginalCompletionAsync(Contract.ActorRef parent, Contract.ActorRef child)
+                async Task ExpectCompletionAsync(Contract.ActorRef parent, Contract.ActorRef child, string selection)
                 {
                     while ((await isolated.GetAsync(parent, token)).Run?.View.Header.Status == Contract.ActorStatus.Running)
                         await Task.Delay(35, token);
@@ -1513,7 +1536,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     var ended = Assert.IsType<long>((await isolated.GetAsync(child, token)).Run?.View.Header.EndedAt);
                     var output = await isolated.ReadTerminalOutputAsync(child, ended, includeValues: true, token);
                     using var values = JsonDocument.Parse(Assert.IsType<byte[]>(output?.Values));
-                    Assert.Equal("original-default", values.RootElement.GetProperty("selection").GetString());
+                    Assert.Equal(selection, values.RootElement.GetProperty("selection").GetString());
                     using var sameTenant = await ReadChildAsync(child, Scope.Value);
                     Assert.Equal(HttpStatusCode.OK, sameTenant.StatusCode);
                     using var otherTenant = await ReadChildAsync(child, "other-tenant");
@@ -1747,10 +1770,11 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             }
 
             async Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchResult Receipt)>
-                SubmitReadyEphemeralTestAsync(IServiceProvider author, WorkflowExecutable executable)
+                SubmitReadyEphemeralTestAsync(IServiceProvider author, WorkflowExecutable executable,
+                    IReadOnlyDictionary<string, object?>? inputs = null)
             {
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                var result = await SubmitEphemeralTestAsync(author, executable);
+                var result = await SubmitEphemeralTestAsync(author, executable, inputs);
                 while (result.Receipt.CommandDispatch.Metadata.GetValueOrDefault("elsa.kernel.start.persistence-outcome") == "Unavailable" &&
                     System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(8))
                 {
@@ -1760,7 +1784,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     await store.CloseAsync(new(result.Test.ScopeId, WorkflowTestScopeCloseReason.ExplicitTeardown, now), token);
                     await store.CompleteAsync(result.Test.ScopeId, now, token);
                     await Task.Delay(100, token);
-                    result = await SubmitEphemeralTestAsync(author, executable);
+                    result = await SubmitEphemeralTestAsync(author, executable, inputs);
                 }
                 return result;
             }
@@ -2036,26 +2060,28 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy, workflowVariables: executable.WorkflowVariables);
 
     private static WorkflowExecutable AttachedParent(string id, WorkflowExecutable child, string? logicalDefinition = null,
-        bool waitFirst = false, bool detached = false, bool dynamicInputs = false)
+        bool waitFirst = false, bool detached = false, bool dynamicInputs = false, bool computed = false)
     {
         const string dispatch = "dispatch";
         var identity = child.Identity;
         var definition = logicalDefinition ?? identity.DefinitionId;
         var publication = new WorkflowExecutableSourceProvenance("activation-ref:publish-" + definition, "definition", definition, "1",
             definition, definition + "-v1", "1", "publish-" + definition, WorkflowActivationSlotIdentity.Create(definition, "default"));
-        List<RuntimeInputBinding> inputs = [Literal("WorkflowDefinitionId", definition, "String"), Literal("WaitForCompletion", !detached, "Boolean")];
+        List<RuntimeInputBinding> inputs = [
+            computed ? Request("WorkflowDefinitionId", "target") : Literal("WorkflowDefinitionId", definition, "String"),
+            Literal("WaitForCompletion", !detached, "Boolean")];
         if (dynamicInputs) inputs.Add(Request("Inputs", "childInputs"));
         var start = Node(dispatch, Types.Dispatch, inputs.ToArray(),
-            metadata: new Dictionary<string, string>
+            metadata: computed ? null : new Dictionary<string, string>
             {
-                ["Elsa.DispatchWorkflow.PinnedTarget"] = JsonSerializer.Serialize(new { executable = identity, source = publication },
+                [WorkflowReferencePin.MetadataPrefix + "WorkflowDefinitionId"] = JsonSerializer.Serialize(new WorkflowReferencePin(identity, publication),
                     new JsonSerializerOptions(JsonSerializerDefaults.Web))
             });
         var root = waitFirst ? Sequence("root", Node("gate", Types.Event,
             [Literal("EventName", "continue", "String"), Literal("CanStartWorkflow", false, "Boolean")]), start) : Sequence("root", start);
         var executable = ExecutableOf(id, id, root);
         return new(executable.Identity, root, executable.ResumeTargets, executable.CreatedAt, executable.CompatibilityMetadata,
-            executable.InputContract, [new(identity.ArtifactId, identity.ArtifactHash, [dispatch])], executable.RuntimeRequirements,
+            executable.InputContract, computed ? [] : [new(identity.ArtifactId, identity.ArtifactHash, [dispatch])], executable.RuntimeRequirements,
             executable.StorageDriverRequirements, executable.IncidentStrategy, persistenceMode: PersistenceMode.Ephemeral);
     }
 
