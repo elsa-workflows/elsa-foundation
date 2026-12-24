@@ -12,6 +12,8 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
   if (!snapshot) return null;
 
   if (snapshot.status === "unavailable") {
+    if (snapshot.errorCode === "WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED")
+      return <StudioResultState headingLevel={3} title="You cannot view these workflow runs." description="Counting runs needs permission to inspect them. Ask an administrator for access." />;
     return <WorkflowDashboardUnavailable title="Run statistics are unavailable." errorCode={snapshot.errorCode} />;
   }
 
@@ -91,7 +93,7 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
         </section>
       </div>
       <p className="workflow-dashboard-note" role="note">
-        {countsIncidents ? "Incident counts include historical incidents attached to runs started in this window. " : null}“Running now” is current state and is not limited to the selected start window.
+        {countsIncidents ? "Incident counts include historical incidents attached to runs started in this window. " : null}“Running now” is current state. It includes runs that wait and is not limited to the selected start window.
       </p>
     </div>
   );

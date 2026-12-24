@@ -1,5 +1,6 @@
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Workflows.Dashboard.Tests;
@@ -67,6 +68,30 @@ public sealed class RetainedWorkflowRunHealthDataSourceTests
     }
 
     [Fact]
+    public async Task Says_so_when_the_caller_may_inspect_none_of_the_runs()
+    {
+        var refused = await new WorkflowRunHealthService(Source([Run("hidden", WorkflowExecutionStatus.Faulted, From)], "hidden")).QueryAsync(Query());
+        var empty = await new WorkflowRunHealthService(Source([])).QueryAsync(Query());
+
+        Assert.Equal((WorkflowRunHealthStatus.Unavailable, WorkflowRunHealthSnapshot.RunsNotPermitted), (refused.Status, refused.ErrorCode));
+        Assert.Equal(WorkflowRunHealthStatus.Ready, empty.Status);
+    }
+
+    [Fact]
+    public void Is_available_in_a_shell_with_a_retained_run_source()
+    {
+        var services = new ServiceCollection();
+        new WorkflowsDashboardRetainedFeature().ConfigureServices(services);
+        using var without = services.BuildServiceProvider();
+        services.AddScoped<IWorkflowRetainedRunSource>(_ => new Runs([]));
+        services.AddScoped<IActivityInspectionContextAsync>(_ => new Inspection(null));
+        using var with = services.BuildServiceProvider();
+
+        Assert.False(without.CreateScope().ServiceProvider.GetRequiredService<IWorkflowRunHealthDataSource>().IsAvailable);
+        Assert.True(with.CreateScope().ServiceProvider.GetRequiredService<IWorkflowRunHealthDataSource>().IsAvailable);
+    }
+
+    [Fact]
     public async Task Ranks_the_five_definitions_with_the_most_failures()
     {
         var runs = Enumerable.Range(1, 6).SelectMany(definition => Enumerable.Range(0, definition)
@@ -103,8 +128,8 @@ public sealed class RetainedWorkflowRunHealthDataSourceTests
 
     private static async Task<WorkflowRunHealthAggregate> QueryAsync(IEnumerable<WorkflowExecutionState?> runs,
         bool includeTestRuns = false, string? hidden = null) =>
-        await Source(runs, hidden).QueryAsync(new(Query(includeTestRuns),
-            [new(0, From, From.AddHours(1)), new(1, From.AddHours(1), From.AddHours(2))]));
+        Assert.IsType<WorkflowRunHealthAggregate>(await Source(runs, hidden).QueryAsync(new(Query(includeTestRuns),
+            [new(0, From, From.AddHours(1)), new(1, From.AddHours(1), From.AddHours(2))])));
 
     private static WorkflowRunHealthQuery Query(bool includeTestRuns = false) =>
         new(From, From.AddHours(2), "Etc/UTC", WorkflowRunHealthBucketSize.Hour, Tenant, includeTestRuns);

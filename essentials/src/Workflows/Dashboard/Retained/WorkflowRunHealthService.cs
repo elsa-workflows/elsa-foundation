@@ -18,6 +18,8 @@ public sealed class WorkflowRunHealthService(
 
         var buckets = CreateBuckets(query, timeZone);
         var aggregate = await dataSource.QueryAsync(new WorkflowRunHealthDataQuery(query, buckets), cancellationToken);
+        if (aggregate is null)
+            return WorkflowRunHealthSnapshot.Unavailable(query, generatedAt, WorkflowRunHealthSnapshot.RunsNotPermitted);
         return new(
             WorkflowRunHealthStatus.Ready,
             generatedAt,

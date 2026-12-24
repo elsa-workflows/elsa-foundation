@@ -75,13 +75,21 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
   await shown("Failed", health.failedCount);
   await shown("Running now", health.runningCount);
   await expect(widget.locator('[data-metric="Incidents"], [data-metric="Runs with incidents"]')).toHaveCount(0);
-  await widget.scrollIntoViewIfNeeded();
+  // The widget scrolls inside the app; the page itself stays as tall as the window.
+  const pageFits = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(1);
+  await pageFits();
+  await widget.evaluate(element => element.scrollIntoView({ block: "start" }));
   await capture(page, info, "home-run-health");
+  await widget.getByRole("region", { name: "Most failures", exact: true }).evaluate(element => element.scrollIntoView({ block: "end" }));
+  await capture(page, info, "home-run-health-failures");
 
   const details = widget.getByText("View exact bucket counts", { exact: true });
   await details.click();
   const table = widget.getByRole("region", { name: "Exact bucket counts", exact: true });
   await expect(table.getByRole("columnheader")).toHaveText(["Bucket", "Started", "Failed"]);
-  await table.scrollIntoViewIfNeeded();
+  await pageFits();
+  // Show a row that counts runs, scrolled sideways to its last figure on a phone.
+  const counted = table.locator("tbody tr").filter({ has: page.locator("td").filter({ hasText: /[1-9]/ }) }).last();
+  await counted.getByRole("cell").last().evaluate(element => element.scrollIntoView({ block: "center", inline: "end" }));
   await capture(page, info, "home-run-health-buckets");
 }

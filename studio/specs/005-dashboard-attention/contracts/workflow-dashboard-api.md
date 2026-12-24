@@ -58,7 +58,9 @@ GET /_elsa/workflows/dashboard/runs?from=2026-07-06T00:00:00Z&to=2026-07-13T00:0
 ```
 
 Outcome and incident-bearing counts are independent. The three incident figures
-are null when the host does not count incidents. Running count is current
+are null when the host does not count incidents. A caller who may inspect none of
+the matching runs gets `unavailable` with `WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED`.
+Running count is current
 state and is not forced into terminal range outcomes. Test runs are excluded by
 default. Buckets use local calendar boundaries and preserve absolute start/end
 instants across daylight-saving transitions.

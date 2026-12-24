@@ -21,7 +21,7 @@ public sealed class RetainedWorkflowRunHealthDataSource(
 
     public bool IsAvailable => runs is not null && inspection is not null;
 
-    public async ValueTask<WorkflowRunHealthAggregate> QueryAsync(
+    public async ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
         WorkflowRunHealthDataQuery request,
         CancellationToken cancellationToken = default)
     {
@@ -37,6 +37,7 @@ public sealed class RetainedWorkflowRunHealthDataSource(
         var failures = new Dictionary<string, int>(StringComparer.Ordinal);
         var running = 0;
         var examined = 0;
+        var (counted, refused) = (false, false);
         await foreach (var run in runs.ReadAsync(query.TenantId, cancellationToken))
         {
             if (++examined > MaximumSourceRows)
@@ -48,8 +49,14 @@ public sealed class RetainedWorkflowRunHealthDataSource(
                 : null;
             if (bucket is null && run.Status != WorkflowExecutionStatus.Running)
                 continue;
-            if (run.TenantId != query.TenantId || !await inspection.CanInspectStructureAsync(run, cancellationToken))
+            if (run.TenantId != query.TenantId)
                 continue;
+            if (!await inspection.CanInspectStructureAsync(run, cancellationToken))
+            {
+                refused = true;
+                continue;
+            }
+            counted = true;
 
             if (run.Status == WorkflowExecutionStatus.Running)
                 running++;
@@ -62,6 +69,9 @@ public sealed class RetainedWorkflowRunHealthDataSource(
             failures[definition] = failures.GetValueOrDefault(definition) + 1;
         }
 
+        // Zeros would tell a caller who may inspect none of the runs that there were none.
+        if (refused && !counted)
+            return null;
         return new WorkflowRunHealthAggregate(
             buckets.Sum(bucket => bucket.Started),
             buckets.Sum(bucket => bucket.Succeeded),

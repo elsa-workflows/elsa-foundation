@@ -5,7 +5,8 @@ namespace Elsa.Workflows.Dashboard;
 
 public interface IWorkflowRunHealthDataSource
 {
-    ValueTask<WorkflowRunHealthAggregate> QueryAsync(
+    /// <summary>Counts the runs of one query, or returns null when there are such runs and the caller may inspect none of them.</summary>
+    ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
         WorkflowRunHealthDataQuery query,
         CancellationToken cancellationToken = default);
 
@@ -97,7 +98,11 @@ public sealed record WorkflowRunHealthSnapshot(
     IReadOnlyCollection<WorkflowFailureDefinitionSnapshot> HighestFailureDefinitions,
     string? ErrorCode = null)
 {
-    public static WorkflowRunHealthSnapshot Unavailable(WorkflowRunHealthQuery query, DateTimeOffset generatedAt) =>
+    public const string ProviderUnavailable = "WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE";
+    public const string RunsNotPermitted = "WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED";
+
+    public static WorkflowRunHealthSnapshot Unavailable(WorkflowRunHealthQuery query, DateTimeOffset generatedAt,
+        string errorCode = ProviderUnavailable) =>
         new(
             WorkflowRunHealthStatus.Unavailable,
             generatedAt,
@@ -109,7 +114,7 @@ public sealed record WorkflowRunHealthSnapshot(
             0, 0, 0, 0, 0, null, null, 0, 0, null,
             [],
             [],
-            "WORKFLOW_RUN_HEALTH_PROVIDER_UNAVAILABLE");
+            errorCode);
 }
 
 public sealed class WorkflowRunHealthQueryException(string message) : Exception(message);

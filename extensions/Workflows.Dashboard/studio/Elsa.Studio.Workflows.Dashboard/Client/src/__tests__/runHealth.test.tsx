@@ -156,6 +156,14 @@ describe("Workflow Run Health widget", () => {
     expect(view.textContent).not.toMatch(/incident/i);
   });
 
+  it("tells a reader who may not inspect the runs instead of showing zeros", () => {
+    const view = render(<WorkflowRunHealthWidget settings={{ range: "7d", includeTestRuns: true }} size="wide"
+      snapshot={{ status: "unavailable", generatedAt: "2026-10-26T00:00:00Z", errorCode: "WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED" }} />);
+
+    expect(view.textContent).toContain("You cannot view these workflow runs.");
+    expect(view.querySelector("[data-metric]")).toBeNull();
+  });
+
   it("renders unavailable statistics without zero metrics", () => {
     const view = render(<WorkflowRunHealthWidget settings={{ range: "7d", includeTestRuns: false }} size="wide" snapshot={{ status: "unavailable", generatedAt: "", errorCode: "PROVIDER_UNSUPPORTED" }} />);
     expect(view.textContent).toMatch(/unavailable/i);
