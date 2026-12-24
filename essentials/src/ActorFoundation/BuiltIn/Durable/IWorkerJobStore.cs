@@ -55,7 +55,7 @@ internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Ori
     internal static bool MayRelease(long now, long deadline, long? leaseUntil, bool hasStoredResult) =>
         now >= leaseUntil && (!hasStoredResult || now >= deadline);
 }
-internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt);
+internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt, long OccupiedSlots = 0);
 internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
 internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string Executable,
     string? Arguments, string TicketPayload, WorkerCallbackBinding Binding);
