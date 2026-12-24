@@ -17,6 +17,10 @@ public sealed class ScriptClientTests
     private const string Module = "Workflows.Runtime";
     private const string HistoryTable = "__EFMigrationsHistory_ElsaRuntime";
 
+    // Neither table is in the first migration, and the last one is in a later migration than the other.
+    private const string LaterTable = "elsa_runtime_kernel_executable_protection";
+    private const string LastTable = "elsa_runtime_registered_wait_ack";
+
     [SkippableFact]
     public async Task Sqlcmd_reports_a_failed_script_and_undoes_it()
     {
@@ -27,8 +31,14 @@ public sealed class ScriptClientTests
             return server;
         });
 
-        await RunAsync(new Client(container, "SqlServer", "master", "TABLE_CATALOG = DB_NAME()",
-            (database, path) => $"/opt/mssql-tools18/bin/sqlcmd -C -h -1 -W -U sa -P '{MsSqlBuilder.DefaultPassword}' -d {database} -i {path}"));
+        var client = new Client(container, "SqlServer", "master", "TABLE_CATALOG = DB_NAME()",
+            (database, path) => $"/opt/mssql-tools18/bin/sqlcmd -C -h -1 -W -U sa -P '{MsSqlBuilder.DefaultPassword}' -d {database} -i {path}");
+        await RunAsync(client);
+
+        // The migrations before the one that failed stay, and the ones after it don't run.
+        await client.FailsWithTableInTheWayAsync("later", LaterTable);
+        Assert.NotEqual("0", (await client.QueryAsync("later", $"SET NOCOUNT ON; SELECT COUNT(*) FROM {HistoryTable}")).Trim());
+        Assert.Equal(0, await client.CountTablesAsync("later", $"TABLE_NAME = '{LastTable}'"));
     }
 
     [SkippableFact]
@@ -41,8 +51,12 @@ public sealed class ScriptClientTests
             return server;
         });
 
-        await RunAsync(new Client(container, "MySql", "mysql", "TABLE_SCHEMA = DATABASE()",
-            (database, path) => $"mysql -N -uroot -proot {database} < {path}"));
+        var client = new Client(container, "MySql", "mysql", "TABLE_SCHEMA = DATABASE()",
+            (database, path) => $"mysql -N -uroot -proot {database} < {path}");
+        await RunAsync(client);
+
+        await client.FailsWithTableInTheWayAsync("later", LaterTable);
+        Assert.Equal(1, await client.CountTablesAsync("later"));
     }
 
     private static async Task RunAsync(Client client)
@@ -73,9 +87,7 @@ public sealed class ScriptClientTests
         Assert.Equal(0, await client.CountTablesAsync("installed", $"TABLE_NAME = '{HistoryTable}'"));
 
         // One table in the way of the first migration.
-        await client.CreateDatabaseAsync("occupied");
-        await client.QueryAsync("occupied", "CREATE TABLE elsa_runtime_workflow_executable (id int)");
-        await client.FailsAsync("occupied");
+        await client.FailsWithTableInTheWayAsync("occupied", "elsa_runtime_workflow_executable");
         Assert.Equal(1, await client.CountTablesAsync("occupied"));
     }
 
@@ -101,6 +113,13 @@ public sealed class ScriptClientTests
         {
             var run = await RunAsync(database, ScriptPath);
             Assert.True(run.ExitCode != 0, "The client reported success.");
+        }
+
+        public async Task FailsWithTableInTheWayAsync(string database, string table)
+        {
+            await CreateDatabaseAsync(database);
+            await QueryAsync(database, $"CREATE TABLE {table} (id int)");
+            await FailsAsync(database);
         }
 
         public async Task<int> CountTablesAsync(string database, string condition = "1 = 1") => int.Parse(
