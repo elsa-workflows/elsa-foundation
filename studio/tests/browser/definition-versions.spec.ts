@@ -131,6 +131,8 @@ test("definition actions support keyboard navigation and keep selection independ
   const menu = page.getByRole("menu", { name: "Actions for Published workflow without a draft", exact: true });
   await expect(menu.getByRole("menuitem", { name: "Artifacts", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Run…", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Delete", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

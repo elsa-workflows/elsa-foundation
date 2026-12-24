@@ -59,6 +59,8 @@
 
 .workflow-run-health__panel {
   display: grid;
+  /* The exact counts table scrolls on its own; without this, opening it stretches the whole panel. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.75rem;
   min-width: 0;
