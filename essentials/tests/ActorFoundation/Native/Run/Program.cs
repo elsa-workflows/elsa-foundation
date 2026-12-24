@@ -163,6 +163,8 @@ if (args is ["worker-queued-wake"])
     return await WorkerStagedWakeChecks.RunQueuedWakeAsync();
 if (args is ["worker-discovery-boundaries", "postgres", var boundaryFence and ("checked" or "in-batch")])
     return await WorkerDiscoveryBoundaries.RunAsync(boundaryFence == "in-batch");
+if (args is ["worker-discovery-boundaries", "postgres", var sparseFence and ("checked" or "in-batch"), "sparse"])
+    return await WorkerDiscoveryBoundaries.RunAsync(sparseFence == "in-batch", sparseSweep: true);
 if (args is ["worker-receipt-cleanup", var receiptCleanupProvider and ("postgres" or "sqlite"), var receiptCleanupFence and ("checked" or "in-batch")])
     return await WorkerReceiptCleanupChecks.RunAsync(receiptCleanupProvider == "postgres", receiptCleanupFence == "in-batch");
 if (args is ["sqlite-worker-pickup-routes", var pickupFence and ("checked" or "in-batch")])
