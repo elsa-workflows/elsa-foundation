@@ -32,11 +32,11 @@ internal static class RootScheduleOwnerMode
         // Null is unbound; an empty actor type is a bound standalone owner. A contender never overwrites the winner.
         var expected = auxiliaryActor ?? "";
         await RootScheduleStatements.For(db).BindOwnerModeAsync(db, expected, bindSource, token);
-        await RequireAsync(db, expected, token, bindSource);
+        await RequireAsync(db, expected, token, bindSource, bindingOwner: true);
     }
 
     internal static async Task RequireAsync(KernelDb db, string expected, CancellationToken token,
-        Func<FormattableString, FormattableString>? bindSource = null)
+        Func<FormattableString, FormattableString>? bindSource = null, bool bindingOwner = false)
     {
         var saved = await RootScheduleStatements.For(db).ReadOwnerModeAsync(db, bindSource, token);
         if (!saved.SourceReady)
@@ -45,6 +45,8 @@ internal static class RootScheduleOwnerMode
             throw new StoreFormatException("The schedule owner mode is missing from the installed root store.");
         if (saved.ScheduleActor is null)
             throw new NotSupportedException("Start the managed schedule owner before admitting schedule work.");
+        if (bindingOwner && db.UsesMigrations && !StringComparer.Ordinal.Equals(saved.WorkerTenant, db.WorkerTenant))
+            throw new NotSupportedException("This store requires the same worker dispatcher and tenant as its first owner.");
         if (!StringComparer.Ordinal.Equals(saved.ScheduleActor, expected))
             throw new NotSupportedException("This root store is bound to a different schedule owner mode or actor type.");
     }

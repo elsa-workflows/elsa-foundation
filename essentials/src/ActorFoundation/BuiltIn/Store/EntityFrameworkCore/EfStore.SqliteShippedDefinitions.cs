@@ -136,6 +136,25 @@ public sealed partial class EfStore
             throw new StoreFormatException("The installed SQLite store definitions differ from this build. Recreate or migrate the database.");
     }
 
+    // The migrations create these indexes in every store. The context that prepares a store has no worker tenant, so this does not
+    // depend on whether the host will run workers.
+    private static async Task RequireSqliteWorkerPickupIndexesAsync(KernelDb db, CancellationToken token)
+    {
+        var installed = await db.Database.SqlQuery<SqliteDefinition>($"""
+            SELECT type AS "Type", name AS "Name", tbl_name AS "Table", sql AS "Sql"
+            FROM main.sqlite_schema WHERE type = 'index' AND tbl_name = {RootWorkerAssignmentsTable} AND sql IS NOT NULL
+            """).ToListAsync(token);
+        foreach (var index in new[]
+                 {
+                     Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true),
+                     Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns),
+                     Index(WorkerPickupIndex, RootWorkerAssignmentsTable, WorkerPickupIndexColumns),
+                     Index(ReceiptDueIndex, RootWorkerAssignmentsTable, ReceiptDueColumns)
+                 })
+            if (!installed.Contains(index))
+                throw new StoreFormatException($"The SQLite worker index {index.Name} is missing or differs from this build.");
+    }
+
     private const string SqliteConnectionPolicy = """
         (SELECT foreign_keys FROM pragma_foreign_keys) = 1
             AND (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
