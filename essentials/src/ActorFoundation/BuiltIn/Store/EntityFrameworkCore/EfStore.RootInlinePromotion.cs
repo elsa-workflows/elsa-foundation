@@ -85,7 +85,7 @@ public sealed partial class EfStore : IInlineRootStore
         Message Bind(InstanceRef actor)
         {
             var reference = FoundationRootCreator.ReferenceFor(inline.Key, scope.Tenant, new(actor.Id, 1));
-            return RootPreparedStarts.InlineCreator(actor, operationId, start, held?.Address)
+            return PreparedStartRules.InlineCreator(actor, operationId, start, held?.Address)
                 with { FoundationRootBinding = (actor.Id, scope.Tenant, reference) };
         }
     }
@@ -109,7 +109,7 @@ public sealed partial class EfStore : IInlineRootStore
     {
         if (!OwnedCommit || creator.Start is not { Ephemeral: true, Parent: null } spec ||
             creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id || binding.Tenant != scope.Tenant ||
-            !RootPreparedStarts.IsInlineOperation(creator.Id) ||
+            !PreparedStartRules.IsInlineOperation(creator.Id) ||
             creator.Due is not null || creator.ReplyTo is not null && (installed is null || !installed.Holds(scope)) || creator.KeepUntil is not null ||
             turn is not { Expected: null, Journal: not null, FoundationHeader: { } header,
                 Row: { Revision: > 0, FoundationInlineBirth: { } birth } row } ||
@@ -202,12 +202,12 @@ public sealed partial class EfStore : IInlineRootStore
             if (installed is not { AtomicPrimary: not null } ||
                 witness is null || !IsAtomicInline(turn) || !ReferenceEquals(scope, installed.Scope))
                 throw RootShape();
-            var cutoff = RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            var cutoff = PreparedStartRules.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             // The receipt is keyed like durable admission's, not like the inline creator, so both routes see each
             // other's starts of one operation.
             stage = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor, fence.Partition,
                 spec.InlineCommitOperation!, fingerprint, cutoff, row.Revision);
-            offer = RootPreparedStarts.Offer(stage, spec, installed.Key);
+            offer = PreparedStartRules.Offer(stage, spec, installed.Key);
             return new(journal, MakeCheckpoint(stage, offer) with { SharedStart = offer });
         }
 
@@ -225,9 +225,9 @@ public sealed partial class EfStore : IInlineRootStore
             var timeLeft = (providerWindow < remaining ? providerWindow : remaining) - elapsed;
             if (timeLeft <= TimeSpan.Zero) return null;
             budget.CancelAfter(timeLeft);
-            if (!await RootPreparedStarts.ProtectAsync(protect, offer, budget.Token) ||
+            if (!await PreparedStartRules.ProtectAsync(protect, offer, budget.Token) ||
                 children is { PendingBirths: not null } &&
-                !await RootPreparedStarts.ProtectAsync((_, ct) => ProtectChildrenAsync(children, ct), offer, budget.Token))
+                !await PreparedStartRules.ProtectAsync((_, ct) => ProtectChildrenAsync(children, ct), offer, budget.Token))
             {
                 await DisarmAsync(stage, offer.Issuance, budget.Token);
                 return null;
@@ -273,7 +273,7 @@ public sealed partial class EfStore : IInlineRootStore
             var priorDeadline = witness is null ? null : await PreparedStartStatements.For(db).ReadInlineDeadlineAsync(db, preparation, ct);
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
-            var pending = RootPreparedStarts.Offer(preparation, spec, issuer);
+            var pending = PreparedStartRules.Offer(preparation, spec, issuer);
             if (priorDeadline is null && !await PreparedStartStatements.For(db).RecordAsync(db, preparation, StartLabels.Executable(spec), ct))
                 throw new StoreFormatException("The inline root preparation no longer names the selected store.");
             await transaction.CommitAsync(ct);
@@ -285,7 +285,7 @@ public sealed partial class EfStore : IInlineRootStore
             await using var db = create();
             await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
             var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
-            if (RootPreparedStarts.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
+            if (PreparedStartRules.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
             await PreparedStartStatements.For(db).ConsumeAsync(db, preparation, ct);
             await transaction.CommitAsync(ct);
         }
@@ -353,7 +353,7 @@ public sealed partial class EfStore : IInlineRootStore
             if (LeaseRemaining?.Invoke() <= TimeSpan.Zero) return false;
             var issuer = await LockFormatAndReadIssuerKeyAsync(db, token);
             if ((Stage.FirstRevision ?? 1) != JournalRevision ||
-                RootPreparedStarts.Verify(issuer, Scope, new(Stage.Reference), Issuance) != Stage)
+                PreparedStartRules.Verify(issuer, Scope, new(Stage.Reference), Issuance) != Stage)
                 return false;
             var now = await ReadInlineClockAsync(db, token);
             if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= now)

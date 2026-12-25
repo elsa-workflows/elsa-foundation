@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
+using Kernel.Runtime;
 using Kernel.Runtime.Hosting;
 using Microsoft.Data.Sqlite;
 using Contract = Kernel.Foundation.Contracts;
@@ -81,7 +82,7 @@ public static partial class SqliteEmbeddedHosting
 
         internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect) =>
             new BoundProtectedRootStarts(actorType,
-                (operation, spec, token, _) => admission.StartProtectedOneWayAsync(scope, operation, spec, protect, token),
+                (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec), protect, token, caller),
                 (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
 
         internal Task<EventRegistrationResult> ApplyEventStartsAsync(Contract.BoundScope scope, string slot, long revision,
@@ -104,8 +105,7 @@ public static partial class SqliteEmbeddedHosting
 
         internal Task<Contract.Admission> AdmitEventStartAsync(Contract.BoundScope scope, string target,
             Func<EventStartTarget, Contract.StartSpec> start, ProtectRootStartAsync protect, CancellationToken token) =>
-            RootEventStarts.RelayAsync(target, start, ct => admission.ReadEventStartAsync(scope.Tenant, target, ct),
-                (spec, ct) => admission.StartProtectedOneWayAsync(scope, target, spec, protect, ct, eventTarget: target), token);
+            admission.AdmitEventStartAsync(scope.Tenant, target, start, protect, token);
 
         internal Task<int> PruneSettledEventStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
             admission.PruneSettledEventStartsAsync(scope.Tenant, token);
@@ -113,24 +113,15 @@ public static partial class SqliteEmbeddedHosting
         internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(Contract.BoundScope scope, string slot, long revision,
             CancellationToken token) => admission.ConfirmEventStartRegistrationDrainedAsync(scope.Tenant, slot, revision, token);
 
-        internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-            CancellationToken token) => admission.ConfirmHeldStartAsync(scope, actor, issuance, token);
+        /// <summary>What this file can prove about the scope's prepared starts.</summary>
+        internal PreparedStartProofs Proofs(Contract.BoundScope scope) => admission.Proofs(scope);
 
-        internal Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-            string issuance, string key, CancellationToken token) =>
-            admission.ReadRetainedRootResponseAsync(scope, actor, issuance, key, token);
+        internal Task<int> PrunePreparedStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
+            admission.PrunePreparedStartsAsync(scope, token);
 
         internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
             IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
             admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token);
-
-        internal Task<bool> HasAcceptedPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-            CancellationToken token) => admission.HasAcceptedPreparedStartAsync(scope, actor, issuance, token);
-
-        internal Task<int> PruneHeldStartsAsync(Contract.BoundScope scope, CancellationToken token) => admission.PruneHeldStartsAsync(scope, token);
-
-        internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
-            admission.HasLiveExecutableAsync(scope, executable, token);
 
         void IReplyTransport.Send(string destination, Reply reply) => edge.Send(destination, reply);
 
@@ -229,43 +220,68 @@ public static partial class SqliteEmbeddedHosting
                 if (protectRootStart is null)
                     return await WriteAsync(request.Tenant, RootAdmissionKind.Start, (admission, attempt, ct) =>
                         admission.StartRequestAsync(request, spec, ct, attempt), token);
+                if (!request.IsOpen)
+                    throw new ArgumentException("A held SQLite start requires an open caller bound to its tenant.", nameof(request));
+                var start = new ProtectedStart(request.Tenant, request.Caller.Id, spec, request.KeepFor, new(request.Address, request.Caller.Deadline));
                 var result = await OnWriteWorkerAsync(
-                    () => StartProtectedAsync(request.Tenant, request.Caller.Id, spec, request, protectRootStart, token), token);
+                    () => ProtectedStarts.AdmitAsync(start, protectRootStart, token, token, WakeStartedActor), token);
                 return result?.Actor?.Id;
             }
 
-            internal Task<Contract.Admission?> StartProtectedOneWayAsync(Contract.BoundScope scope, string operation, StartSpec spec,
-                ProtectRootStartAsync protect, CancellationToken token, string? eventTarget = null) =>
-                // SQLite's bounded synchronous commands may keep running briefly after cancellation. Await
-                // the worker so the linked token stays registered and a landed COMMIT can still be reported.
-                Task.Run(() => StartProtectedAsync(scope.Tenant, operation, spec, null, protect, token, eventTarget), token);
+            private ProtectedRootAdmission ProtectedStarts => new(new StartStore(this), window, owner.Pressure);
 
-            private async Task<Contract.Admission?> StartProtectedAsync(string tenant, string operation, StartSpec spec,
-                HeldRootRequest? request, ProtectRootStartAsync protect, CancellationToken token, string? eventTarget = null)
+            private void WakeStartedActor(InstanceRef actor) =>
+                Volatile.Read(ref owner.startWake)?.WakeLocalInbox(actor.Partition, actor.Id);
+
+            // SQLite's bounded synchronous commands may keep running briefly after cancellation. Await
+            // the worker so the linked token stays registered and a landed COMMIT can still be reported.
+            internal Task<Contract.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect,
+                CancellationToken token, CancellationToken caller) =>
+                Task.Run(() => ProtectedStarts.AdmitAsync(start, protect, token, caller, WakeStartedActor), token);
+
+            internal Task<Contract.Admission> AdmitEventStartAsync(string tenant, string target,
+                Func<EventStartTarget, Contract.StartSpec> start, ProtectRootStartAsync protect, CancellationToken token) =>
+                Task.Run(() => ProtectedStarts.AdmitEventAsync(tenant, target, start, ct => ReadEventStartAsync(tenant, target, ct),
+                    protect, token, WakeStartedActor), token);
+
+            /// <summary>Protected starts in this file. Each transaction holds the file only while it runs.</summary>
+            private sealed class StartStore(Admission admission) : IProtectedStartStore
             {
-                using var attempt = owner.Pressure?.Begin(tenant, RootAdmissionKind.Start);
-                var prepared = await WriteWithFileAsync(RootAdmissionKind.Start, attempt,
-                    (admission, ct) => admission.PrepareProtectedStartAsync(tenant, operation, spec, request, attempt, ct, eventTarget), token);
-                if (prepared.Stage is not { } stage || prepared.Offer is not { } offer)
-                    return Duplicate(prepared.Existing);
-                var protectedStart = await RootPreparedStarts.ProtectAsync(protect, offer, token);
-                if (!protectedStart)
-                {
-                    var (expired, duplicate) = await WriteWithFileAsync(RootAdmissionKind.Start, attempt,
-                        (admission, ct) => admission.DisarmHeldStartAsync(stage, ct), token);
-                    if (expired || duplicate is not null) return expired ? null : Duplicate(duplicate);
-                    throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
-                }
-                token.ThrowIfCancellationRequested();
-                var accepted = await WriteWithFileAsync(RootAdmissionKind.Start, attempt,
-                    (admission, ct) => admission.StartProtectedAsync(tenant, operation, spec, request, ct, attempt, stage, eventTarget), token);
-                if (accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor } && actor.Id == stage.Reference)
-                    Volatile.Read(ref owner.startWake)?.WakeLocalInbox(stage.Partition, stage.Actor);
-                return accepted;
+                public Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
+                    admission.WithFileAsync(_ => null, () => { },
+                        (file, ct) => file.InStartTransactionAsync(work, writing: false, ct), token);
 
-                static Contract.Admission? Duplicate(string? existing) => existing is null ? null :
-                    new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(existing));
+                // The file's writer decides alone, so a commit that has begun ends without waiting for anyone.
+                public Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token,
+                    CancellationToken caller) =>
+                    admission.WithFileAsync(file => file.ReplyWrites, () => { },
+                        (file, ct) => file.InStartTransactionAsync(work, writing: true, ct), token);
+
+                public async Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing,
+                    CancellationToken token)
+                {
+                    // A file that stays busy past this bound gives no answer.
+                    using var bounded = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    bounded.CancelAfter(ProofBound);
+                    try
+                    {
+                        return await admission.OnWriteWorkerAsync(() => admission.WithFileAsync(file => file.ReplyWrites, () => { },
+                            (file, ct) => file.InStartTransactionAsync(work, writing, ct), bounded.Token), bounded.Token);
+                    }
+                    catch (OperationCanceledException error) when (!token.IsCancellationRequested)
+                    {
+                        throw new TimeoutException("SQLite could not prove a prepared start.", error);
+                    }
+                }
             }
+
+            private static readonly TimeSpan ProofBound = TimeSpan.FromSeconds(5);
+
+            internal PreparedStartProofs Proofs(Contract.BoundScope scope) => new(new StartStore(this), scope);
+
+            // Stopping the owner waits for the worker. The caller cancels first, so a removal that holds the file ends before its host does.
+            internal Task<int> PrunePreparedStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
+                OnWriteWorkerAsync(() => Proofs(scope).PruneAsync(token), token);
 
             internal Task<EventRegistrationResult> ApplyEventStartsAsync(string tenant, string slot, long revision,
                 IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
@@ -306,44 +322,10 @@ public static partial class SqliteEmbeddedHosting
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
                     (admission, ct) => admission.ConfirmEventStartRegistrationDrainedAsync(tenant, slot, revision, ct), token), token);
 
-            internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-                CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ConfirmHeldStartAsync(scope, actor, issuance, ct), token), token);
-
-            internal Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-                string issuance, string key, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ReadRetainedRootResponseAsync(scope, actor, issuance, key, ct), token), token);
-
             internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
                 IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
                 WriteAsync(scope.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
                     admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, attempt, ct), token);
-
-            internal Task<bool> HasAcceptedPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-                CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.HasAcceptedPreparedStartAsync(scope, actor, issuance, ct), token), token);
-
-            // A busy file is retried by the write path; a lookup that stays busy past its bound answers unknown.
-            internal async Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token)
-            {
-                using var bounded = CancellationTokenSource.CreateLinkedTokenSource(token);
-                bounded.CancelAfter(LiveExecutableBound);
-                try
-                {
-                    return await OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                        (admission, ct) => admission.HasLiveExecutableAsync(scope, executable, ct), bounded.Token), bounded.Token);
-                }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
-            }
-
-            private static readonly TimeSpan LiveExecutableBound = TimeSpan.FromSeconds(5);
-
-            internal Task<int> PruneHeldStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.PruneHeldStartsAsync(scope, ct), token), token);
 
             public Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload,
                 CancellationToken token) =>
@@ -385,7 +367,17 @@ public static partial class SqliteEmbeddedHosting
                     return await WriteWithFileAsync(kind, attempt, (admission, ct) => admit(admission, attempt, ct), token);
                 }, token);
 
-            private async Task<T> WriteWithFileAsync<T>(RootAdmissionKind kind, RootAdmissionPressure.Attempt? attempt,
+            private Task<T> WriteWithFileAsync<T>(RootAdmissionKind kind, RootAdmissionPressure.Attempt? attempt,
+                Func<SqliteRootAdmission, CancellationToken, Task<T>> admit, CancellationToken token) =>
+                WithFileAsync(file => attempt switch
+                {
+                    { IsBusy: true } => null,
+                    not null when kind == RootAdmissionKind.ShedLoad => file.ReplyOperatorWrites,
+                    _ => file.ReplyWrites
+                }, () => attempt?.RolledBack(), admit, token);
+
+            /// <summary>Runs the work on the file, in turn behind the selected lane, until SQLite gives it the lock.</summary>
+            private async Task<T> WithFileAsync<T>(Func<FileLease, SemaphoreSlim?> selectLane, Action onRetry,
                 Func<SqliteRootAdmission, CancellationToken, Task<T>> admit, CancellationToken token)
             {
                 while (true)
@@ -394,15 +386,14 @@ public static partial class SqliteEmbeddedHosting
                     try
                     {
                         using var file = AcquireFile(path, owner, token);
-                        if (attempt?.IsBusy == true) return await admit(ForFile(file), token);
-                        var lane = attempt is not null && kind == RootAdmissionKind.ShedLoad ? file.ReplyOperatorWrites : file.ReplyWrites;
+                        if (selectLane(file) is not { } lane) return await admit(ForFile(file), token);
                         await lane.WaitAsync(token);
                         try { return await admit(ForFile(file), token); }
                         finally { lane.Release(); }
                     }
                     catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
                     {
-                        attempt?.RolledBack();
+                        onRetry();
                         await Task.Delay(25, token); // SQLITE_BUSY or SQLITE_LOCKED, with the original deadline.
                     }
                 }

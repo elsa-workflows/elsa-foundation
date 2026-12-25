@@ -147,40 +147,22 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     public IPreparedRootStartHandoff BindPreparedRootStartQualification(Contract.BoundScope scope)
     {
         _ = BindProtectedRootStarts(scope);
+        var proofs = Proofs(scope);
         return new BoundPreparedRootStartHandoff(protect => requests.Value.BindProtectedRootStarts(scope, protect),
-            (actor, issuance, token) => HasAcceptedPreparedStartAsync(scope, actor, issuance, token),
-            (actor, issuance, token) => ConfirmPreparedStartAsync(scope, actor, issuance, token),
-            (actor, issuance, key, token) => requests.Value.ReadRetainedRootResponseAsync(scope, actor, issuance, key, token),
+            proofs.HasStartedAsync, proofs.ConfirmAsync, proofs.ReadResponseAsync,
             (operation, sourceDigest, deliveries, allowNew, token) => requests.Value.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token),
-            (executable, token) => HasLiveExecutableAsync(scope, executable, token));
-    }
-
-    /// <summary>Whether a non-retired root of the scope, or a birth not yet turned, carries the executable label.
-    /// A busy file or a timeout yields null: the answer is uncertain.</summary>
-    internal async Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable,
-        CancellationToken cancellationToken = default)
-    {
-        try { return await requests.Value.HasLiveExecutableAsync(scope, executable, cancellationToken); }
-        catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
-            error is TimeoutException or Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 })
-        {
-            return null;
-        }
+            proofs.HasLiveExecutableAsync);
     }
 
     /// <summary>Confirms an exact protected held start under the installed root source.</summary>
     public Task<RootStartProof> ConfirmPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-        CancellationToken cancellationToken = default) =>
-        requests.Value.ConfirmHeldStartAsync(scope, actor, issuance, cancellationToken);
-
-    // Separately proves admission without changing the lifetime proof used for releasing executable pins.
-    internal Task<bool> HasAcceptedPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-        CancellationToken cancellationToken = default) =>
-        requests.Value.HasAcceptedPreparedStartAsync(scope, actor, issuance, cancellationToken);
+        CancellationToken cancellationToken = default) => Proofs(scope).ConfirmAsync(actor, issuance, cancellationToken);
 
     /// <summary>Removes one bounded page of expired held-root preparations for this scope.</summary>
     public Task<int> PrunePreparedStartsAsync(Contract.BoundScope scope, CancellationToken cancellationToken = default) =>
-        requests.Value.PruneHeldStartsAsync(scope, cancellationToken);
+        requests.Value.PrunePreparedStartsAsync(scope, cancellationToken);
+
+    internal PreparedStartProofs Proofs(Contract.BoundScope scope) => requests.Value.Proofs(scope);
 
     /// <summary>Opens installed ingress with the host's authorization for each exact operator target.</summary>
     public Task<Contract.IIngress> OpenIngressWithOperatorsAsync(Func<Contract.BoundScope, Contract.ActorRef, string, bool> authorize,
