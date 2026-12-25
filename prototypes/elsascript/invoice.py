@@ -50,11 +50,13 @@ def proof(state, scripts, evidence):
     source = scripts / "invoice.elsa"
     original = source.read_text()
     started = save("approval", invoke(state, "start", scripts))
+    assert started["task"]["reference"] == "INV-1042"
     run = started["run"]
     assert started["status"] == "Running" and started["task"]["assigneeId"] == "manager"
     assert started["source"] == original and len(started["imports"]) == 3
     source.write_text(original.replace("Delivered", "Revised result").replace("1.0.0", "1.1.0"))
     other = invoke(state, "start", scripts, "INV-1043")
+    assert other["task"]["reference"] == "INV-1043"
     assert other["version"] == "1.1.0" and other["artifact"] != started["artifact"]
     pending = invoke(state, "show", run)
     assert pending["task"] == started["task"] and pending["source"] == original

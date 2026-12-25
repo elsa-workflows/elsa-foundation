@@ -33,7 +33,7 @@ async function request<T>(route: string, value?: unknown): Promise<T> {
     body: value ? JSON.stringify(value) : undefined
   });
   const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error ?? "Could not read the workspace."), { line: result.line });
+  if (!response.ok) throw Object.assign(new Error(result.error ?? "Could not read the workspace."), { line: result.line, status: response.status });
   return result;
 }
 
@@ -115,6 +115,7 @@ function Workspace() {
   const [entry, setEntry] = useState<string>();
   const [preview, setPreview] = useState<Preview>();
   const [problem, setProblem] = useState<Issue>();
+  const [conflict, setConflict] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -154,12 +155,18 @@ function Workspace() {
 
   function display(next: FileState, selected?: string) {
     setColors([]); setCursor(-1); setChecked(undefined);
-    setFile(next); setText(next.source); setEntry(selected); setPreview(undefined);
+    setConflict(false); setFile(next); setText(next.source); setEntry(selected); setPreview(undefined);
     setProblem(undefined); setUndo([]); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs("");
   }
   async function perform(task: () => Promise<void>) {
     setError(""); setBusy(true);
-    try { await task(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try { await task(); }
+    catch (e) {
+      if ((e as {status?: number}).status === 409) {
+        setConflict(true);
+        setError(dirty ? (e as Error).message : "The file changed on disk. Reload it to review the changes before publishing.");
+      } else setError((e as Error).message);
+    } finally { setBusy(false); }
   }
   function mayLeave() { return !dirty || window.confirm("Discard your unsaved edits?"); }
   function cancelCreate() {
@@ -222,7 +229,7 @@ function Workspace() {
     });
   }
   async function save() {
-    if (!file) return;
+    if (!file || conflict) return;
     const saved = await request<FileState>("save", { name: file.name, revision: file.revision, source: text });
     setFile(saved);
     setMount(await request<Mount>("files"));
@@ -250,12 +257,12 @@ function Workspace() {
     display({ name, revision: null, writable: true, source: '@id("' + id + '")\n' + body });
     dialog.current?.close(); setCreating(false);
   }
-  if (mount?.hosted && history !== undefined)
-    return <RunHistory load={() => request("history")} initialRun={history} back={() => showHistory(undefined)}
-      decide={(run, task, approve) => request("task", {run, task, approve})}/>;
   if (mount?.inspection) return <RunHistory load={() => request("history")} />;
-  return <section className="es-workspace" aria-label="ElsaScript workspace">
-    <StudioShellBreadcrumbs items={[]} current={file?.name ?? "ElsaScript"} />
+  return <>
+    {mount?.hosted && history !== undefined && <RunHistory load={() => request("history")} initialRun={history}
+      back={() => showHistory(undefined)} decide={(run, task, approve) => request("task", {run, task, approve})}/>}
+    <section hidden={history !== undefined} className="es-workspace" aria-label="ElsaScript workspace">
+    {history === undefined && <StudioShellBreadcrumbs items={[]} current={file?.name ?? "ElsaScript"} />}
     <div className="es-bar">
       <div className="es-title"><h1>ElsaScript</h1><small>{mount?.hosted && "Elsa host · "}{mount?.location}</small></div>
       <div className="es-row">
@@ -292,18 +299,18 @@ function Workspace() {
           }}>
             {[...new Set([file.name, ...mount.files])].map(name => <option key={name}>{name}</option>)}
           </select>
-          <StatusChip tone={dirty ? "warning" : "neutral"}>{dirty ? "Unsaved" : file.writable ? "Saved" : "Read-only"}</StatusChip>
+          <StatusChip tone={conflict || dirty ? "warning" : "neutral"}>{conflict ? "Changed on disk" : dirty ? "Unsaved" : file.writable ? "Saved" : "Read-only"}</StatusChip>
         </div>
         <div className="es-row">
           <Button disabled={busy} onClick={() => { if (mayLeave()) void perform(() => open(file.revision ? file.name : undefined)); }}>
             <RotateCcw size={14}/>{file.revision ? "Reload" : "Discard"}</Button>
-          {file.writable && <Button disabled={!dirty || busy} onClick={() => void perform(save)}><Save size={14}/>Save</Button>}
+          {file.writable && <Button disabled={!dirty || busy || conflict} onClick={() => void perform(save)}><Save size={14}/>Save</Button>}
           {preview?.entries && preview.entries.length > 1 && <label className="es-row">Run entry
             <select aria-label="Entry point" value={preview.entry} disabled={busy || !valid}
               onChange={e => { setEntry(e.target.value); setChecked(undefined); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs(""); }}>
               {preview.entries.map(item => <option key={item}>{item}</option>)}
             </select></label>}
-          {isScript && <Button variant="primary" disabled={busy || dirty || !valid || !!run?.task || !!run?.wait || (!!released && !current)}
+          {isScript && <Button variant="primary" disabled={busy || conflict || dirty || !valid || !!run?.task || !!run?.wait || (!!released && !current)}
             onClick={() => void perform(start)}><Play size={14}/>{mount.hosted ? "Publish and run" : "Run"}</Button>}
         </div>
       </div>
@@ -389,5 +396,6 @@ function Workspace() {
         </div>
       </div>
     </> : !error && <span role="status">{mount ? "No scripts yet. Create a script or add an .elsa file to the folder." : "Opening workspace…"}</span>}
-  </section>;
+  </section>
+  </>;
 }

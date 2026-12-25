@@ -45,14 +45,14 @@ async function main() {
     page.setDefaultTimeout(9000);
     await page.addInitScript(m => localStorage.setItem("elsa-studio-theme-mode", m), mode);
     await page.goto(url);
-    await page.locator(".es-workspace").waitFor();
+    await page.locator(".es-workspace:visible").waitFor();
     return page;
   }
   async function capture(page, name) {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(140);
     await page.screenshot({path: path.join(evidence, name + ".png")});
-    const overflow = await page.locator(".es-workspace").evaluate(el => el.scrollWidth - el.clientWidth);
+    const overflow = await page.locator(".es-workspace:visible").evaluate(el => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 1, name + " overflows by " + overflow);
     console.log("Captured", name);
   }
@@ -114,6 +114,9 @@ async function main() {
       fs.appendFileSync(file, "\n");
       await publish.click();
       await expect(p.locator(".es-warning")).toContainText("changed on disk");
+      await expect(p.locator(".es-warning")).toContainText("before publishing");
+      await expect(p.getByText("Changed on disk", {exact:true})).toBeVisible();
+      await expect(publish).toBeDisabled();
       await capture(p, "conflict");
       await button("Reload").click();
       await expect(publish).toBeEnabled();
@@ -121,6 +124,20 @@ async function main() {
       await expect(p.locator(".es-result")).toContainText("Parcel to Amsterdam");
       await capture(p,"parcel");
       await back.click();
+      await expect(source).toBeVisible();
+      await source.click();
+      await p.keyboard.press("ControlOrMeta+End");
+      await p.keyboard.insertText("// unsaved note");
+      await button("Runs").click();
+      await back.click();
+      await expect(source).toContainText("unsaved note");
+      await source.focus();
+      await p.keyboard.insertText(" here");
+      await expect(source).toContainText("unsaved note here");
+      await p.keyboard.press("ControlOrMeta+z");
+      if ((await source.innerText()).includes("unsaved note")) await p.keyboard.press("ControlOrMeta+z");
+      await expect(source).not.toContainText("unsaved note");
+      await expect(publish).toBeEnabled();
       await choose.selectOption("Invoice.elsa");
       await expect(publish).toBeEnabled();
       await p.getByText("Workflow inputs", {exact:true}).click();
@@ -132,6 +149,7 @@ async function main() {
       await publish.click();
       await expect(button("Approve")).toBeVisible();
       invoiceRun = await selected.inputValue();
+      await expect(p.locator(".es-result")).toContainText("INV-1042");
       await capture(p,"approval");
       await p.close();
     });
@@ -149,6 +167,8 @@ async function main() {
       await capture(p,"shipping-narrow");
       await p.setViewportSize({width:1280,height:940});
       await select.selectOption(invoiceRun);
+      await expect(p.locator(".es-result")).toContainText("INV-1042");
+      await capture(p,"approval-after-restart");
       await button("Approve").click();
       await expect(p.locator(".es-result")).toContainText("Waiting for timer",{timeout:30000});
       await capture(p,"timer");
@@ -159,6 +179,7 @@ async function main() {
       await capture(p,"delivered-narrow");
       await button("Back to editor").click();
       await expect(button("Publish and run")).toBeEnabled();
+      await expect(p.locator(".cm-content").first()).toBeVisible();
       await capture(p,"editor-narrow");
       await p.close();
     });

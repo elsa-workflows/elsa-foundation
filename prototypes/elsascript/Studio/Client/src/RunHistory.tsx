@@ -9,7 +9,7 @@ type Event = { revision: number; step: {
 type Snapshot = { colors: Span[]; report: {
   definition: string; run: string; source: string; artifact: string; version: string; imports: string[];
   status: string; history: Event[]; observedAt: string; output?: {result?: unknown}; waiting: boolean;
-  task?: { id: string; title: string; assigneeId: string }
+  task?: { id: string; title: string; reference?: string; assigneeId: string }
 }};
 
 function timeline(events: Event[]) {
@@ -114,7 +114,7 @@ export function RunHistory({load, initialRun = "", back, decide}: {
       <div className="es-title"><h1>Execution history</h1>
         {report && <select aria-label="Workflow run" value={report.run}
           onChange={event => {select(event.target.value); choose("");}}>
-          {items.map(({report: r}) => <option value={r.run} key={r.run}>{r.definition} · {r.run.slice(0,10)}</option>)}
+          {items.map(({report: r}) => <option value={r.run} key={r.run}>{r.definition} · {r.task?.reference && r.task.reference + " · "}{r.run.slice(0,10)}</option>)}
         </select>}
       </div>
       <div className="es-row">
@@ -129,7 +129,7 @@ export function RunHistory({load, initialRun = "", back, decide}: {
       <div className="es-bar es-result">
         <div className="es-row">
           <StatusChip tone={report.status === "Faulted" ? "danger" : report.status === "Finished" ? "neutral" : "warning"}>{status}</StatusChip>
-          {report.task && <span>{report.task.title} · Assigned to {report.task.assigneeId}</span>}
+          {report.task && <span>{report.task.title}{report.task.reference && <strong> · {report.task.reference}</strong>} · Assigned to {report.task.assigneeId}</span>}
           {report.task && report.task.id === submitted && <span>Decision submitted</span>}
           {report.task && decide && report.task.id !== submitted && <>
             <Button disabled={busy} onClick={() => void complete(false)}>Reject</Button>

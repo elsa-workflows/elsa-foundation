@@ -149,7 +149,8 @@ public static class DemoHost
                 artifact = header.Workflow, definition = header.Definition, version = executable.Identity.ArtifactVersion,
                 source = payload.GetProperty("source"), imports = payload.GetProperty("imports"),
                 status = view.Header.Status.ToString(), header.Suspended, view.Header.Fault,
-                task = task == null ? null : new { task.Id, task.Title, task.AssigneeId, task.Revision },
+                task = task == null ? null : new { task.Id, task.Title, task.AssigneeId, task.Revision,
+                        reference = history.FirstOrDefault()?.Step?.Reference },
                 waiting, output, history
             };
             return JsonSerializer.SerializeToElement(report, JsonSerializerOptions.Web);

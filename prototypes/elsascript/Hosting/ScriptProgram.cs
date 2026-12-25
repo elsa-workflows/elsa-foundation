@@ -6,7 +6,10 @@ using ElsaScript.Activities;
 
 namespace ElsaScript.Hosting;
 
-public sealed record ScriptEvent(string Phase, string Name, Location At, int Sequence, string? Detail)
+/// <summary>Optional application projection of a safe, non-secret reference to include in the run journal.</summary>
+public delegate string? ScriptRunReference(string entry, JsonElement arguments);
+
+public sealed record ScriptEvent(string Phase, string Name, Location At, int Sequence, string? Detail, string? Reference = null)
 {
     internal const string Prefix = "elsascript.step:";
     public static ScriptEvent? Read(string line)
@@ -24,7 +27,7 @@ internal sealed record Plan(string Source, string Entry, string[] Parameters, In
 [Activity("ElsaScript.Program"), Elsa.Activities.Version("1.0.0"), ActivityOutcome("Done")]
 [ActivityStructure("elsascript.program", "1.0.0", SupportsScopedVariables = true)]
 [ActivityChildSlot("Steps", "steps", "Steps", ActivityChildSlotCardinalities.Many)]
-public sealed class ScriptProgram(IActivityRegistry registry, ActivityExposure exposure) : CompositeActivity
+public sealed class ScriptProgram(IActivityRegistry registry, ActivityExposure exposure, ScriptRunReference? reference = null) : CompositeActivity
 {
     [ActivityInput] public JsonElement Arguments { get; set; }
     public override string? IterationOf(JsonElement? state, ChildActivation child) => child.Tag;
@@ -33,7 +36,7 @@ public sealed class ScriptProgram(IActivityRegistry registry, ActivityExposure e
     {
         var plan = context.Structure<Plan>()!;
         var locals = JsonNode.Parse(Arguments.GetRawText())!.AsObject();
-        Resume(context, plan, new Activation { Locals = locals });
+        Resume(context, plan, new Activation { Locals = locals }, reference?.Invoke(plan.Entry, Arguments));
     }
 
     public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
@@ -86,17 +89,17 @@ public sealed class ScriptProgram(IActivityRegistry registry, ActivityExposure e
         return registration.Descriptor;
     }
 
-    private void Resume(CompositeContext context, Plan plan, Activation state) =>
-        new ScriptFrame { Instructions = plan.Tape }.Run(new Sink(context, plan, state, registry, exposure), state);
+    private void Resume(CompositeContext context, Plan plan, Activation state, string? runReference = null) =>
+        new ScriptFrame { Instructions = plan.Tape }.Run(new Sink(context, plan, state, registry, exposure, runReference), state);
 
-    private static void Record(CompositeContext context, Activation state, Plan plan, string phase, string? detail = null)
+    private static void Record(CompositeContext context, Activation state, Plan plan, string phase, string? detail = null, string? runReference = null)
     {
         var op = plan.Tape[state.Position - 1];
-        var step = new ScriptEvent(phase, op.Name, op.At, state.Sequence, detail);
+        var step = new ScriptEvent(phase, op.Name, op.At, state.Sequence, detail, runReference);
         context.Record(JsonSerializer.SerializeToElement(ScriptEvent.Prefix + JsonSerializer.Serialize(step)));
     }
 
-    private sealed class Sink(CompositeContext context, Plan plan, Activation activation, IActivityRegistry registry, ActivityExposure exposure) : IFrameSink
+    private sealed class Sink(CompositeContext context, Plan plan, Activation activation, IActivityRegistry registry, ActivityExposure exposure, string? runReference = null) : IFrameSink
     {
         public void Complete(JsonNode? result)
         {
@@ -119,7 +122,7 @@ public sealed class ScriptProgram(IActivityRegistry registry, ActivityExposure e
                 variables.Add("arg" + i, JsonSerializer.SerializeToElement(value));
             }
             context.SetState(state);
-            Record(context, state, plan, "scheduled");
+            Record(context, state, plan, "scheduled", runReference: runReference);
             context.Schedule(context.Children("Steps")[op.N], tag, variables);
         }
     }

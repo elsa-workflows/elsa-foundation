@@ -24,6 +24,11 @@ public sealed class InvoiceFeature : IShellFeature
             .AddActivity<Example.Shipping.CalculateShippingCost>()
             .AddActivity<Example.Fulfillment.LabelParcel>()
             .AddActivity<Example.Fulfillment.InternalRate>();
+        // Persist only the demo's display reference. Never expose the full argument object to history.
+        services.AddSingleton<ScriptRunReference>((entry, args) =>
+            entry == "DeliverInvoice" && args.TryGetProperty("invoice", out var invoice) &&
+            invoice.ValueKind == System.Text.Json.JsonValueKind.Object && invoice.TryGetProperty("id", out var id) &&
+            id.ValueKind == System.Text.Json.JsonValueKind.String ? id.GetString() : null);
         services.AddSingleton(new DeliveryLedger(Ledger));
         services.AddScoped<IUserTaskAccess, LocalManager>();
         services.AddSingleton<IScriptExtension, Resilience>();
