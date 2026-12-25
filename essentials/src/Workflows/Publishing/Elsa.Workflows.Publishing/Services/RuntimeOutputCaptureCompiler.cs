@@ -108,6 +108,7 @@ public sealed class RuntimeOutputCaptureCompiler(
             if (!variablesByReferenceKey.TryGetValue(target.ReferenceKey, out var variable))
                 throw new ArgumentException($"Activity node '{nodeId}' output '{output.ReferenceKey}' targets unknown graph variable '{target.ReferenceKey}'.");
 
+            StorageDriverChoice.RefuseOnArgument(output.StorageDriverType, $"Output '{output.ReferenceKey}' on activity node '{nodeId}'");
             var sourceType = new ValueTypeDescriptor(projection.Type.Alias, projection.Type.CollectionKind);
             var sourceRepresentation = projection.SourceRepresentation ?? ValueRepresentationDefaults.Infer(sourceType);
             if (sourceRepresentation == ValueRepresentation.TransientResource)

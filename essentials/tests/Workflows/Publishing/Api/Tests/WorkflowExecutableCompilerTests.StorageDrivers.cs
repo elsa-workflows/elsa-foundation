@@ -114,23 +114,35 @@ public sealed partial class WorkflowExecutableCompilerTests
     [InlineData(true)]
     public void A_captured_value_whose_own_type_the_variables_driver_does_not_store_is_refused(bool insideReusableActivity)
     {
-        IReadOnlyDictionary<string, RuntimeOutputCapture> Capture(params string[] storedTypes)
-        {
-            var compiler = new RuntimeOutputCaptureCompiler(storageDrivers: new RuntimeDurableValueStorageDriverRegistry([new BlobStorageDriver(storedTypes)]));
-            ActivityResultProjectionContract[] results = [new("amount", "$", new("Double"), isRequired: false, ActivityValuePolicy.Default)];
-            WorkflowArgumentState[] outputs = [new("amount", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "document", declaringScopeId = "workflow" }), "Variable"),
-                null, null, null, null, new AuthoredValueConversionRequest())];
-            return insideReusableActivity
-                ? compiler.CompileGraphVariableOutputs("measure", results, outputs,
-                    [new("document", "Document", JsonSerializer.SerializeToElement(new { alias = "String", collectionKind = "Single" }), BlobDriver)], "placed")
-                : compiler.CompileResultProjectionOutputs("measure", results, outputs, [new("document", "Document", new("String"), BlobDriver, null)]);
-        }
-
-        var exception = Assert.Throws<ArgumentException>(() => Capture("String"));
+        var exception = Assert.Throws<ArgumentException>(() => CaptureAmount(insideReusableActivity, null, "String"));
 
         Assert.Contains($"VF-ACT-005: The value that variable 'Document' captures from output 'amount' on activity node 'measure' uses storage driver '{BlobDriver}', " +
             "which does not store values of type 'Double'.", exception.Message);
-        Assert.Equal(BlobDriver, Assert.Single(Capture("String", "Double")).Value.StorageDriverKey);
+        Assert.Equal(BlobDriver, Assert.Single(CaptureAmount(insideReusableActivity, null, "String", "Double")).Value.StorageDriverKey);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_storage_driver_on_an_activity_output_is_refused(bool insideReusableActivity)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CaptureAmount(insideReusableActivity, BlobDriver, "String", "Double"));
+
+        Assert.Contains($"Output 'amount' on activity node 'measure' names storage driver '{BlobDriver}'. Only a variable, " +
+            "or an input or output of a workflow or reusable activity, chooses a storage driver.", exception.Message);
+    }
+
+    /// <summary>Compiles the capture of an activity's number into a text variable that a host's driver keeps.</summary>
+    private static IReadOnlyDictionary<string, RuntimeOutputCapture> CaptureAmount(bool insideReusableActivity, string? outputDriver, params string[] storedTypes)
+    {
+        var compiler = new RuntimeOutputCaptureCompiler(storageDrivers: new RuntimeDurableValueStorageDriverRegistry([new BlobStorageDriver(storedTypes)]));
+        ActivityResultProjectionContract[] results = [new("amount", "$", new("Double"), isRequired: false, ActivityValuePolicy.Default)];
+        WorkflowArgumentState[] outputs = [new("amount", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "document", declaringScopeId = "workflow" }), "Variable"),
+            null, null, outputDriver, null, new AuthoredValueConversionRequest())];
+        return insideReusableActivity
+            ? compiler.CompileGraphVariableOutputs("measure", results, outputs,
+                [new("document", "Document", JsonSerializer.SerializeToElement(new { alias = "String", collectionKind = "Single" }), BlobDriver)], "placed")
+            : compiler.CompileResultProjectionOutputs("measure", results, outputs, [new("document", "Document", new("String"), BlobDriver, null)]);
     }
 
     private Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, params IRuntimeDurableValueStorageDriver[] registered) =>
