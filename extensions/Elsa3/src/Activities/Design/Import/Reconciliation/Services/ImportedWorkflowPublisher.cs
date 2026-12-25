@@ -1,13 +1,18 @@
+using Elsa.Events.Core.Contracts;
 using Elsa.Mediator.Core.Contracts;
+using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
+using Elsa.Workflows.Design.Validations.Core;
+using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Models;
+using Elsa3.Activities.Design.Import.Reconciliation.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa3.Activities.Design.Import.Reconciliation.Services;
@@ -34,7 +39,8 @@ internal sealed record WorkflowPublicationOutcome(WorkflowPublicationStatus Stat
 /// its target slot has published before (an <see cref="PublicationStatus.Active"/> or <see cref="PublicationStatus.Retired"/>
 /// record, or the record the slot serves) is left alone, so a start never takes back a slot an operator moved, and a
 /// re-exported newer version is published. A published definition without a draft gets one cloned from that version,
-/// so it opens in the designer; one that has a draft keeps it.
+/// so it opens in the designer; one that has a draft keeps it. A version is published only when it passes the validation
+/// that a draft passes at promotion, because a host that reads the exported workflow applies it too.
 /// </summary>
 internal sealed class ImportedWorkflowPublisher(
     IPublicationPolicyStore policyStore,
@@ -42,6 +48,8 @@ internal sealed class ImportedWorkflowPublisher(
     IWorkflowActivationAuthority activationAuthority,
     IPublicationRecordStore recordStore,
     IRequestSender requestSender,
+    IWorkflowDefinitionVersionStore versionStore,
+    IInlineEventPublisher eventPublisher,
     IWorkflowDefinitionDraftStore draftStore,
     ICloneDraftFromVersionCommand cloneDraft,
     TimeProvider timeProvider,
@@ -137,6 +145,7 @@ internal sealed class ImportedWorkflowPublisher(
             if (await WasPublishedAsync(slot, version.WorkflowVersionId, cancellationToken))
                 return new(WorkflowPublicationStatus.AlreadyPublished);
 
+            await EnsureValidAsync(version.WorkflowVersionId, cancellationToken);
             var published = await requestSender.Send(
                 new PublishWorkflow(version.WorkflowVersionId, ExpectedPublicationId: slot?.ActiveActivationId, TenantId: tenantId),
                 cancellationToken);
@@ -158,6 +167,17 @@ internal sealed class ImportedWorkflowPublisher(
             logger.LogDebug(exception, "Publishing imported workflow version {VersionId} failed, but its slot's journal now holds it.", version.WorkflowVersionId);
             return new(WorkflowPublicationStatus.AlreadyPublished);
         }
+    }
+
+    private async Task EnsureValidAsync(string versionId, CancellationToken cancellationToken)
+    {
+        var version = await versionStore.GetAsync(versionId, cancellationToken);
+        var candidate = new WorkflowDefinitionDraft { Id = version.Id, WorkflowDefinitionId = version.DefinitionId, State = version.State };
+        var errors = (await eventPublisher.TryDeriveValidationErrorsAsync(candidate, cancellationToken))
+            .Where(error => error.Severity != ValidationSeverities.Warning)
+            .ToArray();
+        if (errors.Length > 0)
+            throw new ImportedWorkflowInvalidException(errors);
     }
 
     /// <summary>

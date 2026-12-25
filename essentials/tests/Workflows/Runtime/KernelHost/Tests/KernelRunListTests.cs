@@ -220,9 +220,11 @@ public sealed class KernelRunListTests
     private static readonly PersistenceAccessContext HostTenant = PersistenceAccessContext.Scoped(new PersistenceScope(Tenant));
 
     [Theory]
-    [InlineData(IPublishedActivityTestRunReader.SourceKind, true)]
-    [InlineData("WorkflowDesignDraft", false)]
-    public async Task Expired_source_does_not_hide_retained_published_activity_root(string sourceKind, bool publishedActivity)
+    [InlineData(IPublishedActivityTestRunReader.SourceKind, IPublishedActivityTestRunReader.SourceKind, true)]
+    [InlineData(IPublishedActivityTestRunReader.DraftSourceKind, IPublishedActivityTestRunReader.DraftSourceKind, true)]
+    [InlineData(IPublishedActivityTestRunReader.DraftSourceKind, IPublishedActivityTestRunReader.SourceKind, false)]
+    [InlineData("WorkflowDesignDraft", "WorkflowDesignDraft", false)]
+    public async Task Expired_source_does_not_hide_retained_activity_root(string sourceKind, string requestedKind, bool hasEvidence)
     {
         var isolated = EmbeddedTenant.Isolate(Scope, "test-run");
         var created = DateTimeOffset.UtcNow.AddMinutes(-60);
@@ -232,7 +234,7 @@ public sealed class KernelRunListTests
         var actor = Run("bound-actor", ActorStatus.Finished, "activity-artifact", "activity-definition", 1000, 1500);
         var data = System.Text.Json.Nodes.JsonNode.Parse(actor.Header.TypeData)!.AsObject();
         data["TestStart"] = JsonSerializer.SerializeToNode(new Kernel.WorkflowActor.WorkflowTestStart(scope.ScopeId,
-            scope.ExpiresAt, Tenant, scope.Partition.Value, scope.ScopeId, sourceKind, "activity-v1", "1.0.0",
+            scope.ExpiresAt, Tenant, scope.Partition.Value, scope.ScopeId, sourceKind, "activity-source", "1.0.0",
             "activity-v1", "1.0.0", "digest", null));
         var ordinary = new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(new Reads()));
         var tests = new Reads(actor with { Header = actor.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } })
@@ -250,19 +252,19 @@ public sealed class KernelRunListTests
         var results = new KernelPublishedActivityTestRunReader(reader, new KernelActivityTimeline(ordinary),
             new HidesRuns(), new KernelRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([driver])));
 
-        var evidence = await results.ReadAsync(record, "activity-artifact", "activity-definition", "activity-v1", CancellationToken.None);
+        var evidence = await results.ReadAsync(record,
+            new(requestedKind, "activity-source", "activity-artifact", "activity-definition", "activity-v1"), CancellationToken.None);
         var inspection = await reader.GetAsync("bound-actor", CancellationToken.None);
-        if (publishedActivity)
+        Assert.Equal(IPublishedActivityTestRunReader.IsActivitySource(sourceKind), inspection is not null);
+        if (hasEvidence)
         {
-            Assert.NotNull(inspection);
-            Assert.Equal(inspection.State.WorkflowExecutionId, evidence?.Execution.WorkflowExecutionId);
+            Assert.Equal(inspection!.State.WorkflowExecutionId, evidence?.Execution.WorkflowExecutionId);
             Assert.Equal("Accepted", evidence?.Outcome);
             Assert.Equal("benign", evidence?.Outputs?.GetProperty("echo").GetString());
             Assert.Equal("in the blob store", evidence?.Outputs?.GetProperty("receipt").GetString());
         }
         else
         {
-            Assert.Null(inspection);
             Assert.Null(evidence);
         }
     }

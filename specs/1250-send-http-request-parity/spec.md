@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Implemented — PR #6329; approved by the coordinator 2026-11-29 (FR-011 confirmed; Variable authorization folded), FR-011a decided 2026-11-30
+**Status**: Implemented — PR #6329; approved by the coordinator 2026-11-29 (FR-011 confirmed), FR-011a decided 2026-11-30; credentials refused at conversion since 2026-12-24 (#6339, FR-004 to FR-007)
 
 **Input**: Part of initiative #3052. The analysis in PR #6313
 (`docs/initiatives/3052/2026-11-29-elsa3-send-http-request-conversion.md`) splits the Elsa 3 Send HTTP Request findings
@@ -73,14 +73,13 @@ What Elsa 3 (3.6.3, `SendHttpRequestBase.PrepareRequest`) does:
 ### User Story 1 - Computed headers and credentials convert (Priority: P1)
 
 A migration engineer converts a workflow whose requests compute headers and an authorization value in JavaScript. The
-converted request sends the same headers and the same `Authorization` header as Elsa 3 did. A credential written as a
-literal in the definition is not carried forward silently: the conversion is refused with guidance to move it to an
-http connection.
+converted request sends the same headers. A credential is never carried forward: the conversion is refused with guidance
+to move it to an http connection.
 
 **Why this priority**: the largest single reduction in refusals (header maps and their type mismatches), and it removes
 the one silent behaviour change (dropped credentials).
 
-**Independent Test**: convert the example above with only `requestHeaders` and `authorization` set, publish it in
+**Independent Test**: convert the example above with only `requestHeaders` set, publish it in
 Elsa 4, run it against a test endpoint and compare the received headers with Elsa 3's.
 
 **Acceptance Scenarios**:
@@ -89,12 +88,11 @@ Elsa 4, run it against a test endpoint and compare the received headers with Els
    converted and run, **Then** the request carries `Accept: application/json, text/plain` and `X-Acme-Tenant: north`.
 2. **Given** a JavaScript header map declared `HttpHeaders` or `Object` returning one string or an array per header,
    **When** converted, **Then** it publishes without a type-mismatch finding and sends those headers.
-3. **Given** a JavaScript `authorization`, or one bound to a Variable whose type can be a string, **When** converted, **Then** the converted `RequestHeaders` adds an
-   `Authorization` header with the script's value whenever it is not blank, next to the authored headers, and a warning
-   advises moving the credential to an http connection.
-4. **Given** a non-blank literal `authorization`, **When** converted, **Then** the conversion is refused with guidance
-   to create an http connection, bind it to the converted node's Connection, and clear Authorization.
-5. **Given** no `authorization` (or a blank literal), **When** converted, **Then** no authorization warning is raised.
+3. **Given** an `authorization` that can hold a value, whatever its source, **When** converted, **Then** the conversion is
+   refused with guidance to create an http connection, bind it to the converted node's Connection, and clear Authorization.
+4. **Given** a fixed header map that names a credential header, **When** converted, **Then** the conversion is refused with
+   guidance to remove that entry and use an http connection.
+5. **Given** no `authorization` (or a blank literal), **When** converted, **Then** it converts and nothing is said about it.
 
 ---
 
@@ -163,23 +161,13 @@ actually differs.
    `Failed` and `Timeout` all lead to its target, as in Elsa 3 (#6341).
 2. **Given** the Elsa 3 server's HTTP time-out is not configured, **When** a request is converted, **Then** it is refused
    with guidance that says how to supply it (#6341).
-3. **Given** a node without a folded `Authorization`, **When** converted, **Then**
-   `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` is not raised; **Given** a folded script `Authorization` with validation on,
-   **Then** it is raised.
 
 ### Edge Cases
 
 - `RequestHeaders` null: stays refused (Elsa 3 faults on null request headers).
-- Header map from a Liquid template or a Variable expression combined with a script `Authorization`: refused with
-  guidance to compute the headers in JavaScript (the fold composes JavaScript only).
-- `Authorization` from Liquid or an Object expression, or from a Variable whose type cannot be a string (a number,
-  boolean, collection or other typed value), or from a variable the conversion cannot name: refused with guidance to
-  move the credential to a connection, or to compute it in JavaScript.
-- A literal header map with its own `Authorization` entry plus a computed `authorization` input: refused (Elsa 3
-  faulted whenever the input was not blank: the header takes one value). For a JavaScript header map the converter
-  cannot see the entry; there the converted request sends the input's value when it is not blank.
-- Authorization value with extra white space (`Bearer  abc`): Elsa 3's parse normalized it; Elsa 4 sends it as written.
-  Receivers do not distinguish these.
+- Header map from a Liquid template: refused with guidance to compute the headers in JavaScript.
+- A script header map that returns a credential header: it converts, because the converter cannot see the names. The step
+  faults when it runs, before anything is sent, with a message that names the Connection.
 - A content-type header in `RequestHeaders`: Elsa 3 faulted; Elsa 4 drops it. Unchanged; no working Elsa 3 workflow
   does this.
 - Object content returning a `Date`: Elsa 4 sends JavaScript's ISO text; Elsa 3 sent .NET's round-trip text. Same
@@ -214,22 +202,15 @@ actually differs.
   a script that parses a string result as JSON, a blank string as no headers (Elsa 3 converted text to `HttpHeaders`
   and blank text to null); it publishes without
   `VF-IMP-008`. A Liquid header map is refused with guidance to compute the headers in JavaScript.
-- **FR-004** (converter): a JavaScript `Authorization`, or a Variable `Authorization` reading a workflow variable typed
-  `String` or untyped (`Object`), is folded into `RequestHeaders` as one JavaScript expression that
-  evaluates the authored headers and the authorization script, and sets `Authorization` (replacing any entry of that
-  name, in any letter case) to the authorization value's text when it is neither null, undefined nor blank. Headers may
-  be absent, a literal map, a static Object map or JavaScript; with a Liquid or Variable header map, or a literal map
-  that names `Authorization` itself, the conversion is refused with guidance. A Variable source is composed as a
-  `getVariable` read inside the one script (not a whole-variable input binding), which a run test proves.
-- **FR-005** (converter): the fold raises `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION`, reworded: the credential is
-  sent as a request header computed as in Elsa 3 and kept in workflow state; move it to an http connection.
-- **FR-006** (converter): a non-blank literal `Authorization` (or one from an Object or Liquid expression, or a Variable
-  outside FR-004) is
-  refused with guidance: create an http connection for the endpoint, bind it to the converted node's Connection, and
-  clear Authorization before converting (or, for a computed value, compute it in JavaScript). A blank or absent value
-  converts with nothing to fold and no warning. The drop-with-warning path is removed.
-- **FR-007** (converter): `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` is raised only when an `Authorization` is folded and
-  `DisableAuthorizationHeaderValidation` is not `true`.
+- **FR-004** (converter, owner decision 2026-12-08 on #6339): an `Authorization` that can hold a value is refused, whatever
+  its source: a literal, JavaScript, Liquid, Object or Variable. The guidance says to create an http connection for the
+  endpoint, bind it to the converted node's Connection, and clear Authorization before converting. A null, blank or absent
+  value converts, and nothing is said about it.
+- **FR-005** (converter): a fixed header map that names `Authorization`, `Proxy-Authorization`, `Cookie` or `X-Api-Key`, in
+  any letter case, is refused with the same guidance. These are the headers `SendHttpRequest` refuses when it runs. A
+  credential typed into the definition is reported as `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL`, a computed one as
+  `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`. No message repeats the value.
+- **FR-006** and **FR-007**: withdrawn with the fold they described (#6339).
 
 **Part 2 — request body**
 
@@ -328,17 +309,16 @@ actually differs.
 ### Measurable Outcomes
 
 - **SC-001**: on the dry-run selection, the `RequestHeaders` literal-map refusals and the `HttpHeaders` type-mismatch
-  findings on Send HTTP Request nodes drop to zero except for Liquid maps (FR-003) and Variable maps combined with an
-  authorization (FR-004).
-- **SC-002**: no converted Send HTTP Request loses an Elsa 3 `Authorization` value silently: every node with one either
-  folds it or is refused.
+  findings on Send HTTP Request nodes drop to zero except for Liquid maps (FR-003) and
+  maps that name a credential header (FR-005).
+- **SC-002**: no converted Send HTTP Request loses an Elsa 3 `Authorization` value silently: every node with one is
+  refused.
 - **SC-003**: the "Content must be a known literal" refusals drop to the form, computed-type and Variable cases of
   FR-013.
 - **SC-004**: `ParsedContent` refusals drop to captures into variables that are neither `Object`/untyped nor `String`.
-- **SC-005**: the two narrowed warnings appear only on nodes matching FR-007 and FR-018.
-- **SC-006**: an integration test shows, for each converted shape (headers with several values, folded authorization,
-  empty String body, object JSON body, string returned by an Object script, parsed JSON response, empty response
-  faulting), the same request or captured value as Elsa 3's documented behaviour.
+- **SC-005**: the narrowed warning appears only on nodes matching FR-018.
+- **SC-006**: an integration test shows, for each converted shape (headers with several values, empty String
+  body, object JSON body, string returned by an Object script, parsed JSON response, empty response faulting), the same request or captured value as Elsa 3's documented behaviour.
 
 ## Assumptions
 
