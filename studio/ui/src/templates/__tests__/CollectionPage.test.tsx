@@ -40,6 +40,39 @@ describe("StudioCollectionPage", () => {
     expect(document.activeElement).toBe(host.querySelector("section"));
   });
 
+  it("continues at the opened item on Back and through a breadcrumb, but not on a later visit", () => {
+    const visit = (props: Partial<StudioCollectionPageProps<Secret>>) => { unmount?.(); return render({ onOpen() {}, ...props }); };
+    const row = (host: HTMLElement) => host.querySelectorAll<HTMLElement>("tbody tr")[1];
+    window.history.replaceState({ host: "tab" }, "", "/secrets");
+    row(visit({ items: secrets })).click();
+    const entry = window.history.state;
+    expect(entry).toMatchObject({ host: "tab" });
+
+    window.history.replaceState(null, "", "/secrets");
+    let host = visit({ loading: true });
+    expect(document.activeElement).toBe(host.querySelector("section"));
+    update({ items: secrets, loading: false });
+    expect(document.activeElement).toBe(row(host));
+
+    host = visit({ items: secrets });
+    expect(document.activeElement).toBe(host.querySelector("section"));
+
+    window.history.replaceState(entry, "", "/secrets");
+    host = visit({ items: secrets });
+    expect(document.activeElement).toBe(row(host));
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("continues at an item that was opened with the module's own link", () => {
+    const list = { items: secrets, onOpen() {}, columns: [{ id: "name", header: "Name", render: (secret: Secret) => <a href="#open">{secret.name}</a> }] };
+    let host = render(list);
+    host.querySelectorAll<HTMLElement>("tbody a")[1].click();
+    unmount?.();
+    host = render(list);
+    expect(document.activeElement).toBe(host.querySelectorAll("tbody tr")[1]);
+    window.history.replaceState(null, "", "/");
+  });
+
   it("clears the search and every filter when they match nothing", () => {
     const search = { value: "s", onChange: vi.fn() };
     const status = { label: "Status", value: "Revoked", options: [{ value: "Revoked", label: "Revoked" }], onChange: vi.fn() };

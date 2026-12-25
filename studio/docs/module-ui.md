@@ -170,7 +170,8 @@ export function ServicesPage({ context, navigate }: { context: StudioEndpointCon
 
 `useStudioPagedCollection` loads the list, also when the server returns it in one part. It supplies `items`, `loading`,
 `error`, `onRefresh` and `paging`, ignores the answer to an earlier request, and hides the items once the user lost
-access to them. A user who opens an item and comes back sees every part they had loaded. Put everything that selects
+access to them. A user who opens an item and comes back sees every part they had loaded, and the page puts the focus on
+that item again. Put everything that selects
 items in its key, the search and filters together as the last part: the items stay while a new search loads. A change to
 another part, such as a folder or view, starts with an empty list. The page itself doesn't depend on the hook: a module
 that loads its data in another way passes the same props.
