@@ -74,11 +74,6 @@ public sealed class KernelServing
 
     public WorkflowRegistry Registry { get; } = new();
 
-    internal Func<IReadOnlyList<KernelServedSlot>, IReadOnlyDictionary<string, IReadOnlyDictionary<string, TriggerStart>>>?
-        PrototypeRequestStarts { get; set; }
-
-    internal Func<Workflow, NativeSchedule[]>? PrototypeScheduleStarts { get; set; }
-
     public NativeSchedules Schedules => _state.Schedules;
 
     public IReadOnlyCollection<KernelServedSlot> Slots => [.. _state.Slots.Values];
@@ -123,37 +118,8 @@ public sealed class KernelServing
         static ServedDefinition Refuse(string message) => ServedDefinition.Refused(new(WorkflowTargetFault.Code, message));
     }
 
-    internal bool IsHostWorkflow(string workflow, string definition) => FindHostWorkflow(workflow, definition) is not null;
-
-    internal Workflow? FindHostWorkflow(string workflow, string definition) =>
-        _state.Slots.GetValueOrDefault("host:" + workflow) is { } host && host.Workflow.Definition == definition &&
-        host.Workflow.ExecutableSelection is null && Registry.TryGet(workflow, out var registered) && ReferenceEquals(registered, host.Workflow)
-            ? host.Workflow : null;
-
     /// <summary>What the host's foundation runs, which the coordinator maps executables against.</summary>
     public KernelHostCapabilities Capabilities { get; }
-
-    /// <summary>
-    /// Serves a workflow the host defines itself, beside the publications: its routes join the route table, checked against
-    /// the serving set as a publication's are. It is not a publication, so nothing deactivates it; the host serves it again
-    /// after a restart.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">Its routes or schedules conflict with what serves, or the host refuses it.</exception>
-    public async ValueTask ServeHostWorkflowAsync(Workflow workflow, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(workflow);
-        var slotId = "host:" + workflow.Id;
-        await RunAsync(async () =>
-        {
-            // Revision zero identifies host ownership, not a particular installation of the workflow.
-            var activation = Guid.NewGuid().ToString("N");
-            Apply(Plan(slotId, new KernelServedSlot(slotId, workflow.Definition, "host", activation, workflow, 0)));
-            foreach (var index in _requestIndexes)
-                await index.ApplyAsync(Slots.SelectMany(slot => KernelActivationCoordinator.DescribeTriggers(
-                    slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray(), Generation, cancellationToken);
-            return true;
-        }, cancellationToken);
-    }
 
     /// <summary>Runs one coordinator's change to what serves: its check, its slot move and its serving, while no other runs.</summary>
     internal async ValueTask<T> RunAsync<T>(Func<ValueTask<T>> change, CancellationToken cancellationToken)
@@ -174,12 +140,7 @@ public sealed class KernelServing
         var served = snapshot.Schedules.All.Where(schedule => schedule.Workflow == workflow.Id && schedule.Definition == workflow.Definition).ToArray();
         if (served.Length > 0 || snapshot.Slots.Values.Any(slot => slot.Workflow.Id == workflow.Id && slot.DefinitionId == workflow.Definition))
             return served;
-        try
-        {
-            return _recurrenceIndexes.Count == 0
-                ? PrototypeScheduleStarts?.Invoke(workflow) ?? []
-                : [.. ToSchedules(workflow, CheckRecurrences(workflow, []))];
-        }
+        try { return [.. ToSchedules(workflow, CheckRecurrences(workflow, []))]; }
         catch (Exception refusal) when (refusal is ArgumentException or ServedTriggerConflictException) { return []; }
     }
 
@@ -208,12 +169,8 @@ public sealed class KernelServing
         }
     }
 
-    internal ServingState PlanPeerPublications(IEnumerable<KernelServedSlot> publications)
-    {
-        // Host-owned workflows have no publication revision and remain installed on this node.
-        var slots = _state.Slots.Values.Where(slot => slot.Revision == 0).Concat(publications);
-        return Build(slots.ToDictionary(slot => slot.SlotId, StringComparer.Ordinal));
-    }
+    internal ServingState PlanPeerPublications(IEnumerable<KernelServedSlot> publications) =>
+        Build(publications.ToDictionary(slot => slot.SlotId, StringComparer.Ordinal));
 
     internal void ApplyPeerPublications(ServingState state)
     {
@@ -231,24 +188,14 @@ public sealed class KernelServing
     private ServingState Build(Dictionary<string, KernelServedSlot> slots)
     {
         var ordered = slots.Values.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
-        var prototype = PrototypeRequestStarts?.Invoke(ordered);
-        if (_requestIndexes.Count > 0 || prototype is not null)
+        // Retained slots need a route projection without running fresh publication admission again.
+        foreach (var slot in ordered)
         {
-            // Retained slots need a route projection without running fresh publication admission again.
-            foreach (var slot in ordered)
-            {
-                var (requests, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(_requestIndexes, slot.Workflow,
-                    ordered.Where(other => other.SlotId != slot.SlotId).ToArray(), TriggerReach.Request);
-                if (refusal is not null) throw new ServedTriggerConflictException(refusal.Message);
-                if (prototype?.GetValueOrDefault(slot.SlotId) is { } fixtureStarts)
-                    requests = requests.Concat(fixtureStarts).ToDictionary(StringComparer.Ordinal);
-                slots[slot.SlotId] = slot with { RequestStarts = requests };
-            }
+            var (requests, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(_requestIndexes, slot.Workflow,
+                ordered.Where(other => other.SlotId != slot.SlotId).ToArray(), TriggerReach.Request);
+            if (refusal is not null) throw new ServedTriggerConflictException(refusal.Message);
+            slots[slot.SlotId] = slot with { RequestStarts = requests };
         }
-        if (_recurrenceIndexes.Count == 0)
-            return new(slots, new NativeSchedules(ordered.Select(slot => slot.Workflow)
-                .DistinctBy(workflow => (workflow.Id, workflow.Definition))
-                .SelectMany(workflow => PrototypeScheduleStarts?.Invoke(workflow) ?? [])));
 
         // First project each slot on its own. The module then sees the exact start metadata for its peer checks.
         var projected = ordered.Select(slot => slots[slot.SlotId] with

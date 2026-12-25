@@ -33,7 +33,7 @@ public sealed class KernelPublishedSourceCacheTests
 
         // Serving another workflow replaces the served slots, and every entry resolved before it starts again.
         var before = serving.Generation;
-        await serving.ServeHostWorkflowAsync(MapShipped(
+        serving.Serve(MapShipped(
             Compiled.ExecutableOf("local@1", "local", Compiled.Sequence("root",
                 Compiled.WriteLine("line", Compiled.Literal("text", "local"))))));
         Assert.NotEqual(before, serving.Generation);

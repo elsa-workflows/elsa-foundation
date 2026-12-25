@@ -761,7 +761,7 @@ public sealed class KernelActivationCoordinator(
 
     private bool ServesSnapshot(IReadOnlyCollection<WorkflowActivationStamp> active)
     {
-        var local = serving.Slots.Where(slot => slot.Revision > 0).ToDictionary(slot => slot.SlotId, StringComparer.Ordinal);
+        var local = serving.Slots.ToDictionary(slot => slot.SlotId, StringComparer.Ordinal);
         return local.Count == active.Count && active.All(slot => KernelPeerRouteGuard.Matches(local.GetValueOrDefault(slot.SlotId), slot));
     }
 

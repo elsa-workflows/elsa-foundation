@@ -9,8 +9,8 @@ using Kernel.WorkflowActor;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-/// <summary>Finds the activity, published workflow, host workflow or schedule of this shell that runs a background job.</summary>
-internal sealed class KernelJobHandlers(KernelJobs jobs, PersistenceScope persistenceScope, BoundScope tenant, KernelServing serving,
+/// <summary>Finds the activity, published workflow or schedule of this shell that runs a background job.</summary>
+internal sealed class KernelJobHandlers(KernelJobs jobs, PersistenceScope persistenceScope, BoundScope tenant,
     NativeExecutionModel model, WorkflowActor workflows, ScheduleActor? schedules) : IJobHandlers
 {
     public bool CarriesWorkForItsStarter(string actorType, string typeData) => KernelExecutableSelection.IsDetachedWork(actorType, typeData);
@@ -23,8 +23,7 @@ internal sealed class KernelJobHandlers(KernelJobs jobs, PersistenceScope persis
             if (CarriesWorkForItsStarter(job.ActorType, job.TypeData)) return ReadDetachedWork(job) is { } work ? new(workflows, work.Name) : null;
             return KernelExecutableSelection.Read(job.ActorType, job.TypeData) switch
             {
-                null => null,
-                { Executable: null } start => FindHostWorkflow(job, start),
+                null or { Executable: null } => null,
                 { } start => await FindExecutableAsync(job, start.Workflow, token)
             };
         }
@@ -35,17 +34,6 @@ internal sealed class KernelJobHandlers(KernelJobs jobs, PersistenceScope persis
         job.Key == DetachedRegisteredWork.JobKey &&
         ReadArguments<DetachedRegisteredWorkRequest>(job, DetachedRegisteredWork.ModelKey) is { RunId.Length: > 0, Work: { } work } &&
         CanRun(work) ? work : null;
-
-    private JobHandler? FindHostWorkflow(WaitingJob job, KernelExecutableSelection start)
-    {
-        if (serving.FindHostWorkflow(start.Workflow, start.Definition) is not { } host) return null;
-        if (RegisteredWork.WaitId(job.Key) is { } wait)
-            return ReadWork(job, wait) is { } work && NativeExecutionModel.SupportsRegisteredWait(host, work.Node) ? Bind(work.Name) : null;
-        return ReadArguments<BackgroundArgs>(job) is { } arguments && NativeExecutionModel.FindHostLeaf(host, arguments) is { } activity
-            ? Bind(activity.Hosted?.Activity) : null;
-
-        JobHandler Bind(string? name) => new(new WorkflowActor([model.BoundTo(host)]), name);
-    }
 
     private async ValueTask<JobHandler?> FindExecutableAsync(WaitingJob job, string executable, CancellationToken token)
     {

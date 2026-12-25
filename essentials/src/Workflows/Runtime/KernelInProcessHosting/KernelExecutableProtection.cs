@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, PersistenceScope scope, BoundScope actors,
-    KernelServing serving, KernelShellStorage foundation, TimeProvider clock, ILogger<KernelExecutableProtection> logger,
+    KernelShellStorage foundation, TimeProvider clock, ILogger<KernelExecutableProtection> logger,
     BoundScope? testActors = null)
 {
     private const int PageSize = 32;
@@ -72,10 +72,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 continue;
             }
             if (birth.Tenant != actors.Tenant) return ChildBirthProtectionOutcome.Refused;
-            if (selected.Executable is { } exact)
-                pins.Add(new(scope, actors.Tenant, birth.Actor.Id, exact, birth.Issuance));
-            else if (!serving.IsHostWorkflow(selected.Workflow, selected.Definition))
-                return ChildBirthProtectionOutcome.Refused;
+            if (selected.Executable is not { } exact) return ChildBirthProtectionOutcome.Refused;
+            pins.Add(new(scope, actors.Tenant, birth.Actor.Id, exact, birth.Issuance));
         }
 
         try
@@ -129,7 +127,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         var selectedTenant = selected.TestStart is null ? actors : testActors;
         if (selectedTenant is null || selectedTenant.Tenant != start.Tenant) return false;
 
-        if (selected.Executable is not { } expected) return serving.IsHostWorkflow(selected.Workflow, selected.Definition);
+        if (selected.Executable is not { } expected) return false;
         RuntimeKernelExecutablePin[] pins = [new(scope, actors.Tenant, start.Actor.Id, expected, start.Issuance)
         {
             IsolatedTenant = selected.TestStart is null ? null : selectedTenant.Tenant

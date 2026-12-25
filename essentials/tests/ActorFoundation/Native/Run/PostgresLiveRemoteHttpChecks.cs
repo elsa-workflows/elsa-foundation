@@ -189,7 +189,7 @@ internal static class PostgresLiveRemoteHttpChecks
         }
 
         ValueTask ServeAsync(string workflow, ExecutableNode root) =>
-            serving.ServeHostWorkflowAsync(MapShipped(ExecutableOf(workflow, workflow, root), serving.Capabilities), stop);
+            http.ServeAsync(ExecutableOf(workflow, workflow, root), stop);
 
         static ExecutableNode Endpoint(string path) => Node("open", Types.HttpEndpoint,
             [Literal("Path", path), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", true, "Boolean")]);

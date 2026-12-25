@@ -103,15 +103,15 @@ internal static class ShippedDelayRecoveryChecks
                         Node("wait", Types.Delay, [Literal("Duration", TimeSpan.FromMilliseconds(FlowDelay).ToString("c", CultureInfo.InvariantCulture), "TimeSpan")]),
                         Set("after-delay", "v-finished", Literal("value", true, "Boolean")))]),
                 Variable("v-finished", "finished", false, "Boolean")), capabilities);
-            await serving.ServeHostWorkflowAsync(native, token);
-            await serving.ServeHostWorkflowAsync(flowchart, token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(TerminalDefinition, TestWf.Sequence("root",
-                TestWf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))), token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(RaceDefinition, TestWf.Sequence("root",
+            serving.Serve(native);
+            serving.Serve(flowchart);
+            serving.Serve(Wf.Workflow(TerminalDefinition, TestWf.Sequence("root",
+                TestWf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))));
+            serving.Serve(Wf.Workflow(RaceDefinition, TestWf.Sequence("root",
                 TestWf.Parallel("race", 1, TestWf.Delay("quick", RaceWin), TestWf.Delay("slow", RaceLose)),
-                Wf.Set("after-race", "finished", true))), token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(AfterEndDefinition, TestWf.Sequence("root",
-                TestWf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))), token);
+                Wf.Set("after-race", "finished", true))));
+            serving.Serve(Wf.Workflow(AfterEndDefinition, TestWf.Sequence("root",
+                TestWf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))));
             Check(capabilities is { Timers: true, SelfSends: true, Schedules: false, Children: false, RequestWaits: false },
                 "the shipped capabilities serve Native and mapped Flowchart Delay with no schedule-actor dependency");
 

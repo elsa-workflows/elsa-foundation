@@ -4,6 +4,7 @@ using CShells;
 using Elsa.Activities;
 using Elsa.Activities.Http;
 using Elsa.Http.Core.Faults;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Http.Faults;
 using Elsa.Workflows.Runtime.KernelHosting;
@@ -46,6 +47,15 @@ public sealed class ShippedHttp
 
     public KernelServing Serving { get; }
 
+    /// <summary>Serves <paramref name="executable"/> and its routes.</summary>
+    public async ValueTask ServeAsync(WorkflowExecutable executable, CancellationToken cancellationToken)
+    {
+        Serving.Serve(Compiled.MapShipped(executable, Serving.Capabilities));
+        foreach (var index in _services.GetKeyedServices<ITriggerIndex>(TriggerReach.Request))
+            await index.ApplyAsync(Serving.Slots.SelectMany(slot => KernelActivationCoordinator.DescribeTriggers(
+                slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray(), Serving.Generation, cancellationToken);
+    }
+
     /// <summary>Maps the module's workflow endpoint, which sends to <paramref name="ingress"/> as <paramref name="tenant"/>.</summary>
     public void Map(WebApplication app, Contract.BoundScope tenant, Contract.IIngress ingress)
     {
@@ -86,7 +96,7 @@ public sealed class ShippedHttp
         WorkflowActor.Start(NativeExecutionModel.Start(slot.Workflow.Id, slot.RequestStartMode, null, node, payload, slot.DefinitionId)
             with { ExecutableSelection = slot.Workflow.ExecutableSelection });
 
-    /// <summary>Sends the module's requests to an ingress as the kernel shell does for a host workflow, which has no publication to protect.</summary>
+    /// <summary>Sends the module's requests to an ingress as the kernel shell does, without a publication to protect.</summary>
     private sealed class ServedEvents(ShippedHttp http) : IWorkflowEvents
     {
         private (Contract.BoundScope Tenant, Contract.IIngress Ingress)? _target;

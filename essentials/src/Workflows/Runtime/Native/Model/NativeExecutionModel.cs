@@ -9,9 +9,6 @@ namespace Kernel.Native;
 public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecutionOptions? options = null) : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
 {
     private readonly NativeExecutionOptions _options = options ?? new();
-    // A later registration with the same id must not replace the workflow approved for this job.
-    internal NativeExecutionModel BoundTo(Workflow host) => new(new WorkflowRegistry().Add(host), _options);
-
     public const string ModelKey = "native";
     public string Key => ModelKey;
     public Type StateType => typeof(NativeState);
@@ -176,10 +173,6 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     internal static bool ValidBackgroundArgs(string workflow, BackgroundArgs job) =>
         job.Workflow == workflow && !string.IsNullOrEmpty(job.Node) && job.EffectKey is not null &&
         job.IterationPath is not null && !string.IsNullOrEmpty(job.Frame) && job.Inputs is not null;
-
-    /// <summary>The background activity of a host workflow that <paramref name="job"/> runs, or null when the workflow does not have it.</summary>
-    internal static Node? FindHostLeaf(Workflow host, BackgroundArgs job) =>
-        host.ExecutableSelection is null && job.ExecutableSelection is null && ValidBackgroundArgs(host.Id, job) ? FindBackgroundNode(host, job) : null;
 
     private static Node? FindBackgroundNode(Workflow executable, BackgroundArgs job) =>
         executable.Nodes.TryGetValue(job.Node, out var node) && node.Background ? node : null;
