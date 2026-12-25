@@ -28,6 +28,7 @@ using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
 using Microsoft.AspNetCore.Authentication;
@@ -655,9 +656,9 @@ public sealed class KernelInstalledEventStartsTests
                 Assert.True(interrupted.Slot.Revision > original.Slot.Revision, interrupted.Failure.Message);
                 Assert.False(await storage.BindEventStarts(Tenant).ConfirmDrainedAsync(original.Slot.SlotId, original.Slot.Revision, token));
                 await using var read = await staging.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
-                var roots = await read.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token);
-                Assert.Contains(first.Identity.ArtifactId, roots);
-                Assert.Contains(replacement.Identity.ArtifactId, roots);
+                var runtimeTables = read.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+                Assert.True(await runtimeTables.IsHeldAsync(first.Identity.ArtifactId, token));
+                Assert.True(await runtimeTables.IsHeldAsync(replacement.Identity.ArtifactId, token));
             }
 
             gate.DefaultMode = PersistenceMode.Durable;

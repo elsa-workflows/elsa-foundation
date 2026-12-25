@@ -31,10 +31,10 @@ function DetailRoute({ api, navigate }: { api: ElsaStudioModuleApi; navigate(pat
 export function register(api: ElsaStudioModuleApi) {
   for (const control of builtInTaskFieldControls) api.userTaskFieldControls?.add(control);
   api.userTaskForms?.add({ id: "user-tasks.basic", provider: basicProvider, component: props => <ContributedTaskForm {...props} controls={api.userTaskFieldControls} /> });
-  api.featureAreas.add({ id: "user-tasks", title: "User tasks", navGroup: "Workspace", order: 30, description: "Assigned work, group queues and reusable forms.", ownedPaths: ["/user-tasks"], required: false, defaultEnabled: true,
-    nav: { title: "User tasks", icon: ClipboardList, path: "/user-tasks", placement: "operate", order: 30, items: [
-      { title: "Inbox", icon: ClipboardList, path: "/user-tasks", placement: "operate", order: 40, requiresBackend: taskInboxCapability, requiresPermission: ["user-tasks:read", "user-tasks:manage"] },
-      { title: "Task forms", icon: FileText, path: "/user-tasks/forms", placement: "operate", order: 41, requiresBackend: taskFormsCapability, requiresPermission: ["user-task-forms:read", "user-task-forms:manage"] }
+  api.featureAreas.add({ id: "user-tasks", title: "User tasks", order: 30, description: "Assigned work, group queues and reusable forms.", ownedPaths: ["/user-tasks"],
+    nav: { title: "User tasks", icon: ClipboardList, path: "/user-tasks", placement: "operate", order: 20, items: [
+      { title: "Inbox", icon: ClipboardList, path: "/user-tasks", placement: "operate", order: 20, requiresBackend: taskInboxCapability, requiresPermission: ["user-tasks:read", "user-tasks:manage"] },
+      { title: "Task forms", icon: FileText, path: "/user-tasks/forms", placement: "operate", order: 21, requiresBackend: taskFormsCapability, requiresPermission: ["user-task-forms:read", "user-task-forms:manage"] }
     ], requiresBackend: taskCapability, requiresPermission: ["user-tasks:read", "user-tasks:manage", "user-task-forms:read", "user-task-forms:manage"] },
     routes: [
       { id: "user-tasks.forms", path: "/user-tasks/forms", label: "Task forms", requiresBackend: taskFormsCapability, component: ({ navigate }) => <FormsPage api={api} navigate={navigate} /> },

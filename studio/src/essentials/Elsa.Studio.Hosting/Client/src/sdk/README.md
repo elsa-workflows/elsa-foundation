@@ -105,7 +105,7 @@ the semantic type/category fallback. No workflow or executable identity changes 
 
 ### Module navigation icons
 
-Sidebar navigation uses the module contribution's own component, independently of
+Navigation uses the module contribution's own component, independently of
 activity catalog metadata. Register it with the existing navigation slot:
 
 ```ts
@@ -113,7 +113,7 @@ api.navigation.add({
   id: "acme-slack",
   label: "Slack",
   path: "/acme/slack",
-  placement: "integrations",
+  placement: "library",
   icon: SlackIcon
 });
 ```

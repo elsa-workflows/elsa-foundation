@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { FolderKanban, Scale } from "lucide-react";
-import { WorkspaceTabStrip, type WorkspaceTabView } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/workspace/WorkspaceTabStrip";
+import type { WorkspaceTabView } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/workspace/WorkspaceTabMenu";
+import { WorkspaceNotice } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/workspace/WorkspaceNotice";
+import { WorkspaceTabStrip } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/workspace/WorkspaceTabStrip";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
@@ -38,8 +40,6 @@ function WorkspaceTabStripFixture() {
         baseId="ws"
         tabs={tabs}
         activeId={activeId}
-        notice={query.has("notice") ? `"${longWorkspaceTabTitle}" has unsaved changes or a save in progress. Save or discard them before closing its tab.` : null}
-        onDismissNotice={() => undefined}
         onActivate={setActiveId}
         onClose={id => {
           setTabs(current => {
@@ -61,6 +61,11 @@ function WorkspaceTabStripFixture() {
           return next;
         })}
       />
+      {query.has("notice") ? (
+        <WorkspaceNotice onDismiss={() => undefined}>
+          {`"${longWorkspaceTabTitle}" has unsaved changes or a save in progress. Save or discard them before closing its tab.`}
+        </WorkspaceNotice>
+      ) : null}
     </main>
   );
 }

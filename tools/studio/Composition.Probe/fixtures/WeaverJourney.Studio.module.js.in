@@ -61,6 +61,6 @@ export function register(api) {
       React.createElement("button", { type: "button", disabled: !note, onClick: propose }, "Review note change"),
       error ? React.createElement("p", { role: "alert" }, error) : null);
   }
-  api.navigation.add({ id: "weaver.journey.note", label: "Qualification note", path, placement: "main", order: 900 });
+  api.navigation.add({ id: "weaver.journey.note", label: "Qualification note", path, placement: "build", order: 900 });
   api.routes.add({ id: "weaver.journey.note", label: "Qualification note", path, component: NotePage });
 }

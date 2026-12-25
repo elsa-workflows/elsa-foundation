@@ -60,11 +60,6 @@
   --studio-nav-muted: #b4c1ce;
   --studio-nav-active: #25405a;
   --studio-nav-active-text: #ffffff;
-  --studio-nav-icon-blue: var(--studio-chart-1);
-  --studio-nav-icon-teal: var(--studio-chart-2);
-  --studio-nav-icon-amber: var(--studio-chart-3);
-  --studio-nav-icon-violet: var(--studio-chart-4);
-  --studio-nav-icon-pink: var(--studio-chart-5);
 
   /* Type */
   --studio-font-ui: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;

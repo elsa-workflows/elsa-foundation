@@ -16,7 +16,7 @@ try {
   for (const path of ["/", "/overview"]) {
     await page.goto(base + path);
     await page.getByRole("heading", { name: "Home", level: 2, exact: true }).waitFor({ state: "visible", timeout: 30000 });
-    await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link", { name: "Home", exact: true }).waitFor({ state: "visible" });
+    await page.getByRole("navigation", { name: "Areas", exact: true }).getByRole("link", { name: "Home", exact: true }).waitFor({ state: "visible" });
     const runtime = await page.evaluate(() => window.__ELSA_STUDIO_RUNTIME__ ?? null);
     const expectedHostId = process.env.STUDIO_HOSTING_RUNTIME_HOST_ID;
     if (!runtime || typeof runtime !== "object" || typeof runtime.hostId !== "string" || (expectedHostId && runtime.hostId !== expectedHostId)) {

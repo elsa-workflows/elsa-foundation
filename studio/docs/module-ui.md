@@ -1,8 +1,9 @@
 # Building a module UI
 
 For route navigation, render `StudioShellBreadcrumbs` with the ancestor items and current label.
-The active workspace tab supplies its trail to the shell header. Routes without a trail retain the
-shell's section label. In a standalone host the same component renders inline. Use
+The shell shows the ancestors of the active tab in its top bar, after the name of the area. It leaves out the
+current label, because the page's heading already says it. In a standalone host the same component renders the
+whole trail inline. Use
 `StudioPageHeader.breadcrumbs` for embedded layouts that own their navigation and
 `StudioBreadcrumbs` for local navigation such as moving between graph scopes.
 
@@ -451,20 +452,40 @@ prop to show the corresponding output or outcome mappings.
 
 ## Navigation
 
-Declare a purposeful `placement` for every top-level destination: `build`, `operate` or `integrations`. `main` is reserved for direct shell destinations such as Home. There is no default catch-all: an undeclared top-level workspace contribution is route-only. Children may omit placement to inherit their parent; explicit placement in a different group lifts the child into that group. Feature-area navigation forwards `parentId`, `childDisplay` and `viewLabel`.
+Studio has five areas: Home, Build, Operate, Library and Settings. The user picks an area, then one of its pages.
+An extra module adds a page to one area, so the other areas stay as short as they were. Give every top-level entry
+the `placement` of its area. There is no default: an entry without a placement has a route but isn't in the
+navigation, and an unknown placement stops the module from loading.
 
-Migrating from earlier Studio builds: the `more` placement and `defaultStudioNavigationPlacement` are removed. A contribution that still declares `placement: "more"`, or none, is route-only and no longer appears in navigation; give it `build`, `operate` or `integrations`.
+| Placement | Area | What belongs there |
+|---|---|---|
+| `home` | Home | The shell's Home. |
+| `build` | Build | Making things: workflows, agents, decisions. |
+| `operate` | Operate | What is running, and who works with it: runs, user tasks, triggers, dashboards, diagnostics, sign-in. |
+| `library` | Library | What workflows are made from: activity definitions, templates, connections, secrets. |
+| `settings`, `authoring`, `runtime`, `admin` | Settings | Settings, under the headings Studio, Workflow authoring, Runtime and Administration. Only `admin` also requires host-control read. |
 
-Use `parentId` to join an existing resource surface. A parent with `childDisplay: "views"` presents its children as local route links instead of nested sidebar entries. Its optional `viewLabel` includes the parent's own route, such as Diagnostics' Overview. A parent without `viewLabel` links to its first accessible child and disappears when it has none. Modules still own their routes, components and backend requirements; navigation is discoverability, not an authorization boundary.
+Use `parentId` to join an existing page. Pages nest one level deep. A child inherits its parent's placement; with a
+placement of its own it is listed in that area instead. Settings is flat: a child is a page of its own there.
 
-The built-in homes are:
+| `childDisplay` | Children | The parent |
+|---|---|---|
+| not set | Listed below it. | Keeps its own page. |
+| `"links"` | Listed below it. | A group: opens its first accessible child, and is left out when it has none. |
+| `"views"` | Shown by the page itself as links. | The same group. |
 
-- Build: Workflows (Definitions, Executables and available BPMN authoring), Agents, Decisions, Library (Activity definitions, Templates), and installed authoring modules such as ETL.
-- Operate: Runs, User tasks, Diagnostics (Overview, Console, Structured logs, OpenTelemetry), and installed operational modules such as saved Dashboards and Questions when their Dashboard API is available.
-- Integrations: Connections and Secrets.
-- Settings: `settings` for Studio preferences, `authoring` for Workflow authoring, `runtime` for Runtime, and `admin` for Administration. Only `admin` adds the host-control read gate; preserve each module's existing permission/backend gates.
+With `viewLabel` a `"links"` or `"views"` parent keeps its own page too, and `"views"` lists it under that label,
+such as Overview in Diagnostics. Feature-area navigation forwards the same fields.
 
-Sidebar groups start open and remember explicit choices in `elsa-studio.ui.nav.groups`. Active destinations and search results reveal their group. Search can expose local view links without permanently duplicating them in the sidebar. The icon rail uses the same authorized contributions. Keep links backend-qualified and preserve native/workspace new-tab intent.
+`requiresFeature` needs every listed feature. `requiresRole` and `requiresPermission` need one of the listed values,
+so list every permission that gives the page a use, such as read and manage.
+
+Declare an `icon` for every page in a list. It sits in front of the page's name and on its workspace tab.
+
+An area without accessible pages isn't shown, and an area with one page opens that page directly. On a screen of up
+to 1024px, or when the user hides the page list, an area opens its pages over the content. On a phone the areas are
+the one fixed bar, at the bottom. Search in the top bar (Ctrl+K or ⌘K) finds every accessible page and view by name.
+Navigation helps people find a page; it does not protect it. Routes keep their own gates.
 
 Use the shared page spacing tokens. The page gap is 24px; collection row density and domain workbench canvases retain their existing layout contracts. Do not introduce competing palette literals or module-local chrome scales.
 
