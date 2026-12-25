@@ -5,7 +5,7 @@ namespace Kernel.EntityFramework;
 
 // The writer's actor list on PostgreSQL and shipped SQLite (#6350, owner decision of 2 December).
 // Every statement that changes a root's checkpoint row (reference, revision, header, status, terminal
-// marks, Park metadata, retirement) is followed in its transaction by one statement that projects that row into the list,
+// marks, Park metadata) is followed in its transaction by one statement that projects that row into the list,
 // with its Type and Labels. PostgreSQL takes those from the host when the header changed and parses no header; SQLite reads
 // them with its cheap -> inside the statement, as its readers compare them.
 public sealed partial class EfStore

@@ -1,6 +1,9 @@
 using System.Text.Json;
 using Elsa.Secrets.Encryption;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core.Contributions;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Storage;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Weaver.Tests;
 using Microsoft.Data.Sqlite;
@@ -135,7 +138,7 @@ public sealed class EfWeaverStoreFailureTests
         Assert.Empty((await store.LoadAsync("session-1"))!.Context);
     }
 
-    private static async Task SeedAsync(Elsa.Weaver.Core.Contracts.IWeaverSessionRecordStore store)
+    private static async Task SeedAsync(Elsa.Weaver.Core.Storage.IWeaverSessionRecordStore store)
     {
         var session = Records.Session("session-1");
         await store.CreateAsync(new(session)

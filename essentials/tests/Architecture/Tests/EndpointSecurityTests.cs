@@ -17,7 +17,6 @@ using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.KernelApi;
 using Elsa3.Activities.Design.Import;
-using FastEndpoints;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,9 +24,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
-using MinimalEndpoints;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;

@@ -1,11 +1,9 @@
-using System.Text.Json;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Runtime;
 using Elsa.Etl.Runtime.Hosting;
 using Elsa.Etl.Tests.Support;
 using Elsa.Persistence.EntityFramework;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;

@@ -317,8 +317,7 @@ internal static class PublishingLedgerNativeProviderSmoke
             contexts.Activities([]),
             contexts.Workflows([]),
             TestAccess.Scoped(ActivityUpgradeFixtures.Tenant),
-            new SequentialIdentities(suffix),
-            TimeProvider.System);
+            new SequentialIdentities(suffix));
 
         // A rollback first: the workflow compare-and-swap finds drift after the activity rows are written.
         var stale = ActivityUpgradeSeed.TwoStepPlan(seeded, workflowStepRevision: seeded + 99, planId: $"plan-stale-{suffix}");

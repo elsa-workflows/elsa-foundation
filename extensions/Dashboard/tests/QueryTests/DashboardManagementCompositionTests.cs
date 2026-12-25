@@ -1,6 +1,6 @@
 using CShells.Lifecycle;
 using Elsa.Studio.Dashboard.Core.Authoring;
-using Elsa.Studio.Dashboard.Core.Contracts;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Resources;
 using Elsa.Studio.Dashboard.Management;
 using Microsoft.Extensions.DependencyInjection;

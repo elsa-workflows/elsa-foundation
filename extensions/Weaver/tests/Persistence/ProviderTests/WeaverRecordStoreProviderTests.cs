@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
-using System.Text;
 using Elsa.Secrets.Core.Encryption;
 using Elsa.Secrets.Encryption;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Storage;
 using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Stores;

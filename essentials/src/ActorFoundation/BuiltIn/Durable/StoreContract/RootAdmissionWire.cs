@@ -99,15 +99,13 @@ internal static class RootAdmissionWire
     }
 
     /// <summary>Whether an occurrence is one that admitting <paramref name="operation"/> to this workflow writes.</summary>
-    internal static bool MatchesOccurrence(string reference, string operation, string occurrence, bool retentionDelete = false,
+    internal static bool MatchesOccurrence(string reference, string operation, string occurrence,
         bool keyed = false, string? admittedDigest = null)
     {
         if (!FoundationRootCreator.IsGeneratedReference(reference) || operation is null) return false;
-        if (retentionDelete
-            ? !operation.StartsWith(OperatorEnvelope.RetentionOperationPrefix, StringComparison.Ordinal) ||
-                !FoundationRootCreator.IsGeneratedReference(operation[OperatorEnvelope.RetentionOperationPrefix.Length..])
-            : keyed ? !operation.StartsWith("key/", StringComparison.Ordinal) || !FoundationRootCreator.IsGeneratedReference(operation[4..])
-                : !FoundationMetadataLimits.IsOutsideMessageId(operation))
+        if (keyed
+            ? !operation.StartsWith("key/", StringComparison.Ordinal) || !FoundationRootCreator.IsGeneratedReference(operation[4..])
+            : !FoundationMetadataLimits.IsOutsideMessageId(operation))
             return false;
         var prefix = $"{reference}/{admittedDigest ?? FoundationRootCreator.OperationDigest(operation)}/";
         if (occurrence.Length != prefix.Length + 32 || !occurrence.StartsWith(prefix, StringComparison.Ordinal)) return false;

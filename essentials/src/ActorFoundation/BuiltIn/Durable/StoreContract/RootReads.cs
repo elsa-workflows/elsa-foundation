@@ -3,6 +3,7 @@ using System.Text;
 using Kernel.Foundation.Contracts;
 using Kernel.Durable;
 using Bookmark = Kernel.Durable.FoundationJournalPaging.Bookmark;
+using IActorType = Kernel.Foundation.Contracts.IActorType;
 
 namespace Kernel.Foundation.Hosting;
 
@@ -120,6 +121,10 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
     internal ValueTask<ActorRetentionPolicyChange> TryApplyRetentionPolicyAsync(BoundScope scope, string actorType, long expectedRevision,
         ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token) =>
         new(store.TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, token));
+
+    internal ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, string actorType, IActorType actor, int limit,
+        ActorRetentionCursor? from, CancellationToken token) =>
+        new(store.DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, token));
 
     public ValueTask<ActorRetentionQuote> ReadRetentionQuoteAsync(BoundScope scope, string actorType,
         ActorRetentionWindows previous, ActorRetentionWindows proposed, KeyValuePair<string, string>? definitionLabel = null,

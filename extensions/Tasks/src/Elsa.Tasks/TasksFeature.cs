@@ -2,8 +2,6 @@ using CShells.Features;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using CShells.Lifecycle;
 using Elsa.Tasks.Core;
-using Elsa.Tasks.Options;
-using Elsa.Tasks.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Tasks;

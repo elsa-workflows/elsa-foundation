@@ -67,6 +67,14 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   padding: 9px 12px;
 }
 
+/* Studio resets links to plain text, so a link in a message needs its own mark. */
+.studio-alert a:not(.studio-button) {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .studio-alert-dismissible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -4,8 +4,8 @@ using System.Runtime.Loader;
 using System.Security.Claims;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Compatibility.Testing.Collectibility;
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
@@ -57,8 +57,8 @@ public sealed record OpenApiDescriptionInspection(
 /// </summary>
 public static class StructuredLogsCollectibleModule
 {
-    private const string SerializerTypeName = "Elsa.Diagnostics.StructuredLogs.Endpoints.StructuredLogEntrySerializer";
-    private const string SerializerContextTypeName = "Elsa.Diagnostics.StructuredLogs.Endpoints.StructuredLogsJsonContext";
+    private const string SerializerTypeName = "Elsa.Diagnostics.StructuredLogs.Api.StructuredLogEntrySerializer";
+    private const string SerializerContextTypeName = "Elsa.Diagnostics.StructuredLogs.Api.StructuredLogsJsonContext";
 
     private static readonly CollectibleModule Module = new()
     {

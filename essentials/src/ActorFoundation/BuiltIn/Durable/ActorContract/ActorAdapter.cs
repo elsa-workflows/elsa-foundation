@@ -12,7 +12,6 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     private readonly Contract.IActorType actor;
     private readonly Contract.IActorType? auxiliaryActor;
     private readonly (Durable.Requests Requests, string Node)? local;
-    private readonly Func<Contract.ActorHeader, TimeSpan?>? retentionWindow;
     private readonly IRootDispatchHeaders? roots;
     private readonly Durable.FoundationSelfIssuer? issueSelf;
     private readonly Func<string, string>? rootJobHandle;
@@ -32,22 +31,21 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     private Durable.InMemoryStore store => inMemory ?? throw new NotSupportedException("This provider does not implement this foundation operation.");
 
     internal ActorAdapter(Durable.InMemoryStore store, Contract.IActorType actor,
-        (Durable.Requests Requests, string Node)? local = null, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null)
+        (Durable.Requests Requests, string Node)? local = null)
     {
         inMemory = store;
         this.actor = actor;
         this.local = local;
-        this.retentionWindow = retentionWindow;
     }
 
     internal ActorAdapter(IRootDispatchHeaders roots, Contract.IActorType actor, Durable.FoundationSelfIssuer? issueSelf = null,
         Func<string, string>? rootJobHandle = null,
         Func<CancellationToken, ValueTask<long>>? rootTimedJobClock = null, bool rootHeldReplies = false,
-        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, int rootTerminalOutputLimit = 0,
+        int rootTerminalOutputLimit = 0,
         Contract.IActorType? auxiliaryActor = null, (Durable.Requests Requests, string Node)? local = null) =>
         (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
-            this.retentionWindow, this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
-            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, retentionWindow,
+            this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
+            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies,
                 rootTerminalOutputLimit, auxiliaryActor, local);
 
     internal static void RequireAuxiliaryActor(Contract.IActorType primary, Contract.IActorType auxiliary)
@@ -211,7 +209,6 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             var identity = store.FoundationIdentity(deletionTarget.Id, deletionTarget.Creation);
             if (!store.MatchesFoundationSelection(identity.Tenant, identity.Reference, deletion.Selection, requireTerminal: true))
                 return Durable.CreationProtocol.Refuse(input.Actor, deletionTarget, input.Taken, "StaleSelection");
-            if (deletion.RetentionDelete && RetentionRefusal(input, deletionTarget) is { } refusal) return refusal;
         }
         if (message.Operator?.DeleteTarget is not null &&
             (input.Row is not { } intended || !store.MatchesThenDeleteTarget(intended, message)))
@@ -339,23 +336,6 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             return Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, error);
         return null;
     }
-
-    private Durable.TurnOutcome? RetentionRefusal(Durable.TurnInput input, Durable.InstanceRow row)
-    {
-        var operation = row.ParkDiscard is { DeletesAtComplete: true } drain ? drain.DeleteOperation : row.ParkRecovery?.Deletion?.Operation;
-        if (operation is not null)
-            return Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InProgress", operation);
-
-        var checkpoint = store.FoundationTurnHeader(row);
-        if (checkpoint.Park is null && checkpoint.Terminal is { } mark &&
-            RetentionElapsed(Header(checkpoint), mark.At, input.Services.Now))
-            return null;
-        return Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "NotEligible");
-    }
-
-    private bool RetentionElapsed(Contract.ActorHeader header, long endedAt, long now) =>
-        retentionWindow?.Invoke(header) is { Ticks: >= 0 } window &&
-        ((decimal)now - endedAt) * TimeSpan.TicksPerMillisecond >= window.Ticks;
 
     private Durable.TurnOutcome TimeoutJob(Durable.TurnInput input, Durable.Message message)
     {

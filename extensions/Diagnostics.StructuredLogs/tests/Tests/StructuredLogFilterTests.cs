@@ -1,3 +1,4 @@
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -8,7 +9,7 @@ public sealed class StructuredLogFilterTests
     [Fact]
     public void EmptyFilterMatchesEverything()
     {
-        var filter = Core.Models.StructuredLogFilter.None;
+        var filter = StructuredLogFilter.None;
         Assert.True(filter.Matches(TestEntries.Create(level: LogLevel.Trace)));
     }
 
@@ -18,14 +19,14 @@ public sealed class StructuredLogFilterTests
     [InlineData(LogLevel.Warning, LogLevel.Information, false)]
     public void MinimumLevelBoundary(LogLevel minimum, LogLevel entryLevel, bool expected)
     {
-        var filter = new Core.Models.StructuredLogFilter { MinimumLevel = minimum };
+        var filter = new StructuredLogFilter { MinimumLevel = minimum };
         Assert.Equal(expected, filter.Matches(TestEntries.Create(level: entryLevel)));
     }
 
     [Fact]
     public void CategoryMatchesExactlyOnly()
     {
-        var filter = new Core.Models.StructuredLogFilter { Category = "A.B" };
+        var filter = new StructuredLogFilter { Category = "A.B" };
         Assert.True(filter.Matches(TestEntries.Create(category: "A.B")));
         Assert.False(filter.Matches(TestEntries.Create(category: "A.B.C")));
     }
@@ -33,7 +34,7 @@ public sealed class StructuredLogFilterTests
     [Fact]
     public void SourceMatchesExactlyOnly()
     {
-        var filter = new Core.Models.StructuredLogFilter { SourceId = "s1" };
+        var filter = new StructuredLogFilter { SourceId = "s1" };
         Assert.True(filter.Matches(TestEntries.Create(sourceId: "s1")));
         Assert.False(filter.Matches(TestEntries.Create(sourceId: "s2")));
     }
@@ -41,7 +42,7 @@ public sealed class StructuredLogFilterTests
     [Fact]
     public void AllCriteriaMustHold()
     {
-        var filter = new Core.Models.StructuredLogFilter
+        var filter = new StructuredLogFilter
         {
             MinimumLevel = LogLevel.Warning,
             Category = "A",

@@ -646,6 +646,54 @@
                 "output": {
                     "changeWarnings": []
                 }
+            },
+            {
+                "name": "elsa-activity-assert-excluded-from-log",
+                "description": "Asserts that the activity instance does not show a value that the workflow's log persistence settings exclude",
+                "params": {
+                    "baseUrl": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Base URL for the Elsa API (note that this is not the same base URL as the Executor API)"
+                    },
+                    "authHeader": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Bearer token authentication header value"
+                    },
+                    "workflowInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "activityInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "value": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Path of the value in the output of elsa-activity-instance-get, for example activityState.ResponseHeaders"
+                    }
+                },
+                "steps": [
+                    {
+                        "type": "use",
+                        "name": "Get the activity instance",
+                        "template": "elsa-activity-instance-get",
+                        "with": {
+                            "baseUrl": "{{ $.baseUrl }}",
+                            "authHeader": "{{ $.authHeader }}",
+                            "workflowInstanceId": "{{ $.workflowInstanceId }}",
+                            "activityInstanceId": "{{ $.activityInstanceId }}"
+                        },
+                        "assert": [
+                            {
+                                "op": "notexists",
+                                "actualValue": "{{ $.this.{{ $.value }} }}"
+                            }
+                        ]
+                    }
+                ]
             }
         ]
     }

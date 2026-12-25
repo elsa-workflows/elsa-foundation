@@ -1,9 +1,10 @@
 using System.Security.Claims;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Core.Services;
-using Elsa.Weaver.Api.Endpoints;
-using Elsa.Weaver.Api.Models;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Api;
+using Elsa.Weaver.Api.Authorization;
+using Elsa.Weaver.Context;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Policy;
 
 namespace Elsa.Weaver.Tests;
 

@@ -1,6 +1,5 @@
 using System.Diagnostics.Metrics;
 using System.Runtime.CompilerServices;
-using Elsa.Tasks.Diagnostics;
 
 namespace Elsa.Tasks.Tests;
 

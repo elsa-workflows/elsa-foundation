@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
+using Elsa.Diagnostics.OpenTelemetry.Core;
 using Elsa.Diagnostics.OpenTelemetry.Ingestion.HttpProtobuf;
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Tests.Ingestion;
 

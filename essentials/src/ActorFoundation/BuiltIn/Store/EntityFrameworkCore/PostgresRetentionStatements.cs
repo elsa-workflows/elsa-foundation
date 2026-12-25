@@ -1,5 +1,6 @@
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using static Kernel.EntityFramework.EfStore;
 
@@ -57,30 +58,35 @@ internal sealed class PostgresRetentionStatements : RetentionStatements
         return result;
     }
 
-    internal override async Task<RetentionAdmissionPolicy> ReadAdmissionPolicyAsync(KernelDb db, string tenant, long? now, CancellationToken token)
+    internal override async Task<IDbContextTransaction> BeginSweepAsync(KernelDb db, CancellationToken token)
     {
-        await LockPolicyAsync(db, token);
-        var stored = await ReadPolicyRowAsync(db, tenant, token);
-        return new(DecodePolicy(tenant, stored.ActorType ?? "", stored), stored.ActorType, stored.AsOf);
+        var transaction = await db.Database.BeginTransactionAsync(token);
+        try
+        {
+            await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
+            await db.Database.ExecuteSqlRawAsync("""LOCK TABLE "elsa_engine_retention_policy" IN SHARE MODE""", token);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
     }
 
-    internal override async Task<BatchPolicyReader> OpenBatchAsync(KernelDb db, CancellationToken token)
+    internal override async Task<(RetentionMillis Windows, long AsOf)> ReadSweepPolicyAsync(KernelDb db, string tenant, string type,
+        CancellationToken token)
     {
-        await LockPolicyAsync(db, token);
-        return async (tenant, type) =>
-        {
-            var row = await ReadPolicyRowAsync(db, tenant, token);
-            return (RetentionMillis.From(DecodePolicy(tenant, type, row).Windows), row.AsOf);
-        };
+        var row = await ReadPolicyRowAsync(db, tenant, token);
+        return (RetentionMillis.From(DecodePolicy(tenant, type, row).Windows), row.AsOf);
     }
+
+    internal override string LockFreeRoots => "/* retention sweep */ FOR UPDATE SKIP LOCKED";
 
     internal override Task<ActorRetentionQuote> ReadQuoteAsync(KernelDb db, string tenant, string type, string? label,
         RetentionMillis before, RetentionMillis after, long? asOf, CancellationToken token) =>
         ReadProjectedQuoteAsync(db, tenant, EncodeListFilter(type), label is null ? null : EncodeListFilter(label), before, after,
             asOf, token);
-
-    private static Task<int> LockPolicyAsync(KernelDb db, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync("""LOCK TABLE "elsa_engine_retention_policy" IN SHARE MODE""", token);
 
     private static async Task<PostgresPolicyRow> ReadPolicyRowAsync(KernelDb db, string tenant, CancellationToken token) =>
         await db.Database.SqlQuery<PostgresPolicyRow>($"""

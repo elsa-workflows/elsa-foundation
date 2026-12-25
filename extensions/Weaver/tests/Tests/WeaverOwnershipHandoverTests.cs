@@ -1,6 +1,11 @@
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Storage;
+using Elsa.Weaver.Core.Turns;
+using Elsa.Weaver.Policy;
+using Elsa.Weaver.Storage;
 
 namespace Elsa.Weaver.Tests;
 

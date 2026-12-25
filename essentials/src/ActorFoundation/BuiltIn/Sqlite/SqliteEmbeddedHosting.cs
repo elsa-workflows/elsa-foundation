@@ -67,7 +67,7 @@ public static partial class SqliteEmbeddedHosting
     internal static Task<RuntimeNode> StartFoundationAsync(string databasePath, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true,
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
-        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
+        Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
         QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
     {
@@ -77,7 +77,6 @@ public static partial class SqliteEmbeddedHosting
         return StartCoreAsync(databasePath, node, store => new ActorAdapter(
                 store.WorkerHeaders(store.BindSqliteWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor))), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
-                retentionWindow: retentionWindow,
                 rootTerminalOutputLimit: EfStore.RootContentBytes, auxiliaryActor: auxiliaryActor,
                 local: requests is null ? null : (requests.Pending, node)),
             actor.Type, endProcess, options, fenceInBatch, cancellationToken, onFault, requests,

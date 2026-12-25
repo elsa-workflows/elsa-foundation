@@ -90,7 +90,6 @@ public sealed partial class EfStore
         }
         else if (pinned is null && db.Database.IsNpgsql() && (db.HoldsRoots || root is not null))
             await LockFormatForCommitAsync(db, cancellationToken, sharedInline: borrowed is not null);
-        (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, cancellationToken);
         var publications = (root as RootCheckpoints)?.Publications;
         var keeping = db.HoldsRoots && root is RootCheckpoints
             ? batch.Turns.Where(turn => !turn.Unsubscribe).SelectMany(turn => turn.Subscribed)
@@ -241,7 +240,7 @@ public sealed partial class EfStore
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
-            RetiredReplies = db.RetiredReplies ?? [], RetentionRefusals = retentionRefusals, InboxWrites = db.InboxWrites
+            RetiredReplies = db.RetiredReplies ?? [], InboxWrites = db.InboxWrites
         };
     }
 

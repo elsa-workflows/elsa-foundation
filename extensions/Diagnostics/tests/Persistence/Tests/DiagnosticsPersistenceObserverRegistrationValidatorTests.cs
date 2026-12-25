@@ -1,4 +1,3 @@
-using Elsa.Diagnostics.Persistence.Extensions;
 using Elsa.Diagnostics.Persistence.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

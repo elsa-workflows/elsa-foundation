@@ -14,9 +14,7 @@ internal static class OperatorEnvelope
     internal const string Prefix = "!kernel-operator/1:";
     internal const string HeldPrefix = "!kernel-held-operator/1:";
     internal const string TerminateThenDeletePrefix = "!kernel-operator/2:";
-    internal const string RetentionDeletePrefix = "!kernel-operator/3:";
     internal const string OccurrencePrefix = "operator/";
-    internal const string RetentionOperationPrefix = "~retention-";
 
     internal sealed record Stored(string Reference, string Operation, long Creation, string Kind, [property: JsonRequired] bool ExplicitZeroDue)
     {
@@ -40,11 +38,11 @@ internal static class OperatorEnvelope
     }
 
     /// <summary>A command as its row holds it.</summary>
-    internal sealed record Command(Stored Header, bool ThenDelete, bool ByRetention, bool Held);
+    internal sealed record Command(Stored Header, bool ThenDelete, bool Held);
 
     internal static bool IsStored(string? header) => header is not null &&
         (header.StartsWith(Prefix, StringComparison.Ordinal) || header.StartsWith(TerminateThenDeletePrefix, StringComparison.Ordinal) ||
-         header.StartsWith(RetentionDeletePrefix, StringComparison.Ordinal) || header.StartsWith(HeldPrefix, StringComparison.Ordinal));
+         header.StartsWith(HeldPrefix, StringComparison.Ordinal));
 
     internal static bool IsOccurrence(InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope && key.Match is null &&
         key.Id.StartsWith(OccurrencePrefix, StringComparison.Ordinal);
@@ -58,18 +56,12 @@ internal static class OperatorEnvelope
         FoundationRootCreator.OperationDigest(retryPark is null ? operation :
             DurableKeyJson.Write(new { Operation = operation, Retry = retryPark }));
 
-    /// <summary>The operation id of a cleanup by the retention worker. The same workflow, end and policy give the same id.</summary>
-    internal static string RetentionOperation(string tenant, string reference, long creation, FoundationTerminalStamp terminal,
-        long policyRevision) =>
-        RetentionOperationPrefix + FoundationRootCreator.OperationDigest(
-            DurableKeyJson.Write(new { tenant, reference, Creation = creation, Mark = terminal, PolicyRevision = policyRevision }));
-
-    internal static (string Id, string Header) Encode(OperatorCommandRequest command, string operation, string digest, long creation,
+    internal static (string Id, string Header) Encode(OperatorCommandRequest command, string digest, long creation,
         FoundationTerminalStamp? terminal, FoundationParkMark? park, long? window, string? failedDelivery)
     {
-        var prefix = command.ByRetention ? RetentionDeletePrefix : command.ThenDelete ? TerminateThenDeletePrefix : Prefix;
+        var prefix = command.ThenDelete ? TerminateThenDeletePrefix : Prefix;
         var header = (command.Reply is null ? "" : HeldPrefix) + prefix +
-            DurableKeyJson.Write(new Stored(command.Reference, operation, creation, command.Kind, command.Due == 0)
+            DurableKeyJson.Write(new Stored(command.Reference, command.Operation, creation, command.Kind, command.Due == 0)
             {
                 Terminal = terminal, Park = park, Window = window, FailedDeliveryProof = failedDelivery
             });
@@ -97,19 +89,18 @@ internal static class OperatorEnvelope
 
         var wire = held ? text[HeldPrefix.Length..] : text;
         var thenDelete = wire.StartsWith(TerminateThenDeletePrefix, StringComparison.Ordinal);
-        var byRetention = wire.StartsWith(RetentionDeletePrefix, StringComparison.Ordinal);
-        var prefix = byRetention ? RetentionDeletePrefix : thenDelete ? TerminateThenDeletePrefix : Prefix;
+        var prefix = thenDelete ? TerminateThenDeletePrefix : Prefix;
         if (!wire.StartsWith(prefix, StringComparison.Ordinal)) throw Unexpected("Unexpected stored operator framing.");
         Stored? header;
         try { header = DurableKeyJson.Read<Stored>(wire[prefix.Length..]); }
         catch (JsonException error) { throw Unexpected("Invalid stored operator framing.", error); }
         if (header is null) throw Unexpected("Invalid stored operator framing.");
 
-        var command = new Command(header, thenDelete, byRetention, held);
+        var command = new Command(header, thenDelete, held);
         if (header.Reference != reference || header.Kind != kind || header.Creation != 1 || header.Operation is not { Length: > 0 } ||
             header.ExplicitZeroDue && due != 0 || !IsConsistent(command, due) ||
             !occurrence.StartsWith(OccurrencePrefix, StringComparison.Ordinal) ||
-            !RootAdmissionWire.MatchesOccurrence(reference, header.Operation, occurrence[OccurrencePrefix.Length..], retentionDelete: byRetention,
+            !RootAdmissionWire.MatchesOccurrence(reference, header.Operation, occurrence[OccurrencePrefix.Length..], 
                 admittedDigest: header.FailedDeliveryProof is null ? null : Digest(header.Operation, header.Park)))
             throw Unexpected("The operator occurrence differs from its bound reference and operation.");
         return command;
@@ -117,8 +108,8 @@ internal static class OperatorEnvelope
 
     private static bool IsConsistent(Command command, long due)
     {
-        var (header, thenDelete, byRetention, held) = command;
-        if (thenDelete && header.Kind != Kinds.Terminate || byRetention && (header.Kind != Kinds.Delete || held) ||
+        var (header, thenDelete, held) = command;
+        if (thenDelete && header.Kind != Kinds.Terminate ||
             header.FailedDeliveryProof is { } proof && (header.Kind != Kinds.Recover || !FoundationRootCreator.IsGeneratedReference(proof)))
             return false;
         // Only a Delete of an ended workflow names an end.
@@ -129,7 +120,7 @@ internal static class OperatorEnvelope
         return header.Kind switch
         {
             Kinds.Recover => due == 0 && !header.ExplicitZeroDue && header.Clear is null,
-            Kinds.Terminate or Kinds.Delete => !byRetention && (header.Clear is null || header.Clear == true && !held && !header.ExplicitZeroDue),
+            Kinds.Terminate or Kinds.Delete => header.Clear is null || header.Clear == true && !held && !header.ExplicitZeroDue,
             _ => false
         };
     }

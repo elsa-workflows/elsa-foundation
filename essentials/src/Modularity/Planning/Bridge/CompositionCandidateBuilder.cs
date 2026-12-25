@@ -557,8 +557,6 @@ public static class CompositionCandidateBuilder
         return match.Length == 0 ? null : match[0];
     }
 
-    private static JsonElement? GetProperty(JsonElement? parent, string name) => parent is null ? null : GetProperty(parent.Value, name);
-
     private static JsonElement? GetProperty(JsonElement parent, string name)
     {
         if (parent.ValueKind != JsonValueKind.Object) return null;

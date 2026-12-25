@@ -1,9 +1,14 @@
 using System.Text.Json;
-using Elsa.Weaver.Core.Contracts;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
 using Elsa.Weaver.Workflows;
+using Elsa.Weaver.Workflows.Drafts;
+using Elsa.Weaver.Workflows.Library;
+using Elsa.Weaver.Workflows.Versions;
 using Microsoft.Extensions.DependencyInjection;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Workflows.Services;
 using Elsa.Activities.Design.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -67,7 +72,7 @@ public sealed class WorkflowWeaverTests
         Assert.Equal("Explain my current draft", data.GetProperty("intent").GetString());
         Assert.Equal(2000, data.GetProperty("description").GetString()!.Length);
         Assert.DoesNotContain("secret-value", data.GetRawText());
-        Assert.False((await new Elsa.Weaver.Workflows.Tools.WorkflowReadGraphTool().PrepareAsync(new("call-1", "workflow_read_graph", "session-1", "actor-1", new Dictionary<string, object?>(), [admitted]))).Succeeded);
+        Assert.False((await new Elsa.Weaver.Workflows.Drafts.WorkflowReadGraphTool().PrepareAsync(new("call-1", "workflow_read_graph", "session-1", "actor-1", new Dictionary<string, object?>(), [admitted]))).Succeeded);
     }
 
     [Theory]

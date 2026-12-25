@@ -50,15 +50,13 @@ public sealed class EfActivityUpgradePlanStore(
     ActivityContractAuthoringValidator contractValidator,
     IEnumerable<IActivityProviderReferenceRewriter> activityRewriters,
     IIdentityGenerator identityGenerator,
-    IDistributedLockProvider lockProvider,
-    TimeProvider? timeProvider = null) :
+    IDistributedLockProvider lockProvider) :
     IActivityUpgradeDiscoverySource,
     IActivityUpgradePlanMutationStore,
     IActivityUpgradePublishedDraftResolver
 {
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private const int DiscoveryPageSize = 500;
-    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
     private EfActivityUpgradeLane Ambient() => new(activitiesDb, workflowsDb, accessContextAccessor, payloadSerializer);
 

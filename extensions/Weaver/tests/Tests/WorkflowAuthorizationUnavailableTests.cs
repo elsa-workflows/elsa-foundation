@@ -1,9 +1,12 @@
 using System.Text.Json;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
 using Elsa.Weaver.Workflows;
-using Elsa.Weaver.Workflows.Services;
-using Elsa.Weaver.Workflows.Tools;
+using Elsa.Weaver.Workflows.Drafts;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Exceptions;
 using Microsoft.Extensions.DependencyInjection;

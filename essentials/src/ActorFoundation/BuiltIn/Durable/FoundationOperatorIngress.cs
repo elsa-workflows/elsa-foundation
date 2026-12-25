@@ -40,13 +40,9 @@ public sealed partial class InMemoryStore
                 source.Operator.DeleteTarget, source.Operator.Selection)));
     }
 
-    internal (OperatorAdmission Outcome, string? Reference) AdmitRetentionDelete(string tenant, string reference, string selection,
-        long? due = null, string? replyTo = null) =>
-        AdmitFoundationOperator(tenant, reference, null, "", Kinds.Delete, null, due, null, selection, replyTo, retentionDelete: true);
-
     internal (OperatorAdmission Outcome, string? Reference) AdmitFoundationOperator(string tenant, string? reference, string? callerKey,
         string id, string kind, string? payload, long? due, TimeSpan? keepFor, string? selection, string? replyTo, ParkRecoveryMode? recoverMode = null,
-        IReadOnlyList<string>? recoverHandles = null, string? deleteTarget = null, bool retentionDelete = false)
+        IReadOnlyList<string>? recoverHandles = null, string? deleteTarget = null)
     {
         lock (_gate)
         {
@@ -68,12 +64,6 @@ public sealed partial class InMemoryStore
                 Span<byte> mark = stackalloc byte[SelectionBytes];
                 if (!TryMatchFoundationSelection(tenant, reference, selection, mark, requireTerminal: kind == Kinds.Delete))
                     return (OperatorAdmission.StaleSelection, null);
-                if (retentionDelete)
-                {
-                    // A fresh read seals the same terminal mark with a different nonce.
-                    var identity = Json.Write(new { tenant, reference, Mark = Convert.ToHexString(mark) });
-                    id = "~retention-" + Convert.ToHexString(SHA256.HashData(DurableKeyJson.CodeUnits(identity)));
-                }
             }
 
             // The receipt is scoped to the operation, and keeps the first target after the Park's mark changes.
@@ -87,9 +77,9 @@ public sealed partial class InMemoryStore
 
             var command = new FoundationOperatorCommand(selection)
             {
-                RecoverMode = recoverMode, RecoverHandles = recoverHandles, DeleteTarget = deleteTarget, RetentionDelete = retentionDelete
+                RecoverMode = recoverMode, RecoverHandles = recoverHandles, DeleteTarget = deleteTarget
             };
-            return AddFoundationMessage(tenant, reference, id, kind, payload, due, keepFor, keyed: retentionDelete, replyTo: replyTo, @operator: command) switch
+            return AddFoundationMessage(tenant, reference, id, kind, payload, due, keepFor, replyTo: replyTo, @operator: command) switch
             {
                 true => (OperatorAdmission.Accepted, reference),
                 false => (OperatorAdmission.Duplicate, reference),

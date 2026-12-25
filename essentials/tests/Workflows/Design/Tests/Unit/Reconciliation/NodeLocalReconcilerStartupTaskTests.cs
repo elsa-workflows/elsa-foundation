@@ -7,14 +7,13 @@ using Elsa.Tasks.Testing;
 using Elsa.Workflows.Design.Core.Reconciliation;
 using Elsa.Workflows.Design.Reconciliation;
 using Elsa.Workflows.Design.Reconciliation.Git;
-using Elsa.Workflows.Design.Reconciliation.Git.Contracts;
+using Elsa.Workflows.Design.Reconciliation.Git.Export;
 using Elsa.Workflows.Design.Reconciliation.Json;
 using Elsa.Workflows.Design.Reconciliation.Options;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Elsa.Workflows.Design.Reconciliation.Git.Startup;
 using Elsa.Workflows.Design.Reconciliation.Services;
 using Xunit;
 

@@ -1,8 +1,9 @@
 using System.Text.Json;
 using Elsa.Weaver.Core;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
 using Elsa.Events.Core.Contracts;
+using Elsa.Weaver.Core.Contributions;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Tools;
 
 namespace Elsa.Weaver.Tests;
 

@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Design.Api;
-using Elsa.Etl.Design.Api.Models;
 using Elsa.Etl.Design.Stores;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,14 +33,6 @@ public sealed partial class EtlDesignApiHttpTests
         var (_, read) = await ReadConnectorDraftPipelineAsync(reopened);
         Assert.Equal(raw, Assert.Single(read.Filters).Value.GetRawText());
     }
-
-    private static readonly string[] ConnectorAuthorPermissions =
-    [
-        EtlDesignPermissions.ReadDefinitions,
-        EtlDesignPermissions.ManageDefinitions,
-        EtlDesignPermissions.PublishDefinitions,
-        EtlDesignPermissions.ReadBindings
-    ];
 
     [Theory]
     [InlineData(false)]

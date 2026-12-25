@@ -1,5 +1,5 @@
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Contributions;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Persistence.EntityFramework;

@@ -80,6 +80,13 @@ describe("executable definition names", () => {
     expect(getExecutableDefinitionIds(row)).toEqual(["definition-root", "definition-reference"]);
   });
 
+  it("leaves out an unpublished workflow while another one still uses the executable", () => {
+    const retired = executableReference({ definitionId: "definition-root", deletedAt: "2026-10-19T00:00:00Z" });
+    const live = executableReference({ definitionId: "definition-live" });
+    expect(getExecutableDefinitionIds(executable({ definitionId: "definition-root", references: [retired, live] }))).toEqual(["definition-live"]);
+    expect(getExecutableDefinitionIds(executable({ definitionId: "definition-root", references: [retired] }))).toEqual(["definition-root"]);
+  });
+
   it("loads duplicate display names by ID across continuation pages and stops after resolving all targets", async () => {
     const listPage = vi.fn(async (request: DefinitionListRequest): Promise<WorkflowDefinitionsResponse> => {
       if (request.continuationToken === undefined) {

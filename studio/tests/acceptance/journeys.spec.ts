@@ -617,8 +617,8 @@ test("area navigation and page search", async ({ page }, info) => {
   await expect(page).toHaveURL(/\/workflows\/executables(?:\?|$)/);
   await expect(pageHeading("Executables")).toBeVisible();
   await expectCurrentPage(page, "Build", "Executables");
-  const executableList = page.getByRole("table", { name: "Workflow executables", exact: true });
-  const emptyExecutables = page.getByRole("heading", { name: "No workflow executables", exact: true });
+  const executableList = page.getByRole("table", { name: "Executables", exact: true });
+  const emptyExecutables = page.getByRole("heading", { name: "No executables yet", exact: true });
   await expect(executableList.or(emptyExecutables)).toBeVisible();
   await capture(page, info, "executables-list");
 

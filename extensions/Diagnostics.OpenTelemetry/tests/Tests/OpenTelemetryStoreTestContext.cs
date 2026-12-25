@@ -1,7 +1,6 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
-using Elsa.Diagnostics.OpenTelemetry.Providers.InMemory;
-using Elsa.Diagnostics.OpenTelemetry.Services;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
+using Elsa.Diagnostics.OpenTelemetry.Storage;
 using OptionsFactory = Microsoft.Extensions.Options.Options;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Tests.Providers;

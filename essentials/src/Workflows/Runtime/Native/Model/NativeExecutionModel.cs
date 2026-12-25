@@ -131,28 +131,33 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
             var instance = turn.Instance;
             if (!MatchesInlineMaterial(local, instance.Workflow, instance.Definition ?? instance.Workflow, instance.ExecutableSelection))
                 throw SelectionUnavailable();
-            return RunTurnAsync(turn, cancellationToken, local.Workflow);
+            return RunTurnAsync(Begin(turn), cancellationToken, local.Workflow);
         }
         return turn.Instance.ExecutableSelection is { } selection
             ? SelectedTurnAsync(turn, selection, cancellationToken)
-            : Resolves(turn.Instance.Workflow) ? ResolvedTurnAsync(turn, cancellationToken) : RunTurnAsync(turn, cancellationToken);
+            : Resolves(turn.Instance.Workflow) ? ResolvedTurnAsync(turn, cancellationToken) : RunTurnAsync(Begin(turn), cancellationToken);
     }
 
     private async ValueTask SelectedTurnAsync(Models.ITurn turn, string selection, CancellationToken cancellationToken)
     {
+        var bridge = Begin(turn);
         var executable = await SelectAsync(turn.Instance.Workflow, selection, cancellationToken);
-        await RunTurnAsync(turn, cancellationToken, executable);
+        await RunTurnAsync(bridge, cancellationToken, executable);
     }
 
     private async ValueTask ResolvedTurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
     {
+        var bridge = Begin(turn);
         await ResolveAsync(turn.Instance.Workflow, cancellationToken);
-        await RunTurnAsync(turn, cancellationToken);
+        await RunTurnAsync(bridge, cancellationToken);
     }
 
-    private ValueTask RunTurnAsync(Models.ITurn turn, CancellationToken cancellationToken, Workflow? executable = null)
+    /// <summary>Starts the turn's step clock. Call it before loading the workflow, so that a delay doesn't lose the time that takes.</summary>
+    private ContractTurn Begin(Models.ITurn turn) =>
+        new(turn, structuralJournal: _options.UseStructuralJournal, stepClock: _options.StepClock);
+
+    private ValueTask RunTurnAsync(ContractTurn bridge, CancellationToken cancellationToken, Workflow? executable = null)
     {
-        var bridge = new ContractTurn(turn, structuralJournal: _options.UseStructuralJournal, stepClock: _options.StepClock);
         bridge.RecordClock();
         return new Burst(registry, _options, bridge, cancellationToken, executable: executable).RunAsync();
     }

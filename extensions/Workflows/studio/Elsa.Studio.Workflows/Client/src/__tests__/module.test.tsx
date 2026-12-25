@@ -46,7 +46,7 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  for (const authoring of [false, true]) it(`adapts the executable empty-state authoring action when workflow design is ${authoring ? "available" : "absent"}`, async () => {
+  for (const authoring of [false, true]) it(`suggests publishing for an empty executables list only where a user can, with workflow design ${authoring ? "available" : "absent"}`, async () => {
     const capabilities = capabilityDocument();
     if (!authoring) capabilities.capabilities = capabilities.capabilities.filter(item => item.id !== "elsa.api.workflow-design");
     vi.stubGlobal("fetch", vi.fn(async () => response({ executables: [] })));
@@ -57,18 +57,8 @@ describe("workflows module", () => {
         pendingWrites: 0, disposed: false, refreshCapabilities: async () => capabilities
       } satisfies StudioBackendSession });
     }, false, capabilities);
-    await waitForText(container, "No workflow executables");
-    const action = buttonByText(container, "Open workflow definitions");
-    if (authoring) {
-      expect(action).toBeTruthy();
-      await click(action);
-      expect(window.location.pathname).toBe("/workflows/definitions");
-      expect(window.location.search).toBe("?backend=selected");
-    } else {
-      expect(action).toBeNull();
-      expect(container.textContent).not.toContain("Publish a workflow definition");
-      expect(container.textContent).toContain("This backend has no executables in the selected scope.");
-    }
+    await waitForText(container, "No executables yet");
+    expect(container.textContent).toContain(authoring ? "Publish a workflow to create its executable." : "This backend has no published workflows.");
     await unmount();
   });
 
@@ -1486,7 +1476,7 @@ describe("workflows module", () => {
       await waitForText(document.body, "Provide the workflow inputs for this run.");
       await fill(inputByLabel(document.body, "Greeting"), "Hello from artifacts");
       await click(buttonByText(document.body, "Run workflow"));
-      await waitForText(container, "Open Run wfexec-artifacts-1");
+      await vi.waitFor(() => expect(container.querySelector('.studio-alert a[href$="/workflows/instances/wfexec-artifacts-1"]')).not.toBeNull());
       expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(
         "https://server.example/design/workflows/versions/version-1"
       );
@@ -2398,25 +2388,24 @@ describe("workflows module", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables", undefined, true);
 
-    await waitForText(container, "artifact-1");
+    await waitForExecutableRow(container);
     expect(container.textContent).toContain("Executables");
     expect(container.querySelector("nav[aria-label='Workflow views']")).toBeNull();
     expect(container.textContent).toContain("Flowchart");
-    expect(container.querySelector('button[aria-label^="Identifiers for"]')).not.toBeNull();
     expect(container.textContent).not.toContain("WorkflowDefinitionVersion / version-1 / 1.0.0");
     expect(container.textContent).not.toContain("Elsa.Flowchart");
 
-    await click(buttonByText(container, "Run"));
+    await click(await openExecutableAction(container, "Run"));
     await waitForText(document.body, "Provide the workflow inputs for this run.");
     await click(buttonByText(document.body, "Cancel"));
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
-    await click(buttonByText(container, "Run"));
+    await click(await openExecutableAction(container, "Run"));
     await waitForText(document.body, "Provide the workflow inputs for this run.");
     await fill(inputByLabel(document.body, "Greeting"), "Hello from published run");
     await click(buttonByText(document.body, "Run workflow"));
-    await waitForText(container, "Open Run wfexec-published-1");
-    expect(container.querySelector('.wf-status-line[data-severity="error"]')?.textContent).toContain("artifact-1 faulted");
-    await click(buttonByText(container, "Open Run wfexec-published-1"));
+    await vi.waitFor(() => expect(container.querySelector('.studio-alert a[href$="/workflows/instances/wfexec-published-1"]')).not.toBeNull());
+    expect(container.querySelector('.studio-alert[data-tone="danger"]')?.textContent).toContain(" faulted");
+    await click(container.querySelector('.studio-alert a'));
     await waitForRunWorkbench(container);
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -2440,7 +2429,7 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("shows every originating workflow name, filters by name or reference ID, and labels definition choices", async () => {
+  it("names every workflow an executable comes from, and finds it by workflow name or reference ID", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("/runtime/workflows/executables")) return response({ executables: [
         executable({ references: [executableReference({ definitionId: "definition-2", sourceReferenceId: "invoice-reference" })] }),
@@ -2456,28 +2445,14 @@ describe("workflows module", () => {
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
     await waitForText(container, "Invoice archive");
 
-    const table = container.querySelector('[role="table"][aria-label="Workflow executables"]')!;
-    expect(Array.from(table.querySelectorAll('[role="columnheader"]'), cell => cell.textContent)).toEqual(["Workflow", "Identifiers", "Version", "Root", "Published", "Actions"]);
-    expect(Array.from(table.querySelectorAll(".wf-grid-row"), row => row.querySelectorAll('[role="cell"]').length)).toEqual([6, 6]);
-    expect(table.querySelector(".wf-grid-row [role='cell']")?.textContent).toContain("Order processing");
-    expect(table.querySelector(".wf-grid-row [role='cell']")?.textContent).toContain("Invoice archive");
-    expect(Array.from(container.querySelectorAll("datalist option"), option => [option.getAttribute("value"), option.getAttribute("label")])).toEqual([
-      ["definition-2", "Invoice archive · definition-2"],
-      ["definition-1", "Order processing · definition-1"],
-      ["definition-3", "Order processing · definition-3"]
-    ]);
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("/design/workflows/definitions"))).toHaveLength(1);
-
-    await fill(inputByLabel(container, "Filter executables by workflow definition"), "INVOICE");
-    expect(container.textContent).toContain("artifact-1");
-    expect(container.textContent).not.toContain("artifact-2");
-    await fill(inputByLabel(container, "Filter executables by workflow definition"), "invoice-reference");
-    expect(container.textContent).toContain("artifact-1");
-    await click(buttonByLabel(container, "Show references of artifact-1"));
-    expect(container.querySelector(".wf-reference-list")?.textContent).toContain("Invoice archive");
-    expect(container.querySelector(".wf-reference-list")?.textContent).toContain("invoice-reference");
+    const search = inputByLabel(container, "Search executables");
+    const names = () => Array.from(container.querySelectorAll("tbody .studio-row-link"), link => link.textContent);
+    expect(names()).toEqual(["Order processing, Invoice archive", "Order processing"]);
+    for (const term of ["INVOICE", "invoice-reference"]) {
+      await fill(search, term);
+      expect(names()).toEqual(["Order processing, Invoice archive"]);
+    }
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(table.querySelector(".wf-executable-reference-row .wf-reference-list")).not.toBeNull();
     await unmount();
   });
 
@@ -2486,32 +2461,10 @@ describe("workflows module", () => {
       ? response({ executables: [executable({ sourceId: null })] })
       : response(null, 403)));
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
-    await waitForText(container, "artifact-1");
-    expect(container.querySelector('a[aria-label="Open source definition definition-1: Workflow definition"]')).not.toBeNull();
-    expect(buttonByLabel(container, "Inspect executable artifact-1")).not.toBeNull();
-    await click(buttonByLabel(container, "Identifiers for Workflow definition"));
-    expect(buttonByLabel(document.body, "Copy Source ID")).not.toBeNull();
-    expect(container.textContent).not.toContain("Something went wrong");
-    await fill(inputByLabel(container, "Filter executables by workflow definition"), "version-1");
-    expect(container.textContent).toContain("artifact-1");
-    await unmount();
-  });
-
-  it("opens the source definition from the executables grid", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/runtime/workflows/executables")) return response([executable()]);
-      if (url.includes("/definitions/definition-1")) return response({ definition: definition(), draft: workflowDraft(), versions: [] });
-      return response({ items: [definition()] });
-    }));
-    const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
-
-    await waitForText(container, "artifact-1");
-    await click(container.querySelector('a[aria-label="Open source definition definition-1: Hello World"]'));
-
-    expect(window.location.pathname).toBe("/workflows/definitions");
-    expect(window.location.search).toBe("?definition=definition-1");
-
+    await waitForText(container, "definition-1");
+    expect(container.textContent).not.toContain("could not be loaded");
+    await fill(inputByLabel(container, "Search executables"), "version-1");
+    expect(container.textContent).toContain("definition-1");
     await unmount();
   });
 
@@ -2519,104 +2472,26 @@ describe("workflows module", () => {
     vi.stubGlobal("fetch", vi.fn(async () => response({ executables: [executable({ references: [] })] })));
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
 
-    await waitForText(container, "artifact-1");
+    await waitForExecutableRow(container);
 
-    const run = buttonByText(container, "Run") as HTMLButtonElement;
+    const run = await openExecutableAction(container, "Run");
     expect(run.disabled).toBe(true);
-    expect(run.title).toContain("No live published reference");
+    expect(run.title).toContain("Only a published executable can run.");
 
     await unmount();
   });
 
-  it("shows an empty executable state when executable endpoints are unavailable", async () => {
+  it("reports that executables could not be loaded when the endpoint is unavailable", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => response(null, 404));
     vi.stubGlobal("fetch", fetchMock);
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
 
     await waitForText(container, "Request failed with 404");
 
-    expect(container.textContent).toContain("Something went wrong");
+    expect(container.textContent).toContain("Executables could not be loaded");
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
       "https://server.example/runtime/workflows/executables?scope=Published"
     ]);
-
-    await unmount();
-  });
-
-  it("expands an artifact row into its source references", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => response({ executables: [executable({
-      references: [
-        executableReference(),
-        executableReference({
-          sourceReferenceId: "ref-test",
-          artifactVersion: "1.0.0",
-          scope: "TestRun",
-          publishedAt: null,
-          expiresAt: "2026-01-01T00:00:00Z"
-        })
-      ]
-    })] })));
-    const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
-
-    await waitForText(container, "artifact-1");
-    expect(container.querySelector(".wf-reference-list")).toBeNull();
-
-    await click(buttonByLabel(container, "Show references of artifact-1"));
-
-    const referenceList = container.querySelector(".wf-reference-list");
-    expect(referenceList?.textContent).toContain("Version 2.0.0");
-    expect(referenceList?.textContent).toContain("Published");
-    expect(referenceList?.textContent).toContain("Test run");
-    expect(referenceList?.textContent).toContain("Expired");
-    expect(referenceList?.textContent).toContain("Expires");
-
-    await unmount();
-  });
-
-  it("requests the reference scope filter and retired references", async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => response({ executables: [executable({ deletedAt: "2026-06-19T01:00:00Z" })] }));
-    vi.stubGlobal("fetch", fetchMock);
-    const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
-
-    await waitForText(container, "artifact-1");
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://server.example/runtime/workflows/executables?scope=Published");
-
-    await select(selectByLabel(container, "Executable reference scope"), "test-runs");
-    await waitForText(container, "artifact-1");
-    expect(String(fetchMock.mock.calls.filter(([url]) => String(url).includes("/runtime/workflows/executables?")).at(-1)?.[0])).toContain("/executables?scope=TestRuns");
-
-    await click(checkboxByLabel(container, "Include retired references"));
-    await waitForText(container, "Retired");
-    expect(String(fetchMock.mock.calls.filter(([url]) => String(url).includes("/runtime/workflows/executables?")).at(-1)?.[0])).toContain("/executables?scope=TestRuns&includeRetired=true");
-
-    // Runtime artifacts are read-only; lifecycle actions belong to Publishing slots.
-    expect(container.textContent).toContain("Retained for inspection");
-    expect(buttonByLabel(container, "Delete executable artifact-1")).toBeNull();
-
-    await unmount();
-  });
-
-  it("opens the Executable Inspector from an executables row", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => response({ executables: [executable()] })));
-    const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
-
-    await waitForText(container, "artifact-1");
-    await click(buttonByLabel(container, "Inspect executable artifact-1"));
-
-    expect(window.location.pathname).toBe("/workflows/executables/artifact-1");
-
-    await unmount();
-  });
-
-  it("keeps the Runtime executable table read-only", async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ executables: [executable()] }));
-    vi.stubGlobal("fetch", fetchMock);
-    const { api, container, unmount } = await renderRegisteredRoute("/workflows/executables");
-
-    await waitForText(container, "artifact-1");
-    expect(buttonByLabel(container, "Delete executable artifact-1")).toBeNull();
-    expect(api.dialogs.confirm).not.toHaveBeenCalled();
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
 
     await unmount();
   });
@@ -2630,8 +2505,8 @@ describe("workflows module", () => {
     }));
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
 
-    await waitForText(container, "artifact-1");
-    await click(buttonByText(container, "Run"));
+    await waitForExecutableRow(container);
+    await click(await openExecutableAction(container, "Run"));
     await waitForText(container, "has no live Published reference");
 
     expect(container.textContent).toContain("the matching reference has expired");
@@ -2721,7 +2596,7 @@ describe("workflows module", () => {
 
     // Selecting another reference updates the routed selection. Runtime remains the executable source.
     await click(buttonByText(container, "References (2)"));
-    const referenceList = container.querySelector(".wf-reference-list--collection");
+    const referenceList = container.querySelector(".wf-reference-list");
     expect(referenceList?.querySelector(".wf-reference-origin")?.textContent).toBe("Hello World");
     expect(referenceList?.textContent).toContain("Version");
     expect(referenceList?.textContent).toContain("2.0.0");
@@ -2854,7 +2729,7 @@ describe("workflows module", () => {
     ]));
 
     await click(buttonByText(container, "References (2)"));
-    const items = [...container.querySelectorAll(".wf-reference-list--collection .wf-reference-item")];
+    const items = [...container.querySelectorAll(".wf-reference-list .wf-reference-item")];
     expect(items).toHaveLength(2);
     expect(items[0]?.querySelector(".wf-reference-origin")?.textContent).toBe("Invoice settlement");
     expect([...items[0]?.querySelectorAll(".wf-reference-collection-label") ?? []].map(label => label.textContent)).toEqual(["Version", "Scope", "Published"]);
@@ -2935,10 +2810,10 @@ describe("workflows module", () => {
     await click(buttonByText(document.body, "Run workflow"));
     if (outcomeUnknown) {
       await waitForText(container, "Run outcome unavailable. The workflow may still run. Check Runs before starting it again.");
-      expect(container.querySelector(".wf-status-line[role='status']")?.getAttribute("data-severity")).toBe("info");
+      expect(container.querySelector(".studio-alert[role='status']")?.getAttribute("data-tone")).toBe("info");
       expect(container.textContent).not.toContain("The executable could not be run");
     } else {
-      await waitForText(container, "Open Run wfexec-inspector-1");
+      await vi.waitFor(() => expect(container.querySelector('.studio-alert a[href$="/workflows/instances/wfexec-inspector-1"]')).not.toBeNull());
     }
 
     const executeCall = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/executables/artifact-1/execute") && init?.method === "POST");
@@ -3026,10 +2901,15 @@ describe("workflows module", () => {
           await waitForText(container, "Review & publish");
           await click(buttonByText(container, "Artifacts"));
         }
-        await waitForText(container, scenario.surface === "inspector" ? "Hello World · 2.0.0" : scenario.artifactId);
-        await click(scenario.surface === "artifacts"
-          ? await waitForButtonByLabel(container, `Run executable ${scenario.artifactId}`)
-          : await waitForButtonByText(container, "Run"));
+        if (scenario.surface === "list") {
+          await waitForExecutableRow(container);
+          await click(await openExecutableAction(container, "Run"));
+        } else {
+          await waitForText(container, scenario.surface === "inspector" ? "Hello World · 2.0.0" : scenario.artifactId);
+          await click(scenario.surface === "artifacts"
+            ? await waitForButtonByLabel(container, `Run executable ${scenario.artifactId}`)
+            : await waitForButtonByText(container, "Run"));
+        }
         await waitForText(container, "Workflow input definitions unavailable.");
 
         expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(
@@ -3328,27 +3208,6 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("copies executable identifiers from the grid", async () => {
-    const writeText = vi.fn(async () => undefined);
-    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    vi.stubGlobal("fetch", vi.fn(async () => response([executable()])));
-
-    const { container, unmount } = await renderRegisteredRoute("/workflows/executables");
-
-    try {
-      await waitForText(container, "artifact-1");
-      await click(buttonByLabel(container, "Copy Executable ID"));
-
-      expect(writeText).toHaveBeenCalledWith("artifact-1");
-      expect(container.textContent).toMatch(/Executable ID copied/i);
-    } finally {
-      await unmount();
-      if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
-      else Reflect.deleteProperty(navigator, "clipboard");
-    }
-  });
-
   it("opens publication management for the selected published workflow from a shared executable", async () => {
     const definitionId = "workflow/opaque ?#";
     const otherDefinitionId = "workflow/shared";
@@ -3391,10 +3250,8 @@ describe("workflows module", () => {
       } satisfies StudioBackendSession });
     }, true, capabilities);
 
-    await waitForText(container, "shared-artifact");
-    const row = rowByLabel(container, "Inspect executable shared-artifact")!;
-    const trigger = row.querySelector<HTMLButtonElement>('button[aria-label^="Actions for"]')!;
-    await click(trigger);
+    await waitForText(container, "legacy-primary-source, Orders and 2 more");
+    await click(container.querySelector('button[aria-label^="Actions for"]'));
     const menu = document.body.querySelector<HTMLElement>('[role="menu"]')!;
     const manageChoices = Array.from(menu.querySelectorAll<HTMLElement>("[role='menuitem']"))
       .filter(item => item.textContent?.includes("Manage publication"));
@@ -3434,16 +3291,15 @@ describe("workflows module", () => {
       api.weaver.dispatchPrompt = dispatchPrompt;
     });
 
-    await waitForText(container, "artifact-1");
-    await click(container.querySelector<HTMLButtonElement>('button[aria-label^="Actions for"]'));
-    await click(buttonByText(document.body, "Explain"));
+    await waitForExecutableRow(container);
+    await click(await openExecutableAction(container, "Explain"));
 
     expect(dispatchPrompt).toHaveBeenCalledWith(expect.objectContaining({
       message: "Explain this workflow executable.",
       attachments: [expect.objectContaining({ contentType: "workflow.executable", sourceId: "artifact-1" })]
     }));
-    expect(getNotifications().notify).toHaveBeenCalledWith({ level: "success", title: "Sent artifact-1 to Weaver" });
-    expect(container.textContent).not.toContain("Sent artifact-1 to Weaver");
+    expect(getNotifications().notify).toHaveBeenCalledWith({ level: "success", title: "Sent definition-1 to Weaver" });
+    expect(container.textContent).not.toContain("Sent definition-1 to Weaver");
 
     await unmount();
   });
@@ -3739,23 +3595,23 @@ describe("workflows module", () => {
 
   it("filters workflow executables by definition query parameter", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => response([
-      executable({ artifactId: "artifact-visible", definitionId: "definition-1" }),
-      executable({ artifactId: "artifact-hidden", definitionId: "definition-2", definitionVersionId: "version-2", sourceId: "definition-2" })
+      executable({ definitionId: "definition-1", artifactVersion: "1.0.0-visible" }),
+      executable({ artifactId: "artifact-2", definitionId: "definition-2", definitionVersionId: "version-2", sourceId: "definition-2", artifactVersion: "1.0.0-hidden" })
     ])));
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables?definition=definition-1");
 
-    await waitForText(container, "artifact-visible");
-    const filterInput = inputByLabel(container, "Filter executables by workflow definition");
+    await waitForText(container, "1.0.0-visible");
+    const filterInput = inputByLabel(container, "Search executables");
     expect(filterInput?.value).toBe("definition-1");
-    expect(container.textContent).not.toContain("artifact-hidden");
+    expect(container.textContent).not.toContain("1.0.0-hidden");
 
     await fill(filterInput, "version-2");
-    await waitForText(container, "artifact-hidden");
+    await waitForText(container, "1.0.0-hidden");
     expect(window.location.search).toBe("?definition=version-2");
-    expect(container.textContent).not.toContain("artifact-visible");
+    expect(container.textContent).not.toContain("1.0.0-visible");
 
-    await fill(inputByLabel(container, "Filter executables by workflow definition"), "");
-    await waitForText(container, "artifact-visible");
+    await fill(inputByLabel(container, "Search executables"), "");
+    await waitForText(container, "1.0.0-visible");
     expect(window.location.search).toBe("");
 
     await unmount();
@@ -6828,6 +6684,13 @@ function optionByText(container: HTMLElement, text: string) {
 function rowByLabel(container: HTMLElement, label: string) {
   return Array.from(container.querySelectorAll<HTMLElement>("[role='row']"))
     .find(row => row.getAttribute("aria-label") === label) ?? null;
+}
+
+const waitForExecutableRow = (container: HTMLElement) => vi.waitFor(() => expect(container.querySelector("tbody .studio-row-link")).not.toBeNull());
+
+async function openExecutableAction(container: HTMLElement, name: string) {
+  await click(container.querySelector('button[aria-label^="Actions for"]'));
+  return Array.from(document.querySelectorAll<HTMLButtonElement>("[role='menuitem']")).find(item => item.textContent === name)!;
 }
 
 async function openDefinitionActions(container: HTMLElement, workflowName: string) {

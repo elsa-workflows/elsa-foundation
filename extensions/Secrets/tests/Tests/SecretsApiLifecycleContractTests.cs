@@ -8,16 +8,6 @@ namespace Elsa.Secrets.Tests;
 
 public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
 {
-    private static readonly IReadOnlySet<string> LifecycleEndpoints = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "POST /secrets",
-        "PUT /secrets/{param}",
-        "POST /secrets/{param}/rotate",
-        "POST /secrets/{param}/revoke",
-        "DELETE /secrets/{param}",
-        "POST /secrets/{param}/test"
-    };
-
     [Fact]
     public async Task Create_supports_encrypted_and_configuration_inputs_but_returns_metadata_only()
     {

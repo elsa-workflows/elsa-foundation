@@ -10,6 +10,15 @@
   overflow-wrap: anywhere;
 }
 
+/* The switch is made for the head of a small panel. Here it is a control of the page. */
+.studio-collection-views { max-width: 100%; overflow-x: auto; }
+
+.studio-collection-views .studio-peer-view-switch button {
+  min-height: var(--studio-control-height);
+  padding-inline: var(--studio-space-3);
+  font-size: var(--studio-body-size);
+}
+
 .studio-collection-failure {
   display: flex;
   flex-wrap: wrap;

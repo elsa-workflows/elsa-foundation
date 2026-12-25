@@ -1,6 +1,6 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
+using Elsa.Diagnostics.OpenTelemetry.Core;
 using Elsa.Diagnostics.Persistence.Observability;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.StructuredLogs.Core.Live;
 using Xunit;
 
 namespace Elsa.Diagnostics.Persistence.Tests;
