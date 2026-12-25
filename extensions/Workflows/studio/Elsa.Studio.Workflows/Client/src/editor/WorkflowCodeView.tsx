@@ -26,17 +26,17 @@ export function WorkflowCodeView({ draft, onApply, inspectionSnapshot }: {
   const displayedText = inspectionSnapshot ? serializeDraftToJson(inspectionSnapshot) : text;
   const diagnostics: StudioCodeDiagnostic[] = error ? [{ severity: "error", message: error }] : [];
 
-  const apply = () => { if (!readOnly) setError(onApply(text)); };
+  const apply = () => setError(onApply(text));
 
   return (
     <div className="wf-code-view">
-      <div className="wf-code-view-toolbar">
-        <span className="wf-muted">{readOnly ? "Captured Test Run snapshot. Return to editing to change the draft." : "Edit the workflow definition as JSON. Changes apply to the draft when you click Apply."}</span>
+      {readOnly ? null : <div className="wf-code-view-toolbar">
+        <span className="wf-muted">Edit the workflow definition as JSON. Changes apply to the draft when you click Apply.</span>
         <span className="wf-code-view-actions">
-          <button type="button" disabled={readOnly || !dirty} onClick={() => { setText(baseline); setError(null); }}>Reset</button>
-          <button type="button" disabled={readOnly || !dirty} onClick={apply}><Check size={14} /> Apply</button>
+          <button type="button" disabled={!dirty} onClick={() => { setText(baseline); setError(null); }}>Reset</button>
+          <button type="button" disabled={!dirty} onClick={apply}><Check size={14} /> Apply</button>
         </span>
-      </div>
+      </div>}
       <div className="wf-code-view-editor">
         <StudioCodeEditor
           ariaLabel="Workflow JSON"

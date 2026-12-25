@@ -57,4 +57,8 @@ it("names the template that could not be deleted and keeps it", async () => {
   flushSync(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Delete")!.click());
   await vi.waitFor(() => expect(host.textContent).toContain("“Order starter” could not be deleted. The store is offline."));
   expect(host.textContent).toContain("1 template");
+  const search = host.querySelector<HTMLInputElement>("input[type=search]")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "order");
+  flushSync(() => search.dispatchEvent(new Event("input", { bubbles: true })));
+  expect(host.textContent).not.toContain("could not be deleted");
 });

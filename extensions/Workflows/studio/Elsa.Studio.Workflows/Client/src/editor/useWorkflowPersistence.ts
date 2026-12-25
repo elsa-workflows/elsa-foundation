@@ -1,13 +1,16 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { studioNavigationRequestedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
 import { updateDraft } from "../workflow-model/workflowDesignApi";
 import { autosaveDelayMs } from "./constants";
 import { describeWorkflowError, getDraftSignature } from "./editorHelpers";
-import type { WorkflowErrorInput } from "./editorTypes";
+import type { WorkflowEditorError } from "./editorTypes";
 import type { WorkflowDraftRecipe } from "./workflowDocument";
 import type { WorkflowLineageHold } from "./useDraftHistory";
+
+/** What happened to the author's last changes to the draft. */
+export type WorkflowSaveState = { state: "saving" } | { state: "saved"; at?: string } | { state: "unsaved" } | { state: "failed"; error: WorkflowEditorError };
 
 interface WorkflowPersistenceParams {
   context: StudioEndpointContext;
@@ -17,9 +20,6 @@ interface WorkflowPersistenceParams {
   editDraft(recipe: WorkflowDraftRecipe): void;
   /** Reconcile an acknowledged live edit with history before adopting the server's normalized representation. */
   onSaveReconciled?(requested: WorkflowDraft, saved: WorkflowDraft): void;
-  /** The editor's status setter; an updater lets a dropped autosave release only the status it wrote itself. */
-  setStatus: Dispatch<SetStateAction<string>>;
-  setError(value: WorkflowErrorInput): void;
   /**
    * The designer-history autosave hold for reviewed Operation Batches (spec 1193 FR-010): autosave is skipped while the
    * current history position's line holds a batch the user has not explicitly saved, and an explicit save that covers
@@ -28,13 +28,18 @@ interface WorkflowPersistenceParams {
   lineageHold?: WorkflowLineageHold;
 }
 
-const autosavingStatus = "Autosaving...";
+interface SaveDraftOptions {
+  /** The history line captured together with the snapshot. */
+  lineage?: Iterable<string>;
+  /** Saved by the editor itself, so a hold for the user's review can still stop it and does not end with it. */
+  automatic?: boolean;
+}
 
 // Owns draft persistence: the serialised save queue (so concurrent saves apply in order), the
 // last-saved signature that gates autosave, and the debounced autosave effect. `saveDraft` reconciles
 // the server copy back into the live draft via the document reducer; `markSaved` lets the loader seed
 // the baseline so a freshly loaded draft doesn't immediately autosave.
-export function useWorkflowPersistence({ context, draft, documentAdapter, autosaveEnabledByDefault = true, editDraft, onSaveReconciled, setStatus, setError, lineageHold }: WorkflowPersistenceParams) {
+export function useWorkflowPersistence({ context, draft, documentAdapter, autosaveEnabledByDefault = true, editDraft, onSaveReconciled, lineageHold }: WorkflowPersistenceParams) {
   const onSaveReconciledRef = useRef(onSaveReconciled);
   onSaveReconciledRef.current = onSaveReconciled;
   const lineageHoldRef = useRef(lineageHold);
@@ -47,6 +52,9 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   const [reviewHeld, setReviewHeld] = useState(false);
   const holdForReview = useCallback((hold: boolean) => { const previous = reviewHoldRef.current; reviewHoldGenerationRef.current++; reviewHoldRef.current = hold; setReviewHeld(hold); return previous; }, []);
   const [saving, setSaving] = useState(false);
+  const [autosaveScheduled, setAutosaveScheduled] = useState(false);
+  const [saveFailure, setSaveFailure] = useState<WorkflowEditorError | null>(null);
+  const [savedAt, setSavedAt] = useState<string>();
   const lastSavedDraftSignatureRef = useRef("");
   const [persistedDraft, setPersistedDraft] = useState<WorkflowDraft | null>(null);
   const saveRequestIdRef = useRef(0);
@@ -56,15 +64,6 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   // Keep the latest draft addressable so flushPendingSave can persist unsaved edits without a stale closure.
   const latestDraftRef = useRef<WorkflowDraft | null>(draft);
   latestDraftRef.current = draft;
-  // Each scheduled autosave takes a token and shows "Autosaving..." until it ends. A save that ends reporting its own
-  // status replaces it; one that ends without (cancelled before the debounce, skipped under a hold, or a save whose
-  // result no longer covers the live draft or review) clears it, provided no newer autosave has been scheduled since and
-  // no other action has replaced the status.
-  const autosaveTokenRef = useRef(0);
-  const releaseAutosavingStatus = useCallback((token: number) => {
-    if (token === autosaveTokenRef.current) setStatus(current => current === autosavingStatus ? "" : current);
-  }, [setStatus]);
-
   useEffect(() => {
     const preventNavigation = (event: Event) => {
       const current = latestDraftRef.current;
@@ -83,6 +82,8 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     reviewHoldRef.current = false; setReviewHeld(false);
     lastSavedDraftSignatureRef.current = savedDraft ? getDraftSignature(savedDraft) : "";
     setPersistedDraft(savedDraft);
+    setSaveFailure(null);
+    setSavedAt(undefined);
   }, []);
 
   /**
@@ -90,7 +91,7 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
    * it captured together with it in `options.lineage`; without one a save of anything but the live draft writes an
    * unknown line, which clears the batch saved set.
    */
-  const saveDraft = useCallback(async (draftSnapshot: WorkflowDraft, savedStatus: string, options?: { lineage?: Iterable<string> }) => {
+  const saveDraft = useCallback(async (draftSnapshot: WorkflowDraft, options?: SaveDraftOptions) => {
     // Capture when requested, before waiting in the queue. An old save cannot release a newer
     // reviewed edit, even when that old request only starts after the new hold was acquired.
     const requestedReviewGeneration = reviewHoldGenerationRef.current;
@@ -104,9 +105,9 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     const writtenLineage = options?.lineage ? [...options.lineage]
       : requestedLive && getDraftSignature(requestedLive) === requestedSignature ? [...(lineageHoldRef.current?.lineage() ?? [])] : null;
     const queuedSave = async () => {
-      if (savedStatus === "Autosaved" && (reviewHoldRef.current || lineageHoldRef.current?.isHeld())) return draftSnapshot;
+      if (options?.automatic && (reviewHoldRef.current || lineageHoldRef.current?.isHeld())) return draftSnapshot;
       const requestId = ++saveRequestIdRef.current;
-      setError("");
+      setSaveFailure(null);
       inFlightSavesRef.current += 1;
       setSaving(true);
       try {
@@ -114,14 +115,15 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
         const savedSignature = getDraftSignature(saved);
         lastSavedDraftSignatureRef.current = savedSignature;
         setPersistedDraft(saved);
+        setSavedAt(new Date().toISOString());
         const live = latestDraftRef.current;
         const coversLiveDraft = live?.id === draftSnapshot.id && live.definitionId === draftSnapshot.definitionId && getDraftSignature(live) === requestedSignature;
         if (coversLiveDraft) onSaveReconciledRef.current?.(draftSnapshot, saved);
         const coversReviewGeneration = requestedReviewGeneration === reviewHoldGenerationRef.current;
-        if (savedStatus !== "Autosaved" && coversLiveDraft && coversReviewGeneration) { reviewHoldRef.current = false; setReviewHeld(false); }
+        if (!options?.automatic && coversLiveDraft && coversReviewGeneration) { reviewHoldRef.current = false; setReviewHeld(false); }
         // An explicit save marks the batches of the line it wrote, even when the author kept editing while it was in flight:
         // those later edits stay unsaved on their own, and autosave as usual unless they bring a new batch.
-        lineageHoldRef.current?.recordSave(writtenLineage, savedStatus !== "Autosaved");
+        lineageHoldRef.current?.recordSave(writtenLineage, !options?.automatic);
         // Reconcile the just-persisted draft: if the live draft still matches what we sent, adopt the
         // server copy wholesale; otherwise the author kept editing, so only fold in the fresh validation.
         editDraft(({ draft: current }) => {
@@ -130,12 +132,10 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
             ? saved
             : { ...current, validationErrors: saved.validationErrors };
         });
-        if (requestId === saveRequestIdRef.current && coversLiveDraft && coversReviewGeneration) setStatus(savedStatus);
         return saved;
       } catch (e) {
         if (requestId === saveRequestIdRef.current) {
-          setStatus("");
-          setError(describeWorkflowError(e, "Could not save the workflow draft."));
+          setSaveFailure(describeWorkflowError(e, "The server did not accept them."));
         }
         throw e;
       } finally {
@@ -147,7 +147,7 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     const queued = saveQueueRef.current.then(queuedSave, queuedSave).finally(() => { queuedSavesRef.current -= 1; });
     saveQueueRef.current = queued.catch(() => undefined);
     return queued;
-  }, [context, documentAdapter, editDraft, setStatus, setError]);
+  }, [context, documentAdapter, editDraft]);
 
   // Settles pending persistence before a publish review: persists the latest draft when it has unsaved
   // edits (so the review captures the same state that will be saved), then awaits the whole save queue.
@@ -155,7 +155,7 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   const flushPendingSave = useCallback(async () => {
     const current = latestDraftRef.current;
     if (current && getDraftSignature(current) !== lastSavedDraftSignatureRef.current) {
-      await saveDraft(current, "Saved");
+      await saveDraft(current);
     }
     await saveQueueRef.current.catch(() => undefined);
   }, [saveDraft]);
@@ -166,20 +166,24 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     const draftSignature = getDraftSignature(draft);
     if (draftSignature === lastSavedDraftSignatureRef.current) return;
 
-    const token = ++autosaveTokenRef.current;
-    const release = () => releaseAutosavingStatus(token);
-    setStatus(autosavingStatus);
-    let fired = false;
+    setAutosaveScheduled(true);
     const timeoutId = window.setTimeout(() => {
-      fired = true;
-      if (reviewHoldRef.current || lineageHoldRef.current?.isHeld()) { release(); return; }
-      void saveDraft(draft, "Autosaved").then(release, release);
+      setAutosaveScheduled(false);
+      // The save itself reports a failure to the user.
+      void saveDraft(draft, { automatic: true }).catch(() => undefined);
     }, autosaveDelayMs);
+    return () => { window.clearTimeout(timeoutId); setAutosaveScheduled(false); };
+  }, [autosaveEnabled, autosavePaused, reviewHeld, lineageHeld, draft, saveDraft]);
 
-    // Before the timer fires, cancelling drops this autosave; after, its save settles and releases it. A new edit re-runs
-    // this effect, which takes a new token and shows "Autosaving..." again in the same commit.
-    return () => { window.clearTimeout(timeoutId); if (!fired) release(); };
-  }, [autosaveEnabled, autosavePaused, reviewHeld, lineageHeld, draft, saveDraft, setStatus, releaseAutosavingStatus]);
+  // An edit back to the saved version leaves nothing that could not be saved.
+  useLayoutEffect(() => {
+    if (draft && getDraftSignature(draft) === lastSavedDraftSignatureRef.current) setSaveFailure(null);
+  }, [draft]);
 
-  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
+  const saveState: WorkflowSaveState = saving || autosaveScheduled ? { state: "saving" }
+    : saveFailure ? { state: "failed", error: saveFailure }
+    : draft && persistedDraft && getDraftSignature(draft) !== getDraftSignature(persistedDraft) ? { state: "unsaved" }
+    : { state: "saved", at: savedAt };
+
+  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
 }

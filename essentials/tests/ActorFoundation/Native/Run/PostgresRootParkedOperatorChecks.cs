@@ -1044,7 +1044,7 @@ internal static class PostgresRootParkedOperatorChecks
             var competing = await Task.WhenAll(
                 raceFirst.SendAsync(tenant, firstRef, raceId, Contract.Kinds.Suspend, cancellationToken: stop).AsTask(),
                 raceSecond.SendAsync(tenant, secondRef, raceId, Contract.Kinds.Suspend, cancellationToken: stop).AsTask());
-            Check(receiptBarrier.ConflictReads == 1 &&
+            Check(receiptBarrier.Inserts == 2 &&
                 competing.Count(result => result.Outcome == Contract.AdmissionOutcome.Accepted) == 1 &&
                 competing[0].Actor == (competing[0].Outcome == Contract.AdmissionOutcome.Accepted ? suspending : null) &&
                 competing[1].Actor == (competing[1].Outcome == Contract.AdmissionOutcome.Accepted ? recovering : null) &&
@@ -2304,7 +2304,7 @@ internal static class PostgresRootParkedOperatorChecks
             KernelDb OpenJobs() => OpenStore(jobsOptions);
             await ProductStore.PrepareAsync(OpenJobs, stop);
             var store = new EfStore(OpenJobs, postgres: true);
-            var jobsAdmission = new PostgresRootAdmission(OpenJobs, TimeSpan.FromHours(1));
+            var jobsAdmission = new RootAdmission(OpenJobs, TimeSpan.FromHours(1));
             var jobsIngress = new PostgresRootIngress(jobsAdmission, Probe.Type);
             var root = (await jobsIngress.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, "{}")), "jobs-root", Contract.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
@@ -2363,7 +2363,7 @@ internal static class PostgresRootParkedOperatorChecks
         // The owner gave up its partition after a commit that did not land.
         internal bool StoodDown => _owner is Worker { Owns: false };
         internal EfStore Cold { get; private set; } = null!;
-        internal PostgresRootAdmission Admission { get; private set; } = null!;
+        internal RootAdmission Admission { get; private set; } = null!;
         private RootReads _reads = null!;
         private FoundationReadCursor _cursor = null!;
         internal Dictionary<Contract.ActorRef, string> Selections { get; } = [];
@@ -2376,7 +2376,7 @@ internal static class PostgresRootParkedOperatorChecks
         internal async Task InstallAsync()
         {
             Cold = Store();
-            Admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
+            Admission = new RootAdmission(open, TimeSpan.FromHours(1));
             await ProductStore.PrepareAsync(open, stop, PartitionCount);
             _cursor = await Admission.OpenJournalCursorAsync(stop);
             _reads = new RootReads(Cold, _cursor, 12);
@@ -2728,22 +2728,17 @@ internal static class PostgresRootParkedOperatorChecks
     {
         private readonly TaskCompletionSource _insertsReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _inserts;
-        private int _conflictReads;
-        internal int ConflictReads => Volatile.Read(ref _conflictReads);
+        internal int Inserts => Volatile.Read(ref _inserts);
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            var sql = command.CommandText;
-            if (sql.Contains("""INSERT INTO "elsa_engine_operator_receipt" AS r""", StringComparison.Ordinal))
+            if (command.CommandText.Contains("INSERT INTO elsa_engine_operator_receipt", StringComparison.Ordinal))
             {
                 // Each request has missed the receipt lookup before executing its competing insert.
                 if (Interlocked.Increment(ref _inserts) == 2) _insertsReady.TrySetResult();
                 await _insertsReady.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
             }
-            else if (sql.Contains("""FROM "elsa_engine_operator_receipt" WHERE "Tenant" =""", StringComparison.Ordinal) &&
-                !sql.Contains("\"Until\"", StringComparison.Ordinal))
-                Interlocked.Increment(ref _conflictReads);
             return result;
         }
     }

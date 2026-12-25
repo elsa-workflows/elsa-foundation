@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { openInspector, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Expression = { expressionType: string; value: unknown };
@@ -86,19 +87,9 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
     const task = page.locator('.wf-sequence-step[data-id="review"]');
     await expect(task).toBeAttached();
     await task.press("Enter");
-    const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expand.isVisible()) await expand.click();
+    await openInspector(page);
     await inspectorSections.getByRole("tab", { name: "Inputs", exact: true }).click();
     await expect(assignment).toBeVisible();
-  }
-  async function save() {
-    const saved = page.waitForResponse(response => response.request().method() === "PUT" && new URL(response.url()).pathname === draftPath);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await saved).ok()).toBe(true);
-    // An autosave can answer the response wait; Saved without data-pending covers the live draft before reopening.
-    const status = page.locator(".wf-editor-save-status");
-    await expect(status).toHaveText(/Saved$/);
-    await expect(status).not.toHaveAttribute("data-pending");
   }
 
   await open();
@@ -170,7 +161,7 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   await page.keyboard.press("Escape");
   await expect(formPicker.locator(".user-task-form-picker__disclosure")).toHaveJSProperty("open", false);
   await expect(formSummary).toBeFocused();
-  await save();
+  await saveWorkflow(page);
 
   await open();
   await expect(assignment.getByRole("combobox", { name: "Expression returns", exact: true })).toHaveValue("AssigneeId");
@@ -184,7 +175,7 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
 
   await assignment.getByRole("button", { name: "Use a fixed person or group", exact: true }).click();
   await assignTo.selectOption(`person:${who.userId}`);
-  await save();
+  await saveWorkflow(page);
   const beforeReopen = await read();
   await open();
   await expect(assignTo).toHaveValue(`person:${who.userId}`);

@@ -94,6 +94,8 @@ interface AuthProviderAdapter {
 
 - Selects the active adapter (from backend capabilities/default provider).
 - Exposes a single `login/logout/getAccessToken/refresh` facade to the shell.
+- `subscribe(listener)` tells the shell about every update of the session, also when a request found that
+  the server ended it.
 - Modules never see the adapter directly.
 
 ## React surface

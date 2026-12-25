@@ -124,8 +124,10 @@ export function useDescriptorOptions(context: StudioEndpointContext): Descriptor
   // Resolves a selected alias to its default-value editor hint (text/number/checkbox/date/none) in O(1)
   // via a prebuilt map, so per-row lookups don't rescan the descriptor list on every render.
   const editorForAlias = useMemo<EditorForAlias>(() => {
+    // A default entered before its type is known would be stored as text.
+    if (!variableTypes) return () => "none";
     const editors = new Map<string, string>();
-    for (const descriptor of variableTypes ?? []) {
+    for (const descriptor of variableTypes) {
       const alias = descriptorAlias(descriptor);
       const editor = descriptor.defaultEditor?.trim();
       if (alias) editors.set(alias, editor && editor.length > 0 ? editor : "text");
@@ -1116,13 +1118,14 @@ export function WorkflowPropertiesView({ details, draft, context, organization, 
 export type WorkflowDataSection = "variables" | "inputs" | "outputs";
 
 /** Workflow declarations share the scoped editors and the draft's existing save and undo path. */
-export function WorkflowDataView({ section, draft, context, onStateChange }: {
+export function WorkflowDataView({ section, draft, descriptors, onStateChange }: {
   section: WorkflowDataSection;
   draft: WorkflowDraft;
-  context: StudioEndpointContext;
+  /** Loaded once for all sections, so that opening one does not wait for the types again. */
+  descriptors: DescriptorOptions;
   onStateChange(producer: StateProducer): void;
 }) {
-  const { typeOptions, storageOptions, storageOptionsStatus, editorForAlias } = useDescriptorOptions(context);
+  const { typeOptions, storageOptions, storageOptionsStatus, editorForAlias } = descriptors;
   const renameScope = useVariableRenameScope();
   const workflowRenameScope = useMemo(
     () => renameScope ? { ...renameScope, scopeId: workflowVariableScopeId } : null,

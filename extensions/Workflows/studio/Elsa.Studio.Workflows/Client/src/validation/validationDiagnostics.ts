@@ -22,8 +22,6 @@ export const START_TRIGGER_PLACEMENT_TYPE = "workflow.trigger.placement";
  * auto-retargets by name.
  */
 
-export const UNRESOLVED_VARIABLE_TYPE = "Expressions/UnresolvedVariable";
-
 // The backend serializes ValidationError.Type as `type`; `code` is tolerated for older payloads.
 export function errorType(error: ValidationError): string {
   return String(error.type ?? error.code ?? "");
@@ -52,10 +50,6 @@ export function validationHint(error: ValidationError): string | null {
   }
 }
 
-export function isUnresolvedVariableError(error: ValidationError): boolean {
-  return errorType(error) === UNRESOLVED_VARIABLE_TYPE;
-}
-
 export interface ParsedValidationPath {
   // Authored node id the concern is bound to, or null for a workflow-scope ($workflow) concern.
   nodeId: string | null;
@@ -81,21 +75,4 @@ export function parseValidationErrorPath(path: string | null | undefined): Parse
     bag: knownBag,
     referenceKey: rest.length > 0 ? rest.join("/") : null
   };
-}
-
-export interface VariableRepairItem {
-  error: ValidationError;
-  path: ParsedValidationPath;
-  message: string;
-}
-
-/** Selects the unresolved-variable errors and pairs each with its parsed, navigable path. */
-export function collectVariableRepairItems(errors: ValidationError[] | null | undefined): VariableRepairItem[] {
-  return (errors ?? [])
-    .filter(isUnresolvedVariableError)
-    .map(error => ({
-      error,
-      path: parseValidationErrorPath(error.path),
-      message: error.message ?? "Variable reference is not visible from this activity's scope."
-    }));
 }

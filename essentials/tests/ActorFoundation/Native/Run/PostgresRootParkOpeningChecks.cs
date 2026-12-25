@@ -70,7 +70,7 @@ internal static class PostgresRootParkOpeningChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the Park fixture uses an empty PostgreSQL database");
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = ContractScopes.Bind("park-preview");
         var probe = new Probe(original, fault);
         var ingress = new PostgresRootIngress(admission, probe.Type, authorizeRecover: (_, _) => true);
@@ -213,7 +213,7 @@ internal static class PostgresRootParkOpeningChecks
 
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "exhausted", "ordinary", "{}",
                 cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the exhausted-attempt control has a direct occurrence");
-            var exhausted = (await new PostgresRootAdmission(Open, TimeSpan.Zero)
+            var exhausted = (await new RootAdmission(Open, TimeSpan.Zero)
                 .ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop)).Single();
             await db.Messages.Where(row => row.Id == exhausted.InboxKey.Id)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, new WorkerOptions().MaxAttempts), stop);
@@ -232,7 +232,7 @@ internal static class PostgresRootParkOpeningChecks
                 await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "mixed-fresh", "ordinary", payload,
                     cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "the mixed batch has an exhausted occurrence and a fresh arrival");
-            var mixed = await new PostgresRootAdmission(Open, TimeSpan.Zero).ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop);
+            var mixed = await new RootAdmission(Open, TimeSpan.Zero).ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop);
             Check(mixed.Count == 2, "both mixed inputs are pending before the owner takes them");
             await db.Messages.Where(row => row.Id == mixed[0].InboxKey.Id)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Attempts, new WorkerOptions().MaxAttempts), stop);

@@ -87,7 +87,7 @@ implements all four as one unit.
 |---|---|---|
 | **Ownership** | Node heartbeat, take, retake and release partitions, database time | The same methods on `IKernelStore` |
 | **Commit** | Apply one batch atomically, only while the owner still holds the partition | `CommitAsync`, and 33 internal batch fields that only the EF store understands |
-| **Delivery** | Accept starts, events, requests, schedule occurrences and operator commands without duplicates; return due messages | `PollAsync`, `AddAsync`, `AddEventAsync`, and the EF-only `PostgresRootAdmission`, `SqliteRootAdmission`, `RootEventStarts`, `RootStartProtection` and schedule stores |
+| **Delivery** | Accept starts, events, requests, schedule occurrences and operator commands without duplicates; return due messages | `PollAsync`, `AddAsync`, `AddEventAsync`, and the EF-only admission, event start, start protection and schedule stores |
 | **Reads** | Actor lists, history, journal, retention selection | `LoadAsync`, the view reads, and the EF-only read stores |
 
 Rules for the contract:

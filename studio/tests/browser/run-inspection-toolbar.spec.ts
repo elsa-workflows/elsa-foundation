@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { inspectorOpener } from "../workflowEditor";
 import { openExecutionInputs, openExecutionOutputs, openRunData } from "./executionDetails";
 import axe from "axe-core";
 
@@ -7,18 +8,13 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await page.setViewportSize({ width, height: 1100 });
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=unique&execution-motion=causal&toolbar-long-name&theme=${theme}`);
     if (host === "editor") {
-      await page.getByRole("button", { name: "Test Run", exact: true }).click();
+      await page.getByRole("button", { name: "Test run", exact: true }).click();
       await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-      await expect(page.locator(".wf-editor-toolbar .wf-attached-test-run")).toHaveCount(0);
     }
     const actions = host === "instance" ? page.getByRole("group", { name: "Run workspace actions", exact: true })
       : page.getByRole("group", { name: "Execution controls", exact: true });
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
-    // A phone-width inspector is a sheet over the canvas (#4695): visit the canvas, then reopen the Runtime sheet.
-    const phoneSheet = host === "editor" && width <= 600;
-    if (phoneSheet) await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
     await expect(canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ })).toHaveAccessibleName(/Run state: Completed/);
-    if (phoneSheet) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
     const refresh = actions.getByRole("button", { name: "Refresh execution", exact: true });
     if (host === "editor") {
       const toggle = actions.getByRole("button", { name: "Pause live updates", exact: true });
@@ -69,7 +65,7 @@ test("opens secondary run actions with the keyboard and restores focus on Escape
 for (const theme of ["light", "dark"]) test(`retains expanded evidence through Runtime pause, refresh and completion (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/?mode=activity-duplicate-editor&run-canvas=repeated&execution-motion=causal&theme=${theme}`);
-  await page.getByRole("button", { name: "Test Run", exact: true }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   await openRunData(page);
   await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
@@ -90,7 +86,7 @@ for (const theme of ["light", "dark"]) test(`retains expanded evidence through R
   await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed");
   await expect(runtime.getByText(/^Live updates paused/)).not.toContainText("The workflow keeps running");
   await expect(runtime.getByRole("button", { name: "Resume live updates", exact: true })).toBeEnabled();
-  await page.getByRole("tab", { name: "Inspector", exact: true }).click();
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
   expect(await original!.evaluate(element => element.isConnected)).toBe(true);
   await expect(details).toHaveAttribute("open", "");
   await openExecutionInputs(page);
@@ -104,12 +100,12 @@ test.describe("touch targets", () => {
   for (const theme of ["light", "dark"]) test(`keeps previous Test Run controls reachable on a narrow touch screen (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     await expect(page.getByRole("region", { name: "Test run summary", exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("elsa.editor.test-run:")))).toBe(true);
     await page.reload();
-    await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
+    await inspectorOpener(page).click();
     await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     const previous = page.getByRole("group", { name: "Previous Test Run", exact: true });
     await expect(previous).toBeVisible();
@@ -156,12 +152,12 @@ test.describe("touch targets", () => {
 test("keeps configuration input focus when editing makes the attached run stale", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/?mode=activity-duplicate-editor&run-canvas=unique");
-  await page.getByRole("button", { name: "Test Run", exact: true }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
   await page.getByRole("tab", { name: "Configuration", exact: true }).click();
   await page.getByRole("tab", { name: "Details", exact: true }).click();
-  const field = page.locator('.wf-inspector input[type="text"]:visible:enabled').first();
+  const field = page.getByRole("textbox", { name: "Display name", exact: true });
   const original = await field.elementHandle();
   await field.fill("Edited activity");
   expect(await original!.evaluate(element => element.isConnected)).toBe(true);

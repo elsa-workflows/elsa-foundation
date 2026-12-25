@@ -5,8 +5,8 @@ A profile runs `Elsa.Foundation.Host.dll`. `packages.txt` selects the NuGet pack
 | Profile | Intended use |
 | --- | --- |
 | [Essentials](essentials/README.md) | The published server Essentials composition, including the shared token store, package registry, standard Production overlays, and a writable add-on feed. It can [run converted Elsa 3 workflows](essentials/converted-workflows.md). |
-| [Core](core/shells.json) | Design, publish and start a workflow explicitly with local identity, SQLite and JavaScript expressions on Actor Foundation. Core installs no HTTP or scheduling triggers, User Tasks or Forms. It is built and verified as an artifact and is not published. |
-| [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. Native and Flowchart consumers execute on the built-in Actor Foundation. |
+| [Core](core/shells.json) | Design, publish and start a workflow explicitly with local identity, SQLite and JavaScript expressions on Actor Foundation. Core installs no HTTP or scheduling triggers, User Tasks or Forms. It is not published: build it from your checkout. |
+| [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. It is not published: build it from your checkout. Native and Flowchart consumers execute on the built-in Actor Foundation. |
 | [Archived Full](full-compatibility.md) | The published classic server composition for deployments that still need the previous runner. Use its exact image and matching deployment data. |
 
 ## Build Essentials from your checkout
@@ -25,80 +25,39 @@ For a demo, pass `--output-root` with an existing directory outside the checkout
 
 To check a standalone Core image offline, build with `--profile core`, load the printed `demo.env` and run
 `python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core`.
-For a matched Core Server and Studio build, use the `produce_core_pair` dispatch described below.
-
-## Use a released profile
-
-To use a released profile, set `ELSA_VERSION` to its release tag suffix, such as `4.0.0-preview.1234.1`. The same release pairs `elsaworkflows/elsa-foundation-host:$ELSA_VERSION` with `elsaworkflows/elsa-foundation-host:builder-$ELSA_VERSION`. Each Elsa NuGet package has its own version, selected by the builder's release plan.
-
-```sh
-image="elsaworkflows/elsa-foundation-host:essentials-${ELSA_VERSION}"
-docker pull "$image"
-```
-
-Use the [Essentials deployment settings](essentials/README.md) with this image. The `elsa3-import` profile uses the same tag pattern. Core is not published. Build it from your checkout or use its `build_profiles` artifact. For existing Full deployments, use the [archived image pin](full-compatibility.md).
 
 ## Choose an Essentials database preset
 
 The [published Essentials profile](essentials/README.md) includes [SQLite](essentials/presets/sqlite.env)
-and [PostgreSQL](essentials/presets/postgresql.env) deployment presets. Use the files from the
-matching build artifact with the same versioned image.
+and [PostgreSQL](essentials/presets/postgresql.env) deployment presets. Use the files from the commit the image was
+built from, which its `org.opencontainers.image.revision` label names.
 
 ## Change only the shell defaults
 
 Mount an edited `shells.json` when deploying a released profile, or bake it into a small derived image. Replace the example tag with your selected release and put `shells.json` beside this Dockerfile.
 
 ```dockerfile
-FROM elsaworkflows/elsa-foundation-host:essentials-4.0.0-preview.1234.1
+FROM elsaworkflows/elsa-essentials-host:4.0.0-preview.4000
 COPY shells.json /app/shells.json
 ```
 
-Build from that directory. The released image already carries the locked packages. Use the standalone build below when you need to change the package set.
+Build from that directory. The released image already carries the locked packages. To change those, [build the image yourself](#change-the-packages-of-an-image).
 
 ```sh
 image=elsa-server-essentials:local
 docker build -t "$image" .
 ```
 
-## Author a standalone profile
+## Change the packages of an image
 
-Copy a profile directory or its release build context into your project. Keep the Dockerfile, package list, shell files, and any settings the Dockerfile copies. The directory is the complete build context. Docker with BuildKit and Linux containers is sufficient. The builder image carries the .NET SDK, package version plan, feeds and built-in package packs.
+Edit the recipe in your checkout and [build it](#build-essentials-from-your-checkout) with the helper. It resolves the packages again, writes both locks to the `locks` folder of the scratch directory, and builds the image from them.
 
-- Edit `packages.txt` to select what the image carries. Lines such as `@actor-engine` and `@sqlite` select built-in groups of package roots. List a first-party package by ID to use the release plan. For example, an `Elsa.Expressions.Liquid` line selects that package at the matching release version. Give an external package an exact pin using `Package.Id [1.2.3]`. List your CLR activity package explicitly so the builder includes its assembly in the activity reconciliation folder. The builder restores the dependencies of the listed packages.
-- Edit `shells.json` to select active features and their settings. A package can remain available while its features are disabled. Keep the features and package dependencies the shell needs to activate. Do not include deployment credentials in the profile directory.
+- Edit `packages.txt` to select what the image carries. Lines such as `@actor-engine` and `@sqlite` select the groups of package roots in [`packs`](packs). List an Elsa package by its ID. Give an external package an exact pin using `Package.Id [1.2.3]`, from a feed that the repository's `NuGet.config` names. List your CLR activity package explicitly so the builder includes its assembly in the activity reconciliation folder. The builder restores the dependencies of the listed packages.
+- Edit `shells.json` to select active features and their settings. A package can remain available while its features are disabled. Keep the features and package dependencies the shell needs to activate. Do not include deployment credentials in the recipe.
 
-### Generate and review locks
+`packages.lock.json` holds the resolved NuGet versions, and `nuplane.lock.json` the exact archives and SHA-512 hashes in the image. The runtime stage checks that the Foundation files match those used to resolve the profile.
 
-From the customer profile directory, set `ELSA_VERSION` to the paired release version and export a candidate lock set into a separate directory. The `locks` target resolves packages and exports the lock files without producing a runtime image.
-
-```sh
-candidate=$(mktemp -d)
-docker buildx build --target locks --output "type=local,dest=$candidate" \
-  --build-arg "ELSA_VERSION=$ELSA_VERSION" .
-```
-
-Review `packages.lock.json` for the resolved NuGet versions and dependency changes. Review `nuplane.lock.json` for the exact archives and SHA-512 hashes staged in the image. For an update, compare each candidate file against the current lock before replacing it. Copy both reviewed files into the profile directory and keep them with `packages.txt`, `shells.json` and the Dockerfile.
-
-```sh
-cp "$candidate/packages.lock.json" "$candidate/nuplane.lock.json" .
-```
-
-The default Docker target requires both locks and fails if either is missing or the locked package closure differs. Build or replay it with the same profile files, paired release and platform.
-
-```sh
-image=elsa-server-essentials:local
-docker build --build-arg "ELSA_VERSION=$ELSA_VERSION" -t "$image" .
-```
-
-If you have both reviewed lock files from a release artifact, you can go straight to this build. Changes to `shells.json` affect only the final layer and leave the package lock set valid. For a package update, change the roots or paired release, generate and review both locks, then build again.
-
-The build generates `/app/profile-desired.json` from the verified Nuplane lock. At startup, Nuplane reads the exact package IDs, versions and feed names from that manifest and verifies the baked archives in `/app/profile-packages` against the strict lock. Core and Elsa 3 import use only the baked manifest. Essentials also watches its separate add-on directory.
-
-The build defaults to the local Linux architecture. For a different target, use the same `--platform linux/amd64` or `--platform linux/arm64` on both builds and make sure your BuildKit installation can run that platform. For replay from release tags, set `ELSA_VERSION` to the published pair. To replay the artifact references in `build.json`, load the native builder archive for your platform and pass those exact `PROFILE_BUILDER_IMAGE` and `FOUNDATION_IMAGE` references. The runtime stage checks that the Foundation files match those used to resolve the profile.
-
-To define your own named packs, put the package lists in `packs/`, add `COPY packs/ /profile/packs/` to the `profile-builder` stage, and give both `assemble` commands `--packs-directory /profile/packs`. Keep the packs the manifest references in that directory. The standard Dockerfile uses the packs supplied by the builder image.
-
-For private feeds, supply a NuGet configuration that covers the whole package graph, including Elsa's feeds. In both `RUN elsa-profile assemble` instructions, add `--mount=type=secret,id=nuget,required=true` immediately after `RUN` and pass `--nuget-config /run/secrets/nuget` to the assembler. Add `--secret id=nuget,src=/path/to/NuGet.config` to both Docker build commands. BuildKit mounts the file only during the restore step.
+The build generates `/app/profile-desired.json` from the verified Nuplane lock. At startup, Nuplane reads the exact package IDs, versions and feed names from that manifest and verifies the baked archives in `/app/profile-packages` against the lock. Core and Elsa 3 import use only the baked manifest. Essentials also watches its separate add-on directory.
 
 ## Configure a deployment
 
@@ -125,7 +84,7 @@ This example expects a TLS certificate in `elsa.pfx` readable by the container u
 | `FoundationIdentityOpenIddict__EncryptionKey` | Separate persistent encryption secret. Keep it stable across nodes and restarts; do not reuse the RSA signing key. |
 | `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey` | Persistent signing key with at least 32 UTF-8 bytes for Core, Essentials and Elsa 3 import. |
 
-When Core Studio uses a separate origin, set `Studio__BackendBaseUrl` on Studio to the Server's browser-facing URL, such as `https://api.example.test:8443`. If users open Studio at `https://studio.example.test:9443`, add both settings to the Core Server's `elsa.env`:
+When Studio uses a separate origin, set `Studio__BackendBaseUrl` on Studio to the Server's browser-facing URL, such as `https://api.example.test:8443`. If users open Studio at `https://studio.example.test:9443`, add both settings to the Core Server's `elsa.env`:
 
 ```dotenv
 Cors__AllowedOrigins__0=https://studio.example.test:9443
@@ -149,25 +108,6 @@ Persist the directory so publication material, executable pins, and Actor state 
 When mounting a complete shell, carry over the Actor and retained Runtime feature selections from
 the import profile.
 
-## Build in GitHub Actions
+## Published images
 
-Use **build_profiles** on a manual **Docker Images** dispatch to build only the profile builder and profiles. The workflow publishes a run-specific Foundation base tag for the build. That mode uses release-specific Foundation tags. It generates one lock set per profile for the native Linux AMD64 and ARM64 builds. Each image runs the profile smoke with networking disabled and an empty Nuplane cache before export. Core runs one smoke that also refuses concrete triggers, User Tasks and Forms. Essentials runs both database presets on the same image in Production over HTTPS. The SQLite smoke runs without a network. The PostgreSQL smoke uses an internal Docker network. Both must retain completed Actor history and resume a suspended workflow after restart.
-
-Artifacts are retained for seven days. Download the artifact for your architecture and run `docker load -i image.tar.gz` to import the tested runtime image. The profile files and both locks are the build context for replay. To replay using the artifact references, load the native builder artifact's `image.tar.gz` too. Use the `builderImage`, `foundationImage` and `platform` values in the profile artifact's `build.json` as the `PROFILE_BUILDER_IMAGE` and `FOUNDATION_IMAGE` build arguments and the `--platform` option.
-
-To publish the tested images, a maintainer can select **publish_profiles** on `main`. After all six native builds and smoke tests pass, the workflow stages the tested archives by architecture. It publishes the matching Foundation and builder tags before exposing multi-platform profile tags such as `essentials-4.0.0-preview.<run>.<attempt>`. Core is built and verified with the others but stays an artifact. A Core build or smoke failure still stops the release. Foundation maintainers own the packaged profile definitions and their release inputs here.
-
-An ordinary `Docker Images` run builds and qualifies the Essentials server profile on both native
-architectures. The writer publishes those tested manifests under the existing preview and short SHA tags.
-It then confirms that main still matches the build commit before moving `elsaworkflows/elsa-essentials-host:latest`.
-
-To build the matched Core Server and Studio pair as artifacts only, a maintainer selects **produce_core_pair** by itself on a manual **Docker Images** dispatch from `main`. Set **commit** to a `main` commit with a successful Packages run whose producer files match `main`. The [Core pair producer](../../.github/workflows/core-pair-producer.yml) builds both Foundations natively on AMD64 and ARM64 from the same .NET SDK and ASP.NET runtime digests, and joins each pair into one OCI index. It resolves the complete offline Server feed with the profile assembler in the digest-pinned builder and packs the Studio Core packages as `4.0.0-core.<run number>.<attempt>`. Each native job restores the released Rivetline CLI 1.0.0 from NuGet.org using the tool manifest and configuration scoped to `tools/docker-profiles/rivetline`. The profile builder installs python3 from the network. The stock package resolution and final image stages run with networking off. Both Foundations come from the retained OCI layouts.
-
-Elsa owns composition. `plan_core_pair.py` reads the selected source and `rivetline_core.py prepare` keeps the assembler's locked payload and lock verification stages. `rivetline_core.py build` adapts each stock Dockerfile's final stage, preserving the host settings and consuming Rivetline's checked package context. One two-target recipe captures the lock. A second invocation with `--locked` in a fresh directory supplies the only images eligible for intake. Both jobs test a committed Event wait across SQLite restart and resume it with a saved Publish Event workflow. The join verifies each receipt against the package hashes, Foundation children, native archives and joined manifests. The Bake metadata covers payload preparation. For each final image the producer captures a new BuildKit history record by the replay manifest digest, verifies the SLSA provenance attachment and checks its Foundation material. Each platform's provenance, recipe, lock and receipt travel under `provenance/<arch>/rivetline/`. Paths in these receipts refer to the matching plan and package run. Retain the tested pair for promotion because a later rebuild can have different layer or metadata digests.
-
-The incumbent standalone Dockerfiles remain available for local builds. To roll back the producer change, revert the reviewed change through the usual PR process and qualify a new pair. The producer pushes no image and uses only the read-only `GITHUB_TOKEN`. It keeps two artifacts for 90 days, named by the run ID and the attempt that selected the source commit. Re-running failed jobs keeps those names, and no upload replaces an artifact of the same name. To rebuild a finished run, re-run all jobs, which starts a new attempt with new names:
-
-- `core-pair-<run>.<attempt>` holds `core-server.oci.tar` and `core-studio.oci.tar`, each an OCI layout whose index pins both native children. `core-pair.json` records every index and child digest, the Foundations, the .NET SDK and ASP.NET runtime digests, and both package inventories. The artifact also holds the package-run manifest, the lock files, each architecture's Buildx provenance and `SHA256SUMS`.
-- `core-package-run-<run>.<attempt>` holds the package run the images were built from: the computed versions, the offline Server feed, the Studio packages and both Foundation layouts under `foundations/`. The images' `org.opencontainers.image.base.name` labels and `core-pair.json` name each Foundation as its repository at that index digest. Until a promotion publishes them, those indexes exist only in these layouts.
-
-Before upload, each architecture's job loads both images into the runner's Docker and smokes them with networking off. The Server smoke, `tools/docker-profiles/smoke.py --variant core`, checks the baked lock and the Strict offline package settings, signs in as the seeded admin and starts a published workflow explicitly. That workflow's WriteLine text is a JavaScript expression, and the smoke requires the computed line in the container log and the WriteLine completion in Actor History. Positive checks require the JavaScript expression type, the expression descriptors capability and the addable `RunJavaScript` activity. Negative checks refuse the standalone trigger and HTTP endpoint capabilities, a served standalone trigger catalog, the HTTP endpoint, cron and timer activities in any catalog, the User Tasks capability, any capability or link named for User Tasks or Forms, and any such activity that is addable or available. Create User Task is a primitive activity, so the full catalog may list it only as unavailable. The Studio smoke, `studio/docker/profiles/essentials/smoke.py --profile core`, checks the read-only profile and empty Nuplane cache, the management challenges and module assets under default auth, a module manifest equal to the lock plus the built-in modules, and enabled features equal to `shells.json` plus Events. It requires the JavaScript expression editor and refuses any User Tasks, Secrets, Attention or Decisions module or feature. The paired browser check starts the inventoried pair on an isolated Docker network with a temporary token-store volume and separate disposable signing and encryption secrets. It requires normal sign-in, a successful token exchange, the authenticated workflow definitions response and rendered list, then restarts Server and repeats with the same keys and store. `core_pair.py pair` requires all three results to name the inventoried images for that platform and copies them to `provenance/<arch>/`, which `SHA256SUMS` covers.
+The [Release images workflow](../../.github/workflows/release-images.yml) builds `elsaworkflows/elsa-essentials-host` and the `elsaworkflows/elsa-foundation-host` base image, together with their Studio counterparts, on native Linux AMD64 and ARM64. It runs a smoke test on the Essentials server and Studio images, and checks the pair in a browser, before anything is published. The workflow itself publishes previews only. [Releasing Elsa 4](../../docs/contributing/releasing.md) lists the steps.

@@ -19,7 +19,7 @@ for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width: 1440, height: 950 });
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&execution-motion=causal&appearance=${theme}&theme=${theme}`);
 
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
 
     const summary = page.getByRole("region", { name: "Test run summary", exact: true });

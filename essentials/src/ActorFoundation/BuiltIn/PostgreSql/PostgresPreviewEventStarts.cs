@@ -16,10 +16,10 @@ public static partial class PostgresPreviewHosting
         ArgumentNullException.ThrowIfNull(scope);
         requests?.RequireSharedStore(create);
         using var db = create();
-        return new EventStarts(new PostgresRootAdmission(create, TimeSpan.Zero, pressure: requests?.Pressure, wake: requests?.Wake), scope.Tenant);
+        return new EventStarts(new RootAdmission(create, TimeSpan.Zero, pressure: requests?.Pressure, wake: requests?.Wake), scope.Tenant);
     }
 
-    private sealed class EventStarts(PostgresRootAdmission admission, string tenant) : IOrderedEventStartAdmissions
+    private sealed class EventStarts(RootAdmission admission, string tenant) : IOrderedEventStartAdmissions
     {
         public Task<EventRegistrationResult> ApplyAsync(string slot, long revision, IReadOnlyList<EventStartRegistration> registrations, CancellationToken cancellationToken) =>
             admission.ApplyEventStartsAsync(tenant, slot, revision, registrations, cancellationToken);

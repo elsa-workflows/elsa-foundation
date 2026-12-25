@@ -6,25 +6,22 @@ const component = () => null;
 
 describe("graph authoring contribution resource scope", () => {
   const contributions: StudioWorkflowDesignerPanelContribution[] = [
-    { id: "legacy", title: "Legacy", side: "left", component },
+    { id: "legacy", title: "Legacy", component },
     {
       id: "workflow",
       title: "Workflow",
-      side: "left",
       supportedResourceKinds: ["workflow-definition"],
       component
     },
     {
       id: "activity",
       title: "Activity",
-      side: "right",
       supportedResourceKinds: ["activity-definition-graph"],
       component
     },
     {
       id: "shared",
       title: "Shared",
-      side: "right",
       supportedResourceKinds: ["workflow-definition", "activity-definition-graph"],
       component
     }

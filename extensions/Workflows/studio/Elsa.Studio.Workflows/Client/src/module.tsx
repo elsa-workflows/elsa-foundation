@@ -124,7 +124,7 @@ export function register(api: ElsaStudioModuleApi) {
   const deferred = (label: string, content: ReactNode) =>
     <WorkflowLazyBoundary label={label}>{content}</WorkflowLazyBoundary>;
   api.workflowDesigner.panels.add({
-    id: "workflows.standalone-triggers", title: "Triggers", side: "right", order: 15,
+    id: "workflows.standalone-triggers", title: "Triggers", order: 15,
     supportedResourceKinds: ["workflow-definition"],
     component: ({ context }) => deferred("workflow triggers", <StandaloneWorkflowTriggersPanel api={api} context={context as WorkflowDesignerPanelContext} />)
   });

@@ -7,16 +7,14 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=repeated&theme=${theme}`);
     if (host === "editor") {
-      await page.getByRole("button", { name: "Test Run", exact: true }).click();
+      await page.getByRole("button", { name: "Test run", exact: true }).click();
       await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-      // A phone-width inspector is a sheet over the canvas (#4695): return to the canvas to pick a node.
-      if (width <= 600) await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
     }
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true })
       : page.getByLabel("Workflow canvas", { exact: true });
     await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
     if (host === "editor") await openRunData(page);
-    const details = page.getByRole("complementary", { name: host === "instance" ? "Run details panel" : "Inspector panel", exact: true });
+    const details = page.getByRole("complementary", { name: host === "instance" ? "Run details panel" : "Inspector", exact: true });
     const chooser = details.locator(".wf-execution-choice");
     const next = details.getByRole("button", { name: "Next activity execution", exact: true });
     const previous = details.getByRole("button", { name: "Previous activity execution", exact: true });

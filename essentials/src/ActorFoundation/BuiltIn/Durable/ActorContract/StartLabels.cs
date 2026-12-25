@@ -21,7 +21,7 @@ internal static class StartLabels
         if (labels.Count > HeaderLimits.MaxLabels || labels.Any(pair => pair.Key is null || pair.Value is null ||
                 Encoding.UTF8.GetByteCount(pair.Key) > HeaderLimits.MaxLabelBytes || Encoding.UTF8.GetByteCount(pair.Value) > HeaderLimits.MaxLabelBytes ||
                 pair.Key.Contains('\0') || pair.Value.Contains('\0')))
-            throw new ArgumentException("A start carries at most five labels of at most 1,024 bytes per key and value, without NUL.", nameof(labels));
+            throw new ArgumentException($"A start carries at most {HeaderLimits.MaxLabels} labels of at most 1,024 bytes per key and value, without NUL.", nameof(labels));
         if (labels.TryGetValue(ExecutableLabel, out var executable) && !FoundationMetadataLimits.FitsName(executable))
             throw new MetadataLimitExceeded(nameof(labels), FoundationMetadataLimits.NameBytes);
         return DurableKeyJson.Write(labels.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray());

@@ -65,9 +65,10 @@ export function WorkflowDefinitionRunAction({ context, definition, requestId, ru
 
   return runAction.pending ? <WorkflowRunInputDialog
     inputs={runAction.pending.inputs}
+    requiresCorrelationId={runAction.pending.requiresCorrelationId}
     editors={runInputEditors}
     busy={!!runAction.runningArtifactId}
-    onSubmit={inputs => { void runAction.confirm(inputs); }}
+    onSubmit={(inputs, correlationId) => { void runAction.confirm(inputs, correlationId); }}
     onCancel={runAction.cancel}
   /> : null;
 }

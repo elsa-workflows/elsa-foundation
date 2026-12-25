@@ -25,6 +25,7 @@ const fixtureSession: AuthSession = {
 };
 const fixtureManager: AuthProviderManager = {
   getSession: () => fixtureSession,
+  subscribe: () => () => undefined,
   getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
   initialize: async () => fixtureSession,
   login: async () => undefined,

@@ -28,8 +28,7 @@ it("keeps unapplied authoring JSON while displaying an immutable captured snapsh
     render(snapshot); expect(editor.props.readOnly).toBe(true); expect(editor.props.document.value).toContain("captured");
     flushSync(() => editor.props.onChange({ value: "attempted snapshot mutation" }));
     expect(editor.props.document.value).toContain("captured");
-    const lockedApply = [...container.querySelectorAll("button")].find(button => button.textContent?.trim() === "Apply")!;
-    expect(lockedApply.disabled).toBe(true); expect(onApply).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("Apply");
     render(); expect(editor.props.document.value).toBe("unapplied authoring JSON");
     const apply = [...container.querySelectorAll("button")].find(button => button.textContent?.trim() === "Apply")!;
     flushSync(() => apply.click()); expect(onApply).toHaveBeenCalledWith("unapplied authoring JSON");

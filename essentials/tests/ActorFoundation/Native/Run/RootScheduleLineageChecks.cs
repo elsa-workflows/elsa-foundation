@@ -170,7 +170,12 @@ internal static class RootScheduleLineageChecks
                 CREATE TRIGGER schedule_reject_creator BEFORE INSERT ON "elsa_engine_message"
                 FOR EACH ROW EXECUTE FUNCTION schedule_reject_creator();
                 """, token);
-            try { await MustRefuseAsync(blocked, pinned); }
+            try
+            {
+                await AdmitAsync(blocked, pinned);
+                throw new InvalidOperationException("An occurrence whose creator the database dropped was accepted.");
+            }
+            catch (DbUpdateException) { }
             finally { await db.Database.ExecuteSqlRawAsync("""DROP TRIGGER schedule_reject_creator ON "elsa_engine_message"; DROP FUNCTION schedule_reject_creator();""", token); }
             Require((await AdmitAsync(blocked, pinned)).Outcome == Contract.AdmissionOutcome.Accepted &&
                 await db.Messages.CountAsync(token) == before + 2, "a suppressed PostgreSQL creator rolls back its birth and the exact retry can enqueue it");
@@ -408,7 +413,7 @@ internal static class RootScheduleLineageChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.StartsWith("/* accepted schedule occurrence */", StringComparison.Ordinal))
+            if (command.CommandText.Contains("INSERT INTO elsa_engine_schedule_lineage", StringComparison.Ordinal))
             {
                 if (Interlocked.Increment(ref _settled) >= 2) _settlers.TrySetResult();
                 await _settlers.Task.WaitAsync(cancellationToken);

@@ -2,11 +2,6 @@
 .wf-folder-panel-heading { display: flex; align-items: center; gap: 4px; }
 .wf-folder-panel-heading h3 { margin-inline-end: auto; }
 
-.wf-actions button[aria-disabled="true"] {
-  cursor: not-allowed;
-  opacity: 0.62;
-}
-
 .wf-folder-delete-choice {
   display: flex;
   align-items: flex-start;

@@ -27,7 +27,7 @@ internal static class PostgresRootRetirementChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the retirement fixture uses an empty store");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = EmbeddedTenant.Bind("retirement");
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new RootReads(cold, cursor, 12);

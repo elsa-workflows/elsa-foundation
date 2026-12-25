@@ -114,8 +114,8 @@ sequenceDiagram
   takes the definition id for its keys.
 - **Instance reads by definition.** The workflow actor's `definition` label holds the definition id, which Studio's
   instance lists filter on, and the artifact id moves into the workflow header's type data, where the actor finds the
-  workflow to run. The header's four labels stay as they are: definition, the answered migration plan, and a model's
-  two. A migration plan selects its instances by the `definition` label and then by the artifact in their type data,
+  workflow to run. The header holds six labels: definition, executable, the answered migration plan, and a model's
+  three. A migration plan selects its instances by the `definition` label and then by the artifact in their type data,
   and a migration's `Rebind` changes the artifact in the type data, not the label.
 
 ## Mapping rules

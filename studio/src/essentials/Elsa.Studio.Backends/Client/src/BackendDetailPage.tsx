@@ -58,7 +58,7 @@ export function BackendDetailPage({ connections, profile, navigate, notification
   const active = snapshot.active?.profile.id === profile.id ? snapshot.active : null;
   const status = backendStatus(snapshot, profile);
   const capabilities = active ? active.capabilities : testedCapabilities;
-  const editable = profile.source === "personal" && connections.allowPersonal;
+  const editable = profile.source === "personal" && connections.canChangePersonal;
 
   async function save() {
     if (!isValidBackend(values)) { setShowInvalid(true); return; }
@@ -126,7 +126,7 @@ export function BackendDetailPage({ connections, profile, navigate, notification
     save={editable ? {
       dirty, saving: busy === "save", error: saveError, onSave: save, onDiscard: discard
     } : undefined}>
-    <StudioPageSection title="Connection" description={editable ? "Only you see this backend. Studio never stores its sign-in details here." : "This backend is set in the configuration of your Studio host."}>
+    <StudioPageSection title="Connection" description={profile.source === "personal" ? "Only you see this backend. Studio never stores its sign-in details here." : "This backend is set in the configuration of your Studio host."}>
       {editable
         ? <BackendFields values={values} onChange={setEdits} showInvalid={showInvalid} addressLocked={active !== null} authenticationProfiles={connections.authenticationProfiles} />
         : <StudioFactList>

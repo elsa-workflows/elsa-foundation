@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
+import { openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Contract = { inputs: { referenceKey: string }[] };
@@ -71,7 +72,7 @@ export async function activityVersionChangeJourney(page: Page, info: TestInfo, c
   const route = studioBackendLink(page, `/workflows/definitions?definition=${workflow.definition.id}&section=editor&draft=${workflow.draft.id}`);
   const openVersion = async () => {
     await page.locator('.wf-sequence-step[data-id="invoice-one"]').click();
-    if (phone) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).press("Enter");
+    if (phone) await openInspector(page);
     await page.getByRole("tab", { name: "Version", exact: true }).click();
   };
   await page.goto(route);

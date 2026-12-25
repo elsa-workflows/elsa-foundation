@@ -100,7 +100,7 @@
   min-height: var(--studio-control-height);
   padding: 0 var(--studio-space-4);
 }
-.studio-editor-status-bar button {
+.studio-editor-status-bar button:where(:not(.studio-button)) {
   border: 0;
   background: transparent;
   color: var(--studio-text);
@@ -108,12 +108,12 @@
   text-align: start;
   cursor: pointer;
 }
-.studio-editor-status-bar button:hover { background: var(--studio-row-hover); }
+.studio-editor-status-bar button:where(:not(.studio-button)):hover { background: var(--studio-row-hover); }
 .studio-editor-status-bar button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
 .studio-editor-status-bar > [data-tone="success"] { color: var(--studio-success-fg); }
 .studio-editor-status-bar > [data-tone="danger"] { color: var(--studio-danger-fg); }
 .studio-editor-status-bar > [data-tone="warning"] { color: var(--studio-warning-fg); }
-.studio-editor-status-bar li[data-tone="warning"] > button::before { content: "Warning: "; color: var(--studio-warning-fg); }
+.studio-editor-status-bar li[data-tone="warning"] > :first-child > span::before { content: "Warning: "; color: var(--studio-warning-fg); }
 .studio-editor-status-bar > ul {
   max-height: 12rem;
   margin: 0;
@@ -122,8 +122,15 @@
   overflow-y: auto;
   list-style: none;
 }
-.studio-editor-status-bar li > button {
-  width: 100%;
+.studio-editor-status-bar > ul:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
+.studio-editor-status-bar li { display: flex; align-items: center; padding-inline-end: var(--studio-space-4); }
+.studio-editor-status-bar li > :first-child {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: center;
+  min-width: 0;
   min-height: var(--studio-control-height);
   padding: var(--studio-space-1) var(--studio-space-4);
 }
+.studio-editor-status-bar li > .studio-button { flex: 0 0 auto; }
+.studio-editor-status-bar small { color: var(--studio-text-muted); font-size: inherit; }

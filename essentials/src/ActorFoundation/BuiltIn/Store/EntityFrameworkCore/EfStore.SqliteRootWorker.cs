@@ -24,13 +24,6 @@ public sealed partial class EfStore
         return InstallWorkerScope(new(null, [], discover: true) { AuthoredWithholds = withholds, SettlesEndedMailbox = true });
     }
 
-    internal static Task<bool> SqliteHeldOperatorCapacityReachedAsync(KernelDb db, string actor, int partition, int limit, CancellationToken token) =>
-        db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
-                AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                AND "Id" >= 'operator/' AND "Id" < 'operator0' LIMIT 1 OFFSET {limit - 1}) AS "Value"
-            """).SingleAsync(token);
-
     private async Task<IReadOnlyList<InstanceRow>> LoadSqliteWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         IReadOnlyCollection<string> ids, CancellationToken token)
     {
@@ -54,34 +47,6 @@ public sealed partial class EfStore
             ORDER BY request.key
             """)).ToListAsync(token);
         return MaterializeWorkerRoots(scope, rows);
-    }
-
-    // The worker's pending creator read, on a context of its own (RootWorkerStatements).
-    private async Task<Message?> ReadWorkerPendingCreatorAsync(string tenant, string reference, CancellationToken token)
-    {
-        await using var db = create();
-        return await RootWorkerStatements.For(db).ReadPendingCreatorAsync(db, tenant, reference, token);
-    }
-
-    internal static async Task<Message?> ReadSqlitePendingCreatorAsync(KernelDb db, string tenant, string reference,
-        CancellationToken token)
-    {
-        await RequireSqliteOperationalFormatAsync(db, token);
-        var row = await db.Messages.FromSqlInterpolated($"""
-            SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
-                ON b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
-                AND m."InboxScope" = 0 AND NOT m."Done" AND m."KeepUntil" IS NULL AND m."EventMatch" IS NULL
-            """).AsNoTracking().SingleOrDefaultAsync(token);
-        return row is null ? null : DecodeSqliteCreator(row, true);
-    }
-
-    internal static Message DecodeSqliteCreator(MessageEntity row, bool children)
-    {
-        if (row.ReplyTo is not null && (row.Due != 0 ||
-            ReplyTo.Parse(row.ReplyTo) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 }))
-            throw new StoreException(Failure.Definite, "Invalid SQLite held creator reply route.");
-        return PostgresRootAdmission.DecodeCreator(row, children);
     }
 
     internal static FormattableString UseSqliteRootClock(FormattableString sql) =>

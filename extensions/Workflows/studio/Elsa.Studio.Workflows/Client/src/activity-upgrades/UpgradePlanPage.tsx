@@ -6,6 +6,7 @@ import {
 } from "@elsa-workflows/studio-ui";
 import { displayActivityDefinitionVersion } from "../activity-definitions/activityDefinitionDraftManagementShared";
 import { StudioLink } from "../shared/StudioLink";
+import { useMayManageActivities } from "../shared/useMayManageActivities";
 import {
   blockingProblems, isBreakingChange, nextReadyActivityUpgradeStage, planProblems, upgradeErrorMessage
 } from "./activityUpgradeModel";
@@ -23,6 +24,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
   useStudioTimeZone();
   const { plan: query, results: resultsQuery, busy, problem: lastProblem, apply, check } = useUpgradePlan(context, planId);
   const plan = query.data;
+  const mayApply = useMayManageActivities();
   const results = resultsQuery.data ?? [];
   const failed = query.isError ? upgradeErrorMessage(query.error, "load it")
     : resultsQuery.isError ? upgradeErrorMessage(resultsQuery.error, "load the drafts of the applied steps") : null;
@@ -34,8 +36,8 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
   const problem = stages.some(stage => stage.stageId === lastProblem?.stageId && stage.status !== "applied") ? lastProblem : null;
   const finished = stages.length > 0 && stages.every(stage => stage.status === "applied");
   const blocked = plan ? planProblems(plan) : [];
-  const next = plan && blocked.length === 0 && problem?.kind !== "outdated" ? nextReadyActivityUpgradeStage(plan) : null;
-  const awaiting = finished || next || resultsQuery.isPlaceholderData ? [] : results.filter(result => result.awaitingPublications.length > 0);
+  const next = mayApply && plan && blocked.length === 0 && problem?.kind !== "outdated" ? nextReadyActivityUpgradeStage(plan) : null;
+  const awaiting = !mayApply || finished || next || resultsQuery.isPlaceholderData ? [] : results.filter(result => result.awaitingPublications.length > 0);
   const drafts = results.flatMap(result => result.drafts.map(draft => ({ ...draft, stageId: result.stageId })));
 
   const first = plan?.replacements[0];
@@ -44,7 +46,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
   const mustCheck = problem?.kind === "unknown" && !problem.canRepeat;
 
   return <StudioDetailPage title="Upgrade plan" subject="upgrade plan"
-    description="Each step changes one draft. Nothing is published for you."
+    description={mayApply || !plan ? "Each step changes one draft. Nothing is published for you." : "You can view this plan, but you don't have permission to apply it."}
     breadcrumbs={<StudioShellBreadcrumbs items={[{ href: restart, label: "Activity upgrades" }]} current="Upgrade plan"
       renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />}
     loading={query.isFetching || resultsQuery.isFetching} error={failed}
@@ -68,7 +70,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
               problem={problem?.stageId === stage.stageId ? problem : null} onRestart={() => navigate(restart)}
               onApply={stage === next ? () => void (mustCheck ? check : apply)(stage.stageId) : undefined} busy={busy} />)}
           </ol>}
-          {finished ? <p role="status">All steps are applied. Open the drafts to test and publish them.</p> : null}
+          {finished ? <p role="status">All steps are applied.{mayApply ? " Open the drafts to test and publish them." : ""}</p> : null}
         </div>
       </StudioPageSection>
       {awaiting.length > 0 ? <PublishDraftsSection context={context} planId={planId} results={awaiting} names={names} navigate={navigate} /> : null}

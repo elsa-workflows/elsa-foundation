@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
+import { reviewPublication } from "../workflowEditor";
 
 type Activity = {
   nodeId: string;
@@ -39,7 +40,7 @@ export async function kernelHttpJourney(page: Page, request: APIRequestContext, 
   }
   async function reviewAndPublish(definition: string) {
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${encodeURIComponent(definition)}`));
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     const publish = review.getByRole("button", { name: "Publish", exact: true });
     await expect(publish).toBeEnabled({ timeout: 60_000 });

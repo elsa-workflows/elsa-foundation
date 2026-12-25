@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type Response, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
+import { expectSaved } from "../workflowEditor";
 
 const customerAlias = "Elsa.Workbench.ActivityDataSelectionProof.Customer";
 const declaredNote = "the stored value may differ";
@@ -35,12 +36,12 @@ export async function typedCollectionCompletionJourney(page: Page, info: TestInf
   await page.goto(`/workflows/definitions?definition=${created.definition.id}${backend ? `&backend=${encodeURIComponent(backend)}` : ""}`);
   await expect(page.locator('.wf-sequence-step[data-id="consumer"]')).toBeAttached();
   await s.select();
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
 
   const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as { source: string }).source; };
   const settled = async (expected: string) => {
     await expect.poll(source).toBe(expected);
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   };
   const list = () => page.locator(".cm-tooltip-autocomplete");
   const option = (label: string) => list().getByRole("option").filter({ has: page.locator(".cm-completionLabel", { hasText: new RegExp(`^${label}$`) }) });
@@ -169,7 +170,7 @@ export async function typedCollectionCompletionJourney(page: Page, info: TestInf
     return alias && definition.source === `${beforeInsert}args.${alias}` ? alias : null;
   };
   await expect.poll(inserted, { message: "The orders list is saved with a source-based parameter name" }).toBe("orders");
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   const summary = page.locator('.wf-sequence-step[data-id="consumer"] .wf-sequence-summary');
   await expect(summary).toHaveText(`${beforeInsert}args.orders`);
   await page.reload();

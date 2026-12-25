@@ -81,5 +81,5 @@ export function useDefinitionActions(context: StudioEndpointContext, { onRemoved
   const setFavorite = (definition: WorkflowDefinitionSummary, favorite: boolean) =>
     change(definition, favorite ? "could not be added to your favorites" : "could not be removed from your favorites", () => setWorkflowFavorite(context, definition.id, favorite), onChanged);
 
-  return { remove, restore, removePermanently, setFavorite, busy, notice: failure ? <StudioAlert tone="danger">{failure}</StudioAlert> : undefined };
+  return { remove, restore, removePermanently, setFavorite, busy, clearNotice: () => setFailure(null), notice: failure ? <StudioAlert tone="danger">{failure}</StudioAlert> : undefined };
 }

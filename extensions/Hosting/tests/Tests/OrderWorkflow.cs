@@ -1,5 +1,7 @@
 using Elsa.Activities;
 using Elsa.Workflows;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Hosting.Tests;
 
@@ -52,6 +54,36 @@ public sealed class WaitingWorkflow : WorkflowDefinition<OrderRequest, string>
     {
         workflow.Event(eventName: "payment-received");
         workflow.Return(workflow.From(request => request.OrderId));
+    }
+}
+
+public sealed class SingletonWorkflow : WorkflowDefinition<OrderRequest>
+{
+    protected override void Build(IWorkflowBuilder<OrderRequest> workflow)
+    {
+        workflow.ActivationStrategy = ActivationStrategyBuiltIns.Singleton;
+        workflow.Event(eventName: "payment-received");
+    }
+}
+
+/// <summary>Allows one active run per customer, whose id is the part of the correlation id before the first dash.</summary>
+public sealed class OnePerCustomer : IWorkflowActivationStrategy
+{
+    public const string Name = "Tests.OnePerCustomer";
+
+    public string Alias => Name;
+    public string DisplayName => "One per customer";
+    public string Description => "Only one run can be active at a time for each customer.";
+    public bool RequiresCorrelationId => true;
+    public string GetExclusiveKey(WorkflowActivationContext context) => context.CorrelationId!.Split('-')[0];
+}
+
+public sealed class OnePerCustomerWorkflow : WorkflowDefinition<OrderRequest>
+{
+    protected override void Build(IWorkflowBuilder<OrderRequest> workflow)
+    {
+        workflow.ActivationStrategy = OnePerCustomer.Name;
+        workflow.Event(eventName: "payment-received");
     }
 }
 

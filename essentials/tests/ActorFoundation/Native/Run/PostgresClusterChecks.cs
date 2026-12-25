@@ -31,7 +31,7 @@ internal static class PostgresClusterChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
         KernelDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (!peer)
         {
             await ProductStore.PrepareAsync(Open, stop, partitions);

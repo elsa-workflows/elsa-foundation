@@ -1,13 +1,6 @@
 # syntax=docker/dockerfile:1.26
-# Keep this pin within a few releases of the BuildKit that docker/github-builder
-# runs -- moby/buildkit v0.32.2, fixed by the @v1.16.0 pin in
-# .github/workflows/docker.yml, so the two move together. BuildKit negotiates
-# capabilities with the frontend, and a frontend older than the daemon fails outright:
-# 1.20 (2025-11) predates the source.git.fetchbycommit capability added in
-# 2026-04, and every CI build died with "unknown API capability
-# source.git.fetchbycommit" while parsing this file. Local builds do not
-# reproduce it -- only Buildx >= v0.36 sends the git query that makes the
-# frontend ask for that capability.
+# Raise this pin when the BuildKit that builds the image is raised. A frontend older than
+# the daemon can fail outright, with "unknown API capability" while parsing this file.
 
 # =============================================================================
 # Elsa.Workbench container image (development and demo host, not the shipped product)
@@ -103,7 +96,7 @@ COPY essentials/ ./essentials/
 COPY server/apps/ ./server/apps/
 COPY extensions/ ./extensions/
 
-# Package versions (ADR 0067, spec 150, #2084). The Docker Images workflow passes
+# Package versions (ADR 0067, spec 150, #2084). docs/docker.md shows how to pass
 # ELSA_PACKAGE_VERSIONS: the pack-properties file the version calculator writes for
 # this commit, gzipped and base64-encoded onto one line, because the builder takes
 # build args one per line. Both commands below read it through

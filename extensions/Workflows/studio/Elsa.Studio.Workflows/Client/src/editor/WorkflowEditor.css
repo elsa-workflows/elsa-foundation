@@ -1,0 +1,24 @@
+/* The page template inside the editor's own root, which holds the dialogs and messages beside it. */
+.wf-editor { position: relative; }
+.wf-editor > .studio-editor-page { flex: 1 1 0; min-height: 0; }
+
+/* These views and panels scroll inside, below their own fixed parts. */
+.wf-editor .wf-canvas-shell { position: relative; flex: 1 1 0; }
+.wf-editor .studio-editor-panel-content:has(> :is(.wf-palette-body, .wf-inspector-content, .wf-attached-inspector-views)) {
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.wf-editor .studio-editor-panel-content:has(> .wf-attached-inspector-views) { grid-template-rows: auto minmax(0, 1fr); }
+
+.wf-editor .wf-canvas-shell > .wf-block-commands {
+  position: absolute;
+  inset-block-start: var(--studio-space-3);
+  inset-inline-end: var(--studio-space-3);
+  z-index: 10;
+}
+.wf-editor .wf-canvas-shell > .wf-breadcrumb ~ .wf-block-commands { inset-block-start: calc(40px + var(--studio-space-3)); }
+/* The canvas of a sequence has buttons of its own in the same corner. */
+.wf-editor .wf-canvas-shell:has(> .wf-block-commands) .wf-sequence-heading { padding-inline-end: 7.5rem; }

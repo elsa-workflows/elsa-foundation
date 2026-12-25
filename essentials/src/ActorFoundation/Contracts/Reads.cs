@@ -25,6 +25,10 @@ public sealed record ActorView(ActorHeader Header, string? Selection, ParkView? 
     /// <summary>In a list, the continuation that starts after this actor.</summary>
     [JsonIgnore]
     public PageToken? Continuation { get; init; }
+
+    /// <summary>In a list, the time the list keeps for this actor (<see cref="ActorQuery"/>), so that a reader can merge two lists.</summary>
+    [JsonIgnore]
+    public long? ListedAt { get; init; }
 }
 
 /// <summary>

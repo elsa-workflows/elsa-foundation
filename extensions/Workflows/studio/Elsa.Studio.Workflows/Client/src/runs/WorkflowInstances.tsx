@@ -67,6 +67,7 @@ import { ScopeBreadcrumb } from "../canvas/ScopeBreadcrumb";
 import { ReadOnlyWorkflowSequence } from "../canvas/ReadOnlyWorkflowSequence";
 import { decorateExecutionMotion, useConfirmedExecutionMotion } from "./activities/executionMotion";
 import { RunParkRecovery } from "./operations/RunParkRecovery";
+import { useActivityRetries } from "./operations/useActivityRetries";
 import { useRunCancellation } from "./operations/useRunCancellation";
 import { RunParkEvidence } from "./operations/RunParkEvidence";
 import { canReviewDefinition, IncidentNextStep, useDefinitionReviewAccess, type DefinitionAccessObservation } from "./operations/IncidentNextStep";
@@ -1342,6 +1343,9 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   // An older host omitted the evaluated summary hint. Its action endpoint remains the authority.
   const canManageRun = observation.canInteract && !!currentData && currentData.details.instance.canManage !== false;
   const cancellableRun = currentDataForCancellation(currentData, canManageRun && cancellation.supported);
+  const activityRetries = useActivityRetries({
+    context, workflowExecutionId, details: currentData?.details ?? null, canInteract: observation.canInteract, refreshVersion: runRefreshVersion, refresh: refreshWorkspace
+  });
   const cancelRun = async () => {
     if (!cancellableRun || cancellation.pending) return;
     const outcome = await cancellation.cancel(cancellableRun);
@@ -1463,7 +1467,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         </div>
         <div className="wf-detail-header__actions">
           <StudioRefreshControl refresh={{ id: "run", label: "Refresh execution", refreshing: observation.refreshing || reloadingDetails,
-            onRefresh: () => { cancellation.clearFeedback(); refreshWorkspace(); } }} />
+            onRefresh: () => { cancellation.clearFeedback(); activityRetries.clearFeedback(); refreshWorkspace(); } }} />
           {currentData ? (
             <StudioButton
               type="button"
@@ -1506,6 +1510,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             <span role={cancellation.feedback.tone === "error" ? "alert" : "status"}>{cancellation.feedback.text}</span>
           </div>
           : null}
+        {activityRetries.status}
         <RunParkRecovery key={workflowExecutionId} context={context} workflowExecutionId={workflowExecutionId}
           inspect={canManageRun && currentData?.details.instance.status === "Faulted"}
           refreshVersion={runRefreshVersion} refreshRun={refreshRun} />
@@ -1759,6 +1764,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             onLoadMoreIncidentAssociations={loadMoreIncidentAssociations}
             focusInputKey={focusInputKey}
             onSelectActivityExecution={selectActivityExecution}
+            activitiesWaitingForRetry={activityRetries.activityExecutionIds}
             onOpenDefinition={unattributedChildDefinition ? undefined : openDefinitionDesigner}
             definitionAccess={definitionAccess}
             activityCatalog={currentData.activityCatalog}
@@ -2372,6 +2378,7 @@ function WorkflowInstanceInspector({
   focusInputKey,
   onSelectActivityExecution,
   onOpenDefinition,
+  activitiesWaitingForRetry,
   definitionAccess,
   graphNodeIds,
   rootNodeId,
@@ -2412,6 +2419,7 @@ function WorkflowInstanceInspector({
   focusInputKey: string | null;
   onSelectActivityExecution(activityExecutionId: string, inspectorTab?: InstanceInspectorTab): void;
   onOpenDefinition?(definitionId: string): void;
+  activitiesWaitingForRetry?: ReadonlySet<string>;
   definitionAccess?: DefinitionAccessObservation;
   graphNodeIds?: Set<string>;
   rootNodeId?: string | null;
@@ -2554,6 +2562,7 @@ function WorkflowInstanceInspector({
                     summary={summary}
                     incidentRootCauseProviders={incidentRootCauseProviders}
                     onOpenDefinition={onOpenDefinition}
+                    activitiesWaitingForRetry={activitiesWaitingForRetry}
                     definitionAccess={definitionAccess}
                   />
                   <WorkflowUnmatchedEvidence details={details} graphNodeIds={graphNodeIds} rootNodeId={rootNodeId} activityCatalog={activityCatalog} executableGraph={executableGraph} />
@@ -2785,6 +2794,7 @@ export function WorkflowIncidentList({
   onLoadMoreIncidentAssociations,
   incidentRootCauseProviders = [],
   onOpenDefinition,
+  activitiesWaitingForRetry,
   definitionAccess
 }: {
   context?: StudioEndpointContext;
@@ -2805,6 +2815,7 @@ export function WorkflowIncidentList({
   onLoadMoreIncidentAssociations?(): Promise<void>;
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
   onOpenDefinition?(definitionId: string): void;
+  activitiesWaitingForRetry?: ReadonlySet<string>;
   definitionAccess?: DefinitionAccessObservation;
 }) {
   useStudioTimeZone();
@@ -2920,6 +2931,7 @@ export function WorkflowIncidentList({
           context={context}
           summary={summary}
           onOpenDefinition={onOpenDefinition}
+          waitsForRetry={activitiesWaitingForRetry?.has(readIncidentActivityExecutionId(incidentDetails) ?? "")}
           definitionAccess={definitionAccess}
           incidentRootCauseProviders={incidentRootCauseProviders}
           onClose={() => setIncidentDetailsId(null)}
@@ -3028,11 +3040,12 @@ function IncidentTechnicalContent({ incident }: { incident: IncidentStateSummary
   );
 }
 
-function IncidentDetailsDialog({ incident, context, summary, onOpenDefinition, definitionAccess, onClose, incidentRootCauseProviders = [] }: {
+function IncidentDetailsDialog({ incident, context, summary, onOpenDefinition, definitionAccess, waitsForRetry, onClose, incidentRootCauseProviders = [] }: {
   incident: IncidentStateSummary;
   context?: StudioEndpointContext;
   summary?: WorkflowInstanceSummary | null;
   onOpenDefinition?(definitionId: string): void;
+  waitsForRetry?: boolean;
   definitionAccess?: DefinitionAccessObservation;
   onClose(): void;
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
@@ -3056,7 +3069,7 @@ function IncidentDetailsDialog({ incident, context, summary, onOpenDefinition, d
           />
           {copyStatus ? <p className="wf-copy-status" role="status">{copyStatus}</p> : null}
         </div>
-        <IncidentNextStep context={context} summary={summary} incident={incident} onOpenDefinition={onOpenDefinition} definitionAccess={definitionAccess} />
+        <IncidentNextStep context={context} summary={summary} incident={incident} waitsForRetry={waitsForRetry} onOpenDefinition={onOpenDefinition} definitionAccess={definitionAccess} />
         <IncidentTechnicalContent incident={incident} />
       </div>
     </StudioDialog>

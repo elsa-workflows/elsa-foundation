@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { closeSidePanels, openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -35,18 +36,14 @@ export async function authoredActivityNamesJourney(page: Page, info: TestInfo, c
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     const card = page.locator('.wf-sequence-step[data-id="named-0"]');
     await card.press("Enter");
-    const expand = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expand.count()) await expand.click();
+    await openInspector(page);
     await page.getByRole("tab", { name: "Details", exact: true }).click();
     const input = page.getByRole("textbox", { name: "Display name", exact: true });
     await input.fill(names[0]); await input.press("Tab");
     await expect.poll(async () => (await api<{ activityPresentation: { nodeId: string; displayName: string }[] }>(`/design/workflows/drafts/${created.draft.id}`)).activityPresentation.find(item => item.nodeId === "named-0")?.displayName).toBe(names[0]);
     await page.reload();
     for (const [index, name] of names.entries()) await expect(page.locator(`.wf-sequence-step[data-id="named-${index}"] .wf-sequence-title`)).toHaveText(name);
-    for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-      const control = page.getByRole("button", { name: label, exact: true });
-      if (await control.count()) await control.click();
-    }
+    await closeSidePanels(page);
     await capture(page, info, "authored-definition");
     const saved = await api<{ activityPresentation: unknown[] }>(`/design/workflows/drafts/${created.draft.id}`);
     const version = await api<{ id: string; definition: { id: string }; activityPresentation: unknown[] }>(`/design/workflows/drafts/${created.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });

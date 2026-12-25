@@ -13,22 +13,28 @@ import {
   type WorkflowRunInputValues
 } from "./workflowRunInputs";
 
-export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, returnFocusTo, onSubmit, onCancel }: {
+export function WorkflowRunInputDialog({ inputs, requiresCorrelationId = false, editors = [], busy = false, returnFocusTo, onSubmit, onCancel }: {
   inputs: WorkflowInput[];
+  requiresCorrelationId?: boolean;
   editors?: StudioWorkflowRunInputEditorContribution[];
   busy?: boolean;
   returnFocusTo?: HTMLElement | null;
-  onSubmit(values: WorkflowRunInputValues): void;
+  onSubmit(values: WorkflowRunInputValues, correlationId?: string): void;
   onCancel(): void;
 }) {
   const timeZone = useStudioTimeZone();
   const firstInput = useRef<HTMLElement | null>(null);
   const [drafts, setDrafts] = useState<WorkflowRunInputDrafts>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [correlationId, setCorrelationId] = useState("");
+  const [correlationIdMissing, setCorrelationIdMissing] = useState(false);
   const [failedEditorKeys, setFailedEditorKeys] = useState<Set<string>>(() => new Set());
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    const enteredCorrelationId = correlationId.trim();
+    const missesCorrelationId = requiresCorrelationId && !enteredCorrelationId;
+    setCorrelationIdMissing(missesCorrelationId);
     const parsed = parseWorkflowRunInputs(inputs, drafts, editors, failedEditorKeys);
     const contributionFailureKeys = Object.keys(parsed.contributionFailures ?? {});
     if (contributionFailureKeys.length > 0) {
@@ -40,14 +46,18 @@ export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, ret
       return;
     }
     setErrors(parsed.errors);
-    if (Object.keys(parsed.errors).length === 0) onSubmit(parsed.values);
+    if (Object.keys(parsed.errors).length > 0 || missesCorrelationId) return;
+    if (requiresCorrelationId) onSubmit(parsed.values, enteredCorrelationId);
+    else onSubmit(parsed.values);
   };
 
   return (
-    <StudioDialog open title="Run workflow" description={`Provide the workflow inputs for this run. Dates use ${resolveStudioTimeZone(timeZone)}. A repeated hour uses its earlier offset.`}
+    <StudioDialog open title="Run workflow" description={inputs.length > 0
+      ? `Provide the workflow inputs for this run. Dates use ${resolveStudioTimeZone(timeZone)}. A repeated hour uses its earlier offset.`
+      : undefined}
       onCloseAutoFocus={returnFocusTo ? event => {
         event.preventDefault();
-        if (document.activeElement === document.body && returnFocusTo.isConnected) returnFocusTo.focus();
+        if (document.activeElement?.contains(returnFocusTo)) returnFocusTo.focus();
       } : undefined}
       onClose={onCancel} initialFocusRef={firstInput} dismissDisabled={busy} dismissOnOutsideClick={false}
       noValidate onSubmit={submit}
@@ -56,6 +66,26 @@ export function WorkflowRunInputDialog({ inputs, editors = [], busy = false, ret
       <div className="wf-run-input-list" ref={element => {
         firstInput.current = element?.querySelector<HTMLElement>("input, select, textarea, button") ?? null;
       }}>
+        {requiresCorrelationId ? (
+          <StudioField
+            className="wf-form-field"
+            label="Correlation ID *"
+            description="The activation strategy of this workflow uses it to decide whether the run can start."
+            error={correlationIdMissing ? "Correlation ID is required." : undefined}
+            errorRole="alert"
+          >
+            <input
+              type="text"
+              aria-required
+              value={correlationId}
+              disabled={busy}
+              onChange={event => {
+                setCorrelationId(event.currentTarget.value);
+                setCorrelationIdMissing(false);
+              }}
+            />
+          </StudioField>
+        ) : null}
         {inputs.map(input => (
           <WorkflowRunInputField
             key={input.referenceKey}

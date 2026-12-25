@@ -132,6 +132,13 @@ describe("incident next-step definition handoff", () => {
 });
 
 describe("incident next-step state guidance", () => {
+  it("points to the retry of a failed activity that the run goes on without", () => {
+    const currentIncident = incident({ isBlocking: false });
+    render(undefined, summary(), currentIncident);
+    flushSync(() => active!.root.render(<IncidentNextStep summary={summary()} incident={currentIncident} waitsForRetry />));
+    expect(active!.container.textContent).toContain("then retry it at the top of this run");
+  });
+
   it.each([
     ["historical", incident({ status: "Resolved", isBlocking: false }), "This incident is historical."],
     ["active non-blocking", incident({ isBlocking: false }), "active but does not block the run"],

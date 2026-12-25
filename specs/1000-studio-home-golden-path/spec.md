@@ -8,6 +8,8 @@
 
 **Input**: [#3063](https://github.com/elsa-workflows/elsa-foundation/issues/3063), the Home slice of Studio UX epic #3057 / Elsa 4 Simplification #2559: durable Create workflow, Continue editing and Needs attention entry points while preserving configurable widgets.
 
+**Note (2026-12-25)**: the runtime now answers `needsAttention=true` instead of `incidentHealth=active`: runs that faulted, and running runs with a failed activity that waits for a retry. Every host supports it. Where this spec says active-incident view or filter, read this one.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Start a workflow from Home (Priority: P1)

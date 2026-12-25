@@ -46,8 +46,7 @@ internal static class InlineRootPromotionChecks
             var fence = await TakeAsync("inline-first");
             byte[] key;
             await using (var db = Open())
-                key = postgres ? await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token)
-                    : await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+                key = (await StoreIssuer.ReadAsync(db, token)).Key;
 
             var (creator, turn) = Sealed("selected-operation", 1);
             var selected = creator.FoundationRootBinding!.Value.Reference;
@@ -462,11 +461,8 @@ internal static class InlineRootPromotionChecks
                     });
                     Check(await coldOwner.GainAsync(0, token), "a fresh physical owner claims the promoted root's partition");
                     var input = Durable.Json.Write(new ResumeStimulus("resume"));
-                    var resumed = postgres
-                        ? await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).AdmitDirectAsync(scope.Tenant, reference,
-                            "resume-inline", NativeKinds.Resume, input, cancellationToken: token) == true
-                        : (await new SqliteRootAdmission(Open, TimeSpan.FromHours(1)).SendAsync(scope.Tenant,
-                            new(reference), "resume-inline", NativeKinds.Resume, input, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
+                    var resumed = await new RootAdmission(Open, TimeSpan.FromHours(1)).AdmitDirectAsync(scope.Tenant, reference,
+                            "resume-inline", NativeKinds.Resume, input, cancellationToken: token) == true;
                     Check(resumed, "trusted ordinary ingress admits the cold continuation");
                     await coldOwner.WokenAsync(address, token);
                     for (var attempt = 0; attempt < 20 &&
@@ -791,11 +787,8 @@ internal static class InlineRootPromotionChecks
                     const string arrival = "arrival-during-initial-park";
                     var resume = Durable.Json.Write(new ResumeStimulus("while-parked"));
                     var window = TimeSpan.FromHours(1);
-                    var admitted = postgres
-                        ? await new PostgresRootAdmission(Open, window).AdmitDirectAsync(scope.Tenant, parked.Id,
-                            arrival, NativeKinds.Resume, resume, cancellationToken: token) == true
-                        : (await new SqliteRootAdmission(Open, window).SendAsync(scope.Tenant, parked,
-                            arrival, NativeKinds.Resume, resume, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
+                    var admitted = await new RootAdmission(Open, window).AdmitDirectAsync(scope.Tenant, parked.Id,
+                            arrival, NativeKinds.Resume, resume, cancellationToken: token) == true;
                     Check(admitted, "an ordinary arrival is admitted while the initial retry is parked");
                     await successor.WokenAsync(new InstanceRef(initial.Actor.Id), token);
 
@@ -864,14 +857,11 @@ internal static class InlineRootPromotionChecks
                     var (projected, _) = await backend.ReadRootActorAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The committed Park is missing.");
                     var window = TimeSpan.FromHours(1);
-                    var pg = postgres ? new PostgresRootAdmission(Open, window) : null;
-                    await using var db = Open();
-                    var cursor = pg is not null ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+                    var admission = new RootAdmission(Open, window);
+                    var cursor = await admission.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
-                    var admitted = pg is not null
-                        ? await pg.AdmitRootOperatorAsync(scope.Tenant, parked.Id, operation, Kinds.Recover, null, null, token, selection) is not null
-                        : (await new SqliteRootAdmission(Open, window).OperateAsync(scope.Tenant, parked, operation,
-                            Kinds.Recover, selection, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
+                    var admitted = (await admission.OperateAsync(scope.Tenant, parked, operation, Kinds.Recover, selection, null, null, token))
+                        .Outcome == Contract.AdmissionOutcome.Accepted;
                     Check(admitted, "the cold store accepts Recover for the exact Park selection");
                     var physicalActor = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token);
                     await successor.WokenAsync(new InstanceRef(physicalActor!.Actor.Id), token);
@@ -964,11 +954,11 @@ internal static class InlineRootPromotionChecks
                     try
                     {
                         if (postgres)
-                            await new PostgresRootAdmission(Open, TimeSpan.FromHours(1), pressure: pressure)
+                            await new RootAdmission(Open, TimeSpan.FromHours(1), pressure: pressure)
                                 .StartProtectedAsync(new(scope.Tenant, "same-tenant-durable", durableStart),
                                     (_, _) => ValueTask.FromResult(true), token, token);
                         else
-                            await new SqliteRootAdmission(Open, TimeSpan.FromHours(1), pressure)
+                            await new RootAdmission(Open, TimeSpan.FromHours(1), pressure)
                                 .StartAsync(scope.Tenant, "same-tenant-durable", durableStart, null, null, token);
                         throw new InvalidOperationException("The inline and durable starts did not share their tenant rate bucket.");
                     }
@@ -1115,7 +1105,8 @@ internal static class InlineRootPromotionChecks
                 if (postgres) return await Kernel.Foundation.Postgres.PostgresPreviewHosting.Proofs(Open, scope).HasLiveExecutableAsync(executable, token);
                 await using var db = Open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                return await PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, token);
+                await using var engine = EngineDialect.For(db).Open(db);
+                return await PreparedStarts.HasLiveExecutableAsync(engine, scope.Tenant, executable, token);
             }
 
             async Task<int> CountAsync(Message message, string table, string column, CancellationToken ct)

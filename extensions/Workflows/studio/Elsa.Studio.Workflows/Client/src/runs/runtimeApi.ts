@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type {
   ActivityExecutionInspection,
@@ -16,7 +16,6 @@ import { createWorkflowExecutionRequestInit } from "../run-workflow/workflowRunI
 import { mapWorkflowInstanceDetails } from "./workflowInstanceInspection";
 
 export const runtimeKeys = {
-  all: ["workflow-runtime"] as const,
   executables: ["workflow-runtime", "executables"] as const,
   instances: ["workflow-runtime", "instances"] as const,
   instance: (workflowExecutionId: string) => ["workflow-runtime", "instances", workflowExecutionId] as const,
@@ -29,14 +28,6 @@ export function useWorkflowExecutables(context: StudioEndpointContext) {
     queryKey: runtimeKeys.executables,
     queryFn: () => listExecutables(context),
     placeholderData: previous => previous
-  });
-}
-
-export function useRunWorkflowExecutable(context: StudioEndpointContext) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (artifactId: string) => runExecutable(context, artifactId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: runtimeKeys.all })
   });
 }
 
@@ -106,7 +97,8 @@ export async function runExecutable(
   context: StudioEndpointContext,
   artifactId: string,
   inputs: WorkflowExecutionInputs = {},
-  sourceReferenceId?: string | null
+  sourceReferenceId?: string | null,
+  correlationId?: string
 ) {
   const path = await resolveCapabilityLink(
     context,
@@ -115,7 +107,8 @@ export async function runExecutable(
     { artifactId });
   return context.http.requestJson<WorkflowExecutableRunResponse>(path, createWorkflowExecutionRequestInit({
     inputs,
-    ...(sourceReferenceId ? { sourceReferenceId } : {})
+    ...(sourceReferenceId ? { sourceReferenceId } : {}),
+    ...(correlationId ? { correlationId } : {})
   }));
 }
 
@@ -167,7 +160,7 @@ export interface ListWorkflowInstancesRequest {
   artifactId?: string;
   from?: string;
   to?: string;
-  incidentHealth?: string;
+  needsAttention?: string;
   take?: number;
   cursor?: string;
 }
@@ -180,10 +173,6 @@ export interface WorkflowInstanceListPage {
 export interface DeleteWorkflowInstanceResponse {
   workflowExecutionId: string;
   status: "Deleted";
-}
-
-export function supportsWorkflowInstanceHealthFilter(context: StudioEndpointContext) {
-  return hasCapabilityLink(context, capabilityIds.runtime, "workflow-instances-health-filter");
 }
 
 export function supportsWorkflowInstanceDeletion(context: StudioEndpointContext) {
@@ -229,7 +218,7 @@ export function workflowInstanceListQuery(request: ListWorkflowInstancesRequest 
   if (request.artifactId) parameters.set("artifactId", request.artifactId);
   if (request.from) parameters.set("from", request.from);
   if (request.to) parameters.set("to", request.to);
-  if (request.incidentHealth) parameters.set("incidentHealth", request.incidentHealth);
+  if (request.needsAttention) parameters.set("needsAttention", request.needsAttention);
   if (request.take) parameters.set("take", String(request.take));
   if (request.cursor) parameters.set("cursor", request.cursor);
   return parameters.toString();

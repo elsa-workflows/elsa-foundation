@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
+using Elsa.Activities;
 using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
@@ -186,6 +187,13 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     new { source = new { nodeId = "output", port = "Done" }, target = new { nodeId = "reply" } }
                 }
             }), slots: [Slot("Flowchart.Activities", RecoveryNodes(flowchartRoute))]));
+        // Its item always faults, so the run goes on until somebody retries the item or cancels the run. It holds every
+        // label that a model can set.
+        var retryable = ExecutableOf("execute-retryable", "retryable", Sequence("sequence",
+            Intrinsic("correlate", WorkflowIntrinsicKind.SetCorrelationId, null, Literal(WorkflowIntrinsicInputKeys.Value, "retryable-order", "String")),
+            Intrinsic("name", WorkflowIntrinsicKind.SetInstanceName, null, Literal(WorkflowIntrinsicInputKeys.Value, "Retryable order", "String")),
+            Node("items", "Tests.RetryableItems", descriptorType: ActivityRegistry.CatalogConsumer,
+                slots: [Slot("Items", Node("item", "Elsa.Fault", [Literal("Code", "item.failed", "String"), Literal("Message", "Repair this item.", "String")]))])));
         var pure = Ephemeral(ExecutableOf("inline-native", "inline-native", Sequence("sequence", SetOutput("inline-output", "message", Literal("value", "no durable run")))));
         var slow = Ephemeral(ExecutableOf("inline-flowchart", "inline-flowchart", Node("flow", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
@@ -238,6 +246,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         var verifiesRecovery = !ephemeralTests && !attachedTests && !directTests && !inline;
         var usesHttp = heldEphemeralTests || verifiesRecovery;
         Compiled.InstallActivities(builder.Services);
+        SelectiveItemRetryTests.AddRetryableItems(builder.Services);
         var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         if (usesHttp)
         {
@@ -315,6 +324,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             await materials.SaveAsync(recoverableFlowchart, token);
             await PublishAsync(recoverable, "default");
             await PublishAsync(recoverableFlowchart, "default");
+            await materials.SaveAsync(retryable, token);
+            await PublishAsync(retryable, "default");
         }
         await materials.SaveAsync(pure, token);
         await PublishAsync(pure, "default");
@@ -495,6 +506,18 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             {
                 var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute, owner, recoveryReads);
                 await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, owner, recoveryReads, nativeParkSelection);
+                await VerifyRunAwaitingRetryAsync();
+            }
+
+            async Task VerifyRunAwaitingRetryAsync()
+            {
+                using var start = await ExecuteAsync(retryable.Identity.ArtifactId, new { });
+                var run = Assert.IsType<string>((await start.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))?.WorkflowExecutionId);
+                while (!(await ListRunIdsAsync("Running", needsAttention: true)).Contains(run)) await Task.Delay(40, token);
+
+                using var cancelled = await CancelAsync(run, manage: true);
+                Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+                Assert.DoesNotContain(run, await ListRunIdsAsync(null, needsAttention: true));
             }
 
             async Task VerifyReducedHistoryProjectionsAsync()
@@ -806,6 +829,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Assert.True(status.GetProperty("status").GetString() == "Available",
                     $"Recovery status {status}; workflow HTTP {(int)first.StatusCode}: {await first.Content.ReadAsStringAsync(token)}");
                 Assert.NotEmpty(status.GetProperty("token").GetString()!);
+                Assert.Contains(actor.Id, await ListRunIdsAsync("Faulted", needsAttention: true));
                 var selected = Assert.IsType<string>(park.Selection);
                 if (otherSelection is null)
                 {
@@ -1021,9 +1045,9 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 }
             }
 
-            async Task<string[]> ListRunIdsAsync(string status)
+            async Task<string[]> ListRunIdsAsync(string? status, bool needsAttention = false)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, $"/runtime/workflows/instances/page?status={status}");
+                using var request = new HttpRequestMessage(HttpMethod.Get, $"/runtime/workflows/instances/page?status={status}&needsAttention={needsAttention}");
                 request.Headers.Add("X-Fixture-Subject", "accepted");
                 request.Headers.Add("X-Fixture-Tenant", Scope.Value);
                 request.Headers.Add("X-Fixture-Inspect", "yes");
@@ -1039,6 +1063,9 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             {
                 terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "timeout")));
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
+                // A deletion terminates the run first.
+                using (var deletion = await DeleteAsync(running, manage: true))
+                    Assert.Equal(HttpStatusCode.ServiceUnavailable, deletion.StatusCode);
 
                 // Every Terminate meets a selection another operation moved on, so the attempts run out while the run still runs.
                 terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "stale selection")));

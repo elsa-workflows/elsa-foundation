@@ -427,7 +427,7 @@ describe("canonical domain clients", () => {
       state: { rootActivity: null },
       inputs
     });
-    await runExecutable(context, "artifact/1", inputs, "reference-1");
+    await runExecutable(context, "artifact/1", inputs, "reference-1", "order-42");
 
     expect(requestJson).toHaveBeenCalledWith(
       "/publishing/workflows/drafts/test-runs",
@@ -435,7 +435,7 @@ describe("canonical domain clients", () => {
     );
     expect(requestJson).toHaveBeenCalledWith(
       "/runtime/workflows/executables/artifact%2F1/execute",
-      expect.objectContaining({ body: '{"inputs":{"Greeting":"Hello","Attempts":3},"sourceReferenceId":"reference-1"}' })
+      expect.objectContaining({ body: '{"inputs":{"Greeting":"Hello","Attempts":3},"sourceReferenceId":"reference-1","correlationId":"order-42"}' })
     );
   });
 

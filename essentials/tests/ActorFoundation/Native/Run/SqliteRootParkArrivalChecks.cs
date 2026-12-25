@@ -34,8 +34,8 @@ internal static partial class SqliteHostLifetimeChecks
             var partitions = recovery ? 2 : 1;
             await ProductStore.PrepareAsync(db, token, partitions);
             var scope = EmbeddedTenant.Bind(fixture);
-            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
-            var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+            var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var store = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
             await store.PrepareOwnerAsync(token);
             var reads = new RootReads(store, cursor, 8);

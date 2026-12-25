@@ -94,17 +94,8 @@ it("opens a task and remembers in the history entry where to come back to", asyn
   await shows("1 task");
   flushSync(() => host.querySelector<HTMLAnchorElement>("tbody a")!.click());
   expect(navigate.mock.calls).toEqual([["/user-tasks/opaque%2Fid?view=queue&search=Purchase"]]);
-  expect(new URL(location.href).search).toBe("?view=queue&search=Purchase&focusTask=opaque%2Fid");
-  expect(window.history.state).toEqual({ retained: "host history" });
-});
-
-it("continues at the task the user comes back from, or at the search once it left the list", async () => {
-  for (const [id, focused] of [["task", "A"], ["gone", "INPUT"]]) {
-    window.history.replaceState(null, "", `/user-tasks?focusTask=${id}`);
-    flushSync(() => root.render(null));
-    render(() => ({ items: [task()] }));
-    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe(focused));
-  }
+  expect(new URL(location.href).search).toBe("?view=queue&search=Purchase");
+  expect(window.history.state).toMatchObject({ retained: "host history" });
 });
 
 it("comes back to a task beyond the first part of the list", async () => {
@@ -115,11 +106,11 @@ it("comes back to a task beyond the first part of the list", async () => {
   await shows("Purchase");
   click("Load more");
   await shows("Travel");
+  flushSync(() => host.querySelectorAll<HTMLAnchorElement>("tbody a")[1].click());
   flushSync(() => root.render(null));
 
-  window.history.replaceState(null, "", "/user-tasks?focusTask=second");
   const queries = render(list, alice, client);
-  await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Travel"));
+  await vi.waitFor(() => expect(document.activeElement?.textContent).toContain("Travel"));
   await vi.waitFor(() => expect(queries.map(query => query.get("after"))).toEqual([null, "more"]));
 });
 
@@ -175,7 +166,7 @@ it("doesn't show earlier tasks while another view loads, once the server denies 
 it("keeps the selected backend in the addresses of tasks and the inbox", () => {
   window.history.replaceState(null, "", "/user-tasks?backend=production&view=queue&search=Purchase");
   const browse = readTaskBrowseLocation(location.search);
-  for (const path of [taskDetailPath("opaque/id", browse), taskCollectionPath(browse, "opaque/id")]) {
+  for (const path of [taskDetailPath("opaque/id", browse), taskCollectionPath(browse)]) {
     const query = new URL(path, location.origin).searchParams;
     expect([query.get("backend"), query.get("view"), query.get("search")]).toEqual(["production", "queue", "Purchase"]);
   }
