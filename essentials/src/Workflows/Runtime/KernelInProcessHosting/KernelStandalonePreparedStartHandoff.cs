@@ -23,7 +23,6 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
 {
     public bool Selects(RuntimeStandaloneIngressSource source, RuntimeSubscriptionRecipient recipient) =>
         source.Scope == persistence && (source.TenantId ?? PersistenceScope.DefaultValue) == actors.Tenant &&
-        recipient.ModelKey == "native" && recipient.ModelProtocol is null &&
         (SupportsRequest(source) ||
             source.CanonicalPayload.TryGetProperty("trigger", out var trigger) && trigger.ValueKind == JsonValueKind.Object &&
             trigger.TryGetProperty("typeKey", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() is "event" or "timer" or "cron");
@@ -66,7 +65,7 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
 
     private async ValueTask DeliverWaitsAsync(RuntimePostCommitOutboxItem item, CancellationToken token)
     {
-        if (item.SubscriptionDelivery is not { Recipients.Count: > 0 } || !PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(item) ||
+        if (item.SubscriptionDelivery is not { Recipients.Count: > 0 } || item.SubscriptionDelivery.WaitCandidate is null ||
             item.StandaloneIngress is not { } source || WaitPlan(source, requireCurrentRoute: false) is not { } deliveries)
             throw new NotSupportedException("The accepted standalone request has no qualified detached wait plan.");
         var operation = RuntimeDeliveryFingerprint.Compute(requests!.WaitDeliveryOperationDomain, source.OutboxItemId);
@@ -98,8 +97,7 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         if (source.Claim.Item.StandaloneIngress is { } standalone && RequestKind(standalone) != RuntimePreparedRequestKind.Unrecognized)
         {
             var accepted = await deliveryStore.ReadSourceAsync(source, token);
-            if (!SupportsRequest(standalone) || !PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(accepted) ||
-                accepted.SubscriptionDelivery?.WaitDelivery?.Candidate is not { } candidate ||
+            if (!SupportsRequest(standalone) || accepted.SubscriptionDelivery?.WaitCandidate is not { } candidate ||
                 !requests!.QualifiesAcceptedRoute(candidate, requireIndependentTarget: !actorRequestWaits && Progress(accepted).Seal is null))
                 throw new NotSupportedException("The standalone request source does not have a qualified route.");
             if (actorRequestWaits)

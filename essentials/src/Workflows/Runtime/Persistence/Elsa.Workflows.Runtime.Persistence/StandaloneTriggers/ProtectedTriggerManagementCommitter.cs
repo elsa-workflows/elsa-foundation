@@ -8,8 +8,7 @@ namespace Elsa.Workflows.Runtime.Services.Triggers;
 internal sealed class ProtectedTriggerManagementCommitter(IStandaloneTriggerStore resources, ITriggerSourceResourceCommitStore physical,
     IEnumerable<StandaloneTriggerSourceCapability> installedSources, IEnumerable<ITriggerReservationPlanner> reservationPlanners,
     IStandaloneTriggerTargetDiscovery? targets = null, IEnumerable<IStandaloneSchedulePlanner>? schedulePlanners = null,
-    IRuntimeIngressDeliveryStore? ingress = null, IRuntimePostCommitOutboxProcessor? processor = null,
-    IRuntimePostCommitIntentDispatcher? dispatcher = null, IRuntimeAuthoredStandaloneEventIngress? authoredEventIngress = null,
+    IRuntimeIngressDeliveryStore? ingress = null, IRuntimeAuthoredStandaloneEventIngress? authoredEventIngress = null,
     IRuntimeAuthoredStandaloneEventAvailability? authoredEventRelay = null, IPersistenceAccessContextAccessor? access = null) : ITriggerManagementCommitter
 {
     // Several independently bound producers can supply the same trigger family.
@@ -20,17 +19,10 @@ internal sealed class ProtectedTriggerManagementCommitter(IStandaloneTriggerStor
     public bool SupportsActivatedResources => physical.SupportsActivatedResources;
     public bool CanActivateType(string typeKey, int schemaVersion) => physical.SupportsActivatedType(typeKey) &&
         installed.Any(item => item.Descriptor.TypeKey == typeKey && item.Descriptor.SchemaVersion == schemaVersion &&
-            (item.WorkflowIntentKind is null
-                ? ingress?.SupportsAdmission == true && TriggerSourcePipeline.Supports(processor, dispatcher,
-                    RuntimeDeliverySourceKind.StandaloneIngress, RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind)
-                : SupportsWorkflowSource(item)));
+            (item.Descriptor.SourceFamily == RuntimeAuthoredStandaloneEvent.BroadcastFamily ? SupportsAuthoredEvents : ingress?.SupportsAdmission == true));
 
-    private bool SupportsWorkflowSource(StandaloneTriggerSourceCapability source) =>
-        (ingress?.SupportsWorkflowCohort(source.WorkflowIntentKind!) == true && TriggerSourcePipeline.Supports(processor, dispatcher,
-            RuntimeDeliverySourceKind.WorkflowCheckpoint, source.WorkflowIntentKind!)) ||
-        (source.WorkflowIntentKind == RuntimeAuthoredStandaloneEvent.BroadcastIntent &&
-            source.Descriptor is { TypeKey: "event", SourceFamily: RuntimeAuthoredStandaloneEvent.BroadcastFamily } &&
-            access?.Current.Scope is { } scope && authoredEventRelay?.Supports(scope) == true && authoredEventIngress?.SupportsAdmission == true);
+    private bool SupportsAuthoredEvents => access?.Current.Scope is { } scope && authoredEventRelay?.Supports(scope) == true &&
+        authoredEventIngress?.SupportsAdmission == true;
     public bool CanStopType(string typeKey, int schemaVersion) => physical.SupportsActivatedType(typeKey) && (CanActivateType(typeKey, schemaVersion) ||
         planners.ContainsKey(typeKey) || schedulePlanners?.Any(planner => planner.Supports(typeKey)) == true);
 

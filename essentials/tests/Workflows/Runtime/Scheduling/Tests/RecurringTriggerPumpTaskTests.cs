@@ -181,18 +181,18 @@ public sealed class RecurringTriggerPumpTaskTests
         var payload = JsonSerializer.SerializeToElement(new { dueAt = schedule.NextOccurrence });
         var metadata = JsonSerializer.SerializeToElement(new { });
         var schema = new ValueTypeDescriptor("Test.Schedule", schemaVersion: 1);
-        var source = new RuntimeStandaloneIngressSource(1, "admission", "occurrence", Now, owner.Scope, null, new(owner.Scope.Value), owner.TriggerId,
+        var source = new RuntimeStandaloneIngressSource(1, Now, owner.Scope, null, new(owner.Scope.Value), owner.TriggerId,
             owner.Generation, 1, owner.SourceFamily, schedule.BuildOccurrenceKey(), RuntimeStandaloneIngressSource.ComputeRequestFingerprint(owner.Scope, null,
                 owner.TriggerId, owner.SourceFamily, schedule.BuildOccurrenceKey(), schema, RuntimeIngressAdmission.ComputeSubmittedIntent(payload, metadata), actor), schema,
             JsonSerializer.SerializeToElement(new { payload, metadata, trigger = new { typeKey = owner.SourceTypeKey, configurationRevision = owner.ConfigurationRevision } }, Web),
             RuntimeIngressAdmissionPolicy.Independent, actor);
         var identity = new RuntimeSubscriptionStartIdentity(1, owner.Scope, source.OutboxItemId, "subscription");
         var material = new WorkflowExecutableIdentity("artifact", "producer", "version", "1", "hash");
-        var recipient = new RuntimeSubscriptionRecipient(identity.Digest, "subscription", 1, 1, "definition", "native", "slot", 1, "activation", material,
+        var recipient = new RuntimeSubscriptionRecipient(identity.Digest, "subscription", 1, 1, "definition", "slot", 1, "activation", material,
             new("reference", "definition", "version", "1", "definition", "version", "1", "activation", "slot"),
             RuntimeIngressAdmission.ComputeInputContractFingerprint(new(1, [])), 1, 1, new Dictionary<string, JsonElement>(), actor, null, new(owner.Scope.Value), identity);
         var delivery = new RuntimeSubscriptionDelivery(1, source.OutboxItemId, source.Fingerprint, owner.Scope, [recipient], [], [new(recipient.RecipientId, RuntimeRecipientPhase.Pending)]);
-        return new(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, delivery, RuntimePostCommitRetryPolicy.UntilAcknowledged(TimeSpan.FromSeconds(1))), false);
+        return new(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, delivery), false);
     }
     private sealed class Source(Func<RecurringTriggerOccurrenceClaim, RuntimeIngressAdmissionReceipt> admit) : IStandaloneScheduleSource
     {

@@ -2,32 +2,29 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
+/// <summary>Hands accepted trigger requests to one deliverer at a time.</summary>
 public interface IRuntimePostCommitOutboxStore
 {
-    ValueTask<IReadOnlyCollection<RuntimePostCommitOutboxItem>> GetDeliverableAsync(RuntimePostCommitOutboxQuery query, CancellationToken cancellationToken = default);
+    ValueTask<IReadOnlyCollection<RuntimePostCommitOutboxClaim>> ClaimAsync(RuntimePostCommitOutboxClaimRequest request,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Records a claim-less delivery result and reports which outcome was persisted.
+    /// Extends a claim's visibility to <paramref name="now"/> plus <paramref name="visibilityTimeout"/>, atomically and
+    /// only while the presented owner and fencing token still hold the item
+    /// (<see cref="RuntimePostCommitOutboxClaimTransitions.Renew"/>). Returns the renewed claim, or <see langword="null"/>
+    /// when the claim no longer holds the item; nothing is written then.
     /// </summary>
-    /// <returns>
-    /// <see cref="RuntimePostCommitOutboxClaimCompletionOutcome.Persisted"/> when the result was written as presented, or
-    /// <see cref="RuntimePostCommitOutboxClaimCompletionOutcome.SupersededByOtherOwner"/> when another deliverer owns the
-    /// item or this caller lacks its retained positive fence — in which case NOTHING is written and the fenced owner's
-    /// completion governs, even if that completion already made the item terminal.
-    /// </returns>
     /// <remarks>
-    /// Implementations MUST:
-    /// <list type="bullet">
-    /// <item>return <see cref="RuntimePostCommitOutboxClaimCompletionOutcome.SupersededByOtherOwner"/> when the item is
-    /// <see cref="RuntimePostCommitOutboxStatus.Delivering"/> under another owner, or carries a positive fencing token the
-    /// claim-less caller does not hold, including after that fenced owner has completed the item;</item>
-    /// <item>write nothing at all in that case — no status, owner, fencing token, attempt count, failure message or
-    /// availability change. A superseded nonterminal item remains recoverable by claim expiry and the resumption sweep; an
-    /// item already completed by its fenced owner remains terminal;</item>
-    /// <item>continue to throw for an unfenced terminal item (a double completion, not contention) or when the item does
-    /// not exist. A positive foreign fence takes precedence over terminal state, as specified above;</item>
-    /// <item>propagate the inner outcome unchanged when decorating another store.</item>
-    /// </list>
+    /// The processor renews every claim immediately before it delivers the item (#2195), so a claim that lapsed during a
+    /// long batch and was re-claimed by a peer is skipped rather than delivered a second time. The renewal must therefore be
+    /// a compare-and-set against concurrent claimers: a provider whose snapshot of the item may be stale has to detect the
+    /// conflict when it writes, not trust the snapshot.
     /// </remarks>
-    ValueTask<RuntimePostCommitOutboxClaimCompletionOutcome> RecordDeliveryResultAsync(RuntimePostCommitOutboxDeliveryResult result, CancellationToken cancellationToken = default);
+    ValueTask<RuntimePostCommitOutboxClaim?> RenewClaimAsync(RuntimePostCommitOutboxClaim claim, DateTimeOffset now,
+        TimeSpan visibilityTimeout, CancellationToken cancellationToken = default);
+
+    /// <summary>Records how a claimed delivery ended.</summary>
+    /// <exception cref="Exceptions.RuntimePostCommitOutboxStaleClaimException">The claim no longer holds the item; nothing was written.</exception>
+    ValueTask CompleteClaimAsync(RuntimePostCommitOutboxClaim claim, RuntimePostCommitOutboxDeliveryResult result,
+        CancellationToken cancellationToken = default);
 }

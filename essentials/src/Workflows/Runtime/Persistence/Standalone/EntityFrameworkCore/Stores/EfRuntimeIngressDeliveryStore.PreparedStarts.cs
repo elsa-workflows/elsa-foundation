@@ -13,45 +13,39 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimePreparedSt
     {
         RequirePreparedStarts();
         var item = await ReadSourceAsync(source, cancellationToken);
-        var recipient = item.SubscriptionDelivery!.Recipients.SingleOrDefault(candidate => candidate.RecipientId == recipientId) ??
+        var recipient = item.SubscriptionDelivery.Recipients.SingleOrDefault(candidate => candidate.RecipientId == recipientId) ??
             throw new InvalidDataException("The prepared dispatch recipient was not accepted.");
         var progress = Progress(item);
         if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch) return null;
-        var seal = progress.Seal ?? CreatePreparedStartQualificationSeal(item, recipient);
-        var committed = progress.Seal is null ? await CommitDispatchAsync(source, seal, cancellationToken) : item;
+        var seal = progress.Seal ?? CreateSeal(item, recipient);
+        var committed = progress.Seal is null ? await CommitDispatchAsync(source, seal, recipient, cancellationToken) : item;
         return Progress(committed).Phase == RuntimeRecipientPhase.CancelledBeforeDispatch ? null :
             ReadPreparedStart(committed, new(seal.SourceOutboxItemId, seal.SourceFingerprint,
                 seal.SelectionFingerprint, source.Scope, recipientId, seal.Fingerprint)).Committed;
 
         RuntimeRecipientProgress Progress(RuntimePostCommitOutboxItem current) =>
-            current.SubscriptionDelivery!.Progress.Single(state => state.RecipientId == recipientId);
+            current.SubscriptionDelivery.Progress.Single(state => state.RecipientId == recipientId);
     }
 
-    internal static RuntimeDispatchSeal CreatePreparedStartQualificationSeal(RuntimePostCommitOutboxItem item,
-        RuntimeSubscriptionRecipient recipient) =>
-        new(RuntimeDispatchSeal.PreparedStartQualificationVersion, item.OutboxItemId, item.SourceFingerprint,
-            item.SubscriptionDelivery!.SelectionFingerprint, recipient.RecipientId, recipient.StartIdentity, item.RecordedAt,
-            RuntimeDispatchSeal.PreparedStartQualificationProtocol, 1, PreparedStartCommand(recipient));
+    internal static RuntimeDispatchSeal CreateSeal(RuntimePostCommitOutboxItem item, RuntimeSubscriptionRecipient recipient) =>
+        new(item.OutboxItemId, item.SourceFingerprint, item.SubscriptionDelivery.SelectionFingerprint, recipient.RecipientId,
+            recipient.Fingerprint, recipient.StartIdentity, item.RecordedAt);
 
-    private static JsonElement PreparedStartCommand(RuntimeSubscriptionRecipient recipient) =>
-        JsonSerializer.SerializeToElement(new { recipientFingerprint = recipient.Fingerprint });
-
-    private void ValidatePreparedStartSeal(RuntimeCommittedRecipient committed, WorkflowExecutable? material)
+    private async ValueTask<RuntimePostCommitOutboxItem> CommitDispatchAsync(RuntimeDeliverySourceContext source, RuntimeDispatchSeal seal,
+        RuntimeSubscriptionRecipient recipient, CancellationToken cancellationToken)
     {
-        RequirePreparedStarts();
-        var recipient = committed.Recipient;
-        var item = committed.Item;
-        if (item.StandaloneIngress is not { } source ||
-            preparedTarget?.Selects(source, recipient) != true ||
-            (item.SubscriptionDelivery?.WaitDelivery is not null || preparedTarget.SelectsDetachedWaits(source)) &&
-                (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(item) || !preparedTarget.SelectsDetachedWaits(source)) ||
-            recipient.ModelKey != "native" || recipient.ModelProtocol is not null ||
-            recipient.Partition.Value != recipient.StartIdentity.Scope.Value)
-            throw new NotSupportedException("Prepared start qualification requires standalone Native dispatch without an ordinary wait cohort.");
-        if (material is null || material.Identity != recipient.Material || material.InputContract is not { } contract ||
-            RuntimeIngressAdmission.ComputeInputContractFingerprint(contract) != recipient.InputContractFingerprint ||
-            !JsonElement.DeepEquals(committed.Seal.Command, PreparedStartCommand(recipient)))
-            throw new InvalidDataException("The prepared start seal differs from its exact accepted material and recipient.");
+        if (await executables.FindAsync(recipient.Material.ArtifactId, cancellationToken) is not { InputContract: { } contract } material ||
+            material.Identity != recipient.Material || RuntimeIngressAdmission.ComputeInputContractFingerprint(contract) != recipient.InputContractFingerprint)
+            throw new InvalidDataException("The accepted executable or its input contract is no longer available.");
+        return await MutateAsync(source, item =>
+        {
+            var progress = item.SubscriptionDelivery.Progress.Single(state => state.RecipientId == recipient.RecipientId);
+            if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch) return item;
+            if (!recipients!.Selects(item.StandaloneIngress, recipient) || recipient.Partition.Value != recipient.StartIdentity.Scope.Value ||
+                item.SubscriptionDelivery.WaitCandidate is null == recipients.SelectsDetachedWaits(item.StandaloneIngress))
+                throw new NotSupportedException("The engine of this host cannot deliver this accepted request.");
+            return SavePreparedStart(item, progress.CommitDispatch(seal));
+        }, cancellationToken);
     }
 
     public async ValueTask<(long Generation, bool Disarmed)?> ReadPreparedStartAttemptAsync(RuntimeCommittedRecipientAuthority authority,
@@ -114,7 +108,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimePreparedSt
             {
                 RuntimePreparedStartProof.Accepted => SavePreparedStart(item, state.AcceptTarget(new(
                     actual.Recipient.RecipientId, actual.Seal.Fingerprint, actual.Recipient.StartIdentity, actual.Recipient.Material,
-                    RuntimeTargetAcceptanceKind.PreparedActorBirth, expected.Identity.ActorReference, time.GetUtcNow()))),
+                    expected.Identity.ActorReference, time.GetUtcNow()))),
                 RuntimePreparedStartProof.Disarmed => SavePreparedStart(item, state.WithPreparedStartAttempt(
                     new(expected.Generation, expected.Identity, disarmed: true))),
                 _ => throw new InvalidDataException("The selected Foundation owner returned an unknown prepared start proof.")
@@ -130,11 +124,9 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimePreparedSt
     {
         ArgumentNullException.ThrowIfNull(authority);
         var committed = RuntimeIngressAdmissionValidation.Committed(item, authority);
-        if (committed.Seal.Version != RuntimeDispatchSeal.PreparedStartQualificationVersion)
-            throw new InvalidDataException("The accepted recipient has no prepared start seal.");
-        return (committed, item.SubscriptionDelivery!.Progress.Single(progress => progress.RecipientId == authority.RecipientId));
+        return (committed, item.SubscriptionDelivery.Progress.Single(progress => progress.RecipientId == authority.RecipientId));
     }
 
     private static RuntimePostCommitOutboxItem SavePreparedStart(RuntimePostCommitOutboxItem item, RuntimeRecipientProgress progress) =>
-        item.WithSubscriptionDelivery(item.SubscriptionDelivery!.WithProgress(progress));
+        item.WithSubscriptionDelivery(item.SubscriptionDelivery.WithProgress(progress));
 }

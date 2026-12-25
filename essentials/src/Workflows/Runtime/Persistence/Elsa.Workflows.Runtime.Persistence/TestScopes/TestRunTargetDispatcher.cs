@@ -107,7 +107,6 @@ internal sealed class TestRunTargetDispatcher(
             tenantId: target.Scope.TenantId,
             partition: target.Scope.Partition,
             authority: null,
-            startAuthority: null,
             dispatchNestingDepth: 0,
             testScope: target.Scope,
             triggerMetadata: target.Binding.Metadata);

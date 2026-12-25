@@ -144,7 +144,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
                 Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
-                Assert.Null(services.GetService<IRuntimeIngressWaitTarget>());
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
                 await EnablePreparedRuntimeSchemaAsync(host, token);
                 var publication = await PublishAsync(services, executable, 0, DateTimeOffset.UtcNow, token);
@@ -218,7 +217,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                         Assert.Equal(id, (await blockedRoute.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token)).GetProperty("deliveryId").GetString());
                         var saved = Assert.IsType<RuntimePostCommitOutboxItem>(await ingress.FindDeliveryAsync(DeliveryScope, id, token));
                         Assert.Equal(RuntimePostCommitOutboxStatus.FailedFinal, saved.Status);
-                        Assert.Contains(saved.SubscriptionDelivery!.ControlFacts!.Transport,
+                        Assert.Contains(saved.SubscriptionDelivery.ControlFacts!.Transport,
                             item => item is { State: RuntimeIngressTransportState.WriteFailed, StatusCode: 409 });
                         var progress = Progress(saved);
                         Assert.Equal(RuntimeRecipientPhase.Pending, progress.Phase);
@@ -269,7 +268,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var reads = await shell.ReadAsync(token);
                     _ = await WaitForAsync(reads, owner, actor, state => state.Header.Status == Contract.ActorStatus.Running, token);
                     var source = await ingress.FindDeliveryAsync(DeliveryScope, heldSource, token);
-                    Assert.Contains(source!.SubscriptionDelivery!.ControlFacts!.Transport, observation => observation.State == RuntimeIngressTransportState.TimedOut);
+                    Assert.Contains(source!.SubscriptionDelivery.ControlFacts!.Transport, observation => observation.State == RuntimeIngressTransportState.TimedOut);
                     Assert.Null(Progress(source).Receipt);
                     if (wait is { } existing)
                     {
@@ -283,7 +282,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                         Assert.Equal(WaitBody, exact.RootElement.GetProperty("requestBody").GetString());
                         Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(owner, lowercase!.Value, token))?.Header.Status);
                         Assert.Empty((await reads.InboxAsync(owner, lowercase.Value, cancellationToken: token)).Items);
-                        Assert.Equal(WaitQuery, source.StandaloneIngress!.CanonicalPayload.GetProperty("submittedIntent").GetProperty("rawQuery").GetString());
+                        Assert.Equal(WaitQuery, source.StandaloneIngress.CanonicalPayload.GetProperty("submittedIntent").GetProperty("rawQuery").GetString());
                         using var changedQuery = await RequestAsync(client, heldPath, HeldKey, query: "?foo=one&foo=two&foo=three");
                         await ExpectStatusAsync(changedQuery, HttpStatusCode.Conflict);
                     }
@@ -303,7 +302,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                         Assert.Equal(RuntimePostCommitOutboxStatus.Pending, retry.Item.Status);
                         Assert.Null(Progress(retry.Item).Seal);
                         var firstBirth = await CompleteSourceAsync(services, handoff.Retry.OutboxItemId);
-                        Assert.NotEqual(actor.Id, firstBirth.EvidenceId);
+                        Assert.NotEqual(actor.Id, firstBirth.ActorReference);
                     }
                     if (startConflict is { } startSlot)
                     {
@@ -341,7 +340,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     else
                     {
                         var asyncReceipt = await CompleteSourceAsync(services, asyncSource);
-                        Assert.NotEqual(actor.Id, asyncReceipt.EvidenceId);
+                        Assert.NotEqual(actor.Id, asyncReceipt.ActorReference);
                     }
 
                     var unpublished = await services.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(new(executable,
@@ -368,7 +367,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                             slot.DefinitionId == laterStart.Identity.DefinitionId && slot.RequestStarts is { Count: 1 });
                         await using var savedOperation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                         var receipt = await CompleteSourceAsync(savedOperation.ServiceProvider, saved);
-                        Assert.NotEqual(actor.Id, receipt.EvidenceId);
+                        Assert.NotEqual(actor.Id, receipt.ActorReference);
                         _ = await WaitForAsync(opened.Reads, owner, historical, state => state.Header.Status == Contract.ActorStatus.Finished, token);
                     }
                     var lateWait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "late-wait") : (Contract.ActorRef?)null;
@@ -411,7 +410,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     Assert.Null(Progress(Assert.IsType<RuntimePostCommitOutboxItem>(delivery)).Receipt);
                     proofs.Released = true;
                     var accepted = await CompleteSourceAsync(operation.ServiceProvider, heldSource);
-                    Assert.Equal(actor.Id, accepted.EvidenceId);
+                    Assert.Equal(actor.Id, accepted.ActorReference);
                     Assert.Equal(executable.Identity, accepted.Material);
                     if (lateWait is { } late)
                     {
@@ -534,9 +533,9 @@ public sealed partial class KernelStandalonePreparedStartTests
 
             static RuntimeIngressControlRequest Control(RuntimePostCommitOutboxItem item, RuntimeIngressControlKind kind)
             {
-                var source = item.StandaloneIngress!;
+                var source = item.StandaloneIngress;
                 var progress = Progress(item);
-                return new(DeliveryScope, item.OutboxItemId, item.SourceFingerprint, item.SubscriptionDelivery!.SelectionFingerprint,
+                return new(DeliveryScope, item.OutboxItemId, item.SourceFingerprint, item.SubscriptionDelivery.SelectionFingerprint,
                     source.TriggerId, "reader", kind.ToString(), kind.ToString(), kind,
                     [new(progress.RecipientId, RuntimeIngressInspection.ProgressFingerprint(progress))])
                 {
@@ -552,8 +551,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var source = await ingress.FindDeliveryAsync(DeliveryScope, sourceId, token);
                     if (source is not null && Progress(source).Receipt is { } receipt)
                     {
-                        Assert.Equal(RuntimeTargetAcceptanceKind.PreparedActorBirth, receipt.Kind);
-                        Assert.Empty(source.SubscriptionDelivery!.WaitDelivery!.Recipients);
+                        Assert.True(source.SubscriptionDelivery.WaitCandidate?.HasNoObservedWaits);
                         return receipt;
                     }
                     await ProcessAsync(services, token);

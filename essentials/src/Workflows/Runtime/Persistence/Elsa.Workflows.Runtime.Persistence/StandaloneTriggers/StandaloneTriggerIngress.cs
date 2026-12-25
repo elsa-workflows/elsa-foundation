@@ -49,8 +49,8 @@ internal sealed class StandaloneTriggerIngress<TSource>(BoundTriggerSource<TSour
         if (!context.SupportsResourceAuthorization || !await context.AuthorizeAsync(trigger, signal, cancellationToken))
             throw new TriggerOperationException("forbidden", "The current source is not authorized for this resource and signal.");
         var accepted = await admission.AdmitAsync(source.Descriptor, invocation, signal, cancellationToken, aggregate);
-        var selection = accepted.Item.SubscriptionDelivery!;
-        return new(accepted.Item.StandaloneIngress!.AdmissionId, accepted.Replayed, selection.Recipients.Select(item => item.SubscriptionId).ToArray(),
+        var selection = accepted.Item.SubscriptionDelivery;
+        return new(accepted.Item.OutboxItemId, accepted.Replayed, selection.Recipients.Select(item => item.SubscriptionId).ToArray(),
             selection.Refusals.Select(item => new StandaloneTriggerIngressRefusal(item.SubscriptionId, item.ReasonCode)).ToArray());
     }
 }

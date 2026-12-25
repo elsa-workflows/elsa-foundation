@@ -785,7 +785,6 @@ internal sealed class StartWorkflowTestRunRequestHandler(
                     tenantId: tenantId,
                     partition: partition,
                     authority: authority,
-                    startAuthority: null,
                     dispatchNestingDepth: 0,
                     testScope: testScope),
                 WorkflowExecutableReferenceScope.TestRun,

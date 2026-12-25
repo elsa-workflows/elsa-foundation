@@ -664,7 +664,6 @@ internal sealed class ActivityDraftTestRunService(
                     tenantId: receipt.TenantId,
                     partition: partition,
                     authority: null,
-                    startAuthority: null,
                     dispatchNestingDepth: 0,
                     testScope: testScope),
                 WorkflowExecutableReferenceScope.TestRun,

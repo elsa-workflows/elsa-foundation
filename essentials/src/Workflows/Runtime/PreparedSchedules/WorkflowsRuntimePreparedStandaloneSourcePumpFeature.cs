@@ -4,7 +4,6 @@ using Elsa.Tasks.Core;
 using Elsa.Tasks.Schedules;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -38,11 +37,7 @@ internal sealed class PreparedStandaloneSourcePump(IPersistenceScopeRunner scope
         await scopes.RunAsync(async (_, operation, token) =>
         {
             var processor = operation.ServiceProvider.GetRequiredService<IRuntimePostCommitOutboxProcessor>();
-            const string kind = RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind;
-            if (processor.SupportsSourceKind(RuntimeDeliverySourceKind.WorkflowCheckpoint) ||
-                !processor.SupportsSubscriptionDelivery(RuntimeDeliverySourceKind.StandaloneIngress, kind, RuntimeSubscriptionDelivery.CurrentVersion))
-                throw new InvalidOperationException("The standalone sweep requires the selected prepared-only Runtime outbox.");
-            await processor.ProcessAsync(new(BatchLimit, intentKind: kind), token);
+            await processor.ProcessAsync(BatchLimit, token);
         }, cancellationToken);
 
     protected override bool ShouldRethrowCancellation(OperationCanceledException exception, CancellationToken cancellationToken) =>

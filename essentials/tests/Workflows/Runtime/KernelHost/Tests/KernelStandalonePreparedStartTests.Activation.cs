@@ -102,7 +102,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var accepted = await Assert.Single(services.GetServices<IStandaloneScheduleSource>()).AdmitAsync(Persistence, orphan, token);
                 Assert.False(accepted.Replayed);
                 timerSourceId = accepted.Item.OutboxItemId;
-                Assert.Equal(timer.BuildOccurrenceKey(), accepted.Item.StandaloneIngress?.SourceKey);
+                Assert.Equal(timer.BuildOccurrenceKey(), accepted.Item.StandaloneIngress.SourceKey);
 
                 var published = await PublishAsync(services, replacement, publication.Revision, now, token);
                 Assert.NotEqual(publication.ActiveActivationId, published.ActiveActivationId);
@@ -111,11 +111,16 @@ public sealed partial class KernelStandalonePreparedStartTests
                 {
                     var firstProcessing = await ProcessAsync(services, token, limit: 1);
                     Assert.Equal(1, firstProcessing.FailedCount);
-                    var id = Assert.Single(firstProcessing.Items).OutboxItemId;
                     Assert.Equal(index + 1, recoverableProof.Births.Count);
-                    actorBySource.Add(id, recoverableProof.Births[index]);
-                    var pending = Assert.IsType<RuntimePostCommitOutboxItem>(await services.GetRequiredService<IRuntimeIngressDeliveryStore>()
-                        .FindDeliveryAsync(DeliveryScope, id, token));
+                    var attempted = new List<RuntimePostCommitOutboxItem>();
+                    foreach (var id in new[] { eventSourceId, timerSourceId }.Except(actorBySource.Keys, StringComparer.Ordinal))
+                    {
+                        var source = Assert.IsType<RuntimePostCommitOutboxItem>(await services.GetRequiredService<IRuntimeIngressDeliveryStore>()
+                            .FindDeliveryAsync(DeliveryScope, id, token));
+                        if (Progress(source).Phase != RuntimeRecipientPhase.Pending) attempted.Add(source);
+                    }
+                    var pending = Assert.Single(attempted);
+                    actorBySource.Add(pending.OutboxItemId, recoverableProof.Births[index]);
                     Assert.Null(Progress(pending).Receipt);
                     Assert.Equal(RuntimeRecipientPhase.DispatchCommitted, Progress(pending).Phase);
                 }
@@ -156,20 +161,19 @@ public sealed partial class KernelStandalonePreparedStartTests
                         .FindDeliveryAsync(DeliveryScope, id, token));
                     Assert.Equal(RuntimePostCommitOutboxStatus.Delivered, source.Status);
                     var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(source).Receipt);
-                    Assert.Equal(RuntimeTargetAcceptanceKind.PreparedActorBirth, receipt.Kind);
                     Assert.Equal(executable.Identity, receipt.Material);
-                    var recipient = Assert.Single(source.SubscriptionDelivery!.Recipients);
-                    var raw = await services.GetRequiredService<KernelRuns>().GetAsync(new(receipt.EvidenceId), token);
+                    var recipient = Assert.Single(source.SubscriptionDelivery.Recipients);
+                    var raw = await services.GetRequiredService<KernelRuns>().GetAsync(new(receipt.ActorReference), token);
                     Assert.False(raw.Missing);
                     Assert.Equal((executable.Identity.ArtifactId, Definition), (raw.Run?.Run.Workflow, raw.Run?.Run.Definition));
                     var projection = services.GetRequiredService<IRuntimePreparedStandaloneRunReader>();
                     var actor = Assert.IsType<WorkflowExecutionState>(await projection.ReadAsync(DeliveryScope, recipient, receipt, token));
-                    Assert.Equal(receipt.EvidenceId, actor.WorkflowExecutionId);
+                    Assert.Equal(receipt.ActorReference, actor.WorkflowExecutionId);
                     Assert.Equal(recipient.SourceProvenance, actor.PinnedSource);
                     Assert.Null(await projection.ReadAsync(new(new("other"), "other"), recipient, receipt, token));
                     Assert.Equal(actorBySource[id], actor.WorkflowExecutionId);
                 }
-                Assert.Equal(0, (await ProcessAsync(services, token)).AttemptedCount);
+                Assert.Equal(new RuntimePostCommitOutboxProcessResult(0, 0, 0), await ProcessAsync(services, token));
                 await host.StartAsync(token);
                 using var http = new HttpClient { BaseAddress = new Uri(host.Urls.Single()) };
                 await AssertDeliveryAsync(http, EventId, actorBySource[eventSourceId], denyRun: false, token);
@@ -254,8 +258,7 @@ public sealed partial class KernelStandalonePreparedStartTests
     }
 
     private static ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(IServiceProvider services, CancellationToken token, int limit = 10) =>
-        services.GetRequiredService<IRuntimePostCommitOutboxProcessor>().ProcessAsync(
-            new(limit, intentKind: RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind), token);
+        services.GetRequiredService<IRuntimePostCommitOutboxProcessor>().ProcessAsync(limit, token);
 
     private const string DeliveryAuth = "StandaloneDeliveryFixture";
 

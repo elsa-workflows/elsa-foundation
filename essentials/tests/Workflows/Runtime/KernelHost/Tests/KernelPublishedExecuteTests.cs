@@ -1795,7 +1795,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: selected.Partition,
                     authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                         new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
-                    startAuthority: null, dispatchNestingDepth: 0, testScope: selected,
+                    dispatchNestingDepth: 0, testScope: selected,
                     triggerMetadata: httpStimulus is null ? null : new Dictionary<string, string> { ["http:responseMode"] = "Sync" });
                 return (selected, reference, start);
             }
@@ -1835,7 +1835,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
                     authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                         new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
-                    startAuthority: null, dispatchNestingDepth: 0, testScope: test);
+                    dispatchNestingDepth: 0, testScope: test);
                 var dispatcher = author.GetRequiredService<IWorkflowDirectTestRunDispatcher>();
                 var interrupted = new TaskCompletionSource<RuntimeKernelExecutablePin>();
                 if (interruptAfterPin)

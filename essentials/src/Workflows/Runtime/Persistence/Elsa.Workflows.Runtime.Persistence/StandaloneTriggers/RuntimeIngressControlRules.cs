@@ -8,9 +8,9 @@ internal static class RuntimeIngressControlRules
     internal static RuntimeIngressControlResult? Replay(RuntimePostCommitOutboxItem item, RuntimeIngressControlRequest request)
     {
         RuntimeIngressAdmissionValidation.CheckSource(item, request.Scope);
-        var delivery = item.SubscriptionDelivery!;
+        var delivery = item.SubscriptionDelivery;
         if (item.SourceFingerprint != request.SourceFingerprint || delivery.SelectionFingerprint != request.SelectionFingerprint ||
-            !BelongsTo(item, request.TriggerId)) throw Conflict();
+            item.StandaloneIngress.TriggerId != request.TriggerId) throw Conflict();
         ArgumentException.ThrowIfNullOrWhiteSpace(request.ActorId); ArgumentException.ThrowIfNullOrWhiteSpace(request.RequestId);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.RequestFingerprint);
         ArgumentNullException.ThrowIfNull(request.Recipients);
@@ -29,7 +29,7 @@ internal static class RuntimeIngressControlRules
     internal static RuntimeIngressControlResult Apply(RuntimePostCommitOutboxItem item, RuntimeIngressControlRequest request, DateTimeOffset now)
     {
         if (Replay(item, request) is { } replay) return replay;
-        var delivery = item.SubscriptionDelivery!;
+        var delivery = item.SubscriptionDelivery;
         var facts = delivery.ControlFacts ?? new([], []);
         if (!Enum.IsDefined(request.Kind) || request.Recipients.Count == 0 || request.Recipients.Count > 500 ||
             request.Recipients.Select(recipient => recipient.RecipientId).Distinct(StringComparer.Ordinal).Count() != request.Recipients.Count)
@@ -38,7 +38,7 @@ internal static class RuntimeIngressControlRules
         {
             var recipient = delivery.Recipients.SingleOrDefault(recipient => recipient.RecipientId == expected.RecipientId);
             var progress = delivery.Progress.SingleOrDefault(progress => progress.RecipientId == expected.RecipientId);
-            if (recipient is null || progress is null || !BelongsTo(item, recipient, request.TriggerId) ||
+            if (recipient is null || progress is null ||
                 RuntimeIngressInspection.ProgressFingerprint(progress) != expected.ProgressFingerprint) throw Conflict();
         }
         var outcomes = new List<RuntimeIngressRecipientControlResult>();
@@ -74,8 +74,7 @@ internal static class RuntimeIngressControlRules
         delivery = delivery.WithControlFacts(new(facts.Receipts.Append(receipt).ToArray(), facts.Transport));
         var replacement = item.WithSubscriptionDelivery(delivery);
         if (retry) replacement = Reopen(replacement, now);
-        else if (item.StandaloneIngress is not null && delivery.Progress.All(progress => progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch) &&
-            (delivery.WaitDelivery?.Recipients.Count ?? 0) == 0) replacement = CancelSource(replacement);
+        else if (delivery.Progress.All(progress => progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch)) replacement = CancelSource(replacement);
         return new(replacement, receipt, false);
     }
 
@@ -88,19 +87,13 @@ internal static class RuntimeIngressControlRules
             observation.ObservedAt == default || observation.ObservedAt == DateTimeOffset.MaxValue ||
             observation.StatusCode is < 100 or > 599 || observation.ExchangeId.Length > 128)
             throw new ArgumentException("The transport observation is invalid.", nameof(observation));
-        var delivery = item.SubscriptionDelivery!;
+        var delivery = item.SubscriptionDelivery;
         var facts = delivery.ControlFacts ?? new([], []);
         var history = facts.Transport.Where(previous => previous.ExchangeId == observation.ExchangeId).ToArray();
         if (history.Any(previous => previous.State == observation.State && previous.StatusCode == observation.StatusCode)) return item;
         if (history.Any(previous => previous.State is not (RuntimeIngressTransportState.AwaitingResponse or RuntimeIngressTransportState.ReceiptUnknown))) return item;
         return item.WithSubscriptionDelivery(delivery.WithControlFacts(new(facts.Receipts, facts.Transport.Append(observation).ToArray())));
     }
-
-    internal static bool BelongsTo(RuntimePostCommitOutboxItem item, string triggerId) => item.StandaloneIngress?.TriggerId == triggerId ||
-        item.SubscriptionDelivery?.ResourceCaptures?.Any(capture => capture.TriggerId == triggerId) == true;
-    internal static bool BelongsTo(RuntimePostCommitOutboxItem item, RuntimeSubscriptionRecipient recipient, string triggerId) =>
-        item.StandaloneIngress?.TriggerId == triggerId || item.SubscriptionDelivery?.ResourceCaptures?.Any(capture =>
-            capture.TriggerId == triggerId && capture.SubscriptionIds.Contains(recipient.SubscriptionId, StringComparer.Ordinal)) == true;
 
     internal static RuntimePostCommitOutboxItem CancelSource(RuntimePostCommitOutboxItem item) => Copy(item, RuntimePostCommitOutboxStatus.Cancelled,
         null, checked(item.DeliveryFencingToken + 1));
@@ -110,9 +103,7 @@ internal static class RuntimeIngressControlRules
     private static string ContentFingerprint(RuntimeIngressControlRequest request) => request.ComputeContentFingerprint();
 
     private static RuntimePostCommitOutboxItem Copy(RuntimePostCommitOutboxItem item, RuntimePostCommitOutboxStatus status,
-        DateTimeOffset? availableAt, long fence) => new(item.OutboxItemId, item.Intent, status, item.RecordedAt, availableAt,
-        item.RetryPolicy, item.DeliveryAttemptCount, null, null, item.DeliveredAt, item.LastFailureMessage, item.Metadata,
-        fence, null, item.StimulusDeliveryProtocolVersion, item.StimulusDeliverySourceScope, item.RecipientSnapshot,
-        item.StandaloneIngress, item.SubscriptionDeliveryProtocolVersion, item.SubscriptionDelivery, item.SavedStimulusStarts);
+        DateTimeOffset? availableAt, long fence) => new(item.StandaloneIngress, item.SubscriptionDelivery, status, availableAt,
+        item.DeliveryAttemptCount, lastFailureMessage: item.LastFailureMessage, deliveryFencingToken: fence);
     private static TriggerOperationException Conflict() => new("conflict", "The delivery or reviewed recipient state changed; reload it.");
 }

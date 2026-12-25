@@ -52,39 +52,3 @@ public sealed record WorkflowExecutionAlterationCapturePage(
     IReadOnlyList<WorkflowExecutionState> Items,
     string? NextCursor,
     bool HasNext);
-
-/// <summary>Terminal job evidence that must travel with the workflow checkpoint.</summary>
-public sealed record WorkflowAlterationJobTerminalChange
-{
-    public WorkflowAlterationJobTerminalChange(
-        string jobId,
-        string claimToken,
-        WorkflowAlterationJobStatus status,
-        IReadOnlyCollection<WorkflowAlterationOutcome> outcomes,
-        string checkpointCommitId,
-        DateTimeOffset completedAt,
-        WorkflowAlterationSafeFailure? safeFailure = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(claimToken);
-        ArgumentException.ThrowIfNullOrWhiteSpace(checkpointCommitId);
-        ArgumentNullException.ThrowIfNull(outcomes);
-        if (status is not (WorkflowAlterationJobStatus.Succeeded or WorkflowAlterationJobStatus.Failed))
-            throw new ArgumentOutOfRangeException(nameof(status), "Checkpoint evidence can terminalize only succeeded or failed actor jobs.");
-        JobId = jobId;
-        ClaimToken = claimToken;
-        Status = status;
-        Outcomes = outcomes;
-        CheckpointCommitId = checkpointCommitId;
-        CompletedAt = completedAt;
-        SafeFailure = safeFailure;
-    }
-
-    public string JobId { get; }
-    public string ClaimToken { get; }
-    public WorkflowAlterationJobStatus Status { get; }
-    public IReadOnlyCollection<WorkflowAlterationOutcome> Outcomes { get; }
-    public string CheckpointCommitId { get; }
-    public DateTimeOffset CompletedAt { get; }
-    public WorkflowAlterationSafeFailure? SafeFailure { get; }
-}

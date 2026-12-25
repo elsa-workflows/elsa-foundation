@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -16,7 +17,7 @@ internal static class WorkflowStartAdmission
     {
         var context = new WorkflowExecutableStartPolicyContext(
             executable,
-            request.StartAuthority?.Kind ?? WorkflowExecutableStartAuthorityKind.LiveReference,
+            WorkflowExecutableStartAuthorityKind.LiveReference,
             request.RequestedBy,
             request.Authority,
             request.RunKind,
@@ -40,7 +41,7 @@ internal static class WorkflowStartAdmission
     internal static IReadOnlyDictionary<string, JsonElement> ApplyInputContract(WorkflowExecutable executable,
         IReadOnlyDictionary<string, object?> inputs, IWorkflowExecutableInputValidator? inputValidator)
     {
-        var supplied = WorkflowExecutionStartCommandPayload.ToJsonValues(inputs);
+        var supplied = ToJsonValues(inputs);
         if (executable.InputContract is not { } contract || inputValidator is null)
             return supplied;
 
@@ -55,4 +56,10 @@ internal static class WorkflowStartAdmission
 
         return validation.NormalizedInputs;
     }
+
+    internal static IReadOnlyDictionary<string, JsonElement> ToJsonValues(IReadOnlyDictionary<string, object?> values) =>
+        values.ToDictionary(
+            item => item.Key,
+            item => item.Value is JsonElement json ? json.Clone() : JsonConversionContract.SerializeToElement(item.Value, item.Value?.GetType() ?? typeof(object)),
+            StringComparer.Ordinal);
 }

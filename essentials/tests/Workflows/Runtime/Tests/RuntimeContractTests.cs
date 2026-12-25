@@ -5,7 +5,6 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Services.Checkpoints;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Tests;
@@ -153,47 +152,6 @@ public sealed class RuntimeContractTests
     }
 
     [Fact]
-    public void SchedulerState_ReferencesExecutableNodesAndActivityExecutions()
-    {
-        var scheduler = new SchedulerState(
-            workflowExecutionId: "wfexec-1",
-            version: 3,
-            pendingWork:
-            [
-                new ScheduledActivityWorkItem(
-                    WorkItemId: "work-1",
-                    WorkflowExecutionId: "wfexec-1",
-                    ExecutableNodeId: "node-runtime-1",
-                    ActivityExecutionId: "actexec-1",
-                    SchedulingActivityExecutionId: "actexec-root",
-                    BranchId: "branch-a",
-                    IterationId: "iteration-4",
-                    EnqueuedAt: DateTimeOffset.UtcNow,
-                    Reason: "ActivityScheduled")
-            ],
-            pendingContinuations: [],
-            volatileWaits:
-            [
-                new VolatileWaitRegistration(
-                    waitId: "wait-1",
-                    workflowExecutionId: "wfexec-1",
-                    activityExecutionId: "actexec-1",
-                    branchId: "branch-a",
-                    registeredAt: DateTimeOffset.UtcNow,
-                    expiresAt: DateTimeOffset.UtcNow.AddSeconds(5),
-                    awaitableKind: "timer",
-                    status: VolatileWaitStatus.Registered,
-                    hostShutdownBehavior: VolatileWaitHostShutdownBehavior.CancelWait,
-                    cancellationBehavior: VolatileWaitCancellationBehavior.CancelWait)
-            ]);
-
-        var workItem = Assert.Single(scheduler.PendingWork);
-        Assert.Equal("node-runtime-1", workItem.ExecutableNodeId);
-        Assert.Equal("actexec-1", workItem.ActivityExecutionId);
-        Assert.DoesNotContain("authored", workItem.ExecutableNodeId, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void DurableValueState_UsesDeclaredLifecycleAndStorageBoundary()
     {
         var state = new DurableValueState(
@@ -248,18 +206,6 @@ public sealed class RuntimeContractTests
             DurableValueStorage.Inline,
             Json("""{"value":1}"""),
             externalReference));
-    }
-
-    [Fact]
-    public void CheckpointNameCollection_ContainsEveryDeclaredCheckpointConstant()
-    {
-        var declaredNames = typeof(RuntimeCheckpointNames)
-            .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
-            .Where(field => field is { IsLiteral: true, IsInitOnly: false } && field.FieldType == typeof(string))
-            .Select(field => (string)field.GetRawConstantValue()!)
-            .ToArray();
-
-        Assert.Equal(declaredNames.Order(StringComparer.Ordinal), RuntimeCheckpointNames.All);
     }
 
     [Fact]

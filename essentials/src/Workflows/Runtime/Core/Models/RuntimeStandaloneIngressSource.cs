@@ -5,13 +5,6 @@ using Elsa.Primitives.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-/// <summary>Actual origin of durable work, distinct from workflow checkpoint provenance.</summary>
-public enum RuntimeDeliverySourceKind
-{
-    WorkflowCheckpoint,
-    StandaloneIngress
-}
-
 public enum RuntimeIngressAdmissionPolicy
 {
     RequireAll,
@@ -23,17 +16,16 @@ public enum RuntimeIngressAdmissionPolicy
 public sealed class RuntimeStandaloneIngressSource
 {
     public const int CurrentVersion = 1;
-    public const string StandaloneTriggerDeliveryKind = "Elsa.StandaloneTrigger.Dispatch";
 
     [JsonConstructor]
-    public RuntimeStandaloneIngressSource(int version, string admissionId, string logicalIntentId, DateTimeOffset recordedAt,
+    public RuntimeStandaloneIngressSource(int version, DateTimeOffset recordedAt,
         PersistenceScope scope, string? tenantId, WorkflowExecutionPartition partition, string triggerId,
         long triggerRevision, long associationGeneration, string sourceFamily, string sourceKey, string requestFingerprint,
         ValueTypeDescriptor payloadSchema, JsonElement canonicalPayload, RuntimeIngressAdmissionPolicy admissionPolicy,
-        WorkflowExecutionAuthoritySnapshot sourceActorAttribution, string deliveryKind = StandaloneTriggerDeliveryKind)
+        WorkflowExecutionAuthoritySnapshot sourceActorAttribution)
     {
         if (version != CurrentVersion) throw new NotSupportedException($"Standalone ingress source version '{version}' is unsupported.");
-        foreach (var text in new[] { admissionId, logicalIntentId, triggerId, sourceFamily, sourceKey, deliveryKind })
+        foreach (var text in new[] { triggerId, sourceFamily, sourceKey })
             RuntimeDeliveryFingerprint.Text(text, nameof(text));
         ArgumentNullException.ThrowIfNull(scope); ArgumentNullException.ThrowIfNull(partition);
         ArgumentNullException.ThrowIfNull(payloadSchema); ArgumentNullException.ThrowIfNull(sourceActorAttribution);
@@ -47,21 +39,18 @@ public sealed class RuntimeStandaloneIngressSource
         if (triggerRevision <= 0) throw new ArgumentOutOfRangeException(nameof(triggerRevision));
         if (associationGeneration < 0) throw new ArgumentOutOfRangeException(nameof(associationGeneration));
         if (!Enum.IsDefined(admissionPolicy)) throw new ArgumentOutOfRangeException(nameof(admissionPolicy));
-        RuntimePostCommitIntent.ValidateKind(deliveryKind, nameof(deliveryKind));
         RuntimeDeliveryFingerprint.Hash(requestFingerprint, nameof(requestFingerprint));
         if (canonicalPayload.ValueKind == JsonValueKind.Undefined) throw new ArgumentException("Ingress payload must be defined.", nameof(canonicalPayload));
-        Version = version; AdmissionId = admissionId; LogicalIntentId = logicalIntentId; RecordedAt = recordedAt;
+        Version = version; RecordedAt = recordedAt;
         Scope = scope; TenantId = tenantId; Partition = partition; TriggerId = triggerId; TriggerRevision = triggerRevision;
         AssociationGeneration = associationGeneration; SourceFamily = sourceFamily; SourceKey = sourceKey;
         RequestFingerprint = requestFingerprint; PayloadSchema = payloadSchema; CanonicalPayload = canonicalPayload.Clone();
-        AdmissionPolicy = admissionPolicy; SourceActorAttribution = sourceActorAttribution; DeliveryKind = deliveryKind;
+        AdmissionPolicy = admissionPolicy; SourceActorAttribution = sourceActorAttribution;
         // Eager validation rejects duplicate JSON fields and a wire that cannot preserve the accepted source.
         _ = Fingerprint;
     }
 
     public int Version { get; }
-    public string AdmissionId { get; }
-    public string LogicalIntentId { get; }
     public DateTimeOffset RecordedAt { get; }
     public PersistenceScope Scope { get; }
     public string? TenantId { get; }
@@ -76,7 +65,6 @@ public sealed class RuntimeStandaloneIngressSource
     public JsonElement CanonicalPayload { get; }
     public RuntimeIngressAdmissionPolicy AdmissionPolicy { get; }
     public WorkflowExecutionAuthoritySnapshot SourceActorAttribution { get; }
-    public string DeliveryKind { get; }
 
     [JsonIgnore]
     public string Fingerprint => RuntimeDeliveryFingerprint.Compute("elsa.runtime.standalone-ingress.v1", this);

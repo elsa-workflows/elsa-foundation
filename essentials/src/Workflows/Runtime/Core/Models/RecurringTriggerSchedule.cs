@@ -6,11 +6,8 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>
 /// A durable, persisted recurring start schedule for a Timer/Cron start-trigger activity in a published
-/// workflow (on the trigger-stimulus seam). Unlike a <see cref="DurableTimer"/> — which resumes one suspended
-/// execution at a one-shot deadline — a recurring schedule has <b>no execution id</b>: it starts a <i>new</i>
-/// workflow instance every time it fires. The hosted recurring-trigger pump reads due schedules and dispatches
-/// the start stimulus identified by (<see cref="StimulusType"/>, <see cref="StimulusHash"/>) through the
-/// stimulus router in start-only mode.
+/// workflow. It starts a <i>new</i> workflow instance every time it fires. The hosted recurring-trigger pump reads
+/// due schedules and accepts one trigger signal per occurrence.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -126,14 +123,11 @@ public sealed record RecurringTriggerSchedule(
     /// The idempotency key every fire of the occurrence in <see cref="NextOccurrence"/> carries (#2198). A slot-scoped
     /// schedule keys the occurrence by its trigger, <c>recurring:{slotId}:{executableNodeId}:{stimulusHash}:{occurrenceTicks}</c>
     /// with each id escaped as <see cref="BuildId(string,string)"/> escapes it, so every publication of the slot names one
-    /// occurrence alike; its fire starts under the artifact-free <see cref="KeyedWorkflowStartIdentity.ForOccurrence"/>. A
-    /// schedule without a slot (legacy artifact-scoped indexing) keeps <c>recurring:{ScheduleId}:{occurrenceTicks}</c> and the
-    /// per-artifact <see cref="KeyedWorkflowStartIdentity.For"/>.
+    /// occurrence alike. A schedule without a slot (artifact-scoped indexing) uses <c>recurring:{ScheduleId}:{occurrenceTicks}</c>.
     /// </summary>
     /// <remarks>
-    /// <b>Frozen.</b> The key is the input of a persisted keyed-start identity, and a repeated fire is recognized only by
-    /// deriving the same key again, so changing it silently starts every repeated occurrence a second time.
-    /// <c>KeyedWorkflowStartIdentityTests</c> pins it.
+    /// <b>Frozen.</b> A repeated fire is recognized only by deriving the same key again, so changing it silently starts
+    /// every repeated occurrence a second time.
     /// </remarks>
     public string BuildOccurrenceKey() =>
         Resource is { } owner

@@ -50,7 +50,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var prepared = request is { TriggerNodeId: not null, IdempotencyKey: not null, WorkflowExecutionId: not null };
         if (requiredScope != WorkflowExecutableReferenceScope.TestRun || (!ordinary && !prepared) ||
             request is not { RunKind: WorkflowRunKind.TestRun, TestScope: { } test, SourceSelection.SourceReferenceId: { },
-                DispatchNestingDepth: 0, ParentWorkflowExecutionId: null, StartAuthority: null } ||
+                DispatchNestingDepth: 0, ParentWorkflowExecutionId: null } ||
             (test.TenantId ?? PersistenceScope.DefaultValue) != persistence.Value)
             throw new InvalidOperationException("The direct Test Run must select an exact source and the owning Runtime scope.");
 

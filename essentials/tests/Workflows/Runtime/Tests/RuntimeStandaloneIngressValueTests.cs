@@ -18,50 +18,35 @@ public sealed class RuntimeStandaloneIngressValueTests
     private const string Hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     [Fact]
-    public void WorkflowWire_RemainsTheHistoricalByteSequence()
-    {
-        var item = new RuntimePostCommitOutboxItem("commit:intent", new("intent", "workflow", "Test.Kind", Now, null, "key", null),
-            RuntimePostCommitOutboxStatus.Pending, Now, Now);
-        const string expected = """
-            {"outboxItemId":"commit:intent","intent":{"intentId":"intent","workflowExecutionId":"workflow","kind":"Test.Kind","recordedAt":"2026-11-06T00:00:00+00:00","activityExecutionId":null,"idempotencyKey":"key","payload":null,"metadata":{},"dependsOnWaitRegistrationId":null,"waitFailurePolicy":null,"isWaitDependent":false,"notBefore":null},"status":0,"recordedAt":"2026-11-06T00:00:00+00:00","availableAt":"2026-11-06T00:00:00+00:00","retryPolicy":{"maxAttempts":0,"delay":null,"retryUntilAcknowledged":false,"metadata":{}},"deliveryAttemptCount":0,"deliveringOwnerId":null,"deliveryStartedAt":null,"deliveredAt":null,"lastFailureMessage":null,"metadata":{},"deliveryFencingToken":0,"deliveryVisibleAfter":null,"isTerminal":false}
-            """;
-        Assert.Equal(expected, JsonSerializer.Serialize(item, Json));
-        Assert.True(item.IsEquivalentTo(JsonSerializer.Deserialize<RuntimePostCommitOutboxItem>(expected, Json)));
-    }
-
-    [Fact]
-    public void ExternalSource_RoundTripsWithoutAnyWorkflowIntentOrCheckpoint()
+    public void AcceptedRequest_RoundTrips()
     {
         var item = Pending();
         var wire = JsonSerializer.Serialize(item, Json);
-        using var document = JsonDocument.Parse(wire);
-        Assert.False(document.RootElement.TryGetProperty("intent", out _));
-        Assert.True(document.RootElement.TryGetProperty("standaloneIngress", out _));
         var restored = JsonSerializer.Deserialize<RuntimePostCommitOutboxItem>(wire, Json)!;
-        Assert.Null(restored.Intent);
-        Assert.Null(restored.WorkflowExecutionId);
-        Assert.Equal(RuntimeDeliverySourceKind.StandaloneIngress, restored.SourceKind);
+        Assert.Equal(item.OutboxItemId, restored.OutboxItemId);
         Assert.True(item.IsEquivalentTo(restored));
-        Assert.Throws<InvalidOperationException>(() => restored.RequireWorkflowIntent());
     }
 
     [Fact]
-    public void Admission_RejectsAnEmptyAcceptedSetOrFalseRequireAllPartialSuccess()
+    public void Only_a_require_all_source_refuses_a_partial_selection()
     {
-        var source = Source();
-        var empty = new RuntimeSubscriptionDelivery(1, source.OutboxItemId, source.Fingerprint, Scope, [], [], []);
-        Assert.Throws<ArgumentException>(() => RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, empty, Retry()));
-        var partial = Delivery(source, [new("other", 1, "input", "missing-required-input")]);
-        Assert.Throws<ArgumentException>(() => RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, partial, Retry()));
-        var accepting = Source(policy: RuntimeIngressAdmissionPolicy.AcceptAvailable);
-        var accepted = RuntimePostCommitOutboxItem.CreateStandaloneIngress(accepting,
-            Delivery(accepting, [new("other", 1, "input", "missing-required-input")]), Retry());
-        Assert.Single(accepted.SubscriptionDelivery!.Refusals);
-        var independent = Source(policy: RuntimeIngressAdmissionPolicy.Independent);
-        var independentAdmission = RuntimePostCommitOutboxItem.CreateStandaloneIngress(independent,
-            Delivery(independent, [new("other", 1, "publication", "unpublished")]), Retry());
-        Assert.Single(independentAdmission.SubscriptionDelivery!.Recipients);
-        Assert.Single(independentAdmission.SubscriptionDelivery.Refusals);
+        IReadOnlyList<RuntimeSubscriptionRefusal> refusals = [new("other", 1, "input", "missing-required-input")];
+        var strict = Source();
+        Assert.Throws<ArgumentException>(() => RuntimePostCommitOutboxItem.CreateStandaloneIngress(strict, Delivery(strict, refusals)));
+        foreach (var policy in new[] { RuntimeIngressAdmissionPolicy.AcceptAvailable, RuntimeIngressAdmissionPolicy.Independent })
+        {
+            var source = Source(policy: policy);
+            Assert.Single(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, Delivery(source, refusals)).SubscriptionDelivery.Refusals);
+        }
+    }
+
+    [Fact]
+    public void A_request_that_every_subscription_refused_is_accepted_and_already_settled()
+    {
+        var source = Source(policy: RuntimeIngressAdmissionPolicy.Independent);
+        var refused = new RuntimeSubscriptionDelivery(1, source.OutboxItemId, source.Fingerprint, Scope, [],
+            [new("other", 1, "publication", "unpublished")], []);
+        Assert.True(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, refused).SubscriptionDelivery.IsSettled);
     }
 
     [Fact]
@@ -90,15 +75,14 @@ public sealed class RuntimeStandaloneIngressValueTests
         Assert.Equal(absent.OutboxItemId, Source(tenantId: null).OutboxItemId);
         Assert.Equal(absent.RequestFingerprint, Source(tenantId: null).RequestFingerprint);
 
-        var absentItem = RuntimePostCommitOutboxItem.CreateStandaloneIngress(absent, Delivery(absent), Retry());
-        var namedItem = RuntimePostCommitOutboxItem.CreateStandaloneIngress(named, Delivery(named), Retry());
-        var absentRecipient = Assert.Single(absentItem.SubscriptionDelivery!.Recipients);
-        var namedRecipient = Assert.Single(namedItem.SubscriptionDelivery!.Recipients);
+        var absentItem = RuntimePostCommitOutboxItem.CreateStandaloneIngress(absent, Delivery(absent));
+        var namedItem = RuntimePostCommitOutboxItem.CreateStandaloneIngress(named, Delivery(named));
+        var absentRecipient = Assert.Single(absentItem.SubscriptionDelivery.Recipients);
+        var namedRecipient = Assert.Single(namedItem.SubscriptionDelivery.Recipients);
         var absentSeal = Seal(absentItem, absentRecipient);
         var namedSeal = Seal(namedItem, namedRecipient);
         var namedReceipt = new RuntimeTargetAcceptanceReceipt(namedRecipient.RecipientId, namedSeal.Fingerprint,
-            namedRecipient.StartIdentity, namedRecipient.Material, RuntimeTargetAcceptanceKind.SchedulerCommand,
-            namedRecipient.StartIdentity.CommandId, Now);
+            namedRecipient.StartIdentity, namedRecipient.Material, "actor", Now);
         var absentProgress = Assert.Single(absentItem.SubscriptionDelivery.Progress).CommitDispatch(absentSeal);
         Assert.Throws<ArgumentException>(() => absentProgress.AcceptTarget(namedReceipt));
     }
@@ -124,7 +108,7 @@ public sealed class RuntimeStandaloneIngressValueTests
     public void CancelAndSeal_HaveOneIrreversibleWinner_AndClaimsPreserveIt()
     {
         var item = Pending();
-        var delivery = item.SubscriptionDelivery!;
+        var delivery = item.SubscriptionDelivery;
         var recipient = Assert.Single(delivery.Recipients);
         var pending = Assert.Single(delivery.Progress);
         var seal = Seal(item, recipient);
@@ -134,9 +118,9 @@ public sealed class RuntimeStandaloneIngressValueTests
         var sealedItem = item.WithSubscriptionDelivery(delivery.WithProgress(committed));
         var claim = RuntimePostCommitOutboxClaimTransitions.Claim(sealedItem, new("owner", Now, TimeSpan.FromMinutes(1), 1));
         var renewed = RuntimePostCommitOutboxClaimTransitions.Renew(claim.Item, claim, Now.AddSeconds(30), TimeSpan.FromMinutes(1))!;
-        Assert.Equal(seal.Fingerprint, Assert.Single(renewed.Item.SubscriptionDelivery!.Progress).Seal!.Fingerprint);
+        Assert.Equal(seal.Fingerprint, Assert.Single(renewed.Item.SubscriptionDelivery.Progress).Seal!.Fingerprint);
         Assert.Throws<ArgumentException>(() => RuntimePostCommitOutboxClaimTransitions.Complete(renewed.Item, renewed,
-            new(item.OutboxItemId, RuntimePostCommitOutboxStatus.Delivered, Now.AddSeconds(31))));
+            new(RuntimePostCommitOutboxStatus.Delivered, Now.AddSeconds(31))));
         Assert.Throws<InvalidOperationException>(() => sealedItem.WithSubscriptionDelivery(delivery));
     }
 
@@ -144,15 +128,15 @@ public sealed class RuntimeStandaloneIngressValueTests
     public void SealedAuthority_SurvivesClaimExpiry_WithoutCarryingAClaimToken()
     {
         var item = Pending();
-        var recipient = Assert.Single(item.SubscriptionDelivery!.Recipients);
+        var recipient = Assert.Single(item.SubscriptionDelivery.Recipients);
         var seal = Seal(item, recipient);
         var original = item.WithSubscriptionDelivery(item.SubscriptionDelivery.WithProgress(new(recipient.RecipientId, RuntimeRecipientPhase.DispatchCommitted, seal)));
         var first = RuntimePostCommitOutboxClaimTransitions.Claim(original, new("first", Now, TimeSpan.FromSeconds(1), 1));
         var next = RuntimePostCommitOutboxClaimTransitions.Claim(first.Item, new("peer", Now.AddSeconds(2), TimeSpan.FromMinutes(1), 1));
         Assert.NotEqual(first.FencingToken, next.FencingToken);
-        Assert.Equal(seal.Fingerprint, Assert.Single(next.Item.SubscriptionDelivery!.Progress).Seal!.Fingerprint);
+        Assert.Equal(seal.Fingerprint, Assert.Single(next.Item.SubscriptionDelivery.Progress).Seal!.Fingerprint);
         Assert.Throws<RuntimePostCommitOutboxStaleClaimException>(() => RuntimePostCommitOutboxClaimTransitions.Complete(next.Item, first,
-            new(item.OutboxItemId, RuntimePostCommitOutboxStatus.FailedFinal, Now.AddSeconds(3), "failure")));
+            new(RuntimePostCommitOutboxStatus.FailedFinal, Now.AddSeconds(3), "failure")));
     }
 
     [Theory]
@@ -179,7 +163,7 @@ public sealed class RuntimeStandaloneIngressValueTests
         var receipt = new RuntimeIngressControlReceipt("actor", "request", Hash, RuntimeIngressControlKind.CancelPendingRecipients, Now, outcomes);
         var facts = new RuntimeIngressControlFacts([receipt], []);
         var item = Pending();
-        var captured = item.WithSubscriptionDelivery(item.SubscriptionDelivery!.WithControlFacts(facts));
+        var captured = item.WithSubscriptionDelivery(item.SubscriptionDelivery.WithControlFacts(facts));
         var fingerprint = RuntimeIngressInspection.DeliveryFingerprint(captured);
         outcomes[0] = original with { Outcome = RuntimeIngressControlOutcome.DispatchCommitted };
         outcomes.Clear();
@@ -187,7 +171,7 @@ public sealed class RuntimeStandaloneIngressValueTests
         Assert.Equal(fingerprint, RuntimeIngressInspection.DeliveryFingerprint(captured));
         var changed = new RuntimeIngressControlFacts([receipt], []);
         Assert.Throws<InvalidOperationException>(() => changed.EnsurePreserves(facts));
-        Assert.Throws<InvalidOperationException>(() => captured.WithSubscriptionDelivery(captured.SubscriptionDelivery!.WithControlFacts(changed)));
+        Assert.Throws<InvalidOperationException>(() => captured.WithSubscriptionDelivery(captured.SubscriptionDelivery.WithControlFacts(changed)));
     }
 
     private static string NumericFingerprint(string token)
@@ -205,12 +189,12 @@ public sealed class RuntimeStandaloneIngressValueTests
         var payload = JsonSerializer.SerializeToElement(new { value = 42 });
         var actor = new WorkflowExecutionAuthoritySnapshot("standalone-trigger", "source-actor");
         var fingerprint = RuntimeStandaloneIngressSource.ComputeRequestFingerprint(scope, tenantId, "trigger", "Test.Source", "request", schema, payload, actor);
-        return new(1, "admission", "dispatch", Now, scope, tenantId, Partition, "trigger", 1, 1, "Test.Source", "request", fingerprint,
+        return new(1, Now, scope, tenantId, Partition, "trigger", 1, 1, "Test.Source", "request", fingerprint,
             schema, payload, policy, actor);
     }
 
     private static RuntimeSubscriptionRecipient Recipient(RuntimeStandaloneIngressSource source, string id = "subscription") =>
-        new(id, id, 1, 1, "definition", "native", "slot", 1, "activation",
+        new(id, id, 1, 1, "definition", "slot", 1, "activation",
             new("artifact", "material-producer", "material-version", "1", Hash),
             new("reference", "Published", "publication", "1", "definition", "version", "1", "activation", "slot"),
             Hash, 1, 1, new Dictionary<string, JsonElement> { ["value"] = JsonSerializer.SerializeToElement(42) },
@@ -221,10 +205,8 @@ public sealed class RuntimeStandaloneIngressValueTests
         var recipient = Recipient(source);
         return new(1, source.OutboxItemId, source.Fingerprint, source.Scope, [recipient], refusals ?? [], [new(recipient.RecipientId, RuntimeRecipientPhase.Pending)]);
     }
-    private static RuntimePostCommitOutboxItem Pending() { var source = Source(); return RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, Delivery(source), Retry()); }
-    private static RuntimePostCommitRetryPolicy Retry() => RuntimePostCommitRetryPolicy.UntilAcknowledged(TimeSpan.FromSeconds(1));
+    private static RuntimePostCommitOutboxItem Pending() { var source = Source(); return RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, Delivery(source)); }
     private static RuntimeDispatchSeal Seal(RuntimePostCommitOutboxItem item, RuntimeSubscriptionRecipient recipient) =>
-        new(1, item.OutboxItemId, item.SourceFingerprint, item.SubscriptionDelivery!.SelectionFingerprint,
-            recipient.RecipientId, recipient.StartIdentity, Now, "native-start", 1, JsonSerializer.SerializeToElement(new { value = 42 }));
-
+        new(item.OutboxItemId, item.SourceFingerprint, item.SubscriptionDelivery.SelectionFingerprint,
+            recipient.RecipientId, recipient.Fingerprint, recipient.StartIdentity, Now);
 }

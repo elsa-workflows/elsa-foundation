@@ -35,25 +35,6 @@ def numbers(value):
     return value
 
 
-def event(payload=None, has_payload=False, ancestry=None, occurrence=None, bookmark=False):
-    value = {key: opaque(text) for key, text in dict(
-        historyEventId='event', workflowExecutionId='run', name='BookmarkConsumed' if bookmark else 'ActivityStarted',
-        activityExecutionId='activity', executableNodeId='node', checkpointId='checkpoint', incidentId=None,
-        bookmarkId='bookmark' if bookmark else None, attemptId=None, parentActivityExecutionId=None,
-        executionScopeId=None, iterationId=None).items()}
-    value.update(category='BookmarkLifecycle' if bookmark else 'ActivityLifecycle',
-                 occurredAt='1970-01-01T00:00:00+00:00', checkpointOrdinal=0, schemaVersion=1,
-                 authority='CommittedTransition', causation=dict(historyEventId=opaque('cause'), workflowExecutionId=None,
-                 deliveryId=None, commandId=None, schedulerWorkItemId=None),
-                 hasPayload=has_payload, payload=payload, metadata=[dict(key=opaque('OwnerKey'), value=opaque('René'))])
-    stages = []
-    for version, known in [('ancestryVersion', ancestry), ('occurrenceVersion', occurrence)]:
-        if known is not None:
-            stages.append(value)
-            value = {version: 1, 'event': opaque(pin(value)[1]), 'known': known}
-    return value, stages
-
-
 def generate():
     vectors = []
 
@@ -70,30 +51,6 @@ def generate():
                          ('surrogate-a', ['\ud800']), ('surrogate-b', ['\ud801'])]:
         encoded = list(map(opaque, fields))
         add(name, 'binding', encoded, fields=encoded)
-    scenarios = [('missing', None, False), ('null', 'null', True), ('spelling-a', '{"n":1.0,"OwnerKey":"\\u0061"}', True),
-                 ('spelling-b', '{"OwnerKey":"a","n":1e0}', True), ('large-a', '{"n":9007199254740993}', True),
-                 ('large-b', '{"n":9007199254740992}', True), ('order-a', '[1,2]', True), ('order-b', '[2,1]', True)]
-    for name, raw, present in scenarios:
-        # Preserve numeric tokens through the independent canonical parser.
-        value, _ = event()
-        value['hasPayload'] = present
-        value['payload'] = helper.load_json(raw) if present else None
-        # Decimal tokens are emitted by the canonical oracle, not Python's float encoder.
-        canonical = helper.canonical(numbers(value))
-        vectors.append(dict(name=name, family='event', payload=raw, ancestry=None, occurrence=None,
-                            canonical=canonical, sha256=hashlib.sha256(canonical.encode()).hexdigest()))
-    for name, ancestry, occurrence in [('ancestry-false', False, None), ('ancestry-true', True, None),
-                                       ('occurrence-false', None, False), ('both-known', True, True)]:
-        value, stages = event(ancestry=ancestry, occurrence=occurrence)
-        add(name, 'event', value, payload=None, ancestry=ancestry, occurrence=occurrence,
-            stages=[dict(canonical=pin(stage)[0], sha256=pin(stage)[1]) for stage in stages])
-    for status in ['Consumed', 'Removed']:
-        value, _ = event(bookmark=True)
-        mutation = dict(bookmark=dict(identity=dict(bookmarkId=opaque('bookmark'), workflowExecutionId=opaque('run'),
-            activityExecutionId=opaque('activity'), resumeTargetId=opaque('resume')), stimulusType=opaque('Signal'),
-            stimulusHash=opaque('hash'), createdAt='1970-01-01T00:00:00+00:00', expiresAt=None),
-            status=status, reason=opaque('selected'), selectedBookmarkId=None)
-        add(status.lower(), 'candidate', dict(event=opaque(pin(value)[1]), bookmarkMutation=mutation), status=status)
     return vectors
 
 
