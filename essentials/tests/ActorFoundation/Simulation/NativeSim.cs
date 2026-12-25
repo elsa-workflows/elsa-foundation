@@ -112,8 +112,7 @@ public sealed partial class World
 
     private void Note(string instance, string entry)
     {
-        // An installed container's own entry stands behind the frame and the node that recorded it.
-        if (entry.StartsWith("activity:", StringComparison.Ordinal)) entry = entry.Split(':', 4)[3];
+        entry = FlowchartReader.OwnEntry(entry);
         if (entry.StartsWith("g|", StringComparison.Ordinal))
         {
             NoteGraph(instance, entry);

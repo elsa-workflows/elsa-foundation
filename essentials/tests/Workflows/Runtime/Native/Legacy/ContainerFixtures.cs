@@ -76,6 +76,9 @@ public static class FlowchartReader
     /// <summary>The path a child of a Flowchart runs on, from the tag it was scheduled with.</summary>
     public static string? PathOf(string? tag) => tag?.Split('|')[0];
 
+    /// <summary>An installed container's own journal entry, which the engine writes behind the frame and the node that recorded it.</summary>
+    public static string OwnEntry(string entry) => entry.StartsWith("activity:", StringComparison.Ordinal) ? entry.Split(':', 4)[3] : entry;
+
     private static Material Read(Node flowchart) => Graphs.GetValue(flowchart, static node =>
     {
         var prepared = node.PreparedStructure!;
