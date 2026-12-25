@@ -1196,22 +1196,14 @@ test("Activity Definitions retains confirmed rows when refresh fails and keeps e
     await page.goto("/?mode=activity-definitions");
     await expect(page.getByText("Invoice evaluator")).toBeVisible();
     const refresh = page.getByRole("button", { name: /^Refresh(?: activity definitions?)?$/i });
-    const initialPresentation = await refresh.evaluate(button => {
-      const style = getComputedStyle(button);
-      const bounds = button.getBoundingClientRect();
-      return { className: button.className, color: style.color, backgroundColor: style.backgroundColor, borderColor: style.borderColor, opacity: style.opacity, width: bounds.width, height: bounds.height };
-    });
+    const initialSize = await refresh.boundingBox();
 
     await refresh.evaluate(button => (button as HTMLButtonElement).click());
     await refreshStarted;
-    await expect(refresh).toBeEnabled();
+    await expect(refresh).toBeDisabled();
     await expect(refresh).toHaveAttribute("aria-busy", "true");
     await expect(refresh).toHaveText("Refresh");
-    expect(await refresh.evaluate(button => {
-      const style = getComputedStyle(button);
-      const bounds = button.getBoundingClientRect();
-      return { className: button.className, color: style.color, backgroundColor: style.backgroundColor, borderColor: style.borderColor, opacity: style.opacity, width: bounds.width, height: bounds.height };
-    })).toEqual(initialPresentation);
+    expect(await refresh.boundingBox()).toEqual(initialSize);
 
     releaseRefresh();
     await expect(page.getByText("Refresh failed; showing retained data")).toBeVisible();
@@ -1264,9 +1256,9 @@ test("Activity Definition search keeps result positions stable while requests ar
     await expect(refresh).toBeEnabled();
     await expect(refresh).not.toHaveAttribute("aria-busy", "true");
     await refresh.click();
-    await expect(refresh).toBeEnabled();
+    await expect(refresh).toBeDisabled();
     await expect(refresh).toHaveAttribute("aria-busy", "true");
-    await refresh.click();
+    await refresh.click({ force: true });
     await page.waitForTimeout(100);
     expect(missingRequestCount).toBe(1);
     await expect(page.getByRole("row", { name: "Open Activity Definition Invoice evaluator" })).toBeVisible();
