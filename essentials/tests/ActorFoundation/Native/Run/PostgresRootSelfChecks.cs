@@ -138,7 +138,7 @@ internal static class PostgresRootSelfChecks
                 await db.Messages.CountAsync(m => m.Target == actor && !m.Done && m.InboxScope == EfStore.RootSelfScope &&
                     m.Id == future.InboxKey.Id && m.Due == long.MaxValue, stop) == 1,
                 "the pending future timer and checkpoint survive the early settlement attempt");
-        // Pin just the database clock used by the real poll and transactional settlement SQL.
+        // Pin just the database clock used by the real poll and the commit's fence.
         clock.At = "timestamptz '2099-12-31 23:59:59.999750+00'";
         var before = await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop);
         Check(before.Now == deadline - 1 && before.Messages.Count == 0 && !(await cold.CommitAsync(Batch(Advance(boundary)), stop)).Landed,
@@ -239,8 +239,9 @@ internal static class PostgresRootSelfChecks
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            // The poll reads statement_timestamp() and the settlement clock_timestamp(): both are pinned.
-            if (At is not null && command.CommandText.Contains("\"Due\" <=", StringComparison.Ordinal))
+            // The poll reads statement_timestamp() and the commit's fence clock_timestamp(): both are pinned.
+            if (At is not null && (command.CommandText.Contains("\"Due\" <=", StringComparison.Ordinal) ||
+                command.CommandText.Contains("""UPDATE "elsa_engine_partition" SET "Position" """.TrimEnd(), StringComparison.Ordinal)))
                 command.CommandText = command.CommandText.Replace("clock_timestamp()", At, StringComparison.Ordinal)
                     .Replace("statement_timestamp()", At, StringComparison.Ordinal);
             return new(result);

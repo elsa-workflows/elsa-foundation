@@ -125,7 +125,7 @@ public sealed partial class EfStore
         return (storedState, header);
     }
 
-    internal const string RootContentFailure = "The encoded PostgreSQL checkpoint exceeds its storage budget.";
+    internal const string RootContentFailure = "The workflow's state exceeds its storage budget.";
 
     internal static ValueTask<long> MeasureRootContentAsync(KernelDb db, int framing, string state, string header,
         string? jobs, CancellationToken cancellationToken)

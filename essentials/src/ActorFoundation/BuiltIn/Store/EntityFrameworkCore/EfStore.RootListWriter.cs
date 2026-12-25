@@ -4,18 +4,21 @@ using Microsoft.EntityFrameworkCore;
 namespace Kernel.EntityFramework;
 
 // The writer's actor list on PostgreSQL and shipped SQLite (#6350, owner decision of 2 December).
-// Every statement that changes a root's checkpoint row (reference, revision, header, status, terminal
-// marks, Park metadata) is followed in its transaction by one statement that projects that row into the list,
-// with its Type and Labels. PostgreSQL takes those from the host when the header changed and parses no header; SQLite reads
+// RootTurnWriter updates the list itself. Every other statement that changes a root's checkpoint row (reference, revision,
+// header, status, terminal marks, Park metadata) is followed in its transaction by one statement that projects that row
+// into the list, with its Type and Labels. PostgreSQL takes those from the host when the header changed and parses no header; SQLite reads
 // them with its cheap -> inside the statement, as its readers compare them.
 public sealed partial class EfStore
 {
     /// <summary>What the list keeps of a header: its type and labels as the readers compare them, and the keys of its definition and correlation id.</summary>
-    internal sealed record RootListHeader(string Type, string Labels, byte[]? DefinitionKey, byte[]? CorrelationKey);
+    internal sealed record RootListHeader(string Type, string Labels, byte[]? DefinitionKey, byte[]? CorrelationKey)
+    {
+        /// <summary>The same for a jsonb column, which can't hold a NUL.</summary>
+        internal RootListHeader ForJsonb() => this with { Type = EncodeListFilter(Type), Labels = EncodeListFilter(Labels) };
+    }
 
     /// <summary>
-    /// The list's part of <paramref name="header"/>: its Model and Labels values (the last of a repeated name, as jsonb keeps),
-    /// with NUL and backslash escaped as <see cref="EncodeListFilter"/> does, for a jsonb cast. A header that is not a JSON
+    /// The list's part of <paramref name="header"/>: its Model and Labels values (the last of a repeated name, as jsonb keeps). A header that is not a JSON
     /// object with both is refused, as the list's NOT NULL columns refused the projector's nulls.
     /// </summary>
     internal static RootListHeader ReadRootListHeader(string header)
@@ -28,7 +31,7 @@ public sealed partial class EfStore
                 root.TryGetProperty("Labels", out var labels))
             {
                 var pairs = DurableKeyJson.Read<KeyValuePair<string, string>[]>(labels.GetRawText());
-                return new(EncodeListFilter(model.GetRawText()), EncodeListFilter(labels.GetRawText()),
+                return new(model.GetRawText(), labels.GetRawText(),
                     ActorListFilter.DefinitionKey(pairs), ActorListFilter.CorrelationKey(pairs));
             }
         }

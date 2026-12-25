@@ -1278,15 +1278,17 @@ public sealed partial class KernelPublishedExecuteTests
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
             for (var measured = 0; measured < 100; measured++) await RunAsync();
 
-            // The three statements of the first turn's shared commit, the continuation's load, its lock and its
-            // combined bind.
+            // The three statements of the first turn's shared commit, the continuation's load, its lock, its messages
+            // and its update.
             string[] hot =
             [
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::text[]%",
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::integer[]%",
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[]%",
                 "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%",
-                "SELECT i.\"Header\", %", "WITH settled AS MATERIALIZED%"
+                "SELECT e.\"Revision\", e.\"Status\"%",
+                "SELECT e.\"Id\", e.\"InboxScope\", %FROM elsa_engine_message AS e%ORDER BY e.\"Seq\"%",
+                "UPDATE elsa_engine_actor SET \"Revision\"%"
             ];
             List<string> report = [];
             var reused = true;

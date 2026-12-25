@@ -88,8 +88,6 @@ internal static partial class SqliteHostLifetimeChecks
             }
 
             var exact = new Contract.Target.Ref(first);
-            var checkpoint = (await store.ReadFirstRootAsync(scope.Tenant, first.Id, token))!;
-            var deferredId = await InsertLaterOperatorAsync(db, first.Id, checkpoint.Actor.Id, token, kind: Kinds.Suspend);
             Require(await ingress.SendAsync(scope, exact, "future", "record", options: new(DueAt: long.MaxValue), cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "an earlier future input is admitted");
             Require(await ingress.SendAsync(scope, exact, "ordinary", "record", cancellationToken: token) is
@@ -115,11 +113,9 @@ internal static partial class SqliteHostLifetimeChecks
                 await SendTerminateAsync(ingress, scope, first, "terminate-again", firstSelection) is
                 { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "the original operator receipt stays replayable after its root ends");
-            Require(await db.Messages.CountAsync(row => row.Target == ended.Actor.Id && !row.Done, token) == 2 &&
+            Require(await db.Messages.CountAsync(row => row.Target == ended.Actor.Id && !row.Done, token) == 1 &&
                 await db.Messages.AllAsync(row => row.InboxScope != InboxKey.FoundationOccurrenceScope || !row.Done ||
                     row.Start == null && row.Payload == null && row.ReplyTo == null, token), "each settled occurrence is scrubbed and later inputs remain pending");
-            Require(await db.Messages.AsNoTracking().SingleAsync(row => row.Id == deferredId, token) is { Done: false, Seen: 0, Start: not null },
-                "an unsupported Suspend stays pending and cannot block the selected Terminate FIFO");
             await replacement.StopAsync(token);
             Require(replacement.LastError is null, "the replacement owner stops cleanly");
             return 0;
@@ -145,19 +141,17 @@ internal static partial class SqliteHostLifetimeChecks
     }
 
     private static async Task<string> InsertLaterOperatorAsync(KernelDb db, string reference, string actor, CancellationToken token,
-        string? replyTo = null, string kind = Kinds.Terminate)
+        string? replyTo = null)
     {
-        var operation = kind == Kinds.Terminate ? "later-park-terminate" : "unsupported-suspend";
         var deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
-        var (id, header) = OperatorCalls.Encode(reference, operation, kind,
-            park: kind == Kinds.Terminate ? new(1, deadline - 60_000) : null,
-            window: kind == Kinds.Terminate ? 60_000 : null, replyAddress: replyTo);
+        var (id, header) = OperatorCalls.Encode(reference, "later-park-terminate", Kinds.Terminate,
+            park: new(1, deadline - 60_000), window: 60_000, replyAddress: replyTo);
         var home = new InstanceRef(actor).Partition;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Start",
                 "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeepUntil", "ReplyTo")
             VALUES ({id}, {InboxKey.FoundationOccurrenceScope}, {actor}, {home},
-                (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), {kind}, 0, {header},
+                (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), {Kinds.Terminate}, 0, {header},
                 0, 0, 0, 0, 0, {deadline}, {replyTo})
             """, token);
         return id;

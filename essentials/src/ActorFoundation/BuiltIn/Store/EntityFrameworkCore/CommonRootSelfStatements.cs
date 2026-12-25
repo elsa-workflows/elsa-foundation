@@ -33,9 +33,6 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
             SELECT {Clock} AS "Value" /* {TimedJobPublicationClockQuery} */
             """).SingleAsync(token);
 
-    internal override Task<bool> IsDueAsync(KernelDb db, long deadline, CancellationToken token) =>
-        db.Database.SqlQueryRaw<bool>($"""SELECT {Clock} >= {"{0}"} AS "Value" """, deadline).SingleAsync(token);
-
     internal override Task<List<TerminalSelfRow>> ReadTerminalSelfAsync(KernelDb db, string actor, int partition, string cursor,
         string end, bool includeImmediate, int pageSize, CancellationToken token)
     {
@@ -126,17 +123,6 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
     private protected override string IdInList => """ k."Id" = ANY({2}) """;
     private protected override object IdList(string[] ids) => ids;
 
-    internal override Task<List<MessageEntity>> ReadTimedInputsAsync(KernelDb db, CreationAddress actor, string[] ids,
-        CancellationToken token)
-    {
-        var home = new InstanceRef(actor.Id).Partition;
-        return db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "elsa_engine_message" WHERE "Target" = {actor.Id} AND "Partition" = {home}
-                AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids}) AND NOT "Done"
-            ORDER BY "Seq" FOR UPDATE
-            """).AsNoTracking().ToListAsync(token);
-    }
-
     internal override Task<int> DeleteTimedInputsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token)
     {
         var home = new InstanceRef(actor.Id).Partition;
@@ -204,10 +190,6 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
         return db.Messages.Where(message => message.Target == actor.Id && message.Partition == home &&
             message.InboxScope == RootTimedJobScope && !message.Done && ids.Contains(message.Id));
     }
-
-    internal override Task<List<MessageEntity>> ReadTimedInputsAsync(KernelDb db, CreationAddress actor, string[] ids,
-        CancellationToken token) =>
-        PendingTimedInputs(db, actor, ids).AsNoTracking().OrderBy(message => message.Seq).ToListAsync(token);
 
     internal override Task<int> DeleteTimedInputsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token) =>
         PendingTimedInputs(db, actor, ids).ExecuteDeleteAsync(token);
