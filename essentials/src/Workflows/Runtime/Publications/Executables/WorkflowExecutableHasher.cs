@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// <summary>
 /// Computes the content-addressable identity of a compiled workflow executable: the deterministic SHA-256
 /// <c>ArtifactHash</c> over a canonical rendering of the executable node tree, and the derived
-/// <c>ArtifactId</c>. Extracted from <see cref="WorkflowExecutableCompiler"/> (#418) so hashing and
+/// <c>ArtifactId</c>. Extracted from <c>WorkflowExecutableCompiler</c> (#418) so hashing and
 /// artifact-id formatting can change independently of activity-tree compilation.
 /// </summary>
 /// <remarks>
@@ -48,24 +48,11 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
         WorkflowValuePolicies valuePolicies,
-        IReadOnlyDictionary<string, string>? outputStorageDrivers = null, ValueRecordingPolicy? valueRecording = null) =>
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
+        ValueRecordingPolicy? valueRecording = null,
+        string? activationStrategy = null) =>
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
-            incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording);
-
-    public bool MatchesHash(WorkflowExecutable executable)
-    {
-        ArgumentNullException.ThrowIfNull(executable);
-        if (executable.InputContract is not { } contract)
-            return false;
-
-        // A behavioral Decision pin that does not read never matches.
-        if (executable.Nodes.Any(node => node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.BehavioralKey) && ExecutableDecisionPinMetadata.Read(node.Metadata) is null))
-            return false;
-
-        return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies,
-            executable.OutputStorageDrivers, executable.ValueRecording), executable.Identity.ArtifactHash);
-    }
+            incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording, activationStrategy);
 
     private static string ComputeBehavioralHash(
         ExecutableNode rootActivity,
@@ -76,7 +63,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IncidentStrategyReference? incidentStrategy,
         WorkflowValuePolicies? valuePolicies = null,
         IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
-        ValueRecordingPolicy? valueRecording = null)
+        ValueRecordingPolicy? valueRecording = null,
+        string? activationStrategy = null)
     {
         ArgumentNullException.ThrowIfNull(rootActivity);
         ArgumentNullException.ThrowIfNull(inputContract);
@@ -94,7 +82,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 incidentStrategy ?? IncidentStrategyBuiltIns.FaultReference,
                 valuePolicies,
                 outputStorageDrivers,
-                valueRecording);
+                valueRecording,
+                activationStrategy);
 
         return Hash(stream.ToArray());
     }
@@ -292,7 +281,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IncidentStrategyReference incidentStrategy,
         WorkflowValuePolicies? valuePolicies,
         IReadOnlyDictionary<string, string>? outputStorageDrivers,
-        ValueRecordingPolicy? valueRecording)
+        ValueRecordingPolicy? valueRecording,
+        string? activationStrategy)
     {
         writer.WriteStartObject();
         writer.WriteNumber("schemaVersion", inputContract.Inputs.Count == 0 ? 2 : 3);
@@ -323,6 +313,9 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             if (valueRecording.RetentionDays is { } days) writer.WriteNumber("retentionDays", days);
             writer.WriteEndObject();
         }
+
+        if (activationStrategy is not null)
+            writer.WriteString("activationStrategy", activationStrategy);
 
         // Workflow-scope variable declarations are behavioral content (#972): they define the root variable
         // frame's key set, types, and defaults, so equal-hash must imply an equal workflow scope. Written only

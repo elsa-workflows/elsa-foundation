@@ -169,6 +169,12 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       for (const id of seeded.executionIds) await expect(drill.getByRole("cell", { name: id, exact: true })).toBeVisible();
       await capture(page, info, "question-drill");
       await captureReadableDrillValues(page, info, capture, "question-drill-values", drill);
+      // A menu opens above the dialog of its button, and Escape closes the menu before the dialog.
+      const exportTable = drill.getByRole("button", { name: "Export table", exact: true }), exportItem = page.getByRole("menuitem", { name: "Download CSV", exact: true });
+      await exportTable.click(); await exportItem.click({ trial: true });
+      await capture(page, info, "question-drill-export");
+      await page.keyboard.press("Escape");
+      await expect(exportItem).toHaveCount(0); await expect(drill).toBeVisible(); await expect(exportTable).toBeFocused();
       await drill.getByRole("button", { name: "Close Matching source records", exact: true }).press("Escape");
       const savedResponse = page.waitForResponse(response => response.request().method() === "POST" && /\/_elsa\/studio\/questions$/.test(response.url()));
       await page.getByRole("button", { name: "Save question", exact: true }).click();

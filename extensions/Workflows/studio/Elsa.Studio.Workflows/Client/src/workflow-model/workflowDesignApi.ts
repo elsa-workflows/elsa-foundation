@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { canonicalizeStateForWire, expandStateFromWire } from "./activityInputWire";
 import { scopedVariableSignature, selectedNodeSignature } from "../variables/scopedVariables";
@@ -28,7 +27,6 @@ import {
   resolveCapabilityLink
 } from "../shared/capabilities";
 import type { WorkflowTagFilter } from "../definitions/workflowOrganizationApi";
-import { workflowQueryOptionsAvailable } from "../definitions/workflowOrganizationCapabilities";
 
 export interface DefinitionListRequest {
   search: string;
@@ -44,7 +42,7 @@ export interface DefinitionListRequest {
   favoritesOnly?: boolean;
   sort?: "name" | "name-desc" | "modified";
   tagFilters?: WorkflowTagFilter[];
-  publicationState?: string;
+  publicationState?: string | null;
 }
 
 type WorkflowDraftResponse = Omit<WorkflowDraft, "validationErrors"> & {
@@ -55,50 +53,16 @@ type WorkflowDefinitionDetailsResponse = Omit<WorkflowDefinitionDetails, "draft"
   draft?: WorkflowDraftResponse | null;
 };
 
-export const workflowDesignKeys = {
-  all: ["workflow-design"] as const,
-  definitions: ["workflow-design", "definitions"] as const,
-  definitionsList: (request: DefinitionListRequest) => [...workflowDesignKeys.definitions, "list", request] as const,
-  definition: (definitionId: string) => [...workflowDesignKeys.definitions, "detail", definitionId] as const,
-  folders: ["workflow-design", "folders"] as const,
-  folderChildren: (parentId?: string | null) => [...workflowDesignKeys.folders, "children", parentId ?? null] as const,
-  version: (versionId: string) => ["workflow-design", "versions", versionId] as const
-};
-
-export function useWorkflowDefinitions(context: StudioEndpointContext, request: DefinitionListRequest) {
-  return useQuery({
-    queryKey: workflowDesignKeys.definitionsList(request),
-    queryFn: () => listDefinitions(context, request),
-    placeholderData: previous => previous
-  });
-}
-
-export function useWorkflowDefinition(context: StudioEndpointContext, definitionId: string | null | undefined) {
-  return useQuery({
-    queryKey: workflowDesignKeys.definition(definitionId ?? ""),
-    enabled: !!definitionId,
-    queryFn: () => getDefinition(context, definitionId!)
-  });
-}
-
-export function useCreateWorkflowDefinition(context: StudioEndpointContext) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (request: CreateDefinitionRequest) => createDefinition(context, request),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: workflowDesignKeys.all })
-  });
-}
-
-export function useDeleteWorkflowDefinition(context: StudioEndpointContext) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (definitionId: string) => deleteDefinition(context, definitionId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: workflowDesignKeys.all })
-  });
-}
-
 async function definitionsPath(context: StudioEndpointContext) {
   return resolveCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definitions");
+}
+
+function folderPath(context: StudioEndpointContext, relation: string, folderId: string) {
+  return resolveCapabilityLink(context, capabilityIds.workflowDesign, relation, { folderId });
+}
+
+function foldersPath(context: StudioEndpointContext) {
+  return resolveCapabilityLink(context, capabilityIds.workflowDesign, "workflow-folders");
 }
 
 async function definitionPagePath(context: StudioEndpointContext) {
@@ -108,60 +72,6 @@ async function definitionPagePath(context: StudioEndpointContext) {
     if (error instanceof ApiCapabilityUnavailableError && error.relation === "workflow-definitions-page") return null;
     throw error;
   }
-}
-
-/** Returns the advertised folder root, never a host-constructed URL. */
-export async function workflowFoldersPath(context: StudioEndpointContext) {
-  try {
-    return await resolveCapabilityLink(context, capabilityIds.workflowDesign, "workflow-folders");
-  } catch (error) {
-    if (error instanceof ApiCapabilityUnavailableError && error.relation === "workflow-folders") return null;
-    throw error;
-  }
-}
-
-/** Folder-scoped inventory requires both the folder tree and bounded definition browsing relations. */
-export async function isWorkflowFolderBrowsingAvailable(context: StudioEndpointContext) {
-  const [folderRoot, definitionPage] = await Promise.all([
-    workflowFoldersPath(context),
-    definitionPagePath(context)
-  ]);
-  return !!folderRoot && !!definitionPage;
-}
-
-/** Returns the advertised bulk-placement endpoint, never a host-constructed URL. */
-export async function workflowDefinitionFolderMovePath(context: StudioEndpointContext) {
-  try {
-    return await resolveCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definition-folder-move");
-  } catch (error) {
-    if (error instanceof ApiCapabilityUnavailableError && error.relation === "workflow-definition-folder-move") return null;
-    throw error;
-  }
-}
-
-async function optionalWorkflowFolderMutationPath(
-  context: StudioEndpointContext,
-  relation: "workflow-folder-rename" | "workflow-folder-move" | "workflow-folder-delete-empty" | "workflow-folder-deletion-preview" | "workflow-folder-delete",
-  folderId: string
-) {
-  try {
-    return await resolveCapabilityLink(context, capabilityIds.workflowDesign, relation, { folderId });
-  } catch (error) {
-    if (error instanceof ApiCapabilityUnavailableError && error.relation === relation) return null;
-    throw error;
-  }
-}
-
-export async function getWorkflowFolderMutationSupport(context: StudioEndpointContext) {
-  const probeId = "capability-check";
-  const [rename, move, deleteEmpty, deletionPreview, deleteContents] = await Promise.all([
-    optionalWorkflowFolderMutationPath(context, "workflow-folder-rename", probeId),
-    optionalWorkflowFolderMutationPath(context, "workflow-folder-move", probeId),
-    optionalWorkflowFolderMutationPath(context, "workflow-folder-delete-empty", probeId),
-    optionalWorkflowFolderMutationPath(context, "workflow-folder-deletion-preview", probeId),
-    optionalWorkflowFolderMutationPath(context, "workflow-folder-delete", probeId)
-  ]);
-  return { rename: !!rename, move: !!move, deleteEmpty: !!deleteEmpty, deleteContents: !!deletionPreview && !!deleteContents };
 }
 
 export interface FolderDeletionPreview {
@@ -174,15 +84,13 @@ export interface FolderDeletionPreview {
 }
 
 export async function previewWorkflowFolderDeletion(context: StudioEndpointContext, folderId: string) {
-  const path = await optionalWorkflowFolderMutationPath(context, "workflow-folder-deletion-preview", folderId);
-  if (!path) throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folder-deletion-preview");
+  const path = await folderPath(context, "workflow-folder-deletion-preview", folderId);
   return context.http.getJson<FolderDeletionPreview>(path);
 }
 
 export async function deleteWorkflowFolder(context: StudioEndpointContext, folderId: string,
   request: { previewRevision: string; deleteWorkflows: boolean; operationKey: string }) {
-  const path = await optionalWorkflowFolderMutationPath(context, "workflow-folder-delete", folderId);
-  if (!path) throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folder-delete");
+  const path = await folderPath(context, "workflow-folder-delete", folderId);
   await context.http.postJson<unknown>(path, request);
 }
 
@@ -192,8 +100,7 @@ export interface WorkflowFolderPage {
 }
 
 export async function listWorkflowFolders(context: StudioEndpointContext, request: { parentId?: string | null; continuationToken?: string | null; pageSize?: number } = {}) {
-  const root = await workflowFoldersPath(context);
-  if (!root) return null;
+  const root = await foldersPath(context);
   const parameters = new URLSearchParams({ pageSize: String(request.pageSize ?? 100) });
   if (request.parentId) parameters.set("parentId", request.parentId);
   if (request.continuationToken) parameters.set("continuationToken", request.continuationToken);
@@ -202,34 +109,24 @@ export async function listWorkflowFolders(context: StudioEndpointContext, reques
 }
 
 export async function getWorkflowFolder(context: StudioEndpointContext, folderId: string) {
-  const root = await workflowFoldersPath(context);
-  if (!root) return null;
+  const root = await foldersPath(context);
   return context.http.getJson<WorkflowFolderDetail>(`${root}/${encodeURIComponent(folderId)}`);
 }
 
 export async function createWorkflowFolder(context: StudioEndpointContext, request: { name: string; parentId?: string | null }) {
-  const root = await workflowFoldersPath(context);
-  if (!root) throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folders");
+  const root = await foldersPath(context);
   const response = await context.http.postJson<WorkflowFolder | { folder: WorkflowFolder }>(root, request);
   return "folder" in response ? response.folder : response;
 }
 
 export async function renameWorkflowFolder(context: StudioEndpointContext, folderId: string, name: string, revision?: string) {
-  const path = await optionalWorkflowFolderMutationPath(context, "workflow-folder-rename", folderId);
-  if (!path) throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folder-rename");
+  const path = await folderPath(context, "workflow-folder-rename", folderId);
   await context.http.postJson<unknown>(path, { name, ...(revision ? { revision } : {}) });
 }
 
 export async function moveWorkflowFolder(context: StudioEndpointContext, folderId: string, parentId: string | null, revision?: string) {
-  const path = await optionalWorkflowFolderMutationPath(context, "workflow-folder-move", folderId);
-  if (!path) throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folder-move");
+  const path = await folderPath(context, "workflow-folder-move", folderId);
   await context.http.postJson<unknown>(path, { parentId, ...(revision ? { revision } : {}) });
-}
-
-export async function deleteEmptyWorkflowFolder(context: StudioEndpointContext, folderId: string, revision?: string) {
-  const path = await optionalWorkflowFolderMutationPath(context, "workflow-folder-delete-empty", folderId);
-  if (!path) throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folder-delete-empty");
-  await context.http.deleteJson<unknown>(revision ? `${path}?${new URLSearchParams({ revision })}` : path);
 }
 
 /** Moves one or more definitions to a persisted folder, or to Unfiled when folderId is null. */
@@ -237,8 +134,7 @@ export async function moveWorkflowDefinitions(
   context: StudioEndpointContext,
   request: { definitionIds: string[]; folderId: string | null }
 ) {
-  const path = await workflowDefinitionFolderMovePath(context);
-  if (!path) throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-definition-folder-move");
+  const path = await resolveCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definition-folder-move");
   await context.http.postJson<unknown>(path, request);
 }
 
@@ -253,12 +149,10 @@ export async function listDefinitions(context: StudioEndpointContext, request: D
   // Older paged hosts can ignore unknown query parameters. Never turn an unsupported
   // organization predicate into a broader apparently successful result.
   const needsQueryOptions = Boolean(request.tagFilters?.length || request.includeDescendants || request.favoritesOnly || request.publicationState || (request.sort && request.sort !== "name"));
-  if (needsQueryOptions && !await workflowQueryOptionsAvailable(context)) {
+  if (needsQueryOptions && !await hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definitions-query")) {
     throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-definitions-query");
   }
-  if ((request.folderId || request.unfiled || request.includeDescendants) && !await isWorkflowFolderBrowsingAvailable(context)) {
-    throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folders");
-  }
+  if (request.folderId || request.unfiled || request.includeDescendants) await foldersPath(context);
   if (request.tagFilters?.length && !await hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-tags")) {
     throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-tags");
   }
@@ -266,7 +160,7 @@ export async function listDefinitions(context: StudioEndpointContext, request: D
     throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-favorites");
   }
 
-  const pagedPath = needsQueryOptions && await hasCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definitions-query")
+  const pagedPath = needsQueryOptions
     ? await resolveCapabilityLink(context, capabilityIds.workflowDesign, "workflow-definitions-query")
     : await definitionPagePath(context);
   if (pagedPath) {
@@ -318,9 +212,7 @@ export async function getDefinition(context: StudioEndpointContext, definitionId
 }
 
 export async function createDefinition(context: StudioEndpointContext, request: CreateDefinitionRequest) {
-  if (request.folderId != null && !await isWorkflowFolderBrowsingAvailable(context)) {
-    throw new ApiCapabilityUnavailableError(capabilityIds.workflowDesign, "workflow-folders");
-  }
+  if (request.folderId != null) await foldersPath(context);
   const wireRequest = request.initialState
     ? { ...request, initialState: canonicalizeStateForWire(request.initialState) }
     : request;

@@ -375,19 +375,19 @@ public sealed partial class KernelRunVariablesTests
         var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
 
-        var (_, frame, _, _) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)),
+        var (_, variables, _, _) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)),
                 new RuntimeDurableValueStorageDriverRegistry([]), FixtureActivityRegistry(KernelHostCapabilities.All))
             .ReadAsync(run, fetchesStoredValues: true, CancellationToken.None);
 
         Assert.Empty(ordinary.StateReads);
         if (activity)
         {
-            Assert.Null(frame);
+            Assert.Null(variables);
             Assert.Empty(isolated.StateReads);
             return;
         }
-        Assert.NotNull(frame);
-        Assert.Equal(15, frame.Values["v-total"].InlineValue!.Value.GetInt32());
+        Assert.NotNull(variables);
+        Assert.Equal(15, variables["v-total"].InlineValue!.Value.GetInt32());
         Assert.Equal([(isolatedScope, new ActorRef("test"))], isolated.StateReads);
     }
 

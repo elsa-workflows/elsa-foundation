@@ -12,11 +12,13 @@ namespace Elsa.Workflows.Runtime.Api.Requests;
 /// <see cref="IdempotencyKey"/> makes a retried start return the first run instead of starting another: the server scopes
 /// it to the tenant and artifact, remembers it for the kernel's receipt window, and refuses it with a conflict when the
 /// repeat would start something different.
+/// <see cref="CorrelationId"/> becomes the correlation id of the run. An activation strategy such as Correlated singleton needs one.
 /// The artifact id is bound from the route, the remaining values from the body.
 /// </summary>
 public sealed record ExecuteWorkflow(
     string ArtifactId,
     IReadOnlyDictionary<string, JsonElement>? Inputs = null,
     string? SourceReferenceId = null,
-    string? IdempotencyKey = null)
+    string? IdempotencyKey = null,
+    string? CorrelationId = null)
     : IRequest<WorkflowExecutionStartDispatchView>;

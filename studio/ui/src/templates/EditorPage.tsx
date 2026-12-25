@@ -153,7 +153,7 @@ export function StudioEditorPage({
       <h2 id={titleId} title={title}>{title}</h2>
       <div className="studio-editor-state">
         {status}
-        {live ? <span>{live}</span> : null}
+        {live ? <span className="studio-editor-live">{live}</span> : null}
         {save ? <SaveStatus save={save} /> : null}
       </div>
       {hasTools ? <div className="studio-editor-tools">

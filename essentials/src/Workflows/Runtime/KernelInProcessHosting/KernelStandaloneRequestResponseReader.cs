@@ -24,11 +24,13 @@ internal sealed class KernelStandaloneRequestResponseReader(PersistenceScope per
             item.SubscriptionDelivery is not { Recipients: [var recipient], Progress: [var progress] })
             throw new InvalidDataException("The accepted delivery does not own one retained response.");
         if (progress.Seal is null && !target.Selects(source, recipient))
-            return new(RuntimeStandaloneResponseState.Legacy);
+            throw new TriggerOperationException("unavailable", "The host has disabled the source of this accepted request.");
         if (item.SubscriptionDelivery.WaitCandidate is null)
             throw new NotSupportedException("The selected standalone request has unqualified ordinary wait recipients.");
         if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch)
             return new(RuntimeStandaloneResponseState.Missing);
+        if (progress.Phase == RuntimeRecipientPhase.TargetRefused)
+            return new(RuntimeStandaloneResponseState.Refused);
         if (item.Status == RuntimePostCommitOutboxStatus.FailedFinal &&
             progress is { Phase: RuntimeRecipientPhase.Pending, RecoveryState: RuntimeRecipientRecoveryState.BlockedCapability,
                 LastFailureCode: { } failure } && failure == requests.WaitAuthorityConflictCode)

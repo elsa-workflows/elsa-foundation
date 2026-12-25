@@ -63,7 +63,8 @@ for (const deleteWorkflows of [false, true]) {
     await page.getByRole("button", { name: `Expand ${name}`, exact: true }).click();
     await page.getByRole("button", { name: `Expand ${name} child`, exact: true }).click();
     await expect(page.locator(`[data-folder-id="${grandchild.id}"]`)).toBeVisible();
-    await page.getByRole("group", { name: `Actions for ${name}`, exact: true }).getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: `Actions for folder ${name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: `Delete folder “${name}”?`, exact: true });
     await expect(dialog).toContainText("2 active workflows");
     await expect(dialog).toContainText("1 already deleted workflow");

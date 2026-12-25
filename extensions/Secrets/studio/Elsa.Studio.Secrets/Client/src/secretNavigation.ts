@@ -1,6 +1,6 @@
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 
-export const secretBrowseKeys = ["search", "type", "store", "scope", "status"] as const;
+const secretBrowseKeys = ["search", "type", "store", "scope", "status"] as const;
 /** The search and filters of the list. They travel in the URL, so the list is unchanged after editing a secret. */
 export type SecretBrowse = Record<typeof secretBrowseKeys[number], string>;
 

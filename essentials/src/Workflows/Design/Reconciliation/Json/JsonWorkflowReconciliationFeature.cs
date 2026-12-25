@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Json;
 /// <summary>
 /// Reconciles workflow-definition versions from JSON files on disk into the catalog. A concrete
 /// reconciliation feature that reads an author-authored JSON catalog (an array of
-/// <see cref="WorkflowVersionReconciliationModel"/>) and contributes it as an
+/// <c>WorkflowVersionReconciliationModel</c>) and contributes it as an
 /// <see cref="IWorkflowReconciliationSource"/>.
 /// </summary>
 /// <remarks>

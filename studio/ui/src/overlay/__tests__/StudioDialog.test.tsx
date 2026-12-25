@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioDialog, StudioDialogFooter } from "../../index";
+import { OverflowMenu, StudioDialog, StudioDialogFooter } from "../../index";
 
 let unmount: (() => void) | undefined;
 afterEach(() => { unmount?.(); });
@@ -23,6 +23,7 @@ function mount(description?: string, onCloseAutoFocus?: (event: Event) => void) 
       <StudioDialog open={open} onClose={close} title="Preferences" description={description} onCloseAutoFocus={onCloseAutoFocus}
         footer={<StudioDialogFooter onCancel={close} confirmLabel="Save" confirmType="button" />}>
         <input aria-label="Name" />
+        <OverflowMenu ariaLabel="Export" items={[{ id: "csv", label: "Download CSV", onSelect() {} }]} />
       </StudioDialog>
     </>;
   }
@@ -52,6 +53,21 @@ describe("StudioDialog", () => {
     expect(dialog.isConnected).toBe(false);
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
     expect(onCloseAutoFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a menu inside the dialog, and Escape closes the menu before the dialog", () => {
+    const { dialog } = mount();
+    const trigger = dialog.querySelector<HTMLButtonElement>("[aria-label=Export]")!;
+    trigger.focus();
+    flushSync(() => trigger.click());
+    const menu = () => dialog.querySelector<HTMLElement>("[role=menu]");
+    expect(menu()).toBeTruthy();
+    const escape = () => flushSync(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    escape();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    escape();
+    expect(dialog.isConnected).toBe(false);
   });
 
   it("does not reference a missing description", () => {

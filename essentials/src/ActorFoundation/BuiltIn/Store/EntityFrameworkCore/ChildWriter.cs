@@ -28,7 +28,7 @@ internal sealed class ChildWriter(KernelDb db, ActorFoundationDbContext engine, 
         await writer.SendAsync(effects.Inputs, token);
         if (effects.Cascade is { } cascade) writer.BeginCascade(cascade);
         if (effects.Notice is { } notice) await writer.NotifyParentAsync(notice, token);
-        await writer.SaveAsync(token);
+        await MessageWriter.SaveAsync(db, engine, writer._messages, token);
         return true;
     }
 
@@ -48,7 +48,7 @@ internal sealed class ChildWriter(KernelDb db, ActorFoundationDbContext engine, 
         if (cascade is null || reminder.Id != ChildCascadeKey(parent.Reference, cascade.Revision, cascade.Cursor)) return false;
         var writer = new ChildWriter(db, engine, parent.Tenant);
         await writer.EndNextPageAsync(parent, cascade, reference, handle, token);
-        await writer.SaveAsync(token);
+        await MessageWriter.SaveAsync(db, engine, writer._messages, token);
         return true;
     }
 
@@ -168,20 +168,5 @@ internal sealed class ChildWriter(KernelDb db, ActorFoundationDbContext engine, 
             .Where(row => row.Tenant == parent.Tenant && row.Partition == parent.Partition && row.Actor == parent.Actor && row.Creation == 1 &&
                 generations.Contains(row.Generation) && row.ReceiptUntil == null)
             .ExecuteDeleteAsync(token);
-    }
-
-    private async Task SaveAsync(CancellationToken token)
-    {
-        await EngineDialect.For(db).NumberAsync(engine, _messages, token);
-        // EF writes the rows of one save in any order. So a second message to the same workflow waits for the next save.
-        var saves = _messages.GroupBy(message => message.Target).SelectMany(inbox => inbox.Select((message, place) => (message, place)))
-            .GroupBy(item => item.place, item => item.message);
-        foreach (var messages in saves)
-        {
-            engine.AddRange(messages);
-            await engine.SaveChangesAsync(token);
-        }
-        // What is left has no message, such as the end of a cascade.
-        await engine.SaveChangesAsync(token);
     }
 }

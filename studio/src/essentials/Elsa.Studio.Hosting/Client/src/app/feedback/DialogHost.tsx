@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StudioDialog, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioDialogRequest } from "../../sdk";
 import { dialogController } from "../dialogs";
@@ -36,6 +36,9 @@ export function DialogHost() {
 
 function DialogBody({ request }: { request: StudioDialogRequest }) {
   const [value, setValue] = useState(request.defaultValue ?? "");
+  const inputRef = useRef<HTMLInputElement>(null);
+  // The dialog focuses the input when it opens. When this question follows another one, it was open already.
+  useEffect(() => { if (document.activeElement === document.body) inputRef.current?.focus(); }, []);
   const isPrompt = request.kind === "prompt";
   const isAlert = request.kind === "alert";
 
@@ -57,8 +60,7 @@ function DialogBody({ request }: { request: StudioDialogRequest }) {
     >
       {isPrompt ? (
         <StudioField label={request.title ?? request.message}><input
-          // eslint-disable-next-line jsx-a11y/no-autofocus
-          autoFocus
+          ref={inputRef}
           className="studio-dialog-input"
           value={value}
           placeholder={request.placeholder}

@@ -6,7 +6,6 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Exceptions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
@@ -120,9 +119,9 @@ public sealed partial class EfWorkflowExecutableStore
         }
     }
 
-    internal static RuntimeExecutionMaterial ReadMaterial(WorkflowExecutableEntity row, string scope, string expected, string id, RuntimeSourceReadLimits? sourceLimits = null)
+    internal static RuntimeExecutionMaterial ReadMaterial(WorkflowExecutableEntity row, string scope, string expected, string id)
     {
-        if (!row.IsModelMaterial) return new(Read(row, scope, expected, id, sourceLimits), row.IncarnationId);
+        if (!row.IsModelMaterial) return new(Read(row, scope, expected, id), row.IncarnationId);
         if (EfSchemaVersion.NotReadable(RuntimeArtifactEfModule.Chain, row.SchemaVersion) || row.Id != id ||
             row.ScopeKey != Encode(scope) || row.ScopeKeyHash != Hash(scope) || row.ArtifactId != Encode(expected) ||
             row.ArtifactIdHash != Hash(expected) || row.ArtifactIdOrderKey != OrderKey(expected) || string.IsNullOrWhiteSpace(row.IncarnationId))
@@ -130,8 +129,7 @@ public sealed partial class EfWorkflowExecutableStore
         try
         {
             var content = RuntimeArtifactEfModule.Chain.Upcast<WorkflowExecutableEntity>(row.SchemaVersion, (nameof(row.ContentJson), row.ContentJson));
-            var document = sourceLimits is null ? RuntimeArtifactJson.Deserialize<ModelMaterialDocument>(content[nameof(row.ContentJson)]!) :
-                RuntimeArtifactJson.DeserializeBounded<ModelMaterialDocument>(content[nameof(row.ContentJson)]!, sourceLimits.MaxJsonDepth);
+            var document = RuntimeArtifactJson.Deserialize<ModelMaterialDocument>(content[nameof(row.ContentJson)]!);
             if (document.RuntimeModelMaterialVersion != 1) throw new NotSupportedException("Unsupported model material document.");
             ValidateModel(document.Material);
             if (document.Material.Identity.ArtifactId != expected || document.Material.Identity.ArtifactHash != row.ArtifactHash)

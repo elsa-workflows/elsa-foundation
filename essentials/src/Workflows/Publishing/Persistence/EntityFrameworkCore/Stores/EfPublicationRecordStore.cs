@@ -3,7 +3,6 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Persistence.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
@@ -16,7 +15,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 /// Publishing's journal of the candidates that competed for it. A record's identity never changes after it is
 /// created, and a lifecycle transition succeeds only from the status the caller observed.
 /// </remarks>
-public sealed partial class EfPublicationRecordStore(
+public sealed class EfPublicationRecordStore(
     PublishingSnapshotReviewDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor) : IPublicationRecordStore
 {

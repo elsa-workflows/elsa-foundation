@@ -55,7 +55,7 @@ export interface MappingPreview { advisory: true; contractRevision?: string; fie
 export interface RecipientView {
   id: string; revision: Revision; subscriptionId?: string; target?: TargetSelector; targetDisplayName?: string; capturedVersion?: string; currentVersion?: string;
   admission: "Accepted" | "Refused" | "NotAcceptedDueToPolicy";
-  dispatch: "NotDispatched" | "DispatchCommitted" | "AdmissionUnknown" | "Queued" | "Started" | "Failed" | "Cancelled";
+  dispatch: "NotDispatched" | "DispatchCommitted" | "AdmissionUnknown" | "Queued" | "Started" | "Refused" | "Failed" | "Cancelled";
   plannedExecutionIdentity?: string;
   executionReference?: { id: string; kind: string; status?: string; observedAt?: string; inspectionPath?: string };
   findings: Finding[]; actions: ActionAvailability[]; nextRetryAt?: string; attemptCount?: number;

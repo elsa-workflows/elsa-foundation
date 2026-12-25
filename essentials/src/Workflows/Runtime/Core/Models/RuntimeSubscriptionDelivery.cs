@@ -1,10 +1,9 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Persistence.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-public enum RuntimeRecipientPhase { Pending, DispatchCommitted, TargetAccepted, CancelledBeforeDispatch }
+public enum RuntimeRecipientPhase { Pending, DispatchCommitted, TargetAccepted, CancelledBeforeDispatch, TargetRefused }
 public enum RuntimeRecipientRecoveryState { None, RetryWaiting, BlockedPolicy, BlockedCapability, FailedFinal, TargetPoisoned }
 
 /// <summary>Immutable responsibility to start one exact recipient, independent of the source handler's lease.</summary>
@@ -73,7 +72,7 @@ public sealed class RuntimeRecipientProgress
         if (!Enum.IsDefined(recoveryState)) throw new ArgumentOutOfRangeException(nameof(recoveryState));
         if (attemptCount < 0) throw new ArgumentOutOfRangeException(nameof(attemptCount));
         if (lastFailureCode is not null) RuntimeDeliveryFingerprint.Text(lastFailureCode, nameof(lastFailureCode));
-        var sealedPhase = phase is RuntimeRecipientPhase.DispatchCommitted or RuntimeRecipientPhase.TargetAccepted;
+        var sealedPhase = phase is RuntimeRecipientPhase.DispatchCommitted or RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.TargetRefused;
         if (sealedPhase != (seal is not null) || (phase == RuntimeRecipientPhase.TargetAccepted) != (receipt is not null))
             throw new ArgumentException("Recipient phase requires its exact seal and acceptance receipt.", nameof(phase));
         if (seal is not null && seal.RecipientId != recipientId || receipt is not null &&
@@ -90,6 +89,11 @@ public sealed class RuntimeRecipientProgress
     public DateTimeOffset? RetryAt { get; }
     public string? LastFailureCode { get; }
     public RuntimeRecipientRecoveryState RecoveryState { get; }
+
+    /// <summary>Whether this recipient's outcome is final: it started, was cancelled, or its target refused it.</summary>
+    [JsonIgnore]
+    internal bool IsSettled => Phase is not (RuntimeRecipientPhase.Pending or RuntimeRecipientPhase.DispatchCommitted);
+
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal RuntimePreparedStartAttempt? PreparedStartAttempt { get; init; }
 
@@ -116,6 +120,11 @@ public sealed class RuntimeRecipientProgress
         }
         return new(RecipientId, RuntimeRecipientPhase.TargetAccepted, Seal, receipt, AttemptCount) { PreparedStartAttempt = PreparedStartAttempt };
     }
+
+    /// <summary>Settles a recipient whose start the workflow's activation strategy refused, because another run was active.</summary>
+    internal RuntimeRecipientProgress RefuseTarget() => Phase == RuntimeRecipientPhase.DispatchCommitted
+        ? new(RecipientId, RuntimeRecipientPhase.TargetRefused, Seal, attemptCount: AttemptCount, lastFailureCode: "target-already-running") { PreparedStartAttempt = PreparedStartAttempt }
+        : throw new InvalidOperationException("Only a committed dispatch can be refused by its target.");
 
     internal RuntimeRecipientProgress WithPreparedStartAttempt(RuntimePreparedStartAttempt attempt) =>
         new(RecipientId, Phase, Seal, Receipt, AttemptCount, RetryAt, LastFailureCode, RecoveryState)
@@ -154,9 +163,6 @@ public sealed class RuntimeSubscriptionDelivery
             throw new ArgumentException("Progress must contain exactly the accepted recipients.", nameof(progress));
         Version = version; SourceOutboxItemId = sourceOutboxItemId; SourceFingerprint = sourceFingerprint; Scope = scope;
         Recipients = Array.AsReadOnly(accepted); Refusals = Array.AsReadOnly(refused); Progress = Array.AsReadOnly(states);
-        // A workflow that waits for the request gets it apart from this delivery, so none may have been registered here.
-        if (waitCandidate is not null && !waitCandidate.HasNoObservedWaits)
-            throw new ArgumentException("A delivery that starts workflows cannot also resume waiting ones.", nameof(waitCandidate));
         WaitCandidate = waitCandidate;
         SelectionFingerprint = RuntimeDeliveryFingerprint.Compute("elsa.runtime.subscription-selection.v1",
             new { version, sourceOutboxItemId, sourceFingerprint, scope, recipients = Recipients, refusals = Refusals, waitCandidate });
@@ -190,7 +196,7 @@ public sealed class RuntimeSubscriptionDelivery
     public RuntimeIngressWaitCandidate? WaitCandidate { get; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuntimeIngressControlFacts? ControlFacts { get; init; }
-    [JsonIgnore] public bool IsSettled => Progress.All(item => item.Phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch);
+    [JsonIgnore] public bool IsSettled => Progress.All(item => item.IsSettled);
 
     public RuntimeSubscriptionDelivery WithControlFacts(RuntimeIngressControlFacts facts)
     {
@@ -205,12 +211,13 @@ public sealed class RuntimeSubscriptionDelivery
         ArgumentNullException.ThrowIfNull(replacement);
         var current = Progress.SingleOrDefault(item => item.RecipientId == replacement.RecipientId)
             ?? throw new ArgumentException("No selected recipient has this identity.", nameof(replacement));
-        if (replacement.AttemptCount < current.AttemptCount || current.Phase == RuntimeRecipientPhase.Pending && replacement.Phase == RuntimeRecipientPhase.TargetAccepted)
+        if (replacement.AttemptCount < current.AttemptCount || current.Phase == RuntimeRecipientPhase.Pending &&
+            replacement.Phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.TargetRefused)
             throw new InvalidOperationException("Progress cannot lose attempts or skip committed dispatch responsibility.");
-        if (current.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch && replacement.Phase != current.Phase ||
+        if (current.IsSettled && replacement.Phase != current.Phase ||
             current.Seal is { } seal && (replacement.Seal is null || !seal.IsEquivalentTo(replacement.Seal)) ||
             current.Receipt is { } receipt && (replacement.Receipt is null || !receipt.IsEquivalentTo(replacement.Receipt)))
-            throw new InvalidOperationException("Recipient progress cannot erase cancellation, committed dispatch or target acceptance.");
+            throw new InvalidOperationException("Recipient progress cannot erase a committed dispatch or a final outcome.");
         if (replacement.PreparedStartAttempt != current.PreparedStartAttempt &&
             (current.Receipt is not null || replacement.PreparedStartAttempt is not { } next || !next.Follows(current.PreparedStartAttempt)))
             throw new InvalidOperationException("Prepared start progress must advance from its exact prior attempt.");

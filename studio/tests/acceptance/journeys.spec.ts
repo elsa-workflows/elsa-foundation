@@ -229,13 +229,10 @@ test.beforeEach(async ({ page }, info) => {
   await signIn(page);
   const main = page.getByRole("main");
   await expect(page).toHaveURL(url => url.pathname === "/workflows/definitions");
-  const empty = main.getByRole("heading", { name: "No active workflow definitions in All workflows", exact: true });
-  const populated = main.getByRole("table", { name: "Workflow definitions", exact: true });
-  await expect(empty.or(populated)).toBeVisible();
-  if (await populated.isVisible()) {
-    await expect(populated).toHaveAttribute("aria-busy", "false");
-    expect(await populated.getByRole("row").count(), "Populated readiness includes a real data row").toBeGreaterThan(1);
-  }
+  const empty = main.getByRole("heading", { name: "No workflows yet", exact: true });
+  // While the list loads, the table has only its header row.
+  const firstWorkflow = main.getByRole("table", { name: "Workflow definitions", exact: true }).getByRole("row").nth(1);
+  await expect(empty.or(firstWorkflow)).toBeVisible();
   // This first journey in each serial project still owns the strict empty-store fixture proof.
   if (info.title === "user tasks inbox and response") await expect(empty).toBeVisible();
   await capture(page, info, "reference");

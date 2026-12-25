@@ -1,3 +1,5 @@
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Models;
 using Elsa.Tasks.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -61,7 +63,6 @@ public sealed partial class EfRuntimeArtifactRegistrationTests
         Assert.Throws<InvalidOperationException>(() => provider.GetServices<IStartupTask>().ToArray());
     }
 
-    // Kept beside the composition test: the feature's registration entry point can be extended without replacing it.
     [Fact]
     public void Feature_can_be_extended_without_replacing_its_registration_contract()
     {
@@ -289,7 +290,34 @@ public sealed partial class EfRuntimeArtifactRegistrationTests
         Assert.IsType<EfWorkflowExecutableSourceReferenceStore>(sourceReferenceStore);
     }
 
-    // Kept beside the composition test: the feature's registration entry point can be extended without replacing it.
+    [Theory]
+    [InlineData(false, false, typeof(EfWorkflowExecutableStore))]
+    [InlineData(true, false, typeof(CachingWorkflowExecutableStore))]
+    [InlineData(true, true, typeof(InvalidatingWorkflowExecutableStore))]
+    public void Feature_selects_the_executable_store_for_the_cache_setting_and_access_policy(bool cache, bool privileged, Type expected)
+    {
+        var partition = new PersistenceScope("partition");
+        var access = privileged
+            ? PersistenceAccessContext.PrivilegedScoped(partition, new("store-selection"))
+            : PersistenceAccessContext.Scoped(partition);
+        var services = new ServiceCollection();
+        WorkflowPublicationDefaults.Add(services);
+        services.AddSingleton<IPersistenceAccessContextAccessor>(new FixedAccess(access));
+        new RuntimeArtifactsEntityFrameworkCoreFeature
+        {
+            CacheWorkflowExecutables = cache,
+            RecoveryContinuationSigningKey = SigningKey
+        }.ConfigureServices(services);
+
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+
+        Assert.IsType(expected, scope.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>());
+    }
+
+    private sealed record FixedAccess(PersistenceAccessContext Current) : IPersistenceAccessContextAccessor;
+
+    // The feature's registration entry point can be extended without replacing it.
     private sealed class ExtensibleFeature : RuntimeArtifactsEntityFrameworkCoreFeature
     {
         public bool WasConfigured { get; private set; }

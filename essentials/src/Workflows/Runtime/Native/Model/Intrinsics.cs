@@ -13,6 +13,11 @@ public static class NativeLabels
 
     /// <summary>The most UTF-8 bytes a host holds in one label value (the workflow actor's limit).</summary>
     public const int MaxValueBytes = 1_024;
+
+    /// <summary>Whether a host can hold the value as a label: it is short enough, and it is valid text.</summary>
+    internal static bool Fits(string value) =>
+        System.Text.Encoding.UTF8.GetByteCount(value) <= MaxValueBytes &&
+        System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(value)) == value;
 }
 
 /// <summary>

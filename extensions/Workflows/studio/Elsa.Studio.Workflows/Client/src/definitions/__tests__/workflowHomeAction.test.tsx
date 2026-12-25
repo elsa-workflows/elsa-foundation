@@ -27,7 +27,7 @@ describe("Home workflow actions", () => {
       { followNavigation: true, historyState }
     );
 
-    await waitForText(rendered.container, "No active workflow definitions");
+    await waitForText(rendered.container, "No workflows yet");
     await vi.dynamicImportSettled();
     const createDialog = () => document.querySelector<HTMLElement>('form[role="dialog"]');
     await waitForCondition(() => expect(createDialog()).not.toBeNull());

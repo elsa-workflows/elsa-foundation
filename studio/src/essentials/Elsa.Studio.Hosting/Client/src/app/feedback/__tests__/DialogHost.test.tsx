@@ -104,7 +104,7 @@ describe("DialogHost", () => {
     clickButton("Confirm");
     expect(await first).toBe(true);
     await waitFor(() => dialog()?.querySelector("input") != null, "Queued prompt did not open.");
-    await waitFor(() => dialog()?.contains(document.activeElement) === true, "Focus left the active queued dialog.");
+    await waitFor(() => document.activeElement === dialog()!.querySelector("input"), "The queued prompt did not take the focus.");
     clickButton("Cancel");
     expect(await second).toBeNull();
     await waitFor(() => dialog() === null, "Dialog queue did not close.");
@@ -159,14 +159,15 @@ describe("DialogHost", () => {
     expect(await promptResult).toBeNull();
   });
 
-  it("resolves prompt to the entered value and null when cancelled", async () => {
-    mount();
+  it("resolves prompt to the entered value and null when cancelled, and restores its opener", async () => {
+    const opener = mount();
     const accepted = dialogs.prompt({ title: "Rename", message: "New path", defaultValue: "a.cs" });
 
     await waitFor(() => dialog()?.querySelector("input") != null, "Prompt did not open.");
     setInputValue("b.cs");
     clickButton("Confirm");
     expect(await accepted).toBe("b.cs");
+    await waitFor(() => document.activeElement === opener, "Focus did not return to the opener.");
 
     const cancelled = dialogs.prompt({ message: "New path" });
     await waitFor(() => dialog()?.querySelector("input") != null, "Second prompt did not open.");

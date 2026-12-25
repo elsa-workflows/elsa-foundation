@@ -38,15 +38,24 @@ internal sealed partial class PostgresRootAdmission
         Contract.AddOptions? options, CancellationToken token)
     {
         if (RootPublicEventPublications.Validate(key, id, payload, options) is { } refusal) return refusal;
+        return await RetryConflictsAsync(() => PublishPublicEventOnceAsync(tenant, key, id, payload, options?.KeepFor ?? TimeSpan.Zero, token), token);
+    }
+
+    /// <summary>Repeats an attempt that the database rolled back because of what another transaction did.</summary>
+    private static async Task<T> RetryConflictsAsync<T>(Func<Task<T>> attempt, CancellationToken token)
+    {
         for (var retry = 0; ; retry++)
         {
-            try { return await PublishPublicEventOnceAsync(tenant, key, id, payload, options?.KeepFor ?? TimeSpan.Zero, token); }
-            catch (PostgresException error) when (retry < 2 &&
-                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
+            try { return await attempt(); }
+            catch (Exception error) when (retry < 2 && IsConflict(error))
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);
             }
         }
+
+        // EF wraps an error of a query or a save.
+        static bool IsConflict(Exception? error) => error is not null &&
+            (error is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure } || IsConflict(error.InnerException));
     }
 
     private async Task<Contract.Admission> PublishPublicEventOnceAsync(string tenant, string key, string id, string? payload,

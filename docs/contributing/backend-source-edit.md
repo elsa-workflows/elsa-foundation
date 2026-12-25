@@ -14,7 +14,7 @@ Keep the activity input at `Hello World!` and run the focused test in locked mod
 dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --filter FullyQualifiedName~WriteLine_writes_its_text -p:RestoreLockedMode=true
 ```
 
-It should fail because the activity still writes `Hello World!`. Now, in `essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activities/WriteLine.cs`, change:
+It should fail because the activity still writes `Hello World!`. Now, in `essentials/src/Activities/Primitives/Activities/WriteLine.cs`, change:
 
 ```csharp
 Console.WriteLine(Text);

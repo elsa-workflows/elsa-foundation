@@ -45,7 +45,7 @@ export function RenameWorkflowFolderDialog({ context, folder, onClose, onRenamed
   };
   const reload = async () => {
     setBusy(true); setError(null);
-    try { const current = await getWorkflowFolder(context, folder.id); if (!current) throw new Error("Folder unavailable"); setName(current.folder.name); setExpectedRevision(current.folder.revision); }
+    try { const current = await getWorkflowFolder(context, folder.id); setName(current.folder.name); setExpectedRevision(current.folder.revision); }
     catch (caught) { setError(`Couldn't reload the folder. ${caught instanceof Error ? caught.message : "Try again."}`); }
     finally { setBusy(false); }
   };
@@ -124,7 +124,6 @@ export function MoveWorkflowFolderDialog({ context, folder, onClose, onMoved }: 
 
   const { roots, children, continuations, loadedKeys, loadingKeys, loadFailures: loadErrors, loadPage } = useWorkflowFolderTree({
     context,
-    unavailableMessage: "Workflow folders are unavailable.",
     onPageLoaded: classify
   });
 
@@ -168,7 +167,6 @@ export function MoveWorkflowFolderDialog({ context, folder, onClose, onMoved }: 
     setBusy(true); setError(null);
     try {
       const current = await getWorkflowFolder(context, folder.id);
-      if (!current) throw new Error("Folder unavailable");
       setExpectedRevision(current.folder.revision); previousParentId.current = current.folder.parentId ?? null;
       await loadPage(undefined, undefined, { force: true });
     } catch (caught) { setError(`Couldn't reload the folder. ${caught instanceof Error ? caught.message : "Try again."}`); }

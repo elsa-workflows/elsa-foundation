@@ -24,8 +24,6 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
     IStandaloneTriggerIngress<StandaloneHttpTriggerSource>? ingress = null, IRuntimeIngressTransportObserver? observations = null,
     IHttpEndpointAuthorizationHandler? authorization = null, IHttpRequestBodyParser? bodyParser = null,
     IPersistenceOperationScopeFactory? scopes = null, TimeProvider? timeProvider = null,
-    IBookmarkStimulusIndex? waitIndex = null, IBookmarkStateStore? bookmarks = null,
-    IWorkflowExecutionStateStore? executions = null, IActivityExecutionStateStore? activities = null,
     IRuntimeIngressDeliveryStore? deliveryStore = null) : IMiddleware
 {
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
@@ -58,14 +56,6 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             { await ProblemAsync(context, 401, "SourceUnauthorized", "Sign in to invoke this HTTP trigger."); return; }
             owner = standalone[0];
             sourceContext.Bind(owner);
-            var prepared = deliveryStore is not null;
-            var waits = prepared
-                ? Array.Empty<BookmarkStateObservation>()
-                : await ObserveWaitsAsync(owner.Scope, hash, context.RequestAborted);
-            var waitOptions = HttpEndpointStimulusOptions.MergeForResume(waits.Select(item => (IReadOnlyDictionary<string, string>?)item.State.Metadata));
-            if (waitOptions.Authorize && (authorization is null ||
-                !await HttpEndpointRequestAuthorization.AuthorizeAsync(authorization, context, waitOptions.Policies)))
-            { await ProblemAsync(context, 401, "SourceUnauthorized", "Sign in to invoke this HTTP trigger."); return; }
             if (standalone.Length != 1 || claims.Next is not null || claims.Items.Any(claim => claim.OwnerKind != RuntimeIngressReservation.StandaloneTriggerOwner))
                 throw new TriggerOperationException("conflict", "This HTTP endpoint has conflicting owners.");
             if (owner.Scope.Persistence != persistenceScope || owner.StimulusHash != hash ||
@@ -76,9 +66,9 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
                 throw new TriggerOperationException("unavailable", "The protected HTTP admission and transport boundary is not installed.");
             var utf8Body = true;
             var read = await HttpEndpointRequestModelReader.ReadAsync(context, relativePath, match.RouteValues,
-                waitOptions.RequestSizeLimit is { } waitLimit ? Math.Min(options.Value.MaxRequestBodyBytes, waitLimit) : options.Value.MaxRequestBodyBytes,
+                options.Value.MaxRequestBodyBytes,
                 ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key"],
-                prepared ? valid => utf8Body = valid : null);
+                valid => utf8Body = valid);
             if (read.RejectedStatus == 413) { await ProblemAsync(context, 413, "BodyTooLarge", "The HTTP request exceeds the configured body limit."); return; }
             if (read.Model is not { } request) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
             // A standalone trigger delivers the parsed body only; a multipart upload has none, so it stays refused (spec 1247).
@@ -91,8 +81,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             if (key.Length > 128 || key.Any(char.IsControl)) { await ProblemAsync(context, 400, "InvalidIdempotencyKey", "The idempotency key is invalid."); return; }
             var metadata = JsonSerializer.SerializeToElement(new { method = request.Method, path = request.Path, query = request.Query,
                 routeValues = request.RouteData, contentType = context.Request.ContentType }, Json);
-            sourceContext.CaptureRequest(request, hash, waits.Select(RuntimeIngressWaitObservation.From).ToArray(),
-                prepared ? relativePath : null, utf8Body);
+            sourceContext.CaptureRequest(request, hash, relativePath, utf8Body);
             acceptedSourceId = RuntimeStandaloneIngressSource.BuildOutboxItemId(owner.Scope.Persistence, owner.Scope.TenantId, owner.OwnerId,
                 StandaloneHttpTriggerSource.Descriptor.SourceFamily, key);
             accepted = await ingress.AdmitAsync(new(owner.OwnerId, key, StandaloneHttpTriggerSource.Descriptor.PayloadSchema, payload.Value, metadata), context.RequestAborted);
@@ -121,7 +110,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             else if (mode == "WorkflowResponse")
             {
                 if (delivery.Recipients.Count != 1 || scopes is null) throw new TriggerOperationException("unavailable", "Workflow-owned response observation is unavailable.");
-                await RespondAsync(context, owner.Scope, acceptedItem, delivery.Recipients[0].StartIdentity.WorkflowExecutionId, accepted.Replayed);
+                await RespondAsync(context, owner.Scope, acceptedItem.OutboxItemId, accepted.Replayed);
             }
             else throw new TriggerOperationException("unavailable", "The captured HTTP response mode is unsupported.");
             writeCompleted = true;
@@ -167,83 +156,34 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
         finally { sourceContext.Clear(); }
     }
 
-    private async ValueTask<IReadOnlyList<BookmarkStateObservation>> ObserveWaitsAsync(TriggerScope scope, string hash, CancellationToken ct)
-    {
-        if (waitIndex is null || bookmarks is null || executions is null || activities is null)
-            throw new TriggerOperationException("unavailable", "Exact HTTP wait policy observation is unavailable.");
-        var page = await waitIndex.ListByStimulusPageAsync(new(HttpEndpointStimulus.StimulusType, hash, RuntimeStorePageRequest.MaximumLimit), ct);
-        if (page.NextContinuationToken is not null)
-            throw new TriggerOperationException("unavailable", "The complete HTTP wait cohort exceeds the bounded source admission limit.");
-        var observed = new List<BookmarkStateObservation>();
-        var now = time.GetUtcNow();
-        foreach (var candidate in page.Items)
-        {
-            if (candidate.ExpiresAt <= now) continue;
-            var owner = await executions.FindAsync(candidate.WorkflowExecutionId, ct)
-                ?? throw new TriggerOperationException("unavailable", "An HTTP wait owner is temporarily unavailable.");
-            if (owner.TenantId != scope.TenantId || owner.RunKind == WorkflowRunKind.TestRun || owner.TestScope is not null) continue;
-            var physical = await bookmarks.ObserveAsync(candidate.WorkflowExecutionId, candidate.BookmarkId, ct)
-                ?? throw new TriggerOperationException("unavailable", "The HTTP wait cohort changed; retry the request.");
-            if (physical.Scope is { } physicalScope && physicalScope != scope.Persistence)
-                throw new TriggerOperationException("unavailable", "HTTP wait observation crossed physical scope.");
-            var state = await activities.FindAsync(candidate.WorkflowExecutionId, candidate.ActivityExecutionId, ct)
-                ?? throw new TriggerOperationException("unavailable", "An HTTP wait activity is temporarily unavailable.");
-            var expected = StimulusResumeRecipient.From(physical, owner, scope.Persistence);
-            if (physical.State.StimulusType != HttpEndpointStimulus.StimulusType || physical.State.StimulusHash != hash)
-                throw new TriggerOperationException("unavailable", "The HTTP wait cohort changed; retry the request.");
-            if (expected.MatchesAdmission(physical, owner, state, scope.Persistence, now)) observed.Add(physical);
-        }
-        return observed;
-    }
-
-    private async Task RespondAsync(HttpContext context, TriggerScope scope, RuntimePostCommitOutboxItem source, string executionId, bool replayed)
+    private async Task RespondAsync(HttpContext context, TriggerScope scope, string sourceId, bool replayed)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         deadline.CancelAfter(options.Value.SyncRequestTimeout);
         try
         {
-            var first = true;
-            while (true)
+            for (var first = true; ; first = false)
             {
                 await using var operation = await scopes!.CreateAsync(scope.Persistence, deadline.Token);
-                if (first && operation.ServiceProvider.GetService<IRuntimePostCommitOutboxProcessor>() is { } processor)
+                var services = operation.ServiceProvider;
+                var responses = services.GetService<IRuntimeStandaloneHttpResponseReader>()
+                    ?? throw new TriggerOperationException("unavailable", "Workflow-owned response observation is unavailable.");
+                if (first)
                 {
-                    first = false;
                     // An authorized replay can already have a committed response while its source handoff is pending.
-                    if (replayed && operation.ServiceProvider.GetService<IRuntimeStandaloneHttpResponseReader>() is { } replayReader &&
-                        await replayReader.ReadAsync(scope, source.OutboxItemId, deadline.Token) is { State: RuntimeStandaloneHttpResponseState.Ready } ready)
+                    if (replayed && await responses.ReadAsync(scope, sourceId, deadline.Token) is { State: RuntimeStandaloneHttpResponseState.Ready } ready)
                     {
-                        await WriteRetainedAsync(context, source.OutboxItemId, ready, operation.ServiceProvider, deadline.Token);
+                        await WriteRetainedAsync(context, sourceId, ready, services, deadline.Token);
                         return;
                     }
                     // Prompt the ordinary bounded processor; recovery and peer workers retain ownership afterwards.
-                    await processor.ProcessAsync(1, deadline.Token);
+                    if (services.GetService<IRuntimePostCommitOutboxProcessor>() is { } processor)
+                        await processor.ProcessAsync(1, deadline.Token);
                 }
-                var retained = operation.ServiceProvider.GetService<IRuntimeStandaloneHttpResponseReader>();
-                if (retained is not null)
+                var response = await responses.ReadAsync(scope, sourceId, deadline.Token);
+                if (response.State != RuntimeStandaloneHttpResponseState.Pending)
                 {
-                    var response = await retained.ReadAsync(scope, source.OutboxItemId, deadline.Token);
-                    if (response.State != RuntimeStandaloneHttpResponseState.Legacy)
-                    {
-                        if (response.State == RuntimeStandaloneHttpResponseState.Pending)
-                        {
-                            await Task.Delay(TimeSpan.FromMilliseconds(100), time, deadline.Token);
-                            continue;
-                        }
-                        await WriteRetainedAsync(context, source.OutboxItemId, response, operation.ServiceProvider, deadline.Token);
-                        return;
-                    }
-                }
-                var delivery = operation.ServiceProvider.GetService<HttpResponseInstructionDelivery>()
-                    ?? throw new TriggerOperationException("unavailable", "The earlier workflow response is unavailable on this host.");
-                if (await delivery.TryDeliverAsync(context.Response, [executionId], deadline.Token)) return;
-                var executions = operation.ServiceProvider.GetService<IWorkflowExecutionStateStore>()
-                    ?? throw new TriggerOperationException("unavailable", "The earlier workflow response is unavailable on this host.");
-                var state = await executions.FindAsync(executionId, deadline.Token);
-                if (state?.Status is WorkflowExecutionStatus.Completed or WorkflowExecutionStatus.Cancelled or WorkflowExecutionStatus.Faulted)
-                {
-                    if (await delivery.TryDeliverAsync(context.Response, [executionId], deadline.Token)) return;
-                    await ProblemAsync(context, 502, "ResponseMissing", "The workflow ended without a committed HTTP response instruction.", source.OutboxItemId);
+                    await WriteRetainedAsync(context, sourceId, response, services, deadline.Token);
                     return;
                 }
                 await Task.Delay(TimeSpan.FromMilliseconds(100), time, deadline.Token);
@@ -266,12 +206,18 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             await ProblemAsync(context, 502, "ResponseTooLarge", "The committed workflow response exceeds the delivery limit.", sourceId);
             return;
         }
+        if (response.State == RuntimeStandaloneHttpResponseState.Refused)
+        {
+            await ProblemAsync(context, 409, "AlreadyRunning",
+                "The workflow's activation strategy allows one active run, and one was active. This request does not start the workflow later; send a new one with another idempotency key.", sourceId);
+            return;
+        }
         if (response is not { State: RuntimeStandaloneHttpResponseState.Ready, ActorReference: { } actor, Headers: { } headers })
             throw new InvalidDataException("The committed HTTP response instruction is unavailable.");
         var instruction = new HttpResponseInstruction(response.StatusCode,
             headers.ToDictionary(pair => pair.Key, pair => new[] { pair.Value }, StringComparer.OrdinalIgnoreCase),
             response.Body, response.ContentType);
-        await HttpResponseInstructionDelivery.WriteAsync(context.Response, instruction, actor, services.GetServices<IHttpContentFactory>(), token);
+        await HttpResponseWriter.WriteAsync(context.Response, instruction, actor, services.GetServices<IHttpContentFactory>(), token);
     }
 
     private ValueTask RecordAsync(TriggerScope scope, string sourceId, string exchangeId, RuntimeIngressTransportState state, int? status, CancellationToken ct) =>

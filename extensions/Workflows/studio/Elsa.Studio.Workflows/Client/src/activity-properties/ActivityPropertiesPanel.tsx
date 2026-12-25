@@ -2277,8 +2277,6 @@ export function SyntaxPicker({
       </StudioButton>
       <AnchoredPopover
         anchorRef={triggerRef}
-        // Opening is an interaction after the trigger mounts; keep its menu in the modal layer.
-        portalContainer={triggerRef.current?.closest(".wf-property-editor-dialog") ?? undefined}
         open={open}
         className="wf-syntax-picker-menu"
         minWidth={iconOnly ? 176 : 0}

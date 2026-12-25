@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
-import { CircleX, Plus, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, CircleX, Plus, RefreshCw, Search } from "lucide-react";
 import { AdvancedSection } from "../disclosure/AdvancedSection";
 import { OverflowMenu } from "../disclosure/OverflowMenu";
 import { PeerViewSwitch } from "../disclosure/PeerViewSwitch";
@@ -46,8 +46,8 @@ export interface StudioCollectionPageSelection<T> {
   getLabel(item: T): string;
   /** Leave out items that none of the actions apply to. */
   canSelect?(item: T): boolean;
-  /** The buttons that act on the selected items, shown while there are any. */
-  actions: React.ReactNode;
+  /** The buttons that act on the selected items, shown while there are any. An item that a refresh took away is no longer among them. */
+  actions(selected: T[]): React.ReactNode;
 }
 
 export interface StudioCollectionPageProps<T> {
@@ -71,6 +71,8 @@ export interface StudioCollectionPageProps<T> {
   filters?: readonly StudioCollectionPageFilter[];
   /** Named parts of the list, such as "Mine" and "All". The first is the one the page starts with. A search and filters keep their values in another view. */
   views?: { value: string; options: { id: string; label: string }[]; onChange(id: string): void };
+  /** A panel beside the list that narrows it, such as a folder tree. `value` names the chosen part. On a small screen a button with that name opens the panel, and `content` closes it with `close` once the user has chosen. */
+  aside?: { label: string; value: string; content(close: () => void): React.ReactNode };
   onOpen?(item: T): void;
   /** A menu at the end of each row. The label names the item. */
   rowActions?: { getLabel(item: T): string; getItems(item: T): OverflowMenuItem[] };
@@ -85,6 +87,7 @@ export interface StudioCollectionPageProps<T> {
 }
 
 const placeholderRows = 5;
+const canSelect = <T,>(selection: StudioCollectionPageSelection<T>, item: T) => selection.canSelect?.(item) ?? true;
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
@@ -92,7 +95,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
  * loading, empty, no-match and error states, and the phone layout.
  */
 export function StudioCollectionPage<T>({
-  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, onOpen, rowActions, selection, empty, truncated, paging, notice
+  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, aside, onOpen, rowActions, selection, empty, truncated, paging, notice
 }: StudioCollectionPageProps<T>) {
   const titleId = useId();
   const pageRef = useFocusOnOpen();
@@ -123,6 +126,8 @@ export function StudioCollectionPage<T>({
     : paging?.onLoadMore ? `${count(items.length)} loaded`
     : count(items.length);
 
+  const chosen = selection ? items.filter(item => selection.selected.has(getKey(item)) && canSelect(selection, item)) : [];
+
   return <StudioPage ref={pageRef} tabIndex={-1} aria-labelledby={titleId} onFocus={onFocus}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} actions={createButton}
       refresh={{ id: title, label: `Refresh ${plural}`, onRefresh, refreshing: loading, autoRefresh: true }} />
@@ -139,27 +144,49 @@ export function StudioCollectionPage<T>({
       defaultOpen={advanced.some(filter => filter.value)} allowCollapseWhenSet>
       <StudioCollectionToolbar>{advanced.map(filter => <CollectionFilter key={filter.label} filter={filter} />)}</StudioCollectionToolbar>
     </AdvancedSection> : null}
-    {selection && selection.selected.size > 0 ? <div className="studio-collection-selection" role="group" aria-label={`Selected ${plural}`}>
-      <span role="status">{count(selection.selected.size)} selected</span>
-      {selection.actions}
+    {selection && chosen.length > 0 ? <div className="studio-collection-selection" role="group" aria-label={`Selected ${plural}`}>
+      <span role="status">{count(chosen.length)} selected</span>
+      {selection.actions(chosen)}
       <StudioButton variant="ghost" onClick={() => selection.onChange(new Set())}>Clear selection</StudioButton>
     </div> : null}
     {notice ? <div ref={noticeRef}>{notice}</div> : null}
     {error && hasItems ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
-    <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1}>
-      {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen, rowActions, selection }} loadingLabel={`Loading ${plural}`} />
-        : error ? <StudioTableContainer>
-            <StudioResultState headingLevel={3} tone="danger" icon={<CircleX size={20} />} title={failure} description={error} actions={retryButton} />
-          </StudioTableContainer>
-        : filtered || search?.value.trim() ? <StudioCollectionEmptyState headingLevel={3} icon={<Search size={20} />} title={`No ${plural} match your ${filtered ? "filters" : "search"}`}
-            description={filtered ? "Change or clear the filters." : "Try a different name."}
-            actions={<StudioButton onClick={clear}>{filtered ? "Clear filters" : "Clear search"}</StudioButton>} />
-        : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description="Choose another view to see the rest." />
-        : <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} yet`} description={empty.description} actions={createButton} />}
+    <div className="studio-collection-body" data-aside={aside ? "" : undefined}>
+      {aside ? <CollectionAside {...aside} /> : null}
+      <div className="studio-collection-main">
+        <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1}>
+          {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen, rowActions, selection }} loadingLabel={`Loading ${plural}`} />
+            : error ? <StudioTableContainer>
+                <StudioResultState headingLevel={3} tone="danger" icon={<CircleX size={20} />} title={failure} description={error} actions={retryButton} />
+              </StudioTableContainer>
+            : filtered || search?.value.trim() ? <StudioCollectionEmptyState headingLevel={3} icon={<Search size={20} />} title={`No ${plural} match your ${filtered ? "filters" : "search"}`}
+                description={filtered ? "Change or clear the filters." : "Try a different name."}
+                actions={<StudioButton onClick={clear}>{filtered ? "Clear filters" : "Clear search"}</StudioButton>} />
+            : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description="Choose another view to see the rest." />
+            : <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} yet`} description={empty.description} actions={createButton} />}
+        </div>
+        {hasItems ? <StudioCollectionFooter summary={<span role="status">{summary}</span>}
+          loadMore={paging?.onLoadMore ? { hasMore: !loading, busy: paging.loadingMore, onLoadMore: () => { keepFocus(items.length); paging.onLoadMore?.(); } } : undefined} /> : null}
+      </div>
     </div>
-    {hasItems ? <StudioCollectionFooter summary={<span role="status">{summary}</span>}
-      loadMore={paging?.onLoadMore ? { hasMore: !loading, busy: paging.loadingMore, onLoadMore: () => { keepFocus(items.length); paging.onLoadMore?.(); } } : undefined} /> : null}
   </StudioPage>;
+}
+
+function CollectionAside({ label, value, content }: NonNullable<StudioCollectionPageProps<unknown>["aside"]>) {
+  const contentId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    if (!open) return;
+    setOpen(false);
+    toggleRef.current?.focus();
+  };
+  return <aside className="studio-collection-aside" aria-label={label}>
+    <StudioButton ref={toggleRef} className="studio-collection-aside-toggle" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>
+      {label}: {value}<ChevronDown size={16} aria-hidden="true" />
+    </StudioButton>
+    <div id={contentId} className="studio-collection-aside-content" data-open={open || undefined}>{content(close)}</div>
+  </aside>;
 }
 
 function CollectionFilter({ filter }: { filter: StudioCollectionPageFilter }) {
@@ -190,7 +217,7 @@ function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowActions,
   Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions" | "selection"> & { loadingLabel: string }) {
   const cells = (render: (column: StudioCollectionPageColumn<T>, index: number) => React.ReactNode) => columns.map((column, index) =>
     <td key={column.id} role="cell" data-kind={column.kind} data-priority={column.priority}>{render(column, index)}</td>);
-  const selectable = selection ? items.filter(item => selection.canSelect?.(item) ?? true).map(getKey) : [];
+  const selectable = selection ? items.filter(item => canSelect(selection, item)).map(getKey) : [];
   const selectedCount = selectable.filter(key => selection?.selected.has(key)).length;
   const select = (keys: readonly string[], selected: boolean) => {
     const next = new Set(selection?.selected);

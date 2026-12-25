@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Design.Validations.Internal;
 /// <summary>
 /// Iterative depth-first walker over an <see cref="ActivityNode"/> tree (root activities +
 /// their nested activity-specific child slots). Iterative, not recursive — the .NET call stack is
-/// never the bottleneck; <paramref name="maxDepth"/> is a safety net against cyclic /
+/// never the bottleneck; <c>maxDepth</c> is a safety net against cyclic /
 /// malformed Draft data.
 /// </summary>
 public sealed class ActivityTreeWalker(IActivityStructureService activityStructureService)

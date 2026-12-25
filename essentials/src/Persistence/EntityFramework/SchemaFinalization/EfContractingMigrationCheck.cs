@@ -51,7 +51,7 @@ namespace Elsa.Persistence.EntityFramework.SchemaFinalization;
 /// </para>
 /// <para>
 /// A module with no contracting migration costs nothing here: the opt-outs are read as assembly metadata, by name, as
-/// <see cref="EfSchemaFamilyCatalog"/> reads declarations, and no database is opened. The migrations-history table is
+/// <c>EfSchemaFamilyCatalog</c> reads declarations, and no database is opened. The migrations-history table is
 /// read only when a contracting migration's family is below its version, to learn whether it is pending, on a database
 /// no host has admitted the module in, to learn what to seed, where every record is one the migrator created and nothing
 /// has changed since, to learn whether it is the migrator's own seed cut short, and when a gate creates the record of a

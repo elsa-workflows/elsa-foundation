@@ -22,14 +22,6 @@ Outbound logging (not an extension point): `KernelActivitiesHttpFeature` calls `
 
 ---
 
-## Request-scoped response delivery
-
-### `HttpResponseInstructionDelivery` *(scoped service — `Elsa.Activities.Http.Responding`)*
-- **Kind:** Scoped compatibility response delivery. `KernelActivitiesHttp` adds it only when the shell explicitly supplies `IActivityExecutionStateStore`.
-- **Usage:** standalone and TestRun request adapters use the configured delivery path when applicable. Actor-held responses use the Actor reply from the accepted occurrence. The live exchange stays in the request scope.
-
----
-
 ## Cross-references
 
 - Standalone HTTP source metadata, exclusive reservation planning, producer-bound intake and transport observations: [feature README](StandaloneTriggers/README.md). Public source/store/model contracts are owned by the [Runtime source contracts](../../../../essentials/src/Workflows/Runtime/Core/StandaloneTriggers); the feature's presence does not establish composed acceptance.

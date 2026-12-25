@@ -1,12 +1,17 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
+/// <summary>
+/// Published events. The database keeps an event for the workflows that start to wait for it within its retention, and a receipt that
+/// refuses the same event id. Whoever changes the events of a key holds the lock of that key.
+/// </summary>
 internal static partial class RootPublicEventPublications
 {
-    internal sealed record StoredPublication(string Incarnation, string EventId, int Status);
-
     internal static Contract.Admission? Validate(string key, string id, string? payload, Contract.AddOptions? add)
     {
         if (id.StartsWith('~') || id.Length == 0 || !FoundationMetadataLimits.FitsName(id))
@@ -17,44 +22,71 @@ internal static partial class RootPublicEventPublications
                 ? new(Contract.AdmissionOutcome.Refused) : null;
     }
 
-    internal static async Task<Contract.PublicationReceipt?> ReadReplayAsync(KernelDb db, string tenant, string key, string id, string operation, long now, CancellationToken token)
+    /// <summary>
+    /// The receipt of an earlier event with this id, or null when the id can be used. A receipt that expired goes, unless its event is still
+    /// being delivered.
+    /// </summary>
+    internal static async Task<Contract.PublicationReceipt?> FindReplayAsync(ActorFoundationDbContext engine, string tenant, string key, string id,
+        string operation, long now, CancellationToken token)
     {
-        var replay = await PublicationStatements.For(db).ReadReplayAsync(db, tenant, key, operation, now, token);
-        if (replay is null) return null;
-        if (DurableKeyJson.Read<string>(replay.EventId) != id)
+        var dispatches = engine.Set<EventDispatchEntity>();
+        var receipts = engine.Set<EventPublicationEntity>()
+            .Where(row => row.Tenant == tenant && row.Key == key && row.Operation == operation && row.ReceiptUntil != null);
+        var receipt = await receipts.Select(row => new
+        {
+            row.Incarnation, row.EventId, row.ReceiptUntil,
+            Status = dispatches.Where(dispatch => dispatch.Occurrence == row.Occurrence).Select(dispatch => (int?)dispatch.Status).FirstOrDefault()
+        }).SingleOrDefaultAsync(token);
+        if (receipt is null) return null;
+        if (DurableKeyJson.Read<string>(receipt.EventId) != id)
             throw new StoreFormatException("The public event receipt operation differs from its admitted identity.");
-        return Enum.IsDefined((Contract.PublicationStatus)replay.Status)
-            ? new(key[(tenant.Length + 1)..], id, Guid.ParseExact(replay.Incarnation, "N"), (Contract.PublicationStatus)replay.Status)
-            : throw new StoreFormatException("The public Event receipt has no qualified publication status.");
+        var status = (Contract.PublicationStatus?)receipt.Status ?? Contract.PublicationStatus.Matched;
+        if (receipt.ReceiptUntil < now && status != Contract.PublicationStatus.Pending)
+        {
+            await receipts.ExecuteUpdateAsync(set => set.SetProperty(row => row.ReceiptUntil, (long?)null), token);
+            return null;
+        }
+        return new(key[(tenant.Length + 1)..], id, Guid.ParseExact(receipt.Incarnation, "N"), status);
     }
 
-    internal static async Task InsertAsync(KernelDb db, string tenant, string key, string id, string operation, Guid incarnation, string occurrence,
-        string? payload, long now, long? receiveThrough, long? keepThrough,
-        CancellationToken token)
+    /// <summary>Adds an event. Its payload is kept only when <paramref name="keepUntil"/> says until when.</summary>
+    internal static EventPublicationEntity Add(ActorFoundationDbContext engine, string tenant, string key, string id, string operation, Guid incarnation,
+        string occurrence, string? payload, long now, long? receiptUntil, long? keepUntil)
     {
-        var statements = PublicationStatements.For(db);
-        if (receiveThrough is not null)
-            await statements.ClearReceiptsAsync(db, tenant, key, operation, token);
-        var (text, escaped) = RootAdmissionWire.EncodePayload(keepThrough is not null ? payload : null);
-        if (await statements.InsertAsync(db, tenant, key, id, operation, incarnation, occurrence, text, escaped, now, receiveThrough,
-                keepThrough, token) != 1)
-            throw new StoreFormatException("The public event receipt was not stored.");
+        var (text, escaped) = RootAdmissionWire.EncodePayload(keepUntil is not null ? payload : null);
+        return engine.Add(new EventPublicationEntity
+        {
+            Tenant = tenant, Key = key, Operation = operation, Incarnation = incarnation.ToString("N"), Occurrence = occurrence,
+            EventId = DurableKeyJson.Write(id), Payload = text, PayloadEscaped = escaped, ReceiptUntil = receiptUntil, KeepUntil = keepUntil,
+            CleanupAt = keepUntil ?? now
+        }).Entity;
     }
 
-    // The database clock may move backward after cleanup. New registrations take a stable tenant watermark,
-    // while a previously covered publication retains its registration's original threshold.
-    internal static async Task<long> RetentionThresholdAsync(KernelDb db, string tenant, long now, CancellationToken token)
+    /// <summary>
+    /// The earliest retention that an event needs for a new wait of <paramref name="tenant"/> to get it. The clock of the database can move back
+    /// after a cleanup, so this never lies before what was deleted.
+    /// </summary>
+    internal static async Task<long> RetentionThresholdAsync(KernelDb db, ActorFoundationDbContext engine, string tenant, long now, CancellationToken token)
     {
-        var statements = PublicationStatements.For(db);
-        await statements.EnsureHorizonAsync(db, tenant, token);
-        var recorded = (await statements.ReadHorizonAsync(db, tenant, token)).Single();
-        return Math.Max(now, checked(recorded + 1));
+        var dialect = EngineDialect.For(db);
+        // Held, so that a cleanup that raises it waits until the new wait can be seen.
+        var horizon = dialect.HoldShared<EventHorizonEntity>(engine, "\"Tenant\" = {0}", tenant).Select(row => (long?)row.Through);
+        var through = await horizon.SingleOrDefaultAsync(token);
+        if (through is null)
+        {
+            await engine.Database.ExecuteSqlRawAsync(dialect.AddEventHorizon, [tenant], token);
+            through = await horizon.SingleAsync(token);
+        }
+        return Math.Max(now, checked(through!.Value + 1));
     }
 
-    private static async Task AdvanceRetentionAsync(KernelDb db, string tenant, long sweptThrough,
-        CancellationToken token)
+    private static async Task RaiseHorizonAsync(KernelDb db, ActorFoundationDbContext engine, string tenant, long through, CancellationToken token)
     {
-        var rows = await PublicationStatements.For(db).AdvanceHorizonAsync(db, tenant, sweptThrough, token);
-        if (rows != 1) throw new StoreFormatException("The public event rows changed under the key lock during cleanup.");
+        var horizon = engine.Set<EventHorizonEntity>().Where(row => row.Tenant == tenant && row.Through < through);
+        if (await RaiseAsync() == 1) return;
+        await engine.Database.ExecuteSqlRawAsync(EngineDialect.For(db).AddEventHorizon, [tenant], token);
+        await RaiseAsync();
+
+        Task<int> RaiseAsync() => horizon.ExecuteUpdateAsync(set => set.SetProperty(row => row.Through, through), token);
     }
 }

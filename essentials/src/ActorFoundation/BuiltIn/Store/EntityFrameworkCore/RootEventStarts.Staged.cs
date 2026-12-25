@@ -1,68 +1,66 @@
-using Kernel.Foundation.Hosting;
 using System.Text;
-using static Kernel.EntityFramework.StartTargetStatements;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
+using Kernel.Foundation.Hosting;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
 internal static partial class RootEventStarts
 {
+    // What a start takes besides its registration, its payload and its event id.
+    private const int StartOverheadBytes = 256;
+
     internal sealed class FanoutExceeded(string message) : StoreException(Failure.Definite, message);
 
-    // Freeze the authority while accepting the publication. Its body stays in the ticket or publication row
-    // until the fenced dispatcher materializes the pending starts in pages.
-    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(KernelDb db, string tenant, RootPublicEventTicket ticket,
+    /// <summary>
+    /// Adds the starts that an event causes, as they are registered when it is accepted. The owner of its ticket makes the pending starts from them,
+    /// in pages. Returns how many there are and how many bytes they take.
+    /// </summary>
+    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(ActorFoundationDbContext engine, string tenant, RootPublicEventTicket ticket,
         int available, long availableBytes, CancellationToken token)
     {
-        var matches = await FindMatchesAsync(db, tenant, ticket.QualifiedKey, available + 1, token);
-        var bytes = matches.Sum(match => match.Bytes);
-        if (matches.Count > available || bytes > availableBytes)
+        var matches = engine.Set<EventStartRegistrationEntity>().Where(row => row.Tenant == tenant && row.Key == ticket.QualifiedKey);
+        var sizes = await matches.Take(available + 1).Select(row => (long)ActorFoundationDbContext.ByteCount(row.Authority)).ToListAsync(token);
+        if (sizes.Count == 0) return default;
+        if (sizes.Count > available || sizes.Sum() > availableBytes)
         {
             if (ticket.Author is null)
                 throw new FanoutExceeded("The public Event's protected start authorities exceed the acceptance limit.");
             throw new StoreException(Failure.Definite, "The author's protected start authorities exceed the checkpoint limit.");
         }
-        if (matches.Count == 0) return default;
-        var written = await StartTargetStatements.For(db).StageMatchesAsync(db, ticket.Occurrence, tenant, ticket.QualifiedKey, token);
-        if (written != matches.Count) throw RowsChanged();
-        return (written, bytes);
+        engine.AddRange(await matches.Join(engine.Set<EventStartSlotEntity>(), row => new { row.Tenant, row.Slot }, slot => new { slot.Tenant, slot.Slot },
+            (row, slot) => new PagedEventStartEntity
+            {
+                Occurrence = ticket.Occurrence, Tenant = row.Tenant, Key = row.Key, Slot = row.Slot, Node = row.Node, Revision = slot.Revision, Authority = row.Authority
+            }).ToListAsync(token));
+        return (sizes.Count, sizes.Sum());
     }
 
-    internal static Task<bool> HasStagedMatchesAsync(KernelDb db, string occurrence, CancellationToken token) =>
-        StartTargetStatements.For(db).HasStagedMatchesAsync(db, occurrence, token);
+    internal static Task<bool> HasStagedMatchesAsync(ActorFoundationDbContext engine, string occurrence, CancellationToken token) =>
+        engine.Set<PagedEventStartEntity>().AnyAsync(row => row.Occurrence == occurrence, token);
 
-    internal static async Task<bool> DispatchStagedPageAsync(KernelDb db, RootPublicEventDispatch.Publication publication, bool outside, CancellationToken token)
+    /// <summary>Makes the next pending starts of an event. Returns whether these were the last.</summary>
+    internal static async Task<bool> DispatchStagedPageAsync(ActorFoundationDbContext engine, EventPublicationEntity publication, bool outside, CancellationToken token)
     {
-        RequireTransaction(db);
-        var statements = StartTargetStatements.For(db);
-        var rows = await statements.ReadStagedPageAsync(db, publication.Occurrence, token);
-        if (rows.Count == 0) return true;
-
-        var body = RootAdmissionWire.DecodePayload(publication.Payload.Text, publication.Payload.Escaped);
-        var packed = PackPayload(body);
-        var payloadBytes = packed is null ? 0 : Encoding.UTF8.GetByteCount(packed);
-        // External Event IDs are opaque and can contain NUL. Keep the existing durable key encoding
-        // inside the reserved target ID field so both relational providers store the same bytes.
-        var eventId = outside ? OutsideEventIdPrefix + DurableKeyJson.Write(new[] { publication.Occurrence, publication.EventId })
-            : publication.EventId;
-        var outsideIdBytes = outside ? Encoding.UTF8.GetByteCount(eventId) : 0;
-        var bytes = 0L;
-        var matches = new List<MatchRow>(rows.Count);
-        foreach (var row in rows.Take(InMemoryStore.ParkPageLimit))
+        // An event id from outside can be anything, so the start keeps it together with the occurrence.
+        var publicId = DurableKeyJson.Read<string>(publication.EventId);
+        var eventId = outside ? OutsideEventIdPrefix + DurableKeyJson.Write(new[] { publication.Occurrence, publicId }) : publicId;
+        var payload = RootAdmissionWire.DecodePayload(publication.Payload, publication.PayloadEscaped) is { } text ? DurableKeyJson.Write(text) : null;
+        long shared = Encoding.UTF8.GetByteCount(eventId) + (payload is null ? 0 : Encoding.UTF8.GetByteCount(payload)) + StartOverheadBytes;
+        var (staged, complete) = await BoundedPage.ReadAsync(engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == publication.Occurrence)
+                .OrderBy(row => row.Slot).ThenBy(row => row.Node)
+                .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = ActorFoundationDbContext.ByteCount(row.Authority) + shared }),
+            InMemoryStore.ParkPageLimit, ParkRecoveryCredit.LimitBytes, token);
+        engine.AddRange(staged.Select(row => new EventStartTargetEntity
         {
-            var size = row.Bytes + payloadBytes + outsideIdBytes + 256;
-            if (matches.Count > 0 && bytes + size > ParkRecoveryCredit.LimitBytes) break;
-            matches.Add(row);
-            bytes += size;
-        }
-        var material = new EventRow(publication.Key, eventId, body, publication.KeepUntil)
-            { Tenant = publication.Tenant };
-        await InsertMatchesAsync(db, material, publication.KeepUntil, matches, packed, publication.Occurrence, token);
-        var last = matches[^1];
-        var removed = await statements.DeleteStagedPageAsync(db, publication.Occurrence, last.Slot, last.Node, token);
-        if (removed != matches.Count) throw RowsChanged();
-        return matches.Count == rows.Count;
+            Tenant = row.Tenant, Id = TargetId(row.Tenant, eventId, row.Slot, row.Node), Slot = row.Slot, Node = row.Node, Revision = row.Revision, Key = row.Key,
+            EventId = eventId, Authority = row.Authority, Payload = payload, ReceiptUntil = publication.KeepUntil!.Value
+        }));
+        engine.RemoveRange(staged);
+        return complete;
     }
 
-    internal static Task DiscardStagedMatchesAsync(KernelDb db, string occurrence, CancellationToken token) =>
-        StartTargetStatements.For(db).DiscardStagedAsync(db, occurrence, token);
+    internal static Task DiscardStagedMatchesAsync(ActorFoundationDbContext engine, string occurrence, CancellationToken token) =>
+        engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == occurrence).ExecuteDeleteAsync(token);
 }

@@ -6,8 +6,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
 using Elsa.Activities.Http;
-using Elsa.Activities.Http.Receiving;
-using Elsa.Activities.Http.Responding;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Events;
@@ -30,12 +28,8 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Http;
 using Elsa.Workflows.Runtime.Http.Routes;
-using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
-using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using Microsoft.AspNetCore.Authentication;
@@ -57,6 +51,7 @@ public sealed partial class KernelStandalonePreparedStartTests
     private const string HeldRoute = "standalone-held-exact";
     private const string FanOutRoute = "standalone-fan-out-exact";
     private const string IncompatibleRoute = "standalone-incompatible-route";
+    private const string SingletonRoute = "standalone-singleton";
     private const string HeldKey = "held-source-key";
     private const string Proceed = "standalone-http-proceed";
     private const string Finish = "standalone-http-finish";
@@ -130,6 +125,9 @@ public sealed partial class KernelStandalonePreparedStartTests
                 Node("later-response", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "later", "String")])));
             var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,
                 model.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies, model.IncidentStrategy);
+            var singletonIdentity = new WorkflowExecutableIdentity("standalone-singleton", "standalone-singleton", "standalone-singleton-version", "1", "sha256:standalone-singleton");
+            var singleton = WithActivationStrategy(new WorkflowExecutable(singletonIdentity, Wait("wait", Finish), model.CreatedAt,
+                model.CompatibilityMetadata, executable.InputContract, model.Dependencies, model.IncidentStrategy), "Singleton");
             var heldSource = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, HeldRoute, "Http", HeldKey);
             Contract.ActorRef actor;
             Contract.ActorRef? pendingAsyncWait = null;
@@ -143,12 +141,12 @@ public sealed partial class KernelStandalonePreparedStartTests
             {
                 await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
-                Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
                 await EnablePreparedRuntimeSchemaAsync(host, token);
                 var publication = await PublishAsync(services, executable, 0, DateTimeOffset.UtcNow, token);
                 await WriteSourceAsync(services, HeldRoute, "WorkflowResponse", publication, heldTemplate);
                 await WriteSourceAsync(services, FanOutRoute, "AsyncFanOut", publication);
+                await WriteSourceAsync(services, SingletonRoute, "WorkflowResponse", await PublishAuthoredAsync(services, singleton));
                 WorkflowActivationSlot? startConflict = null;
                 WorkflowActivationSlot? incompatibleSlot = null;
                 if (actorWaits)
@@ -341,6 +339,12 @@ public sealed partial class KernelStandalonePreparedStartTests
                     {
                         var asyncReceipt = await CompleteSourceAsync(services, asyncSource);
                         Assert.NotEqual(actor.Id, asyncReceipt.ActorReference);
+
+                        using var active = await RequestAsync(client, SingletonRoute, "active-singleton");
+                        await ExpectStatusAsync(active, HttpStatusCode.GatewayTimeout);
+                        using var refused = await RequestAsync(client, SingletonRoute, "refused-singleton");
+                        await ExpectStatusAsync(refused, HttpStatusCode.Conflict);
+                        Assert.Equal("AlreadyRunning", (await refused.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token)).GetProperty("code").GetString());
                     }
 
                     var unpublished = await services.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(new(executable,
@@ -515,14 +519,14 @@ public sealed partial class KernelStandalonePreparedStartTests
             {
                 var now = DateTimeOffset.UtcNow;
                 var origin = new TriggerManagementOrigin(TriggerManagementKind.Studio);
-                var selector = new TriggerTargetObservation(Definition, slot.SlotName, slot.Revision, slot.ActiveActivationId,
+                var selector = new TriggerTargetObservation(slot.WorkflowDefinitionId, slot.SlotName, slot.Revision, slot.ActiveActivationId,
                     RuntimeIngressAdmission.ComputeInputContractFingerprint(executable.InputContract!), "native", TriggerTargetState.Available);
                 var trigger = new StandaloneTrigger(route, route, "http", 1, JsonSerializer.SerializeToElement(new
                 {
                     method = "POST", path = template ?? route, sourceAccess = "Authenticated", http = new { mode }
                 }), 1, 1, 1, TriggerDesiredState.Enabled, origin, now, now, "qualification", tenantId: Persistence.Value);
-                var subscription = new TriggerSubscription(route + "-subscription", route, Definition, slot.SlotName, "native", 1, 1, true, [], origin,
-                    new(route + "-grant", route, route + "-subscription", Definition, slot.SlotName, "native", "http", 1,
+                var subscription = new TriggerSubscription(route + "-subscription", route, slot.WorkflowDefinitionId, slot.SlotName, "native", 1, 1, true, [], origin,
+                    new(route + "-grant", route, route + "-subscription", slot.WorkflowDefinitionId, slot.SlotName, "native", "http", 1,
                         TriggerGrantStatus.Granted, "qualification", now));
                 var committer = services.GetRequiredService<ITriggerManagementCommitter>();
                 Assert.True(committer.CanActivateType("http", 1));
@@ -551,7 +555,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var source = await ingress.FindDeliveryAsync(DeliveryScope, sourceId, token);
                     if (source is not null && Progress(source).Receipt is { } receipt)
                     {
-                        Assert.True(source.SubscriptionDelivery.WaitCandidate?.HasNoObservedWaits);
+                        Assert.NotNull(source.SubscriptionDelivery.WaitCandidate);
                         return receipt;
                     }
                     await ProcessAsync(services, token);

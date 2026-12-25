@@ -12,10 +12,10 @@ internal sealed class HttpStandaloneResponseReader(IRuntimeStandaloneResponseRea
         var response = await reader.ReadAsync(scope, sourceOutboxItemId, cancellationToken);
         return response.State switch
         {
-            RuntimeStandaloneResponseState.Legacy => new(RuntimeStandaloneHttpResponseState.Legacy),
             RuntimeStandaloneResponseState.Pending => new(RuntimeStandaloneHttpResponseState.Pending),
             RuntimeStandaloneResponseState.Missing => new(RuntimeStandaloneHttpResponseState.Missing),
             RuntimeStandaloneResponseState.TooLarge => new(RuntimeStandaloneHttpResponseState.TooLarge),
+            RuntimeStandaloneResponseState.Refused => new(RuntimeStandaloneHttpResponseState.Refused),
             RuntimeStandaloneResponseState.Ready when response is { ActorReference: { } actor, Payload: { } payload }
                 => transport.ReadResponse(actor, payload),
             _ => throw new InvalidDataException("The retained workflow response is invalid.")

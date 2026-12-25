@@ -1,5 +1,9 @@
 # StateMachine on the kernel
 
+> **Not in 4.0.** The owner moved the StateMachine engine after the release on 24 November 2026
+> ([scope](../adr/0099-clean-slate-execution-kernel.md#10-release-1-scope)). No StateMachine code is on main. The
+> decisions below hold for when it is built. Where they say release 1 or K7, read the release that builds it.
+
 > **Owner decisions of 19 November 2026.** The owner reviewed the closed StateMachine program's 49 decisions
 > ([#3815](https://github.com/elsa-workflows/elsa-foundation/issues/3815), OD1 to OD49 of 4 November) against the
 > kernel and answered four questions on 19 November ([owner decisions](#owner-decisions-19-november)). The invariants

@@ -6,6 +6,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Options;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using Microsoft.Extensions.Logging;
@@ -61,6 +62,7 @@ public sealed class KernelActivationCoordinator(
     internal IKernelEventPublicationRegistration? EventPublications { get; init; }
     internal IReadOnlyList<Elsa.Activities.ITriggerIndex> TriggerIndexes { get; init; } = [];
     internal IRuntimePersistenceModeResolver PersistenceModes { get; init; } = new KernelPersistenceModeResolver(PersistenceMode.Balanced);
+    internal WorkflowActivationStrategies ActivationStrategies { get; init; } = new([]);
 
     public bool RequiresInactiveAcknowledgment => EventPublications is not null;
 
@@ -136,6 +138,7 @@ public sealed class KernelActivationCoordinator(
         try
         {
             workflow = NativeExecutableMapper.Map(command.Executable, serving.Capabilities, definitionId, activityRegistry: ActivityRegistry);
+            RequireActivationStrategy(command.Executable);
         }
         catch (NativeMappingRefusedException refused)
         {
@@ -191,7 +194,8 @@ public sealed class KernelActivationCoordinator(
         if (plan is null)
             return PeerAuthorityMoved(await authority.FindAsync(definitionId, command.SlotName, cancellationToken) ??
                 EmptySlot(definitionId, command.SlotName));
-        if (FindUnsupportedEphemeralStart(command.Executable, plan, publishStarts) is { } unsupported)
+        if ((FindUnsupportedEphemeralStart(command.Executable, plan, publishStarts) ??
+             FindUnsupportedActivationStrategy(command.Executable, plan)) is { } unsupported)
             return new(false, WorkflowActivationOutcome.Failed, occupied ?? EmptySlot(definitionId, command.SlotName),
                 Diagnostic: Truncate($"{unsupported.Code}: {unsupported.Message}"), FailedStep: WorkflowActivationStep.Mapping);
 
@@ -415,12 +419,49 @@ public sealed class KernelActivationCoordinator(
         IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> publishStarts)
     {
         if (PersistenceModes.Resolve(executable) != PersistenceMode.Ephemeral) return null;
-        var workflow = plan.Served!.Workflow;
-        var scheduled = plan.State.Schedules.All.FirstOrDefault(schedule => schedule.Workflow == workflow.Id && schedule.Definition == workflow.Definition);
-        var (node, start) = scheduled is not null ? (scheduled.Node, "a schedule") : (publishStarts.Keys.Order(StringComparer.Ordinal).FirstOrDefault(), "an event");
+        var (node, start) = FindSchedule(plan) is { } scheduled ? (scheduled.Node, "a schedule") : (publishStarts.Keys.Order(StringComparer.Ordinal).FirstOrDefault(), "an event");
         return node is null ? null : NativeMappingRefusedException.PersistenceMode(node,
             $"It starts the workflow on {start}, which an Ephemeral workflow does not support. Set the workflow's persistence mode to Balanced or Durable.",
             NativeExecutableMapper.DisplayNameOf(executable, node));
+    }
+
+    private static NativeSchedule? FindSchedule(KernelServingPlan plan)
+    {
+        var workflow = plan.Served!.Workflow;
+        return plan.State.Schedules.All.FirstOrDefault(schedule => schedule.Workflow == workflow.Id && schedule.Definition == workflow.Definition);
+    }
+
+    /// <summary>Refuses a workflow whose strategy this host does not have. Its starts would fail here.</summary>
+    private void RequireActivationStrategy(WorkflowExecutable executable)
+    {
+        if (HasStrategy(executable.ActivationStrategy)) return;
+        var node = executable.RootActivity.ExecutableNodeId;
+        throw NativeMappingRefusedException.UnknownActivationStrategy(node,
+            $"This host does not have the workflow's activation strategy '{executable.ActivationStrategy}'. Use one of: {string.Join(", ", ActivationStrategies.Aliases.Order(StringComparer.Ordinal))}.",
+            NativeExecutableMapper.DisplayNameOf(executable, node));
+    }
+
+    private bool HasStrategy(string? alias) => alias is null || ActivationStrategies.Find(alias) is not null;
+
+    /// <summary>
+    /// Refuses a strategy that would not hold: the active runs of an Ephemeral workflow are not recorded, or the workflow starts
+    /// on something that carries no correlation id and the strategy needs one. An event can carry one.
+    /// </summary>
+    private NativeMappingRefusedException? FindUnsupportedActivationStrategy(WorkflowExecutable executable, KernelServingPlan plan)
+    {
+        if (executable.ActivationStrategy is not { } alias) return null;
+        var strategy = ActivationStrategies.Find(alias)!;
+        if (PersistenceModes.Resolve(executable) == PersistenceMode.Ephemeral)
+            return Refuse(executable.RootActivity.ExecutableNodeId,
+                $"Activation strategy '{strategy.DisplayName}' needs recorded runs, which an Ephemeral workflow does not have. Set the workflow's persistence mode to Balanced or Durable.");
+        if (!strategy.RequiresCorrelationId) return null;
+        var (node, start) = FindSchedule(plan) is { } scheduled ? (scheduled.Node, "a schedule") :
+            (plan.State.Slots[plan.SlotId].RequestStarts?.Keys.Order(StringComparer.Ordinal).FirstOrDefault(), "an HTTP request");
+        return node is null ? null : Refuse(node,
+            $"It starts the workflow on {start}, which has no correlation id. Activation strategy '{strategy.DisplayName}' needs one. Choose another strategy.");
+
+        NativeMappingRefusedException Refuse(string node, string reason) =>
+            NativeMappingRefusedException.ActivationStrategy(node, reason, NativeExecutableMapper.DisplayNameOf(executable, node));
     }
 
     private KernelServedSlot WithRequestStartMode(KernelServedSlot slot, WorkflowExecutable executable) =>
@@ -626,7 +667,7 @@ public sealed class KernelActivationCoordinator(
         });
         if (restored is { Succeeded: true })
         {
-            if (served is not null)
+            if (served is not null && HasStrategy(served.Workflow.ActivationStrategy))
                 await CaptureAsync(failures, "Serving compensation", () =>
                     ServeAsync(serving.Plan(slot.SlotId, served), restored.Slot.Revision, CancellationToken.None));
             await CaptureAsync(failures, "Observer compensation", () =>
@@ -781,6 +822,7 @@ public sealed class KernelActivationCoordinator(
                 return null;
 
             var (materialSlot, source, executable) = await material.ReadAsync(slot, cancellationToken);
+            RequireActivationStrategy(executable);
             var served = WithRequestStartMode(materialSlot, executable);
             if (TriggerIndexes.Count > 0 && EventPublications is { } events)
                 served = WithPublishStarts(served, await events.ReadAsync(slot.SlotId, slot.Revision, cancellationToken));
@@ -961,7 +1003,11 @@ public sealed class KernelActivationCoordinator(
         if (executable is null)
             throw new InvalidOperationException($"Artifact '{source.ArtifactId}' of activation '{activation}' is not in the executable store.");
         Workflow workflow;
-        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
+        try
+        {
+            workflow = NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry);
+            RequireActivationStrategy(executable);
+        }
         catch (NativeMappingRefusedException refused)
         {
             return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}",

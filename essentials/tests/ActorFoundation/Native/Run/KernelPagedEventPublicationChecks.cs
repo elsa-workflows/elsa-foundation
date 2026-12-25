@@ -6,6 +6,7 @@ using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
+using EventPublicationEntity = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.EventPublicationEntity;
 
 namespace Kernel.Native.Run;
 
@@ -215,26 +216,34 @@ internal static partial class KernelAuthoredEventChecks
         {
             await using var tx = await db.Database.BeginTransactionAsync(token);
             await LockAsync(db);
-            await RootPublicEventPublications.InsertAsync(db, tenant, qualified, eventId, occurrence, incarnation, occurrence,
-                PagedEventActor.Payload, now, keepUntil, keepUntil, token);
-            await RootPublicEventDispatch.AddAsync(db, occurrence, ticket.Id, ticket.Target.Id, ticket.Target.Partition, token);
-            await ticket.EnqueueAsync(db, token);
+            await using var engine = EngineDialect.For(db).Open(db);
+            RootPublicEventPublications.Add(engine, tenant, qualified, eventId, occurrence, incarnation, occurrence, PagedEventActor.Payload, now, keepUntil, keepUntil);
+            engine.Add(ticket.NewDispatch());
+            await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
             await tx.CommitAsync(token);
         }
-        long firstSequence;
+        RootPublicEventTicket decoded;
         await using (var db = open())
         {
             await using var tx = await db.Database.BeginTransactionAsync(token);
             await LockAsync(db);
-            var source = await ReadTicketAsync(db);
-            var decoded = RootPublicEventTicket.Decode(source);
-            Check(decoded == ticket && decoded.ToMessage().HasFencedEventStep, "the physical public ticket decodes as exact fenced work");
-            firstSequence = source.Seq;
-            Check(await ticket.ChangeAsync(db, firstSequence, 0, trialEpoch, RootPublicEventTicket.Change.Reserve, token) &&
-                await ticket.ChangeAsync(db, firstSequence, 0, trialEpoch, RootPublicEventTicket.Change.RecordFailure, token) &&
-                !await ticket.ChangeAsync(db, firstSequence, 0, trialEpoch, RootPublicEventTicket.Change.RecordFailure, token),
+            await using var engine = EngineDialect.For(db).Open(db);
+            decoded = RootPublicEventTicket.Decode(await ReadTicketAsync(db));
+            Check(decoded == ticket with { Sequence = decoded.Sequence } && decoded.ToMessage().HasFencedEventStep,
+                "the physical public ticket decodes as exact fenced work");
+            Check(await decoded.ReserveAsync(engine, trialEpoch, token) && await decoded.RecordFailureAsync(engine, trialEpoch, token) &&
+                !await decoded.RecordFailureAsync(engine, trialEpoch, token),
                 "charging a definitively failed trial clears its reservation exactly once");
             await tx.CommitAsync(token);
+        }
+        await using (var db = open())
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(token);
+            await LockAsync(db);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var last = RootPublicEventTicket.Decode(await ReadTicketAsync(db));
+            Check(await last.ReserveAsync(engine, trialEpoch, token) && await last.RequeueAsync(db, engine, trialEpoch, token) &&
+                (await ReadTicketAsync(db)).Seq > last.Sequence, "a ticket that is the last message gets a new sequence too");
         }
         var rolledBack = await PageAsync(commit: false);
         Check(await CountDeliveriesAsync() == 0, "rolling back a physical page leaves no split delivery");
@@ -245,13 +254,14 @@ internal static partial class KernelAuthoredEventChecks
         {
             await using var tx = await db.Database.BeginTransactionAsync(token);
             await LockAsync(db);
+            await using var engine = EngineDialect.For(db).Open(db);
             var successor = await ReadTicketAsync(db);
-            Check(successor.Seq > firstSequence && successor.Attempts == 0 && successor.Seen == 0 && successor.Trial == 0 &&
-                !await ticket.ChangeAsync(db, firstSequence, 0, trialEpoch, RootPublicEventTicket.Change.Reserve, token),
+            Check(successor.Seq > decoded.Sequence && successor.Attempts == 0 && successor.Seen == 0 && successor.Trial == 0 &&
+                !await decoded.ReserveAsync(engine, trialEpoch, token),
                 "a same-key successor has a new sequence and an old reservation cannot claim it");
         }
         Check(await PageAsync(replay: true) == first && await CountDeliveriesAsync() == 1,
-            "an obsolete cursor cannot advance committed state or enqueue an occurrence twice");
+            "a page that starts again from an obsolete cursor does not enqueue an occurrence twice");
         var second = await PageAsync();
         Check(second is { Complete: false, Through: not null } && second.Through != first.Through && await CountDeliveriesAsync() == 2,
             "the physical keyset seek resumes at the next waiter and stops at the byte allowance");
@@ -267,26 +277,23 @@ internal static partial class KernelAuthoredEventChecks
                 "the publication records Matched and settles its ticket with the final delivery");
         }
 
-        async Task<RootEventAdmission.LiveMatchPage> PageAsync(bool commit = true, bool replay = false)
+        async Task<(SubscriptionPosition? Through, bool Complete)> PageAsync(bool commit = true, bool replay = false)
         {
             await using var db = open();
             await using var tx = await db.Database.BeginTransactionAsync(token);
             await LockAsync(db);
-            var source = await ReadTicketAsync(db);
-            if (!replay && !await ticket.ChangeAsync(db, source.Seq, source.Attempts, trialEpoch, RootPublicEventTicket.Change.Reserve, token))
+            await using var engine = EngineDialect.For(db).Open(db);
+            var current = RootPublicEventTicket.Decode(await ReadTicketAsync(db));
+            if (!await current.ReserveAsync(engine, trialEpoch, token))
                 throw new InvalidOperationException("The pending ticket could not reserve the page.");
-            var publication = await RootPublicEventDispatch.ReadPendingAsync(db, occurrence, ticket.Id, ticket.Target.Id, ticket.Target.Partition, token) ?? throw new InvalidOperationException("The exact publication stopped before its last page.");
-            if (replay) publication = publication with { Position = new(null, LiveComplete: false) };
-            var page = await RootEventAdmission.MatchLivePageAsync(db, publication.Tenant, publication.Key, publication.EventId,
-                publication.Occurrence, publication.Payload, publication.KeepUntil, publication.Position.LiveThrough, token);
-            var changed = await RootPublicEventDispatch.ChangeAsync(db, publication, new(page.Through, page.Complete),
-                page.Complete ? Contract.PublicationStatus.Matched : Contract.PublicationStatus.Pending, token);
-            if (changed == replay) throw new InvalidOperationException("The durable cursor update disagreed with the exact source position.");
-            var mutation = page.Complete ? RootPublicEventTicket.Change.Settle : RootPublicEventTicket.Change.Advance;
-            if (!replay && !await ticket.ChangeAsync(db, source.Seq, source.Attempts, trialEpoch, mutation, token))
+            var dispatch = await current.PendingDispatch(engine).SingleAsync(token);
+            if (replay) (dispatch.LiveThroughActor, dispatch.LiveThroughWait) = (null, null);
+            var publication = await engine.Set<EventPublicationEntity>().SingleAsync(row => row.Occurrence == occurrence, token);
+            await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
+            if (!(dispatch.LiveComplete ? await current.SettleAsync(engine, trialEpoch, token) : await current.RequeueAsync(db, engine, trialEpoch, token)))
                 throw new InvalidOperationException("The reserved ticket could not move with the page.");
             if (commit) await tx.CommitAsync(token);
-            return page;
+            return (dispatch.LiveThroughActor is { } actor ? new(actor, dispatch.LiveThroughWait!) : null, dispatch.LiveComplete);
         }
 
         Task<MessageEntity> ReadTicketAsync(KernelDb db) => db.Messages.AsNoTracking()
@@ -329,23 +336,19 @@ internal static partial class KernelAuthoredEventChecks
             await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
             await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
         }
-        await RootPublicEventPublications.InsertAsync(db, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
-            material.Payload, now, receiveThrough: null, until, token);
-        await RootPublicEventDispatch.AddAsync(db, ticket.Occurrence, ticket.Id, address, target.Partition, token);
-        await ticket.EnqueueAsync(db, token);
-        var dispatch = await RootPublicEventDispatch.ReadPendingAsync(db, ticket.Occurrence, ticket.Id, address, target.Partition, token)
-            ?? throw new InvalidOperationException("Fixture could not read the pending publication.");
-        var page = await RootEventAdmission.MatchLivePageAsync(db, tenant, key, material.Id, ticket.Occurrence,
-            dispatch.Payload, until, after: null, token);
-        if (page is not { Through: { } cursor, Complete: false } ||
-            !await RootPublicEventDispatch.ChangeAsync(db, dispatch, dispatch.Position with { LiveThrough = cursor },
-                Contract.PublicationStatus.Pending, token))
+        await using var engine = EngineDialect.For(db).Open(db);
+        var publication = RootPublicEventPublications.Add(engine, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
+            material.Payload, now, receiptUntil: null, until);
+        var dispatch = engine.Add(ticket.NewDispatch()).Entity;
+        await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
+        await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
+        if (dispatch is not { LiveThroughActor: { } actor, LiveThroughWait: { } wait, LiveComplete: false })
             throw new InvalidOperationException("Fixture could not preserve the first committed page.");
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {ticket.Id} AND "InboxScope" = {RootPublicEventTicket.Scope}
             """, token) != 1) throw new InvalidOperationException("Fixture could not exhaust the exact next ticket.");
         await tx.CommitAsync(token);
-        return (material.Id, cursor);
+        return (material.Id, new(actor, wait));
     }
 
     private sealed class PagedEventActor : Contract.IActorType

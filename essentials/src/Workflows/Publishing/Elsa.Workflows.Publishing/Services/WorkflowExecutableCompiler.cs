@@ -1,5 +1,4 @@
 using Elsa.Activities;
-using System.Text.Json;
 using System.Collections.Immutable;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
@@ -10,12 +9,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Publishing.Core.Contracts;
-using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Services.Executables;
 
@@ -242,7 +238,7 @@ public sealed class WorkflowExecutableCompiler(
             }
 
             var compiledRoot = policyNodeCompiler.WithOutputDeclarations(state.Outputs).CompileRoot(rootActivity, projection, activityRows, placedActivities, state.Variables, state.Inputs);
-            var sourceRevision = ExecutableActivityTemplateBehaviorHasher.ComputeCanonicalValueHash(new
+            var sourceRevision = ActivityTemplateHasher.ComputeCanonicalValueHash(new
             {
                 source.SourceKind, source.SourceId, source.SourceVersion, source.DefinitionId,
                 source.DefinitionVersionId, state
@@ -300,6 +296,8 @@ public sealed class WorkflowExecutableCompiler(
             var dependencies = BuildDependencies(dependencyClaims);
             var persistenceMode = CompilePersistenceMode(state.StrategyOptions);
             var valueRecording = CompileValueRecording(state.StrategyOptions);
+            // The host that activates the workflow checks whether it has the strategy.
+            var activationStrategy = string.IsNullOrWhiteSpace(state.StrategyOptions?.ActivationStrategyType) ? null : state.StrategyOptions.ActivationStrategyType;
             var workflowVariables = policyNodeCompiler.CompileWorkflowVariables(state.Variables);
             var outputStorageDrivers = CompileOutputStorageDrivers(state.Outputs);
             var incidentStrategy = ResolveIncidentStrategy(state.StrategyOptions, incidentStrategyCatalog);
@@ -312,7 +310,8 @@ public sealed class WorkflowExecutableCompiler(
                 incidentStrategy,
                 valuePolicies,
                 outputStorageDrivers,
-                valueRecording);
+                valueRecording,
+                activationStrategy);
             var artifactId = hasher.CreateArtifactId(request.ArtifactIdPrefix, artifactHash);
             await ValidateDependencyGraphAsync(artifactId, artifactHash, dependencies, cancellationToken);
             var metadata = (request.CompatibilityMetadata ?? new Dictionary<string, string>())
@@ -345,7 +344,8 @@ public sealed class WorkflowExecutableCompiler(
                 incidentStrategy: incidentStrategy,
                 valuePolicies: valuePolicies,
                 outputStorageDrivers: outputStorageDrivers,
-                valueRecording: valueRecording);
+                valueRecording: valueRecording,
+                activationStrategy: activationStrategy);
             placementSidecars?.Set(source.DefinitionVersionId, placedLayoutSegments);
             placementSidecars?.SetPresentation(source.DefinitionVersionId, placedPresentation);
             return executable;

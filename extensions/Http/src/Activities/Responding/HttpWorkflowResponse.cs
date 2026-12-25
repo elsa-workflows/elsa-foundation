@@ -17,6 +17,8 @@ internal static class HttpWorkflowResponse
     internal static HttpRequestReply Present(EventReply reply, bool admissionOnly = false)
     {
         var headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        // The active run belongs to another request, so its id is not for this caller.
+        if (reply.Refusal == EventRefusal.AlreadyRunning) return Text(409, "the workflow is already running");
         if (reply.RunId is { } runId) headers[WorkflowInstanceIdHeader] = [runId];
         if (reply is { Status: EventReplyStatus.Refused, RetryAfter: { } retry, Refusal: { } reason })
         {
@@ -48,9 +50,9 @@ internal static class HttpWorkflowResponse
                 if (!key.Equals(WorkflowInstanceIdHeader, StringComparison.OrdinalIgnoreCase))
                     headers[key] = values;
             var mediaType = string.IsNullOrWhiteSpace(instruction.ContentType)
-                ? HttpResponseInstructionDelivery.InferContentType(instruction.Body)
+                ? HttpResponseWriter.InferContentType(instruction.Body)
                 : instruction.ContentType;
-            return new(instruction.StatusCode, mediaType, HttpResponseInstructionDelivery.BodyText(instruction.Body), headers);
+            return new(instruction.StatusCode, mediaType, HttpResponseWriter.BodyText(instruction.Body), headers);
         }
     }
 

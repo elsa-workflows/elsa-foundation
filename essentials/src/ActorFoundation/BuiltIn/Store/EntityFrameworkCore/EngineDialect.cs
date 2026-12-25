@@ -31,6 +31,9 @@ internal abstract class EngineDialect
     /// <summary>The expression for the time of the database, in Unix milliseconds.</summary>
     protected abstract string Clock { get; }
 
+    /// <summary>Lets one transaction at a time go on with <paramref name="name"/>. The others wait here until it ends.</summary>
+    internal abstract Task TakeTurnAsync(KernelDb db, string name, CancellationToken token);
+
     /// <summary>Whether a statement failed because a row with the same unique key exists.</summary>
     internal abstract bool IsDuplicateKey(DbException error);
 
@@ -38,6 +41,9 @@ internal abstract class EngineDialect
     /// Deletes at most {2} of the tenant {0}'s job receipts that ended at {1} or earlier, and skips those that another host deletes.
     /// </summary>
     internal abstract string DeleteJobReceipts { get; }
+
+    /// <summary>Gives the tenant {0} a horizon that no deleted event has reached, unless it has a horizon already.</summary>
+    internal abstract string AddEventHorizon { get; }
 
     /// <summary>A context on the engine's tables that takes part in the connection and the transaction of <paramref name="db"/>.</summary>
     internal ActorFoundationDbContext Open(KernelDb db)
@@ -47,7 +53,7 @@ internal abstract class EngineDialect
         context.Database.SetCommandTimeout(db.Database.GetCommandTimeout());
         context.Database.AutoSavepointsEnabled = false;
         if (db.Database.CurrentTransaction is { } transaction)
-            context.Database.UseTransaction(transaction.GetDbTransaction());
+            context.Database.UseTransaction(transaction.GetDbTransaction(), transaction.TransactionId);
         return context;
     }
 
@@ -90,6 +96,9 @@ internal abstract class EngineDialect
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
     protected abstract Task HoldFormatAsync(KernelDb db, CancellationToken token);
 
+    /// <summary>Holds names that need not be rows, such as the key of an event, until the transaction ends.</summary>
+    internal abstract Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token);
+
     /// <summary>The time of the database, in Unix milliseconds.</summary>
     internal Task<long> ReadTimeAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
@@ -122,6 +131,9 @@ internal abstract class EngineDialect
         });
     }
 
+    private const string AddMissingHorizon =
+        """INSERT INTO "elsa_engine_event_horizon" ("Tenant", "Through") VALUES ({0}, 0) ON CONFLICT ("Tenant") DO NOTHING""";
+
     private sealed class PostgreSqlDialect : EngineDialect
     {
         internal static readonly PostgreSqlDialect Instance = new();
@@ -129,6 +141,9 @@ internal abstract class EngineDialect
         private readonly SharedOptions<ActorFoundationPostgreSqlDbContext> _options = new(options => options.UseNpgsql());
 
         internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
+
+        internal override Task TakeTurnAsync(KernelDb db, string name, CancellationToken token) =>
+            RootAdmissionStatements.For(db).LockKeysAsync(db, [name], token);
 
         internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header).ForJsonb();
 
@@ -138,7 +153,12 @@ internal abstract class EngineDialect
 
         protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).LockFormatAsync(db, token);
 
+        internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
+            RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
+
         internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
+
+        internal override string AddEventHorizon => AddMissingHorizon;
 
         internal override string DeleteJobReceipts => """
             WITH candidates AS MATERIALIZED (SELECT locator AS ctid FROM (SELECT ctid AS locator FROM "elsa_engine_worker_assignment"
@@ -165,6 +185,8 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "";
 
+        internal override Task TakeTurnAsync(KernelDb db, string name, CancellationToken token) => Task.CompletedTask;
+
         internal override async Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
         {
             if (messages.Count == 0) return;
@@ -188,7 +210,11 @@ internal abstract class EngineDialect
 
         protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RequireSqliteOperationalFormatAsync(db, token);
 
+        internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
+
         internal override bool IsDuplicateKey(DbException error) => error is SqliteException { SqliteExtendedErrorCode: UniqueViolation };
+
+        internal override string AddEventHorizon => AddMissingHorizon;
 
         // The expiry index selects the page, and rowid seeks delete its rows.
         internal override string DeleteJobReceipts => """

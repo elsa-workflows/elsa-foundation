@@ -109,8 +109,8 @@ value, or says why the value is not shown.
 
 - The executable is read before the committed state. A migration in between that makes a variable's policy stricter
   shows that variable's value to a sensitive-inspect reader for that window; a looser or unchanged policy fails safe.
-- Sensitivity is the declaration's: a sensitive source captured into a variable not declared sensitive, or a sensitive
-  field nested in a non-sensitive object, is shown to a sensitive-inspect reader, as for outputs.
+- Sensitivity follows the workflow's data flow (ADR 0100): a variable or output that a sensitive value reaches is redacted
+  for every reader. An activity answers for its own outputs, so what it makes of a sensitive input is shown unless marked.
 - The committed state is read for every reader, even one who sees every variable redacted; the values are dropped
   before the view is built.
 

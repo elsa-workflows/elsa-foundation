@@ -16,6 +16,7 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
@@ -276,7 +277,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.TryAddSingleton<Elsa.Activities.ActivityKeyRegistry>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowEvents>(sp =>
             new KernelWorkflowEvents(sp.GetRequiredService<KernelShellRuntime>(), tenant, sp.GetRequiredService<Elsa.Activities.ActivityKeyRegistry>(),
-                sp.GetRequiredService<KernelServing>()));
+                sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<WorkflowActivationStrategies>()));
         services.TryAddSingleton<Elsa.Activities.IRecurringEvents, KernelRecurringEvents>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowWaits>(sp =>
             new KernelWorkflowWaits(sp.GetRequiredService<KernelShellRuntime>(), tenant));

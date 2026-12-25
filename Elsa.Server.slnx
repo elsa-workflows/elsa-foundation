@@ -214,14 +214,11 @@
     <Project Path="essentials/src/Activities/Compensation/Elsa.Activities.Compensation.csproj" />
     <Project Path="essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
     <Project Path="essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
+    <Project Path="essentials/src/Activities/Primitives/Elsa.Activities.Primitives.csproj" />
     <Project Path="essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <Project Path="essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
     <Project Path="essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
     <Project Path="essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/Primitives/">
-    <Project Path="essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
-    <Project Path="essentials/src/Activities/Primitives/Releases/Elsa.Activities.Primitives.Releases.csproj" />
   </Folder>
   <Folder Name="/extensions/Bpmn/" />
   <Folder Name="/extensions/Bpmn/src/">
@@ -232,7 +229,6 @@
   </Folder>
   <Folder Name="/essentials/src/Activities/Graph/">
     <Project Path="essentials/src/Activities/Graph/Design/Elsa.Activities.Graph.Design.csproj" />
-    <Project Path="essentials/src/Activities/Graph/Releases/Elsa.Activities.Graph.Releases.csproj" />
     <Project Path="essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/DispatchWorkflow/">
@@ -505,23 +501,6 @@
   </Folder>
   <Folder Name="/essentials/src/Workflows/Publishing/Persistence/">
     <Project Path="essentials/src/Workflows/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Publishing/Releases/">
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Core/Elsa.Workflows.Publishing.Releases.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Elsa.Workflows.Publishing.Releases/Elsa.Workflows.Publishing.Releases.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Publishing/Releases/Capture/">
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Capture/Core/Elsa.Workflows.Publishing.Releases.Capture.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Capture/Elsa.Workflows.Publishing.Releases.Capture/Elsa.Workflows.Publishing.Releases.Capture.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Publishing/Releases/Runtime/">
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Runtime/Core/Elsa.Workflows.Publishing.Releases.Runtime.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Runtime/Elsa.Workflows.Publishing.Releases.Runtime/Elsa.Workflows.Publishing.Releases.Runtime.csproj" />
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Runtime/Source/Elsa.Workflows.Publishing.Releases.Runtime.Source.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Publishing/Releases/Persistence/">
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Persistence/Core/Elsa.Workflows.Publishing.Releases.Persistence.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Publishing/Releases/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Publishing/Persistence/EntityFrameworkCore/">
     <Project Path="essentials/tests/Workflows/Publishing/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.csproj" />
@@ -863,26 +842,6 @@
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Publishing/">
     <Project Path="essentials/tests/Workflows/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Releases/">
-    <Project Path="essentials/tests/Workflows/Publishing/Releases/Tests/Elsa.Workflows.Publishing.Releases.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Releases/Capture/">
-    <Project Path="essentials/tests/Workflows/Publishing/Releases/Capture/Tests/Elsa.Workflows.Publishing.Releases.Capture.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Releases/NativeCapture/">
-    <Project Path="essentials/tests/Workflows/Publishing/Releases/NativeCapture/Tests/Elsa.Workflows.Publishing.Releases.NativeCapture.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Releases/Runtime/">
-    <Project Path="essentials/tests/Workflows/Publishing/Releases/Runtime/Tests/Elsa.Workflows.Publishing.Releases.Runtime.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Releases/Runtime/Source/">
-    <Project Path="essentials/tests/Workflows/Publishing/Releases/Runtime/Source/Tests/Elsa.Workflows.Publishing.Releases.Runtime.Source.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Releases/Persistence/" />
-  <Folder Name="/essentials/tests/Workflows/Publishing/Releases/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Workflows/Publishing/Releases/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="essentials/tests/Workflows/Publishing/Releases/Persistence/EntityFrameworkCore/RestartProbe/Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore.RestartProbe.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Publishing/Api/">
     <Project Path="essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj" />

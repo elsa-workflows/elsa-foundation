@@ -113,7 +113,7 @@ test("reviewed organization availability preserves the actual library across dis
     await page.goto(before.url);
     await expect(page.getByRole("link", { name: before.definition.name, exact: true })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Tags", exact: true })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Location", exact: true })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Folder", exact: true })).toBeVisible();
     const after = await snapshot(page, bearer, before.definition.id, secondaryBefore);
     expect(after.organization).toEqual(before.organization);
     expect(after.folders).toEqual(before.folders);
@@ -149,11 +149,10 @@ test("reviewed organization availability preserves the actual library across dis
     expect((await request(page, bearer, "design/workflows/folders", "POST", { name: "Must not be written" })).status).toBe(501);
     expect((await request(page, bearer, `design/workflows/definitions/page?folderId=${definition.folderId}`)).status).toBe(400);
     await page.goto(before.url);
-    await expect(page.getByRole("button", { name: "Clear unavailable organization filters", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Workflow definitions", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Clear unavailable organization filters", exact: true }).press("Enter");
+    await expect(page.getByRole("heading", { name: /could not be loaded/ })).toBeVisible();
+    await page.goto("/workflows/definitions");
     await expect(page.getByRole("link", { name: definition.name, exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Favorites", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Favorites", exact: true })).toHaveCount(0);
     await expect(page.getByRole("columnheader", { name: "Tags", exact: true })).toHaveCount(0);
     const executeLink = links.find(link => link.rel === "workflow-execute")!;
     expect(executeLink).toBeTruthy();

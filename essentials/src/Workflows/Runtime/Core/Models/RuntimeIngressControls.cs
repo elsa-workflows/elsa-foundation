@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 public enum RuntimeIngressControlKind { RetryRecipients, CancelPendingRecipients }
-public enum RuntimeIngressControlOutcome { RetryScheduled, DeliveryInProgress, Cancelled, DispatchCommitted, AlreadyAccepted }
+public enum RuntimeIngressControlOutcome { RetryScheduled, DeliveryInProgress, Cancelled, DispatchCommitted, AlreadyAccepted, AlreadyRefused }
 public sealed record RuntimeIngressRecipientExpectation(string RecipientId, string ProgressFingerprint);
 public sealed record RuntimeIngressRecipientControlResult(string RecipientId, RuntimeIngressControlOutcome Outcome);
 public sealed record RuntimeIngressControlRequest(TriggerScope Scope, string SourceOutboxItemId, string SourceFingerprint,

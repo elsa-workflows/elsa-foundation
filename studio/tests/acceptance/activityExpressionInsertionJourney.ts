@@ -108,6 +108,13 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await page.getByRole("button", { name: "Open expanded Text editor", exact: true }).click();
   const expanded = page.getByRole("dialog", { name: "Text", exact: true });
   await expect(expanded.locator(".cm-content")).toBeFocused();
+  // The pickers open above the editor dialog, and Escape closes them before the dialog.
+  const syntaxPicker = expanded.getByRole("button", { name: "Text expression syntax", exact: true }), otherSyntax = page.getByRole("option", { name: "Literal", exact: true });
+  await syntaxPicker.click(); await otherSyntax.click({ trial: true }); await capture(page, info, "expression-expanded-syntax");
+  await page.keyboard.press("Escape"); await expect(otherSyntax).toHaveCount(0); await expect(syntaxPicker).toBeFocused();
+  await openChooser(); await chooser().getByRole("option").first().click({ trial: true }); await capture(page, info, "expression-expanded-sources");
+  await page.keyboard.press("Escape"); await expect(chooser()).toHaveCount(0); await expect(button()).toBeFocused();
+  await expect(expanded).toBeVisible(); await content().press("ControlOrMeta+End");
   if (syntax === "JavaScript") {
     const typed = `${wholeOnly ? '["customerId"]' : ""}.toUpperCase() + "-" + `;
     await page.keyboard.insertText(typed); text += typed;

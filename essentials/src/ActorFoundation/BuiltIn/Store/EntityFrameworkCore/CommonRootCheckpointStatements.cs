@@ -83,12 +83,6 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     private PostgresRootCheckpointStatements() { }
 
-    internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
-        RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
-
-    internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
-        RootAdmissionStatements.For(db).ReadClockAsync(db, token);
-
     internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) => ReplacePhysicalRootColumns(query,
         """i."ParkAt" """,
         "floor(extract(epoch from statement_timestamp()) * 1000)::bigint");
@@ -102,11 +96,6 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
     internal static readonly SqliteRootCheckpointStatements Instance = new();
 
     private SqliteRootCheckpointStatements() { }
-
-    internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
-
-    internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
-        SqliteRootAdmission.ReadClockAsync(db, token);
 
     internal override Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token) =>
         throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");

@@ -1,6 +1,6 @@
-.wf-folder-deletion-dialog .wf-folder-mutation-content {
-  overflow: auto;
-}
+.wf-folder-panel { display: grid; gap: 8px; min-width: 0; }
+.wf-folder-panel-heading { display: flex; align-items: center; gap: 4px; }
+.wf-folder-panel-heading h3 { margin-inline-end: auto; }
 
 .wf-folder-delete-choice {
   display: flex;
@@ -23,32 +23,20 @@
   overflow: hidden;
 }
 
-.wf-dialog-error {
-  margin: 0;
-  border: 1px solid color-mix(in srgb, var(--wf-danger) 45%, var(--wf-border));
-  border-radius: var(--wf-radius);
-  background:
-    linear-gradient(color-mix(in srgb, var(--wf-danger) 8%, transparent) 0 0),
-    var(--wf-panel);
-  color: var(--wf-danger);
-  line-height: 1.45;
-  padding: 9px 10px;
-}
-
 .wf-move-destination {
   display: grid;
   gap: 6px;
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius);
   min-height: 0;
   overflow: hidden;
   padding: 10px;
 }
 
 .wf-move-destination legend {
-  color: var(--wf-text);
+  color: var(--studio-text);
   font-size: 13px;
   font-weight: 700;
   padding: 0 4px;
@@ -67,18 +55,18 @@
   align-items: center;
   min-height: 32px;
   gap: 6px;
-  color: var(--wf-text);
+  color: var(--studio-text);
 }
 
 label.wf-move-folder-row {
   padding: 4px 7px;
-  border-radius: var(--wf-radius-sm);
+  border-radius: var(--studio-radius-sm);
   cursor: pointer;
 }
 
 label.wf-move-folder-row:hover,
 label.wf-move-folder-row:has(input:focus-visible) {
-  background: var(--wf-accent-soft);
+  background: var(--studio-row-hover);
   outline: 2px solid transparent;
 }
 
@@ -94,15 +82,15 @@ label.wf-move-folder-row:has(input:focus-visible) {
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--wf-radius-sm);
+  border-radius: var(--studio-radius-sm);
   background: transparent;
-  color: var(--wf-muted-text);
+  color: var(--studio-text-muted);
 }
 
 .wf-move-folder-expand:hover,
 .wf-move-folder-expand:focus-visible {
-  background: var(--wf-panel-muted);
-  color: var(--wf-text);
+  background: var(--studio-surface-muted);
+  color: var(--studio-text);
 }
 
 .wf-move-folder-expand:focus-visible {
@@ -115,94 +103,18 @@ label.wf-move-folder-row:has(input:focus-visible) {
   gap: 3px;
   margin-left: 18px;
   padding-left: 10px;
-  border-left: 1px solid var(--wf-border);
-}
-
-/* Folder navigation is capability-gated in the component; these are intentionally
-   ordinary workflow-module surfaces so it inherits every host theme. */
-.wf-folder-browser {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-}
-
-.wf-folder-navigation,
-.wf-folder-content { min-width: 0; }
-
-/* The workflow navigation (folders or "All workflows" plus Recycle bin) is always present. */
-@media (min-width: 701px) {
-  .wf-folder-browser {
-    grid-template-columns: 210px minmax(0, 1fr);
-    column-gap: 18px;
-    align-items: start;
-  }
-
-  .wf-folder-browser[data-folders-collapsed="true"] {
-    grid-template-columns: 48px minmax(0, 1fr);
-  }
-}
-
-.wf-folder-nav {
-  width: 190px;
-  margin: 0 14px 12px 0;
-  padding: 10px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: transparent;
-}
-
-.wf-folder-nav[data-collapsed="true"] {
-  width: auto;
-  margin-inline-end: 0;
-  padding: 8px 4px;
-}
-
-.wf-folder-nav[data-collapsed="true"] .wf-folder-nav-heading { margin-bottom: 0; }
-.wf-folder-nav-actions { display: flex; align-items: center; gap: 4px; }
-
-.wf-folder-nav-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.wf-folder-nav-heading button,
-.wf-folder-expand {
-  display: inline-grid;
-  place-items: center;
-  padding: 3px;
-  border: 0;
-  border-radius: var(--wf-radius-sm);
-  background: transparent;
-  color: var(--wf-muted-text);
-  cursor: pointer;
+  border-left: 1px solid var(--studio-border);
 }
 
 .wf-folder-tree { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; }
 .wf-folder-tree-item { min-width: 0; }
 .wf-folder-tree-folder { display: flex; align-items: center; min-width: 0; }
-.wf-recycle-bin-nav { display: inline-flex; align-items: center; }
-.wf-recycle-bin-nav,
 .wf-folder-tree-row { gap: 7px; }
 .wf-folder-tree-folder,
 .wf-folder-tree-row { cursor: pointer; user-select: none; }
 .wf-folder-tree-folder .wf-folder-tree-row { flex: 1; min-width: 0; }
-.wf-folder-expand,
+.wf-folder-tree-folder > .studio-button,
 .wf-folder-tree-row > svg { flex-shrink: 0; }
-.studio-button.wf-folder-expand[data-variant] { min-height: 30px; background: transparent; }
-.studio-button.wf-recycle-bin-nav[data-variant] {
-  width: 100%;
-  min-height: 30px;
-  justify-content: flex-start;
-  padding: 5px 7px;
-  border: 0;
-  border-radius: var(--wf-radius-sm);
-  background: transparent;
-  color: var(--wf-text);
-}
-.studio-button.wf-recycle-bin-nav[data-variant]:is(:hover, [aria-current="page"]) { background: var(--wf-accent-soft); }
 .wf-folder-tree-label {
   min-width: 0;
   overflow: hidden;
@@ -216,17 +128,17 @@ label.wf-move-folder-row:has(input:focus-visible) {
   min-height: 30px;
   padding: 5px 7px;
   border: 0;
-  border-radius: var(--wf-radius-sm);
+  border-radius: var(--studio-radius-sm);
   background: transparent;
-  color: var(--wf-text);
+  color: var(--studio-text);
   font: inherit;
   text-align: left;
 }
 
-.wf-folder-tree-row:hover,
-.wf-folder-tree-row[aria-selected="true"] { background: var(--wf-accent-soft); outline: none; }
+.wf-folder-tree-row:hover { background: var(--studio-row-hover); }
+.wf-folder-tree-row[aria-selected="true"] { background: var(--studio-row-selected); }
 .wf-folder-tree-row:focus-visible {
-  background: var(--wf-accent-soft);
+  background: var(--studio-row-hover);
   outline: 2px solid var(--studio-focus);
   outline-offset: 1px;
 }
@@ -237,17 +149,17 @@ label.wf-move-folder-row:has(input:focus-visible) {
 }
 
 .wf-folder-tree-item[aria-selected="true"] > .wf-folder-tree-folder {
-  background: var(--wf-accent-soft);
-  border-radius: var(--wf-radius-sm);
+  background: var(--studio-row-selected);
+  border-radius: var(--studio-radius-sm);
 }
 
 .wf-folder-load-more {
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: var(--wf-radius-sm);
+  border-radius: var(--studio-radius-sm);
   background: transparent;
-  color: var(--wf-accent);
+  color: var(--studio-accent);
   text-align: left;
 }
 
@@ -256,76 +168,6 @@ label.wf-move-folder-row:has(input:focus-visible) {
   outline-offset: 1px;
 }
 
-.wf-folder-load-more[aria-disabled="true"] { color: var(--wf-muted-text); }
+.wf-folder-load-more[aria-disabled="true"] { color: var(--studio-text-muted); }
 .wf-folder-loading,
-.wf-folder-load-error { display: grid; gap: 5px; padding: 6px 8px; color: var(--wf-muted-text); }
-.wf-folder-breadcrumb { min-height: 30px; margin-bottom: 8px; color: var(--wf-muted-text); font-size: var(--wf-text-sm); }
-.wf-folder-breadcrumb button { padding: 0; border: 0; background: transparent; color: var(--wf-accent); font: inherit; }
-.wf-folder-breadcrumb span { margin-left: 6px; }
-.wf-result-folder-breadcrumb {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 3px;
-  color: var(--wf-muted-text);
-  font-size: var(--wf-text-xs);
-}
-
-.wf-result-folder-breadcrumb span { display: inline-flex; align-items: center; gap: 4px; }
-.wf-result-folder-breadcrumb button {
-  min-height: 24px;
-  border: 0;
-  background: transparent;
-  color: var(--wf-accent);
-  font: inherit;
-  padding: 0 2px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.wf-result-folder-breadcrumb button:focus-visible {
-  border-radius: 2px;
-  outline: 2px solid var(--studio-focus);
-  outline-offset: 1px;
-}
-
-.wf-folder-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.wf-folder-content > .wf-folder-actions { margin-bottom: 8px; }
-.wf-folder-content > .wf-folder-actions button {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-  color: var(--wf-text);
-  font: inherit;
-  padding: 0 9px;
-}
-
-.wf-folder-management-fallback { display: flex; justify-content: flex-end; }
-.wf-folder-mobile-actions { display: none; }
-.wf-folder-management-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-
-@media (max-width: 700px) {
-  .wf-folder-nav { display: none; }
-  .wf-folder-mobile-actions { display: block; margin-bottom: 8px; }
-  .wf-folder-mobile-actions button { display: inline-flex; align-items: center; gap: 6px; }
-}
-
-.wf-folder-content-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  margin-block: 8px;
-}
-
-.wf-folder-content-heading .wf-folder-breadcrumb { margin: 0; }
-.wf-folder-management { margin-top: 16px; border-top: 1px solid var(--studio-border); padding-top: 12px; }
-.wf-folder-management p { color: var(--studio-text-muted); font-size: var(--studio-label-size); overflow-wrap: anywhere; }
-.wf-folder-actions .wf-delete-action { color: var(--studio-danger-fg); }
+.wf-folder-load-error { display: grid; gap: 5px; padding: 6px 8px; color: var(--studio-text-muted); }

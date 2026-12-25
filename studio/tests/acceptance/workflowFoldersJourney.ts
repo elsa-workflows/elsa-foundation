@@ -2,7 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
-/** Nested folders in the workflow library: beside the table on a desktop, in the folder drawer on a phone. The table lists one workflow. */
+/** Organizes one workflow with nested folders, a tag, a favorite and a saved view, then deletes and restores it. */
 export async function workflowFoldersJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
   async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
@@ -43,55 +43,93 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
     name: workflowName, folderId: parent.id, initialState: { rootActivity, variables: [], inputs: [], outputs: [] }
   });
   definitionIds.push(created.definition.id);
-  // A saved version beside the draft fills the Latest version column.
   await api(`drafts/${created.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
 
-  await page.goto(`/workflows/definitions?folderId=${parent.id}`);
-  const phone = page.viewportSize()!.width < 700;
-  await page.mouse.move(0, 0);
-  const table = page.getByRole("region", { name: "Workflow definitions table", exact: true });
-  await expect(table.getByRole("row", { name: `Open workflow definition ${workflowName}`, exact: true })).toBeVisible();
-  // On a desktop the whole table fits beside the page list and the folders. A phone scrolls it sideways.
-  const expectTableFits = async () => {
-    if (!phone) await expect.poll(() => table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
-  };
-  await expectTableFits();
-  await capture(page, info, "folders-definitions-table");
-  if (phone) await page.locator(".wf-folder-mobile-actions").getByRole("button", { name: "Folders", exact: true }).click();
-  const folders = phone
-    ? page.getByRole("dialog", { name: "Workflow folders", exact: true })
-    : page.getByRole("complementary", { name: "Workflow folders", exact: true });
-  const expand = folders.getByRole("button", { name: `Expand ${parentName}`, exact: true });
-  await expect(expand).toBeVisible();
-  await capture(page, info, "folders-collapsed");
-  await expand.click();
-  await expect(folders.locator(`[data-folder-id="${child.id}"]`)).toBeVisible();
-  // The expander and Recycle bin are Studio buttons in a list of plain rows, so neither may bring a button's fill.
-  await page.mouse.move(0, 0);
-  await expect(folders.getByRole("button", { name: `Collapse ${parentName}`, exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  const recycleBin = folders.getByRole("button", { name: "Recycle bin", exact: true });
-  await expect(recycleBin).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  // Its icon and text start where those of the rows above do.
-  const left = (row: typeof recycleBin) => row.locator("svg").first().evaluate(icon => Math.round(icon.getBoundingClientRect().x));
-  expect(await left(recycleBin)).toBe(await left(folders.getByRole("treeitem", { name: "Unfiled", exact: true })));
-  await capture(page, info, "folders-expanded");
-  const deleted = page.waitForResponse(response => new URL(response.url()).searchParams.get("state")?.toLowerCase() === "deleted");
-  await recycleBin.click();
-  expect((await deleted).ok()).toBe(true);
-  if (phone) await expect(folders).toBeHidden();
-  else await expect(recycleBin).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("button", { name: "Refresh workflow definitions", exact: true })).toBeVisible();
-  await page.mouse.move(0, 0);
-  await capture(page, info, "folders-recycle-bin");
+  const tagName = `Approval ${suffix}`, viewName = `Approvals ${suffix}`;
+  registerCleanup(async () => {
+    const { items: tags } = await api<{ items: { id: string; name: string; revision: string }[] }>(`tags?search=${encodeURIComponent(tagName)}`);
+    // Tags can only be retired.
+    for (const { id, ...tag } of tags) await api(`tags/${id}`, "PUT", { ...tag, deprecated: true });
+    const { items: views } = await api<{ items: { id: string; name: string; revision: string }[] }>("views");
+    for (const view of views.filter(view => view.name === viewName)) await api(`views/${view.id}?revision=${view.revision}`, "DELETE");
+  });
 
-  // Reading why a version is a draft must not widen the table.
   await page.goto(`/workflows/definitions?folderId=${parent.id}`);
-  await expect(table.getByRole("row", { name: `Open workflow definition ${workflowName}`, exact: true })).toBeVisible();
-  if (!phone) {
-    await table.locator(".wf-definition-draft-details > summary").click();
-    await expect(table.locator(".wf-definition-draft-copy")).toBeVisible();
-  }
-  await expectTableFits();
+  const table = page.getByRole("table", { name: "Workflow definitions", exact: true });
+  const row = table.getByRole("row").filter({ has: page.getByRole("link", { name: workflowName, exact: true }) });
+  const menuButton = row.getByRole("button", { name: `Actions for ${workflowName}`, exact: true });
+  const openMenu = async (item: string) => {
+    await menuButton.click();
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  const views = page.getByRole("tablist", { name: "Workflows views", exact: true });
+  const folders = page.getByRole("complementary", { name: "Folders", exact: true });
+  const toggle = folders.getByRole("button", { name: /^Folders: / });
+  const showFolders = async () => { if (await toggle.isVisible()) await toggle.click(); };
+  const expectFits = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await expect(row).toContainText("not published");
+  await expectFits();
   await page.mouse.move(0, 0);
-  await capture(page, info, "folders-definitions-draft-details");
+  await capture(page, info, "definitions-list");
+
+  await showFolders();
+  await folders.getByRole("button", { name: `Expand ${parentName}`, exact: true }).click();
+  await expect(folders.locator(`[data-folder-id="${child.id}"]`)).toBeVisible();
+  await page.mouse.move(0, 0);
+  await capture(page, info, "definitions-folders");
+
+  await openMenu("Move to folder");
+  const move = page.getByRole("dialog", { name: "Move workflow definitions", exact: true });
+  await move.getByRole("button", { name: `Expand ${parentName}`, exact: true }).click();
+  await move.getByRole("radio", { name: childName, exact: true }).check();
+  await capture(page, info, "definitions-move");
+  await move.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(row).toHaveCount(0);
+  // The workflow left the folder that the list shows, so the keyboard goes to the list.
+  await expect(page.getByRole("group", { name: "Workflow definitions", exact: true })).toBeFocused();
+  await folders.locator(`[data-folder-id="${child.id}"]`).click();
+  await expect(row).toBeVisible();
+
+  await openMenu("Edit tags");
+  const tags = page.getByRole("dialog", { name: `Tags for ${workflowName}`, exact: true });
+  await tags.getByRole("combobox", { name: "Tags", exact: true }).fill(tagName);
+  await tags.getByRole("option", { name: `Create “${tagName}”`, exact: true }).click();
+  await tags.getByRole("button", { name: "Save tags", exact: true }).click();
+  await expect(tags).toBeHidden();
+  await expect(menuButton).toBeFocused();
+  await openMenu("Add to favorites");
+  await expect(row.getByRole("img", { name: "Favorite", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: /^More filters/ }).click();
+  await page.getByRole("checkbox", { name: "Show tags", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Show folder", exact: true }).check();
+  await expect(row).toContainText(tagName);
+  await expect(row).toContainText(childName);
+  await views.getByRole("tab", { name: "Favorites", exact: true }).click();
+  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save view", exact: true });
+  await save.getByRole("textbox", { name: "Name", exact: true }).fill(viewName);
+  await save.getByRole("button", { name: "Save as new view", exact: true }).click();
+  await expect(save).toBeHidden();
+  await expectFits();
+  await page.mouse.move(0, 0);
+  await capture(page, info, "definitions-organized");
+
+  await page.goto("/workflows/definitions");
+  await page.getByRole("combobox", { name: "Saved view", exact: true }).selectOption({ label: viewName });
+  await expect(row).toContainText(tagName);
+
+  await openMenu("Delete");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await views.getByRole("tab", { name: "Recycle bin", exact: true }).click();
+  await expect(row).toContainText("Deleted");
+  await expectFits();
+  await page.mouse.move(0, 0);
+  await capture(page, info, "definitions-recycle-bin");
+  await openMenu("Restore");
+  await expect(row).toHaveCount(0);
+  await views.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(row).toBeVisible();
 }

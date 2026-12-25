@@ -8,7 +8,7 @@ import { statusLabel, statusTone, type RotateSecretRequest, type SecretDescripto
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { RotateSecretDialog } from "./SecretDialogs";
 import { secretListKey, useSecretLists } from "./secretLists";
-import { readSecretBrowse, secretBrowseKeys, secretPath, type SecretBrowse } from "./secretNavigation";
+import { readSecretBrowse, secretPath, type SecretBrowse } from "./secretNavigation";
 
 const secretStatuses: SecretStatus[] = ["active", "retired", "expired", "revoked", "deleted"];
 const isDenied = (cause: unknown) => cause instanceof StudioHttpError && (cause.status === 401 || cause.status === 403);
@@ -25,7 +25,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const [error, setError] = useState<string | null>(null);
   const lists = useSecretLists(context);
 
-  const { pages, paging, ...secrets } = useStudioPagedCollection([...secretListKey(context), ...secretBrowseKeys.map(key => browse[key])], async cursor => {
+  const { pages, paging, ...secrets } = useStudioPagedCollection([...secretListKey(context), JSON.stringify(browse)], async cursor => {
     const page = Number(cursor ?? 0);
     const list = await listSecrets(context, browse, page).catch(cause => {
       if (!isDenied(cause)) throw new Error("Check your connection and try again.");

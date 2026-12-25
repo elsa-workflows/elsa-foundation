@@ -15,7 +15,7 @@ internal sealed class EfActorUserTaskJournal(RuntimeDbContext context, IPersiste
     public override async ValueTask<bool> TryWriteAsync(UserTaskRecord record, long? expectedRevision, CancellationToken cancellationToken = default)
     {
         if (!IsActorTaskId(record.Id) || record.ActorRecipient is not { } recipient || recipient.ActorId != record.WorkflowExecutionId ||
-            recipient.FrameId != record.InvocationId || string.IsNullOrWhiteSpace(recipient.WaitId) || record.Recipient is not null ||
+            recipient.FrameId != record.InvocationId || string.IsNullOrWhiteSpace(recipient.WaitId) ||
             record.OperationKey != record.Id || record.Status == UserTaskStatus.Staged)
             throw new UserTaskException("unavailable", "This journal writes only its own Actor tasks.");
         if (record.Revision != (expectedRevision ?? 0) + 1)

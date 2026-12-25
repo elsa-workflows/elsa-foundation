@@ -149,6 +149,27 @@ describe("StudioEditorPage", () => {
     expect(document.activeElement).toBe(pressed);
   });
 
+  it("returns the focus to the menu button when the action starts while its menu is open", () => {
+    const editor = (busy: boolean) => page({ primaryAction: { label: "Publish", busyLabel: "Publishing…", busy, onAction() {}, options: [{ id: "run", label: "Publish and run", onSelect() {} }] } });
+    const { host, update } = mount(editor(false));
+    flushSync(() => button(host, "Publish options").click());
+    button(document.body, "Publish and run").focus();
+    update(editor(true));
+    expect(document.querySelector("[role=menu]")).toBeNull();
+    expect(document.activeElement).toBe(button(host, "Publish options"));
+  });
+
+  it("returns the focus to the menu button when the starting action also removes the focused option", () => {
+    const editor = (busy: boolean) => page({ primaryAction: { label: "Publish", busyLabel: "Publishing…", busy, onAction() {}, options: [
+      { id: "later", label: "Publish later", onSelect() {} }, ...(busy ? [] : [{ id: "run", label: "Publish and run", onSelect() {} }])] } });
+    const { host, update } = mount(editor(false));
+    flushSync(() => button(host, "Publish options").click());
+    button(document.body, "Publish and run").focus();
+    update(editor(true));
+    expect(document.querySelector("[role=menu]")).toBeNull();
+    expect(document.activeElement).toBe(button(host, "Publish options"));
+  });
+
   it("mounts a view when it is first opened and keeps its state after that", () => {
     const { host, update } = mount(page({}));
     expect(host.textContent).not.toContain("Source text");

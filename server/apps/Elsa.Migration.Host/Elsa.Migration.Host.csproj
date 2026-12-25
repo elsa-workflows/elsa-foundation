@@ -41,7 +41,7 @@
     <ProjectReference Include="../../../essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
     <ProjectReference Include="../../../essentials/src/Activities/Graph/Design/Elsa.Activities.Graph.Design.csproj" />
     <ProjectReference Include="../../../essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
-    <ProjectReference Include="../../../essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../../essentials/src/Activities/Primitives/Elsa.Activities.Primitives.csproj" />
     <ProjectReference Include="../../../essentials/src/Activities/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
     <ProjectReference Include="../../../essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
     <ProjectReference Include="../../../essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />

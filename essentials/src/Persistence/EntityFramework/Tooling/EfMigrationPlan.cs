@@ -72,7 +72,7 @@ public static class EfToolingLineEndings
 /// <summary>
 /// Defense in depth against the one value this build must never surface: whatever an underlying
 /// exception's message says — a driver's own error can legitimately echo part of a connection string —
-/// every occurrence of <paramref name="connection"/> itself is replaced before the text reaches a refusal,
+/// every occurrence of the connection string itself is replaced before the text reaches a refusal,
 /// a response, or anywhere else an operator or a log could read it. The exact-match replacement alone only
 /// catches a verbatim echo; a driver that re-serialises, re-cases or re-quotes the connection string before
 /// including it in a message would slip through, so this also scrubs any <c>Password=</c>/<c>Pwd=</c>

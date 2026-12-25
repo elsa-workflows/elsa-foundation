@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const collections = [
-  { name: "definitions", url: (theme: string) => `/?mode=workflow-definition-browse&theme=${theme}` },
+  { name: "definitions", url: (theme: string) => `/?mode=workflow-library&theme=${theme}` },
   { name: "runs", url: (theme: string) => `/workflow-run-deletion.html?theme=${theme}` },
   { name: "secrets", url: () => "/secret-scopes.html?scenario=inventory" },
   { name: "connections", url: (theme: string) => `/?mode=connections&theme=${theme}` },
@@ -154,7 +154,7 @@ for (const width of [320, 1440]) {
   });
 }
 
-for (const url of ["/?mode=workflow-definition-browse", "/workflow-run-deletion.html"]) {
+for (const url of ["/?mode=workflow-library", "/workflow-run-deletion.html"]) {
   test(`selected rows retain a visible highlight in ${url}`, async ({ page }) => {
     await page.goto(url);
     const row = page.locator("[role='table'] [role='row'][aria-selected]").first();

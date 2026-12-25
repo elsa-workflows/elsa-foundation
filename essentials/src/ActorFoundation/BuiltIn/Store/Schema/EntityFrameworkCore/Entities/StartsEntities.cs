@@ -33,6 +33,17 @@ internal sealed class StartReceiptEntity
     public long Until { get; set; }
 }
 
+/// <summary>
+/// The top-level actor that last started with an exclusive key. It holds the key until it has ended. The row then stays, and the next
+/// start with the key takes it over.
+/// </summary>
+internal sealed class ExclusiveStartEntity
+{
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Key { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
+}
+
 /// <summary>A message sent directly to an actor, kept to recognise a duplicate.</summary>
 internal sealed class DirectReceiptEntity
 {

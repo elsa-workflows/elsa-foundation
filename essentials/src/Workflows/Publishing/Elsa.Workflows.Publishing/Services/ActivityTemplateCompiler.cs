@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Elsa.Primitives.Models;
 using RuntimeActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
-using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
@@ -13,7 +12,6 @@ using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Primitives.Diagnostics;
@@ -574,7 +572,7 @@ public sealed class ActivityTemplateCompiler(
         if (diagnostics.Any(IsError))
             return new(null, measurements, resolved, ActivityDiagnosticOrderer.Order(diagnostics));
 
-        var hash = ExecutableActivityTemplateBehaviorHasher.Compute(
+        var hash = ActivityTemplateHasher.Compute(
             executableRoot,
             directRuntimeDependencies,
             closedTemplates,
@@ -607,7 +605,7 @@ public sealed class ActivityTemplateCompiler(
         cancellationToken.ThrowIfCancellationRequested();
         if (dataAnalyzer is null)
             throw new InvalidOperationException("Activity compilation requires the shared activity data selection analyzer.");
-        var revision = ExecutableActivityTemplateBehaviorHasher.ComputeCanonicalValueHash(new
+        var revision = ActivityTemplateHasher.ComputeCanonicalValueHash(new
         {
             request.Candidate.SubjectKind, request.Candidate.Id, request.Candidate.Revision,
             request.Candidate.Provider, request.Candidate.Contract

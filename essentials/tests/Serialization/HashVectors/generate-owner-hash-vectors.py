@@ -5,7 +5,7 @@ after that release require an explicit identity/migration decision.
 """
 from pathlib import Path
 import base64, hashlib, hmac, importlib.util, json
-spec=importlib.util.spec_from_file_location('canonical_fixture',Path(__file__).with_name('generate-variable-hash-vectors.py'))
+spec=importlib.util.spec_from_file_location('canonical_json',Path(__file__).with_name('canonical_json.py'))
 helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
 
 def generate():
@@ -18,9 +18,7 @@ def generate():
     owners=[
         ('delivery','Elsa.Workflows.Runtime.Core','Elsa.Workflows.Runtime.Core.Models.RuntimeDeliveryFingerprint','Compute','domain'),
         ('trigger','Elsa.Workflows.Runtime.Api.StandaloneTriggers','Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerManagement','Fingerprint','json'),
-        ('dashboard-resource','Elsa.Studio.Dashboard.Management','Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService','Fingerprint','json'),
-        ('release-manifest','Elsa.Workflows.Publishing.Releases','Elsa.Workflows.Publishing.Releases.ReleaseManifest','HashManifest','json'),
-        ('release-member','Elsa.Workflows.Publishing.Releases','Elsa.Workflows.Publishing.Releases.ReleaseManifest','Hash','utf8')]
+        ('dashboard-resource','Elsa.Studio.Dashboard.Management','Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService','Fingerprint','json')]
     result=[]
     for owner,assembly,type_name,method,kind in owners:
         for name,raw in variants:
@@ -28,10 +26,8 @@ def generate():
             projection=['elsa.test.delivery.v1',value] if kind=='domain' else value
             canonical=helper.canonical(projection)
             digest=hashlib.sha256(canonical.encode()).hexdigest()
-            if owner.startswith('release-'):digest='sha256:'+digest
-            args=[{'utf8':raw}] if kind=='utf8' else [{'json':json.loads(raw)}]
             # Keep spelling witnesses as literal JSON strings for the CLR parser.
-            if kind!='utf8':args=[{'rawJson':raw}]
+            args=[{'rawJson':raw}]
             if kind=='domain':args.insert(0,{'text':'elsa.test.delivery.v1'})
             result.append(dict(name=owner+'/'+name,assembly=assembly,type=type_name,method=method,
                 arguments=args,canonical=canonical,expected=digest))
@@ -39,10 +35,6 @@ def generate():
         canonical=helper.canonical(projection)
         result.append(dict(name=name,assembly=assembly,type=type_name,method=method,arguments=arguments,
             canonical=canonical,expected=hashlib.sha256(canonical.encode()).hexdigest(),**extra))
-    unicode_raw='{"β":"é","null":null,"items":[1,true,"<"]}'
-    add('release-manifest/unicode','Elsa.Workflows.Publishing.Releases','Elsa.Workflows.Publishing.Releases.ReleaseManifest',
-        'HashManifest',[{'rawJson':unicode_raw}],helper.load_json(unicode_raw))
-    result[-1]['expected']='sha256:'+result[-1]['expected']
     for name, settings in [('base',{'Authority':'https://é.example','ClientId':'MixedCase'}),
                            ('key-case',{'authority':'https://é.example','ClientId':'MixedCase'})]:
         record=dict(key='company',protocol='oidc',settings=settings,secrets={},admission=dict(type='reject',defaultRoleIds=[],matcher=None),

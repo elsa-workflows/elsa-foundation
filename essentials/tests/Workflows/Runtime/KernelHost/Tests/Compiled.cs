@@ -81,6 +81,12 @@ internal static partial class Compiled
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, new ValueRecordingPolicy(retentionDays));
 
+    /// <summary>The same executable, published with an activation strategy.</summary>
+    public static WorkflowExecutable WithActivationStrategy(WorkflowExecutable model, string strategy, PersistenceMode? mode = null) =>
+        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, mode ?? model.PersistenceMode,
+            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording, strategy);
+
     public static Kernel.Native.Workflow MapPrototype(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
         TestSupport.PrototypeExecutableMapper.Map(executable, capabilities);
 

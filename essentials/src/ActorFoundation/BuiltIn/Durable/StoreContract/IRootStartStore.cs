@@ -26,7 +26,8 @@ internal interface IRootStartTransaction
 
     /// <summary>
     /// Writes the root's birth, its first message and the operation's receipt, which lives for <paramref name="keepFor"/>. When a
-    /// live receipt already names another root, it writes nothing and returns that root; otherwise it returns null.
+    /// live receipt already names another root, it writes nothing and returns that root; otherwise it returns null. It throws
+    /// <see cref="Kernel.Durable.RootAdmissionRefused"/> when another root holds the start's exclusive key.
     /// </summary>
     Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token);
 }

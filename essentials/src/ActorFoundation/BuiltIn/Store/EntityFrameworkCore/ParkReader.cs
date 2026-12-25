@@ -148,14 +148,9 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
     /// <summary>How many of <paramref name="kept"/> one commit can settle: as many as fit, and always the first.</summary>
     private static async Task<FoundationParkPage> ReadPageAsync(IQueryable<StoredMessage> kept, CancellationToken token)
     {
-        var sizes = await kept.OrderBy(row => row.Seq).Take(InMemoryStore.ParkPageLimit + 1).Select(StoredSize).ToListAsync(token);
-        var (rows, bytes) = (0, 0L);
-        foreach (var size in sizes)
-        {
-            if (rows > 0 && (rows == InMemoryStore.ParkPageLimit || bytes + size > ParkRecoveryCredit.LimitBytes)) return new(rows, bytes, false);
-            (rows, bytes) = (rows + 1, bytes + size);
-        }
-        return new(rows, bytes, true);
+        var page = await BoundedPage.MeasureAsync(kept.OrderBy(row => row.Seq).Select(StoredSize), InMemoryStore.ParkPageLimit, ParkRecoveryCredit.LimitBytes,
+            token);
+        return new(page.Rows, page.Bytes, page.Complete);
     }
 
     private static bool FitsWith(FoundationFailedParkDelivery failed, FoundationParkPage arrived) =>

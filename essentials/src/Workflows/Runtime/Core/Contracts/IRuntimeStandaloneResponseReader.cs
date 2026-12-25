@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Availability of a standalone actor's committed reply.</summary>
-public enum RuntimeStandaloneResponseState { Legacy, Pending, Missing, TooLarge, Ready }
+public enum RuntimeStandaloneResponseState { Pending, Missing, TooLarge, Ready, Refused }
 
 /// <summary>Opaque reply and exact actor from a committed prepared start.</summary>
 public sealed class RuntimeStandaloneResponse(RuntimeStandaloneResponseState state, string? actorReference = null, JsonElement? payload = null)

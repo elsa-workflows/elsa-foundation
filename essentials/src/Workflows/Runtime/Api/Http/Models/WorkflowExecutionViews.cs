@@ -154,6 +154,7 @@ public sealed record WorkflowValueView(
     public const string Present = "present";
     public const string Null = "null";
     public const string Absent = "absent";
+    internal const string Sensitive = "The value is sensitive.";
 
     /// <summary>
     /// The view of one value for a reader: redacted without the sensitive-inspect permission (the outputs' rule), and
@@ -162,7 +163,7 @@ public sealed record WorkflowValueView(
     public static WorkflowValueView From(string key, string name, ValueEnvelope value, bool canInspectSensitiveValues)
     {
         if (value.Policy.HidesValue() || value.Presence == ValuePresence.Withheld)
-            return new(key, name, null, null, true, "The value is sensitive.");
+            return new(key, name, null, null, true, Sensitive);
         if (!canInspectSensitiveValues)
             return new(key, name, null, null, true, "Caller is not authorized to inspect sensitive values.");
         return value.Presence switch
@@ -250,12 +251,8 @@ public sealed record ActivityExecutionInspectionView(
             projection.OutcomeNames,
             projection.Bookmarks.Select(ActivityExecutionBookmarkSummaryView.From).ToArray(),
             projection.Incidents.Select(x => ActivityExecutionIncidentSummaryView.From(x, canInspectSensitiveValues)).ToArray(),
-            projection.ValueSnapshots.Select((x, index) => ActivityExecutionInspectionValueSnapshotView.From(
-                x,
-                projection.ActivityExecutionId,
-                index,
-                canInspectSensitiveValues,
-                canResolveValuePayloads)).ToArray(),
+            projection.ValueSnapshots.Select(x => ActivityExecutionInspectionValueSnapshotView.From(
+                x, canInspectSensitiveValues, canResolveValuePayloads)).ToArray(),
             ActivityExecutionAttemptView.From(attemptNavigation, projection.Attempt ?? projection.Provenance.Attempt),
             ActivityExecutionBoundaryView.From(boundary),
             ActivityExecutionInspectionDisclosure.Metadata(projection.Metadata, canInspectSensitiveValues))
@@ -263,18 +260,6 @@ public sealed record ActivityExecutionInspectionView(
             WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
             Warnings = ExecutionWarningView.From(projection)
         };
-
-    /// <summary>
-    /// The write-history records of this execution (spec 1221 FR-024): applied writes, lost-update warnings and
-    /// <c>Fault</c> refusals, each value as a state only. Absent when the execution wrote no variable.
-    /// </summary>
-    public IReadOnlyCollection<VariableWriteRecordView>? VariableWrites { get; init; }
-
-    /// <summary>The completion a <c>Fault</c> lost update refused, which <c>AcceptRecordedCompletion/1</c> applies (spec 1221 FR-017).</summary>
-    public RecordedCompletionView? RecordedCompletion { get; init; }
-
-    /// <summary>The input evaluations a background admission refresh superseded (spec 1221 FR-018, FR-020).</summary>
-    public IReadOnlyCollection<ActivityInputRefreshView>? InputRefreshes { get; init; }
 
     /// <summary>
     /// The warnings this execution raised (spec 1228, the shared run-time warning channel): first those of its input
@@ -287,29 +272,6 @@ public sealed record ActivityExecutionInspectionView(
 
     /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
     public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
-
-
-    /// <summary>
-    /// Adds the variable-lifecycle records the execution's durable state keeps (spec 1221) to this view. Record i is
-    /// the state's <c>VariableWrites[i]</c>, so a later per-entry read (spec 1229) can address it by that index.
-    /// </summary>
-    /// <param name="canDiscloseDigest">Whether the caller may see value digests: only one who may both inspect sensitive values and resolve their payloads.</param>
-    public ActivityExecutionInspectionView WithVariableLifecycle(ActivityExecutionState? state, bool canDiscloseDigest) =>
-        state is null
-            ? this
-            : this with
-            {
-                VariableWrites = state.VariableWrites is { Count: > 0 } writes
-                    ? writes.Select(record => VariableWriteRecordView.From(record, ValueSnapshots, canDiscloseDigest)).ToArray()
-                    : null,
-                RecordedCompletion = RecordedCompletionView.From(state.RecordedCompletion),
-                InputRefreshes = state.InputRefreshes is { Count: > 0 } refreshes
-                    ? refreshes.Select(ActivityInputRefreshView.From).ToArray()
-                    : null,
-                Warnings = ExecutionWarningView.From(state),
-                WorkflowStateEffects = StepWorkflowStateEffects.Read(state.Metadata),
-                WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(state.Metadata)
-            };
 }
 
 public sealed record ActivityExecutionAttemptView(
@@ -521,19 +483,14 @@ public sealed record ActivityExecutionInspectionValueSnapshotView(
     string? WithheldKind = null,
     string? SecretReferenceName = null)
 {
-    public static ActivityExecutionInspectionValueSnapshotView From(ActivityExecutionInspectionValueSnapshot snapshot, bool canInspectSensitiveValues = false) =>
-        From(snapshot, "unknown", 0, canInspectSensitiveValues, false);
-
     public static ActivityExecutionInspectionValueSnapshotView From(
         ActivityExecutionInspectionValueSnapshot snapshot,
-        string activityExecutionId,
-        int ordinal,
         bool canInspectSensitiveValues,
         bool canResolveValuePayloads)
     {
         var withheldKind = ActivityExecutionInspectionDisclosure.WithheldKind(snapshot);
         return new(
-            snapshot.EvidenceId ?? ActivityExecutionValueEvidenceIdentity.Create(activityExecutionId, snapshot, ordinal),
+            snapshot.EvidenceId,
             snapshot.Name,
             snapshot.Subject.ToString(),
             snapshot.CaptureMode.ToString(),
@@ -634,54 +591,6 @@ public sealed record ActivityExecutionInspectionSummaryView(
         { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };
 }
 
-public sealed record ActivityExecutionStateView(
-    string ActivityExecutionId,
-    string WorkflowExecutionId,
-    string ExecutableNodeId,
-    string AuthoredActivityId,
-    string ActivityType,
-    string ActivityTypeVersion,
-    string Status,
-    string? SubStatus,
-    DateTimeOffset ScheduledAt,
-    DateTimeOffset? StartedAt,
-    DateTimeOffset? CompletedAt,
-    string? SchedulingActivityExecutionId,
-    string? ParentActivityExecutionId,
-    string? BranchId,
-    string? IterationId,
-    int? CallStackDepth,
-    IReadOnlyCollection<string> BookmarkIds,
-    IReadOnlyCollection<string> IncidentIds,
-    int FaultCount,
-    int AggregateFaultCount,
-    IReadOnlyDictionary<string, string> Metadata)
-{
-    public static ActivityExecutionStateView From(ActivityExecutionState state) =>
-        new(
-            state.Execution.ActivityExecutionId,
-            state.Execution.WorkflowExecutionId,
-            state.Execution.ExecutableNodeId,
-            state.Execution.AuthoredActivityId,
-            state.Execution.ActivityType,
-            state.Execution.ActivityTypeVersion,
-            state.Status.ToString(),
-            state.SubStatus,
-            state.ScheduledAt,
-            state.StartedAt,
-            state.CompletedAt,
-            state.SchedulingActivityExecutionId,
-            state.ParentActivityExecutionId,
-            state.BranchId,
-            state.IterationId,
-            state.CallStackDepth,
-            state.BookmarkIds,
-            state.IncidentIds,
-            state.FaultCount,
-            state.AggregateFaultCount,
-            ActivityExecutionInspectionDisclosure.EmptyMetadata);
-}
-
 public sealed record IncidentStateView(
     string IncidentId,
     string WorkflowExecutionId,
@@ -772,6 +681,10 @@ public sealed record WorkflowExecutionStartDispatchView(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ActorStatus { get; init; }
 
+    /// <summary>The run that the workflow's activation strategy allows no second one beside, when it refused this start.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActiveWorkflowExecutionId { get; init; }
+
     public static WorkflowExecutionStartDispatchView From(WorkflowExecutionStartDispatchResult result)
     {
         var metadata = result.CommandDispatch.Metadata;
@@ -796,7 +709,8 @@ public sealed record WorkflowExecutionStartDispatchView(
             IsShed(metadata), ReadRetryAfterSeconds(metadata))
         {
             PersistenceOutcome = outcome,
-            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelStartActorStatus)
+            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelStartActorStatus),
+            ActiveWorkflowExecutionId = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelActiveRun)
         };
     }
 
@@ -828,15 +742,6 @@ public sealed record ExecutionWarningView(
     public const string InputSource = "input";
     public const string StepSource = "step";
 
-    public static IReadOnlyCollection<ExecutionWarningView>? From(ActivityExecutionState state)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        var views = (state.InputSnapshot?.Warnings ?? []).Select(warning => From(warning, InputSource, state))
-            .Concat((state.Warnings ?? []).Select(warning => From(warning, StepSource, state)))
-            .ToArray();
-        return views.Length == 0 ? null : views;
-    }
-
     /// <summary>The warnings a projection carries (#6795): a warning that names an input came from it, any other from the step.</summary>
     public static IReadOnlyCollection<ExecutionWarningView>? From(ActivityExecutionInspectionProjection projection)
     {
@@ -845,9 +750,6 @@ public sealed record ExecutionWarningView(
         return warnings.Select(warning => From(warning, warning.Details?.ContainsKey("input") == true ? InputSource : StepSource,
             projection.ExecutableNodeId, projection.ActivityExecutionId)).ToArray();
     }
-
-    private static ExecutionWarningView From(Elsa.Expressions.Core.Models.ExecutionWarning warning, string source, ActivityExecutionState state) =>
-        From(warning, source, state.Execution.ExecutableNodeId, state.InvocationId);
 
     private static ExecutionWarningView From(Elsa.Expressions.Core.Models.ExecutionWarning warning, string source, string executableNodeId, string activityExecutionId)
     {

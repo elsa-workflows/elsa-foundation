@@ -93,7 +93,6 @@ function ActionMenu({
   const previousItems = useRef<OverflowMenuItem[]>([]);
   const [open, setOpen] = useState(defaultOpen);
   const busy = primaryAction?.busy;
-  if (busy && open) setOpen(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const ordered = useMemo(() => orderOverflowMenuItems(items), [items]);
   const actionIndexes = enabledMenuIndexes(ordered.map(item => !isAction(item) || Boolean(item.disabled)));
@@ -123,6 +122,14 @@ function ActionMenu({
     });
     return () => cancelAnimationFrame(frame);
   }, [disabled, open]);
+
+  // The action can start while the menu is open, such as with a checkbox in it.
+  useLayoutEffect(() => {
+    if (!busy || !open) return;
+    const active = document.activeElement;
+    // The focus falls to the page when the focused item is removed in the same update.
+    close(active === document.body ? focusedItem.current !== null : Boolean(document.getElementById(menuId)?.contains(active)));
+  });
 
   // The items can change while the menu is open, for example when a poll removes an action. Keep the roving index on the
   // focused item. When focus fell to the page (the item was removed, disabled or remounted), return it to that item if it

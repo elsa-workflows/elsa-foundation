@@ -2,7 +2,6 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
@@ -13,7 +12,6 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
-using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.Logging;
 using Elsa.Workflows.Design.Validations.Core.Models;
@@ -319,7 +317,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
     {
         var root = nodeCompiler.CompileSourceOwnedRoot(catalogVersion);
         ActivityTemplateDataSelectionGuard.Validate(root, version.Inputs.Select(input => input.Name), hasSourceAnalysis: false);
-        var providerFingerprint = ExecutableActivityTemplateBehaviorHasher.ComputeCanonicalValueHash(new
+        var providerFingerprint = ActivityTemplateHasher.ComputeCanonicalValueHash(new
         {
             version.ProviderKey,
             version.ProviderSchemaVersion,
@@ -327,7 +325,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
             version.ConsumerSchemaVersion,
             descriptor = version.DescriptorPayload
         });
-        var templateHash = ExecutableActivityTemplateBehaviorHasher.Compute(
+        var templateHash = ActivityTemplateHasher.Compute(
             root,
             [],
             [],

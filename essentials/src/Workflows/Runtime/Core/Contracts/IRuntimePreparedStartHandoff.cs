@@ -21,6 +21,9 @@ public interface IRuntimePreparedStartHandoff
         CancellationToken cancellationToken = default);
     ValueTask<long?> TryBindPreparedStartAsync(RuntimeDeliverySourceContext source, RuntimeCommittedRecipientAuthority authority,
         long previousGeneration, string tenant, string actorReference, string issuance, CancellationToken cancellationToken = default);
+    /// <summary>Settles a recipient whose start the workflow's activation strategy refused, because another run was active. Nothing is delivered to it again.</summary>
+    ValueTask<RuntimePostCommitOutboxItem> RefusePreparedStartAsync(RuntimeDeliverySourceContext source,
+        RuntimeCommittedRecipientAuthority authority, CancellationToken cancellationToken = default);
     ValueTask<RuntimePostCommitOutboxItem> ReconcilePreparedStartAsync(RuntimeDeliverySourceContext source,
         RuntimeCommittedRecipientAuthority authority, long generation, CancellationToken cancellationToken = default);
 }

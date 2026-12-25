@@ -81,7 +81,8 @@ internal static partial class KernelAuthoredEventChecks
                     await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
                     await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
                 }
-                await ticket.EnqueueAsync(db, token);
+                await using var engine = EngineDialect.For(db).Open(db);
+                await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope}
                     """, token) != 1) throw new InvalidOperationException("Could not exhaust the initial publication ticket.");
@@ -100,8 +101,8 @@ internal static partial class KernelAuthoredEventChecks
                 await using var db = open();
                 var stored = await ReadTicketAsync(db, ticket);
                 var deadLetter = RootPublicEventTicket.Decode(stored);
-                Check(deadLetter == (ticket with { ReceiptUntil = stored.KeepUntil, DeadLettered = true }) &&
-                    stored.Target != ticket.Target.Id && stored.Trial == 0 && stored.Attempts == 3 &&
+                Check(deadLetter == (ticket with { ReceiptUntil = stored.KeepUntil, DeadLettered = true, Sequence = stored.Seq, Attempts = 3 }) &&
+                    stored.Target != ticket.Target.Id && stored.Trial == 0 &&
                     stored.KeepUntil > ticket.Author!.AcceptedAt + (long)TimeSpan.FromMinutes(59).TotalMilliseconds,
                     "the original ticket identity and exact body survive as a bounded dead letter off the author mailbox");
                 var materialized = await db.Database.SqlQuery<bool>($"""
