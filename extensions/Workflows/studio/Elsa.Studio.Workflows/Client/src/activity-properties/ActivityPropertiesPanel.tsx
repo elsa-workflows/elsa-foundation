@@ -1391,8 +1391,8 @@ function PropertyRow({
   return (
     <div ref={rowRef} className="wf-property-row" role="group" aria-label={`${input.displayName || input.name} property`}>
       <div className="wf-property-row-header">
-        {/* The editor's own label is only for screen readers here, so the caption takes the click. */}
-        <span className="wf-property-row-caption" aria-hidden="true"
+        {/* An editor that presents the field keeps its own label for screen readers, so the caption takes only the click. */}
+        <span className="wf-property-row-caption" aria-hidden={editorPresentsField || undefined}
           onClick={() => rowRef.current?.querySelector<HTMLLabelElement>("label[data-hidden='true'], [data-hidden='true'] > label")?.control?.focus()}>{input.displayName || input.name}</span>
         <SensitiveBadge argument={wrapped} />
         {!canRevealConversion ? <span className="wf-property-row-type">{formatTypeName(input.typeName)}</span> : null}
