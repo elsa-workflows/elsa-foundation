@@ -60,7 +60,6 @@ public sealed class JsonDataBoundaryArchitectureTests
         {
             "Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Commands.ActivityLayoutRecordsPayload|Elsa.Activities.Design.Api.Commands.ActivityLayoutRecordsPayloadJsonConverter",
             "Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Api.Commands.ActivityNodePresentationPayload|Elsa.Activities.Design.Api.Commands.ActivityPresentationPayloadConverter",
-            "Elsa.Etl.Design.Api.EtlDesignJsonContext|Elsa.Etl.Core.EtlPipelineV2|Elsa.Etl.Design.Api.EtlPipelineV2JsonConverter",
             // Authored workflow members: re-emits each member through the caller's options (raw JsonElement data) and omits only isNullable.
             "Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionStateView.inputs|System.Collections.Generic.IEnumerable`1[Elsa.Activities.Design.Core.Models.InputDefinition]|Elsa.Workflows.Design.Api.Models.AuthoredWorkflowMemberListJsonConverter`1[Elsa.Activities.Design.Core.Models.InputDefinition]",
             "Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionStateView.outputs|System.Collections.Generic.IEnumerable`1[Elsa.Activities.Design.Core.Models.OutputDefinition]|Elsa.Workflows.Design.Api.Models.AuthoredWorkflowMemberListJsonConverter`1[Elsa.Activities.Design.Core.Models.OutputDefinition]",

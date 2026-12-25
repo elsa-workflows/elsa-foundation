@@ -107,7 +107,6 @@ internal sealed class SubscriptionEntity
     [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
     [MaxLength(KeyLength.Name)] public string Wait { get; set; } = "";
     public int Partition { get; set; }
-    public string? Start { get; set; }
     /// <summary>The tenant of a wait that also receives earlier events. The next four are set with it.</summary>
     [MaxLength(KeyLength.Tenant)] public string? Tenant { get; set; }
     public string? Registration { get; set; }

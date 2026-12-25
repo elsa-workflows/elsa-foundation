@@ -92,23 +92,6 @@ internal abstract class CommonPublicationStatements : PublicationStatements
             DELETE FROM "elsa_engine_event_live_receipt" WHERE ("Occurrence", "Delivery") IN (SELECT "Occurrence", "Delivery" FROM expired)
             """, [page], token);
 
-    internal override Task PruneBoundTargetsAsync(KernelDb db, string page, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync($$"""
-            WITH candidates AS MATERIALIZED (
-                SELECT "Tenant", "Publication", "Registration", CAST(octet_length("Start") AS BIGINT) + coalesce(octet_length("Payload"), 0)
-                    + octet_length("Registration") + octet_length("Key") + octet_length("Wait")
-                    + octet_length("EventId") + octet_length("Reference") AS "Bytes"
-                FROM "elsa_engine_event_target"
-                WHERE ("Tenant", "Publication") IN (SELECT "vTenant", "vOccurrence" FROM {{PageRows(db)}}) AND "Reference" IS NOT NULL
-                ORDER BY "Tenant", "Publication", "Registration" LIMIT {{InMemoryStore.ParkPageLimit}}
-            ), budget AS (
-                SELECT "Tenant", "Publication", "Registration", row_number() OVER page AS "Position", sum("Bytes") OVER page AS "Bytes"
-                FROM candidates WINDOW page AS (ORDER BY "Tenant", "Publication", "Registration" ROWS UNBOUNDED PRECEDING)
-            )
-            DELETE FROM "elsa_engine_event_target" WHERE "Reference" IS NOT NULL AND ("Tenant", "Publication", "Registration") IN (
-                SELECT "Tenant", "Publication", "Registration" FROM budget WHERE "Position" = 1 OR "Bytes" <= {{ParkRecoveryCredit.LimitBytes}})
-            """, [page], token);
-
     internal override Task CloseAsync(KernelDb db, string page, long now, CancellationToken token) =>
         db.Database.ExecuteSqlRawAsync($$"""
             UPDATE "elsa_engine_event_publication" SET "Payload" = NULL, "PayloadEscaped" = false, "KeepUntil" = NULL, "CleanupAt" = "ReceiptUntil"
@@ -123,16 +106,11 @@ internal abstract class CommonPublicationStatements : PublicationStatements
             DELETE FROM "elsa_engine_event_publication" WHERE {{Delivered(db)}} AND coalesce("ReceiptUntil", 0) < {1};
             """, [page, now], token);
 
-    /// <summary>No wait, start or dispatch still needs publication <c>p</c>. <paramref name="now"/> names the clock parameter.</summary>
+    /// <summary>No wait or dispatch still needs publication <c>p</c>. <paramref name="now"/> names the clock parameter.</summary>
     private static string Uncovered(string now) => $"""
-        NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" r
+        NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" r
             WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
                 AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
-        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" r
-            WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
-                AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
-        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" t
-            WHERE t."Tenant" = p."Tenant" AND t."Publication" = p."Occurrence" AND t."Reference" IS NULL)
         AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" d
             WHERE d."Occurrence" = p."Occurrence" AND (d."Status" = 0 OR (d."Status" = 2 AND p."ReceiptUntil" >= {now})))
         """;
@@ -140,12 +118,10 @@ internal abstract class CommonPublicationStatements : PublicationStatements
     private static string PageRows(KernelDb db) =>
         JournalStatements.For(db).JsonRows("r", [("vTenant", "text"), ("vKey", "text"), ("vOrdinal", "bigint"), ("vOccurrence", "text")]);
 
-    /// <summary>The publications of the page that have no live delivery receipt and no captured start intent left.</summary>
+    /// <summary>The publications of the page that have no live delivery receipt left.</summary>
     private static string Delivered(KernelDb db) => $"""
         ("Tenant", "Key", "Ordinal") IN (SELECT "vTenant", "vKey", "vOrdinal" FROM {PageRows(db)})
             AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_live_receipt" l WHERE l."Occurrence" = "elsa_engine_event_publication"."Occurrence")
-            AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" t
-                WHERE t."Tenant" = "elsa_engine_event_publication"."Tenant" AND t."Publication" = "elsa_engine_event_publication"."Occurrence")
         """;
 }
 

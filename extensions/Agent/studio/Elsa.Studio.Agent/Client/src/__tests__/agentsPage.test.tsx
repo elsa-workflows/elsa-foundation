@@ -1,6 +1,7 @@
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 
@@ -63,7 +64,7 @@ async function render(context: StudioEndpointContext, navigate = vi.fn()) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  flushSync(() => root.render(<AgentsPage context={context} navigate={navigate} />));
+  flushSync(() => root.render(<QueryClientProvider client={new QueryClient()}><AgentsPage context={context} navigate={navigate} /></QueryClientProvider>));
   await settle();
   await new Promise(resolve => setTimeout(resolve, 300));
   await settle();
@@ -191,9 +192,9 @@ describe("agents page", () => {
     await new Promise(resolve => setTimeout(resolve, 300));
     await settle();
 
-    expect(container.textContent).toContain("Agent a");
+    expect(container.textContent).toContain("The server could not list agents.");
+    expect(container.textContent).not.toContain("Agent a");
     expect([...container.querySelectorAll("button")].some(x => x.textContent === "Load more")).toBe(false);
-    expect(container.querySelector("footer")?.textContent).toBe("1 of 2 agents");
   });
 
   it("explains a denied list without showing rows", async () => {
@@ -203,7 +204,7 @@ describe("agents page", () => {
     [...container.querySelectorAll("button")].find(x => x.textContent === "Load more")!.click();
     await settle();
 
-    expect(container.textContent).toContain("You don't have permission to view agents.");
+    expect(container.textContent).toContain("You don't have permission to view this list.");
     expect(container.textContent).not.toContain("Agent a");
   });
 

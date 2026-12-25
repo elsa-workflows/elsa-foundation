@@ -114,25 +114,13 @@ public sealed partial class EfStore
             async Task<(RootPublicEventDispatch.Cursor Next, bool Complete)> MatchAsync(RootPublicEventDispatch.Publication publication)
             {
                 var position = publication.Position;
-                if (position.StartsComplete)
-                {
-                    return (position, await RootEventStarts.DispatchStagedPageAsync(db, publication, outside, token));
-                }
                 if (position.LiveComplete)
-                {
-                    var starts = await RootPublicEventStarts.MatchPageAsync(db, publication, token);
-                    return (position with { StartThrough = starts.Through, StartsComplete = starts.Complete },
-                        starts.Complete && !await HasProtectedStartsAsync());
-                }
+                    return (position, await RootEventStarts.DispatchStagedPageAsync(db, publication, outside, token));
 
                 var live = await RootEventAdmission.MatchLivePageAsync(db, publication.Tenant, publication.Key, publication.EventId,
                     publication.Occurrence, publication.Payload, publication.KeepUntil, position.LiveThrough, token);
-                var next = position with { LiveThrough = live.Through, LiveComplete = live.Complete };
-                if (!live.Complete || await RootPublicEventStarts.HasMatchesAsync(db, publication.Tenant, publication.Key, token))
-                    return (next, false);
-                return (next with { StartsComplete = true }, !await HasProtectedStartsAsync());
-
-                async Task<bool> HasProtectedStartsAsync() => await RootEventStarts.HasStagedMatchesAsync(db, publication.Occurrence, token);
+                return (new(live.Through, live.Complete),
+                    live.Complete && !await RootEventStarts.HasStagedMatchesAsync(db, publication.Occurrence, token));
             }
 
             Task<bool> ChangeTicketAsync(RootPublicEventTicket.Change change, long? epoch) =>

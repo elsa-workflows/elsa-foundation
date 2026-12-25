@@ -182,7 +182,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         await using var database = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
@@ -194,7 +194,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
 
     private static async Task<(Func<KernelDb>, Contract.IIngress, Contract.IActorReads)> OpenSqliteAsync(string path, Contract.BoundScope scope, CancellationToken token)
     {
-        await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, protectsStarts: false, token);
+        await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).Options;
         KernelDb Open() => KernelDb.ForRoots(options);

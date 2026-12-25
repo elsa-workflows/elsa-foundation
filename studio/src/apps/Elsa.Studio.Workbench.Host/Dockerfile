@@ -51,7 +51,6 @@ COPY extensions/Decisions/studio/ ./extensions/Decisions/studio/
 COPY extensions/Diagnostics.OpenTelemetry/studio/ ./extensions/Diagnostics.OpenTelemetry/studio/
 COPY extensions/Diagnostics.StructuredLogs/studio/ ./extensions/Diagnostics.StructuredLogs/studio/
 COPY extensions/Elsa3/studio/ ./extensions/Elsa3/studio/
-COPY extensions/Etl/studio/ ./extensions/Etl/studio/
 COPY extensions/ExpressionEditors.JavaScript/studio/ ./extensions/ExpressionEditors.JavaScript/studio/
 COPY extensions/ExpressionEditors.Liquid/studio/ ./extensions/ExpressionEditors.Liquid/studio/
 COPY extensions/ExtensionBuilder/studio/ ./extensions/ExtensionBuilder/studio/

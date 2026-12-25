@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { Bot } from "lucide-react";
-import { StudioHttpError, useOptionalAuthContext, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, useOptionalAuthContext, useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioDialog, StudioDialogFooter, StudioField, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import {
-  createAgent, getAgentAuthoring, listAgents, agentProviderKey, type AgentPage, type AgentRow, type AgentAuthoring
+  createAgent, getAgentAuthoring, listAgents, agentProviderKey, type AgentRow, type AgentAuthoring
 } from "./agentsApi";
 import { agentRowPath, agentWorkspaceDraftPath, publishedVersion } from "./agentWorkspaceRoutes";
 export { activityDefinitionPath, activityDefinitionVersionPath, agentRowPath, agentWorkspaceDraftPath } from "./agentWorkspaceRoutes";
@@ -17,13 +17,11 @@ const isEnumValue = (value: string | null | undefined, expected: string) => valu
 // Creating a definition needs the Activities Design manage permission; the server stays authoritative.
 const createPermissions = ["*", "activities/design:manage"];
 
-const isDenied = (error: unknown) => error instanceof StudioHttpError && (error.status === 401 || error.status === 403);
-
+/** The server answers an expired list with 410, and a cursor from another authorization with 400. */
 function loadProblem(error: unknown) {
-  if (isDenied(error)) return "You don't have permission to view agents.";
-  // The server answers an expired list with 410, and a cursor from another search or authorization with 400.
-  if (error instanceof StudioHttpError && (error.status === 410 || error.status === 400)) return "The list has changed since it was loaded.";
-  return "The server could not list agents.";
+  if (!(error instanceof StudioHttpError)) return new Error("The server could not list agents.");
+  if (error.status === 401 || error.status === 403) return error;
+  return new Error(error.status === 410 || error.status === 400 ? "The list has changed since it was loaded." : "The server could not list agents.");
 }
 
 /**
@@ -33,12 +31,8 @@ function loadProblem(error: unknown) {
 export function AgentsPage({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState<Pick<AgentPage, "items" | "totalCount" | "continuation"> & { query?: string }>({ items: [], totalCount: 0 });
-  const [loading, setLoading] = useState<"list" | "more" | null>("list");
-  const [error, setError] = useState<string | null>(null);
   const [authoring, setAuthoring] = useState<AgentAuthoring | null>(null);
   const [creating, setCreating] = useState(false);
-  const request = useRef(0);
   const session = useOptionalAuthContext()?.session;
   const mayCreate = session?.status !== "authenticated" || createPermissions.some(permission => session.permissions.includes(permission));
 
@@ -47,23 +41,12 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
     return () => window.clearTimeout(handle);
   }, [search]);
 
-  const load = useCallback(async (cursor?: string) => {
-    const current = ++request.current;
-    setLoading(cursor ? "more" : "list");
-    setError(null);
+  const { pages, paging, ...agents } = useStudioPagedCollection(["agents", context.baseUrl, query], async (cursor, signal) => {
     try {
-      const next = await listAgents(context, { limit: pageSize, search: query, cursor });
-      if (current !== request.current) return;
-      setPage(previous => ({ ...next, query, items: cursor ? [...previous.items, ...next.items] : next.items }));
-    } catch (cause) {
-      if (current !== request.current) return;
-      if (isDenied(cause)) setPage({ items: [], totalCount: 0 });
-      setError(loadProblem(cause));
-    }
-    setLoading(null);
-  }, [context, query]);
-
-  useEffect(() => { void load(); }, [load]);
+      const page = await listAgents(context, { limit: pageSize, search: query, cursor }, signal);
+      return { items: page.items.map(row => ({ ...row, id: row.definition.definitionId })), totalCount: page.totalCount, next: page.continuation };
+    } catch (error) { throw loadProblem(error); }
+  });
 
   useEffect(() => {
     const abort = new AbortController();
@@ -73,17 +56,15 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
     return () => abort.abort();
   }, [context]);
 
-  // The server accepts a cursor only with the search it came from.
-  const continuation = page.query === query ? page.continuation : undefined;
   return <>
     <StudioCollectionPage title="Agents"
       description="Each agent is a reusable activity with typed inputs and results. Define agents here or in configuration."
-      resource={{ singular: "agent", plural: "agents" }} items={page.items} getKey={row => row.definition.definitionId}
-      loading={loading === "list" || search.trim() !== query} error={error} onRefresh={() => load()}
+      resource={{ singular: "agent", plural: "agents" }} getKey={row => row.definition.definitionId} {...agents}
+      loading={agents.loading || search.trim() !== query}
       create={mayCreate && authoring ? { onCreate: () => setCreating(true) } : undefined}
       search={{ value: search, onChange: setSearch }}
       onOpen={row => navigate(agentRowPath(row))}
-      paging={{ totalCount: page.totalCount, loadingMore: loading === "more", onLoadMore: continuation ? () => void load(continuation) : undefined }}
+      paging={{ ...paging, totalCount: pages[0]?.totalCount ?? 0 }}
       empty={{ icon: <Bot size={20} />, description: "An agent uses a model to do one task in your workflows." }}
       columns={[
         { id: "name", header: "Name", render: row => row.definition.displayName },

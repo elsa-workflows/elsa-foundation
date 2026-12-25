@@ -372,7 +372,7 @@ class CoreStudioSmokeTests(unittest.TestCase):
             self.assertTrue(path.is_file(), path)
         essentials = studio_smoke.profile_expectations("essentials", self.contexts["essentials"])
         self.assertEqual(essentials["feed"], "studio-essentials-packages")
-        self.assertLessEqual(set(studio_smoke.CORE_EXCLUDED) - {studio_smoke.ETL_MODULE}, essentials["modules"])
+        self.assertLessEqual(set(studio_smoke.CORE_EXCLUDED) - {studio_smoke.ADD_ON_MODULE}, essentials["modules"])
 
     def test_a_context_serves_only_its_own_profile(self):
         for profile, context in (("core", "essentials"), ("essentials", "core")):
@@ -399,14 +399,14 @@ class CoreStudioSmokeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, rf"modules \[\] or features \['{feature}'\]"):
                     studio_smoke.check_core_modules(expected["modules"], expected["features"] | {feature})
 
-    def test_etl_belongs_to_essentials_only(self):
+    def test_the_add_on_belongs_to_essentials_only(self):
         script = STUDIO / "essentials/smoke.py"
-        for arguments in (["--profile", "core", "--etl", "etl.nupkg"], [], ["--profile", "essentials"]):
+        for arguments in (["--profile", "core", "--add-on", "add-on.nupkg"], [], ["--profile", "essentials"]):
             with self.subTest(arguments=arguments):
                 result = subprocess.run([sys.executable, script, "image", "--context", "context", "--output",
                                          self.lab / "out", *arguments], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("--etl is required for the essentials profile and not accepted for core", result.stderr)
+                self.assertIn("--add-on is required for the essentials profile and not accepted for core", result.stderr)
         self.assertFalse((self.lab / "out").exists())
 
 

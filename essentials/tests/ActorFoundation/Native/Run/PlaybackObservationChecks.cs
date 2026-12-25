@@ -39,7 +39,7 @@ internal static partial class PlaybackChecks
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
         KernelDb OpenWith(DbContextOptions<KernelDb> with) => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(with, actor.Type, protectsStarts: false)
+            ? PostgresPreviewHosting.CreateShippedContext(with, actor.Type)
             : KernelDb.ForRoots(with);
         KernelDb Open() => OpenWith(options);
         var reads = new EfStore(Open, postgres);

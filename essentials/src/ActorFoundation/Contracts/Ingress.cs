@@ -43,11 +43,8 @@ public abstract class Target
     {
         public string CorrelationKey { get; } = correlationKey ?? throw new ArgumentNullException(nameof(correlationKey));
 
-        /// <summary>A held request must select one live wait and does not reach publication starts.</summary>
+        /// <summary>A held request must select one live wait.</summary>
         public bool SingleWait { get; init; }
-
-        /// <summary>A held request reaches the live wait set without reaching publication starts.</summary>
-        public bool WaitsOnly { get; init; }
     }
 
     public sealed class Start(StartSpec spec) : Target
@@ -103,6 +100,4 @@ public interface IIngress
 
     ValueTask<Reply> RequestAsync(BoundScope scope, Target target, string id, string kind, string? payload,
         AddOptions? add, RequestOptions request, CancellationToken cancellationToken = default);
-
-    ValueTask SetStartAsync(BoundScope scope, string key, string wait, StartSpec? spec, CancellationToken cancellationToken = default);
 }

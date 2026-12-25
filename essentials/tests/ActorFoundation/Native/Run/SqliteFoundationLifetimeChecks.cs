@@ -137,21 +137,21 @@ internal static partial class SqliteHostLifetimeChecks
 
     private static async Task CheckRetiredReplyLeaseAsync(string path, bool fenceInBatch, CancellationToken token)
     {
-        await ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token);
+        await ProductStore.InstallSqliteAsync(path, FoundationKind, token);
         var oldRequests = SqliteEmbeddedHosting.CreateRequests(path, "reply-owner", FoundationKind);
         using var lease = oldRequests.AcquireReplyLease();
-        await ExpectFoundationFailureAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token),
+        await ExpectFoundationFailureAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, FoundationKind, token),
             "installation refuses an unrelated reply edge");
 
         await using (var owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, "reply-owner", new FoundationLifetimeActor(),
             reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, token, requests: oldRequests))
         {
-            await ExpectFoundationFailureAsync<SqliteHostLockException>(() => ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token),
+            await ExpectFoundationFailureAsync<SqliteHostLockException>(() => ProductStore.InstallSqliteAsync(path, FoundationKind, token),
                 "installation still refuses an active Embedded owner");
         }
 
         using var cancelInstall = new CancellationTokenSource();
-        var interrupted = ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, cancelInstall.Token);
+        var interrupted = ProductStore.InstallSqliteAsync(path, FoundationKind, cancelInstall.Token);
         Require(!interrupted.IsCompleted, "installation waits for a reply lease left by the stopped owner");
         cancelInstall.Cancel();
         await RequireCancellationAsync(interrupted, cancelInstall.Token, token);
@@ -161,7 +161,7 @@ internal static partial class SqliteHostLifetimeChecks
             return Task.CompletedTask;
         }, "a canceled request cannot prolong the retired reply edge");
 
-        var install = ProductStore.InstallSqliteAsync(path, FoundationKind, protectsStarts: false, token);
+        var install = ProductStore.InstallSqliteAsync(path, FoundationKind, token);
         var nextRequests = SqliteEmbeddedHosting.CreateRequests(path, "reply-successor", FoundationKind);
         using var cancelOwner = new CancellationTokenSource();
         var deferredOwner = SqliteEmbeddedHosting.StartFoundationAsync(path, "reply-successor", new FoundationLifetimeActor(),
@@ -327,7 +327,7 @@ internal static partial class SqliteHostLifetimeChecks
 
     private static async Task InstallFoundationAsync(string path, string actorType, CancellationToken token, int partitions = 1)
     {
-        await using var db = OpenFoundationDb(path, publicEventHost: new(actorType, ProtectsStarts: false));
+        await using var db = OpenFoundationDb(path, publicEventHost: new(actorType));
         await ProductStore.PrepareAsync(db, token, partitions);
     }
 

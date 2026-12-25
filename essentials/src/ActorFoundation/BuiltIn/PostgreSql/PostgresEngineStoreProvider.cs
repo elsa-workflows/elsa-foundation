@@ -40,7 +40,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         }
 
         private KernelDb OpenDatabase() =>
-            PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, protectsStarts: true, _host.PublisherScope);
+            PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, _host.PublisherScope);
 
         private PostgresDirectRequests Requests => _requests ??
             throw new InvalidOperationException("Install the PostgreSQL kernel store before opening it.");

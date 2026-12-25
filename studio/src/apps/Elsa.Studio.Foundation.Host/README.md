@@ -33,7 +33,7 @@ The shared wiring lives in [`Elsa.Studio.Hosting.Distribution`](../../essentials
 
 ## How add-ons arrive
 
-Every other Studio module, such as Workflows, Secrets or ETL, is a Nuplane add-on. `nuplane-management.json` registers the
+Every other Studio module, such as Workflows, Secrets or Decisions, is a Nuplane add-on. `nuplane-management.json` registers the
 `studio-local-packages` directory feed over the `packages` folder beside the app, with a watcher and a one-minute poll. Add a
 module in one of two ways:
 

@@ -263,8 +263,8 @@ public sealed class StudioEssentialsDriftGuardTests
 
         var modules = StudioModules();
         Assert.True(modules.Count >= 20, $"Only {modules.Count} Studio modules found.");
-        Assert.Contains("elsa.api.etl-design", modules["Elsa.Studio.Etl"].Capabilities);
         Assert.Contains("elsa.api.user-tasks", modules["Elsa.Studio.UserTasks"].Capabilities);
+        Assert.Contains("elsa.api.decisions", modules["Elsa.Studio.Decisions"].Capabilities);
         var configured = ConfiguredStudioModules(modules);
         Assert.Contains("Elsa.Studio.Workflows", configured);
         Assert.Contains("Elsa.Studio.Workflows.Dashboard", configured);

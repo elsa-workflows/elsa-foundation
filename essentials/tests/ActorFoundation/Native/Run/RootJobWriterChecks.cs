@@ -32,7 +32,7 @@ internal static class RootJobWriterChecks
                 {
                     DataSource = Path.Combine(directory.FullName, "jobs.db")
                 }.ConnectionString);
-            KernelDb Open() => KernelDb.ForRoots(options.Options, new(JobStarter.ActorType, false));
+            KernelDb Open() => KernelDb.ForRoots(options.Options, new(JobStarter.ActorType));
             await ProductStore.PrepareAsync(Open, token);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };

@@ -31,7 +31,7 @@ internal static class TerminalOutputEncodingChecks
                 ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
                 : null;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options!, actor.Type, protectsStarts: false);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options!, actor.Type);
             if (sqlite is not null) await sqlite.InstallAsync(token);
             else await ProductStore.PrepareAsync(Open, token);
             var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;
