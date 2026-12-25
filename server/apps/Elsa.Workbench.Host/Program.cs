@@ -72,7 +72,6 @@ using Elsa.Workflows.Dashboard;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Reconciliation;
 using Elsa.Workflows.Design.Reconciliation.Json;
-using Elsa.Workflows.ExecutionEvidence;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Runtime.Api.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Attention;
@@ -414,10 +413,6 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Rules.Persistence.EntityFrameworkCore.RulesRuntimeEntityFrameworkCoreFeature).Assembly,
             typeof(StructuredLogsFeature).Assembly,
             typeof(OpenTelemetryFeature).Assembly,
-
-            // Test-host execution evidence: puts the WorkflowsExecutionEvidence feature in the catalog so an automated
-            // test suite can query what a workflow actually did over HTTP. Process-local and non-durable by design.
-            typeof(WorkflowsExecutionEvidenceFeature).Assembly,
             // Optional real migration services; the default shell does not enable these features.
             typeof(Elsa3.Mapping.Elsa3MappingFeature).Assembly,
             typeof(Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature).Assembly,

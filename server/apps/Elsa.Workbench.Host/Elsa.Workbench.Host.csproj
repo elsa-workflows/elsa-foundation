@@ -235,12 +235,6 @@
 		<ProjectReference Include="../../../essentials/src/Workflows/Design/Api/Elsa.Workflows.Design.Api.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj" />
 		<ProjectReference Include="../../../extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj" />
-		<!--
-			Test-host execution evidence. The Workbench is a development and QA host, so the collector's assembly is in
-			the catalog and the feature is enabled below; a product host would simply omit both. It observes committed
-			checkpoints in-process and holds the derived facts in memory only.
-		-->
-		<ProjectReference Include="../../../essentials/src/Workflows/ExecutionEvidence/Elsa.Workflows.ExecutionEvidence.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

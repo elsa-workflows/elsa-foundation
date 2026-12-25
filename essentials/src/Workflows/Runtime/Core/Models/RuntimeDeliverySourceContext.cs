@@ -13,7 +13,7 @@ public sealed class RuntimeDeliverySourceContext
             item.DeliveryFencingToken != claim.FencingToken || item.DeliveryStartedAt != claim.ClaimedAt ||
             item.DeliveryVisibleAfter != claim.VisibleAfter || claim.FencingToken <= 0)
             throw new ArgumentException("Delivery context requires a coherent fenced outbox claim.", nameof(claim));
-        if (item.SourceScope is { } committedScope && committedScope != scope)
+        if (item.StandaloneIngress.Scope != scope)
             throw new ArgumentException("Delivery source belongs to a different committed scope.", nameof(scope));
         Claim = claim; Scope = scope;
     }
@@ -21,9 +21,6 @@ public sealed class RuntimeDeliverySourceContext
     public PersistenceScope Scope { get; }
     public string SourceOutboxItemId => Claim.OutboxItemId;
     public string SourceFingerprint => Claim.Item.SourceFingerprint;
-    public RuntimeDeliverySourceKind SourceKind => Claim.Item.SourceKind;
-    public string DeliveryKind => Claim.Item.DeliveryKind;
-    public string LogicalIntentId => Claim.Item.LogicalIntentId;
 }
 
 /// <summary>Immutable sealed target origin; no expiring handler claim is carried by a queued target command.</summary>

@@ -11,11 +11,11 @@ internal sealed class KernelPreparedStandaloneRunReader(KernelRunReader reader, 
     public async ValueTask<WorkflowExecutionState?> ReadAsync(TriggerScope scope, RuntimeSubscriptionRecipient recipient,
         RuntimeTargetAcceptanceReceipt receipt, CancellationToken cancellationToken)
     {
-        if (receipt.Kind != RuntimeTargetAcceptanceKind.PreparedActorBirth || scope.Persistence.Value != runs.Tenant.Tenant ||
+        if (scope.Persistence.Value != runs.Tenant.Tenant ||
             (scope.TenantId ?? PersistenceScope.DefaultValue) != runs.Tenant.Tenant || recipient.TenantId != scope.TenantId ||
             receipt.RecipientId != recipient.RecipientId || receipt.Material != recipient.Material)
             return null;
-        var run = await reader.GetAsync(receipt.EvidenceId, cancellationToken);
+        var run = await reader.GetAsync(receipt.ActorReference, cancellationToken);
         return run is { Header: { TestStart: null, Ephemeral: false }, View.Header.Parent: null } &&
             run.Header.Definition == recipient.LogicalDefinitionId && run.Executable?.Identity == recipient.Material
                 ? run.State with { PinnedSource = recipient.SourceProvenance, Partition = recipient.Partition, Authority = recipient.Authority }

@@ -97,7 +97,7 @@ Workflow design/publishing permissions remain required for authoring/publishing.
 
 Runtime does not depend on Design or HTTP. A non-HTTP host supplies `IUserTaskAccess` for current actor, task permission and assignment validation. The default unsupported adapter refuses. `WorkflowsRuntimeApi` supplies the Foundation Identity adapter while preserving an explicitly selected custom adapter. A host without a complete trusted directory remains usable for other Runtime work; task identity operations refuse safely.
 
-Use `AddRuntimeEntityFrameworkCore` to select the complete durable family. A durable custom `IUserTaskStore` also needs a qualified `IUserTaskPersistenceBoundary` that retains execution completion evidence until acknowledgement, alongside the provider's exact-bookmark checkpoint boundary. `IsDurable` alone is insufficient. The EF boundary accepts its owned journal/execution pair. Volatile tasks are available only with explicit `UserTaskOptions.AllowVolatileTasksForDevelopment = true` and an in-memory execution provider; they do not survive a process restart.
+Use `AddRuntimeEntityFrameworkCore` to select the complete durable family. A durable custom `IUserTaskStore` also has to retain execution completion evidence until acknowledgement, alongside the provider's exact-bookmark checkpoint boundary. `IsDurable` alone is insufficient. The EF boundary accepts its owned journal/execution pair. Volatile tasks are available only with explicit `UserTaskOptions.AllowVolatileTasksForDevelopment = true` and an in-memory execution provider; they do not survive a process restart.
 
 ### Custom applications and forms
 

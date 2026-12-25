@@ -35,8 +35,7 @@ Use at least 32 UTF-8 bytes and share the key with nodes that consume the same d
 The Studio dashboard and saved-question APIs stay available. The `elsa.workflows.runs` dataset
 counts authorized runs retained by Actor Foundation, including eligible isolated Test Runs. Earlier
 execution rows from a legacy runtime are outside that dataset's totals. The retained Runtime History
-endpoint provides committed activity evidence. The legacy execution evidence buffer and phase trace
-contributions belong to shells that select the legacy engine.
+endpoint provides committed activity evidence.
 
 ## Pages
 

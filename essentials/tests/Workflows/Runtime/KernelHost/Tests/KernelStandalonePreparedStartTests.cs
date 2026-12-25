@@ -129,8 +129,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var current = await ClaimAsync(stores, "cold-claim", clock, token);
                 var settled = await delivery.DeliverAsync(current, authority.RecipientId, token);
                 var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(settled).Receipt);
-                Assert.Equal((RuntimeTargetAcceptanceKind.PreparedActorBirth, actor.Id, historical.Identity, authority.SealFingerprint),
-                    (receipt.Kind, receipt.EvidenceId, receipt.Material, receipt.SealFingerprint));
+                Assert.Equal((actor.Id, historical.Identity, authority.SealFingerprint),
+                    (receipt.ActorReference, receipt.Material, receipt.SealFingerprint));
                 Assert.True(receipt.IsEquivalentTo(Progress(await delivery.DeliverAsync(current, authority.RecipientId, token)).Receipt));
                 Assert.Equal(0, probe.Starts);
 
@@ -220,18 +220,17 @@ public sealed partial class KernelStandalonePreparedStartTests
             new(EventId, "test-source", EventSchema, JsonSerializer.SerializeToElement(new { value = "captured-on-v1" }),
                 JsonSerializer.SerializeToElement(new { })), token);
         var item = await stores.GetRequiredService<IRuntimeIngressDeliveryStore>().FindDeliveryAsync(DeliveryScope, accepted.AdmissionId, token);
-        return Assert.Single(Assert.IsType<RuntimePostCommitOutboxItem>(item).SubscriptionDelivery!.Recipients);
+        return Assert.Single(Assert.IsType<RuntimePostCommitOutboxItem>(item).SubscriptionDelivery.Recipients);
     }
 
     private static async Task<RuntimeDeliverySourceContext> ClaimAsync(IServiceProvider stores, string owner, TimeProvider clock, CancellationToken token)
     {
-        var outbox = Assert.IsAssignableFrom<IRuntimePostCommitOutboxClaimStore>(stores.GetRequiredService<IRuntimePostCommitOutboxStore>());
-        var claims = await outbox.ClaimAsync(new(owner, clock.GetUtcNow(), TimeSpan.FromMinutes(1), 1,
-            intentKind: RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind), token);
+        var claims = await stores.GetRequiredService<IRuntimePostCommitOutboxStore>()
+            .ClaimAsync(new(owner, clock.GetUtcNow(), TimeSpan.FromMinutes(1), 1), token);
         return new(Assert.Single(claims), Persistence);
     }
 
-    private static RuntimeRecipientProgress Progress(RuntimePostCommitOutboxItem item) => Assert.Single(item.SubscriptionDelivery!.Progress);
+    private static RuntimeRecipientProgress Progress(RuntimePostCommitOutboxItem item) => Assert.Single(item.SubscriptionDelivery.Progress);
 
     private static async Task<Contract.ActorView> WaitForAsync(Contract.IActorReads reads, Contract.BoundScope scope, Contract.ActorRef actor,
         Func<Contract.ActorView, bool> ready, CancellationToken token)

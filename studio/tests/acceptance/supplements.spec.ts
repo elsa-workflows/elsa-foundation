@@ -294,7 +294,7 @@ test("restricted principal settings access", async ({ page }, info) => {
   await attachJson(info, "restricted-session.json", { status: sessionResponse.status(), body: session });
   expect(sessionResponse.status()).toBe(200);
   expect(session).toMatchObject({ status: "authenticated", subject });
-  expect([...session.permissions].sort()).toEqual(["api-capabilities:read", "workflows/execution-evidence:read", "workflows/runtime:read"]);
+  expect([...session.permissions].sort()).toEqual(["api-capabilities:read", "workflows/runtime:read"]);
   expect(session.roles).toEqual([]);
   // Studio's own bearer for this principal; the token value is never retained in evidence.
   await expect.poll(() => bearer, { message: "Studio called the backend with a bearer token", timeout: 30_000 }).toBeTruthy();

@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 internal sealed partial class EfRuntimeIngressDeliveryStore
 {
-    internal bool SupportsAuthoredEventAdmission => PreparedStandaloneOnly && SupportsAdmission &&
+    internal bool SupportsAuthoredEventAdmission => SupportsAdmission &&
         RuntimeSchemaWriteVersion.SupportsAuthoredEventCohorts(context);
 
     internal async ValueTask<bool> AdmitAuthoredEventAsync(RuntimeAuthoredStandaloneEvent source,
@@ -21,8 +21,6 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
     {
         Require(source.Scope, token);
         RequireOwnedBoundary();
-        if (!PreparedStandaloneOnly)
-            throw new NotSupportedException("Authored actor Event ingress is owned by prepared standalone Runtime persistence.");
         var id = EfRelationalIdentity.HashLengthFramed("authored-event-cohort/1", source.Scope.Persistence.Value,
             source.Scope.TenantId!, source.Occurrence);
         var fingerprint = RuntimeDeliveryFingerprint.Compute("elsa.runtime.authored-event-cohort.v1", new
@@ -42,20 +40,19 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
                 var request = await prepare(resource, token);
                 RuntimeIngressAdmissionValidation.CheckCandidate(request, allowEmpty: true);
                 RuntimeIngressAdmissionValidation.CheckAggregate(request, resource);
-                PreparedStandaloneAdmission.RequireSource(request.Candidate);
-                var ingress = request.Candidate.StandaloneIngress!;
+                var ingress = request.Candidate.StandaloneIngress;
                 if (request.Scope != source.Scope || ingress.SourceKey != source.Occurrence ||
                     ingress.RecordedAt != source.CommittedAt || ingress.SourceFamily != RuntimeAuthoredStandaloneEvent.BroadcastFamily ||
-                    request.Candidate.SubscriptionDelivery!.Recipients.Any(recipient => !preparedTarget!.Selects(ingress, recipient)))
+                    request.Candidate.SubscriptionDelivery.Recipients.Any(recipient => !recipients!.Selects(ingress, recipient)))
                     throw new InvalidDataException("A prepared resource does not belong to the committed authored Event.");
                 candidates.Add(request);
             }
-            var recipients = candidates.SelectMany(request => request.Candidate.SubscriptionDelivery!.Recipients).ToArray();
+            var selected = candidates.SelectMany(request => request.Candidate.SubscriptionDelivery.Recipients).ToArray();
             var material = (EfWorkflowExecutableStore)executables.GetMaterialStore();
-            if (recipients.Length == 0)
+            if (selected.Length == 0)
                 await CommitAsync([], token);
             else
-                await leases.ExecuteFencedAsync(recipients.Select(recipient => recipient.Material).Distinct().ToArray(),
+                await leases.ExecuteFencedAsync(selected.Select(recipient => recipient.Material).Distinct().ToArray(),
                     "authored-event:" + id + ":" + Guid.NewGuid().ToString("N"), CommitAsync, token);
             return true;
 
@@ -81,9 +78,9 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
                 foreach (var pair in candidates.SelectMany(request => request.Targets.Select(target => (request, target)))
                              .OrderBy(pair => pair.target.DefinitionId, StringComparer.Ordinal).ThenBy(pair => pair.target.SlotName, StringComparer.Ordinal))
                     await FenceTargetAsync(pair.request, pair.target, ct);
-                foreach (var recipient in recipients.OrderBy(recipient => recipient.StartIdentity.WorkflowExecutionId, StringComparer.Ordinal))
+                foreach (var recipient in selected.OrderBy(recipient => recipient.StartIdentity.WorkflowExecutionId, StringComparer.Ordinal))
                     await FenceRecipientAsync(recipient, ct);
-                foreach (var request in candidates.Where(request => request.Candidate.SubscriptionDelivery!.Recipients.Count > 0))
+                foreach (var request in candidates.Where(request => request.Candidate.SubscriptionDelivery.Recipients.Count > 0))
                     StageSource(request);
                 context.AuthoredEventCohorts.Add(new()
                 {
@@ -91,9 +88,9 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
                     SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeAuthoredEventCohortEfModule.SchemaFamily,
                         RuntimeAuthoredEventCohortEfModule.SchemaVersion),
                     ContentJson = JsonSerializer.Serialize(new AuthoredEventReceipt(1, source.Occurrence, source.PublisherActor,
-                        candidates.Select(request => new AuthoredEventResource(request.Candidate.StandaloneIngress!.TriggerId,
+                        candidates.Select(request => new AuthoredEventResource(request.Candidate.StandaloneIngress.TriggerId,
                             request.ExpectedTriggerRevision, request.Candidate.StandaloneIngress.AssociationGeneration,
-                            request.Candidate.SubscriptionDelivery!.SelectionFingerprint)).ToArray()))
+                            request.Candidate.SubscriptionDelivery.SelectionFingerprint)).ToArray()))
                 });
                 EnsureLive();
                 await context.SaveChangesAsync(ct);
@@ -105,7 +102,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
                     ct.ThrowIfCancellationRequested();
                     var now = time.GetUtcNow();
                     if (source.CommittedAt > now || candidates.Any(request => request.Targets.Any(target =>
-                        request.Candidate.SubscriptionDelivery!.Recipients.Any(recipient => recipient.SubscriptionId == target.SubscriptionId) &&
+                        request.Candidate.SubscriptionDelivery.Recipients.Any(recipient => recipient.SubscriptionId == target.SubscriptionId) &&
                         target.SourceReference?.IsLive(now) != true)))
                         throw new TriggerOperationException("conflict", "An authored Event source or publication is outside its admission lifetime.");
                     foreach (var deadline in deadlines.Where(deadline => now >= deadline.ExpiresAt))

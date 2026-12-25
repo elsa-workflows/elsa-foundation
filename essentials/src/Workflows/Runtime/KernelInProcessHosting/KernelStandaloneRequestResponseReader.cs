@@ -23,10 +23,9 @@ internal sealed class KernelStandaloneRequestResponseReader(PersistenceScope per
         if (item.StandaloneIngress is not { } source || requests.Classify(source) != RuntimePreparedRequestKind.RetainedResponse ||
             item.SubscriptionDelivery is not { Recipients: [var recipient], Progress: [var progress] })
             throw new InvalidDataException("The accepted delivery does not own one retained response.");
-        if (progress.Seal is { Version: RuntimeDispatchSeal.CurrentVersion } ||
-            progress.Seal is null && !target.Selects(source, recipient))
+        if (progress.Seal is null && !target.Selects(source, recipient))
             return new(RuntimeStandaloneResponseState.Legacy);
-        if (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(item))
+        if (item.SubscriptionDelivery.WaitCandidate is null)
             throw new NotSupportedException("The selected standalone request has unqualified ordinary wait recipients.");
         if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch)
             return new(RuntimeStandaloneResponseState.Missing);
@@ -34,12 +33,11 @@ internal sealed class KernelStandaloneRequestResponseReader(PersistenceScope per
             progress is { Phase: RuntimeRecipientPhase.Pending, RecoveryState: RuntimeRecipientRecoveryState.BlockedCapability,
                 LastFailureCode: { } failure } && failure == requests.WaitAuthorityConflictCode)
             throw new TriggerOperationException("conflict", "An incompatible Actor workflow wait blocks the accepted standalone request.");
-        if (progress is not { Seal: { Version: RuntimeDispatchSeal.PreparedStartQualificationVersion } seal,
+        if (progress is not { Seal: { } seal,
                 PreparedStartAttempt: { Disarmed: false } birth })
             return new(RuntimeStandaloneResponseState.Pending);
         var actor = birth.Identity.ActorReference;
-        if (birth.Identity.Tenant != actors.Tenant || progress.Receipt is { } receipt &&
-            (receipt.Kind != RuntimeTargetAcceptanceKind.PreparedActorBirth || receipt.EvidenceId != actor))
+        if (birth.Identity.Tenant != actors.Tenant || progress.Receipt is { } receipt && receipt.ActorReference != actor)
             throw new InvalidDataException("The accepted delivery does not name the exact prepared actor.");
 
         // The provider proves the signed birth and this committed response together. A lost producer acknowledgement

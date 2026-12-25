@@ -60,13 +60,13 @@ public sealed class IncidentResolutionOutcomeTests
         var projected = IncidentStrategyMetadata.ProjectIncident(new Dictionary<string, string>
         {
             [RuntimeMetadataKeys.CausationKind] = "ActivityFault",
-            [RuntimeMetadataKeys.FaultMessage] = "secret message",
-            [RuntimeMetadataKeys.ScopedVariableValues] = "secret variables"
+            ["runtime.faultMessage"] = "secret message",
+            ["runtime.scopedVariableValues"] = "secret variables"
         });
 
         Assert.Equal("ActivityFault", projected[RuntimeMetadataKeys.CausationKind]);
-        Assert.DoesNotContain(RuntimeMetadataKeys.FaultMessage, projected);
-        Assert.DoesNotContain(RuntimeMetadataKeys.ScopedVariableValues, projected);
+        Assert.DoesNotContain("runtime.faultMessage", projected);
+        Assert.DoesNotContain("runtime.scopedVariableValues", projected);
     }
 
     [Fact]

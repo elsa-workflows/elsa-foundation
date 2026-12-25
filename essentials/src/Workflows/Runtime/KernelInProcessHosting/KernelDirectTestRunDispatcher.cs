@@ -50,7 +50,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var prepared = request is { TriggerNodeId: not null, IdempotencyKey: not null, WorkflowExecutionId: not null };
         if (requiredScope != WorkflowExecutableReferenceScope.TestRun || (!ordinary && !prepared) ||
             request is not { RunKind: WorkflowRunKind.TestRun, TestScope: { } test, SourceSelection.SourceReferenceId: { },
-                DispatchNestingDepth: 0, ParentWorkflowExecutionId: null, StartAuthority: null } ||
+                DispatchNestingDepth: 0, ParentWorkflowExecutionId: null } ||
             (test.TenantId ?? PersistenceScope.DefaultValue) != persistence.Value)
             throw new InvalidOperationException("The direct Test Run must select an exact source and the owning Runtime scope.");
 
@@ -311,18 +311,6 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         {
             throw new TimeoutException("The Test Run stop did not settle. Retry Stop for the selected test run.");
         }
-    }
-
-    public async ValueTask<bool> IsStoppedAsync(WorkflowTestScope scope, string workflowExecutionId,
-        CancellationToken cancellationToken = default)
-    {
-        var actor = new ActorRef(workflowExecutionId);
-        var view = await FindActorAsync(scope, actor, cancellationToken);
-        if (view is not null) return IsStopped(view);
-        await using var bound = await scopes.CreateAsyncScopeAsync(persistence);
-        var current = await bound.ServiceProvider.GetRequiredService<IWorkflowTestScopeStore>().FindAsync(scope.ScopeId, cancellationToken);
-        return current is not null && WorkflowTestScope.ContextEquals(current.Scope, scope) &&
-            await IsRetiredAsync(actor, current.IsolatedActor, cancellationToken);
     }
 
     private async ValueTask<ActorView?> FindActorAsync(WorkflowTestScope scope, ActorRef actor, CancellationToken token)

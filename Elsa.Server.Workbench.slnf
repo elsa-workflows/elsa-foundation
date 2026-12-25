@@ -99,7 +99,6 @@
       "essentials/src/Workflows/Design/Reconciliation/Json/Elsa.Workflows.Design.Reconciliation.Json.csproj",
       "essentials/src/Workflows/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj",
       "essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj",
-      "essentials/src/Workflows/ExecutionEvidence/Elsa.Workflows.ExecutionEvidence.csproj",
       "essentials/src/Workflows/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj",
       "essentials/src/Workflows/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj",
       "essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj",

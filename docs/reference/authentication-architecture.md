@@ -70,7 +70,7 @@ call `AddNormalizedAuthenticationType(...)` only after implementing the same str
 
 Permissions are named `{resource}:{verb}`, Elsa 3.9's shape: `:` separates the resource from the verb, `/`
 separates a parent resource from a child (`workflows/runtime`), and `-` joins words inside one segment
-(`execution-evidence`). Permissions are compared as Unicode NFC plus invariant uppercase using ordinal equality.
+(`activity-executions`). Permissions are compared as Unicode NFC plus invariant uppercase using ordinal equality.
 A grant's trailing `*` resource segment covers the named resource and every resource beneath it
 (`identity/*:read`), a `*` verb covers every verb, and a bare `*` grant is the superuser, while requesting `*` itself
 requires that explicit grant. `manage` satisfies `read` on the same resource; the catalog carries no other

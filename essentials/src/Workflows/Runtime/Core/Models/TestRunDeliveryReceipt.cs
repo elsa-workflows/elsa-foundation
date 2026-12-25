@@ -1,16 +1,10 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-/// <summary>Bounded retry identity committed in the same checkpoint as exact test bookmark consumption.</summary>
+/// <summary>Identifies one manual delivery to a waiting test run, so that a retry of the same delivery is recognized.</summary>
 public sealed record TestRunDeliveryReceipt
 {
-    public const string MetadataKey = "runtime.testDriveReceipt";
-    public const string ReceiptPrefix = "runtime.testDrive.delivery.";
-    public const int MaximumReceipts = 256;
-
     public TestRunDeliveryReceipt(string testRunId, string deliveryId, string waitId, string configurationDigest, string? stimulusDigest = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(testRunId);
@@ -34,27 +28,7 @@ public sealed record TestRunDeliveryReceipt
     public string WaitId { get; }
     public string ConfigurationDigest { get; }
     public string? StimulusDigest { get; }
-    public string StorageKey => ReceiptPrefix + DeliveryId;
-    public string StorageValue => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{WaitId.Length}:{WaitId}:{ConfigurationDigest}")));
 
     public static string Digest(JsonElement? payload) =>
         payload is { } value ? Elsa.Serialization.Core.JsonHashInput.Hash(value) : Elsa.Serialization.Core.JsonHashInput.HashJson("null");
-
-    public bool? MatchesExisting(WorkflowExecutionState execution) =>
-        execution.SystemMetadata.TryGetValue(StorageKey, out var existing) ? StringComparer.Ordinal.Equals(existing, StorageValue) : null;
-
-    public WorkflowExecutionState Record(WorkflowExecutionState execution)
-    {
-        if (execution.RunKind != WorkflowRunKind.TestRun || execution.TestScope?.ScopeId != TestRunId)
-            throw new InvalidOperationException("Test delivery authority does not match this execution.");
-        if (MatchesExisting(execution) is false)
-            throw new InvalidOperationException("This test delivery ID already names different data or another wait.");
-        if (MatchesExisting(execution) is true)
-            return execution;
-        if (execution.SystemMetadata.Keys.Count(key => key.StartsWith(ReceiptPrefix, StringComparison.Ordinal)) >= MaximumReceipts)
-            throw new InvalidOperationException("This test run reached its manual event delivery limit. Start a new test run.");
-        var metadata = execution.SystemMetadata.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
-        metadata[StorageKey] = StorageValue;
-        return execution with { SystemMetadata = RuntimeModelMetadata.Snapshot(metadata) };
-    }
 }

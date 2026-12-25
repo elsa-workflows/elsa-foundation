@@ -8,11 +8,6 @@ namespace Elsa.Workflows.Publishing.Api.Services;
 
 public sealed class InMemoryWorkflowTestRunStore(IServiceScopeFactory scopeFactory) : IWorkflowTestRunStore
 {
-    /// <summary>Preserves direct-construction compatibility with the shared process-local scope provider.</summary>
-    public InMemoryWorkflowTestRunStore() : this(TestRunCompatibilityScope.ScopeFactory)
-    {
-    }
-
     private readonly Dictionary<string, WorkflowTestRun> _testRuns = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorkflowTestRunDraftSnapshot> _draftSnapshots = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();

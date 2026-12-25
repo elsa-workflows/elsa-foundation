@@ -5,144 +5,64 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 namespace Elsa.Workflows.Runtime.Services.Triggers;
 
-internal sealed class StandaloneTriggerDeliveryExecutor(IRuntimeIngressDeliveryStore store,
-    IEnumerable<IStandaloneTriggerRuntimeTarget> targets, TimeProvider clock, IWorkflowExecutableStartPolicy policy,
-    IRuntimeIngressWaitTarget? waitTarget = null, IRuntimePreparedStandaloneRecipient? prepared = null,
-    IRuntimePreparedRequestAdapter? requests = null) : IRuntimeDeliverySourceExecutor
+/// <summary>Hands every accepted recipient of one claimed trigger request to the engine.</summary>
+internal sealed class StandaloneTriggerDeliveryExecutor(IRuntimeIngressDeliveryStore store, TimeProvider clock,
+    IWorkflowExecutableStartPolicy policy, IRuntimePreparedStandaloneRecipient? recipients = null)
 {
-    private readonly IReadOnlyDictionary<string, IStandaloneTriggerRuntimeTarget> targets = targets.ToDictionary(x => x.ModelKey, StringComparer.Ordinal);
-
-    public async ValueTask HandleAsync(RuntimeDeliverySourceContext source, CancellationToken cancellationToken = default)
+    public async ValueTask DeliverAsync(RuntimeDeliverySourceContext source, CancellationToken cancellationToken = default)
     {
+        // A host can stop serving standalone starts while requests it accepted earlier are still stored.
+        if (recipients is null) throw new NotSupportedException("This host does not serve standalone starts, so it cannot deliver the accepted request.");
         var item = await store.ReadSourceAsync(source, cancellationToken);
-        var selection = item.SubscriptionDelivery ?? throw new InvalidDataException("A standalone source has no accepted cohort.");
-        var requiresPrepared = item.StandaloneIngress is { } standalone && PreparedStandaloneAdmission.IsMarked(standalone);
-        if (requiresPrepared)
+        // Waits remain owed once the source is accepted, including when a later root policy or cancellation prevents every start.
+        try { await recipients.PrepareSourceAsync(source, cancellationToken); }
+        catch (RuntimePostCommitDeliveryException failure) when (failure.Kind == PostCommitFailureKind.Permanent)
         {
-            PreparedStandaloneAdmission.RequireSource(item, requests);
-            if (prepared is null) throw new NotSupportedException("The accepted source's Foundation handoff is unavailable.");
-            // Waits remain owed once the source is accepted, including when a later root policy or cancellation prevents every start.
-            try { await prepared.PrepareSourceAsync(source, cancellationToken); }
-            catch (RuntimePostCommitDeliveryException failure) when (failure.Kind == PostCommitFailureKind.Permanent)
-            {
-                foreach (var pending in selection.Progress.Where(progress => progress.Phase == RuntimeRecipientPhase.Pending))
-                    await store.RecordRecipientFailureAsync(source, pending.RecipientId, RuntimeRecipientRecoveryState.BlockedCapability,
-                        failure.Code, null, cancellationToken);
-                throw;
-            }
+            foreach (var pending in item.SubscriptionDelivery.Progress.Where(progress => progress.Phase == RuntimeRecipientPhase.Pending))
+                await store.RecordRecipientFailureAsync(source, pending.RecipientId, RuntimeRecipientRecoveryState.BlockedCapability,
+                    failure.Code, null, cancellationToken);
+            throw;
         }
-        var blocksOrdinaryWaits = selection.WaitDelivery is not null &&
-            (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(item) ||
-                item.StandaloneIngress is not { } captured || prepared?.SelectsDetachedWaits(captured) != true) &&
-            selection.Recipients.Any(recipient =>
-            UsesPrepared(item, recipient, selection.Progress.Single(progress => progress.RecipientId == recipient.RecipientId)));
+
         var failures = new List<Exception>();
-        foreach (var recipient in selection.Recipients)
+        foreach (var recipient in item.SubscriptionDelivery.Recipients)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            item = await store.ReadSourceAsync(source, cancellationToken);
-            var progress = item.SubscriptionDelivery!.Progress.Single(x => x.RecipientId == recipient.RecipientId);
-            if (progress.Phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch) continue;
             try
             {
-                if (UsesPrepared(item, recipient, progress))
-                {
-                    if (prepared is null || blocksOrdinaryWaits)
-                        throw new NotSupportedException("The selected standalone handoff cannot deliver this source cohort.");
-                    if (progress.Phase == RuntimeRecipientPhase.Pending)
-                        await CheckPolicyAsync(recipient, cancellationToken);
-                    item = await prepared.DeliverAsync(source, recipient.RecipientId, cancellationToken);
-                    var settled = item.SubscriptionDelivery!.Progress.Single(state => state.RecipientId == recipient.RecipientId);
-                    if (settled.Phase is not (RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch))
-                        throw new IOException("The prepared target has no committed acceptance evidence yet.");
-                    continue;
-                }
-                if (requiresPrepared || !targets.TryGetValue(recipient.ModelKey, out var target))
-                    throw new NotSupportedException("The accepted target's runtime adapter is unavailable.");
-                if (progress.Phase == RuntimeRecipientPhase.Pending)
-                {
-                    await CheckPolicyAsync(recipient, cancellationToken);
-                    var proposed = await target.PrepareDispatchAsync(item, recipient, cancellationToken);
-                    item = await store.CommitDispatchAsync(source, proposed, cancellationToken);
-                    progress = item.SubscriptionDelivery!.Progress.Single(x => x.RecipientId == recipient.RecipientId);
-                    // A concurrent cancellation can win while command preparation is still side-effect free.
-                    if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch) continue;
-                }
-                var seal = progress.Seal ?? throw new InvalidDataException("Committed dispatch responsibility has no seal.");
-                var receipt = await target.ReconcileAsync(item, recipient, seal, cancellationToken);
-                if (receipt is null)
-                {
-                    await CheckPolicyAsync(recipient, cancellationToken);
-                    await target.DispatchAsync(item, recipient, seal, cancellationToken);
-                    receipt = await target.ReconcileAsync(item, recipient, seal, cancellationToken);
-                }
-                if (receipt is null) throw new IOException("The target has not yet provided physical acceptance evidence.");
-                item = await store.RecordReceiptAsync(source, receipt, cancellationToken);
+                item = await store.ReadSourceAsync(source, cancellationToken);
+                var phase = Phase(item, recipient);
+                if (IsSettled(phase)) continue;
+                if (phase == RuntimeRecipientPhase.Pending) await CheckPolicyAsync(recipient, cancellationToken);
+                item = await recipients.DeliverAsync(source, recipient.RecipientId, cancellationToken);
+                if (!IsSettled(Phase(item, recipient)))
+                    throw new IOException("The prepared target has no committed acceptance evidence yet.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (RuntimePostCommitOutboxStaleClaimException) { throw; }
             catch (Exception exception)
             {
                 failures.Add(exception);
-                await store.RecordRecipientFailureAsync(source, recipient.RecipientId,
-                    exception is NotSupportedException ? RuntimeRecipientRecoveryState.BlockedCapability :
-                        exception is TriggerOperationException { Code: "target-start-policy-denied" } ? RuntimeRecipientRecoveryState.BlockedPolicy : RuntimeRecipientRecoveryState.RetryWaiting,
-                    exception is NotSupportedException ? "target-capability-unavailable" :
-                        exception is TriggerOperationException { Code: "target-start-policy-denied" } ? "target-start-policy-denied" : "target-delivery-unconfirmed",
-                    clock.GetUtcNow().AddSeconds(5), cancellationToken);
-            }
-        }
-        // Ordinary waits were captured before any new root could create another matching wait.
-        // Their responsibility survives cancellation or failure of every selected new root.
-        foreach (var recipient in selection.WaitDelivery?.Recipients ?? [])
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            item = await store.ReadSourceAsync(source, cancellationToken);
-            var progress = item.SubscriptionDelivery!.WaitDelivery!.Progress.Single(x => x.WaitId == recipient.WaitId);
-            if (progress.Phase == RuntimeIngressWaitPhase.TargetAccepted) continue;
-            try
-            {
-                if (blocksOrdinaryWaits || waitTarget is null)
-                    throw new NotSupportedException("The ordinary wait runtime adapter is unavailable for this source cohort.");
-                if (progress.Phase == RuntimeIngressWaitPhase.Pending)
+                var (state, code) = exception switch
                 {
-                    var proposed = await waitTarget.PrepareDispatchAsync(item, recipient, cancellationToken);
-                    item = await store.CommitWaitDispatchAsync(source, proposed, cancellationToken);
-                    progress = item.SubscriptionDelivery!.WaitDelivery!.Progress.Single(x => x.WaitId == recipient.WaitId);
-                }
-                var seal = progress.Seal ?? throw new InvalidDataException("Committed ordinary wait responsibility has no seal.");
-                var receipt = await waitTarget.ReconcileAsync(item, recipient, seal, cancellationToken);
-                if (receipt is null)
-                {
-                    await waitTarget.DispatchAsync(item, recipient, seal, cancellationToken);
-                    receipt = await waitTarget.ReconcileAsync(item, recipient, seal, cancellationToken);
-                }
-                if (receipt is null) throw new IOException("The ordinary wait has no physical resume acceptance or positive retirement evidence.");
-                item = await store.RecordWaitReceiptAsync(source, receipt, cancellationToken);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (RuntimePostCommitOutboxStaleClaimException) { throw; }
-            catch (Exception exception)
-            {
-                failures.Add(exception);
-                await store.RecordWaitFailureAsync(source, recipient.WaitId,
-                    exception is NotSupportedException ? RuntimeRecipientRecoveryState.BlockedCapability : RuntimeRecipientRecoveryState.RetryWaiting,
-                    exception is NotSupportedException ? "wait-capability-unavailable" : "wait-delivery-unconfirmed",
-                    clock.GetUtcNow().AddSeconds(5), cancellationToken);
+                    NotSupportedException => (RuntimeRecipientRecoveryState.BlockedCapability, "target-capability-unavailable"),
+                    TriggerOperationException { Code: "target-start-policy-denied" } denied => (RuntimeRecipientRecoveryState.BlockedPolicy, denied.Code),
+                    _ => (RuntimeRecipientRecoveryState.RetryWaiting, "target-delivery-unconfirmed")
+                };
+                await store.RecordRecipientFailureAsync(source, recipient.RecipientId, state, code,
+                    clock.GetUtcNow() + RuntimePostCommitOutboxClaimTransitions.RetryDelay, cancellationToken);
             }
         }
         if (failures.Count != 0)
             throw new TriggerOperationException("accepted-delivery-pending", "One or more accepted deliveries still require recovery.",
                 innerException: new AggregateException(failures));
-        item = await store.ReadSourceAsync(source, cancellationToken);
-        if (item.SubscriptionDelivery?.IsSettled != true)
-            throw new InvalidDataException("The source cannot complete before every accepted recipient is transferred or cancelled.");
     }
 
-    private bool UsesPrepared(RuntimePostCommitOutboxItem item, RuntimeSubscriptionRecipient recipient, RuntimeRecipientProgress progress) =>
-        progress.Seal?.Version == RuntimeDispatchSeal.PreparedStartQualificationVersion ||
-        progress.Phase == RuntimeRecipientPhase.Pending && item.StandaloneIngress is { } standalone &&
-            prepared?.Selects(standalone, recipient) == true;
+    private static RuntimeRecipientPhase Phase(RuntimePostCommitOutboxItem item, RuntimeSubscriptionRecipient recipient) =>
+        item.SubscriptionDelivery.Progress.Single(progress => progress.RecipientId == recipient.RecipientId).Phase;
+
+    private static bool IsSettled(RuntimeRecipientPhase phase) =>
+        phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch;
 
     private async ValueTask CheckPolicyAsync(RuntimeSubscriptionRecipient recipient, CancellationToken ct)
     {

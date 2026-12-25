@@ -51,10 +51,7 @@ public sealed class StandaloneTriggerResponseRequirement(string ownerRequired, s
 }
 
 /// <summary>Installed source-policy support, resolved without invoking a request or occurrence callback.</summary>
-public sealed record StandaloneTriggerSourceCapability(StandaloneTriggerSourceDescriptor Descriptor, bool SupportsResourceAuthorization)
-{
-    public string? WorkflowIntentKind { get; init; }
-}
+public sealed record StandaloneTriggerSourceCapability(StandaloneTriggerSourceDescriptor Descriptor, bool SupportsResourceAuthorization);
 
 public enum StandaloneTriggerIngressStatus { Accepted, PartiallyAccepted }
 public sealed record StandaloneTriggerIngressRefusal(string SubscriptionId, string Code);

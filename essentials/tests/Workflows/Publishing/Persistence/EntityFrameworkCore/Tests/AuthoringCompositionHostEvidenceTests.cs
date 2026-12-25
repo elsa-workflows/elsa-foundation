@@ -188,7 +188,6 @@ public sealed class AuthoringCompositionHostEvidenceTests : IDisposable
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
             var provider = scope.ServiceProvider;
             Assert.Null(provider.GetService<IWorkflowStartDispatcher>());
-            Assert.Null(provider.GetService<IStimulusRouter>());
             Assert.Null(provider.GetService<IWorkflowExecutionStateStore>());
             var settings = provider.GetRequiredService<ShellSettings>();
             Assert.DoesNotContain("WorkflowsRuntimeApi", settings.EnabledFeatures);

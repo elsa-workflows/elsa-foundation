@@ -31,7 +31,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimeIngressTra
         var row = await LoadAsync(scope.Persistence, sourceOutboxItemId, false, cancellationToken);
         if (row is null) return null;
         var item = Read(row, scope.Persistence, sourceOutboxItemId);
-        if (item.SubscriptionDelivery is null || RuntimeIngressAdmissionValidation.Tenant(item) != scope.TenantId) return null;
+        if (item.StandaloneIngress.TenantId != scope.TenantId) return null;
         RuntimeIngressAdmissionValidation.CheckSource(item, scope); return item;
     }
 
@@ -41,7 +41,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimeIngressTra
         var scopeHash = EfRuntimeOperationalStoreSupport.Hash(scope.Persistence.Value);
         var cursor = query.After;
         var result = new List<RuntimePostCommitOutboxItem>();
-        var rows = context.RuntimePostCommitOutbox.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash && row.SourceKind != null);
+        var rows = context.RuntimePostCommitOutbox.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash);
         if (cursor is not null)
         {
             var order = RuntimePostCommitOutboxRow.OutboxOrderKey(cursor);
@@ -54,8 +54,8 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimeIngressTra
         {
             var id = EfRuntimeOperationalStoreSupport.Decode(row.OutboxItemId);
             var item = Read(row, scope.Persistence, id); cursor = id;
-            if (item.SubscriptionDelivery is not null && RuntimeIngressAdmissionValidation.Tenant(item) == scope.TenantId &&
-                (query.TriggerId is null || RuntimeIngressControlRules.BelongsTo(item, query.TriggerId)))
+            if (item.StandaloneIngress.TenantId == scope.TenantId &&
+                (query.TriggerId is null || item.StandaloneIngress.TriggerId == query.TriggerId))
             { RuntimeIngressAdmissionValidation.CheckSource(item, scope); result.Add(item); }
             if (result.Count >= query.Limit) return new(result, cursor);
         }
@@ -76,11 +76,6 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimeIngressTra
             var resource = await resources.FindAsync(request.Scope, request.TriggerId, token);
             if (resource is null || resource.Trigger.TenantId != request.Scope.TenantId || resource.Trigger.Revision != request.ExpectedTriggerRevision)
                 throw new TriggerOperationException("conflict", "The current resource or deletion tombstone is unavailable.");
-            if (request.Kind == RuntimeIngressControlKind.RetryRecipients && current.Intent is { } intent)
-            {
-                var publisher = await LegacyExecutions.FindAsync(intent.WorkflowExecutionId, token) ?? throw new InvalidDataException("The physical workflow publisher is missing.");
-                RuntimeIngressAdmissionValidation.CheckPublisher(current, publisher, request.Scope.Persistence);
-            }
             result = RuntimeIngressControlRules.Apply(current, request, time.GetUtcNow());
             return result.Item;
         }, cancellationToken);

@@ -1795,7 +1795,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: selected.Partition,
                     authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                         new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
-                    startAuthority: null, dispatchNestingDepth: 0, testScope: selected,
+                    dispatchNestingDepth: 0, testScope: selected,
                     triggerMetadata: httpStimulus is null ? null : new Dictionary<string, string> { ["http:responseMode"] = "Sync" });
                 return (selected, reference, start);
             }
@@ -1835,7 +1835,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
                     authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                         new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
-                    startAuthority: null, dispatchNestingDepth: 0, testScope: test);
+                    dispatchNestingDepth: 0, testScope: test);
                 var dispatcher = author.GetRequiredService<IWorkflowDirectTestRunDispatcher>();
                 var interrupted = new TaskCompletionSource<RuntimeKernelExecutablePin>();
                 if (interruptAfterPin)
@@ -1895,7 +1895,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                         dispatcher.RequestStopAsync(test, actor.Id, token).AsTask());
                     await scopeStore.CloseAsync(new(test.ScopeId, WorkflowTestScopeCloseReason.ExplicitTeardown, DateTimeOffset.UtcNow), token);
                     await dispatcher.RequestStopAsync(test, actor.Id, token);
-                    Assert.True(await dispatcher.IsStoppedAsync(test, actor.Id, token));
                     Assert.Equal(Contract.ActorStatus.Cancelled, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     Assert.True((await real.GetAsync(actor, token)).Missing);
                     return;

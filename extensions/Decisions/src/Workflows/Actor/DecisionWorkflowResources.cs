@@ -104,8 +104,6 @@ internal sealed class DecisionWorkflowResourceHandler(IServiceProvider services,
                     required = DecisionWorkflowResources.FromClosure(closure); source = true; break;
                 case WorkflowExecutionState state when context.Permission is "workflows/activity-executions:inspect-values" or "workflows/activity-executions:resolve-value-payloads":
                     required = await resources.FromStateAsync(state.PinnedExecutable, ct); break;
-                case RuntimeModelExecutionState model when context.Permission == "bpmn:read":
-                    required = await resources.FromStateAsync(model.Executable, ct); break;
                 default: return null;
             }
         }

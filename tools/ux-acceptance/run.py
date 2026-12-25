@@ -234,7 +234,7 @@ IDENTITY_SEED_FEATURE = 'FoundationIdentityAspNetCoreIdentityEntityFrameworkCore
 RESTRICTED_JOURNEY = 'restricted principal settings access'
 RESTRICTED_USER = 'ux-restricted-reader'
 RESTRICTED_SEED_ROLE = 'ux-restricted-seed'
-RESTRICTED_PERMISSIONS = ('api-capabilities:read', 'workflows/execution-evidence:read', 'workflows/runtime:read')
+RESTRICTED_PERMISSIONS = ('api-capabilities:read', 'workflows/runtime:read')
 
 
 def configure_dashboard_qualification(settings, shells):

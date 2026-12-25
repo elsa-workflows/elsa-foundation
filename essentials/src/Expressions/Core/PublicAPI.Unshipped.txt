@@ -428,9 +428,7 @@ Elsa.Expressions.Core.Models.TypeDescriptor.Category.get -> string!
 Elsa.Expressions.Core.Models.TypeDescriptor.Category.init -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.ClrType.get -> System.Type!
 Elsa.Expressions.Core.Models.TypeDescriptor.ClrType.init -> void
-Elsa.Expressions.Core.Models.TypeDescriptor.CompatibleStorageDriverKeys.get -> System.Collections.Generic.IReadOnlySet<string!>!
-Elsa.Expressions.Core.Models.TypeDescriptor.CompatibleStorageDriverKeys.init -> void
-Elsa.Expressions.Core.Models.TypeDescriptor.Deconstruct(out string! Alias, out System.Type! ClrType, out string! DisplayName, out string! Category, out string! DefaultEditor, out System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, out bool SupportsDurability, out System.Collections.Generic.IReadOnlySet<string!>! CompatibleStorageDriverKeys) -> void
+Elsa.Expressions.Core.Models.TypeDescriptor.Deconstruct(out string! Alias, out System.Type! ClrType, out string! DisplayName, out string! Category, out string! DefaultEditor, out System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, out bool SupportsDurability) -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.DefaultEditor.get -> string!
 Elsa.Expressions.Core.Models.TypeDescriptor.DefaultEditor.init -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.DisplayName.get -> string!
@@ -440,7 +438,7 @@ Elsa.Expressions.Core.Models.TypeDescriptor.SupportedCollectionKinds.get -> Syst
 Elsa.Expressions.Core.Models.TypeDescriptor.SupportedCollectionKinds.init -> void
 Elsa.Expressions.Core.Models.TypeDescriptor.SupportsDurability.get -> bool
 Elsa.Expressions.Core.Models.TypeDescriptor.SupportsDurability.init -> void
-Elsa.Expressions.Core.Models.TypeDescriptor.TypeDescriptor(string! Alias, System.Type! ClrType, string! DisplayName, string! Category, string! DefaultEditor, System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, bool SupportsDurability, System.Collections.Generic.IReadOnlySet<string!>! CompatibleStorageDriverKeys) -> void
+Elsa.Expressions.Core.Models.TypeDescriptor.TypeDescriptor(string! Alias, System.Type! ClrType, string! DisplayName, string! Category, string! DefaultEditor, System.Collections.Generic.IReadOnlySet<Elsa.Primitives.Models.CollectionKind>! SupportedCollectionKinds, bool SupportsDurability) -> void
 Elsa.Expressions.Core.Models.VariableDefinition
 Elsa.Expressions.Core.Models.VariableDefinition.<Clone>$() -> Elsa.Expressions.Core.Models.VariableDefinition!
 Elsa.Expressions.Core.Models.VariableDefinition.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string? StorageDriverType, out Elsa.Expressions.Core.Models.ArgumentValue? Default) -> void
@@ -839,7 +837,6 @@ Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis.HasComputedWrite.get 
 Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis.HasComputedWrite.init -> void
 Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis.MayWriteNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Elsa.Expressions.Core.Models.ExecutionWarning.FromJsonConversion(string! code, string! path, System.Type! targetType, string? converter, string! root) -> Elsa.Expressions.Core.Models.ExecutionWarning!
-
 Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis.WorkflowState.get -> Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects!
 Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis.WorkflowState.init -> void
 Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects
@@ -862,7 +859,6 @@ override Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects.ToString() -> s
 static Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects.None.get -> Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects!
 static Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects.operator !=(Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects? left, Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects? right) -> bool
 static Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects.operator ==(Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects? left, Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects? right) -> bool
-
 Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects.HasInvalidLiteralCall.get -> bool
 Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects.HasInvalidLiteralCall.init -> void
 Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects.ReferencesCapability.get -> bool

@@ -12,8 +12,7 @@ internal static class RuntimeStandaloneSourceEntityFrameworkRegistration
 {
     private static readonly Type[] PreparedOwnedPorts =
     [
-        typeof(EfRuntimePostCommitOutboxStorage), typeof(IRuntimePostCommitOutboxStore), typeof(IPostCommitOutboxLookupStore),
-        typeof(IRuntimePostCommitOutboxProcessor), typeof(IRuntimePostCommitIntentDispatcher), typeof(IRuntimeAuthoredStandaloneEventIngress)
+        typeof(IRuntimePostCommitOutboxStore), typeof(IRuntimePostCommitOutboxProcessor), typeof(IRuntimeAuthoredStandaloneEventIngress)
     ];
 
     internal static void UsePreparedEntityFramework(IServiceCollection services)
@@ -27,7 +26,6 @@ internal static class RuntimeStandaloneSourceEntityFrameworkRegistration
             throw new InvalidOperationException("Prepared standalone Runtime EF cannot replace an independently selected standalone provider.");
         }
         if (services.Any(descriptor => PreparedOwnedPorts.Contains(descriptor.ServiceType) ||
-            typeof(IEfRuntimePostCommitOutboxOwner).IsAssignableFrom(descriptor.ServiceType) ||
             descriptor.ServiceType == typeof(IStandaloneTriggerStore) || descriptor.ServiceType == typeof(IRuntimeIngressDeliveryStore) ||
             descriptor.ServiceType == typeof(IRuntimeIngressReservationReader) || descriptor.ServiceType == typeof(ITriggerSourceResourceCommitStore)))
             throw new InvalidOperationException("Prepared standalone Runtime EF requires exclusive ownership of its source and outbox ports.");
@@ -35,19 +33,8 @@ internal static class RuntimeStandaloneSourceEntityFrameworkRegistration
         var snapshot = services.ToArray();
         try
         {
-            StandaloneTriggerSourceRegistration.AddPreparedServices(services);
-            services.AddScoped<EfRuntimePostCommitOutboxStorage>(provider =>
-            {
-                var context = provider.GetRequiredService<RuntimeDbContext>();
-                var access = provider.GetRequiredService<IPersistenceAccessContextAccessor>();
-                var time = provider.GetRequiredService<TimeProvider>();
-                var references = provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>() as EfWorkflowExecutableSourceReferenceStore;
-                return new(context, access, time, references is not null && ReferenceEquals(references.Context, context) ? references : null,
-                    provider.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>(), preparedStandaloneOnly: true,
-                    requests: provider.GetService<IRuntimePreparedRequestAdapter>());
-            });
-            services.AddScoped<IRuntimePostCommitOutboxStore>(provider => provider.GetRequiredService<EfRuntimePostCommitOutboxStorage>());
-            services.AddScoped<IPostCommitOutboxLookupStore>(provider => provider.GetRequiredService<EfRuntimePostCommitOutboxStorage>());
+            StandaloneTriggerSourceRegistration.AddServices(services);
+            services.AddScoped<IRuntimePostCommitOutboxStore, EfRuntimePostCommitOutboxStore>();
             services.AddScoped<IRuntimeAuthoredStandaloneEventIngress, EfAuthoredStandaloneEventIngress>();
             var resource = ServiceDescriptor.Scoped<IStandaloneTriggerStore, EfStandaloneTriggerStore>();
             var ingress = ServiceDescriptor.Scoped<IRuntimeIngressDeliveryStore>(provider =>
@@ -61,8 +48,7 @@ internal static class RuntimeStandaloneSourceEntityFrameworkRegistration
                     provider.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>(), access, time,
                     schedules: provider.GetService<IRecurringTriggerScheduleStore>(),
                     preparedStarts: provider.GetService<IRuntimePreparedStartAttemptProof>(),
-                    preparedTarget: provider.GetService<IRuntimePreparedStandaloneRecipient>(),
-                    requests: provider.GetService<IRuntimePreparedRequestAdapter>());
+                    recipients: provider.GetService<IRuntimePreparedStandaloneRecipient>());
             });
             RegisterResources(services, StandaloneTriggerProviderRegistration.PreparedEntityFramework, resource, ingress,
                 services.Where(x => PreparedOwnedPorts.Contains(x.ServiceType)).ToArray());

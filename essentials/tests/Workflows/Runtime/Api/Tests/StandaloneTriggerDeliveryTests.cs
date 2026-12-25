@@ -21,13 +21,13 @@ public sealed class StandaloneTriggerDeliveryTests
     public async Task Control_review_identifies_selected_work_without_disclosing_restricted_or_other_resource_targets(string kind, bool readable)
     {
         var fixture = new Fixture(); fixture.Access.WorkflowRead = readable;
-        var view = await fixture.Operations.ReadAsync(TriggerDeliveryOperations.EncodeId(fixture.Port.Item.OutboxItemId, "trigger-a"), default);
+        var view = await fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default);
         var command = Command(view, kind, "recipient-a");
         var preview = await fixture.Management.PreviewAsync("trigger-a", Element(new { expectedRevision = 1, command }), default);
         Assert.Equal(view.Id, Assert.Single(preview.Impact, item => item.Label == "Delivery").Description);
         var selected = Assert.Single(preview.Impact, item => item.Label == "Selected recipient");
         Assert.Contains("recipient-a", selected.Description);
-        var captured = fixture.Port.Item.SubscriptionDelivery!.Recipients.Single(item => item.RecipientId == "recipient-a");
+        var captured = fixture.Port.Item.SubscriptionDelivery.Recipients.Single(item => item.RecipientId == "recipient-a");
         if (readable)
         {
             Assert.Equal(captured.LogicalDefinitionId, selected.Target!.DefinitionId);
@@ -53,7 +53,7 @@ public sealed class StandaloneTriggerDeliveryTests
     [InlineData("other-resource", false)]
     public async Task Refused_targets_are_identified_only_from_the_same_readable_association_revision(string scenario, bool identified)
     {
-        var fixture = new Fixture(external: true, refusalForA: true);
+        var fixture = new Fixture(refusal: true);
         fixture.Access.WorkflowRead = scenario != "restricted";
         fixture.Discovery.Unpublished = true;
         if (scenario != "missing")
@@ -62,7 +62,7 @@ public sealed class StandaloneTriggerDeliveryTests
                 "private-refused-definition", "default", "native", scenario == "changed" ? 2 : 1, 1, true, [], new(TriggerManagementKind.Studio));
             fixture.Store.Rows["trigger-a"] = fixture.Store.Rows["trigger-a"] with { Subscriptions = [row] };
         }
-        var view = await fixture.Operations.ReadAsync(TriggerDeliveryOperations.EncodeId(fixture.Port.Item.OutboxItemId, "trigger-a"), default);
+        var view = await fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default);
         var refused = Assert.Single(view.Recipients, item => item.Admission == "Refused");
         Assert.Equal(identified ? "private-refused-definition" : null, refused.Target?.DefinitionId);
         Assert.Equal(identified ? "Readable workflow" : null, refused.TargetDisplayName);
@@ -76,24 +76,28 @@ public sealed class StandaloneTriggerDeliveryTests
     }
 
     [Fact]
-    public async Task Shared_Event_source_projects_only_authorized_resource_subset_and_other_resource_progress_does_not_change_its_revision()
+    public async Task A_delivery_without_workflow_access_shows_progress_but_no_target()
     {
         var fixture = new Fixture();
-        var view = await fixture.Operations.ReadAsync(TriggerDeliveryOperations.EncodeId(fixture.Port.Item.OutboxItemId, "trigger-a"), default);
+        var view = await fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default);
         Assert.Equal("trigger-a", view.TriggerId);
-        Assert.Equal(1, view.AcceptedCount); Assert.Equal(0, view.RefusedCount);
-        Assert.Equal("recipient-a", Assert.Single(view.Recipients).Id);
-        Assert.Null(view.Recipients[0].Target); Assert.Null(view.Recipients[0].PlannedExecutionIdentity);
-        Assert.DoesNotContain("private-definition-b", JsonSerializer.Serialize(view));
-        Assert.DoesNotContain("subscription-b", JsonSerializer.Serialize(view));
-        fixture.Port.Item = fixture.Port.Item.WithSubscriptionDelivery(fixture.Port.Item.SubscriptionDelivery!.WithProgress(
-            new("recipient-b", RuntimeRecipientPhase.Pending, attemptCount: 2, lastFailureCode: "private-b-failure")));
-        var unchanged = await fixture.Operations.ReadAsync(view.Id, default);
-        Assert.Equal(view.Revision, unchanged.Revision);
-        var denied = await Assert.ThrowsAsync<TriggerOperationException>(() => fixture.Operations.ReadAsync(
-            TriggerDeliveryOperations.EncodeId(fixture.Port.Item.OutboxItemId, "trigger-b"), default).AsTask());
+        Assert.Equal(2, view.AcceptedCount); Assert.Equal(0, view.RefusedCount);
+        Assert.All(view.Recipients, recipient => { Assert.Null(recipient.Target); Assert.Null(recipient.PlannedExecutionIdentity); });
+        Assert.DoesNotContain("private-definition", JsonSerializer.Serialize(view));
+        fixture.Port.Item = fixture.Port.Item.WithSubscriptionDelivery(fixture.Port.Item.SubscriptionDelivery.WithProgress(
+            new("recipient-b", RuntimeRecipientPhase.Pending, attemptCount: 2, lastFailureCode: "target-busy")));
+        var progressed = await fixture.Operations.ReadAsync(view.Id, default);
+        Assert.NotEqual(view.Revision, progressed.Revision);
+        Assert.Contains(progressed.Recipients.Single(item => item.Id == "recipient-b").Findings, finding => finding.Code == "target-busy");
+    }
+
+    [Fact]
+    public async Task A_delivery_of_a_trigger_the_caller_cannot_read_is_missing()
+    {
+        var fixture = new Fixture(triggerId: "trigger-b");
+        Assert.Empty((await fixture.Operations.ListAsync(null, 1, null, default)).Items);
+        var denied = await Assert.ThrowsAsync<TriggerOperationException>(() => fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default).AsTask());
         Assert.Equal("missing", denied.Code);
-        await Assert.ThrowsAsync<TriggerOperationException>(() => fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default).AsTask());
     }
 
     [Theory]
@@ -102,15 +106,15 @@ public sealed class StandaloneTriggerDeliveryTests
     public async Task Delivery_target_names_follow_the_same_workflow_read_permission_as_target_identity(bool readable)
     {
         var fixture = new Fixture(); fixture.Access.WorkflowRead = readable;
-        var view = await fixture.Operations.ReadAsync(TriggerDeliveryOperations.EncodeId(fixture.Port.Item.OutboxItemId, "trigger-a"), default);
-        var recipient = Assert.Single(view.Recipients);
+        var view = await fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default);
+        var recipient = view.Recipients[0];
         Assert.Equal(readable ? "Readable workflow" : null, recipient.TargetDisplayName);
         Assert.Equal(readable ? "private-definition-a" : null, recipient.Target?.DefinitionId);
-        Assert.Equal(readable ? 1 : 0, fixture.Discovery.Calls);
+        Assert.Equal(readable ? 2 : 0, fixture.Discovery.Calls);
     }
 
     [Fact]
-    public async Task Filtered_physical_pages_advance_opaque_cursor_and_multi_resource_source_is_not_duplicated()
+    public async Task Filtered_physical_pages_advance_an_opaque_cursor()
     {
         var fixture = new Fixture(); fixture.Port.FilteredFirst = true;
         var first = await fixture.Operations.ListAsync(null, 1, null, default);
@@ -129,7 +133,7 @@ public sealed class StandaloneTriggerDeliveryTests
     {
         var fixture = new Fixture();
         fixture.Store.Rows["trigger-a"] = fixture.Store.Rows["trigger-a"] with { Trigger = Resource("trigger-a", 1, TriggerDesiredState.Deleted) };
-        var view = await fixture.Operations.ReadAsync(TriggerDeliveryOperations.EncodeId(fixture.Port.Item.OutboxItemId, "trigger-a"), default);
+        var view = await fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default);
         Assert.Equal(1, view.TriggerRevision);
         var command = Command(view, "RetryRecipients", "recipient-a");
         var preview = await fixture.Management.PreviewAsync("trigger-a", Element(new { expectedRevision = 1, command }), default);
@@ -147,7 +151,7 @@ public sealed class StandaloneTriggerDeliveryTests
         Assert.Equal(1, refreshed.AcceptedTriggerRevision);
         var replay = await fixture.Management.ApplyAsync("trigger-a", request, default);
         Assert.Equal("AlreadyApplied", replay.Disposition); Assert.Equal(first.Revision, replay.Revision);
-        Assert.Single(fixture.Port.Item.SubscriptionDelivery!.ControlFacts!.Receipts);
+        Assert.Single(fixture.Port.Item.SubscriptionDelivery.ControlFacts!.Receipts);
         Assert.Equal(1, fixture.Port.ControlCalls);
         Assert.Equal(0, fixture.Store.Writes);
     }
@@ -156,18 +160,18 @@ public sealed class StandaloneTriggerDeliveryTests
     [InlineData("preview")]
     [InlineData("resource")]
     [InlineData("recipient")]
-    [InlineData("foreign-recipient")]
+    [InlineData("other-recipient")]
     public async Task Altered_or_stale_delivery_control_review_never_reaches_provider_mutation(string change)
     {
         var fixture = new Fixture();
-        var view = await fixture.Operations.ReadAsync(TriggerDeliveryOperations.EncodeId(fixture.Port.Item.OutboxItemId, "trigger-a"), default);
+        var view = await fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default);
         var command = Command(view, "CancelPendingRecipients", "recipient-a");
         var preview = await fixture.Management.PreviewAsync("trigger-a", Element(new { expectedRevision = 1, command }), default);
         var token = preview.PreviewId;
         if (change == "preview") token += "altered";
         if (change == "resource") fixture.Store.Rows["trigger-a"] = fixture.Store.Rows["trigger-a"] with { Trigger = Resource("trigger-a", 2) };
-        if (change == "recipient") fixture.Port.Item = fixture.Port.Item.WithSubscriptionDelivery(fixture.Port.Item.SubscriptionDelivery!.WithProgress(new("recipient-a", RuntimeRecipientPhase.Pending, attemptCount: 1)));
-        if (change == "foreign-recipient") command = Command(view, "CancelPendingRecipients", "recipient-b");
+        if (change == "recipient") fixture.Port.Item = fixture.Port.Item.WithSubscriptionDelivery(fixture.Port.Item.SubscriptionDelivery.WithProgress(new("recipient-a", RuntimeRecipientPhase.Pending, attemptCount: 1)));
+        if (change == "other-recipient") command = Command(view, "CancelPendingRecipients", "recipient-b");
         var error = await Assert.ThrowsAsync<TriggerOperationException>(() => fixture.Management.ApplyAsync("trigger-a",
             Element(new { requestId = "stale-control", expectedRevision = 1, command, previewId = token }), default).AsTask());
         Assert.Equal("conflict", error.Code); Assert.Equal(0, fixture.Port.ControlCalls); Assert.Equal(0, fixture.Store.Writes);
@@ -176,7 +180,7 @@ public sealed class StandaloneTriggerDeliveryTests
     [Fact]
     public async Task Raw_HTTP_status_locator_requires_current_ordinary_delivery_permission_and_unsupported_controls_refuse()
     {
-        var fixture = new Fixture(external: true);
+        var fixture = new Fixture();
         Assert.Equal("trigger-a", (await fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default)).TriggerId);
         fixture.Access.ReadDeliveries = false;
         var denied = await Assert.ThrowsAsync<TriggerOperationException>(() => fixture.Operations.ReadAsync(fixture.Port.Item.OutboxItemId, default).AsTask());
@@ -199,36 +203,31 @@ public sealed class StandaloneTriggerDeliveryTests
         internal readonly Store Store = new(); internal readonly Access Access = new(); internal readonly Clock Clock = new();
         internal readonly Discovery Discovery = new();
         internal readonly Port Port; internal readonly TriggerDeliveryOperations Operations; internal readonly TriggerManagement Management;
-        internal Fixture(bool external = false, bool refusalForA = false)
+        internal Fixture(string triggerId = "trigger-a", bool refusal = false)
         {
             var protection = new EphemeralDataProtectionProvider(); var discovery = Discovery;
-            Port = new(Source(external, refusalForA)); Operations = new(Store, Access, discovery, protection, Clock, Port);
+            Port = new(Source(triggerId, refusal)); Operations = new(Store, Access, discovery, protection, Clock, Port);
             Management = new(Store, new AuthoringTriggerCommitter(Store), Access, new Catalog(), discovery, new Mapper(), new Publisher(), protection, Clock, Operations);
         }
     }
-    private static RuntimePostCommitOutboxItem Source(bool external, bool refusalForA = false)
+    private static RuntimePostCommitOutboxItem Source(string triggerId, bool refusal)
     {
         var now = DateTimeOffset.UnixEpoch.AddDays(1); var scope = new PersistenceScope("physical");
-        var intent = new RuntimePostCommitIntent("event", "publisher-private", "Test.Event", now, null, "key", null);
         var actor = new WorkflowExecutionAuthoritySnapshot("source", "caller"); var schema = new ValueTypeDescriptor("Test.Signal", schemaVersion: 1);
         var payload = Element(new { payload = new { }, trigger = new { configuration = new { http = new { mode = "AsyncFanOut" } } } });
-        var standalone = external ? new RuntimeStandaloneIngressSource(1, "admission", "dispatch", now, scope, "actual-tenant", new("physical"),
-            "trigger-a", 1, 0, "Http", "request-key", RuntimeStandaloneIngressSource.ComputeRequestFingerprint(scope, "actual-tenant", "trigger-a", "Http", "request-key", schema, payload, actor),
-            schema, payload, refusalForA ? RuntimeIngressAdmissionPolicy.AcceptAvailable : RuntimeIngressAdmissionPolicy.RequireAll, actor) : null;
-        var id = standalone?.OutboxItemId ?? "source-z";
-        var fingerprint = standalone?.Fingerprint ?? RuntimeCheckpointCommitFingerprint.ComputeIntent(intent);
-        RuntimeSubscriptionRecipient Recipient(string suffix) => new("recipient-" + suffix, "subscription-" + suffix, 1, 1, "private-definition-" + suffix, "native",
+        var source = new RuntimeStandaloneIngressSource(1, now, scope, "actual-tenant", new("physical"),
+            triggerId, 1, 0, "Http", "request-key", RuntimeStandaloneIngressSource.ComputeRequestFingerprint(scope, "actual-tenant", triggerId, "Http", "request-key", schema, payload, actor),
+            schema, payload, refusal ? RuntimeIngressAdmissionPolicy.AcceptAvailable : RuntimeIngressAdmissionPolicy.RequireAll, actor);
+        RuntimeSubscriptionRecipient Recipient(string suffix) => new("recipient-" + suffix, "subscription-" + suffix, 1, 1, "private-definition-" + suffix,
             WorkflowActivationSlotIdentity.Create("private-definition-" + suffix, "default"), 1, "activation-" + suffix,
             new("artifact-" + suffix, "producer", "version", "1", "hash"), new("reference-" + suffix, "Published", "publication", "1", "private-definition-" + suffix,
                 "version", "1", "activation-" + suffix, WorkflowActivationSlotIdentity.Create("private-definition-" + suffix, "default")), new string('a', 64),
-            1, 1, new Dictionary<string, JsonElement>(), actor, "actual-tenant", new("physical"), new(1, scope, id, "subscription-" + suffix));
-        var recipients = external ? new[] { Recipient("a") } : new[] { Recipient("a"), Recipient("b") };
-        var delivery = new RuntimeSubscriptionDelivery(1, id, fingerprint, scope, recipients, external ? refusalForA ? [new("refused-a", 1, "Admission", "target-unpublished")] : [] : [new("refused-b", 1, "Admission", "blocked-b")],
-            recipients.Select(item => new RuntimeRecipientProgress(item.RecipientId, RuntimeRecipientPhase.Pending)).ToArray(),
-            resourceCaptures: external ? null : [new("trigger-a", 1, 1, 0, ["subscription-a"], Element(new { name = "a" })),
-                new("trigger-b", 1, 1, 0, ["subscription-b", "refused-b"], Element(new { name = "b" }))]);
-        return standalone is not null ? RuntimePostCommitOutboxItem.CreateStandaloneIngress(standalone, delivery, RuntimePostCommitRetryPolicy.UntilAcknowledged(TimeSpan.FromSeconds(1))) :
-            new(id, intent, RuntimePostCommitOutboxStatus.Pending, now, now, null, 0, null, null, null, null, null, 0, null, 1, scope, null, null, 1, delivery);
+            1, 1, new Dictionary<string, JsonElement>(), actor, "actual-tenant", new("physical"), new(1, scope, source.OutboxItemId, "subscription-" + suffix));
+        var recipients = new[] { Recipient("a"), Recipient("b") };
+        var delivery = new RuntimeSubscriptionDelivery(1, source.OutboxItemId, source.Fingerprint, scope, recipients,
+            refusal ? [new("refused-a", 1, "Admission", "target-unpublished")] : [],
+            recipients.Select(item => new RuntimeRecipientProgress(item.RecipientId, RuntimeRecipientPhase.Pending)).ToArray());
+        return RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, delivery);
     }
     private sealed class Clock : TimeProvider { internal DateTimeOffset Now = DateTimeOffset.UnixEpoch.AddDays(1); public override DateTimeOffset GetUtcNow() => Now; }
     private sealed class Access : ITriggerRequestAccess
@@ -266,7 +265,7 @@ public sealed class StandaloneTriggerDeliveryTests
             new RuntimeIngressDeliveryPage(query.After == Item.OutboxItemId ? [] : [Item], null)); }
         public ValueTask<RuntimeIngressControlResult> ControlAsync(RuntimeIngressControlRequest request, CancellationToken ct = default)
         {
-            ControlCalls++; LastRequest = request; var delivery = Item.SubscriptionDelivery!; var facts = delivery.ControlFacts ?? new([], []);
+            ControlCalls++; LastRequest = request; var delivery = Item.SubscriptionDelivery; var facts = delivery.ControlFacts ?? new([], []);
             var old = facts.Receipts.SingleOrDefault(receipt => receipt.ActorId == request.ActorId && receipt.RequestId == request.RequestId);
             if (old is not null)
             {

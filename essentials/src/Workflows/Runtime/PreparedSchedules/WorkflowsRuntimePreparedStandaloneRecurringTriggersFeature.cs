@@ -1,12 +1,9 @@
 using CShells.Features;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Tasks.Core;
-using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Scheduling.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace Elsa.Workflows.Runtime.Scheduling;
 
@@ -25,11 +22,6 @@ public sealed class WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature :
     {
         services.AddOptions<RecurringTriggerPumpOptions>();
         services.TryAddSingleton<IRecurringScheduleCalculator, RecurringScheduleCalculator>();
-        services.AddSingleton<IRecurringTask>(provider => new RecurringTriggerPumpTask(
-            provider.GetRequiredService<IPersistenceScopeRunner>(),
-            provider.GetRequiredService<IOptions<RecurringTriggerPumpOptions>>(),
-            provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<ILogger<RecurringTriggerPumpTask>>(),
-            resourceOwnedOnly: true));
+        services.AddSingleton<IRecurringTask, RecurringTriggerPumpTask>();
     }
 }

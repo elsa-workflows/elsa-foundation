@@ -1,5 +1,4 @@
 using Elsa.Workflows.Runtime.Services.Values;
-using Elsa.Workflows.Runtime.Services.Checkpoints;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Testing;
 using Elsa.Mediator.Core.Contracts;
@@ -1173,13 +1172,11 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     }
 
     /// <summary>
-    /// The authored-inputs view over a real publish of nested nodes: each authored input of a container's
-    /// children is matched to its compiled node, so an ordinary literal is shown and a literal on an input the activity
-    /// declares sensitive is redacted by its compiled policy, although its author did not mark it. Nothing else is
-    /// redacted.
+    /// Each authored input of a container's children names its compiled node, whose policy hides an input that the
+    /// activity declares sensitive although its author did not mark it.
     /// </summary>
     [Fact]
-    public async Task AuthoredInputSourcesOfNestedNodesAreRedactedOnlyWhereTheCompiledPolicyHidesThem()
+    public async Task AuthoredInputsOfNestedNodesNameTheCompiledNodeWhosePolicyHidesThem()
     {
         var root = SequenceNode(
             "sequence",
@@ -1198,25 +1195,14 @@ public sealed partial class PublishWorkflowRequestHandlerTests
                 _sequenceActivity)
             .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
 
-        var inspector = new WorkflowExecutableInspector(_store, _referenceStore, new UnobservedTestRunStore());
-        var sources = await inspector.GetInputSourcesAsync(published.ArtifactId, published.SourceReferenceId);
+        var reference = (await _referenceStore.FindAsync(published.SourceReferenceId))!;
+        var nodes = (await _store.FindAsync(published.ArtifactId))!.Nodes.ToDictionary(node => node.ExecutableNodeId);
 
-        Assert.Collection(
-            sources!.AuthoredInputs.OrderBy(input => input.ExecutableNodeId, StringComparer.Ordinal),
-            note =>
-            {
-                Assert.Equal(("note-one", nameof(DeclaredInputsActivity.Note)), (note.ExecutableNodeId, note.InputKey));
-                Assert.True(note.IsSensitive);
-                Assert.Equal("redacted", note.AccessState);
-                Assert.Null(note.Value);
-            },
-            write =>
-            {
-                Assert.Equal(("write-one", "Text"), (write.ExecutableNodeId, write.InputKey));
-                Assert.False(write.IsSensitive);
-                Assert.Equal("allowed", write.AccessState);
-                Assert.Equal("one", write.Value!.Value.GetString());
-            });
+        Assert.Equal(
+            [("note-one", nameof(DeclaredInputsActivity.Note), true), ("write-one", "Text", false)],
+            reference.AuthoredInputs
+                .OrderBy(input => input.ExecutableNodeId, StringComparer.Ordinal)
+                .Select(input => (input.ExecutableNodeId, input.InputKey, nodes[input.ExecutableNodeId].InputBindings[input.InputKey].EffectivePolicy.HidesValue())));
     }
 
     [Fact]

@@ -11,10 +11,6 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed partial class ActivityDraftTestRunServiceTests
 {
-    [Fact]
-    public void Wrapper_handoff_preserves_the_original_twenty_argument_CLR_constructor() =>
-        Assert.Single(typeof(ActivityDraftTestRunService).GetConstructors(), constructor => constructor.GetParameters().Length == 20);
-
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task Wrapper_handoff_retries_one_native_winning_source_after_failure_before_or_after_atomic_write(bool afterWrite)
@@ -54,7 +50,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         var result = await fixture.Service.StartAsync(fixture.Request); Assert.Equal("DispatchAmbiguous", result.Status);
         Assert.Equal(winner.Identity, probe.Pins.Last()); Assert.Same(winner, await fixture.Artifacts.FindAsync(result.ArtifactId!));
         var source = (await fixture.References.FindAsync(result.SourceReferenceId!))!;
-        Assert.Equal("activity-test-wrapper:definition-1", source.DefinitionId); Assert.NotEqual(winner.Identity.DefinitionId, source.DefinitionId);
+        Assert.Equal("definition-1", source.DefinitionId); Assert.NotEqual(winner.Identity.DefinitionId, source.DefinitionId);
     }
 
     [Theory]

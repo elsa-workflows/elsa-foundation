@@ -63,8 +63,7 @@ public class ActivitiesPrimitivesFeature : IShellFeature
             services.AddSingleton(new WorkflowEventSourceRegistration());
             // Reserve the stable producer identity only. No external producer context or ingress port is installed.
             services.AddKeyedSingleton<StandaloneTriggerSourceDescriptor>(typeof(WorkflowEventSourceRegistration), EventSource);
-            services.AddScoped(_ => new StandaloneTriggerSourceCapability(EventSource, true)
-                { WorkflowIntentKind = PublishStimulusConstants.PublishStimulusIntentKind });
+            services.AddScoped(_ => new StandaloneTriggerSourceCapability(EventSource, true));
         }
     }
 

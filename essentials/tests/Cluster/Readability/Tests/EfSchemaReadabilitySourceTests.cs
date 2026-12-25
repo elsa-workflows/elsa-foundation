@@ -42,9 +42,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
         new("RuntimeKernelScheduleControl", Runtime, ["1.0.0", "1.1.0"]),
         new("RuntimeKernelScheduleOccurrence", Runtime, ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]),
         new(RuntimeOperationalStateEfModule.SchemaFamily, Runtime, [RuntimeOperationalStateEfModule.SchemaVersion, RuntimeOperationalStateEfModule.StandaloneScheduleSchemaVersion]),
-        // The adoption's checked chain retains the legacy reader while adding the durable-cohort format.
-        // Keep the predecessor literal independent of the discovered declaration so losing that reader fails here.
-        new(RuntimePostCommitOutboxEfModule.SchemaFamily, Runtime, ["1.0.0", RuntimePostCommitOutboxEfModule.StimulusSchemaVersion, RuntimePostCommitOutboxEfModule.SchemaVersion]),
+        new(RuntimePostCommitOutboxEfModule.SchemaFamily, Runtime, [RuntimePostCommitOutboxEfModule.SchemaVersion]),
         new("RuntimeRegisteredWaitAcknowledgment", Runtime, ["1.0.0"]),
         new(RuntimeTriggerBindingEfModule.SchemaFamily, Runtime, [RuntimeTriggerBindingEfModule.SchemaVersion, RuntimeTriggerBindingEfModule.SemanticReservationsSchemaVersion]),
         new(RuntimeWorkflowTestScopeEfModule.SchemaFamily, Runtime, [RuntimeWorkflowTestScopeEfModule.SchemaVersion]),
