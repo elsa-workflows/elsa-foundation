@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
 
@@ -66,7 +65,7 @@ public sealed class ScopedActivityResultHashTests
     }
 
     internal static string TemplateHash(ExecutableNode node) =>
-        ExecutableActivityTemplateBehaviorHasher.Compute(node,
+        ActivityTemplateHasher.Compute(node,
             [], [], [], [], "provider", new Dictionary<string, string>());
 
     internal static ExecutableNode Node(RuntimeActivityResultReference reference) =>

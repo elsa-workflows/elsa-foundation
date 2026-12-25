@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $testRelative = 'essentials/tests/Workflows/Runtime/KernelHost/Tests/WriteLineBoundInputExecutionTests.cs'
-$sourceRelative = 'essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activities/WriteLine.cs'
+$sourceRelative = 'essentials/src/Activities/Primitives/Activities/WriteLine.cs'
 $testPath = Join-Path $repoRoot ($testRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
 $sourcePath = Join-Path $repoRoot ($sourceRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
 $testProject = 'essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj'

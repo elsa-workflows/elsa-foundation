@@ -153,32 +153,21 @@ def generate():
                                           ("actor", "tenant-é", "other-actor", "operation"), ("operation", "tenant-é", "actor-é", "other-operation")]:
         add("decision-operation/" + label, assembly, owner, "OperationId", [dict(json=dict(tenantId=tenant, actorId=actor, operationId=operation))], [actor, operation], **extra)
     following = [
-        ("authoring-schema", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.AuthoringSchemaExporter", "ComputeFingerprint", "sha256:", "rawJson", {}),
-        ("authoring-json", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision", "JsonDigest", "", "rawJson", {}),
-        ("draft-state", "Elsa.Workflows.Design.Persistence.Core", "Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash", "Compute", "", "text", {}),
-        ("git-file", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "HashFile", "", "text", {}),
-        ("git-compact", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "Sha256Hex", "", "text", {}),
-        ("archive-json", "Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore", "Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore.EfReleaseArchiveStore`1", "JsonDigest", "", "utf8",
-         dict(declaringType="Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext", declaringAssembly="Elsa.Decisions.Persistence.EntityFrameworkCore")),
+        ("authoring-schema", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.AuthoringSchemaExporter", "ComputeFingerprint", "sha256:", "rawJson"),
+        ("authoring-json", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision", "JsonDigest", "", "rawJson"),
+        ("draft-state", "Elsa.Workflows.Design.Persistence.Core", "Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash", "Compute", "", "text"),
+        ("git-file", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "HashFile", "", "text"),
+        ("git-compact", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "Sha256Hex", "", "text"),
     ]
-    for label, assembly, owner, method, prefix, adapter, extra in following:
+    for label, assembly, owner, method, prefix, adapter in following:
         for name, raw in [*variants, ("root-null", "null")]:
-            add(f"{label}/{name}", assembly, owner, method, [{adapter: raw}], helper.load_json(raw), prefix, **extra)
+            add(f"{label}/{name}", assembly, owner, method, [{adapter: raw}], helper.load_json(raw), prefix)
         if adapter != "rawJson":
             rows.append(dict(name=label + "/malformed", assembly=assembly, type=owner, method=method, arguments=[{adapter: '{"x":'}],
-                             expectedException="Elsa.Workflows.Publishing.Releases.Persistence.Core.ReleaseArchiveStoreException" if label == "archive-json" else "System.Text.Json.JsonReaderException",
-                             **(dict(exceptionCode="archive_stored_content_invalid") if label == "archive-json" else {}), **extra))
+                             expectedException="System.Text.Json.JsonReaderException"))
     for raw in [None, ""]:
         add("draft-state/absent-" + ("null" if raw is None else "empty"), "Elsa.Workflows.Design.Persistence.Core", "Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash", "Compute",
             [dict(json=raw)], None, frame=b"")
-    archive = following[-1]
-    for name, raw in variants:
-        for kind in [1, 2]:
-            add(f"archive-content/{kind}-{name}", archive[1], archive[2], "ContentDigest", [dict(json=kind), dict(utf8=raw)],
-                helper.load_json(raw), frame=raw.encode() if kind == 2 else None, **archive[-1])
-    rows.append(dict(name="archive-content/invalid-kind", assembly=archive[1], type=archive[2], method="ContentDigest",
-                     arguments=[dict(json=3), dict(utf8="null")], expectedException="Elsa.Workflows.Publishing.Releases.Persistence.Core.ReleaseArchiveStoreException",
-                     exceptionCode="archive_stored_content_invalid", **archive[-1]))
     rows.append(dict(name="draft-state/whitespace-refused", assembly="Elsa.Workflows.Design.Persistence.Core", type="Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash",
                      method="Compute", arguments=[dict(text=" ")], expectedException="System.Text.Json.JsonReaderException"))
     for label, assembly, owner, method in [
@@ -308,23 +297,6 @@ def generate():
                          ('empty',dict(variables=[],rootActivity=None,inputs=[],outputs=[],strategyOptions=None))]:
         add('authoring-snapshot/' + label, 'Elsa.Workflows.Design.Api', 'Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision', 'Snapshot',
             [dict(json=value)], dict(variables=[],rootActivity=None,inputs=[],outputs=[],strategyOptions=None), returnField='Item2')
-    # Byte-facing verifiers must recognize canonical JSON while retaining physical byte-length checks.
-    base_digest = hashlib.sha256(helper.canonical(helper.load_json(variants[0][1])).encode()).hexdigest()
-    release = 'Elsa.Workflows.Publishing.Releases.Runtime'
-    for label, raw in variants:
-        actual_digest = hashlib.sha256(helper.canonical(helper.load_json(raw)).encode()).hexdigest()
-        descriptor = dict(kind='test',identity='identity-é',codec='test-json',codecVersion=1,payloadDigest='sha256:' + base_digest,byteLength=len(raw.encode()))
-        rows.append(dict(name='release-matches-bytes/' + label,assembly=release,type=release + '.RuntimeCapturedContentCache',method='MatchesBytes',
-            arguments=[dict(json=descriptor),dict(utf8=raw)],expected=actual_digest == base_digest))
-        payload = ('{"formatVersion":1,"content":' + raw.strip(' \t\r\n') + '}').encode()
-        digest = hashlib.sha256(helper.canonical(dict(formatVersion=helper.Number('1'),content=helper.load_json(raw))).encode()).hexdigest()
-        add('release-runtime-encode/' + label,release,release + '.ReleaseRuntimeArtifactCodec','Encode',
-            [dict(rawJson=raw),dict(text='test'),dict(text='identity-é'),dict(text='test-json'),dict(json=None),dict(json=None),dict(json=1)],
-            dict(formatVersion=1,content=helper.load_json(raw)),'sha256:',returnProperty='Descriptor.PayloadDigest',
-            returnMembers=dict(Descriptor=dict(kind='test',identity='identity-é',codec='test-json',codecVersion=1,payloadDigest='sha256:' + digest,byteLength=len(payload)),OwnerVersion=None))
-    for label, raw, expected_hash, length_delta in [('malformed','{',base_digest,0),('wrong-hash',variants[0][1],'0'*64,0),('wrong-length',variants[0][1],base_digest,1)]:
-        descriptor=dict(kind='test',identity='identity',codec='test-json',codecVersion=1,payloadDigest='sha256:' + expected_hash,byteLength=len(raw.encode()) + length_delta)
-        rows.append(dict(name='release-matches-bytes/' + label,assembly=release,type=release + '.RuntimeCapturedContentCache',method='MatchesBytes',arguments=[dict(json=descriptor),dict(utf8=raw)],expected=False))
     # Every signal collection participates, including ordered logs, nullable attributes and exact long counters.
     start, end = '2026-07-15T09:30:00+02:00', '2026-07-15T09:30:01+02:00'
     attrs = {'OwnerKey':'René','missing':None}
@@ -479,18 +451,6 @@ def generate():
         identity=hashlib.sha256(canonical(['user-task','run-é',effect]).encode()).hexdigest()
         rows.append(dict(name='user-task-identity/' + label,assembly='Elsa.UserTasks',type='Elsa.UserTasks.UserTaskWork',method='Identity',arguments=[dict(text='run-é'),dict(text=effect)],
             canonical=canonical(['user-task','run-é',effect]),expected='t' + identity[1:]))
-    # The real native-catalog receipt verifier checks canonical content but returns exact retained payload bytes.
-    for label,raw in variants:
-        digest='sha256:'+hashlib.sha256(helper.canonical(helper.load_json(raw)).encode()).hexdigest()
-        descriptor=dict(kind='workflow-executable',identity='fixture',codec='test-json',codecVersion=1,payloadDigest=digest,byteLength=len(raw.encode()))
-        rows.append(dict(name='native-catalog-payload/'+label,assembly='Elsa.Workflows.Publishing',type='Elsa.Workflows.Publishing.SourceCapture.NativeCatalogSourceMemberContributor',
-            method='ValidateCapturedPayload',arguments=[dict(utf8=raw),dict(json=descriptor),dict(json=4096)],expected=digest,expectedBytesHex=raw.encode().hex()))
-    for label,raw in [('malformed','{'),('wrong-hash',variants[0][1]),('wrong-length',variants[0][1]),('byte-limit',variants[0][1])]:
-        digest='sha256:' + ('0'*64 if label=='wrong-hash' else hashlib.sha256(helper.canonical(helper.load_json(variants[0][1])).encode()).hexdigest())
-        descriptor=dict(kind='workflow-executable',identity='fixture',codec='test-json',codecVersion=1,payloadDigest=digest,byteLength=len(raw.encode())+(1 if label=='wrong-length' else 0))
-        rows.append(dict(name='native-catalog-payload/'+label,assembly='Elsa.Workflows.Publishing',type='Elsa.Workflows.Publishing.SourceCapture.NativeCatalogSourceMemberContributor',
-            method='ValidateCapturedPayload',arguments=[dict(utf8=raw),dict(json=descriptor),dict(json=len(raw.encode())-1 if label=='byte-limit' else 4096)],
-            expected=None,expectedException='Elsa.Workflows.Publishing.Releases.Capture.Core.ReleaseCaptureException',exceptionCode='native_catalog_captured_member_conflict'))
     return rows
 
 

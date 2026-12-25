@@ -54,21 +54,6 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
             incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording, activationStrategy);
 
-    public bool MatchesHash(WorkflowExecutable executable)
-    {
-        ArgumentNullException.ThrowIfNull(executable);
-        if (executable.InputContract is not { } contract)
-            return false;
-
-        // A behavioral Decision pin that does not read never matches.
-        if (executable.Nodes.Any(node => node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.BehavioralKey) && ExecutableDecisionPinMetadata.Read(node.Metadata) is null))
-            return false;
-
-        return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies,
-            executable.OutputStorageDrivers, executable.ValueRecording, executable.ActivationStrategy), executable.Identity.ArtifactHash);
-    }
-
     private static string ComputeBehavioralHash(
         ExecutableNode rootActivity,
         WorkflowExecutableInputContract inputContract,

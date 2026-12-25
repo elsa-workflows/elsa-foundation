@@ -18,7 +18,7 @@ public sealed class JsonSourceRuleTests
         ["essentials/src/Activities/Contracts/ActivityInputOptions.cs"] = "The activity contract package references no Elsa package.",
         ["essentials/src/Activities/Testing/ActivityConformance.cs"] = "The activity test kit references only the contract package.",
         ["essentials/src/Cli/Worker/WorkerJson.cs"] = "The CLI worker protocol is shared with a process that loads no Elsa package.",
-        ["essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activities/LogTemplate.cs"] = "Writes log text, not JSON data: characters stay as they are.",
+        ["essentials/src/Activities/Primitives/Activities/LogTemplate.cs"] = "Writes log text, not JSON data: characters stay as they are.",
         ["essentials/src/ActorFoundation/BuiltIn/Durable/DurableKeyJson.cs"] = "The actor foundation owns its storage format and references no serialization package.",
         ["essentials/src/ActorFoundation/BuiltIn/Durable/FoundationRootCreator.cs"] = "The actor foundation references no serialization package; the keyed hash names a new actor.",
         ["essentials/src/ActorFoundation/BuiltIn/Durable/JobResultEncoding.cs"] = "The actor foundation owns its storage format and references no serialization package.",

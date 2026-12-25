@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Workflows.Runtime.Services.Executables;
 
 /// <summary>Default scope-based coordinator for executable retention-root writes.</summary>
-public sealed partial class WorkflowExecutableRootWriteLeaseManager(
+public sealed class WorkflowExecutableRootWriteLeaseManager(
     IWorkflowExecutableStore executableStore,
     IOptions<WorkflowExecutableGarbageCollectionOptions> options,
     TimeProvider timeProvider,
@@ -66,8 +66,7 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
         string leaseId,
         Func<IReadOnlyList<WorkflowExecutableRootWriteLease>, CancellationToken, ValueTask> write,
         CancellationToken cancellationToken,
-        bool verifyBeforeWrite = false,
-        BoundedSourceLease? boundedSource = null)
+        bool verifyBeforeWrite = false)
     {
         var orderedArtifactIds = artifactIds
             .Select(artifactId =>
@@ -92,13 +91,12 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
             foreach (var artifactId in orderedArtifactIds)
             {
                 var now = timeProvider.GetUtcNow();
-                var lease = boundedSource is null ? await executableStore.TryAcquireRootWriteLeaseAsync(
+                var lease = await executableStore.TryAcquireRootWriteLeaseAsync(
                     artifactId,
                     leaseId,
                     now.Add(duration),
                     now,
-                    cancellationToken) : await boundedSource.Store.TryAcquireAsync(artifactId, leaseId, now.Add(duration), now,
-                        boundedSource.Scope, boundedSource.Limits, cancellationToken);
+                    cancellationToken);
                 if (lease is null)
                     throw new WorkflowExecutableRootWriteLeaseUnavailableException(artifactId, leaseId);
                 if (verifyBeforeWrite && (lease.ArtifactId != artifactId || lease.LeaseId != leaseId ||
@@ -115,8 +113,7 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
                 {
                     var now = timeProvider.GetUtcNow();
                     var expiresAt = now.Add(duration);
-                    if (!(boundedSource is null ? await executableStore.RenewRootWriteLeaseAsync(lease, expiresAt, now, cancellationToken) :
-                        await boundedSource.Store.RenewAsync(lease, expiresAt, now, boundedSource.Scope, boundedSource.Limits, cancellationToken)))
+                    if (!await executableStore.RenewRootWriteLeaseAsync(lease, expiresAt, now, cancellationToken))
                         throw new WorkflowExecutableRootWriteLeaseLostException(lease.ArtifactId, lease.LeaseId);
                     grantDeadlines[lease.ArtifactId] = expiresAt;
                 }
@@ -125,7 +122,7 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
         }
         catch
         {
-            await ReleaseAllAsync(leases, boundedSource);
+            await ReleaseAllAsync(leases);
             throw;
         }
 
@@ -138,7 +135,7 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
         try
         {
             deadlineGuard = verifyBeforeWrite ? new LeaseDeadlineGuard(grantDeadlines, leaseId, timeProvider, writeCancellation) : null;
-            renewalTask = RenewUntilStoppedAsync(leases, duration, renewalStop.Token, writeCancellation, deadlineGuard, boundedSource);
+            renewalTask = RenewUntilStoppedAsync(leases, duration, renewalStop.Token, writeCancellation, deadlineGuard);
             deadlineGuard?.ThrowIfLost();
             await write(Array.AsReadOnly(leases.ToArray()), writeCancellation.Token);
         }
@@ -164,7 +161,7 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
             }
 
             if (deadlineGuard is not null) await deadlineGuard.ObserveCancellationAsync();
-            await ReleaseAllAsync(leases, boundedSource);
+            await ReleaseAllAsync(leases);
         }
 
         var leaseFailure = CombineFailures(renewalFailure, deadlineGuard?.GetFailure());
@@ -256,8 +253,7 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
         TimeSpan duration,
         CancellationToken stopToken,
         CancellationTokenSource writeCancellation,
-        LeaseDeadlineGuard? deadlineGuard = null,
-        BoundedSourceLease? boundedSource = null)
+        LeaseDeadlineGuard? deadlineGuard = null)
     {
         try
         {
@@ -269,11 +265,11 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
                 {
                     var now = timeProvider.GetUtcNow();
                     var expiresAt = now.Add(duration);
-                    var renewed = boundedSource is null ? await executableStore.RenewRootWriteLeaseAsync(
+                    var renewed = await executableStore.RenewRootWriteLeaseAsync(
                         lease,
                         expiresAt,
                         now,
-                        stopToken) : await boundedSource.Store.RenewAsync(lease, expiresAt, now, boundedSource.Scope, boundedSource.Limits, stopToken);
+                        stopToken);
 
                     if (renewed)
                     {
@@ -399,14 +395,13 @@ public sealed partial class WorkflowExecutableRootWriteLeaseManager(
     // A release only shortens a lease that would otherwise expire on its own, so it never decides the outcome: a write
     // that succeeded stays a success, and a failed write surfaces its own exception. A lease that could
     // not be released holds its artifact from collection until it expires.
-    private async ValueTask ReleaseAllAsync(IEnumerable<WorkflowExecutableRootWriteLease> leases, BoundedSourceLease? boundedSource = null)
+    private async ValueTask ReleaseAllAsync(IEnumerable<WorkflowExecutableRootWriteLease> leases)
     {
         foreach (var lease in leases.Reverse())
         {
             try
             {
-                if (boundedSource is null) await executableStore.ReleaseRootWriteLeaseAsync(lease, CancellationToken.None);
-                else await boundedSource.Store.ReleaseAsync(lease, boundedSource.Scope, boundedSource.Limits, CancellationToken.None);
+                await executableStore.ReleaseRootWriteLeaseAsync(lease, CancellationToken.None);
             }
             catch (Exception exception)
             {

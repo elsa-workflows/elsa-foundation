@@ -83,7 +83,7 @@ public sealed class MappingRefusalTests
         // A withheld literal carries no value in the executable: it is not an unset or null wait, so it may be true.
         var type = new ValueTypeDescriptor("Boolean");
         var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
-            literal: ValueEnvelope.Withheld(type, new WithheldValue(WithheldValueKind.PolicyRequiresEncryption),
+            literal: ValueEnvelope.Withheld(type, new WithheldValue(WithheldValueKind.Sensitive),
                 new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true, requiresEncryption: true)));
 
         var refused = Refused(Node("dispatch", Types.Dispatch,

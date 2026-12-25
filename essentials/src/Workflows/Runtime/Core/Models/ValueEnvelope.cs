@@ -80,24 +80,13 @@ public sealed record ValueEnvelope
 
     /// <summary>
     /// An envelope that records why a value is not here instead of the value: a secret reference that only activation
-    /// may resolve, or a value whose policy requires encryption. It carries no inline, external, or transient payload.
+    /// may resolve, or a sensitive value. It carries no inline, external, or transient payload.
     /// </summary>
     public static ValueEnvelope Withheld(ValueTypeDescriptor type, Models.WithheldValue withheld, ValueProtectionPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(withheld);
         return new(type, ValuePresence.Withheld, null, null, policy, withheld);
     }
-
-    /// <summary>
-    /// The one predicate for values that require encryption: true when this envelope holds a present value that phase 0 may not persist,
-    /// because its own policy, or <paramref name="destinationPolicy"/> when one is given, requires encryption. Phase 0 has
-    /// no encryption at rest, so the in-tree producers withhold such a value before storing it, a destination with no
-    /// withheld form refuses it, and the checkpoint-commit backstop refuses a commit that still carries one as an inline
-    /// or external payload.
-    /// </summary>
-    /// <remarks>A method, not a property, so it is never serialized or hashed with the envelope.</remarks>
-    public bool HoldsValueRequiringEncryption(ValueProtectionPolicy? destinationPolicy = null) =>
-        Presence == ValuePresence.Present && (Policy.RequiresEncryption || destinationPolicy?.RequiresEncryption == true);
 
     public ValueEnvelope Retype(ValueTypeDescriptor targetType) =>
         new(targetType, Presence, InlineValue, ExternalReference, Policy, TransientResource, WithheldValue);
@@ -144,9 +133,6 @@ public enum WithheldValueKind
     /// <summary>A secret reference. Its value is never persisted; only activation may resolve it.</summary>
     SecretReference,
 
-    /// <summary>A value whose effective policy requires encryption. It cannot be recovered.</summary>
-    PolicyRequiresEncryption,
-
     /// <summary>A value that is marked sensitive, or that was computed from a secret or sensitive value.</summary>
     Sensitive
 }
@@ -173,12 +159,6 @@ public sealed record WithheldValue
 
     public static WithheldValue SecretReference(RuntimeSecretReference secret, ValueConversionPlan? conversionPlan) =>
         new(WithheldValueKind.SecretReference, secret, conversionPlan);
-
-    /// <summary>
-    /// The marker that stands in for a present value whose policy requires encryption (see
-    /// <see cref="ValueEnvelope.HoldsValueRequiringEncryption"/>). It carries nothing of the value.
-    /// </summary>
-    public static WithheldValue PolicyRequiresEncryption() => new(WithheldValueKind.PolicyRequiresEncryption);
 
     /// <summary>The marker of a value that is sensitive, or was computed from a sensitive value.</summary>
     public static WithheldValue Sensitive() => new(WithheldValueKind.Sensitive);
@@ -239,8 +219,7 @@ public sealed record ValueProtectionPolicy
 
     /// <summary>
     /// True when inspection must not show a value under this policy: it is sensitive or requires encryption.
-    /// The declared policy type has the same rule as <c>ActivityValuePolicy.HidesValue</c>. Unlike
-    /// <see cref="ValueEnvelope.HoldsValueRequiringEncryption"/>, it judges a policy alone, with no value present.
+    /// The declared policy type has the same rule as <c>ActivityValuePolicy.HidesValue</c>.
     /// </summary>
     public bool HidesValue() => IsSensitive || RequiresEncryption;
 

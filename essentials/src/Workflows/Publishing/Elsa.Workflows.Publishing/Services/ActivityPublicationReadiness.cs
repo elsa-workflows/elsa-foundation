@@ -3,7 +3,6 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Publishing.Core.Services;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -43,5 +42,5 @@ public sealed class ActivityPublicationReadiness(
     }
 
     public string Fingerprint(string artifactHash, IEnumerable<RuntimeRequirement> runtime, IEnumerable<RuntimeStorageDriverRequirement> storage) =>
-        ExecutableActivityTemplateBehaviorHasher.ComputeCanonicalValueHash(new { artifactHash, Runtime = RuntimeReadiness(runtime), Storage = StorageReadiness(storage) });
+        ActivityTemplateHasher.ComputeCanonicalValueHash(new { artifactHash, Runtime = RuntimeReadiness(runtime), Storage = StorageReadiness(storage) });
 }

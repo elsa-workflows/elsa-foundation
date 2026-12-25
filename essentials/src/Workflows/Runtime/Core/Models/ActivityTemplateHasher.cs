@@ -1,7 +1,3 @@
-using System.Security.Cryptography;
-using System.Text.Json;
-using Elsa.Workflows.Runtime.Core.Models;
-
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Single canonical behavioral hash for every executable activity template provider.</summary>
@@ -31,7 +27,4 @@ public static class ActivityTemplateHasher
     }
 
     public static string ComputeCanonicalValueHash(object value) => "sha256:" + Elsa.Serialization.Core.JsonHashInput.Hash(value);
-
-    /// <summary>Hashes parsed JSON through the shared canonical input.</summary>
-    public static string ComputeCanonicalValueHash(JsonElement value) => "sha256:" + Elsa.Serialization.Core.JsonHashInput.Hash(value);
 }

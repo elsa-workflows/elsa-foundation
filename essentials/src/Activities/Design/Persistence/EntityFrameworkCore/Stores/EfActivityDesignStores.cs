@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,7 +13,6 @@ using Elsa.Activities.Design.Persistence.Core.Exceptions;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Primitives.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Persistence.EntityFramework;
@@ -30,7 +28,7 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
 /// context is deliberately used for a command so EF's transaction is the atomic boundary across
 /// the A01-A21 tables. Complex provider payloads remain opaque JSON and never become provider SQL.
 /// </summary>
-public sealed partial class EfActivityDesignStores(
+public sealed class EfActivityDesignStores(
     ActivitiesDesignDbContext db,
     IPersistenceAccessContextAccessor? accessContextAccessor = null,
     IDesignAtomicWriter? atomicWriter = null,
