@@ -22413,9 +22413,9 @@
       "sub_domain": "-",
       "role": "feature/implementation",
       "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
+      "packable": true,
+      "package_id": "Elsa3.Migration.Cli",
+      "line": "B",
       "edges": [
         {
           "type": "internal",
@@ -22431,6 +22431,191 @@
           "type": "external",
           "id": "System.CommandLine",
           "version": "2.0.8"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Acornima",
+          "version": "1.6.1"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells.AspNetCore",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells.AspNetCore.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "CShells.Nuplane",
+          "version": "0.0.36"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Cronos",
+          "version": "0.13.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "DistributedLock.FileSystem",
+          "version": "1.0.3"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Fluid.Core",
+          "version": "2.31.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Jint",
+          "version": "4.9.1"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.AspNetCore.OpenApi",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Data.SqlClient",
+          "version": "7.0.2"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Data.Sqlite",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.EntityFrameworkCore",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.EntityFrameworkCore.InMemory",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.EntityFrameworkCore.Relational",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.EntityFrameworkCore.SqlServer",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.EntityFrameworkCore.Sqlite",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Resilience",
+          "version": "10.3.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.OpenApi",
+          "version": "2.7.5"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "MySql.Data",
+          "version": "26.7.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "MySql.EntityFrameworkCore",
+          "version": "10.0.9"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Newtonsoft.Json",
+          "version": "13.0.4"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Npgsql",
+          "version": "10.0.3"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
+          "version": "10.0.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Nuplane",
+          "version": "0.0.15"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Nuplane.Admin",
+          "version": "0.0.15"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Nuplane.Loading",
+          "version": "0.0.15"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Nuplane.Loading.Abstractions",
+          "version": "0.0.15"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Nuplane.Sources.Directory",
+          "version": "0.0.15"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "OpenIddict.Abstractions",
+          "version": "7.5.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "OpenIddict.AspNetCore",
+          "version": "7.5.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "OpenIddict.EntityFrameworkCore",
+          "version": "7.5.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "SQLitePCLRaw.bundle_e_sqlite3",
+          "version": "3.0.3"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "System.Security.Cryptography.Pkcs",
+          "version": "9.0.21"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "ValenceWorks.MinimalEndpoints",
+          "version": "1.0.0"
         }
       ]
     },
