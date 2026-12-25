@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { keepPreviousData, useInfiniteQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { StudioHttpError } from "./index";
 
 /**
@@ -21,7 +21,9 @@ export function useStudioListError(queryKey: QueryKey, error: Error | null) {
 
 /**
  * Reads a list that the server returns in parts, and returns the props that `StudioCollectionPage` takes for it.
- * Put everything that selects items, such as the search, in the key. A refresh reloads every part already loaded.
+ * Put everything that selects items in the key, the search and filters together as its last part. While a new last
+ * part loads, the items stay. A change before it, such as another folder or view, is another list and starts empty.
+ * A refresh reloads every part already loaded.
  * `pages` are the server's answers, for what they tell beside the items.
  */
 export function useStudioPagedCollection<Page extends { items: { id: string }[]; next?: string | null }>(
@@ -34,7 +36,7 @@ export function useStudioPagedCollection<Page extends { items: { id: string }[];
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
     getNextPageParam: page => page.next || undefined,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => query && isSameList(query.queryKey, key) ? previous : undefined,
     // Coming back to the page or to a view shows every part that was loaded before while it reloads.
     staleTime: 0,
     retry: false
@@ -50,4 +52,8 @@ export function useStudioPagedCollection<Page extends { items: { id: string }[];
     onRefresh: async () => { await query.refetch(); },
     paging: { loadingMore: query.isFetchingNextPage, onLoadMore: pages.at(-1)?.next ? () => void query.fetchNextPage() : undefined }
   };
+}
+
+function isSameList(previous: readonly string[], key: readonly string[]) {
+  return previous.slice(0, -1).join("\n") === key.slice(0, -1).join("\n");
 }

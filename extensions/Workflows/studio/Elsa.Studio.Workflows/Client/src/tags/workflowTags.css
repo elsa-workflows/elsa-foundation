@@ -32,3 +32,6 @@
 @media (max-width: 700px) {
   .wf-tag-form :is(input, textarea, select) { font-size: 16px; }
 }
+
+.wf-tag-filters { display: grid; gap: 8px; }
+.wf-tag-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }

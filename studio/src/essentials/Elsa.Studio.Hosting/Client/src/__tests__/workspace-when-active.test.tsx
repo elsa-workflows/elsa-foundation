@@ -73,4 +73,14 @@ describe("useStudioWorkspaceWhenActive", () => {
     whenActive(ran);
     expect(ran).toHaveBeenCalledTimes(1);
   });
+
+  it("runs nothing once the user left the screen", async () => {
+    let whenActive: (action: () => void) => void = () => {};
+    function Screen() { whenActive = useStudioWorkspaceWhenActive(); return null; }
+    await update(() => root.render(<Screen />));
+    await update(() => root.render(null));
+    const ran = vi.fn();
+    whenActive(ran);
+    expect(ran).not.toHaveBeenCalled();
+  });
 });

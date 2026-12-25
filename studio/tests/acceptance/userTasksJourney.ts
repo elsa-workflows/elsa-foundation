@@ -135,11 +135,11 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     await expect(page.getByRole("searchbox", { name: "Search tasks", exact: true })).toBeVisible();
     await page.goto(studioBackendLink(page, "/user-tasks/forms"));
     const formTable = page.getByRole("table", { name: "Task forms", exact: true });
-    const publishedForm = formTable.getByRole("row", { name: `Open reusable task form ${form.name}`, exact: true });
+    const publishedForm = formTable.getByRole("row").filter({ has: page.getByRole("link", { name: form.name, exact: true }) });
     await expect(publishedForm.getByText(form.id, { exact: true })).toBeVisible();
-    await expect(publishedForm.getByText("Published · v1", { exact: true })).toBeVisible();
+    await expect(publishedForm.getByText("Published", { exact: true })).toBeVisible();
     await capture(page, info, "task-forms");
-    await publishedForm.press("Enter");
+    await publishedForm.getByRole("link").press("Enter");
     await page.getByRole("tab", { name: "Versions", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Published version 1", exact: true })).toBeVisible();
     const fields = page.getByLabel("Published form versions preview", { exact: true });

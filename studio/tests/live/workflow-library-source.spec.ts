@@ -41,7 +41,7 @@ test("source reconciliation preserves manual library organization", async ({ pag
 
   if (phase === "initial") {
     await row.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
-    await page.getByRole("menuitem", { name: "Move to folder…", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Move to folder", exact: true }).click();
     const move = page.getByRole("dialog", { name: "Move workflow definitions", exact: true });
     await move.getByRole("radio", { name: `${prefix} finance`, exact: true }).check();
     await move.getByRole("button", { name: "Move", exact: true }).click();
@@ -50,7 +50,7 @@ test("source reconciliation preserves manual library organization", async ({ pag
   const organizationResponse = page.waitForResponse(value => value.request().method() === "GET" &&
     new URL(value.url()).pathname.endsWith(`/definitions/${definitionId}/organization`));
   await row.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Edit tags…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit tags", exact: true }).click();
   const response = await organizationResponse;
   let organization = await response.json() as Organization;
   const dialog = page.getByRole("dialog", { name: `Tags for ${name}`, exact: true });

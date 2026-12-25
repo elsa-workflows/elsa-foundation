@@ -105,6 +105,19 @@ describe("StudioCollectionPage", () => {
     expect(host.textContent).toContain("No secrets in this view");
   });
 
+  it("names the chosen part on the button of the panel, and closes the panel after a choice", () => {
+    const aside = { label: "Folders", value: "All", content: (close: () => void) => <button onClick={close}>Finance</button> };
+    const host = render({ aside });
+    const toggle = () => host.querySelector("aside button")!;
+    flushSync(() => (toggle() as HTMLElement).click());
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    flushSync(() => buttons(host, "Finance")[0].click());
+    expect(document.activeElement).toBe(toggle());
+    update({ aside: { ...aside, value: "Finance" } });
+    expect(toggle().textContent).toBe("Folders: Finance");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("tells how many items are loaded when the server doesn't tell the total", () => {
     const host = render({ items: secrets, paging: { onLoadMore() {} } });
     expect(host.querySelector("footer")?.textContent).toBe("2 secrets loadedLoad more");
@@ -139,7 +152,7 @@ describe("StudioCollectionPage", () => {
     expect(document.activeElement).toBe(host.querySelector("section"));
     update({ items: secrets });
 
-    const selection = { selected: new Set(["2"]), onChange() {}, getLabel: (secret: Secret) => secret.name, actions: null };
+    const selection = { selected: new Set(["2"]), onChange() {}, getLabel: (secret: Secret) => secret.name, actions: () => null };
     update({ selection });
     buttons(host, "Clear selection")[0].focus();
     update({ selection: { ...selection, selected: new Set() } });
@@ -149,9 +162,9 @@ describe("StudioCollectionPage", () => {
     update({ items: secrets.slice(1) });
     expect(document.activeElement).toBe(results);
 
-    update({ selection: { ...selection, actions: <button>Delete</button> } });
+    update({ selection: { ...selection, actions: () => <button>Delete</button> } });
     buttons(host, "Delete")[0].focus();
-    update({ selection: { ...selection, actions: <button disabled>Delete</button> } });
+    update({ selection: { ...selection, actions: () => <button disabled>Delete</button> } });
     expect(document.activeElement).toBe(results);
   });
 
@@ -180,7 +193,7 @@ describe("StudioCollectionPage", () => {
     const onOpen = vi.fn();
     const onChange = vi.fn();
     const items = [...secrets, { id: "3", name: "locked", status: "Active" }];
-    const selection = { selected: new Set<string>(), onChange, getLabel: (secret: Secret) => secret.name, canSelect: (secret: Secret) => secret.name !== "locked", actions: <button>Delete</button> };
+    const selection = { selected: new Set<string>(), onChange, getLabel: (secret: Secret) => secret.name, canSelect: (secret: Secret) => secret.name !== "locked", actions: () => <button>Delete</button> };
     const host = render({ items, onOpen, selection });
     const box = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
     expect(buttons(host, "Delete")).toHaveLength(0);
@@ -195,6 +208,9 @@ describe("StudioCollectionPage", () => {
     expect(host.textContent).toContain("1 secret selected");
     expect(buttons(host, "Delete")).toHaveLength(1);
     expect(box("Select all loaded items")!.indeterminate).toBe(true);
+
+    update({ items: items.slice(0, 1), selection: { ...selection, selected: new Set(["2"]) } });
+    expect(buttons(host, "Delete")).toHaveLength(0);
   });
 
   it("keeps focus in the page when Try again disappears, unless the user moved on", () => {

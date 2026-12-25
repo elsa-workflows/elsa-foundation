@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { localDateTimeToIso, resolveStudioTimeZone, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
@@ -51,10 +51,11 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   };
 
   const deletable = useQuery({ queryKey: ["workflow-run-deletion", context.baseUrl], retry: false, queryFn: () => supportsWorkflowInstanceDeletion(context) }).data ?? false;
-  // A host that does not count incidents can neither show nor filter by them.
-  const countsIncidents = useQuery({ queryKey: ["workflow-run-health", context.baseUrl], retry: false, queryFn: () => supportsWorkflowInstanceHealthFilter(context) }).data ?? false;
-  const list = useStudioPagedCollection(["workflow-runs", context.baseUrl, runListPath(location), resolveStudioTimeZone(timeZone)], async (cursor, signal) => {
-    const request = { ...location, from: toUtc(location.from), to: toUtc(location.to), take: partSize };
+  const countsIncidents = useQuery({ queryKey: ["workflow-run-health", context.baseUrl], retry: false, queryFn: () => supportsWorkflowInstanceHealthFilter(context) }).data;
+  // A host that does not count incidents can neither show nor filter by them, also when a link asks for it.
+  const applied = countsIncidents === false ? { ...location, incidentHealth: "" } : location;
+  const list = useStudioPagedCollection(["workflow-runs", context.baseUrl, applied.incidentHealth, resolveStudioTimeZone(timeZone), runListPath(applied)], async (cursor, signal) => {
+    const request = { ...applied, from: toUtc(location.from), to: toUtc(location.to), take: partSize };
     let page = await listWorkflowInstances(context, { ...request, cursor }, signal);
     // The server searches a limited number of runs at a time, which can leave a whole part empty.
     while (!page.items.length && page.nextCursor) page = await listWorkflowInstances(context, { ...request, cursor: page.nextCursor }, signal);
@@ -73,9 +74,9 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
 
   const canManage = (run: Run) => run.canManage !== false;
   const busy = deleting || cancellation.pending !== null;
-  const chosen = useMemo(() => runs.filter(run => selected.has(run.id)), [runs, selected]);
   const clearFeedback = () => { setDeletion(null); cancellation.clearFeedback(); };
-  const open = (run: Run) => navigate(`/workflows/instances/${encodeURIComponent(run.id)}?${new URLSearchParams({ returnTo: runListPath(location) })}`);
+  const pathOf = (run: Run) => `/workflows/instances/${encodeURIComponent(run.id)}?${new URLSearchParams({ returnTo: runListPath(location) })}`;
+  const open = (run: Run) => navigate(pathOf(run));
 
   const remove = async (targets: Run[]) => {
     clearFeedback();
@@ -127,14 +128,14 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     ]}
     selection={deletable ? {
       selected, onChange: setSelected, getLabel: labelOf, canSelect: canManage,
-      actions: <StudioButton variant="danger" disabled={busy} onClick={() => void remove(chosen)}>{deleting ? "Deleting…" : "Delete"}</StudioButton>
+      actions: chosen => <StudioButton variant="danger" disabled={busy} onClick={() => void remove(chosen)}>{deleting ? "Deleting…" : "Delete"}</StudioButton>
     } : undefined}
     rowActions={{ getLabel: labelOf, getItems: getActions }}
     notice={deletion ? <DeletionResult {...deletion} />
       : cancellation.feedback ? <StudioAlert tone={cancellation.feedback.tone === "error" ? "danger" : "info"}>{cancellation.feedback.text}</StudioAlert> : undefined}
     empty={{ icon: <Activity size={20} />, description: "Run a published workflow to see it here." }}
     columns={[
-      { id: "workflow", header: "Workflow", render: run => <StudioLink className="studio-row-link" href={`/workflows/instances/${encodeURIComponent(run.id)}`} navigateToStudioPath={() => open(run)}>{nameOf(run)}</StudioLink> },
+      { id: "workflow", header: "Workflow", render: run => <StudioLink className="studio-row-link" href={pathOf(run)} navigateToStudioPath={() => open(run)}>{nameOf(run)}</StudioLink> },
       { id: "started", header: "Started", render: run => <StudioTimestamp value={run.startedAt ?? run.createdAt} format="date-time" /> },
       { id: "status", header: "Status", kind: "status", render: run => <WorkflowStatusBadge status={run.status} subStatus={run.subStatus} /> },
       ...(countsIncidents ? [{ id: "health", header: "Health", render: (run: Run) => <RunHealth run={run} /> }] : []),

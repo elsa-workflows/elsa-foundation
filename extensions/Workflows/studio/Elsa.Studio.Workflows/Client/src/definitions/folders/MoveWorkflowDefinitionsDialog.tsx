@@ -17,11 +17,7 @@ export function MoveWorkflowDefinitionsDialog({ context, definitionIds, onClose,
   const [destinationId, setDestinationId] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
-  const { roots, children, continuations, loadedKeys, loadingKeys, loadFailures, loadPage } = useWorkflowFolderTree({
-    context,
-    unavailableMessage: "Workflow folders are not available for this server."
-  });
-
+  const { roots, children, continuations, loadedKeys, loadingKeys, loadFailures, loadPage } = useWorkflowFolderTree({ context });
 
   useEffect(() => {
     void loadPage();
