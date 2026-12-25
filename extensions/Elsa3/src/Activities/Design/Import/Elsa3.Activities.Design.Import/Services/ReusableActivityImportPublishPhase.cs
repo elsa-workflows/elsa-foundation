@@ -102,7 +102,7 @@ public sealed class ReusableActivityImportPublishPhase(
             }
 
             var outcome = await publisher.PublishAsync(
-                new(draft.Id, draft.Revision, head, version.Version, version.Id, $"elsa3-import:{operationKey}:{version.Id}", version.TenantId),
+                new(draft.Id, draft.Revision, head, version.Version, $"elsa3-import:{operationKey}:{version.Id}", version.TenantId),
                 cancellationToken);
             return outcome.Published
                 ? new(version.Id, version.SourceVersionId, ReusableActivityPublicationStatus.Published)

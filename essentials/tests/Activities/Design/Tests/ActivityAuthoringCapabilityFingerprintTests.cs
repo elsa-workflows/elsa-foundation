@@ -51,7 +51,7 @@ public sealed class ActivityAuthoringCapabilityFingerprintTests
         Assert.NotEqual(
             $"sha256:{Convert.ToHexString(SHA256.HashData(legacyBytes)).ToLowerInvariant()}",
             view.SnapshotFingerprint);
-        Assert.True(view.SnapshotFingerprint == "sha256:96741292102611b35fb87071b3d4863d0d1ea0aa909f530877d04aab684583cc",
+        Assert.True(view.SnapshotFingerprint == "sha256:ac1557fb991dab8342362eaafdea8ef7ff519cc02ebf77e1ae52f4cda4e26c78",
             "First-stable hash freeze: changes require an explicit identity/migration decision. Actual: " + view.SnapshotFingerprint);
     }
 

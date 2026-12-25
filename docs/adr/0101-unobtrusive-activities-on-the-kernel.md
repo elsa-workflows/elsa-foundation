@@ -124,7 +124,9 @@ key and version, and the registry resolves that pin by one rule:
 the API, is `{type key}@{version}` without build metadata, for example `Elsa.WriteLine@4.0.0`; people write these files
 by hand, so this form is fixed from 4.0 on. When a host loads a file, it replaces each pin by the installed version the
 rule above gives, so a file runs on every build that can run its published workflow. A reusable activity keeps the exact
-version its author gave it. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
+version its author gave it. Studio makes its type key from the display name alone, so every host gives the same key, and
+the key never changes after creation (#7203). A host that edits an activity in Studio takes no version of it from a file,
+and a version that is already on a host with other content is refused; nothing is replaced. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
 release of that line, so files they write load there too. An activity's own `[Version]` is part of this contract: its
 major must not change between releases without keeping the earlier major registered and in the catalog. An id has at
 most 128 characters.

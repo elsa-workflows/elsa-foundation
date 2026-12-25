@@ -17,7 +17,7 @@ public interface IActivityDefinitionHasher
 }
 ```
 
-Plan-stage decision: take both the definition AND the most recent version as inputs, since the hash needs to capture both identity-level fields (display metadata) and version-level fields (descriptor, inputs/outputs/design facets). Default impl combines a stable hash (e.g. SHA-256) over the canonicalised JSON of both inputs.
+The hash covers the type key and the version's content (descriptor, inputs/outputs/design facets). The definition's name, category and description are left out: they can change after a version is published, and the version stays the same. Default impl combines a stable hash (e.g. SHA-256) over the canonicalised JSON of both inputs.
 
 ## Default implementation contract
 

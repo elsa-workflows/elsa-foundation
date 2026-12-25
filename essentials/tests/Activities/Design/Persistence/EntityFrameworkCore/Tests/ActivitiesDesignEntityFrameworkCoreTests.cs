@@ -6,6 +6,7 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Services;
+using Elsa.Activities.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
@@ -1923,6 +1924,44 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         Assert.Empty(await db.ActivityDefinitionDrafts.ToListAsync());
     }
 
+    [Theory]
+    [InlineData("tenant-a", "tenant-a", true)]
+    [InlineData("tenant-a", null, true)]
+    [InlineData(null, "tenant-a", true)]
+    [InlineData("tenant-a", "tenant-b", false)]
+    public async Task Sqlite_create_refuses_a_type_key_that_a_tenant_would_see_twice(string? firstTenant, string? secondTenant, bool refused)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ActivitiesDesignSqliteDbContext>().UseSqlite(connection).Options;
+        await using var db = new ActivitiesDesignSqliteDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        var store = new EfActivityDesignStores(db);
+        await store.ExecuteAsync(Create("first", firstTenant));
+
+        var fromStudio = Create("second", secondTenant);
+        var fromCatalog = Create("third", secondTenant).Definition;
+        var catalogVersion = Version(fromCatalog.Id, "third-v1", secondTenant);
+
+        if (refused)
+        {
+            Assert.Equal("elsa.user.greet", (await Assert.ThrowsAsync<ActivityTypeKeyTakenException>(() => store.ExecuteAsync(fromStudio))).ActivityTypeKey);
+            await Assert.ThrowsAsync<ActivityTypeKeyTakenException>(() => store.Execute(new DesignOperationKey("third"), fromCatalog, catalogVersion));
+        }
+        else
+            await store.Execute(new DesignOperationKey("third"), fromCatalog, catalogVersion);
+        Assert.Equal(refused ? 1 : 2, await db.ActivityDefinitions.CountAsync());
+
+        static CreateActivityDefinitionRequest Create(string id, string? tenantId)
+        {
+            return new(
+                new() { Id = id, TenantId = tenantId, ActivityTypeKey = "elsa.user.greet", Category = "Tests" },
+                new() { Id = id, DefinitionId = id, TenantId = tenantId, ContentAuthority = new(ActivityContentAuthorityKind.Design, WellKnownActivityContentAuthorities.Design) },
+                Draft($"{id}-draft", id, tenantId, 1),
+                Layout($"{id}-draft", tenantId, 1));
+        }
+    }
+
     [Fact]
     public async Task Sqlite_lifecycle_requires_expected_head_and_active_same_definition_replacement()
     {
@@ -2024,6 +2063,27 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
 
         var mismatched = ForkCandidateMaterial("mismatch", "other-source-version");
         await Assert.ThrowsAsync<ActivityForkCandidateStaleException>(() => store.ExecuteAsync(new SaveActivityForkCandidateRequest(mismatched)));
+    }
+
+    [Theory]
+    [InlineData("tenant-a")]
+    [InlineData(null)]
+    public async Task Sqlite_fork_apply_refuses_a_type_key_taken_after_the_review(string? ownerTenant)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ActivitiesDesignSqliteDbContext>().UseSqlite(connection).Options;
+        await using var db = new ActivitiesDesignSqliteDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        await SeedForkSourceAsync(db, ActivityContentAuthorityKind.ProviderSource);
+        var candidate = ForkCandidateMaterial();
+        var store = new EfActivityDesignStores(db, new TestAccess(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a"))));
+        await store.ExecuteAsync(new SaveActivityForkCandidateRequest(candidate));
+        db.ActivityDefinitions.Add(new() { Id = "taken", TenantId = ownerTenant, ActivityTypeKey = candidate.ReservedDefinition.ActivityTypeKey, Category = "Tests" });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await Assert.ThrowsAsync<ActivityForkCollisionException>(() => store.ExecuteAsync(ApplyFork(candidate, "apply-taken")));
     }
 
     [Fact]
@@ -2577,7 +2637,7 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         await db.SaveChangesAsync();
     }
 
-    private static ActivityDefinitionVersion Version(string definitionId, string id, string tenant, string semVer = "1.0.0") =>
+    private static ActivityDefinitionVersion Version(string definitionId, string id, string? tenant, string semVer = "1.0.0") =>
         new(semVer, definitionId) { Id = id, TenantId = tenant, ProviderKey = "provider", ProviderSchemaVersion = "1", ConsumerKey = "consumer", ConsumerSchemaVersion = "1", SourceKind = "test", SourceId = id };
 
     private static ActivityDefinitionDraft Draft(string id, string definitionId, string tenant, long revision, string? sourceVersionId = null) =>

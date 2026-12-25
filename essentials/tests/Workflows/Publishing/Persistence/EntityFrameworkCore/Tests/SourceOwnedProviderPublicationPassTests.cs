@@ -97,6 +97,25 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_type_key_that_a_tenant_already_uses_is_refused_and_the_other_versions_still_publish()
+    {
+        await using (var seed = PublishingNativeProvider.Sqlite.Design(activitiesDesign.ConnectionString, []))
+        {
+            seed.ActivityDefinitions.Add(new() { Id = "acme-own", TenantId = "acme", ActivityTypeKey = "Acme.Valid", Category = "Tests" });
+            await seed.SaveChangesAsync();
+        }
+        var diagnostics = new InMemoryActivityReconciliationDiagnosticStore();
+
+        await ReconcileAsync(diagnostics);
+
+        await using var design = PublishingNativeProvider.Sqlite.Design(activitiesDesign.ConnectionString, []);
+        Assert.Equal("acme-own", (await design.ActivityDefinitions.AsNoTracking().SingleAsync()).Id);
+        var refusals = diagnostics.List().ToDictionary(entry => TypeKeyOf(entry.Key), entry => Assert.Single(entry.Value).Code);
+        Assert.Equal("activity.source.type-key-taken", refusals["Acme.Valid"]);
+        Assert.Equal(3, refusals.Count);
+    }
+
+    [Fact]
     public async Task Reconciler_startup_with_publishing_keeps_the_shell_scope_and_writes_null_tenant_catalog_rows()
     {
         var access = new BindableAccess(PersistenceAccessContext.Scoped(new PersistenceScope(PersistenceScope.DefaultValue)));
@@ -335,6 +354,7 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
                 WorkflowReconciliationPass.Serializer,
                 [new Source()])),
             Options.Create(new ActivityVersionReconcilerOptions()),
+            stores,
             stores,
             stores,
             stores,

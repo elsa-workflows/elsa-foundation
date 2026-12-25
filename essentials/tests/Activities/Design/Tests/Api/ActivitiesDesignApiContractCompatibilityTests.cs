@@ -111,6 +111,7 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         typeof(CreateReusableActivityDraftRequest),
         typeof(CreateReusableActivityDraftConflictCopy),
         typeof(DiscardReusableActivityDraft),
+        typeof(ExportReusableActivityVersion),
         typeof(GetActivityAuthoringCapabilities),
         typeof(GetActivityAvailabilitySettings),
         typeof(GetActivityDependencies),
@@ -194,7 +195,7 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
     [Fact]
     public void Every_contract_type_is_publicly_exported_by_the_api_assembly()
     {
-        Assert.Equal(119, ContractTypes.Length);
+        Assert.Equal(120, ContractTypes.Length);
 
         var apiAssembly = typeof(ActivitiesDesignApiFeature).Assembly;
 
@@ -287,7 +288,7 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // It moved for Result as an additive body init property on ActivityAuthoringDescriptorView (#6707): the type publication
         // pins for a CLR activity's whole result ($result), reusing ActivityTypeReferenceView; no new contract type.
         // #6466 removes SupportsNull from ActivityContractTypeCapabilityView: an authored member accepts null whatever its type.
-        Assert.Equal("0b442f233ad541dfc938be7d528f55a2bce785f153db3404dfbea902b4e718f0", PublicShapeHash(ContractTypes));
+        Assert.Equal("dc0344bdb2a243a478258cefe85c7fc2814a55353ea5142c383e7a2054682a2a", PublicShapeHash(ContractTypes));
     }
 
     [Fact]

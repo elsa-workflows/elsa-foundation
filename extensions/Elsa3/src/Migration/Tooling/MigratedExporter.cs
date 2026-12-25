@@ -1,14 +1,10 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
-using Elsa.Activities.Design.Core.Reconciliation;
-using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
+using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Reconciliation.Json.Contracts;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Primitives.Versioning;
-using Elsa.Serialization.Core;
-using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Reconciliation.Json.Contracts;
 using Elsa.Workflows.Design.Reconciliation.Models;
@@ -33,8 +29,7 @@ internal sealed record MigratedExportResult(IReadOnlyDictionary<string, string> 
 /// Writes <c>migrated/</c> (spec 1237 T022, FR-023, FR-024): one file per published workflow definition under
 /// <c>migrated/workflows/</c>, and <c>migrated/activities/activities.json</c>. Both always exist. The published versions
 /// are read back from the design stores and written through the JSON catalog writers, so the format has one owner
-/// (research R-8). Every reusable version id, and every <c>activityVersionId</c> that names one, becomes the id the engine
-/// gives the loaded version, <see cref="ActivityCatalogStableIds.VersionId"/>.
+/// (research R-8).
 /// </summary>
 internal static class MigratedExporter
 {
@@ -58,15 +53,12 @@ internal static class MigratedExporter
         Directory.CreateDirectory(activitiesFolder);
 
         var read = await ReadAsync(services, candidates, cancellationToken);
-        var serializer = services.GetRequiredService<IPayloadSerializer>();
-        var rewrites = read.Reusables.ToDictionary(reusable => reusable.StoredVersionId, reusable => reusable.CatalogVersionId, StringComparer.Ordinal);
 
         var exportedTo = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        var activities = Order(read.Reusables, rewrites);
         services.GetRequiredService<IJsonActivityCatalogWriter>().Write(
             Path.Combine(activitiesFolder, ActivitiesFileName),
-            activities.Select(reusable => ToModel(reusable, rewrites)).ToArray(),
+            Order(read.Reusables).Select(reusable => ActivityCatalogEntry.From(reusable.Definition, reusable.Version, reusable.Publication)).ToArray(),
             cancellationToken);
         foreach (var reusable in read.Reusables)
             exportedTo[reusable.SourceVersionId] = RelativePath(ActivitiesFolderName, ActivitiesFileName);
@@ -83,7 +75,7 @@ internal static class MigratedExporter
 
             var envelopes = definition
                 .OrderBy(workflow => workflow.Version.SemVerSortKey, StringComparer.Ordinal)
-                .Select(workflow => ToModel(workflow, serializer, rewrites))
+                .Select(workflow => ToModel(workflow))
                 .ToArray();
             workflowWriter.Write(Path.Combine(workflowsFolder, fileName), envelopes, cancellationToken);
 
@@ -148,9 +140,7 @@ internal static class MigratedExporter
                     continue;
                 var version = await versions.GetAsync(candidate.ActivityDefinitionVersionId, token);
                 var definition = await definitions.GetAsync(publication.DefinitionId, token);
-                var catalogVersionId = ActivityCatalogStableIds.VersionId(publication.ActivityTypeKey, publication.Version)
-                                       ?? throw new InvalidOperationException($"The reusable activity version '{candidate.ActivityDefinitionVersionId}' has no activity type key.");
-                reusables[candidate.SourceVersionId] = new(candidate.SourceVersionId, candidate.ActivityDefinitionVersionId, catalogVersionId, publication, version, definition);
+                reusables[candidate.SourceVersionId] = new(candidate.SourceVersionId, publication, version, definition);
             }
 
             var workflowVersions = scoped.GetRequiredService<IWorkflowDefinitionVersionStore>();
@@ -176,13 +166,13 @@ internal static class MigratedExporter
     /// The reusables in dependency order: a version follows every exported version its graph manifest uses. Among the
     /// versions that are ready, the ordinal order of (<c>ActivityTypeKey</c>, SemVer sort key) decides.
     /// </summary>
-    private static IReadOnlyList<ReadReusable> Order(IReadOnlyList<ReadReusable> reusables, IReadOnlyDictionary<string, string> rewrites)
+    private static IReadOnlyList<ReadReusable> Order(IReadOnlyList<ReadReusable> reusables)
     {
-        var byCatalogId = reusables.ToDictionary(reusable => reusable.CatalogVersionId, StringComparer.Ordinal);
+        var byVersionId = reusables.ToDictionary(reusable => reusable.VersionId, StringComparer.Ordinal);
         var dependencies = reusables.ToDictionary(
-            reusable => reusable.CatalogVersionId,
-            reusable => ActivityVersionIds(Rewrite(reusable.Publication.Provider.Payload, rewrites))
-                .Where(id => byCatalogId.ContainsKey(id) && !StringComparer.Ordinal.Equals(id, reusable.CatalogVersionId))
+            reusable => reusable.VersionId,
+            reusable => ActivityVersionIds(reusable.Publication.Provider.Payload)
+                .Where(id => byVersionId.ContainsKey(id) && !StringComparer.Ordinal.Equals(id, reusable.VersionId))
                 .ToHashSet(StringComparer.Ordinal),
             StringComparer.Ordinal);
 
@@ -197,92 +187,28 @@ internal static class MigratedExporter
         while (remaining.Count > 0)
         {
             // A cycle cannot publish; should one reach here, its versions follow in tie-break order.
-            var next = remaining.FirstOrDefault(reusable => dependencies[reusable.CatalogVersionId].IsSubsetOf(placed)) ?? remaining.Min!;
+            var next = remaining.FirstOrDefault(reusable => dependencies[reusable.VersionId].IsSubsetOf(placed)) ?? remaining.Min!;
             remaining.Remove(next);
-            placed.Add(next.CatalogVersionId);
+            placed.Add(next.VersionId);
             ordered.Add(next);
         }
 
         return ordered;
     }
 
-    /// <summary>Maps one reusable as research R-8's table says.</summary>
-    private static ActivityVersionReconciliationModel ToModel(ReadReusable reusable, IReadOnlyDictionary<string, string> rewrites)
-    {
-        var publication = reusable.Publication;
-        var version = reusable.Version;
-        var definition = reusable.Definition;
-        return new ActivityVersionReconciliationModel(
-            Id: null,
-            Version: publication.Version,
-            ActivityTypeKey: publication.ActivityTypeKey,
-            DisplayName: definition.DisplayName,
-            Category: definition.Category,
-            Description: definition.Description,
-            ProviderKey: publication.Provider.ProviderKey,
-            ProviderSchemaVersion: publication.Provider.SchemaVersion,
-            ConsumerKey: version.ConsumerKey,
-            ConsumerSchemaVersion: version.ConsumerSchemaVersion,
-            Descriptor: Rewrite(publication.Provider.Payload, rewrites),
-            Inputs: version.Inputs.ToArray(),
-            Outputs: version.Outputs.ToArray(),
-            DesignFacets: version.DesignFacets.ToArray(),
-            ExecutionType: version.ExecutionType);
-    }
-
     /// <summary>One workflow envelope, without a store timestamp or a content hash, so the engine computes the hash.</summary>
-    private static WorkflowVersionReconciliationModel ToModel(ReadWorkflow workflow, IPayloadSerializer serializer, IReadOnlyDictionary<string, string> rewrites)
+    private static WorkflowVersionReconciliationModel ToModel(ReadWorkflow workflow)
     {
         var version = workflow.Version;
         var definition = version.Definition ?? throw new InvalidOperationException($"The workflow version '{version.Id}' was read without its definition.");
-        var state = rewrites.Count == 0
-            ? version.State
-            : serializer.Deserialize<WorkflowDefinitionState>(Rewrite(serializer.SerializeToElement(version.State), rewrites));
         return new WorkflowVersionReconciliationModel(
             definition.Id,
             definition.Name,
             definition.Description,
             version.Version,
-            state,
+            version.State,
             SourceCreatedAt: null,
             ContentHash: null);
-    }
-
-    /// <summary>
-    /// Replaces every <c>activityVersionId</c> member whose value is a stored reusable version id with its catalog id,
-    /// at any depth: also inside a node's opaque <c>Structure</c> payload.
-    /// </summary>
-    internal static JsonElement Rewrite(JsonElement json, IReadOnlyDictionary<string, string> rewrites)
-    {
-        if (rewrites.Count == 0)
-            return json.Clone();
-        var node = JsonNode.Parse(json.GetRawText());
-        Rewrite(node, rewrites);
-        return node is null ? json.Clone() : JsonSerializer.SerializeToElement(node, JsonBaseline.Options);
-    }
-
-    private static void Rewrite(JsonNode? node, IReadOnlyDictionary<string, string> rewrites)
-    {
-        switch (node)
-        {
-            case JsonObject members:
-                foreach (var (name, value) in members.ToArray())
-                {
-                    if (IsActivityVersionId(name)
-                        && value is JsonValue text
-                        && text.TryGetValue<string>(out var id)
-                        && rewrites.TryGetValue(id, out var catalogId))
-                        members[name] = catalogId;
-                    else
-                        Rewrite(value, rewrites);
-                }
-
-                break;
-            case JsonArray items:
-                foreach (var item in items)
-                    Rewrite(item, rewrites);
-                break;
-        }
     }
 
     /// <summary>Every <c>activityVersionId</c> value at any depth.</summary>
@@ -317,11 +243,12 @@ internal static class MigratedExporter
 
     private sealed record ReadReusable(
         string SourceVersionId,
-        string StoredVersionId,
-        string CatalogVersionId,
         ActivityDefinitionVersionPublication Publication,
         ActivityDefinitionVersion Version,
-        ActivityDefinition Definition);
+        ActivityDefinition Definition)
+    {
+        public string VersionId => Version.Id;
+    }
 
     private sealed record ReadWorkflow(string SourceVersionId, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion Version);
 }

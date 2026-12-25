@@ -114,6 +114,7 @@ internal static class ActivitiesDesignJsonOptions
 [JsonSerializable(typeof(GetActivityUpgradeApplyReceipt))]
 [JsonSerializable(typeof(RefreshActivityUpgradePlan))]
 [JsonSerializable(typeof(GetReusableActivityVersion))]
+[JsonSerializable(typeof(ExportReusableActivityVersion))]
 
 // Responses and shared error contracts emitted by the owner mapper.
 [JsonSerializable(typeof(ActivityAvailabilitySettings))]

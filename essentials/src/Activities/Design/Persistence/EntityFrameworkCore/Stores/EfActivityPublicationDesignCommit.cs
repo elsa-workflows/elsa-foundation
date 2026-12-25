@@ -358,6 +358,8 @@ public sealed class EfActivityPublicationDesignCommit
             .SingleOrDefaultAsync(cancellationToken);
         if (definition is not null && !StringComparer.Ordinal.Equals(definition.ActivityTypeKey, commit.Definition.ActivityTypeKey))
             throw Conflict($"Activity definition '{commit.Definition.Id}' is already bound to another source identity.");
+        if (definition is null)
+            await db.EnsureTypeKeyIsFreeAsync(commit.Definition, cancellationToken);
 
         var authorings = await ActivitiesDesignDbContext.InPhysicalIdentityOrder(InScope(EfActivityDesignStores.ByReference(
                     tracking ? db.ActivityDefinitionAuthoringStates : db.ActivityDefinitionAuthoringStates.AsNoTracking(),
