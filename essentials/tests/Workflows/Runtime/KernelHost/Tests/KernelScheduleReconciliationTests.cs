@@ -140,6 +140,9 @@ public sealed class KernelScheduleReconciliationTests
             await count.CancelAsync();
             await running.WaitAsync(TimeSpan.FromSeconds(5));
         }
+        Require(fixture.ReceiptDeletions.Select(deletion => deletion.Scope).ToHashSet().SetEquals([Unqualified, Named]) &&
+                fixture.ReceiptDeletions.TrueForAll(deletion => clock.GetUtcNow() - deletion.RetiredBefore >= TimeSpan.FromDays(7)),
+            "the receipts of runs deleted more than a week ago are deleted in both ledgers");
         Require(log.Errors.IsEmpty, "ordinary cancellation does not report a schedule fault");
         var failure = new InvalidOperationException("Reading the reconciliation clock failed.");
         var faulted = new KernelScheduleReconciliationWorker(runtime.GetRequiredService<IServiceScopeFactory>(), Named,
@@ -248,6 +251,7 @@ public sealed class KernelScheduleReconciliationTests
         internal readonly List<(TriggerScope Scope, RuntimeKernelScheduleOccurrenceCursor? After, RuntimeKernelScheduleOccurrenceCursor Through)> Deliveries = [];
         internal readonly HashSet<RuntimeKernelScheduleOccurrence> Proofs = [];
         internal readonly HashSet<RuntimeKernelScheduleOccurrence> Retirements = [];
+        internal readonly List<(TriggerScope Scope, DateTimeOffset RetiredBefore)> ReceiptDeletions = [];
         internal readonly ConcurrentDictionary<string, int> Admissions = new();
         internal readonly ConcurrentDictionary<string, string> Marks = new();
         internal readonly TaskCompletionSource InitialPass = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -376,6 +380,13 @@ public sealed class KernelScheduleReconciliationTests
             if (confirmed) fixture.Retirements.Add(occurrence);
             if (occurrence == fixture.Dependent) fixture.InitialPass.TrySetResult();
             return confirmed;
+        }
+
+        public ValueTask<int> DeleteRetiredAsync(TriggerScope scope, DateTimeOffset retiredBefore, int limit, CancellationToken cancellationToken = default)
+        {
+            CheckScope(scope);
+            fixture.ReceiptDeletions.Add((scope, retiredBefore));
+            return ValueTask.FromResult(0);
         }
 
         public async ValueTask<bool> TryAcceptAsync(RuntimeKernelScheduleOccurrence occurrence, Func<CancellationToken, ValueTask<DateTimeOffset>> readScheduleClock,

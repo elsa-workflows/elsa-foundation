@@ -144,9 +144,8 @@ internal static class KernelExecutablePinContract
             Assert.Equal(first, observed);
             return ValueTask.FromResult(RuntimeKernelExecutablePinProof.BirthRetired);
         }));
-        Assert.True(await roots.TryReleaseAsync(first, UnexpectedProof));
-        Assert.False(await roots.TryPinAsync([first, second with { ActorReference = "third", Issuance = "issued-three" }]));
-        Assert.Equal(2, await db.KernelExecutablePins.CountAsync());
+        Assert.False(await roots.TryReleaseAsync(first, UnexpectedProof));
+        Assert.Equal(1, await db.KernelExecutablePins.CountAsync());
         Assert.Equal([selected.Identity.ArtifactId], await material.ListMaterialRetentionRootIdsAsync());
         Assert.True(await roots.TryReleaseAsync(second, (observed, _) =>
         {
@@ -155,15 +154,8 @@ internal static class KernelExecutablePinContract
         }));
         Assert.Empty(await roots.ListPinnedExecutableArtifactIdsAsync());
         Assert.Null(await roots.ReadOpenTailAsync(tenant));
-        Assert.All(await db.KernelExecutablePins.AsNoTracking().ToArrayAsync(), row =>
-        {
-            Assert.Equal(2, row.Revision);
-            Assert.Null(row.ArtifactId);
-            Assert.Null(row.ContentJson);
-            Assert.Equal(64, row.Fingerprint.Length);
-        });
+        Assert.Equal(0, await db.KernelExecutablePins.CountAsync());
         Assert.Empty(await material.ListMaterialRetentionRootIdsAsync());
-        Assert.False(await roots.TryPinAsync([first, second]));
 
         await RefuseReplacementAsync(Artifact("replacement-root"), dependencyToReplace: null);
         var racedDependency = Artifact("replacement-dependency");
@@ -176,29 +168,28 @@ internal static class KernelExecutablePinContract
         {
             var artifact = Artifact("ordered-scan-material");
             await material.SaveAsync(artifact);
-            var legacy = new[] { Pin("legacy-one"), Pin("legacy-two") };
-            Assert.True(await pins.TryPinAsync(legacy));
-
-            // Use the real predecessor schema to establish the frozen prefix, then reapply the migration.
-            // The disposable database contains only this provider contract's data.
-            var migrations = db.Database.GetMigrations().ToArray();
-            var scanMigration = Array.FindIndex(migrations, name => name.EndsWith("_KernelExecutablePinScan", StringComparison.Ordinal));
-            Assert.True(scanMigration > 0);
-            await db.GetService<IMigrator>().MigrateAsync(migrations[scanMigration - 1]);
-            await db.Database.MigrateAsync();
-            Assert.All(await db.KernelExecutablePins.AsNoTracking().Where(row => row.ReleasedAtUtcTicks == null).ToArrayAsync(),
-                row => Assert.Equal(0, row.InsertionOrdinal));
-
-            var newer = new[] { Pin("new-one"), Pin("new-two") };
-            Assert.True(await pins.TryPinAsync([newer[0]]));
-            Assert.True(await pins.TryPinAsync([newer[1]]));
             var scan = writerScope.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinScanStore>();
+
+            // A pin that the previous version released has no content. It must not stay behind as an open one.
+            Assert.True(await pins.TryPinAsync([Pin("released")]));
+            var migrations = db.Database.GetMigrations().ToArray();
+            var migration = Array.FindIndex(migrations, name => name.EndsWith("_DeleteReleasedExecutablePins", StringComparison.Ordinal));
+            await db.GetService<IMigrator>().MigrateAsync(migrations[migration - 1]);
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "RuntimeKernelExecutablePins" ("Id", "ScopeKey", "ScopeKeyHash", "Fingerprint", "SchemaVersion", "Revision", "ReleasedAtUtcTicks", "InsertionOrdinal")
+                VALUES ('id', 'scope', 'hash', 'fingerprint', '1.0.0', 2, 1, 1)
+                """);
+            await db.Database.MigrateAsync();
+            Assert.Null(await scan.ReadScanPageAsync(tenant, 1));
+
+            var early = new[] { Pin("one"), Pin("two"), Pin("three"), Pin("four") };
+            foreach (var pin in early) Assert.True(await pins.TryPinAsync([pin]));
             var peerScan = peerScope.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinScanStore>();
             await Assert.ThrowsAsync<InvalidOperationException>(() => scan.ReadScanPageAsync(new("other-scope"), 1).AsTask());
             var firstPage = (await scan.ReadScanPageAsync(tenant, 1))!;
             var stale = (await peerScan.ReadScanPageAsync(tenant, 1))!;
             var failed = Assert.Single(firstPage.Items);
-            Assert.Contains(failed, legacy);
+            Assert.Equal(early[0], failed);
             Assert.True(firstPage.HasMore);
             Assert.Equal(failed, Assert.Single(stale.Items));
             Assert.False(await pins.TryReleaseAsync(failed, (_, _) => throw new TimeoutException()));
@@ -211,28 +202,16 @@ internal static class KernelExecutablePinContract
             await using var restarted = app.CreateAsyncScope();
             var resumed = restarted.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinScanStore>();
             queries.Capture = true;
-            var crossing = (await resumed.ReadScanPageAsync(tenant, 2))!;
+            var page = (await resumed.ReadScanPageAsync(tenant, 2))!;
             queries.Capture = false;
-            Assert.Collection(queries.Pages,
-                prefix =>
-                {
-                    Assert.Contains("\"InsertionOrdinal\" = 0", prefix);
-                    Assert.Contains("\"Id\" >", prefix);
-                    Assert.Matches("""ORDER BY "?\w+"?\."ReleasedAtUtcTicks",""", prefix);
-                    Assert.DoesNotContain("CASE", prefix);
-                    Assert.DoesNotContain(" OR ", prefix);
-                },
-                positive =>
-                {
-                    Assert.Contains("\"InsertionOrdinal\" >", positive);
-                    Assert.Matches("""ORDER BY "?\w+"?\."ReleasedAtUtcTicks",""", positive);
-                    Assert.DoesNotContain(" OR ", positive);
-                });
-            Assert.Equal(new[] { legacy.Single(pin => pin != failed), newer[0] }, crossing.Items);
-            Assert.True(crossing.HasMore);
-            foreach (var member in legacy.Where(pin => pin != failed).Concat(newer))
+            var query = Assert.Single(queries.Pages);
+            Assert.Contains("\"InsertionOrdinal\" >", query);
+            Assert.Matches("""ORDER BY "?\w+"?\."InsertionOrdinal" """, query.ReplaceLineEndings(" "));
+            Assert.Equal(early[1..3], page.Items);
+            Assert.True(page.HasMore);
+            foreach (var member in early[1..])
             {
-                var page = (await resumed.ReadScanPageAsync(tenant, 1))!;
+                page = (await resumed.ReadScanPageAsync(tenant, 1))!;
                 Assert.Equal(member, Assert.Single(page.Items));
                 Assert.True(await resumed.TryAdvanceScanAsync(tenant, page));
             }

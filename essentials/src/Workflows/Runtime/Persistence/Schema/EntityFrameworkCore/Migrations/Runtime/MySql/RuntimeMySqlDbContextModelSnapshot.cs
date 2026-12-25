@@ -666,9 +666,11 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasColumnType("varchar(64)");
 
                     b.Property<string>("ArtifactId")
+                        .IsRequired()
                         .HasColumnType("longtext");
 
                     b.Property<string>("ContentJson")
+                        .IsRequired()
                         .HasColumnType("longtext");
 
                     b.Property<string>("Fingerprint")
@@ -677,13 +679,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasColumnType("varchar(64)");
 
                     b.Property<long>("InsertionOrdinal")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("ReleasedAtUtcTicks")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("Revision")
-                        .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
                     b.Property<string>("SchemaVersion")
@@ -704,10 +699,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("SchemaVersion");
 
-                    b.HasIndex("ScopeKeyHash", "ReleasedAtUtcTicks", "Id")
+                    b.HasIndex("ScopeKeyHash", "Id")
                         .HasDatabaseName("IX_KernelExecutablePin_Open");
 
-                    b.HasIndex("ScopeKeyHash", "ReleasedAtUtcTicks", "InsertionOrdinal", "Id")
+                    b.HasIndex("ScopeKeyHash", "InsertionOrdinal")
                         .HasDatabaseName("IX_KernelExecutablePin_Scan");
 
                     b.ToTable("RuntimeKernelExecutablePins", (string)null);
@@ -716,10 +711,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelExecutablePinScanEntity", b =>
                 {
                     b.Property<string>("ScopeKeyHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)");
-
-                    b.Property<string>("AfterId")
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 

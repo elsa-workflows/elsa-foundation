@@ -80,7 +80,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "a sweep keeps a run that its actor protects");
                 Require(await sweeps.SweepAsync() is { Deleted: 0, Unreadable: 1 } && !await sweeps.IsRetiredAsync(db, broken),
                     "a sweep keeps and reports a run whose actor cannot say whether to protect it");
-                await sweeps.CheckScheduledAsync(await EndAsync("scheduled"));
+                await sweeps.CheckScheduledAsync(reader, await EndAsync("scheduled"));
                 await sweeps.CheckLeftoversAsync(await EndAsync("later"));
                 await host.StopAsync(token);
                 Require(host.LastError is null, "the retirement owner stops cleanly");

@@ -24,15 +24,13 @@ public sealed partial class EfStore
     private static readonly TimeSpan RetiredRowWindow = TimeSpan.FromDays(7);
 
     /// <summary>
-    /// The columns of a retired run <c>i</c>. Only its identity, status and end remain, for one <see cref="RetiredRowWindow"/>. The row of
-    /// a run that a schedule started stays, because it keeps the same occurrence from starting again.
+    /// The columns of a retired run <c>i</c>. Only its identity, status and end remain, for one <see cref="RetiredRowWindow"/>.
     /// </summary>
     internal static string RetiredColumns(KernelDb db) => $"""
         "State" = 'null', "Header" = NULL, "StateWire" = NULL, "Model" = '', "Definition" = '', "Fault" = NULL, "StateVersion" = 1,
             "History" = {(int)History.Minimal}, "NextJobGeneration" = NULL, "Suspended" = false, "Retired" = true, "Parent" = NULL,
             "Revision" = "Revision" + 1, "WriteRevision" = "Revision" + 1,
-            "KeepUntil" = CASE WHEN EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" l WHERE l."Reference" = i."Reference")
-                THEN NULL ELSE {JournalStatements.For(db).Clock} + {(long)RetiredRowWindow.TotalMilliseconds} END
+            "KeepUntil" = {JournalStatements.For(db).Clock} + {(long)RetiredRowWindow.TotalMilliseconds}
         """;
 
     internal sealed record RetiredRoot(string Tenant, string Reference, string Actor, int Partition);
