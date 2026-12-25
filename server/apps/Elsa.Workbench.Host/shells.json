@@ -187,10 +187,7 @@
           "StandaloneEventTriggerAuthoring": {},
           "StandaloneScheduleTriggerAuthoring": {},
           "StudioDashboardApi": {},
-          "StudioDashboardEntityFrameworkCore": {
-            "Provider": "Sqlite",
-            "ConnectionString": "Data Source=elsa-studio-dashboards.db"
-          },
+          "StudioDashboardEntityFrameworkCore": {},
           "StudioDashboardWeaver": {},
           "KernelWorkflowDashboardQueries": {},
           "KernelActivitiesHttp": {},

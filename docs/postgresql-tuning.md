@@ -15,7 +15,7 @@ Name the provider and the connection once, for every module of the host, and put
 "WorkflowsRuntimeKernelHosting": { "Provider": "PostgreSql" }
 ```
 
-A module you add later uses them too. A feature that names its own `Provider` or connection keeps it. One that connects to another engine must name both.
+A module you add later uses them too. A feature that names its own `Provider` or connection keeps it. One that connects to another engine must name both. Workbench's own `shells.json` does that to keep Structured Logs and OpenTelemetry in a SQLite file.
 
 The kernel then shares the Runtime store's connection. With a shared connection, the host turns on two things by itself:
 
@@ -42,7 +42,7 @@ In Foundation Host and Workbench, a persistence resource can select another data
 }
 ```
 
-Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
+Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a provider and a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
 
 While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and reload the shell instead. The [persistence README](../essentials/src/Persistence/EntityFramework/README.md#shared-persistence-resources) names the features that take part. The kernel still needs its own `Provider`, as above.
 

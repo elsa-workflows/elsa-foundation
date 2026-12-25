@@ -123,10 +123,7 @@ public sealed class CommittedCompositionConnectionTests
     /// its own, and none is given the server's provider with a SQLite file.
     /// </summary>
     [Theory]
-    [InlineData("server/apps/Elsa.Workbench.Host/shells.json")]
-    [InlineData("server/apps/Elsa.Workbench.Host/shells.baseline.json")]
-    [InlineData("server/apps/Elsa.Foundation.Host/shells.json")]
-    [InlineData("docker/profiles/essentials/shells.json")]
+    [MemberData(nameof(ShippedShells))]
     public void Every_ef_feature_of_a_shipped_shell_follows_a_host_on_a_database_server(string shellsJson) =>
         AssertEveryEfFeatureResolves(
             WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).AddInMemoryCollection(new Dictionary<string, string?>
@@ -201,6 +198,15 @@ public sealed class CommittedCompositionConnectionTests
             Environment.NewLine + string.Join(Environment.NewLine, unknown));
     }
 
+    /// <summary>The shells a host or an image ships with.</summary>
+    public static TheoryData<string> ShippedShells =>
+    [
+        "server/apps/Elsa.Workbench.Host/shells.json",
+        "server/apps/Elsa.Workbench.Host/shells.baseline.json",
+        "server/apps/Elsa.Foundation.Host/shells.json",
+        "docker/profiles/essentials/shells.json"
+    ];
+
     private static IConfiguration ComposeStack(string composeFile, string shellsJson) =>
         WorkbenchConfiguration()
             .AddJsonFile(Path.Join(RepoRoot, shellsJson))
@@ -223,7 +229,7 @@ public sealed class CommittedCompositionConnectionTests
     {
         yield return ("docker-compose.yml", ComposeStack("docker-compose.yml", "docker/compose/elsa-workbench.shells.json"));
         yield return ("docker-compose.images.yml", ComposeStack("docker-compose.images.yml", "server/apps/Elsa.Workbench.Host/shells.json"));
-        foreach (var shellsJson in new[] { "server/apps/Elsa.Workbench.Host/shells.json", "server/apps/Elsa.Workbench.Host/shells.baseline.json" })
+        foreach (string shellsJson in ShippedShells)
             yield return (shellsJson, WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).Build());
     }
 

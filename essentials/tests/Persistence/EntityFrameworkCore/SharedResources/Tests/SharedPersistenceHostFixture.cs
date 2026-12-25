@@ -38,15 +38,11 @@ public sealed class SharedPersistenceHostFixture : IAsyncDisposable
         return settings;
     }
 
-    internal static void ConfigureNamedRuntimeTargets(string contentRoot, string? additionalFeature = null)
+    internal static void EnableFeature(string contentRoot, string feature)
     {
         var shellFile = Path.Combine(contentRoot, "shells.json");
         var root = JsonNode.Parse(File.ReadAllText(shellFile))!;
-        var features = root["CShells"]!["Shells"]!["default"]!["Features"]!.AsObject();
-        features[RuntimeArtifacts]!.AsObject().Remove("Provider");
-        features[RuntimeTestScope]!.AsObject().Remove("Provider");
-        if (additionalFeature is not null)
-            features[additionalFeature] = new JsonObject();
+        root["CShells"]!["Shells"]!["default"]!["Features"]![feature] = new JsonObject();
         File.WriteAllText(shellFile, root.ToJsonString());
     }
 
@@ -55,8 +51,8 @@ public sealed class SharedPersistenceHostFixture : IAsyncDisposable
         var path = Path.Join(contentRoot, "shells.json");
         var root = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         var features = root["CShells"]!["Shells"]!["default"]!["Features"]!.AsObject();
-        features["DiagnosticsStructuredLogsEntityFrameworkCore"]!.AsObject().Remove("ConnectionString");
-        features["DiagnosticsOpenTelemetryEntityFrameworkCore"]!.AsObject().Remove("ConnectionString");
+        features["DiagnosticsStructuredLogsEntityFrameworkCore"] = new JsonObject();
+        features["DiagnosticsOpenTelemetryEntityFrameworkCore"] = new JsonObject();
         File.WriteAllText(path, root.ToJsonString());
     }
 
@@ -72,13 +68,7 @@ public sealed class SharedPersistenceHostFixture : IAsyncDisposable
         Action<string>? prepareContentRoot = null)
     {
         _targets = targets;
-        _prepareContentRoot = settings?.ContainsKey(DefaultResourceKey) == true
-            ? contentRoot =>
-            {
-                ConfigureNamedRuntimeTargets(contentRoot);
-                prepareContentRoot?.Invoke(contentRoot);
-            }
-            : prepareContentRoot;
+        _prepareContentRoot = prepareContentRoot;
         var combined = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["ConnectionStrings:Shared"] = targets.PrimaryConnectionString,

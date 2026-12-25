@@ -51,10 +51,7 @@
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
           "StudioDashboardApi": {},
-          "StudioDashboardEntityFrameworkCore": {
-            "Provider": "Sqlite",
-            "ConnectionString": "Data Source=elsa-studio-dashboards.db"
-          },
+          "StudioDashboardEntityFrameworkCore": {},
           "StandaloneTriggersApi": {},
           "StandaloneHttpTriggerAuthoring": {},
           "StandaloneEventTriggerAuthoring": {},
