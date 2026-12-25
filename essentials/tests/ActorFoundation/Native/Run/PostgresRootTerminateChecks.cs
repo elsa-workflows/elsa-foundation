@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Kernel.Foundation.Contracts;
 using PublicModel = Kernel.Model.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
+using static Kernel.Testing.NativeTerminalFixture;
 
 namespace Kernel.Native.Run;
 
@@ -44,7 +45,7 @@ internal static class PostgresRootTerminateChecks
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Suspend);
         var runtime = new WorkflowRuntime(basic, basic);
         var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, TestWf.Parallel("root", null,
-            Wf.Node<DirectApprovalWorkflow>("approval"), Wf.Node<InvocationWait>("receive"))))
+            Wf.Node<DirectApprovalWorkflow>("approval"), Wf.Node<Idle>("idle"))))
             .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
         var native = new NativeExecutionModel(registry);
         var writer = new ObservedNative(native, 13);
@@ -69,7 +70,6 @@ internal static class PostgresRootTerminateChecks
         Message held;
         long priorEpoch;
         EncodedContent before;
-        string inbox;
         var recoveryTargets = new HashSet<string>(StringComparer.Ordinal);
         var declaredGrowth = new Dictionary<long, long>();
         await using (var owner = await Own("writer", new PublicActor([writer])))
@@ -86,16 +86,14 @@ internal static class PostgresRootTerminateChecks
             prior = await Drive(owner, image => image is { Revision: 3, Suspended: true });
             priorEpoch = ((Worker)owner).Epoch;
             Check(Enumerable.Range(1, 3).All(revision => declaredGrowth.GetValueOrDefault(revision) > 0),
-                "the actual Native adapter carries its nonzero growth declaration on birth, update and Suspend");
+                "the workflow actor carries the model's nonzero growth declaration on birth, update and Suspend");
             chosen = await reads.GetAsync(tenant, actor, stop);
             Check(chosen is { Header.EndedAt: null } && RootSelection.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id),
                 "the running projection carries a running selection");
             before = await ReadEncodedContent(prior.Actor.Id);
-            var previousInbox = Json.Read<NativeState>(prior.State!).Inboxes!.Single();
-            inbox = previousInbox.Key;
-            Check(Version(prior) == 13 && previousInbox.Value.Closed is null &&
+            Check(Version(prior) == 13 && ReceiptModel.IsOpen(Json.Read<NativeState>(prior.State!)) &&
                 before.Bytes is > payloadLength and < 16_457_728,
-                "the actual Native workflow checkpoints v13 near the limit with its invocation inbox open");
+                "the actual Native workflow checkpoints v13 near the limit with its receipt open");
 
             Check((await basic.SendAsync(tenant, new Contract.Target.Ref(actor), "later", CompositeSignal.Kind,
                 Json.Write(new CompositeSignal(frame, "approve", "Grace")), cancellationToken: stop)).Outcome ==
@@ -212,11 +210,10 @@ internal static class PostgresRootTerminateChecks
                 var terminalState = Json.Read<NativeState>(ended.State!);
                 var retained = terminalState.Frames.Values.Single(item => item.Node == "approval")
                     .State!.AsArray().Single()!.GetValue<string>();
-                var closed = terminalState.Inboxes!.Single();
                 Check(Version(ended) == native.StateVersion && reader.UpgradedOnTerminate &&
-                    closed.Key == inbox && closed.Value.Closed == "cancelled" &&
+                    ReceiptModel.IsClosed(terminalState) &&
                     retained.Length == payloadLength && retained.AsSpan().IndexOfAnyExcept('x') < 0,
-                    "the first upgraded turn cancels the root and closes the real invocation inbox");
+                    "the first upgraded turn cancels the root and closes the receipt");
             }
             Check(encoded.Bytes <= 16_457_728 && (await HeldRow(command.InboxKey)).Done,
                 "the encoded terminal checkpoint fits and the exact Terminate occurrence is done");
@@ -511,25 +508,15 @@ internal static class PostgresRootTerminateChecks
         Console.WriteLine($"ok {description}");
     }
 
-    internal sealed class InvocationWait : CompositeActivity
-    {
-        protected override void Execute(CompositeContext context) => context.RegisterInputInbox(1, 1, TimeSpan.FromHours(1));
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-            throw new InvalidOperationException("This invocation inbox has no child.");
-    }
-
-    internal sealed class ObservedNative(NativeExecutionModel native, int version, int padding = 0) : PublicModel.IExecutionModel, PublicModel.IModelMetadata
+    internal sealed class ObservedNative(NativeExecutionModel native, int version, int padding = 0) : ReceiptModel(native, _ => true)
     {
         private object? upgraded;
-        public string Key => native.Key;
-        public Type StateType => native.StateType;
-        public int StateVersion => version;
+        public override int StateVersion => version;
         internal int OrdinaryTurns { get; private set; }
         internal bool UpgradedOnTerminate { get; private set; }
-        public object CreateState(PublicModel.WorkflowStart start) => native.CreateState(start);
-        public object UpgradeState(string state, int fromVersion)
+        public override object UpgradeState(string state, int fromVersion)
         {
-            var current = native.UpgradeState(state, fromVersion);
+            var current = base.UpgradeState(state, fromVersion);
             if (fromVersion == 13)
             {
                 if (padding != 0) ((NativeState)current).Variables.Add("upgrade-padding", JsonValue.Create(new string('x', padding)));
@@ -537,22 +524,15 @@ internal static class PostgresRootTerminateChecks
             }
             return current;
         }
-        public ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
+        public override ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
         {
             OrdinaryTurns++;
-            return native.TurnAsync(turn, cancellationToken);
+            return base.TurnAsync(turn, cancellationToken);
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => native.ExecuteJobAsync(job, token);
-        public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => native.RestoreWaits(instance, state);
-        public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => native.TerminalGrowth(instance, state);
-        public bool HandlesMetadata(Contract.Message message) => native.HandlesMetadata(message);
-        public ValueTask MetadataAsync(PublicModel.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken token) =>
-            native.MetadataAsync(turn, status, endedAt, token);
-        public bool ProtectsDeletion(object state, long? endedAt, long now) => native.ProtectsDeletion(state, endedAt, now);
-        public void TerminateMetadata(object state)
+        public override void TerminateMetadata(object state)
         {
             UpgradedOnTerminate = ReferenceEquals(upgraded, state);
-            native.TerminateMetadata(state);
+            base.TerminateMetadata(state);
         }
     }
 }

@@ -7,14 +7,14 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 
 internal static class EfPublishingStoreSupport
 {
-    public const int IdentityMaximumLength = PublishingPolicyProjectionEfModule.IdentityMaximumLength;
+    public const int IdentityMaximumLength = PublishingPolicyEfModule.IdentityMaximumLength;
 
     public static string? TenantValue(IPersistenceAccessContextAccessor accessor)
     {
         ArgumentNullException.ThrowIfNull(accessor);
         var current = accessor.Current ?? throw new InvalidOperationException("Publishing persistence access context is missing.");
         if (current.AcrossScopes)
-            throw new InvalidOperationException("Publishing policy and projection-intent stores require an explicit global or scoped persistence access context.");
+            throw new InvalidOperationException("Publishing stores require an explicit global or scoped persistence access context.");
         var tenantId = current.Scope?.Value;
         if (tenantId is not null)
             EnsureIdentity(tenantId, nameof(tenantId));
@@ -125,7 +125,7 @@ internal static class EfPublishingStoreSupport
     }
 
     /// <summary>
-    /// Stops tracking a written entity whatever the outcome. Policy, intent and snapshot-review stores
+    /// Stops tracking a written entity whatever the outcome. Policy and snapshot-review stores
     /// share one scoped context, and a failed save keeps its entity Added or Modified, so without this
     /// a later, unrelated save in the same scope would silently commit the write the caller saw fail.
     /// </summary>

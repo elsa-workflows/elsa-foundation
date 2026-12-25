@@ -521,13 +521,6 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.runtime.statecharts.orderfixture": {
-        "type": "Project",
-        "dependencies": {
-          "Kernel.Native.Legacy": "[1.0.0, )",
-          "Kernel.Statecharts.Native": "[1.0.0, )"
-        }
-      },
       "elsa.workflows.runtime.workflowactor": {
         "type": "Project",
         "dependencies": {
@@ -548,19 +541,6 @@
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
           "Kernel.Workflows": "[1.0.0, )"
-        }
-      },
-      "Kernel.Statecharts": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "Kernel.Statecharts.Native": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "Kernel.Statecharts": "[1.0.0, )"
         }
       },
       "Kernel.Workflows": {

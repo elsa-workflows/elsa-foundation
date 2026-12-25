@@ -95,11 +95,9 @@ internal static class RootWitness
             Check(world.Store.Instances[target.Id].Status == InstanceStatus.Cancelled && RootLeaf.Calls.Count == permitted,
                 "R31: root/iteration cancellation executed or reopened failed work");
             var history = Json.Write(State().Retries); NativeWorkflows.Registry.Remove(workflow.Id);
-            Apply(new("add", M: new("query", target, ReceiptQuery.Kind, Json.Write(new ReceiptQuery("unknown", "probe")), ReplyTo: ReplyTo.Of("outside", "query", world.Time + 120_000), TargetCreation: 1))); Drain();
             Apply(new("add", M: new("stale", target, NativeKinds.Continue, TargetCreation: 1))); Drain();
-            Check(world.Store.Instances[target.Id].Status == InstanceStatus.Cancelled && RootLeaf.Calls.Count == permitted && Json.Write(State().Retries) == history &&
-                world.Deliveries.Select(d => d.Reply.Item).OfType<Admission>().LastOrDefault()?.Result == "UnknownInvocation",
-                "R31: cancelled root/iteration metadata hydrated authored material, changed history or resumed work");
+            Check(world.Store.Instances[target.Id].Status == InstanceStatus.Cancelled && RootLeaf.Calls.Count == permitted && Json.Write(State().Retries) == history,
+                "R31: a late message changed the history of a cancelled run or resumed its work");
             CheckContexts();
         }
         Apply(new("take", Actor().Id)); Apply(new("add", M: new("start", target, Kinds.Start, Start: NativeModel.Spec(workflow.Id, mode) with { Creation = new(1, 0, "root-proof") }))); Drain();

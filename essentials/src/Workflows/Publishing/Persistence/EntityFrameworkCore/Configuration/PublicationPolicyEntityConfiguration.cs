@@ -8,18 +8,18 @@ public sealed class PublicationPolicyEntityConfiguration : IEntityTypeConfigurat
 {
     public void Configure(EntityTypeBuilder<PublicationPolicyEntity> builder)
     {
-        builder.ToTable(PublishingPolicyProjectionEfModule.PolicyTableName);
+        builder.ToTable(PublishingPolicyEfModule.PolicyTableName);
         builder.HasKey(row => row.Id);
-        builder.Property(row => row.Id).HasMaxLength(PublishingPolicyProjectionEfModule.HashMaximumLength).IsRequired();
-        builder.Property(row => row.PolicyKey).HasMaxLength(PublishingPolicyProjectionEfModule.EncodedPolicyKeyMaximumLength).IsRequired();
-        builder.Property(row => row.PolicyKeyHash).HasMaxLength(PublishingPolicyProjectionEfModule.HashMaximumLength).IsRequired();
-        builder.Property(row => row.WorkflowDefinitionId).HasMaxLength(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength);
-        builder.Property(row => row.WorkflowDefinitionIdHash).HasMaxLength(PublishingPolicyProjectionEfModule.HashMaximumLength);
-        builder.Property(row => row.TenantId).HasMaxLength(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength);
-        builder.Property(row => row.TenantIdHash).HasMaxLength(PublishingPolicyProjectionEfModule.HashMaximumLength).IsRequired();
-        builder.Property(row => row.DefaultAction).HasMaxLength(PublishingPolicyProjectionEfModule.EnumMaximumLength).IsRequired();
-        builder.Property(row => row.DefaultSlotName).HasMaxLength(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength).IsRequired();
-        builder.Property(row => row.SchemaVersion).HasMaxLength(PublishingPolicyProjectionEfModule.SchemaVersionMaximumLength).IsRequired();
+        builder.Property(row => row.Id).HasMaxLength(PublishingPolicyEfModule.HashMaximumLength).IsRequired();
+        builder.Property(row => row.PolicyKey).HasMaxLength(PublishingPolicyEfModule.EncodedPolicyKeyMaximumLength).IsRequired();
+        builder.Property(row => row.PolicyKeyHash).HasMaxLength(PublishingPolicyEfModule.HashMaximumLength).IsRequired();
+        builder.Property(row => row.WorkflowDefinitionId).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength);
+        builder.Property(row => row.WorkflowDefinitionIdHash).HasMaxLength(PublishingPolicyEfModule.HashMaximumLength);
+        builder.Property(row => row.TenantId).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength);
+        builder.Property(row => row.TenantIdHash).HasMaxLength(PublishingPolicyEfModule.HashMaximumLength).IsRequired();
+        builder.Property(row => row.DefaultAction).HasMaxLength(PublishingPolicyEfModule.EnumMaximumLength).IsRequired();
+        builder.Property(row => row.DefaultSlotName).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength).IsRequired();
+        builder.Property(row => row.SchemaVersion).HasMaxLength(PublishingPolicyEfModule.SchemaVersionMaximumLength).IsRequired();
         builder.Property(row => row.Revision).IsConcurrencyToken().IsRequired();
         builder.Property(row => row.UpdatedAtUtcTicks).IsRequired();
         builder.Property(row => row.UpdatedAtOffsetMinutes).IsRequired();
@@ -27,7 +27,7 @@ public sealed class PublicationPolicyEntityConfiguration : IEntityTypeConfigurat
         // Raw residuals are intentionally excluded: MySQL's composite index budget is provider
         // dependent. The adapter performs a bounded hash candidate lookup and exact residual check.
         builder.HasIndex(row => new { row.TenantIdHash, row.PolicyKeyHash })
-            .HasDatabaseName(PublishingPolicyProjectionEfModule.PolicyByIdentityIndexName)
+            .HasDatabaseName(PublishingPolicyEfModule.PolicyByIdentityIndexName)
             .IsUnique();
     }
 }

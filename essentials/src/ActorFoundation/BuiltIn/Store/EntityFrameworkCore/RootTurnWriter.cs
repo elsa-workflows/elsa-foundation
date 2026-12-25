@@ -39,7 +39,7 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
         if (!await workflow.TrySaveAsync(token)) return false;
 
         if (before.HasTimers) await inbox.DeleteTimersAsync(token);
-        return turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token);
+        return await ChildWriter.TrySaveAsync(db, engine, turn.Tenant, turn.ChildEffects, token);
     }
 
     private sealed record Before(StoredActor Row, bool HasWaits, bool HasTimers);

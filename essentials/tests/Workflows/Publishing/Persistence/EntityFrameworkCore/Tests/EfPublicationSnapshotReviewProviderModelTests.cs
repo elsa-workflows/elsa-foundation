@@ -22,27 +22,38 @@ public sealed class EfPublicationSnapshotReviewProviderModelTests
         Assert.Equal("PreflightToken", entity.FindPrimaryKey()!.Properties.Single().Name);
 
         var policy = context.Model.FindEntityType(typeof(PublicationPolicyEntity))!;
-        Assert.Equal(PublishingPolicyProjectionEfModule.PolicyTableName, policy.GetTableName());
-        Assert.Equal(PublishingPolicyProjectionEfModule.EncodedPolicyKeyMaximumLength, policy.FindProperty(nameof(PublicationPolicyEntity.PolicyKey))!.GetMaxLength());
-        Assert.Equal(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength, policy.FindProperty(nameof(PublicationPolicyEntity.WorkflowDefinitionId))!.GetMaxLength());
-        Assert.Equal(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength, policy.FindProperty(nameof(PublicationPolicyEntity.DefaultSlotName))!.GetMaxLength());
+        Assert.Equal(PublishingPolicyEfModule.PolicyTableName, policy.GetTableName());
+        Assert.Equal(PublishingPolicyEfModule.EncodedPolicyKeyMaximumLength, policy.FindProperty(nameof(PublicationPolicyEntity.PolicyKey))!.GetMaxLength());
+        Assert.Equal(PublishingPolicyEfModule.EncodedIdentityMaximumLength, policy.FindProperty(nameof(PublicationPolicyEntity.WorkflowDefinitionId))!.GetMaxLength());
+        Assert.Equal(PublishingPolicyEfModule.EncodedIdentityMaximumLength, policy.FindProperty(nameof(PublicationPolicyEntity.DefaultSlotName))!.GetMaxLength());
         Assert.Contains(policy.GetIndexes(), index => index.IsUnique &&
             index.Properties.Select(property => property.Name).SequenceEqual([
                 nameof(PublicationPolicyEntity.TenantIdHash),
                 nameof(PublicationPolicyEntity.PolicyKeyHash)]));
+    }
 
-        var intent = context.Model.FindEntityType(typeof(PublicationProjectionIntentEntity))!;
-        Assert.Equal(PublishingPolicyProjectionEfModule.ProjectionIntentTableName, intent.GetTableName());
-        Assert.Equal(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength, intent.FindProperty(nameof(PublicationProjectionIntentEntity.IntentId))!.GetMaxLength());
-        Assert.Equal(PublishingPolicyProjectionEfModule.EncodedFailureCodeMaximumLength, intent.FindProperty(nameof(PublicationProjectionIntentEntity.LastFailureCode))!.GetMaxLength());
-        Assert.Equal(PublishingPolicyProjectionEfModule.EncodedFailureMessageMaximumLength, intent.FindProperty(nameof(PublicationProjectionIntentEntity.LastFailureMessage))!.GetMaxLength());
-        Assert.Equal(PublishingPolicyProjectionEfModule.IntentIdOrderKeyMaximumLength, intent.FindProperty(nameof(PublicationProjectionIntentEntity.IntentIdOrderKey))!.GetMaxLength());
-        Assert.Contains(intent.GetIndexes(), index =>
-            index.Properties.Select(property => property.Name).SequenceEqual([
-                nameof(PublicationProjectionIntentEntity.TenantIdHash),
-                nameof(PublicationProjectionIntentEntity.PublicationIdHash),
-                nameof(PublicationProjectionIntentEntity.IntentIdOrderKey),
-                nameof(PublicationProjectionIntentEntity.IntentIdHash)]));
+    [Theory]
+    [InlineData("Sqlite")]
+    [InlineData("SqlServer")]
+    [InlineData("PostgreSql")]
+    [InlineData("MySql")]
+    public void The_publishing_tables_are_the_ones_its_stores_use(string provider)
+    {
+        using var context = CreateContext(provider);
+
+        var tables = context.Model.GetEntityTypes()
+            .Where(entity => entity.ClrType.Namespace == typeof(PublicationPolicyEntity).Namespace)
+            .Select(entity => entity.GetTableName());
+
+        Assert.Equal(
+            [
+                PublishingLedgerEfModule.ActivityDraftTestRunTableName,
+                PublishingLedgerEfModule.ActivityPublicationReceiptTableName,
+                PublishingPolicyEfModule.PolicyTableName,
+                PublishingLedgerEfModule.PublicationRecordTableName,
+                PublishingSnapshotReviewEfModule.TableName
+            ],
+            tables.Order(StringComparer.Ordinal));
     }
 
     private static PublishingSnapshotReviewDbContext CreateContext(string provider) => provider switch

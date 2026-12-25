@@ -54,9 +54,6 @@ public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Nati
     public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => model.ExecuteJobAsync(job, cancellationToken);
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => model.RestoreWaits(instance, state);
     public long TerminalGrowth(Models.InstanceInfo instance, object state) => model.TerminalGrowth(instance, state);
-    public bool HandlesMetadata(Contract.Message message) => model.HandlesMetadata(message);
-    public ValueTask MetadataAsync(Models.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken cancellationToken) =>
-        model.MetadataAsync(new EffectTurn(turn, outbound), status, endedAt, cancellationToken);
     public void TerminateMetadata(object state) => model.TerminateMetadata(state);
     public bool ProtectsDeletion(object state, long? endedAt, long now) => model.ProtectsDeletion(state, endedAt, now);
     public bool HasExternalDeletionGuard => ((Models.IModelTerminalDeletionGuard)model).HasExternalDeletionGuard;

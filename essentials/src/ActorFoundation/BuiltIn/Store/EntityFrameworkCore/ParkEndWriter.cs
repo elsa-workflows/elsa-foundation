@@ -56,7 +56,7 @@ internal sealed class ParkEndWriter(KernelDb db, ActorFoundationDbContext engine
         await WorkflowInbox.DiscardAsync(inbox.Kept, Until, token);
         await inbox.DeleteTimersAsync(token);
         if (failedResult is not null) await new JobMessages(EngineDialect.For(db), engine, row.Id).DeleteFailedResultAsync(failedResult, token);
-        return end.ChildEffects is null || await end.ChildEffects.BindAsync(db, end.Root.Tenant, token);
+        return await ChildWriter.TrySaveAsync(db, engine, end.Root.Tenant, end.ChildEffects, token);
     }
 
     private void End(StoredActor row)

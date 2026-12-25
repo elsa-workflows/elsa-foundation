@@ -83,7 +83,7 @@ internal static class NativeInterventions
             throw new InvalidOperationException("Invalid native intervention ownership.");
     }
 
-    internal static void Validate(NativeState state, bool cancelled = false)
+    internal static void Validate(NativeState state)
     {
         if (!state.InterventionEnabled)
         {
@@ -108,7 +108,7 @@ internal static class NativeInterventions
                 state.Waits.Values.Any(w => w.Frame == f.Id) || state.Frames.Values.Any(child => child.Parent == f.Id))
                 throw new InvalidOperationException("Invalid native intervention ownership.");
         }
-        NativeRetries.Validate(state, cancelled);
+        NativeRetries.Validate(state);
     }
 }
 
@@ -205,7 +205,6 @@ internal sealed partial class Burst
         if (!_s.InterventionEnabled || frame.RecoveryInputs is null && frame.InputEvaluation is null ||
             frame.InputEvaluation is { Version: NativeInputEvaluation.CompositeVersion, Completed: true } ||
             !(frame.Parent is null ? NativeInterventions.Root(_s, frame) : InterventionParent(frame))) return false;
-        CloseInbox(frame.Id, "faulted");
         frame.Intervention = new(NewId("i"), fault);
         if (frame.InputEvaluation?.Composite is not null) _s.Frames[frame.Id] = frame;
         else _s.Frames.Add(frame.Id, frame);
@@ -230,7 +229,6 @@ internal sealed partial class Burst
     private bool RaiseIncident(Frame frame, ActivityFault fault)
     {
         if (_wf.IncidentStrategy is not { } strategy) return false;
-        CloseInbox(frame.Id, "faulted");
         foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())
         {
             _s.Waits.Remove(id);
@@ -266,7 +264,7 @@ internal sealed partial class Burst
     /// <summary>Under Fault: ends the run with the first incident's fault once no work that is not held can run.</summary>
     private void EndOnPendingFault()
     {
-        if (_s.PendingFault is not { } fault || _status != Contract.ActorStatus.Running || _checkpointRequested ||
+        if (_s.PendingFault is not { } fault || _status != Contract.ActorStatus.Running ||
             _s.Agenda.Exists(w => !w.Gone && Runnable(w))) return;
         _s.PendingFault = null;
         End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Contract = Kernel.Foundation.Contracts;
@@ -6,8 +5,7 @@ using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
 
-internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
-    bool structuralJournal = false, TimeProvider? stepClock = null) : INativeTurn
+internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = false, TimeProvider? stepClock = null) : INativeTurn
 {
     private readonly long _startedAt = stepClock?.GetTimestamp() ?? 0;
     private HashSet<string>? _timerHandles;
@@ -31,7 +29,6 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
     public IReadOnlyList<Contract.Message> Items => turn.Inbox;
-    public IReceiptClock Clock { get; } = new ModelReceiptClock(turn.Now, endedAt);
 
     public bool TargetsCurrentLife(Contract.Message message) => true; // the foundation addressed this turn's exact ref
     public string? TimerWait(Contract.Message message)
@@ -128,19 +125,4 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     public bool TryReadInstanceName(out string? value) => turn.TryReadInstanceName(out value);
     public string EffectKey(string node, string iteration, int attempt) => Models.EffectKey.For(Actor.Id, node, iteration, attempt);
     public void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun) { }
-}
-
-/// <summary>Receipt times owned by the model, with the foundation's end time supplied for retention checks.</summary>
-internal sealed class ModelReceiptClock(long now, long? endedAt = null) : IReceiptClock
-{
-    private const string Prefix = "now:";
-    public string Terminal => "workflow:end";
-    public void Require() { }
-    public string Capture() => Prefix + now.ToString(CultureInfo.InvariantCulture);
-    public void Release(string reference) { }
-    public bool IsModelReference(string reference) => reference.StartsWith(Prefix, StringComparison.Ordinal);
-
-    public long? Resolve(string reference) => reference == Terminal ? endedAt :
-        IsModelReference(reference) && long.TryParse(reference.AsSpan(Prefix.Length), NumberStyles.Integer,
-            CultureInfo.InvariantCulture, out var value) ? value : null;
 }

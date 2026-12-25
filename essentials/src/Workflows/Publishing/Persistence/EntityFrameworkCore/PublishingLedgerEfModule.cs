@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 /// <summary>
 /// Provider-safe names and sizes for the P01 publication-record, P05 activity-publication receipt and P06
 /// activity draft test-run tables. Identities use the shared 450-code-unit bound and the encoded, hashed
-/// projections of <see cref="PublishingPolicyProjectionEfModule"/>.
+/// projections of <see cref="PublishingPolicyEfModule"/>.
 /// </summary>
 public static class PublishingLedgerEfModule
 {
@@ -31,7 +31,7 @@ public static class PublishingLedgerEfModule
     /// <summary>Upper bound on keyset pages, so a provider that never advances cannot loop forever.</summary>
     public const int MaximumSlotListPages = 1_000_000;
 
-    public const int TestRunIdOrderKeyMaximumLength = (PublishingPolicyProjectionEfModule.IdentityMaximumLength + 1) * sizeof(char);
+    public const int TestRunIdOrderKeyMaximumLength = (PublishingPolicyEfModule.IdentityMaximumLength + 1) * sizeof(char);
 
     /// <summary>The schema version stamped on every publication-record, activity-publication receipt and test-run row.</summary>
     public const string ContentSchemaVersion = "2";

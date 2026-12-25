@@ -12,7 +12,7 @@ internal sealed record NativeRetry(string Id, string Source, string Incident, st
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RequireSelective { get; init; }
 }
-internal sealed record RetryChild(string Source, string Successor, string Node, string? Tag, IReadOnlyDictionary<string, JsonNode?>? Scope = null, string? Parent = null, string? LexicalScope = null, InvocationInbox? Inbox = null);
+internal sealed record RetryChild(string Source, string Successor, string Node, string? Tag, IReadOnlyDictionary<string, JsonNode?>? Scope = null, string? Parent = null, string? LexicalScope = null);
 internal sealed record NativeRetryReceipt(NativeRetry Request, Frame Source, string Successor, string Resolution = "Retried");
 internal sealed record NativeRetryResult(string Id, string Result, string? Successor = null);
 
@@ -44,10 +44,8 @@ internal static class NativeRetries
 {
     internal static bool Present(NativeState s) => s.Retries is not null || s.Frames.Values.Any(f => f.RecoveryMaterial is not null || f.RetrySource is not null) ||
         s.Agenda.Any(w => w.RecoveryInputs is not null || w.RecoveryMaterial is not null || w.OperationKey is not null || w.RetrySource is not null);
-    internal static void Validate(NativeState s, bool cancelled = false)
+    internal static void Validate(NativeState s)
     {
-        // Forced cancellation retires all live handles while retaining forensic source history. Active validation stays exact.
-        bool Borrowed(string? current, string? original) => current == original || cancelled && s.LexicalScopes is null && current is null;
         var successors = new HashSet<string>(StringComparer.Ordinal); var sources = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (id, r) in s.Retries ?? [])
         {
@@ -78,7 +76,7 @@ internal static class NativeRetries
             {
                 var old = Lineage(source, f.Id).Source;
                 if (f.RecoveryStateful != old.RecoveryStateful || f.SelectiveRetry != old.SelectiveRetry ||
-                    f.Node != old.Node || f.Parent != old.Parent || f.Tag != old.Tag || f.OperationKey != old.OperationKey || !Borrowed(f.LexicalScope, old.LexicalScope) ||
+                    f.Node != old.Node || f.Parent != old.Parent || f.Tag != old.Tag || f.OperationKey != old.OperationKey || f.LexicalScope != old.LexicalScope ||
                     !JsonNode.DeepEquals(Values.From(f.Scope), Values.From(old.Scope)) ||
                     !SameInputLineage(f, old) || !JsonNode.DeepEquals(f.RecoveryMaterial, old.RecoveryMaterial))
                     throw new InvalidOperationException("Invalid native successor frame provenance.");
@@ -93,7 +91,7 @@ internal static class NativeRetries
             }
             var old = Lineage(w.RetrySource, w.Frame).Source;
             if (w.Resume || w.SelectiveRetry != old.SelectiveRetry || w.Node != old.Node || w.Parent != old.Parent || w.Tag != old.Tag ||
-                w.OperationKey != old.OperationKey || w.Attempt is < 0 or > 1 || !Borrowed(w.LexicalScope, old.LexicalScope) ||
+                w.OperationKey != old.OperationKey || w.Attempt is < 0 or > 1 || w.LexicalScope != old.LexicalScope ||
                 !JsonNode.DeepEquals(Values.From(w.Scope), Values.From(old.Scope)) ||
                 !JsonNode.DeepEquals(w.RecoveryInputs, old.RecoveryInputs) || !JsonNode.DeepEquals(w.RecoveryMaterial, old.RecoveryMaterial))
                 throw new InvalidOperationException("Invalid native successor work provenance.");
@@ -172,9 +170,7 @@ internal sealed partial class Burst
                 else
                 {
                     var scheduling = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal);
-                    var inbox = _s.Inboxes?.GetValueOrDefault(parent.Id);
-                    prepared = ((IInterventionParent)Activator.CreateInstance(parentNode.Type)!).PrepareRetry(parentNode, parent.State?.DeepClone(), new(source.Id, successor, source.Node, source.Tag, scheduling, parent.Id, source.LexicalScope,
-                        inbox is null ? null : System.Text.Json.JsonSerializer.Deserialize<InvocationInbox>(System.Text.Json.JsonSerializer.Serialize(inbox))!));
+                    prepared = ((IInterventionParent)Activator.CreateInstance(parentNode.Type)!).PrepareRetry(parentNode, parent.State?.DeepClone(), new(source.Id, successor, source.Node, source.Tag, scheduling, parent.Id, source.LexicalScope));
                 }
             }
         }

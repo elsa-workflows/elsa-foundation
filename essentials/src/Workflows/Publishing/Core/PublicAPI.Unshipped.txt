@@ -1,6 +1,4 @@
 #nullable enable
-const Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.EntityFramework = "entity-framework" -> string!
-const Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublicationSnapshotReviewStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublicationSnapshotReviewStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.ActivityDraftTestRuns = "activity-draft-test-runs" -> string!
@@ -9,6 +7,7 @@ const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBacken
 const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.ActivityUpgradeMutation = "activity-upgrade-mutation" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.InMemory = "in-memory" -> string!
+const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.PublicationPolicies = "publication-policies" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.PublicationRecords = "publication-records" -> string!
 const Elsa.Workflows.Publishing.Core.Models.ActivityDraftTestRunIdentity.GlobalOperationScope = "global" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ActivationCompensationFailed = "activation_compensation_failed" -> string!
@@ -21,7 +20,6 @@ const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.InvalidHostP
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.NamedSlotRequired = "named_slot_required" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PolicyRevisionConflict = "policy_revision_conflict" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ProjectionActivationFailed = "projection_activation_failed" -> string!
-const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ProjectionDeliveryFailed = "projection_delivery_failed" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ProjectionPreparationFailed = "projection_preparation_failed" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PublicationActivationFailed = "publication_activation_failed" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.PublicationActivationRefused = "publication_activation_refused" -> string!
@@ -32,9 +30,6 @@ const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.TriggerConfl
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.DefinitionUnsupported = "definition_unsupported" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.UnsupportedAction = "unsupported_action" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.WorkflowPolicyMismatch = "workflow_policy_mismatch" -> string!
-const Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds.HttpRoutes = "HttpRoutes" -> string!
-const Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds.RecurringSchedules = "RecurringSchedules" -> string!
-const Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds.TriggerBindings = "TriggerBindings" -> string!
 Elsa.Workflows.Publishing.Core.Contracts.IActivityDependencyProjectionRebuildCoordinator
 Elsa.Workflows.Publishing.Core.Contracts.IActivityDependencyProjectionRebuildCoordinator.RebuildAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityDependencyProjectionRebuild!>!
 Elsa.Workflows.Publishing.Core.Contracts.IActivityDraftTestRunStore
@@ -81,11 +76,6 @@ Elsa.Workflows.Publishing.Core.Contracts.IPublicationPolicyStore.SupportsBatchDe
 Elsa.Workflows.Publishing.Core.Contracts.IPublicationPolicyStore.TrySaveAsync(Elsa.Workflows.Publishing.Core.Models.PublicationPolicy! policy, long expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult!>
 Elsa.Workflows.Publishing.Core.Contracts.IPublicationPreflightService
 Elsa.Workflows.Publishing.Core.Contracts.IPublicationPreflightService.Evaluate(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationTriggerClaim!>! candidateClaims, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationAuthoritativeClaimSet!>! authoritativeClaims) -> Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult!
-Elsa.Workflows.Publishing.Core.Contracts.IPublicationProjectionIntentStore
-Elsa.Workflows.Publishing.Core.Contracts.IPublicationProjectionIntentStore.FindAsync(string! intentId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent?>
-Elsa.Workflows.Publishing.Core.Contracts.IPublicationProjectionIntentStore.ListByPublicationAsync(string! publicationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent!>!>
-Elsa.Workflows.Publishing.Core.Contracts.IPublicationProjectionIntentStore.SaveAsync(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent! intent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Publishing.Core.Contracts.IPublicationProjectionIntentStore.TryTransitionAsync(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent! intent, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus expectedStatus, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult!>
 Elsa.Workflows.Publishing.Core.Contracts.IPublicationRecordStore
 Elsa.Workflows.Publishing.Core.Contracts.IPublicationRecordStore.FindAsync(string! publicationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationRecord?>
 Elsa.Workflows.Publishing.Core.Contracts.IPublicationRecordStore.FindByIdsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! publicationIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationRecord!>!>
@@ -112,12 +102,6 @@ Elsa.Workflows.Publishing.Core.Contracts.IWorkflowTestRunStore.FindAsync(string!
 Elsa.Workflows.Publishing.Core.Contracts.IWorkflowTestRunStore.FindDraftSnapshotAsync(string! definitionVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunDraftSnapshot?>
 Elsa.Workflows.Publishing.Core.Contracts.IWorkflowTestRunStore.SaveAsync(Elsa.Workflows.Publishing.Core.Models.WorkflowTestRun! testRun, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Publishing.Core.Contracts.IWorkflowTestRunStore.SaveDraftSnapshotAsync(Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunDraftSnapshot! snapshot, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend
-Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.Name.get -> string!
-Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! candidate) -> bool
-Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.PublicationPolicyProjectionStoreBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors) -> void
-Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.RemoveOwnedArtifacts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult
 Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult.<Clone>$() -> Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult!
 Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult.Deconstruct(out bool Succeeded, out Elsa.Workflows.Publishing.Core.Models.PublicationPolicy! Policy) -> void
@@ -565,46 +549,6 @@ Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.Conflicts.init 
 Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.Deconstruct(out bool CanActivate, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationTriggerChange!>! Changes, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationTriggerConflict!>! Conflicts) -> void
 Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.Equals(Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult? other) -> bool
 Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.PublicationPreflightResult(bool CanActivate, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationTriggerChange!>! Changes, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Core.Models.PublicationTriggerConflict!>! Conflicts) -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.<Clone>$() -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent!
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.AttemptCount.get -> int
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.AttemptCount.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.Deconstruct(out string! IntentId, out string! PublicationId, out string! ProjectionKind, out Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation Operation, out Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus Status, out int AttemptCount, out System.DateTimeOffset? NextAttemptAt, out Elsa.Workflows.Publishing.Core.Models.PublicationFailure? LastFailure) -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.Equals(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent? other) -> bool
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.IntentId.get -> string!
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.IntentId.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.LastFailure.get -> Elsa.Workflows.Publishing.Core.Models.PublicationFailure?
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.LastFailure.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.NextAttemptAt.get -> System.DateTimeOffset?
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.NextAttemptAt.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.Operation.get -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.Operation.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.ProjectionKind.get -> string!
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.ProjectionKind.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.PublicationId.get -> string!
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.PublicationId.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.PublicationProjectionIntent(string! IntentId, string! PublicationId, string! ProjectionKind, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation Operation, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus Status, int AttemptCount, System.DateTimeOffset? NextAttemptAt, Elsa.Workflows.Publishing.Core.Models.PublicationFailure? LastFailure) -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.Status.get -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.Status.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus.Delivered = 2 -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus.Delivering = 1 -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus.Failed = 3 -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus.Pending = 0 -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentStatus
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.<Clone>$() -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult!
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.Deconstruct(out bool Succeeded, out Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent! Intent) -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.Equals(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult? other) -> bool
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.Intent.get -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent!
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.Intent.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.PublicationProjectionIntentTransitionResult(bool Succeeded, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent! Intent) -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.Succeeded.get -> bool
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.Succeeded.init -> void
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionKinds
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation.Activate = 1 -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation.Prepare = 0 -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation
-Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation.Remove = 2 -> Elsa.Workflows.Publishing.Core.Models.PublicationProjectionOperation
 Elsa.Workflows.Publishing.Core.Models.PublicationRecord
 Elsa.Workflows.Publishing.Core.Models.PublicationRecord.<Clone>$() -> Elsa.Workflows.Publishing.Core.Models.PublicationRecord!
 Elsa.Workflows.Publishing.Core.Models.PublicationRecord.ActivatedAt.get -> System.DateTimeOffset?
@@ -1025,12 +969,6 @@ override Elsa.Workflows.Publishing.Core.Models.PublicationPolicy.ToString() -> s
 override Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.Equals(object? obj) -> bool
 override Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.GetHashCode() -> int
 override Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.ToString() -> string!
-override Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.Equals(object? obj) -> bool
-override Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.GetHashCode() -> int
-override Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.ToString() -> string!
-override Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.Equals(object? obj) -> bool
-override Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.GetHashCode() -> int
-override Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.ToString() -> string!
 override Elsa.Workflows.Publishing.Core.Models.PublicationRecord.Equals(object? obj) -> bool
 override Elsa.Workflows.Publishing.Core.Models.PublicationRecord.GetHashCode() -> int
 override Elsa.Workflows.Publishing.Core.Models.PublicationRecord.ToString() -> string!
@@ -1070,9 +1008,6 @@ override Elsa.Workflows.Publishing.Core.Models.WorkflowTestRunDraftSnapshot.ToSt
 override Elsa.Workflows.Publishing.Core.Requests.PublishWorkflow.Equals(object? obj) -> bool
 override Elsa.Workflows.Publishing.Core.Requests.PublishWorkflow.GetHashCode() -> int
 override Elsa.Workflows.Publishing.Core.Requests.PublishWorkflow.ToString() -> string!
-static Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend?
-static Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyProjectionStoreBackend! backend) -> void
 static Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult.operator !=(Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult? left, Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult? right) -> bool
 static Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult.operator ==(Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult? left, Elsa.Workflows.Publishing.Core.Contracts.PublicationPolicyWriteResult? right) -> bool
 static Elsa.Workflows.Publishing.Core.Contracts.PublicationSnapshotReviewStoreBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
@@ -1084,6 +1019,7 @@ static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBacke
 static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.EnsureNoUnownedRegistrations(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! family, System.Collections.Generic.IReadOnlyCollection<System.Type!>! contracts) -> void
 static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! family) -> Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend?
 static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.PrepareSelection(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! family, System.Collections.Generic.IReadOnlyCollection<System.Type!>! contracts, string! selected) -> bool
+static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.PublicationPolicyContracts.get -> System.Collections.Generic.IReadOnlyCollection<System.Type!>!
 static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.PublicationRecordContracts.get -> System.Collections.Generic.IReadOnlyCollection<System.Type!>!
 static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend! backend) -> void
 static Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.RegisterAdded(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! family, string! name, System.Collections.Generic.IReadOnlyCollection<System.Type!>! contracts, int firstAddedIndex) -> Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend!
@@ -1143,10 +1079,6 @@ static Elsa.Workflows.Publishing.Core.Models.PublicationPolicy.operator !=(Elsa.
 static Elsa.Workflows.Publishing.Core.Models.PublicationPolicy.operator ==(Elsa.Workflows.Publishing.Core.Models.PublicationPolicy? left, Elsa.Workflows.Publishing.Core.Models.PublicationPolicy? right) -> bool
 static Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.operator !=(Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult? left, Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult? right) -> bool
 static Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult.operator ==(Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult? left, Elsa.Workflows.Publishing.Core.Models.PublicationPreflightResult? right) -> bool
-static Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.operator !=(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent? left, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent? right) -> bool
-static Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent.operator ==(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent? left, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntent? right) -> bool
-static Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.operator !=(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult? left, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult? right) -> bool
-static Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult.operator ==(Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult? left, Elsa.Workflows.Publishing.Core.Models.PublicationProjectionIntentTransitionResult? right) -> bool
 static Elsa.Workflows.Publishing.Core.Models.PublicationRecord.operator !=(Elsa.Workflows.Publishing.Core.Models.PublicationRecord? left, Elsa.Workflows.Publishing.Core.Models.PublicationRecord? right) -> bool
 static Elsa.Workflows.Publishing.Core.Models.PublicationRecord.operator ==(Elsa.Workflows.Publishing.Core.Models.PublicationRecord? left, Elsa.Workflows.Publishing.Core.Models.PublicationRecord? right) -> bool
 static Elsa.Workflows.Publishing.Core.Models.PublicationRequestIntent.operator !=(Elsa.Workflows.Publishing.Core.Models.PublicationRequestIntent? left, Elsa.Workflows.Publishing.Core.Models.PublicationRequestIntent? right) -> bool

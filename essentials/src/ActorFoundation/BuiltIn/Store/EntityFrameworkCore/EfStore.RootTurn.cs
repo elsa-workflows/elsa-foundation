@@ -26,7 +26,7 @@ public sealed partial class EfStore
             RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),
             RootSelfScope => DecodeRootSelf(row, issue),
             InboxKey.FoundationOccurrenceScope when IsStoredRootChildNotice(row.Start) =>
-                DecodeRootChildNotice(row, reference, sqlite: db.Database.IsSqlite()),
+                DecodeRootChildNotice(row, reference),
             InboxKey.FoundationOccurrenceScope when IsStoredRootChildInput(row.Start) =>
                 DecodeRootChildInput(row, reference),
             InboxKey.FoundationOccurrenceScope when row.Start == RootChildCascadeWire =>

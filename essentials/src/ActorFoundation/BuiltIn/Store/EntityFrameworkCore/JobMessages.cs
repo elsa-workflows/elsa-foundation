@@ -36,7 +36,7 @@ internal sealed class JobMessages(EngineDialect dialect, ActorFoundationDbContex
             Id = StoredJobId(message.InboxKey), InboxScope = RootTimedJobScope, JobGeneration = job.Generation, Partition = _partition, Target = actor,
             Kind = message.Kind, Payload = result, Sender = actor
         };
-        await dialect.NumberAsync(engine, row, token);
+        await dialect.NumberAsync(engine, [row], token);
         engine.Add(row);
         await engine.SaveChangesAsync(token);
     }

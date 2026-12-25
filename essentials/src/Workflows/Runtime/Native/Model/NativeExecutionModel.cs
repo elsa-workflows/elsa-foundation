@@ -95,8 +95,6 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         if (fromVersion < 5 && NativeInterventions.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported recovery data.");
         if (fromVersion < 6 && NativeRetries.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported successor data.");
         if (fromVersion < 7 && native.InterventionPolicy != 0) throw new InvalidOperationException("Legacy native state contains unsupported recovery policy data.");
-        if (fromVersion < 12 && (native.CheckpointControl || native.Inboxes?.Values.Any(i => i.Receipts.Values.Any(r => r.Status == "Evaluating" || r.EvaluationStarted)) == true))
-            throw new InvalidOperationException("Legacy native state contains unsupported evaluation data.");
         if (fromVersion < CompositeInputEvaluationStateVersion && NativeInputEvaluation.CompositePresent(native))
             throw new InvalidOperationException("Legacy native state contains unsupported composite input evaluation data.");
         if (fromVersion < InputEvaluationStateVersion && NativeInputEvaluation.Present(native))
@@ -314,27 +312,11 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         return new(timers, jobs, subscriptions);
     }
 
-    public long TerminalGrowth(Models.InstanceInfo instance, object state) => ((NativeState)state).Inboxes?.Values
-        .Where(inbox => inbox.Closed is null)
-        .Sum(inbox => 7 + 23L * inbox.Receipts.Values.Count(receipt => receipt.Status is "Queued" or "Evaluating" or "Selected")) ?? 0;
-
-    public bool HandlesMetadata(Contract.Message message) => Burst.HandlesMetadata(message.Kind);
-    public ValueTask MetadataAsync(Models.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken cancellationToken)
-    {
-        var bridge = new ContractTurn(turn, endedAt, structuralJournal: _options.UseStructuralJournal, stepClock: _options.StepClock);
-        if (_options.UseStructuralJournal) bridge.RecordClock();
-        return turn.State is NativeState
-            ? new Burst(registry, _options, bridge, cancellationToken, status).MetadataAsync()
-            : InvocationLifetime.Missing(bridge);
-    }
+    public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
 
     public void TerminateMetadata(object state)
     {
-        if (state is NativeState native)
-        {
-            InvocationLifetime.Terminate(native, new ModelReceiptClock(0).Terminal, "cancelled");
-            LexicalScopes.Terminate(native);
-        }
+        if (state is NativeState native) LexicalScopes.Terminate(native);
     }
 
     bool Models.IModelTerminalDeletionGuard.HasExternalDeletionGuard =>
@@ -344,8 +326,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         long now, CancellationToken cancellationToken)
     {
         if (state is null) return false;
-        if (state is not NativeState native || InvocationLifetime.Protected(native, now, new ModelReceiptClock(now, header.EndedAt)))
-            return true;
+        if (state is not NativeState native) return true;
         if (native.RegisteredWaitReceipts is { Count: > 0 } receipts)
         {
             if (_options.ReadAcknowledgedRegisteredWaits is not { } read) return true;
@@ -357,6 +338,5 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     }
 
     public bool ProtectsDeletion(object state, long? endedAt, long now) =>
-        state is NativeState native && (native.RegisteredWaitReceipts is { Count: > 0 } ||
-            InvocationLifetime.Protected(native, now, new ModelReceiptClock(now, endedAt)));
+        state is NativeState { RegisteredWaitReceipts.Count: > 0 };
 }

@@ -14,8 +14,9 @@ if (args is ["--iteration-minimal"]) { RootWitness.Run(onlyRoot: false); return;
 if (args is ["--root-recovery"]) { RootWitness.Run(full: true); return; }
 if (args is ["--root-policy"]) { PolicyWitness.Run(); RootPolicyReader.Run(); return; }
 if (args is ["--effect-keys"]) { EffectKeyRetryWitness.Run(); MaterialChangeWitness.Run(); return; }
+if (args is ["--thrown-faults"]) { ThrownFaultWitness.Run(); return; }
 if (args is ["--material-changed"]) { MaterialChangeWitness.Run(); return; }
-if (args is ["--list"]) { Console.WriteLine("recovery:ordinary-child-intervention-minimal"); foreach (var name in InterventionWitness.Names.Concat(RecoveryReader.Names).Concat(RetryWitness.Names).Concat(RetryWitness.RefusalNames).Concat(RootWitness.Names).Concat(PolicyWitness.Names).Concat(RootPolicyReader.Names).Concat(StatefulWitness.Names).Concat(MaterialChangeWitness.Names).Concat(StatefulPolicy.Names).Concat(EffectKeyRetryWitness.Names)) Console.WriteLine(name); return; }
+if (args is ["--list"]) { Console.WriteLine("recovery:ordinary-child-intervention-minimal"); foreach (var name in InterventionWitness.Names.Concat(RecoveryReader.Names).Concat(RetryWitness.Names).Concat(RetryWitness.RefusalNames).Concat(RootWitness.Names).Concat(PolicyWitness.Names).Concat(RootPolicyReader.Names).Concat(StatefulWitness.Names).Concat(MaterialChangeWitness.Names).Concat(StatefulPolicy.Names).Concat(EffectKeyRetryWitness.Names).Concat(ThrownFaultWitness.Names)) Console.WriteLine(name); return; }
 if (args.Length != 0 && args is not ["--minimal"]) throw new ArgumentException("Use --list, --minimal or no argument.");
 
 // A real ordinary native fault, not a seeded incident record. The old runtime ignores the private

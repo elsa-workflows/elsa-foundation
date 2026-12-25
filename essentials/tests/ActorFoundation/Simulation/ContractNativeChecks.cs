@@ -23,7 +23,6 @@ internal static class ContractNativeChecks
         foreach (var mode in new[] { Modes.Balanced, Modes.Durable })
         {
             await Run((ok, label) => check(ok, $"{mode}: {label}"), mode);
-            await ReceiptLifetime((ok, label) => check(ok, $"{mode}: {label}"), mode);
         }
         await CompletedJobRestore(check);
         await NativeDetachedHandleChecks.Run(check);
@@ -104,60 +103,6 @@ internal static class ContractNativeChecks
         }
 
         NativeState State() => Json.Read<NativeState>(store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row.State);
-    }
-
-    private static async Task ReceiptLifetime(Action<bool, string> check, string mode)
-    {
-        const long initial = 1_701_800_000_000;
-        const string node = "native-receipts";
-        var now = initial;
-        var store = new InMemoryStore(1, () => now);
-        var scope = ContractScopes.Bind("acme");
-        var requests = new Requests(node);
-        Contract.IIngress ingress = new InMemoryIngress(store, requests, node,
-            (bound, kind) => bound == scope && kind == Contract.Kinds.Terminate);
-        Contract.IActorReads reads = new ActorList(store, 16);
-        var runtime = new PublicRuntime(ingress, reads);
-        var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("receipt", Wf.Node<ReceiptReceiver>("receiver").With(TestWf.Event("wait", "signal"))));
-        var model = new NativeExecutionModel(registry);
-        var actor = new PublicWorkflow([model]);
-        var worker = new Worker(node, 0, store, new ActorAdapter(store, actor, (requests, node)),
-            new WorkerOptions { Monotonic = () => now - initial, Transport = new LocalReplies(requests) });
-        await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("receipt", mode))).Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
-        await Pump(owner);
-        var frame = State().Inboxes!.Keys.Single();
-        await ingress.SendAsync(scope, target, "admit", InvocationInput.Kind,
-            Json.Write(new InvocationInput(frame, "input", "request", "body")));
-        await Pump(owner);
-        var admitted = State().Inboxes![frame].Receipts["input"];
-        await runtime.TerminateAsync(scope, "end", (await reads.GetAsync(scope, reference))!);
-        await Pump(owner);
-
-        var terminal = await reads.GetAsync(scope, reference);
-        var state = State();
-        now += 4;
-        var present = await Ask("present");
-        var protectedBeforeExpiry = model.ProtectsDeletion(state, terminal?.Header.EndedAt, now);
-        now++;
-        var expired = await Ask("expired");
-        check(admitted.Status == "Queued" && terminal is { Header: { Status: Contract.ActorStatus.Cancelled, EndedAt: initial } } &&
-            present is { Result: "Found", Status: "NotProcessed", FinalizedAt: initial, ValidUntil: initial + 5 } &&
-            protectedBeforeExpiry && expired?.Result == "MissingOrExpired" && !model.ProtectsDeletion(state, terminal.Header.EndedAt, now),
-            "ended receipt queries and deletion protection share the committed expiry boundary");
-
-        NativeState State() => Json.Read<NativeState>(store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row.State);
-
-        async Task<Kernel.Native.Admission?> Ask(string id)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            var reply = ingress.RequestAsync(scope, target, id, ReceiptQuery.Kind, Json.Write(new ReceiptQuery(frame, "input")),
-                null, new Contract.RequestOptions(null, now + 1_000), timeout.Token).AsTask();
-            await Pump(owner);
-            return (await reply).Item as Kernel.Native.Admission;
-        }
     }
 
     internal static async Task CheckRecoveryTimers(Action<bool, string> check)
@@ -863,22 +808,6 @@ internal static class ContractNativeChecks
                 queuedWasRestorable |= restored;
             }
         }
-    }
-
-    public sealed class ReceiptReceiver : CompositeActivity
-    {
-        protected override void Execute(CompositeContext context)
-        {
-            context.RegisterInputInbox(2, 2, TimeSpan.FromMilliseconds(5));
-            context.Schedule(context.Children.Single());
-        }
-
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete();
-    }
-
-    private sealed class LocalReplies(Requests requests) : IReplyTransport
-    {
-        public void Send(string node, Reply reply) => requests.Receive(reply);
     }
 
     private static async Task Pump(IScopeActivation owner, int passes = 25)
