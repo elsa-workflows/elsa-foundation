@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -140,9 +141,11 @@ def write_environment(lab, source, context, name, platform, encoded_versions, im
 
 
 def build(repo, profile, platform, output_root, env):
-    lab = Path(tempfile.mkdtemp(prefix="elsa-docker-profiles.", dir=output_root))
+    # Also the image name, which may not start or end a part with the underscore that mkdtemp can put there.
+    lab = Path(output_root or tempfile.gettempdir()) / f"elsa-docker-profiles.{secrets.token_hex(4)}"
+    lab.mkdir(mode=0o700)
     source = lab / "source"
-    name = lab.name.lower()
+    name = lab.name
     print(f"Lab directory: {lab}", flush=True)
     revision = snapshot(repo, source, env)
 
