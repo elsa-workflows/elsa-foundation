@@ -125,8 +125,8 @@ public class NativeExecutionOptions
     public TimeSpan MaxBurstDuration { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Measures how far into a turn each structural record was made. A turn's own clock stands still, so without this every
-    /// step of a turn has the turn's time.
+    /// Measures how far into a turn each step is, for its structural records and for the start of its delay. A turn's own
+    /// clock stands still, so without this every step of a turn has the turn's time.
     /// </summary>
     internal TimeProvider? StepClock { get; init; }
 
@@ -1136,7 +1136,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             case TimerTrigger t:
                 // The key is the timer message's id, so that a cancel can take it back (friction F-N4, fixed in the merge).
-                var issuedAt = turn.Now;
+                // A wait counts from its own step, so the work before it in the turn doesn't shorten it.
+                var issuedAt = turn.StepTime;
                 if (System.Diagnostics.Activity.Current is { IsAllDataRequested: true } trace)
                     trace.AddEvent(new ActivityEvent("native.timer.issued", tags: new ActivityTagsCollection
                     {
