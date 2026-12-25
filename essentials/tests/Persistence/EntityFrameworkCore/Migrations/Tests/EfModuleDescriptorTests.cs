@@ -288,24 +288,10 @@ public sealed class EfModuleDescriptorTests
     }
 
     [Fact]
-    public void Secrets_declares_all_four_providers()
-    {
-        var secrets = Discover().Single(descriptor => descriptor.Name == "Secrets");
-        Assert.NotNull(secrets.Sqlite);
-        Assert.NotNull(secrets.SqlServer);
-        Assert.NotNull(secrets.PostgreSql);
-        Assert.NotNull(secrets.MySql);
-    }
-
-    /// <summary>The engine runs on SQLite and PostgreSQL. It gets the other two in slice 6 of ADR 0102.</summary>
-    [Fact]
-    public void Every_module_but_the_engine_supports_all_four_providers()
+    public void Every_module_supports_all_four_providers()
     {
         foreach (var descriptor in Discover())
-        {
-            string[] expected = descriptor.Name == ActorFoundationEfModule.ModuleName ? ["Sqlite", "PostgreSql"] : ModuleContextCatalog.Providers;
-            Assert.Equal(expected, ModuleContextCatalog.Providers.Where(provider => descriptor.ProviderContext(provider) is not null));
-        }
+            Assert.All(ModuleContextCatalog.Providers, provider => Assert.NotNull(descriptor.ProviderContext(provider)));
     }
 
     [Fact]

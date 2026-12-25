@@ -15,7 +15,7 @@ internal sealed class GraphReleaseOccurrenceInspector(IReleaseRuntimeSiteReader 
     private const string ProviderKey = "elsa.activity-graph";
     // This release fact is part of the immutable manifest. Shell feature activation uses ActivitiesGraphRuntimeHosting.
     private const string GraphRuntimePrerequisite = "ActivitiesGraphRuntime";
-    private static bool SupportsCompiler(string fingerprint) => fingerprint is "elsa.activity-graph/compiler/4.0.0" or "elsa.activity-graph/compiler/5.0.0" or "elsa.activity-graph/compiler/5.1.0" or "elsa.activity-graph/compiler/5.2.0" or "elsa.activity-graph/compiler/5.3.0" or "elsa.activity-graph/compiler/5.4.0" or "elsa.activity-graph/compiler/5.5.0";
+    private const string CompilerFingerprint = "elsa.activity-graph/compiler/5.6.0";
     private static readonly string[] PlanFields = ["planSchemaVersion", "entryOccurrenceId", "occurrences", "variables", "outputMappings", "inputs", "outputs",
         "inputReferenceKeys", "outputReferenceKeys", "requiredInputReferenceKeys", "requiredOutputReferenceKeys", "scopeModel", "outcomeMappings", "completeOutcomes"];
     private static readonly string[] PlacedFields = ["definitionId", "definitionVersionId", "version", "templateHash", "sourceReferenceId", "entryNodeId"];
@@ -113,7 +113,7 @@ internal sealed class GraphReleaseOccurrenceInspector(IReleaseRuntimeSiteReader 
     }
     private void Provider(ReleaseActivityVersion activity, ExecutableActivityTemplate template, IReleaseContentReader content)
     {
-        if (activity.ProviderKey != ProviderKey || activity.ProviderSchemaVersion is not ("1" or "2") || !SupportsCompiler(activity.CompilerFingerprint) || activity.ResolutionKind != "ReusableTemplateBoundary")
+        if (activity.ProviderKey != ProviderKey || activity.ProviderSchemaVersion is not ("1" or "2") || activity.CompilerFingerprint != CompilerFingerprint || activity.ResolutionKind != "ReusableTemplateBoundary")
             throw Refuse("graph_provider_profile_unsupported");
         Fields(activity.ProviderPayload, "rootActivity", "variables", "outputMappings", "outcomeMappings");
         Empty(activity.ProviderPayload, "variables"); Empty(activity.ProviderPayload, "outputMappings");
@@ -138,7 +138,7 @@ internal sealed class GraphReleaseOccurrenceInspector(IReleaseRuntimeSiteReader 
     }
     private ExecutableActivityTemplateDependency ValidatePlan(ExecutableActivityTemplate template, IReleaseContentReader content)
     {
-        if (!SupportsCompiler(template.ProviderFingerprint) || template.Root.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.GraphActivity || template.Root.Descriptor.SchemaVersion != "1")
+        if (template.ProviderFingerprint != CompilerFingerprint || template.Root.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.GraphActivity || template.Root.Descriptor.SchemaVersion != "1")
             throw Refuse("graph_template_profile_unsupported");
         var plan = template.Root.Descriptor.Payload; Fields(plan, PlanFields);
         if (Text(plan, "planSchemaVersion") != "1" || Text(plan, "scopeModel") != RuntimeMetadataKeys.ActivityExecutionScopeClosed) throw Refuse("graph_plan_scope_unsupported");

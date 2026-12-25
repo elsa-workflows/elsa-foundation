@@ -52,36 +52,6 @@ public sealed class RegisteredControlFlowTests
         Assert.Equal(type, current.Create(scope.ServiceProvider).GetType());
     }
 
-    [Theory]
-    [InlineData(typeof(Switch), "Elsa.Switch")]
-    [InlineData(typeof(ForEach), "Elsa.ForEach")]
-    public void Historical_composite_facts_require_an_exact_class_binding(Type type, string key)
-    {
-        using var services = RegisteredParallelTests.Host.BuildServices();
-        var installed = Assert.Single(services.GetRequiredService<Activities.IActivityRegistry>().All,
-            registration => registration.Descriptor.Type == key);
-        var descriptor = installed.Descriptor;
-        var exact = new Activities.ActivityRegistration(type, descriptor, ForbiddenFactory);
-        var compatibility = Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForRegistration(exact));
-
-        if (type == typeof(Switch))
-        {
-            Assert.True(compatibility.ReadsVersion(Switch.LegacyStructureSchemaVersion));
-            Assert.False(compatibility.ReadsVersion("0.0.0"));
-        }
-        else
-        {
-            Assert.Equal(("currentIndex", "ExposeIndex"),
-                Assert.Single(compatibility.IterationVisibilityRules(["currentItem", "currentIndex"])));
-        }
-
-        Assert.Null(CompositeCompatibility.ForRegistration(new(descriptor, ForbiddenFactory)));
-        Assert.Null(CompositeCompatibility.ForRegistration(new(typeof(InstalledCompositeTests.LeafActivity), descriptor, ForbiddenFactory)));
-
-        static Activities.IActivityImplementation ForbiddenFactory(IServiceProvider _) =>
-            throw new InvalidOperationException("Historical metadata must not activate a factory.");
-    }
-
     [Fact]
     public async Task Installed_sequence_and_if_keep_the_selected_wait_and_local_variable()
     {
@@ -95,7 +65,7 @@ public sealed class RegisteredControlFlowTests
         var write = Intrinsic("write", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("message", "inner"),
             Literal(WorkflowIntrinsicInputKeys.Value, "saved-local", "String"));
         var inner = Node("inner", Types.Sequence,
-            structure: Structure(SequenceActivity.StructureKind, new { activities = new[] { "before", "write", "condition", "after" }, variables = new[] { note } }),
+            structure: Structure(SequenceActivity.StructureKind, new { activities = new[] { "before", "write", "condition", "after" } }) with { ScopeDeclarations = [note] },
             slots: [Slot(SequenceActivity.ActivitiesSlotName, decision, WriteLine("after", VariableRead("text", "message", "inner")), write, before)]);
         var root = Sequence("root", inner, WriteLine("outer", VariableRead("text", "message", WorkflowScope)));
         using var services = RegisteredParallelTests.Host.BuildServices();
@@ -119,10 +89,9 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Theory]
-    [InlineData("4.2.0", Switch.StructureSchemaVersion, "MatchAny", "Notify|Approved")]
-    [InlineData("4.1.0", Switch.LegacyStructureSchemaVersion, null, "Approved")]
-    public async Task Installed_switch_keeps_its_order_and_pinned_schema_across_a_wait(
-        string version, string schemaVersion, string? mode, string expected)
+    [InlineData("MatchAny", "Notify|Approved")]
+    [InlineData(null, "Approved")]
+    public async Task Installed_switch_keeps_its_order_across_a_wait(string? mode, string expected)
     {
         RuntimeInputBinding[] inputs = mode is null
             ? [Literal("Value", "Approved", "String")]
@@ -137,13 +106,13 @@ public sealed class RegisteredControlFlowTests
                         new { match = "Notify", conditionInputKey = mode is null ? null : "Notify", activity = (string?)null },
                         new { match = "Approved", conditionInputKey = (string?)null, activity = (string?)"wait" }
                     }
-                }, schemaVersion),
+                }, Switch.StructureSchemaVersion),
                 [Slot(Switch.CaseSlotName("Approved"), Node("wait", Types.Event, [Literal("EventName", "continue", "String")]))],
-                version: version))]);
+                version: "4.2.0"))]);
         using var services = RegisteredParallelTests.Host.BuildServices();
         var (model, workflow) = BuildModel(root, services);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Nodes["switch"].Type);
-        Assert.Equal(version, workflow.Nodes["switch"].Hosted!.PinnedVersion);
+        Assert.Equal("4.2.0", workflow.Nodes["switch"].Hosted!.PinnedVersion);
         var waiting = await NativeTurn.StartAsync(model, workflow);
 
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
@@ -295,7 +264,7 @@ public sealed class RegisteredControlFlowTests
         RuntimeInputBinding[] inputs = variable == "index"
             ? [Literal("Start", 0, "Int32"), Literal("End", 5, "Int32"), Literal("Step", 2, "Int32")]
             : [Literal("Collection", new[] { "first", "last" }, "Object"), Literal("ExposeIndex", false, "Boolean")];
-        var iterationValues = variable == "index" ? new[] { "index" } : new[] { "currentItem", "currentIndex" };
+        var iterationValues = new[] { variable };
         var root = Node("loop", type, inputs, Structure(kind, new { body = "body", iterationValues }),
             [Slot(slot, SetOutput("body", "last", VariableRead("value", variable, "loop")))]);
         using var services = RegisteredParallelTests.Host.BuildServices();
@@ -356,28 +325,21 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Theory]
-    [InlineData(null, false, 2)]
-    [InlineData("true", false, 2)]
-    [InlineData("false", false, 1)]
-    [InlineData("false", true, 1)]
-    [InlineData(" FALSE ", true, 1)]
+    [InlineData(null, 2)]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
     public async Task An_installed_loop_exposes_its_index_or_reaches_the_enclosing_index(
-        string? exposeIndex, bool historical, int expected)
+        bool? exposeIndex, int expected)
     {
-        var hidden = exposeIndex is not null && !bool.Parse(exposeIndex);
+        var hidden = exposeIndex is false;
         var index = hidden ? "outer" : "inner";
         var body = Sequence("pass",
             SetOutput("bound", "bound", VariableRead("value", "currentIndex", index)),
             SetOutput("script", "script", Expression("value", "JavaScript", "variables['current' + 'Index']", "Int32",
                 fallback: new VariableReadFallback([]))));
         var collected = Literal("Collection", new[] { "x", "y", "z" }, "Object");
-        RuntimeInputBinding[] inputs = exposeIndex switch
-        {
-            null => [collected],
-            _ when historical => [collected, Literal("ExposeIndex", exposeIndex, "String")],
-            _ => [collected, Literal("ExposeIndex", bool.Parse(exposeIndex), "Boolean")]
-        };
-        var innerValues = hidden && !historical ? new[] { "currentItem" } : ["currentItem", "currentIndex"];
+        RuntimeInputBinding[] inputs = exposeIndex is { } expose ? [collected, Literal("ExposeIndex", expose, "Boolean")] : [collected];
+        var innerValues = hidden ? new[] { "currentItem" } : ["currentItem", "currentIndex"];
         var inner = Node("inner", Types.ForEach, inputs, Structure("elsa.foreach.structure", new { body = "pass", iterationValues = innerValues }),
             [Slot("ForEach.Body", body)]);
         var outer = Node("outer", Types.ForEach, [Literal("Collection", new[] { "a", "b" }, "Object")],
@@ -402,11 +364,11 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Fact]
-    public void A_historical_bound_read_is_refused_when_the_installed_loop_hides_its_index()
+    public void A_bound_read_is_refused_when_the_installed_loop_hides_its_index()
     {
         var root = Node("loop", Types.ForEach,
             [Literal("Collection", new[] { "item" }, "Object"), Literal("ExposeIndex", false, "Boolean")],
-            Structure("elsa.foreach.structure", new { body = "output", iterationValues = new[] { "currentItem", "currentIndex" } }),
+            Structure("elsa.foreach.structure", new { body = "output", iterationValues = new[] { "currentItem" } }),
             [Slot("ForEach.Body", SetOutput("output", "index", VariableRead("value", "currentIndex", "loop")))]);
         using var services = RegisteredParallelTests.Host.BuildServices();
 

@@ -1,4 +1,5 @@
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
@@ -231,7 +232,7 @@ public abstract class SecretRepositoryContractTests
     [Fact]
     public async Task TryAdd_RejectsNamesOutsideThePortableNormalizedIdentityDomain()
     {
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
+        await Assert.ThrowsAsync<InvalidSecretException>(async () =>
             await Repository.TryAddAsync(ActiveSecret("Payments Api")));
     }
 

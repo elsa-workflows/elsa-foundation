@@ -854,11 +854,12 @@ public static class EfToolingHost
         // composes them: Idempotent alone drops the batch separators each engine's own client needs.
         var script = context.GetService<IMigrator>().GenerateScript(null, null, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent);
         var history = context.GetService<IHistoryRepository>().GetCreateIfNotExistsScript();
+        var precondition = (context as IEfMigrationPrecondition)?.GetScriptSql();
         return provider switch
         {
-            "PostgreSql" => EfPostgreSqlScript.Rewrite(descriptor.Name, script, history, (context as IEfMigrationPrecondition)?.GetScriptSql()),
-            "SqlServer" => EfSqlServerScript.Rewrite(descriptor.Name, script, history),
-            "MySql" => EfMySqlIdempotentScript.Rewrite(descriptor.Name, script, descriptor.HistoryTableName, history, MySqlMigrations(context)),
+            "PostgreSql" => EfPostgreSqlScript.Rewrite(descriptor.Name, script, history, precondition),
+            "SqlServer" => EfSqlServerScript.Rewrite(descriptor.Name, script, history, precondition),
+            "MySql" => EfMySqlIdempotentScript.Rewrite(descriptor.Name, script, descriptor.HistoryTableName, history, MySqlMigrations(context), precondition),
             _ => throw new InvalidOperationException($"Unreachable: '{provider}' passed validation without a script format.")
         };
     }

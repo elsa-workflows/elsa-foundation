@@ -280,7 +280,7 @@ public sealed class EndpointSecurityTests
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
         foreach (var (route, permissions) in expected)
             Assert.True(
-                permissions.Select(PermissionKey.Normalize).Append(PermissionKey.Wildcard).Order(StringComparer.Ordinal).SequenceEqual(actual[route]),
+                permissions.Select(PermissionKey.Normalize).Order(StringComparer.Ordinal).SequenceEqual(actual[route]),
                 $"{route} accepts [{string.Join(", ", actual[route])}], not [{string.Join(", ", permissions)}].");
     }
 

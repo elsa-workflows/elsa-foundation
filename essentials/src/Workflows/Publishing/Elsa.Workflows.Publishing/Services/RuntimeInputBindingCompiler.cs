@@ -198,10 +198,7 @@ public sealed class RuntimeInputBindingCompiler(
         string.Equals(value.ExpressionType, VariableExpressionType, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(value.ExpressionType, WorkflowRequestExpressionType, StringComparison.OrdinalIgnoreCase);
 
-    JsonElement IActivityTemplateInputBindingCompiler.CompileGraphVariables(string nodeId, IEnumerable<VariableDefinition> variables) =>
-        JsonSerializer.SerializeToElement(CompileVariableDeclarations(nodeId, variables), options: DescriptorPayloadSerializer.Options);
-
-    IReadOnlyList<RuntimeVariableDeclaration> IActivityTemplateInputBindingCompiler.CompileGraphVariableDeclarations(
+    IReadOnlyList<RuntimeVariableDeclaration> IActivityTemplateInputBindingCompiler.CompileGraphVariables(
         string nodeId, IEnumerable<VariableDefinition> variables) => CompileVariableDeclarations(nodeId, variables);
 
     internal RuntimeVariableDeclaration[] CompileVariableDeclarations(string nodeId, IEnumerable<VariableDefinition> variables)

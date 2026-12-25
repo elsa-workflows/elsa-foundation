@@ -81,6 +81,7 @@ internal static class EfMySqlIdempotentScript
     /// <param name="historyTable">The name of the module's migration history table.</param>
     /// <param name="historyScript">The part of <paramref name="script"/> that creates that table.</param>
     /// <param name="migrations">Every migration of the module, in order.</param>
+    /// <param name="precondition">SQL to run in the procedure before it changes anything, or null.</param>
     /// <exception cref="Exception">
     /// An <c>EfToolingRefusal</c> carrying <see cref="UnrecognisedShapeCode"/> when the generated text is not
     /// the shape described above. Half-converted SQL is never returned: a refusal costs the artifact, which is
@@ -91,7 +92,8 @@ internal static class EfMySqlIdempotentScript
         string script,
         string historyTable,
         string historyScript,
-        IReadOnlyList<EfMySqlMigration> migrations)
+        IReadOnlyList<EfMySqlMigration> migrations,
+        string? precondition)
     {
         // EF builds its script with Environment.NewLine and this runs before EfToolingLineEndings.Utf8Lf
         // normalizes it, so the endings a Windows run produces are folded here rather than matched for.
@@ -115,7 +117,8 @@ internal static class EfMySqlIdempotentScript
         // one never ran, so the routine is still there. It is also the statement that puts ALTER ROUTINE on
         // the privilege list, because MySQL checks that before it checks whether the routine exists.
         builder.Append($"DROP PROCEDURE IF EXISTS `{name}`;\nDELIMITER {Delimiter}\nCREATE PROCEDURE `{name}`()\n{BlockOpen}\n");
-        foreach (var line in ConflictCheck(module, historyTable, migrations).Concat(historyScript.Split('\n')))
+        string[] checks = precondition is null ? [] : [.. EfToolingLineEndings.Lf(precondition).TrimEnd('\n').Split('\n'), ""];
+        foreach (var line in ConflictCheck(module, historyTable, migrations).Concat(checks).Concat(historyScript.Split('\n')))
             builder.Append(line.Length == 0 ? line : Indent + line).Append('\n');
         foreach (var line in body)
             builder.Append(line).Append('\n');

@@ -401,10 +401,7 @@
         }
       },
       "elsa.activities.bpmn.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Expressions.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.activities.bpmn.design": {
         "type": "Project",

@@ -2,7 +2,4 @@
   <PropertyGroup>
     <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../../../essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj" />
-  </ItemGroup>
 </Project>

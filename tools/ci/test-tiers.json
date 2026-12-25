@@ -1053,7 +1053,7 @@
     {
       "suite": "actor-foundation-schema",
       "project": "essentials/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
-      "require": "ELSA_ACTOR_FOUNDATION_REQUIRE_POSTGRES"
+      "require": "ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES"
     },
     {
       "suite": "cluster-membership",

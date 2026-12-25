@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:ad724c83c176838e59cfa9b957015325e838785ccd17b313fd9bc8ca0db4127f",
-    "artifactId": "artifact-ad724c83c176",
+    "artifactHash": "sha256:e0bcb904cd40118bb5c2524b67c45b099b8bb90c615f29976907a10539f6ff1b",
+    "artifactId": "artifact-e0bcb904cd40",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -271,8 +271,7 @@
         "activities": [
           "write-one",
           "write-two"
-        ],
-        "variables": []
+        ]
       },
       "schemaVersion": "1.0.0"
     }

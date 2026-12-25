@@ -1,41 +1,30 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Connections.Core.OAuth;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
-using static Elsa.Connections.ConnectionsHttp;
+using MinimalEndpoints;
 
 namespace Elsa.Connections.OAuth;
 
-internal static class OAuthCallbackEndpoint
+[Get(ConnectionsApi.OAuthCallbackPath)]
+[AllowPublic("oauth-callback", "The authorization server redirects a browser here; the handler that claims the callback checks its state.")]
+internal sealed class OAuthCallbackEndpoint(IEnumerable<IOAuthCallbackHandler> handlers) : ApiEndpointWithResult<OAuthCallbackQuery, OAuthCallbackBody>
 {
-    public static void Map(IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet(ConnectionsApi.OAuthCallbackPath, HandleAsync)
-            .WithElsaJsonResponseHeaders()
-            .WithName("ConnectionsOAuthCallback")
-            .AllowAnonymous();
-
-    private static async Task HandleAsync(HttpContext context)
+    public override void Configure(ApiEndpointOptions options)
     {
-        var request = new OAuthCallbackRequest(
-            Value(context.Request.Query, "code"),
-            Value(context.Request.Query, "state"),
-            Value(context.Request.Query, "error"),
-            Value(context.Request.Query, "error_description"));
+        options.Operation = "ConnectionsOAuthCallback";
+    }
 
-        foreach (var handler in context.RequestServices.GetServices<IOAuthCallbackHandler>())
+    public override async Task<EndpointResult<OAuthCallbackBody>> HandleAsync(OAuthCallbackQuery query, CancellationToken cancellationToken)
+    {
+        var request = new OAuthCallbackRequest(query.Code, query.State, query.Error, query.ErrorDescription);
+        foreach (var handler in handlers)
         {
-            var handled = await handler.TryHandleAsync(request, context.RequestAborted);
-            if (handled is null)
-                continue;
-
-            await Json(new { status = handled.Status, message = handled.Message }, handled.StatusCode).ExecuteAsync(context);
-            return;
+            if (await handler.TryHandleAsync(request, cancellationToken) is { } handled)
+                return EndpointResult.Status(handled.StatusCode, new OAuthCallbackBody(handled.Status, handled.Message));
         }
 
-        await Json(
-            new { status = "unhandled", message = "No OAuth authentication scheme handled this callback." },
-            StatusCodes.Status400BadRequest).ExecuteAsync(context);
+        return EndpointResult.Status(
+            StatusCodes.Status400BadRequest,
+            new OAuthCallbackBody("unhandled", "No OAuth authentication scheme handled this callback."));
     }
 }

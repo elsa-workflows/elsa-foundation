@@ -18,8 +18,8 @@
     }
   ],
   "identity": {
-    "artifactHash": "sha256:ce366b8fdb711702f5fd7b6817b0c0fa6b31185082a5eba2dc9232cf52b09d0d",
-    "artifactId": "artifact-ce366b8fdb71",
+    "artifactHash": "sha256:7367758520bd664f9810ab44d922ea7e9bbb4eab444bb789ca73ae71025117cd",
+    "artifactId": "artifact-7367758520bd",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -286,8 +286,7 @@
         "activities": [
           "dispatch-b",
           "dispatch-a"
-        ],
-        "variables": []
+        ]
       },
       "schemaVersion": "1.0.0"
     }

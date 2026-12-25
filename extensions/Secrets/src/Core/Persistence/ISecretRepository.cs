@@ -1,3 +1,4 @@
+using Elsa.Secrets.Core.Management;
 
 namespace Elsa.Secrets.Core.Persistence;
 
@@ -113,11 +114,7 @@ public sealed record SecretRepositoryListRequest
 
         var normalized = value.Trim();
         if (normalized.Length > MaximumSearchLength)
-        {
-            throw new ArgumentException(
-                $"Secret search text cannot exceed {MaximumSearchLength} characters.",
-                nameof(value));
-        }
+            throw new InvalidSecretException($"Secret search text cannot exceed {MaximumSearchLength} characters.");
 
         return normalized;
     }
@@ -132,15 +129,11 @@ public sealed record SecretRepositoryListRequest
         if (values is null || values.Count == 0)
             return [];
         if (values.Count > MaximumFacetValues)
-        {
-            throw new ArgumentException(
-                $"A secret repository query cannot contain more than {MaximumFacetValues} values for one facet.",
-                parameterName);
-        }
+            throw new InvalidSecretException($"{parameterName} cannot contain more than {MaximumFacetValues} values.");
 
         var normalized = values
             .Select(value => string.IsNullOrWhiteSpace(value)
-                ? throw new ArgumentException("Secret repository facet values cannot be blank.", parameterName)
+                ? throw new InvalidSecretException($"{parameterName} cannot contain a blank value.")
                 : value)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

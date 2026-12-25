@@ -139,7 +139,7 @@ public sealed class EfMySqlIdempotentScriptTests
     public void Checks_a_table_only_against_the_first_migration_that_creates_it()
     {
         var script = EfMySqlIdempotentScript.Rewrite(Module, Generated, HistoryTable, History,
-            [new(Guard("1"), ["acme_widgets"]), new(Guard("2"), ["acme_widgets", "acme_parts"]), new(Guard("3"), [])]);
+            [new(Guard("1"), ["acme_widgets"]), new(Guard("2"), ["acme_widgets", "acme_parts"]), new(Guard("3"), [])], precondition: null);
 
         Assert.Contains("= '1') AND table_name IN ('acme_widgets')\n", script, StringComparison.Ordinal);
         Assert.Contains("OR NOT EXISTS(SELECT * FROM `__EFMigrationsHistory_AcmeWidgets` WHERE `MigrationId` = '2') AND table_name IN ('acme_parts')\n",
@@ -240,7 +240,7 @@ public sealed class EfMySqlIdempotentScriptTests
     }
 
     private static string Rewrite(string script, string module = Module) => EfMySqlIdempotentScript.Rewrite(
-        module, script, HistoryTable, History, [new(Guard("20260101000000_Initial"), ["acme_widgets"])]);
+        module, script, HistoryTable, History, [new(Guard("20260101000000_Initial"), ["acme_widgets"])], precondition: null);
 
     private static string Guard(string migration) => $"IF NOT EXISTS(SELECT * FROM `{HistoryTable}` WHERE `MigrationId` = '{migration}')\nBEGIN\n";
 }

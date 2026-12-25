@@ -11,18 +11,17 @@ namespace Elsa.Activities.Switch.Activities;
 
 /// <summary>
 /// Runs the first or every case whose pinned Boolean condition is true, or the default branch when none match.
-/// Retained legacy cases compare the pinned Value ordinally with their labels. Each case owns one
+/// A case without a condition compares the pinned Value ordinally with its label. Each case owns one
 /// named child slot and completes with its authored label; a selected empty case completes directly.
 /// </summary>
 /// <remarks>
-/// Schema 1 retains ordinary Value matching. Schema 2 uses structure-owned inputs pinned before
-/// activation, evaluates cases in order (all cases for MatchAny), and treats an unbound predicate as false.
+/// Conditions are structure-owned inputs pinned before activation. Cases are evaluated in order (all cases for
+/// MatchAny), and an unbound condition is false.
 /// </remarks>
 [RepeatableCompositeInputs]
 [Activity("Elsa.Switch", Icon = "Split")]
 [Version("4.2.0")]
 [ActivityStructure("elsa.switch.structure", "2.0.0")]
-[ReadsCompositeStructureVersion("1.0.0")]
 [ActivityOutcome(ActivityOutcomes.Default)]
 [ActivityOutcome(ActivityOutcomes.Break)]
 // Spec 1256: one outcome per case, named after its label; in MatchAny mode every matching label.
@@ -44,21 +43,18 @@ public sealed class Switch : CompositeActivity, ICompositePublicationValidation
 {
     private const string CaseSlotKey = "Switch.Case";
     private const string CaseSlotTemplate = "Switch.Case[{match}]";
-    private const string ValueDescription = "Used by retained literal-match cases. Configure new cases with their own conditions.";
 
     public const string DefaultSlotName = "Switch.Default";
     public const string CaseSlotPrefix = "Switch.Case[";
     public const string CaseSlotSuffix = "]";
     public const string StructureKind = "elsa.switch.structure";
-    public const string LegacyStructureSchemaVersion = "1.0.0";
     public const string StructureSchemaVersion = "2.0.0";
 
     /// <summary>Builds the named child slot for a case's branch from its match value.</summary>
     public static string CaseSlotName(string match) => $"{CaseSlotPrefix}{match}{CaseSlotSuffix}";
 
     /// <summary>The value matched against each case's declared match value to select the branch to run.</summary>
-    [ActivityInput(Tier = InputTier.Optional,
-        Description = ValueDescription)]
+    [ActivityInput(Tier = InputTier.Optional, Description = "Compared with the label of each case that has no condition of its own.")]
     public string? Value { get; set; }
 
     public static string ConditionInputKey(string caseId) => $"Case:{caseId}:Condition";
