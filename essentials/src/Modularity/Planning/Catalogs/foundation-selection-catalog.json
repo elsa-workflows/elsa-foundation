@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1",
   "id": "elsa-foundation",
-  "version": "5",
+  "version": "1",
   "publisher": "elsa-foundation",
   "profiles": [
     {
@@ -30,7 +30,6 @@
         "IdentityIamEntityFrameworkCore",
         "JavaScriptJintEngine",
         "Mediator",
-        "MemoryCache",
         "Primitives",
         "Serialization",
         "StandaloneTriggersApi",
@@ -43,7 +42,7 @@
         "WorkflowsPublishingEntityFrameworkCore",
         "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence",
         "WorkflowsRuntimeKernel",
-        "WorkflowsRuntimeKernelOptionalHttpHosting",
+        "WorkflowsRuntimeKernelHosting",
         "WorkflowsRuntimeKernelRetainedApi",
         "WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence",
         "WorkflowsRuntimePreparedStandaloneSourcePump",
@@ -67,15 +66,15 @@
           "reason": "The prepared standalone source pump reads durable registrations from the workflow control store."
         }
       ],
-      "digest": "a4f2974dd8e0649f099078c402576aeb19b1702713927684813244074320f66d"
+      "digest": "b39dd640ccb977540a6214eefb97ef36575d224ffbe6b94fed57f4210f0a63e0"
     }
   ],
   "groups": [
     {
       "kind": "group",
       "id": "diagnostics-ef",
-      "version": "2",
-      "digest": "f4bbbbf6c7e327e1a56a60c4e890fa163002eea70e10d9088f51007084bab462",
+      "version": "1",
+      "digest": "590ba206146ec4c3c7684b49de100953d066e7d0dfa4940feb9e584a67d3b47d",
       "members": [
         "ApiCapabilities",
         "DiagnosticsOpenTelemetry",
@@ -114,5 +113,5 @@
       ]
     }
   ],
-  "digest": "0cfb51f492c5c23fd54d1ad5977ea7b5b8d5673c9fbdcc2bf516c3a036bbfb16"
+  "digest": "a560eb9c908ba8a1b6aeb16d702a50b3dfac2fa53662b5647d5697e9c1e70294"
 }
