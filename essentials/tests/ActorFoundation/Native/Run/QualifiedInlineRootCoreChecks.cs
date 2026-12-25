@@ -97,7 +97,7 @@ internal static class QualifiedInlineRootCoreChecks
                 TryQueue(owner, Creator(pure), model.CaptureInlineMaterial(pure)) is null,
                 "the pending inline batch caps all queued captures");
             await owner.LoseAsync([1], token);
-            Check(!owner.Holds(1) && await lost.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost) &&
+            Check(!owner.Holds(1) && store.Partitions[1].Owner is null && await lost.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost) &&
                 !retained.IsCompleted && owner.QueuedInlineRootCount == 1,
                 "partial handoff drops that partition's queued capture and receipt");
             Check(await owner.GainAsync(1, token), "the same owner can regain the released partition");
@@ -131,7 +131,7 @@ internal static class QualifiedInlineRootCoreChecks
                 TryQueue(bounded, replacement, model.CaptureInlineMaterial(pure)) is null,
                 "a maximum legal input fits, but three such captures do not fit while one waits outside the queue");
             await bounded.LoseAsync([1], token);
-            Check(!bounded.Holds(1) && await discarded.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+            Check(!bounded.Holds(1) && store.Partitions[1].Owner is null && await discarded.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
                 "handover settles the queued maximum input without giving it a turn");
             var replacementReceipt = Queue(bounded, replacement, pure);
             now += 100;
@@ -169,7 +169,7 @@ internal static class QualifiedInlineRootCoreChecks
                 duringHandover = Place(ForPartition("prefer-leaving", 1), pure);
             };
             await bounded.LoseAsync([1], token);
-            Check(!bounded.Holds(1) && await handingOver.Receipt.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
+            Check(!bounded.Holds(1) && store.Partitions[1].Owner is null && await handingOver.Receipt.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
                 duringHandover is { Creator.Target.Partition: 0 } available &&
                 await SettleAsync(bounded, available.Receipt) == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Finished),
                 "a start whose preferred fence is still held but handing over queues on the remaining fence");

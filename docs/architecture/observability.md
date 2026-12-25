@@ -2447,8 +2447,9 @@ id `Q(t, operation)`, with a `keep_until`, so a retried command gets a duplicate
 the same operation id in another tenant is a different message. An operator acts only within its bound scope: another
 tenant's instance answers not found, as a missing one does. Draining a node is stopping its host. Partition release
 and handover, both after release 1, are host administration under host-admin permissions. The administrator's own
-writes go to `partition` and `node` rows and read no tenant payload. The ownership change they cause then runs the ownership protocol's bookkeeping on tenant message
-rows, as the [tenancy page's host-administration row](tenancy.md#every-operation) states: a take by another node after
+writes go to `partition` and `node` rows and read no tenant payload. The ownership change they cause then runs the
+ownership protocol's bookkeeping on tenant message rows, as the
+[tenancy page's host-administration row](tenancy.md#every-operation) states: a take by another node after
 an expired lease adds one attempt to each row on trial at the old epoch, a take after a release or by the same node
 adds none (`InMemoryStore.TakeAsync`), and the new owner marks what it polls `Seen` and puts suspects on trial. After that, the new owner's ordinary commits carry each tenant's work in its own
 tenant. None of these steps changes a row's tenant, ids or payload. T12 checks this in release 1, and T12b with the
