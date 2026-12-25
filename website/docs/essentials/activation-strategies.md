@@ -34,6 +34,8 @@ A run counts until it completes, faults or is cancelled. A run that waits, for e
 |---|---|
 | Execute API | `409` with `reason: "AlreadyRunning"` and the active run in `activeWorkflowExecutionId` |
 | Request to an HTTP Endpoint | `409` |
+| Request to a standalone HTTP trigger that answers with the workflow's response | `409` with `code: "AlreadyRunning"` |
+| Any other standalone trigger | The trigger's delivery shows the start as `Refused` |
 | Timer or Cron | None. That time is skipped, the host logs it, and the schedule goes on |
 
 A refused start leaves no run behind and is not started later. Repeating a start with the `idempotencyKey` of a run that did start answers `Duplicate` with that run, as it does for every workflow.
@@ -52,7 +54,9 @@ Publishing fails when the strategy could not hold:
 - The workflow is set to [`Ephemeral`](persistence-modes.md), because other hosts cannot see a run in memory. A workflow that sets no mode runs as `Balanced` when the host's default is `Ephemeral`.
 - The strategy needs a correlation id and the workflow starts from a Timer, a Cron or an HTTP Endpoint, which carry none.
 
-> **Not covered yet:** runs started by an event, a standalone trigger or **Dispatch Workflow** do not follow the strategy. They always start, and they do not block other starts.
+For the same reason, a standalone trigger cannot target a workflow whose strategy needs a correlation id.
+
+> **Not covered yet:** runs started by an event or **Dispatch Workflow** do not follow the strategy. They always start, and they do not block other starts.
 
 ## Write your own strategy
 

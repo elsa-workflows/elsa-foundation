@@ -193,11 +193,11 @@ public sealed partial class KernelStandalonePreparedStartTests
     {
         await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
         var identity = executable.Identity;
-        var source = new WorkflowExecutableSourceReference("candidate", identity.ArtifactId, "definition", Definition,
-            identity.ArtifactVersion, Definition, identity.DefinitionVersionId, identity.ArtifactVersion, now, now,
+        var source = new WorkflowExecutableSourceReference("candidate", identity.ArtifactId, "definition", identity.DefinitionId,
+            identity.ArtifactVersion, identity.DefinitionId, identity.DefinitionVersionId, identity.ArtifactVersion, now, now,
             WorkflowExecutableReferenceScope.Published, TenantId: Persistence.Value);
         var published = await stores.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(new(executable, source,
-            KernelServing.DefaultSlotName, "publication-" + identity.ArtifactVersion, WorkflowActivationSource.Publishing, previous), token);
+            KernelServing.DefaultSlotName, "publication-" + identity.ArtifactId, WorkflowActivationSource.Publishing, previous), token);
         Assert.True(published.Succeeded, published.Diagnostic);
         return published.Slot;
     }

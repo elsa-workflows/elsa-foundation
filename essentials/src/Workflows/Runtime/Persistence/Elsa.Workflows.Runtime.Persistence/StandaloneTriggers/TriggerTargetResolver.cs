@@ -17,7 +17,7 @@ internal sealed record ResolvedTriggerTarget(WorkflowActivationSlot? Slot, Workf
 /// <summary>Reads current logical slots. This performs no policy admission, mapping, queue writes or runtime adapter resolution.</summary>
 internal sealed class TriggerTargetResolver(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources,
     IWorkflowExecutableStore executables, IPersistenceAccessContextAccessor access, TimeProvider clock,
-    IInlineEventPublisher? publisher = null, IRuntimePersistenceModeResolver? persistenceModes = null)
+    IEnumerable<IWorkflowActivationStrategy> activationStrategies, IInlineEventPublisher? publisher = null, IRuntimePersistenceModeResolver? persistenceModes = null)
 {
     internal IWorkflowActivationAuthority Slots => slots;
     internal IWorkflowExecutableSourceReferenceStore Sources => sources;
@@ -63,9 +63,20 @@ internal sealed class TriggerTargetResolver(IWorkflowActivationAuthority slots, 
                 ? [new("target-input-contract-unavailable", "Publish this workflow with a supported declared input contract.")]
             : native is not null && (persistenceModes?.Resolve(native) ?? native.PersistenceMode) == PersistenceMode.Ephemeral
                 ? [new("target-persistence-mode-unsupported", "A trigger cannot start an Ephemeral workflow. Set the workflow's persistence mode to Balanced or Durable, and publish it.")]
-                : [];
+            : native?.ActivationStrategy is { } alias ? CheckActivationStrategy(alias) : [];
         RequireScope(scope);
         return new(slot, source, native, material, descriptor, contract, findings);
+    }
+
+    private IReadOnlyList<TriggerFinding> CheckActivationStrategy(string alias)
+    {
+        var message = activationStrategies.FirstOrDefault(strategy => strategy.Alias == alias) switch
+        {
+            null => $"This host does not have activation strategy '{alias}', which the workflow uses. Register it on every host.",
+            { RequiresCorrelationId: true } strategy => $"Activation strategy '{strategy.DisplayName}' needs a correlation id, which a trigger does not give. Choose another strategy, and publish the workflow.",
+            _ => null
+        };
+        return message is null ? [] : [new("target-activation-strategy-unsupported", message)];
     }
 
     internal void RequireScope(TriggerScope scope)

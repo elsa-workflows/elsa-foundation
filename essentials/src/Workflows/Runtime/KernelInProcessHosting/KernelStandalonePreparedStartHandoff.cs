@@ -7,6 +7,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
@@ -113,13 +114,13 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         var authority = new RuntimeCommittedRecipientAuthority(seal.SourceOutboxItemId, seal.SourceFingerprint,
             seal.SelectionFingerprint, persistence, recipientId, seal.Fingerprint);
         var item = committed.Item;
-        if (Progress(item).Receipt is not null) return item;
+        if (Progress(item).IsSettled) return item;
 
         var attempt = await handoff.ReadPreparedStartAttemptAsync(authority, token);
         if (attempt is { Disarmed: false } pending)
         {
             item = await handoff.ReconcilePreparedStartAsync(source, authority, pending.Generation, token);
-            if (Progress(item).Receipt is not null) return item;
+            if (Progress(item).IsSettled) return item;
             attempt = await handoff.ReadPreparedStartAttemptAsync(authority, token);
             if (attempt is not { Disarmed: true }) return item;
         }
@@ -149,11 +150,17 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         var native = NativeExecutionModel.Start(workflow, mode.ToString(), input);
         // A published root: its birth records the definition and executable labels (#6350).
         var start = WorkflowActor.Start(native, null, retainedResponseKey: retainsResponse ? seal.Fingerprint : null)
-            with { Labels = WorkflowActor.PublishedLabels(native) };
+            with
+            {
+                Labels = WorkflowActor.PublishedLabels(native),
+                ExclusiveKey = services.GetRequiredService<WorkflowActivationStrategies>().GetExclusiveKey(workflow, correlationId: null)
+            };
         var previous = attempt?.Generation ?? 0L;
         var operation = RuntimeDeliveryFingerprint.Compute("elsa.kernel.standalone-prepared-attempt.v1",
             new { sealFingerprint = seal.Fingerprint, generation = checked(previous + 1) });
-        _ = await foundation().StartAsync(operation, start, ProtectAsync, token);
+        var admission = await foundation().StartAsync(operation, start, ProtectAsync, token);
+        if (admission.Reason == RefusalReason.AlreadyRunning)
+            return await handoff.RefusePreparedStartAsync(source, authority, token);
         var recorded = await handoff.ReadPreparedStartAttemptAsync(authority, token);
         return recorded is { } receipt
             ? await handoff.ReconcilePreparedStartAsync(source, authority, receipt.Generation, token)

@@ -31,11 +31,11 @@ internal sealed class StandaloneTriggerDeliveryExecutor(IRuntimeIngressDeliveryS
             try
             {
                 item = await store.ReadSourceAsync(source, cancellationToken);
-                var phase = Phase(item, recipient);
-                if (IsSettled(phase)) continue;
-                if (phase == RuntimeRecipientPhase.Pending) await CheckPolicyAsync(recipient, cancellationToken);
+                var progress = Progress(item, recipient);
+                if (progress.IsSettled) continue;
+                if (progress.Phase == RuntimeRecipientPhase.Pending) await CheckPolicyAsync(recipient, cancellationToken);
                 item = await recipients.DeliverAsync(source, recipient.RecipientId, cancellationToken);
-                if (!IsSettled(Phase(item, recipient)))
+                if (!Progress(item, recipient).IsSettled)
                     throw new IOException("The prepared target has no committed acceptance evidence yet.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -58,11 +58,8 @@ internal sealed class StandaloneTriggerDeliveryExecutor(IRuntimeIngressDeliveryS
                 innerException: new AggregateException(failures));
     }
 
-    private static RuntimeRecipientPhase Phase(RuntimePostCommitOutboxItem item, RuntimeSubscriptionRecipient recipient) =>
-        item.SubscriptionDelivery.Progress.Single(progress => progress.RecipientId == recipient.RecipientId).Phase;
-
-    private static bool IsSettled(RuntimeRecipientPhase phase) =>
-        phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch;
+    private static RuntimeRecipientProgress Progress(RuntimePostCommitOutboxItem item, RuntimeSubscriptionRecipient recipient) =>
+        item.SubscriptionDelivery.Progress.Single(progress => progress.RecipientId == recipient.RecipientId);
 
     private async ValueTask CheckPolicyAsync(RuntimeSubscriptionRecipient recipient, CancellationToken ct)
     {
