@@ -3,12 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Models;
-using Elsa.Activities.Testing;
 using Elsa.Activities.Http.Options;
 using Elsa.Activities.Http.StandaloneTriggers;
-using Elsa.Http.Core;
-using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Models;
+using Elsa.Http.Core.Routing;
 using Elsa.Http.Services;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -19,7 +16,6 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Elsa.Activities.Http.Tests;
@@ -329,7 +325,7 @@ public sealed class StandaloneHttpTriggerTests
             SourceContext = new HttpTriggerSourceContext(new HttpContextAccessor { HttpContext = Http }, accessor,
                 reservationPolicies: Enumerable.Repeat(Assert.Single(services.GetServices<IIngressReservationPolicy>()), policyCount));
             Port.ReadContext = () => SourceContext.GetAsync();
-            middleware = new(new FakeRouteTable("orders"), new TestRouteMatcher(), accessor,
+            middleware = new(new OrdersRoute(), accessor,
                 Microsoft.Extensions.Options.Options.Create(new HttpEndpointOptions { MaxRequestBodyBytes = maxBytes, SyncRequestTimeout = timeout ?? TimeSpan.FromSeconds(3) }),
                 SourceContext, NullLogger<StandaloneHttpTriggerMiddleware>.Instance, Reader, Port, Observer,
                 bodyParser: new HttpRequestBodyParser(), scopes: services.GetRequiredService<IPersistenceOperationScopeFactory>(), deliveryStore: Port);
@@ -337,6 +333,13 @@ public sealed class StandaloneHttpTriggerTests
         internal Task InvokeAsync() => middleware.InvokeAsync(Http, _ => throw new InvalidOperationException("The reserved source must own the request."));
         internal JsonElement Response() => JsonDocument.Parse(((MemoryStream)Http.Response.Body).ToArray()).RootElement.Clone();
         public void Dispose() => services.Dispose();
+    }
+    private sealed class OrdersRoute : IRouteTable
+    {
+        public IReadOnlyList<HttpRoute> Routes => [new("orders", null, "a trigger")];
+        public void Replace(IReadOnlyCollection<HttpRoute> routes) => throw new NotSupportedException();
+        public HttpRouteMatch? Match(string method, string path) =>
+            path == "orders" ? new(Routes[0], new Dictionary<string, string>()) : null;
     }
     private sealed class ProcessorProbe : IRuntimePostCommitOutboxProcessor
     {

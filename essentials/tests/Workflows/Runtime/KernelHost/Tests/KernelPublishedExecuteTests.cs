@@ -260,8 +260,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         if (usesHttp)
         {
             new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
-            new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
-                .ConfigureServices(builder.Services);
+            new Elsa.Http.HttpFeature().ConfigureServices(builder.Services);
             httpActivities.ConfigureServices(builder.Services);
             Compiled.UseRegisteredHttpActivities(builder.Services);
         }

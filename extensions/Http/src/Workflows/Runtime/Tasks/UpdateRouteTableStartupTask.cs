@@ -10,5 +10,5 @@ namespace Elsa.Workflows.Runtime.Http.Tasks;
 public sealed class UpdateRouteTableStartupTask(IHttpEndpointRouteTableSynchronizer synchronizer) : IStartupTask
 {
     public Task ExecuteAsync(CancellationToken cancellationToken) =>
-        synchronizer.RefreshAsync(cancellationToken).AsTask();
+        synchronizer.ConvergeAsync(cancellationToken).AsTask();
 }

@@ -19,41 +19,19 @@ The per-domain catalog (framework §2.22.1). Anchored at `Elsa.Http` — the com
 
 ---
 
-## Dynamic workflow route publication *(Core + `Elsa.Http`)*
+## Workflow routes: `IRouteTable` *(Core — `Elsa.Http.Core`)*
 
-`HttpRouteData` is the compatibility carrier for workflow-authored routes. Published entries include a normalized
-method set (an empty set retains the pre-metadata wildcard behavior) and an immutable `HttpRouteOwnershipMetadata`
-plus exactly one `HttpRouteSecurityDispositionMetadata`. The production `RouteTable` supplies the
-`DynamicShell` owner (`Elsa.Http`, shell discriminator, and monotonically increasing generation) and a public
-compatibility disposition for legacy callers that provide no metadata. `HttpRouteManifestValidator` can also
-validate a complete host/module/dynamic manifest, canonicalizing parameter names and rejecting overlapping methods
-with both owner identities in the exception.
+`IRouteTable` holds the routes that standalone HTTP triggers serve in one shell, on one node. `HttpFeature` registers one
+table per shell. `Elsa.Workflows.Runtime.Http` fills it from the durable reservations, and the request middleware in
+`Elsa.Activities.Http` asks it which route serves a request.
 
-`HttpFeature` registers the shell-scoped `IHttpRouteManifestProvider` after CShells has composed root endpoint
-sources into the activated shell. The adapter projects root and current-shell `EndpointDataSource` entries, filters
-other shell generations, and converts shared ownership/security metadata into this lower-layer contract. Its
-host/module-owned `HttpRouteData` entries are a validation-only composition manifest: workflow refreshes merge the
-provider snapshot with the enriched candidate, reject same-method collisions before publication, and leave the
-previous generation untouched on failure. Shells that do not expose endpoint sources retain the empty-provider
-compatibility path.
+- Templates are relative to the workflow endpoints' base path (`HttpRoutePublicationOptions.BasePath`, set by the Activities HTTP feature).
+- `Replace` swaps all routes at once. It refuses two routes for the same address and method, and a route at the address of
+  an ASP.NET endpoint that this shell serves. Parameter names don't count: `orders/{id}` and `orders/{name}` are the same
+  address. The message names both owners, and the table keeps its routes. Without a base path only the routes themselves are compared.
+- `Match` picks the most specific route: a literal segment before a parameter, a parameter before a catch-all.
 
-Workflow routes stay endpoint-relative for middleware matching. Before manifest validation, `RouteTable` resolves each
-candidate beneath `HttpRoutePublicationOptions.BasePath`, configured from the Activities HTTP feature's request base
-path, so absolute host/module endpoints and authored routes share one collision coordinate system. A disabled base path
-has no published dynamic address and therefore cannot conflict with a live host endpoint.
-
-Refresh constructs, compiles, validates, and enriches a complete candidate before one shell-state publication. A
-rejected candidate leaves the previous snapshot intact. One child-provider singleton owns the current generation and
-synchronization gate, so no process-global shell-key dictionary retains shells.
-`IRouteTableSnapshotProvider` is an additive seam: requests lease one immutable generation through matching and dispatch,
-and the retired generation reports drained only after the lease is released. Existing `IRouteTable` implementations
-remain valid and use the enumerable fallback.
-
-The authoritative generation never exposes its mutable legacy `HttpRouteData` carriers. Snapshot inspection produces
-defensive route/dictionary copies, while the production lease uses the shared lower-layer route resolver directly over
-its private ordered generation. This keeps inspection mutation isolated without deep-cloning the table per request.
-Incremental publication accepts same-template entries with disjoint explicit methods; overlapping methods and wildcard
-claims still reject, and the historical methodless exact-duplicate exception remains compatible.
+---
 
 ## HTTP endpoint behaviour contracts *(Core — `Elsa.Http.Core`)*
 

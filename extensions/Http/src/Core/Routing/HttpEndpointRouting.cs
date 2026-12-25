@@ -1,4 +1,4 @@
-namespace Elsa.Http.Core;
+namespace Elsa.Http.Core.Routing;
 
 /// <summary>
 /// The shared identity vocabulary of workflow HTTP endpoint routing. Lives in the lower HTTP

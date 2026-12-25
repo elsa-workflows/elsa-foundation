@@ -1,4 +1,3 @@
-using System.Net.Http;
 using Elsa.Activities.Http.Constants;
 using Microsoft.Extensions.Http.Logging;
 using Microsoft.Extensions.Logging;

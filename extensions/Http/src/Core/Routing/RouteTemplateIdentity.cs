@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Elsa.Http.Core;
+namespace Elsa.Http.Core.Routing;
 
 /// <summary>Canonical route shape shared by manifests and protected endpoint ownership; stimulus wire hashes stay unchanged.</summary>
 public static class RouteTemplateIdentity

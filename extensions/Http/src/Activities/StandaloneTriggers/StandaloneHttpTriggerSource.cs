@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Kernel;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Activities.Http.Models;
 using Elsa.Foundation.Identity.Authorization;
@@ -34,7 +35,7 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
     NormalizedPrincipalValidator? validator = null, IEnumerable<IIngressReservationPolicy>? reservationPolicies = null) : IStandaloneTriggerSourceContext<StandaloneHttpTriggerSource>
 {
     private readonly IIngressReservationPolicy[] policies = (reservationPolicies ?? []).Where(policy =>
-        policy.StimulusType == Elsa.Http.Core.HttpEndpointRouting.StimulusType).ToArray();
+        policy.StimulusType == HttpEndpointRouting.StimulusType).ToArray();
     public bool SupportsResourceAuthorization => policies.Length == 1;
     private StandaloneTriggerInvocationContext? current;
     private HttpContext? request;
@@ -56,7 +57,7 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
         }
         else
         {
-            if (reservation.Metadata.GetValueOrDefault(Elsa.Http.Core.HttpEndpointRouting.AuthorizeMetadataKey) != bool.FalseString)
+            if (reservation.Metadata.GetValueOrDefault(HttpEndpointRouting.AuthorizeMetadataKey) != bool.FalseString)
                 throw new TriggerOperationException("unauthorized", "Sign in to invoke this HTTP trigger.");
             rootActor = "standalone-http:anonymous";
         }

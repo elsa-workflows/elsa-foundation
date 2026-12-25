@@ -3,7 +3,6 @@ using Elsa.Http.Core.Models;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Mime;
 using System.Text;
-using System.Text.Json;
 
 namespace Elsa.Http.Services;
 

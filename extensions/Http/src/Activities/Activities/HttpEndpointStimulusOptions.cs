@@ -1,5 +1,6 @@
 using System.Globalization;
 using Elsa.Http.Core;
+using Elsa.Http.Core.Routing;
 
 namespace Elsa.Activities.Http.Activities;
 

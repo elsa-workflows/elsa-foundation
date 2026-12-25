@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
-using Elsa.Http.Core;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 
