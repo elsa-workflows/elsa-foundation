@@ -418,7 +418,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === blockId)?.displayName).toBe(currentDraftName);
         await page.getByRole("tab", { name: "Runtime", exact: true }).click();
         await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-        await expect(page.getByRole("group", { name: "Execution controls", exact: true })).toContainText("Captured snapshot · read only");
+        await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
       } else await page.goto(studioBackendLink(page, `/workflows/activity-definitions?definition=${definitionId}&section=editor&draft=${draftId}`));
       await canvas(); await expect(row(blockId)).toBeVisible();
       await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);

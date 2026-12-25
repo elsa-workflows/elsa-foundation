@@ -178,7 +178,7 @@ for (const theme of ["light", "dark"]) {
     const editedPosition = await node.evaluate(element => (element as HTMLElement).style.transform);
     expect(editedPosition).not.toBe(capturedPosition);
     await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-    await expect(page.getByText("Captured snapshot · read only. Your draft edits are preserved.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
     await expect.poll(() => node.evaluate(element => (element as HTMLElement).style.transform)).toBe(capturedPosition);
     // A measured snapshot node must stay visible while the editor re-renders. A hidden frame lets a click
@@ -208,7 +208,7 @@ for (const theme of ["light", "dark"]) {
       const sections = page.locator(".wf-snapshot-properties");
       await expect(sections).not.toHaveCount(0);
       await expect(sections.and(page.locator(":enabled"))).toHaveCount(0);
-      await expect(page.getByRole("status").filter({ hasText: "You can't change it here." })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: "You can't change it here" })).toBeVisible();
     }
     await page.getByRole("tab", { name: "Code", exact: true }).click();
     await expect(page.getByRole("button", { name: "Apply", exact: true })).toHaveCount(0);

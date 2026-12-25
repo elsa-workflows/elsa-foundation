@@ -238,10 +238,9 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await openInspector(page);
     await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-    await expect(executionControls).toContainText("Captured snapshot · read only");
+    await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
     const startNotice = page.locator(".studio-toast").filter({ hasText: "Test run started" });
     if (await startNotice.isVisible()) await startNotice.getByRole("button", { name: "Dismiss notification", exact: true }).click();
-    await expect(executionControls.getByRole("button", { name: "Return to editing", exact: true })).toBeVisible();
     await executionControls.scrollIntoViewIfNeeded();
     await capture(page, info, "collection-snapshot-mode");
     await showVariables();

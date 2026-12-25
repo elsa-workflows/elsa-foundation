@@ -6,6 +6,7 @@ import type { OverflowMenuItem } from "../disclosure/types";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton, StudioIconButton } from "../forms/Button";
 import { StudioPage, StudioResultState } from "../layout/Page";
+import { studioPhoneWorkbenchMaximumWidth } from "../layout/SidePanelLayout";
 import { StudioTabPanel, StudioTabs } from "../layout/Tabs";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
 import { useFocusOnOpen } from "./useFocusOnOpen";
@@ -98,8 +99,8 @@ export interface StudioEditorPageProps {
   onSelectView?(id: string): void;
   /** Everything that is wrong now. Shows the status bar, also when it is empty. */
   issues?: readonly StudioEditorIssue[];
-  /** The item is being checked, so the issues can still change. The primary action stays available: the server has the last word. */
-  checking?: boolean;
+  /** The item is being checked, so the issues can still change, or what the check waits for. The primary action stays available: the server has the last word. */
+  checking?: boolean | string;
 }
 
 /**
@@ -132,6 +133,11 @@ export function StudioEditorPage({
     if (focusRequest) (issueList.current?.querySelector<HTMLElement>("li:first-child > button") ?? issueList.current)?.focus();
   }, [focusRequest]);
   useImperativeHandle(ref, () => ({ showIssues }), [showIssues]);
+  function selectIssue(goToPlace: () => void) {
+    goToPlace();
+    // On a phone the list would cover most of the place that it leads to.
+    if (issueList.current!.clientWidth <= studioPhoneWorkbenchMaximumWidth) setIssuesOpen(false);
+  }
   const publishing = primaryAction && errors.length ? {
     ...primaryAction, disabledReason: undefined, onAction: showIssues,
     options: primaryAction.options?.map(item => "type" in item ? item : { ...item, onSelect: showIssues })
@@ -187,14 +193,14 @@ export function StudioEditorPage({
         }}>
           {issues.length ? <>
             {issuesOpen ? <ul ref={issueList} tabIndex={-1} aria-label="Issues">
-              {[...errors, ...warnings].map(issue => <Issue key={issue.id} {...issue} />)}
+              {[...errors, ...warnings].map(issue => <Issue key={issue.id} {...issue} onSelect={issue.onSelect && (() => selectIssue(issue.onSelect!))} />)}
             </ul> : null}
             <button type="button" aria-expanded={issuesOpen} data-tone={errors.length ? "danger" : "warning"} onClick={() => setIssuesOpen(open => !open)}>
               {errors.length ? <CircleAlert size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
-              {[count(errors.length, "issue"), count(warnings.length, "warning"), checking ? "checking…" : null].filter(Boolean).join(", ")}
+              {[count(errors.length, "issue"), count(warnings.length, "warning"), checking === true ? "checking…" : null].filter(Boolean).join(", ")}
               {issuesOpen ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
             </button>
-          </> : checking ? <span>Checking…</span> : <span data-tone="success"><CircleCheck size={16} aria-hidden="true" />No issues</span>}
+          </> : checking ? <span>{checking === true ? "Checking…" : checking}</span> : <span data-tone="success"><CircleCheck size={16} aria-hidden="true" />No issues</span>}
         </footer> : null}
       </div>}
   </StudioPage>;

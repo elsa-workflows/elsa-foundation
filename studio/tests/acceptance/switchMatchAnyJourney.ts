@@ -219,8 +219,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await expect(cases()).toContainText("All matching cases run");
   await expect(cases().getByRole("textbox", { name: "Case 1 label", exact: true })).toHaveAttribute("readonly", "");
   await capture(page, info, "read-only");
-  await inspector.getByRole("tab", { name: "Runtime", exact: true }).click();
-  await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
+  await page.getByRole("button", { name: "Return to editing", exact: true }).click();
   await returnToOwner();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeEnabled();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toHaveValue("MatchFirst");

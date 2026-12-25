@@ -98,7 +98,7 @@
   min-height: var(--studio-control-height);
   padding: 0 var(--studio-space-4);
 }
-.studio-editor-status-bar button:not(.studio-button) {
+.studio-editor-status-bar button:where(:not(.studio-button)) {
   border: 0;
   background: transparent;
   color: var(--studio-text);
@@ -106,7 +106,7 @@
   text-align: start;
   cursor: pointer;
 }
-.studio-editor-status-bar button:not(.studio-button):hover { background: var(--studio-row-hover); }
+.studio-editor-status-bar button:where(:not(.studio-button)):hover { background: var(--studio-row-hover); }
 .studio-editor-status-bar button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
 .studio-editor-status-bar > [data-tone="success"] { color: var(--studio-success-fg); }
 .studio-editor-status-bar > [data-tone="danger"] { color: var(--studio-danger-fg); }

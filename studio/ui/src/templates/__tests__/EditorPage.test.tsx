@@ -54,6 +54,20 @@ describe("StudioEditorPage", () => {
     expect(onFix).toHaveBeenCalledOnce();
   });
 
+  it("closes the list on a phone after a choice, because it would cover the place", () => {
+    const onSelect = vi.fn(), width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+    const { host } = mount(page({ issues: [{ id: "a", message: "A field is empty.", onSelect }] }));
+    const list = () => host.querySelector<HTMLElement>("[aria-label='Issues']");
+    for (const [size, open] of [[1200, true], [390, false]] as const) {
+      width.mockReturnValue(size);
+      if (!list()) flushSync(() => button(host, "1 issue").click());
+      flushSync(() => list()!.querySelector("button")!.click());
+      expect(Boolean(list())).toBe(open);
+    }
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    width.mockRestore();
+  });
+
   it("runs the primary action once while it is busy", () => {
     const onAction = vi.fn();
     const { host } = mount(page({ primaryAction: { label: "Publish", busyLabel: "Publishing…", busy: true, onAction } }));

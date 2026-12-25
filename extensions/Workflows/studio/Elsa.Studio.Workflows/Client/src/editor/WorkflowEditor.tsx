@@ -548,6 +548,7 @@ export function WorkflowEditor({
     nodes: authoringNodes,
     edges: authoringEdges,
     canvasRef,
+    reactFlowInstance,
     setReactFlowInstance,
     queueCanvasNodeFocus,
     onMoveEnd,
@@ -1221,7 +1222,10 @@ export function WorkflowEditor({
       setValidationFocus({ nodeId: targetNodeId, inputKey: targetPath.referenceKey, request: ++validationFocusRequest.current });
     }
     repairVariableReference(targetNodeId);
-  }, [draft?.state.rootActivity, catalogByVersion, repairVariableReference]);
+    // The user can have moved the canvas away from it. A canvas that opens for it shows it by itself.
+    const zoom = reactFlowInstance?.getZoom();
+    void reactFlowInstance?.fitView({ nodes: [{ id: targetNodeId }], minZoom: zoom, maxZoom: zoom });
+  }, [draft?.state.rootActivity, catalogByVersion, reactFlowInstance, repairVariableReference]);
 
   // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
   // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
@@ -1832,14 +1836,14 @@ export function WorkflowEditor({
           {...errorCopying}
         />
       ) : null}
-      {/* The designer says so beside the run itself. */}
-      {editorDoc.pinned && canvasView !== "designer" ? <StudioAlert>
-        This is the workflow as it was tested. You can't change it here. <StudioButton size="sm" onClick={returnToEditing}>Return to editing</StudioButton>
+      {editorDoc.pinned ? <StudioAlert>
+        This is the workflow as it was tested. You can't change it here, and your own changes are kept. <StudioButton size="sm" onClick={returnToEditing}>Return to editing</StudioButton>
       </StudioAlert> : null}
       {isBpmnDesigner ? <BpmnNotRunnableNotice resource="workflow" /> : null}
         </>}
-        issues={issues}
-        checking={localDraftValidation.pending || (!documentAdapter && draftValidations.available !== false && draftValidations.status !== "ready" && draftValidations.status !== "error")}
+        issues={editorDoc.pinned ? undefined : issues}
+        checking={localDraftValidation.pending || draftValidations.status === "loading"
+          || (!documentAdapter && draftValidations.available !== false && draftValidations.status === "idle" && (autosaveEnabled || "Save to check for issues"))}
         activeView={canvasView}
         onSelectView={view => setCanvasView(view as CanvasView)}
         views={[
