@@ -82,10 +82,12 @@ public sealed class ReusableDispatchTargetRefusalTests
         // The target is named by its name and its definition id, so the author need not resolve the id.
         Assert.Equal(
             $"'start-enrich' ({type}) starts workflow 'Workflow acme.enrich' (definition id 'acme.enrich'), which is usable as an activity. " +
-            "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, so there is no workflow to start.",
+            "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, unless the import is asked to create a workflow for it too.",
             diagnostic.Message);
-        Assert.StartsWith("In Elsa 3, choose one of two changes and run the migration again. (1) Keep 'Workflow acme.enrich' an activity", diagnostic.Guidance, StringComparison.Ordinal);
-        Assert.Contains("(2) Make 'Workflow acme.enrich' a regular workflow: clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it.", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.StartsWith("Choose one and run the migration again. (1) Keep both uses, as Elsa 3 had them: ask the import to also create a workflow for 'Workflow acme.enrich'. " +
+            "Give its definition id 'acme.enrich' as '--also-as-workflow acme.enrich' to the migration tool", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("(2) Keep 'Workflow acme.enrich' an activity only", diagnostic.Guidance, StringComparison.Ordinal);
+        Assert.Contains("(3) Make 'Workflow acme.enrich' a regular workflow: in Elsa 3, clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it.", diagnostic.Guidance, StringComparison.Ordinal);
         // Clearing the flag changes the rules the target converts under: the guidance warns about it.
         Assert.Contains("is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it", diagnostic.Guidance, StringComparison.Ordinal);
         Assert.Contains("Before: ", diagnostic.Guidance, StringComparison.Ordinal);
@@ -95,6 +97,45 @@ public sealed class ReusableDispatchTargetRefusalTests
         Assert.False(plan.CanApply);
         // The reusable itself still imports.
         Assert.Empty(plan.Items.Single(item => item.SourceVersionId == "acme.enrich-v1").Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("Elsa.DispatchWorkflow")]
+    [InlineData("Elsa.ExecuteWorkflow")]
+    [InlineData("Elsa.BulkDispatchWorkflows")]
+    public async Task A_target_that_also_imports_as_a_workflow_is_not_refused(string type)
+    {
+        var target = ReusableActivityImportFixtures.Workflow("acme.enrich", "acme.enrich-v1", 1, true, ReusableActivityImportFixtures.Leaf("body"));
+        var other = ReusableActivityImportFixtures.Workflow("acme.other", "acme.other-v1", 1, true, ReusableActivityImportFixtures.Leaf("body"));
+        var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, Dispatch("start-enrich", type, Literal("acme.enrich")));
+
+        var without = await analyzer.AnalyzeAsync(new ReusableActivityImportCollection("c", [target, other, caller]));
+        var plan = await analyzer.AnalyzeAsync(new ReusableActivityImportCollection("c", [target, other, caller], ["acme.enrich"]));
+
+        Assert.True(plan.CanApply);
+        var enrich = plan.Items.Single(item => item.SourceDefinitionId == "acme.enrich");
+        Assert.Equal("acme.enrich", enrich.WorkflowDefinitionId);
+        Assert.NotNull(enrich.WorkflowVersionId);
+        Assert.NotNull(enrich.ActivityDefinitionVersionId);
+        Assert.Null(plan.Items.Single(item => item.SourceDefinitionId == "acme.other").WorkflowDefinitionId);
+        // An apply names the plan it was shown, so asking for another workflow is another plan.
+        Assert.NotEqual(without.PlanId, plan.PlanId);
+    }
+
+    [Theory]
+    [InlineData("acme.unknown")]
+    // A regular workflow imports as a workflow already.
+    [InlineData("acme.orders")]
+    public async Task Asking_for_a_workflow_of_a_definition_without_a_reusable_version_is_refused(string definitionId)
+    {
+        var caller = ReusableActivityImportFixtures.Workflow("acme.orders", "acme.orders-v1", 1, false, ReusableActivityImportFixtures.Leaf("body"));
+
+        var plan = await analyzer.AnalyzeAsync(new ReusableActivityImportCollection("c", [caller], [definitionId]));
+
+        var diagnostic = Assert.Single(plan.Diagnostics);
+        Assert.Equal(ReusableActivityImportDiagnosticCodes.AlsoAsWorkflowUnknown, diagnostic.Code);
+        Assert.Contains($"'{definitionId}'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.False(plan.CanApply);
     }
 
     [Fact]

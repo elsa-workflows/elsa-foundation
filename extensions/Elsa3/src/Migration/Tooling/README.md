@@ -10,8 +10,8 @@ writes a redacted report, and writes the published result as a `migrated/` folde
 Run from a clone, at the repository root:
 
 ```bash
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
+dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>] [--also-as-workflow <id>]...
+dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>] [--also-as-workflow <id>]...
 ```
 
 - `<export>` is an Elsa 3 export: a folder, searched recursively for `*.json`, or a `.zip`.
@@ -30,6 +30,11 @@ dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <exp
   seconds, so without this option the converter refuses a workflow that sends HTTP requests. With it, each converted
   request keeps that time-out. It applies to this run only, and the report records it as `options.sourceHttpTimeout`. A
   time that is not above zero and at most one day exits 2.
+- `--also-as-workflow <id>` names, by definition id, a reusable workflow that other workflows also start by that id. It
+  migrates to its activity and to [a workflow with the same id](../../Mapping/README.md#a-reusable-workflow-that-is-also-started-by-its-id)
+  that runs the activity. Repeat the option for each one. An id the export has no reusable workflow for stops the import
+  with `ELS3-REUSABLE-ALSO-AS-WORKFLOW-UNKNOWN`. In the report, `exportedTo` names the workflow's file; the activity is in
+  `activities.json` as always. The report records the ids as `options.alsoAsWorkflow`.
 
 Exit codes: `0` the report has no Must fix or Reconsider finding, `1` it has, `2` the run was refused, `3` it stopped on
 an unexpected error, `130` it was cancelled. On `0` and `1`

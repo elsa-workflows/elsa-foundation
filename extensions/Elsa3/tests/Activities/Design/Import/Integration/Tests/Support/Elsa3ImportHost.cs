@@ -227,7 +227,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         int? converterRevision = null,
         Action<IServiceCollection>? configureServices = null,
         bool withConverter = true,
-        IReadOnlyList<(string Namespace, string Text)>? javaScriptLibraries = null)
+        IReadOnlyList<(string Namespace, string Text)>? javaScriptLibraries = null,
+        IReadOnlyList<string>? alsoAsWorkflow = null)
     {
         var libraries = javaScriptLibraries?.ToArray() ?? [];
         var root = existingRoot ?? Directory.CreateTempSubdirectory("elsa3-import-");
@@ -250,6 +251,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                 settings[$"{reconciliation}SourceId"] = "elsa3-test";
                 settings[$"{reconciliation}FolderPath"] = reconcileFolder;
                 settings[$"{reconciliation}FailOnUnconvertible"] = strict ? "true" : "false";
+                foreach (var (definitionId, index) in (alsoAsWorkflow ?? []).Select((definitionId, index) => (definitionId, index)))
+                    settings[$"{reconciliation}AlsoAsWorkflow:{index}"] = definitionId;
             }
             foreach (var (library, index) in libraries.Select((library, index) => (library, index)))
             {
@@ -480,9 +483,11 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     public Task<string> UploadCollectionAsync(params string[] fixtureNames) => UploadCollectionJsonAsync(Collection(fixtureNames));
 
     /// <summary>Uploads an export given as JSON text (a fixture a test adapted, such as a stub server's URL); returns its handle.</summary>
-    public async Task<string> UploadCollectionJsonAsync(string collection)
+    /// <param name="alsoAsWorkflow">The definition ids of the reusable workflows that also import as a workflow.</param>
+    public async Task<string> UploadCollectionJsonAsync(string collection, params string[] alsoAsWorkflow)
     {
-        using var request = Request(HttpMethod.Post, $"{ImportRoute}/collections");
+        var query = string.Join('&', alsoAsWorkflow.Select(id => $"alsoAsWorkflow={Uri.EscapeDataString(id)}"));
+        using var request = Request(HttpMethod.Post, $"{ImportRoute}/collections?{query}");
         request.Content = new StringContent(collection, Encoding.UTF8, "application/json");
         using var response = await Client.SendAsync(request);
         return Required(await ReadSuccessAsync(response, "upload"), "collectionHandle");

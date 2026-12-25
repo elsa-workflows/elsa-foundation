@@ -16,7 +16,7 @@ namespace Elsa3.Migration.Tooling;
 /// <summary>A published workflow version the run can export.</summary>
 internal sealed record ExportWorkflow(string SourceVersionId, string WorkflowDefinitionId, string WorkflowVersionId);
 
-/// <summary>A published reusable activity version the run can export; a reusable has no workflow.</summary>
+/// <summary>A published reusable activity version the run can export.</summary>
 internal sealed record ExportReusable(string SourceVersionId, string ActivityDefinitionVersionId);
 
 /// <summary>What the run published, for <see cref="MigratedExporter"/>.</summary>

@@ -164,6 +164,11 @@ Correlate and Set Name (spec 1244), and does not for Finish.
    revision: when the converter itself changes, the same export imports again as `{n}.{R+1}.0` beside the earlier
    version, without a store rebuild (#3921).
 
+## When other workflows also start a reusable workflow by its id
+
+Ask the import to create a workflow for it too:
+[A reusable workflow that is also started by its id](../../extensions/Elsa3/src/Mapping/README.md#a-reusable-workflow-that-is-also-started-by-its-id).
+
 ## When a reusable workflow cannot meet the checklist yet
 
 Clear **Usable as activity** on it in Elsa 3 and re-export. It then imports as a regular workflow, where triggers,

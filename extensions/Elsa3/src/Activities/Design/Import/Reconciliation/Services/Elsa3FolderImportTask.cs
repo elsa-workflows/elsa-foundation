@@ -38,10 +38,25 @@ internal sealed class Elsa3FolderImportTask(
         await run.RunAsync(
             new(_options.SourceId, read)
             {
+                AlsoAsWorkflow = AlsoAsWorkflow(read),
                 OnSkips = (scope, skipped) => FailIfStrict(skipped, scope),
                 OnScopeCompleted = Report
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The configured ids the files hold a reusable workflow for. Taking a file away removes nothing that was imported, so
+    /// an id without one is a warning and not a refused start.
+    /// </summary>
+    private string[] AlsoAsWorkflow(IReadOnlyList<Elsa3InputItem> read)
+    {
+        var reusable = read.Where(item => item.Definition.Options?.UsableAsActivity == true).Select(item => item.Definition.DefinitionId).ToHashSet(StringComparer.Ordinal);
+        foreach (var definitionId in _options.AlsoAsWorkflow.Where(id => !reusable.Contains(id)))
+            logger.LogWarning(
+                "Elsa 3 import '{SourceId}': AlsoAsWorkflow names definition '{DefinitionId}', and the files hold no reusable workflow with that id. This start creates no workflow for it.",
+                _options.SourceId, definitionId);
+        return _options.AlsoAsWorkflow.Where(reusable.Contains).ToArray();
     }
 
     /// <summary>

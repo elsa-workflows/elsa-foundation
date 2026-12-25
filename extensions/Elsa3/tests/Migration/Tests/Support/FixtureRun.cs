@@ -16,10 +16,11 @@ internal static class FixtureRun
         string? export = null,
         bool allVersions = false,
         string? output = null,
-        HostWiring? wiring = null)
+        HostWiring? wiring = null,
+        params string[] alsoAsWorkflow)
     {
         output ??= Path.Combine(host.Root, "out");
-        var request = new MigrationRequest(command, export ?? ExportFolder, output, allVersions, "0.0.0-test", SourceHttpTimeout: TimeSpan.FromSeconds(100));
+        var request = new MigrationRequest(command, export ?? ExportFolder, output, allVersions, "0.0.0-test", SourceHttpTimeout: TimeSpan.FromSeconds(100)) { AlsoAsWorkflow = alsoAsWorkflow };
         var result = await Elsa3MigrationRun.RunAsync(request, wiring ?? host.Wiring, CancellationToken.None);
         return (result, output);
     }
