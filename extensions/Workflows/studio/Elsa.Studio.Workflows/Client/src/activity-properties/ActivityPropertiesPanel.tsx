@@ -1024,8 +1024,9 @@ function PropertyRow({
       const editor = rowRef.current?.querySelector<HTMLElement>(
         "input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable='true'], [data-studio-code-editor] > .studio-code-editor-preview:not(:disabled)"
       );
+      if (editor) editor.focus();
       // A picker that still loads its choices can't take the focus; the syntax picker beside it can.
-      (editor ?? rowRef.current?.querySelector<HTMLElement>(".wf-syntax-picker-trigger"))?.focus();
+      else if (!rowRef.current?.contains(document.activeElement)) rowRef.current?.querySelector<HTMLElement>(".wf-syntax-picker-trigger")?.focus();
       setFocusRequested(false);
     });
     return () => cancelAnimationFrame(frame);
