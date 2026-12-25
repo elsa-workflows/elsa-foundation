@@ -28,7 +28,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   box-sizing: border-box;
-  width: min(440px, calc(100vw - 32px));
+  width: min(32rem, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
@@ -40,6 +40,8 @@
   box-shadow: var(--studio-shadow-sm);
   padding: 20px;
 }
+
+.studio-dialog[data-size="wide"] { width: min(52rem, calc(100vw - 32px)); }
 
 .studio-dialog:focus-visible {
   outline: none;

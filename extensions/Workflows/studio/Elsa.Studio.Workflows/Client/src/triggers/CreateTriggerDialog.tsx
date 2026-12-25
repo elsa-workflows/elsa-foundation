@@ -79,7 +79,7 @@ export function CreateTriggerDialog({
       open
       title="New trigger"
       description="Choose a trigger type and configure a live entry point independently of workflow graphs."
-      className="wf-trigger-create-dialog"
+      size="wide" className="wf-trigger-create-dialog"
       dismissDisabled={busy}
       dismissOnOutsideClick={false}
       onClose={onClose}

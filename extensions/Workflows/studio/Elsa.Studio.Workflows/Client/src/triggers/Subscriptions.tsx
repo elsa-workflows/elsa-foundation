@@ -344,7 +344,7 @@ export function SubscriptionDialog({
         : subscription
           ? `Configure input mappings and invocation authority for ${trigger.name}.`
           : `Associate a workflow with ${trigger.name}, map declared inputs, and authorize invocation.`}
-      className="wf-trigger-subscription-dialog"
+      size="wide" className="wf-trigger-subscription-dialog"
       dismissOnOutsideClick={false}
       onClose={onCancel}
     >
@@ -761,7 +761,7 @@ function TriggerPickerDialog({
       open
       title="Choose a trigger"
       description="Select a standalone trigger to associate with this workflow."
-      className="wf-trigger-picker-dialog"
+      size="wide"
       dismissOnOutsideClick={false}
       onClose={onCancel}
       footer={

@@ -1814,10 +1814,6 @@
   background: var(--studio-surface);
 }
 
-.studio-dialog.wf-incident-details-dialog {
-  width: min(52.5rem, calc(100vw - 2rem));
-}
-
 .wf-incident-details-actions {
   display: flex;
   flex-wrap: wrap;
