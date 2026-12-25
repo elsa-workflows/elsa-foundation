@@ -9,13 +9,14 @@ type Execution = { activityExecutionId: string; authoredActivityId: string; stat
 const cleanupRequestTimeout = 15_000;
 
 /**
- * The variable lifecycle in Studio (#4735, spec 1221) on the real composed host, with no fixture responses. A step
- * reads `count`, waits on an event while another branch writes `count`, and on resume writes `count` on its stale
- * base: a real lost-update warning (Default) and a real refusal (Fault). The journey inspects both in the run view and
- * the opt-in Variable writes diagnostics subject. The lost-update mode is not authored in the designer: the Fault run
+ * The variable lifecycle in Studio (#4735, spec 1221 "On a kernel host") on the real composed host, with no fixture
+ * responses. A step reads `count` and waits on an event while another branch writes `count`; the event's payload then
+ * writes `count` on that stale read: a lost-update warning (Default) and a refusal (Fault). The journey inspects both in
+ * the run view, with the value `count` ends up with. The lost-update mode is not authored in the designer: the Fault run
  * sets it on the node through the design API, as an engineer would.
- * Accept recorded completion and background input refreshes need a background-eligible or a normal-invoke refusal,
- * which this host cannot produce; vitest covers them.
+ * The kernel keeps no write history and no overwritten value, so the write history, the commit journal, the comparison
+ * of runs and the run's lost-update count are not shown here until #6826 brings them. Recording a run's variable changes
+ * (#7225) is a separate choice that these workflows do not make.
  */
 export async function variableLifecycleJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
@@ -32,10 +33,12 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
     const entry = result.items.find(item => item.definition.activityTypeKey === key);
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
-  const [flowchart, writeLine, event] = await Promise.all([
+  const [flowchart, writeLine, event, publishEvent, sequence] = await Promise.all([
     version("Elsa.Flowchart"),
     version("Elsa.WriteLine"),
-    version("Elsa.Event")
+    version("Elsa.Event"),
+    version("Elsa.PublishEvent"),
+    version("Elsa.Sequence")
   ]);
 
   const definitions: string[] = [];
@@ -54,14 +57,40 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
   const connection = (from: string, to: string) => ({ id: `${from}-${to}`, source: { nodeId: from, port: "Done" }, target: { nodeId: to } });
   const stamp = `${info.project.name}-${crypto.randomUUID().slice(0, 8)}`;
 
+  async function start(versionId: string) {
+    const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${versionId}/publish`, "POST", {});
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId });
+    return run.workflowExecutionId;
+  }
+  const settles = (runId: string, status: string) =>
+    expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`), runId), { timeout: 30_000 }).toBe(status);
+
+  /** Delivers an event the way a workflow author does: a second workflow publishes it. */
+  async function publish(eventName: string, payload: unknown) {
+    const publisher = await api<{ definition: { id: string }; version: { id: string } }>("/design/workflows/definitions/submit", "POST", {
+      name: `Publish ${eventName}`,
+      state: { variables: [], inputs: [], outputs: [], rootActivity: {
+        nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],
+        structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { variables: [], activities: [
+          { nodeId: "publish", activityVersionId: publishEvent, inputs: [literal("EventName", eventName), literal("Payload", payload)], outputs: [] }
+        ] } }
+      } }
+    });
+    definitions.push(publisher.definition.id);
+    await settles(await start(publisher.version.id), "Completed");
+  }
+
   async function seed(mode: "Default" | "Fault") {
+    const eventName = `variable-lifecycle-${mode}-${stamp}`;
     const wait: Node = {
       nodeId: "wait-for-total", activityVersionId: event,
       inputs: [
-        literal("EventName", `variable-lifecycle-${mode}-${stamp}`),
-        literal("CanStartWorkflow", false),
-        // Reads count, so the step's input read set holds count at version 0; blank keeps the wait unscoped.
-        { referenceKey: "CorrelationId", value: { expressionType: "JavaScript", value: "getVariable('count') > 1000 ? 'x' : ''" } }
+        // Reads count, so the step holds count at version 0 for as long as it waits; the name itself stays the same.
+        { referenceKey: "EventName", value: { expressionType: "JavaScript", value: `'${eventName}' + (getVariable('count') > 1000 ? '-over' : '')` } },
+        literal("CanStartWorkflow", false)
       ],
       outputs: [{ referenceKey: "Payload", value: { expressionType: "Variable", value: { referenceKey: "count", declaringScopeId: "workflow" } } }],
       ...(mode === "Fault" ? { lostUpdateMode: 1 } : {})
@@ -83,7 +112,8 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
                 {
                   nodeId: "set-count", activityVersionId: "elsa.intrinsic.set@1",
                   intrinsic: { kind: "Set", valueType: { alias: "Elsa.Any", collectionKind: "Single" }, variable: { referenceKey: "count", declaringScopeId: "workflow" } },
-                  inputs: [literal("value", 7)], outputs: []
+                  // Reads count at version 0 and writes 7 on it before anyone else has written.
+                  inputs: [{ referenceKey: "value", value: { expressionType: "JavaScript", value: "getVariable('count') + 7" } }], outputs: []
                 }
               ],
               connections: [connection("start", "wait-for-total"), connection("start", "pad"), connection("pad", "set-count")],
@@ -94,12 +124,8 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
       }
     });
     definitions.push(submitted.definition.id);
-    const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
-    const run = await executeWorkflow<{ workflowExecutionId: string }>(
-      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data }),
-      `/runtime/workflows/executables/${published.artifactId}/execute`,
-      { sourceReferenceId: published.sourceReferenceId });
-    const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
+    const runId = await start(submitted.version.id);
+    const instance = `/runtime/workflows/instances/${runId}`;
     // The executions read 404 until the run's first turn commits, and expect.poll stops at a callback that throws.
     const executions = async () => {
       const response = await page.request.fetch(`${base}${instance}/activity-executions`);
@@ -108,22 +134,19 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
       return (await response.json() as { items: { execution: Execution; status?: string }[] })
         .items.map(item => ({ ...item.execution, status: item.status ?? item.execution.status }));
     };
-    // The wait step has suspended on its bookmark and the other branch has committed count = 7.
+    // The step waits for its event and the other branch has committed count = 7.
     let step = "";
-    let bookmark: { stimulusType: string; stimulusHash: string } | undefined;
+    let otherStep = "";
     await expect.poll(async () => {
       const all = await executions();
-      step = all.find(item => item.authoredActivityId === "wait-for-total")?.activityExecutionId ?? "";
-      // Listed is not enough: a scheduled Set step has not written count yet.
-      const written = all.some(item => item.authoredActivityId === "set-count" && item.status === "Completed");
-      if (step) bookmark = (await api<{ bookmarks: { stimulusType: string; stimulusHash: string }[] }>(`${instance}/activity-executions/${step}`)).bookmarks[0];
-      return { waiting: !!bookmark, written };
-    }, { timeout: 30_000, message: "The wait step suspends and the other branch writes count" }).toEqual({ waiting: true, written: true });
-    const resumed = await api<{ resumedCount: number }>("/runtime/workflows/stimuli", "POST", { stimulusType: bookmark!.stimulusType, stimulusHash: bookmark!.stimulusHash, input: 42 });
-    expect(resumed.resumedCount).toBe(1);
-    const expected = mode === "Fault" ? "Faulted" : "Completed";
-    await expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`), run.workflowExecutionId), { timeout: 30_000 }).toBe(expected);
-    return { definitionId: submitted.definition.id, draftId: submitted.draftId, runId: run.workflowExecutionId, step };
+      const waiting = all.find(item => item.authoredActivityId === "wait-for-total");
+      step = waiting?.activityExecutionId ?? "";
+      otherStep = all.find(item => item.authoredActivityId === "set-count")?.activityExecutionId ?? "";
+      return { waiting: waiting?.status, written: all.find(item => item.authoredActivityId === "set-count")?.status };
+    }, { timeout: 30_000, message: "The step waits and the other branch writes count" }).toEqual({ waiting: "Running", written: "Completed" });
+    await publish(eventName, 42);
+    await settles(runId, mode === "Fault" ? "Faulted" : "Completed");
+    return { runId, step, otherStep };
   }
 
   const inspector = () => page.getByRole("complementary", { name: "Run details panel", exact: true });
@@ -132,75 +155,51 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
     const tab = inspector().getByRole("tab", { name: "Activity", exact: true });
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
-    // Activity inspection starts on its journal; lifecycle diagnostics remain under Data.
-    await inspector().getByRole("tablist", { name: "Activity execution views", exact: true })
-      .getByRole("tab", { name: "Data", exact: true }).click();
-    const section = inspector().getByRole("region", { name: "Variable writes", exact: true });
-    await expect(section).toBeVisible({ timeout: 30_000 });
-    await section.scrollIntoViewIfNeeded();
-    return section;
+  }
+  /** The run's current value of `count`, on the panel's Variables tab. */
+  async function expectCount(value: string, name: string) {
+    const tab = inspector().getByRole("tab", { name: "Variables", exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    const count = inspector().getByRole("region", { name: "Current variable values", exact: true }).getByRole("listitem").filter({ hasText: "count" });
+    await expect(count).toHaveText(new RegExp(`^count[^\\d-]*${value}(?![\\d.])`));
+    await count.scrollIntoViewIfNeeded();
+    await capture(page, info, name);
   }
 
-  // A lost-update warning names both writers and keeps the overwritten value.
+  // By default the last write wins, and the step's warning names both writers and both versions.
   const warning = await seed("Default");
-  let section = await openActivity(warning.runId, warning.step);
-  await expect(section).toContainText("Lost update");
-  await expect(section).toContainText("Read version 0 · was version 1 · now version 2");
-  await expect(section.locator(".wf-variable-write-facts")).toContainText('Writer"Event"');
-  await expect(section.locator(".wf-variable-write-facts")).toContainText('Overwritten writer"Set Variable"');
-  await expect(section.locator(".wf-variable-write-facts")).toContainText("Overwritten valueKept for recovery");
-  await expect(inspector().locator(".wf-activity-overview")).toContainText("1 lost update");
-  await capture(page, info, "lost-update-warning");
-
-  // A Fault refusal says what was refused and why.
-  const refusal = await seed("Fault");
-  section = await openActivity(refusal.runId, refusal.step);
-  await expect(section).toContainText("Write refused");
-  await expect(section).toContainText("faulted with VariableLostUpdate");
-  await expect(section.locator(".wf-variable-write-facts")).toContainText("Refused valueKept for recovery");
-  await expect(section).not.toContainText("Recorded completion kept");
-  await capture(page, info, "fault-refusal");
-
-  // Spec 1229: the run's lost-update count opens the instance's write history, filtered to lost updates.
   await openActivity(warning.runId, warning.step);
-  // The run badge is shared by the inspector views; Timeline is the separate history workspace.
-  const badge = inspector().getByRole("button", { name: "1 lost update in this run" });
-  await expect(badge).toBeVisible({ timeout: 30_000 });
-  await capture(page, info, "run-lost-update-badge");
-  await badge.click();
-  await expect(inspector().getByRole("tab", { name: "Variables", exact: true })).toHaveAttribute("aria-selected", "true");
-  const history = inspector().getByRole("table", { name: "Variable write history" });
-  await expect(history).toContainText("Lost update", { timeout: 30_000 });
-  // The Set step on the other branch was not ordered before the resumed step: a concurrent overwrite, naming it.
-  await expect(history).toContainText("Lost update over");
-  await expect(history).toContainText("Current value");
-  // Filtered to lost updates: the Set step's applied write is not listed.
-  await expect(inspector().getByRole("region", { name: "Variable lifecycle", exact: true }).getByLabel("Outcome")).toHaveValue("lostUpdateWarning");
-  await expect(history.getByRole("row")).toHaveCount(2);
-  await expect(history).not.toContainText("Applied");
-  await capture(page, info, "write-history-lost-updates");
+  const warnings = inspector().getByTestId("execution-warnings");
+  await expect(warnings.getByRole("listitem")).toHaveCount(1, { timeout: 30_000 });
+  await expect(warnings).toContainText("Warning · variable.lost-update");
+  await expect(warnings).toContainText("'count' was written on version 0, which another step ('set-count') replaced with version 1 before this write. This write applied over it (the last write wins).");
+  await expect(inspector().getByRole("region", { name: "Activity incidents", exact: true })).toHaveCount(0);
+  const facts = warnings.locator("dl");
+  await expect(facts).toContainText("BaseVersion0");
+  await expect(facts).toContainText("CurrentVersion1");
+  await expect(facts).toContainText("OverwrittenWriterset-count");
+  await expect(facts).toContainText("VariablecountWriterwait-for-total");
+  await warnings.scrollIntoViewIfNeeded();
+  await capture(page, info, "lost-update-warning");
+  await expectCount("42", "warning-current-value");
 
-  // The journal lists the run's commits in order, with the writes and transitions of each commit.
-  const lifecycle = inspector().getByRole("region", { name: "Variable lifecycle", exact: true });
-  await lifecycle.getByRole("tab", { name: "Journal", exact: true }).click();
-  const journal = lifecycle.getByRole("list", { name: "Commit journal" });
-  await expect(journal).toContainText("write", { timeout: 30_000 });
-  const commits = journal.locator(":scope > li");
-  // Writes are listed with transitions in their commits (a commit holds a write and a completion).
-  await expect(commits.filter({ hasText: "write" }).filter({ hasText: "completed" }).first()).toBeVisible();
-  // Commit numbers ("Commit token.ordinal") grow down the list.
-  const numbers = (await commits.locator("header strong").allTextContents())
-    .map(text => /Commit (\d+)(?:\.(\d+))?/.exec(text))
-    .filter((match): match is RegExpExecArray => match !== null)
-    .map(match => match[2] === undefined ? [0, Number(match[1])] : [Number(match[1]), Number(match[2])]);
-  expect(numbers.length).toBeGreaterThan(1);
-  expect(numbers.every((current, index) => index === 0 || current[0] > numbers[index - 1][0] || current[0] === numbers[index - 1][0] && current[1] > numbers[index - 1][1])).toBe(true);
-  await capture(page, info, "commit-journal");
+  // The other branch wrote on a current read, so its step has no warning.
+  await openActivity(warning.runId, warning.otherStep);
+  await expect(inspector().locator(".wf-activity-overview")).toContainText("Set", { timeout: 30_000 });
+  // The outcomes leave their loading state together with the warnings.
+  await expect(inspector().locator(".wf-activity-outcomes")).toHaveAttribute("data-state", /^(recorded|empty)$/, { timeout: 30_000 });
+  await expect(inspector().getByTestId("execution-warnings")).toHaveCount(0);
 
-  // Runs of a different workflow (or version) are not compared.
-  await lifecycle.getByRole("tab", { name: "Compare", exact: true }).click();
-  await lifecycle.getByLabel("Other instance").fill(refusal.runId);
-  await lifecycle.getByRole("button", { name: "Compare", exact: true }).click();
-  await expect(lifecycle.getByRole("status")).toContainText("they do not run the same workflow version", { timeout: 30_000 });
-  await capture(page, info, "compare-refused");
+  // A Fault refusal says what was refused and why, and the other branch's value stays.
+  const refusal = await seed("Fault");
+  await openActivity(refusal.runId, refusal.step);
+  const incidents = inspector().getByRole("region", { name: "Activity incidents", exact: true });
+  await expect(incidents).toContainText("variable.lost-update", { timeout: 30_000 });
+  await expect(incidents).toContainText("'count' was read on version 0, which another step ('set-count') replaced with version 1 before this step wrote it.");
+  await expect(incidents).toContainText("so it faulted and none of its writes applied");
+  await expect(inspector().getByTestId("execution-warnings")).toHaveCount(0);
+  await incidents.scrollIntoViewIfNeeded();
+  await capture(page, info, "fault-refusal");
+  await expectCount("7", "refusal-current-value");
 }
