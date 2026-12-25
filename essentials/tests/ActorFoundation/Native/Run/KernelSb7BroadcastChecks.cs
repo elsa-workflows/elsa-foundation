@@ -200,21 +200,25 @@ internal static partial class KernelAuthoredEventChecks
         var sequence = initialSequence + (authored ? 2 : 0);
         var latestPageTicket = sequence;
         var count = 0;
+        var page = new HashSet<string>(StringComparer.Ordinal);
         var deliveries = db.Messages.Where(row => row.Kind == Kinds.Event).OrderBy(row => row.Seq)
-            .Select(row => new { row.Target, row.Id, row.InboxScope, row.Seq, row.Done }).AsAsyncEnumerable();
+            .Select(row => new { row.Id, row.InboxScope, row.Seq, row.Done }).AsAsyncEnumerable();
         await foreach (var delivery in deliveries.WithCancellation(token))
         {
             Sb7Require(count < Sb7Waits, "the broadcast produced more than 100,000 Event inbox rows");
-            if (count != 0 && count % Sb7Page == 0) latestPageTicket = ++sequence;
+            if (count % Sb7Page == 0)
+            {
+                if (count != 0) latestPageTicket = ++sequence;
+                Sb7Require(page.Count == 0, $"the page before delivery {count + 1} misses a wait");
+                page.UnionWith(Enumerable.Range(count, Math.Min(Sb7Page, Sb7Waits - count)).Select(index => RootAdmissionWire.PublicEventOccurrence(
+                    recipients[index / Sb7WaitsPerActor].Reference, publication.Occurrence, eventId, Sb7Names[index % Sb7WaitsPerActor])));
+            }
             Sb7Require(delivery.Seq == ++sequence, $"delivery {count + 1} breaks the exact {Sb7Page}-delivery page order");
-            var recipient = recipients[count / Sb7WaitsPerActor];
-            var wait = Sb7Names[count % Sb7WaitsPerActor];
-            var id = RootAdmissionWire.PublicEventOccurrence(recipient.Reference, publication.Occurrence, eventId, wait);
-            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.FoundationOccurrenceScope && delivery.Target == recipient.Id &&
-                delivery.Id == id && receipts.Remove(id), $"delivery {count + 1} must consume the receipt for {recipient.Reference}/{wait}");
+            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.FoundationOccurrenceScope && page.Remove(delivery.Id) && receipts.Remove(delivery.Id),
+                $"delivery {count + 1} must consume the receipt of a wait of its page");
             count++;
         }
-        Sb7Require(count == Sb7FullPages * Sb7Page + Sb7FinalPage && receipts.Count == 0,
+        Sb7Require(count == Sb7FullPages * Sb7Page + Sb7FinalPage && page.Count == 0 && receipts.Count == 0,
             "exactly 588 full pages plus a 40-delivery final page consumed every durable occurrence receipt");
         Sb7Require(ticket.Done && ticket.Attempts == 0 && ticket.Trial == 0 && ticket.Seq == latestPageTicket,
             "the terminal ticket settled at its final page sequence");

@@ -1,7 +1,6 @@
 using System.Data;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
@@ -14,15 +13,7 @@ internal sealed partial class PostgresRootAdmission
     {
         if (scope.IsHostIsolated) throw new ArgumentException("A prepared external wait source requires an ordinary tenant.", nameof(scope));
         var selected = RootEventAdmission.SnapshotPreparedWaitDeliveries(operation, sourceDigest, deliveries);
-        for (var retry = 0; ; retry++)
-        {
-            try { return await DeliverAsync(); }
-            catch (PostgresException error) when (retry < 2 &&
-                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);
-            }
-        }
+        return await RetryConflictsAsync(DeliverAsync, token);
 
         async Task<PreparedWaitReceipt> DeliverAsync()
         {
