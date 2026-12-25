@@ -1207,6 +1207,7 @@ export function WorkflowEditor({
     if (!target) return;
     navigateToScope(target.frames, target.canvasNodeId);
     showPanel("inspector");
+    return target.canvasNodeId;
   }, [draft?.state.rootActivity, catalogByVersion, showPanel, navigateToScope]);
 
   // "Go to" for a validation error: a compensation scope row's path selects that row's activity inside the scope.
@@ -1221,10 +1222,15 @@ export function WorkflowEditor({
     if (!compensationTarget && targetPath.bag === "inputs" && targetPath.referenceKey) {
       setValidationFocus({ nodeId: targetNodeId, inputKey: targetPath.referenceKey, request: ++validationFocusRequest.current });
     }
-    repairVariableReference(targetNodeId);
-    // The user can have moved the canvas away from it. A canvas that opens for it shows it by itself.
-    const zoom = reactFlowInstance?.getZoom();
-    void reactFlowInstance?.fitView({ nodes: [{ id: targetNodeId }], minZoom: zoom, maxZoom: zoom });
+    const canvasNodeId = repairVariableReference(targetNodeId);
+    // The user can have moved the canvas away from the activity. The sheet that a phone opens over the canvas makes it
+    // smaller first, which React Flow knows one frame later.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      // The container that the canvas shows has no node of its own there.
+      if (!reactFlowInstance || !canvasNodeId || !reactFlowInstance.getNode(canvasNodeId)) return;
+      const zoom = reactFlowInstance.getZoom();
+      void reactFlowInstance.fitView({ nodes: [{ id: canvasNodeId }], minZoom: zoom, maxZoom: zoom });
+    }));
   }, [draft?.state.rootActivity, catalogByVersion, reactFlowInstance, repairVariableReference]);
 
   // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
@@ -1843,7 +1849,8 @@ export function WorkflowEditor({
         </>}
         issues={editorDoc.pinned ? undefined : issues}
         checking={localDraftValidation.pending || draftValidations.status === "loading"
-          || (!documentAdapter && draftValidations.available !== false && draftValidations.status === "idle" && (autosaveEnabled || "Save to check for issues"))}
+          || (!documentAdapter && draftValidations.available !== false && draftValidations.status === "idle"
+            && (saveState.state === "unsaved" || saveState.state === "failed" ? "Save to check for issues" : true))}
         activeView={canvasView}
         onSelectView={view => setCanvasView(view as CanvasView)}
         views={[

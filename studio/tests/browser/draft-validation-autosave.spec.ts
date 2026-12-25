@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
-import { expectNoIssues, issueList, issuesToggle, openIssues } from "../workflowEditor";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expectNoIssues, issueList, issuesToggle, openIssues, saveStatus } from "../workflowEditor";
 
-async function reads(page: import("@playwright/test").Page) {
+async function reads(page: Page) {
   return page.evaluate(() => (window as Window & { staleValidationReads?: boolean[] }).staleValidationReads ?? []);
 }
 
@@ -34,6 +34,16 @@ for (const theme of ["light", "dark"]) {
   }
 }
 
+test("a refused autosave leaves the check waiting for a save", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=activity-duplicate-editor&stale-validations=refused-save");
+  await expect(issuesToggle(page)).toBeVisible();
+  await page.locator('.wf-canvas .react-flow__node[data-id="write-two"]').click();
+  await page.keyboard.press("Delete");
+  await expect(saveStatus(page)).toHaveAttribute("data-state", "failed");
+  await expect(page.locator(".studio-editor-status-bar")).toContainText("Save to check for issues");
+});
+
 test("an issue leads to the affected input", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?mode=activity-duplicate-editor&theme=light&stale-validations=normal");
@@ -55,3 +65,38 @@ test("an issue wraps without horizontal overflow on a phone", async ({ page }) =
   expect(await issue.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
+
+for (const [where, width, composition] of [["on a wide screen", 1440, ""], ["on a phone", 390, ""], ["in a BPMN process", 1440, "&composition=bpmn&run-layout"]] as const) {
+  test(`choosing an issue brings its activity back into view (${where})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/?mode=activity-duplicate-editor&stale-validations=normal${composition}`);
+    const node = page.locator(".wf-canvas .react-flow__node").filter({ hasText: "Send Invoice" });
+    await expect(node).toBeInViewport();
+    await panAway(page, node);
+    await (await openIssues(page)).getByRole("button").click();
+    await expect(page.getByRole("complementary", { name: "Inspector", exact: true })).toBeVisible();
+    await expect(node).toBeInViewport({ ratio: 0.99 });
+  });
+}
+
+test("choosing an issue of the whole flowchart leaves the canvas where it is", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.goto("/?mode=activity-duplicate-editor&stale-validations=root");
+  const node = page.locator('.wf-canvas .react-flow__node[data-id="write-one"]');
+  await expect(node).toBeInViewport();
+  const issue = (await openIssues(page)).getByRole("button", { name: /Flowchart/ });
+  const before = await node.boundingBox();
+  await issue.click();
+  await page.waitForTimeout(500);
+  expect(await node.boundingBox()).toEqual(before);
+});
+
+async function panAway(page: Page, node: Locator) {
+  const canvas = (await page.locator(".wf-canvas .react-flow__pane").boundingBox())!;
+  const x = canvas.x + 20, y = canvas.y + 80;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + canvas.height, { steps: 5 });
+  await page.mouse.up();
+  await expect(node).not.toBeInViewport();
+}

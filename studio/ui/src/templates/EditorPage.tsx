@@ -197,7 +197,7 @@ export function StudioEditorPage({
             </ul> : null}
             <button type="button" aria-expanded={issuesOpen} data-tone={errors.length ? "danger" : "warning"} onClick={() => setIssuesOpen(open => !open)}>
               {errors.length ? <CircleAlert size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
-              {[count(errors.length, "issue"), count(warnings.length, "warning"), checking === true ? "checking…" : null].filter(Boolean).join(", ")}
+              {[count(errors.length, "issue"), count(warnings.length, "warning"), checking === true ? "checking…" : null].filter(Boolean).join(", ")}{typeof checking === "string" ? ` · ${checking}` : null}
               {issuesOpen ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
             </button>
           </> : checking ? <span>{checking === true ? "Checking…" : checking}</span> : <span data-tone="success"><CircleCheck size={16} aria-hidden="true" />No issues</span>}

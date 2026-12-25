@@ -96,6 +96,8 @@ describe("StudioEditorPage", () => {
     expect(button(host, "1 warning")).toBeTruthy();
     update(page({ issues: [], checking: true }));
     expect(host.querySelector("footer")!.textContent).toBe("Checking…");
+    update(page({ issues: [warning], checking: "Save to check for issues" }));
+    expect(host.querySelector("footer")!.textContent).toContain("1 warning · Save to check for issues");
   });
 
   it("keeps an action that can't run focusable, and its options available", () => {

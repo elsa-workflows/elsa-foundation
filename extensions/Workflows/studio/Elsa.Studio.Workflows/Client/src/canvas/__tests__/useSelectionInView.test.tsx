@@ -37,11 +37,12 @@ function openCanvas(top: number, selectedNodeId: string | null) {
 }
 function shrinkTo(next: number) { height = next; resized(); }
 
-it("brings back the selection that a smaller canvas pushed out, at the same zoom", () => {
+it("brings back the selection that a smaller canvas cut off, at the same zoom", () => {
   openCanvas(400, "a");
   shrinkTo(500);
   expect(fitView).not.toHaveBeenCalled();
-  shrinkTo(300);
+  // Its upper edge is still in view.
+  shrinkTo(403);
   expect(fitView).toHaveBeenCalledWith({ nodes: [{ id: "a" }], minZoom: 0.8, maxZoom: 0.8 });
 });
 

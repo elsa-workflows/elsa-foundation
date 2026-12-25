@@ -4,7 +4,7 @@ import { graphFitViewOptions } from "./useGraphViewport";
 
 /**
  * A canvas that becomes smaller, such as above the sheet of a phone, keeps its top left corner. This brings the
- * selection back into view when that pushed it out, and the diagram when none of it is left to see. What the user
+ * selection back into view when that cut something off it, and the diagram when none of it is left to see. What the user
  * had moved out of view before stays there.
  */
 export function useSelectionInView<TNode extends Node>(canvasRef: RefObject<HTMLElement | null>,
@@ -23,17 +23,18 @@ export function useSelectionInView<TNode extends Node>(canvasRef: RefObject<HTML
       frame = requestAnimationFrame(() => {
         const after = canvas.getBoundingClientRect();
         const nodes = [...canvas.querySelectorAll<HTMLElement>(".react-flow__node")];
-        const isVisibleIn = (view: DOMRect) => (node: HTMLElement) => {
+        const visibleAreaIn = (view: DOMRect) => (node: HTMLElement) => {
           const box = node.getBoundingClientRect();
-          return box.right > after.left && box.left < after.left + view.width && box.bottom > after.top && box.top < after.top + view.height;
+          return Math.max(0, Math.min(box.right, after.left + view.width) - Math.max(box.left, after.left))
+            * Math.max(0, Math.min(box.bottom, after.top + view.height) - Math.max(box.top, after.top));
         };
-        const wasVisible = isVisibleIn(before), isVisible = isVisibleIn(after);
+        const areaBefore = visibleAreaIn(before), areaNow = visibleAreaIn(after);
         before = after;
         const selectedId = selectedNodeIdRef.current;
         const selected = nodes.find(node => node.dataset.id === selectedId);
         const zoom = instance.getZoom();
-        if (selected && wasVisible(selected) && !isVisible(selected)) void instance.fitView({ nodes: [{ id: selectedId! }], minZoom: zoom, maxZoom: zoom });
-        else if (nodes.some(wasVisible) && !nodes.some(isVisible)) void instance.fitView(graphFitViewOptions);
+        if (selected && areaNow(selected) < areaBefore(selected)) void instance.fitView({ nodes: [{ id: selectedId! }], minZoom: zoom, maxZoom: zoom });
+        else if (nodes.some(areaBefore) && !nodes.some(areaNow)) void instance.fitView(graphFitViewOptions);
       });
     });
     observer.observe(canvas);

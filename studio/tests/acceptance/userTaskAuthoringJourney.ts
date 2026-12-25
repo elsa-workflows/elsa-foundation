@@ -112,6 +112,8 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await valueRow.locator("button.wf-syntax-picker-trigger").click(); await page.getByRole("option", { name: /^Variable/ }).click();
   await selectVariable(valueRow.getByRole("combobox", { name: "Value", exact: true }));
   await captureInspector("output-picker", page.getByRole("combobox", { name: "Output Name", exact: true }));
+  // The phone-sized canvas moved to the selected activity, which can leave the other one outside the view.
+  await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await taskNode.click(); await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
   await selectVariable(page.locator('select[aria-label="Capture Data into a variable"]'));
   await inspectorSections.getByRole("tab", { name: "Inputs", exact: true }).click();
