@@ -27,22 +27,16 @@ internal static class CommandRefusalWriter
                 new LiveCompoundRoot(row.Revision, row.Suspended, row.Jobs!, row.NextJobGeneration, row.Header!, row.Fault),
             (_, _) => Task.CompletedTask, token);
 
-    internal static async Task<bool> TrySaveAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token)
-    {
-        var (command, mark) = (refusal.Command, refusal.Command.Operator?.RootParkMark);
-        return await refusal.MatchesProtectionRefusalsAsync(db, token) &&
-            await TrySaveAsync(db, refusal.Root, command, refusal.Issue, commandsOnly: false,
-                row => row.Revision == refusal.Expected && row.Status == (int)InstanceStatus.Faulted && row.ParkAt is not null &&
-                    row.Suspended == refusal.Suspended && (!refusal.Retries || row.ParkClearing == command.Id &&
-                        row.ParkClearingKind == command.Kind && row.ParkAt == mark!.At && row.ParkRevision == mark.Revision),
-                async (row, inbox) =>
-                {
-                    (row.Revision, row.WriteRevision) = (refusal.JournalRevision, refusal.JournalRevision);
-                    if (refusal.Stops) (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (null, null, null);
-                    else if (refusal.ProtectionRefusals is { } refusals)
-                        await inbox.AddAsync(NextAttempt(db, refusal.Root, command, ParkRetryDelay(refusals)), token);
-                }, token);
-    }
+    internal static Task<bool> TrySaveAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token) =>
+        TrySaveAsync(db, refusal.Root, refusal.Command, refusal.Issue, commandsOnly: false,
+            row => row.Revision == refusal.Expected && row.ParkAt is not null,
+            async (row, inbox) =>
+            {
+                (row.Revision, row.WriteRevision) = (refusal.JournalRevision, refusal.JournalRevision);
+                if (refusal.Stops) (row.ParkClearing, row.ParkClearingKind, row.ParkCleared) = (null, null, null);
+                else if (refusal.ProtectionRefusals is { } refusals)
+                    await inbox.AddAsync(NextAttempt(db, refusal.Root, refusal.Command, ParkRetryDelay(refusals)), token);
+            }, token);
 
     private static async Task<bool> TrySaveAsync(KernelDb db, WorkerRoot root, Message command, FoundationSelfIssuer? issuer, bool commandsOnly,
         Func<StoredActor, bool> isExpected, Func<StoredActor, WorkflowInbox, Task> update, CancellationToken token)
@@ -52,11 +46,13 @@ internal static class CommandRefusalWriter
         var inbox = new WorkflowInbox(db, engine, workflow.Row);
         if (await inbox.SettleDueAsync(root.Reference, [command.InboxKey], [command], issuer, commandsOnly, token) is null) return false;
         await update(workflow.Row, inbox);
-        return await workflow.TrySaveAsync(token);
+        if (!await workflow.TrySaveAsync(token)) return false;
+        if (workflow.Row.ParkAt is not null) await inbox.ReadAgainAfterParkAsync(token);
+        return true;
     }
 
-    /// <summary>The deletion of a parked workflow could not read whether something protects it. It tries its last step again later.</summary>
-    private static StoredMessage NextAttempt(KernelDb db, WorkerRoot root, Message command, long delay)
+    /// <summary>The message that lets the end of a parked workflow go on after <paramref name="delay"/>, with the next page of what it kept.</summary>
+    internal static StoredMessage NextAttempt(KernelDb db, WorkerRoot root, Message command, long delay)
     {
         var (mark, window) = (command.Operator!.RootParkMark!, command.Operator.RootParkWindow!.Value);
         var (id, header) = OperatorEnvelope.ClearControl(root.Reference, command.Id, command.Kind, mark, window, command.Operator.RootThenDelete);

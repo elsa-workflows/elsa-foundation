@@ -503,7 +503,7 @@ public sealed partial class EfStore
         if (_ordinaryRoots is { } root)
         {
             var result = ToGeneratedPoll(await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken), root, db);
-            return await WithRootParkFactsAsync(db, result, cancellationToken);
+            return await ParkReader.WithParkFactsAsync(db, result, RootSelfIssuer, cancellationToken);
         }
         return ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, args).ToListAsync(cancellationToken));
     }

@@ -15,8 +15,6 @@ public sealed partial class EfStore : IInlineRootStore
             tenant == AdditionalScope?.Tenant ? AdditionalScope : null;
 
         internal bool AllowsWriteFreeCompletion(string tenant) => tenant != AdditionalScope?.Tenant;
-
-        internal bool Holds(Contract.BoundScope scope) => ReferenceEquals(AdditionalScope, scope);
     }
     private InlineStarts? _inlineStarts;
 
@@ -70,7 +68,7 @@ public sealed partial class EfStore : IInlineRootStore
         if (_inlineStarts is not { } inline || !ReferenceEquals(_ordinaryRoots?.InlineIssuer, inline)) return null;
         var scope = selectedScope ?? inline.Scope;
         if (!ReferenceEquals(inline.ScopeFor(scope.Tenant), scope) ||
-            held is not null && (!inline.Holds(scope) || held.Tenant != scope.Tenant)) return null;
+            held is not null && held.Tenant != scope.Tenant) return null;
         var name = scope.Tenant + "_" + Guid.NewGuid().ToString("N");
         if (worker.TryPlaceQualifiedInlineStart(name, start, material, inline, AdmissionPressure, Bind, held) is not { } selected)
             return null;
@@ -106,7 +104,7 @@ public sealed partial class EfStore : IInlineRootStore
         if (!OwnedCommit || creator.Start is not { Ephemeral: true, Parent: null } spec ||
             creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id || binding.Tenant != scope.Tenant ||
             !PreparedStartRules.IsInlineOperation(creator.Id) ||
-            creator.Due is not null || creator.ReplyTo is not null && (installed is null || !installed.Holds(scope)) || creator.KeepUntil is not null ||
+            creator.Due is not null || creator.ReplyTo is not null && installed is null || creator.KeepUntil is not null ||
             turn is not { Expected: null, Journal: not null, Header: { } header,
                 Row: { Revision: > 0, FoundationInlineBirth: { } birth } row } ||
             turn.Instance != binding.Actor || birth != (binding.Tenant, creator.InboxKey) ||

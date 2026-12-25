@@ -254,6 +254,8 @@ public sealed class TurnOutcome(string instance)
     internal bool FoundationWithholds;
     internal FoundationHeaderChange? Header;
     internal bool OpensPark;
+    /// <summary>The run was complete without a write, and is saved only so that its fault can be looked up. It ends the same if that save fails.</summary>
+    internal bool SavesOnlyFault;
     internal bool ClearsPrivateTimersOnEnd;
     internal ParkKeepReason? FoundationKeep;
     internal ParkPageClear? FoundationParkClear;

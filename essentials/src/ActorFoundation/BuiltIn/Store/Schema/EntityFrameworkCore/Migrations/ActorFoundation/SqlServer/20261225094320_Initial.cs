@@ -76,7 +76,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     ParkRevision = table.Column<long>(type: "bigint", nullable: true),
                     ParkGeneration = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
                     ParkJobResult = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
-                    ParkLiveJob = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     ParkClearing = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     ParkClearingKind = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     ParkCleared = table.Column<long>(type: "bigint", nullable: true)
@@ -627,20 +626,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     table.CheckConstraint("CK_elsa_engine_prepared_wait_receipt_Count", "[Count] BETWEEN 0 AND 10000");
                     table.CheckConstraint("CK_elsa_engine_prepared_wait_receipt_Operation", "DATALENGTH([Operation]) / 2 = 64");
                     table.CheckConstraint("CK_elsa_engine_prepared_wait_receipt_Request", "DATALENGTH([Request]) / 2 = 64");
-                });
-
-            migrationBuilder.CreateTable(
-                name: "elsa_engine_protected_timed_job",
-                columns: table => new
-                {
-                    Id = table.Column<string>(type: "nvarchar(512)", maxLength: 512, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    InboxScope = table.Column<long>(type: "bigint", nullable: false),
-                    Actor = table.Column<string>(type: "nvarchar(191)", maxLength: 191, nullable: false, collation: "Latin1_General_100_BIN2")
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_elsa_engine_protected_timed_job", x => new { x.Id, x.InboxScope })
-                        .Annotation("SqlServer:Clustered", false);
                 });
 
             migrationBuilder.CreateTable(
@@ -1236,12 +1221,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: new[] { "Tenant", "Deadline", "Reference" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_protected_timed_job_Actor",
-                table: "elsa_engine_protected_timed_job",
-                column: "Actor")
-                .Annotation("SqlServer:Clustered", true);
-
-            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_recorded_value_Expiry",
                 table: "elsa_engine_recorded_value",
                 columns: new[] { "Tenant", "ExpiresAt" },
@@ -1412,9 +1391,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_prepared_wait_receipt");
-
-            migrationBuilder.DropTable(
-                name: "elsa_engine_protected_timed_job");
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_public_event_host");

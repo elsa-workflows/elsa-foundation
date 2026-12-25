@@ -86,7 +86,7 @@ public sealed partial class EfStore
             (!opening || childEffects is not { Starts.Length: 0, Inputs.Length: 0, Notice: not null })) throw RootShape();
         var journal = turn.Journal is null ? null : new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal);
         return new(journal, new RootParkOpening(root, current.Revision, opening, reason, DurableKeyJson.Write(fault), envelopes, returned,
-            row.Suspended, current.Jobs, current.NextJobGeneration, row.Model, RootSelfIssuer)
+            row.Suspended, current.Jobs, current.NextJobGeneration, RootSelfIssuer)
             { ChildEffects = childEffects, RetriesInitialTurn = retry, Publication = publication });
     }
 
@@ -107,8 +107,11 @@ public sealed partial class EfStore
     /// <summary>What a stored command that names a park has in its header.</summary>
     internal const string ParkInCommand = "\"Park\":{";
 
+    /// <summary>The event that a workflow failed to publish <paramref name="Attempts"/> times.</summary>
+    internal sealed record RootPublicationPark(Message Input, long Sequence, int Attempts);
+
     internal sealed record RootParkOpening(WorkerRoot Root, long Expected, bool Opening, ParkKeepReason Reason, string EncodedFault,
-        IReadOnlyList<Message> Inputs, string[] Returned, bool Suspended, string? Jobs, long? NextJobGeneration, string Model,
+        IReadOnlyList<Message> Inputs, string[] Returned, bool Suspended, string? Jobs, long? NextJobGeneration,
         FoundationSelfIssuer? SelfIssuer)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {

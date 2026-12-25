@@ -757,10 +757,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("nvarchar(max)")
                         .UseCollation("Latin1_General_100_BIN2");
 
-                    b.Property<string>("ParkLiveJob")
-                        .HasColumnType("nvarchar(max)")
-                        .UseCollation("Latin1_General_100_BIN2");
-
                     b.Property<long?>("ParkRevision")
                         .HasColumnType("bigint");
 
@@ -1481,33 +1477,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                             t.HasCheckConstraint("CK_elsa_engine_prepared_wait_receipt_Request", "DATALENGTH([Request]) / 2 = 64");
                         });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar(512)")
-                        .UseCollation("Latin1_General_100_BIN2");
-
-                    b.Property<long>("InboxScope")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Actor")
-                        .IsRequired()
-                        .HasMaxLength(191)
-                        .HasColumnType("nvarchar(191)")
-                        .UseCollation("Latin1_General_100_BIN2");
-
-                    b.HasKey("Id", "InboxScope");
-
-                    b.HasKey("Id", "InboxScope").HasAnnotation("SqlServer:Clustered", false);
-
-                    b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_protected_timed_job_Actor");
-
-                    b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_protected_timed_job_Actor").HasAnnotation("SqlServer:Clustered", true);
-
-                    b.ToTable("elsa_engine_protected_timed_job", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PublicEventHostEntity", b =>

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.Sqlite
 {
     [DbContext(typeof(ActorFoundationSqliteDbContext))]
-    [Migration("20261225071518_Initial")]
+    [Migration("20261225094323_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -666,9 +666,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<string>("ParkJobResult")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("ParkLiveJob")
-                        .HasColumnType("TEXT");
-
                     b.Property<long?>("ParkRevision")
                         .HasColumnType("INTEGER");
 
@@ -1313,27 +1310,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                             t.HasCheckConstraint("CK_elsa_engine_prepared_wait_receipt_Request", "length(\"Request\") = 64");
                         });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasMaxLength(512)
-                        .HasColumnType("TEXT");
-
-                    b.Property<long>("InboxScope")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Actor")
-                        .IsRequired()
-                        .HasMaxLength(191)
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id", "InboxScope");
-
-                    b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_protected_timed_job_Actor");
-
-                    b.ToTable("elsa_engine_protected_timed_job", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PublicEventHostEntity", b =>

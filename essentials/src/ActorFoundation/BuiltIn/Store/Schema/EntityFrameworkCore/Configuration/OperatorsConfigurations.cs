@@ -23,16 +23,6 @@ internal sealed class ParkSkippedEventConfiguration : IEntityTypeConfiguration<P
     }
 }
 
-internal sealed class ProtectedTimedJobConfiguration : IEntityTypeConfiguration<ProtectedTimedJobEntity>
-{
-    public void Configure(EntityTypeBuilder<ProtectedTimedJobEntity> b)
-    {
-        b.ToTable("elsa_engine_protected_timed_job");
-        b.HasKey(x => new { x.Id, x.InboxScope });
-        b.HasIndex(x => x.Actor, "IX_elsa_engine_protected_timed_job_Actor");
-    }
-}
-
 internal sealed class RetentionPolicyConfiguration : IEntityTypeConfiguration<RetentionPolicyEntity>
 {
     public void Configure(EntityTypeBuilder<RetentionPolicyEntity> b)
