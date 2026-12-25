@@ -12,10 +12,8 @@ public sealed partial class EfStore
 {
     internal async Task<bool> HasCommittedRootRetirementAsync(string tenant, string reference, CancellationToken token)
     {
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginReadAsync(db, token);
-        await using var engine = dialect.Open(db);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        var engine = snapshot.Engine;
         // The last rows of a deleted workflow go after a while.
         return await engine.Set<RootBirthEntity>().Where(birth => birth.Reference == reference)
             .Select(birth => (bool?)(birth.Tenant == tenant && engine.Set<StoredActor>().Any(row => row.Id == birth.Actor && row.Retired)))
@@ -64,17 +62,14 @@ public sealed partial class EfStore
         Message? held, CancellationToken token)
     {
         if (held is not null && held.Operator?.RootThenDelete != true) return null;
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginReadAsync(db, token);
-        await using var engine = dialect.Open(db);
-        var row = await engine.Set<StoredMessage>().AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        var row = await snapshot.Engine.Set<StoredMessage>().AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
             message.Target == root.Actor && message.InboxScope == InboxKey.FoundationOccurrenceScope && message.Id == key.Id && !message.Done &&
             message.Kind == Kinds.Terminate, token);
-        if (row is null || DecodeRootInput(db, WorkflowInbox.ToKernel(row), root.Reference, issue: null) is not
+        if (row is null || DecodeRootInput(snapshot.Db, WorkflowInbox.ToKernel(row), root.Reference, issue: null) is not
             { Operator: { RootThenDelete: true, RootParkMark: null } } command ||
             (held is not null ? command != held : command.ReplyTo is not null)) return null;
-        var current = await ReadLiveCompoundRootAsync(engine, root, token);
+        var current = await ReadLiveCompoundRootAsync(snapshot.Engine, root, token);
         if (current is null) return null;
         var header = DurableKeyJson.Read<RootHeader>(current.Header);
         var fault = current.Fault is not null ? DurableKeyJson.Read<string>(current.Fault) : null;

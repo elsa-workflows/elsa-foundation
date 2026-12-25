@@ -1,5 +1,7 @@
-using Kernel.Foundation.Hosting;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Contracts;
+using Kernel.Foundation.Hosting;
+using Microsoft.EntityFrameworkCore;
 using IActorType = Kernel.Foundation.Contracts.IActorType;
 
 namespace Kernel.EntityFramework;
@@ -24,9 +26,9 @@ public sealed partial class EfStore : IRootReadStore
         ReadRootSequencedJournalAsync(tenant, reference, after, upper, limit, token);
     Task<ActorPlaybackPage?> IRootReadStore.ReadRootPlaybackAsync(string tenant, string reference, ActorPlaybackQuery query, CancellationToken token) =>
         ReadRootPlaybackAsync(tenant, reference, query, token);
-    Task<RootInboxPage> IRootReadStore.ReadRootInboxAsync(string tenant, string reference, long afterSeq, string afterOccurrence, int limit, CancellationToken token) =>
-        ReadRootInboxAsync(tenant, reference, afterSeq, afterOccurrence, limit, token);
-    Task<ParkInboxSnapshot?> IRootReadStore.ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, ParkPageCursor after, int limit, CancellationToken token) =>
+    Task<RootInboxPage> IRootReadStore.ReadRootInboxAsync(string tenant, string reference, long after, int limit, CancellationToken token) =>
+        ReadRootInboxAsync(tenant, reference, after, limit, token);
+    Task<ParkInboxSnapshot?> IRootReadStore.ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, long after, int limit, CancellationToken token) =>
         ReadRootParkInboxAsync(tenant, reference, mark, afterRevision, after, limit, token);
     Task<bool> IRootReadStore.CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token) =>
         CanRetryParkDeliveryAsync(tenant, reference, mark, token);
@@ -44,4 +46,73 @@ public sealed partial class EfStore : IRootReadStore
         EraseRecordedValueAsync(tenant, reference, activityExecution, revision, ordinal, token);
     Task<int> IRootReadStore.ExpireRecordedValuesAsync(string tenant, CancellationToken token) =>
         ExpireRecordedValuesAsync(tenant, token);
+
+    internal async Task<(RootListItem Item, long AsOf)?> ReadRootActorAsync(string tenant, string reference, CancellationToken token)
+    {
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await new ActorListReader(snapshot, tenant).ReadAsync(reference, token) is { } item ? (item, snapshot.Now) : null;
+    }
+
+    internal async Task<RootListPage> ReadRootActorListAsync(string tenant, ActorQuery query, ActorListBookmark after, int limit, CancellationToken token)
+    {
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await new ActorListReader(snapshot, tenant).ReadPageAsync(query, after, limit, token);
+    }
+
+    internal async Task<ActorTerminalOutput?> ReadRootTerminalOutputAsync(string tenant, string reference, long endedAt, bool includeValues, CancellationToken token)
+    {
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await snapshot.Engine.Set<TerminalOutputEntity>()
+            .Where(row => row.Tenant == tenant && row.Reference == reference && row.CapturedAt == endedAt)
+            .Select(row => new ActorTerminalOutput(row.CapturedAt, row.Names, row.Output == null, includeValues ? row.Output : null))
+            .SingleOrDefaultAsync(token);
+    }
+
+    internal async Task<RootJournalPage> ReadRootJournalAsync(string tenant, string reference, long fromPosition, int limit, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(fromPosition);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await snapshot.FindWorkflowAsync(tenant, reference, token) is { } workflow
+            ? await new JournalReader(snapshot, workflow).ReadPageAsync(fromPosition, limit, token) : new([], null, snapshot.Now);
+    }
+
+    internal async Task<ActorSequencedJournalPage?> ReadRootSequencedJournalAsync(string tenant, string reference, long after, long? upper, int limit,
+        CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(after);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 500);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await snapshot.FindWorkflowAsync(tenant, reference, token) is { } workflow
+            ? await new JournalReader(snapshot, workflow).ReadEntriesAsync(after, upper, limit, token) : null;
+    }
+
+    internal async Task<ActorPlaybackPage?> ReadRootPlaybackAsync(string tenant, string reference, ActorPlaybackQuery query, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.Limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.Limit, 100);
+        if (query.Position < 0 || query.UpperSequence < 0 || query.RetainedAfterSequence < 0) throw new ArgumentOutOfRangeException(nameof(query));
+        if (query.IncludeDescendants && query.Activity is null)
+            throw new ArgumentException("Descendant playback requires an exact activity scope.", nameof(query));
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await snapshot.FindWorkflowAsync(tenant, reference, token) is { } workflow
+            ? await new PlaybackReader(snapshot, workflow).ReadAsync(query, token) : null;
+    }
+
+    internal async Task<RootInboxPage> ReadRootInboxAsync(string tenant, string reference, long after, int limit, CancellationToken token)
+    {
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return new(await snapshot.FindWorkflowAsync(tenant, reference, token) is { } workflow
+            ? await new InboxReader(snapshot, workflow, reference).ReadPageAsync(after, limit, token) : [], snapshot.Now);
+    }
+
+    internal async Task<ParkInboxSnapshot?> ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, long after,
+        int limit, CancellationToken token)
+    {
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        if (await snapshot.FindWorkflowAsync(tenant, reference, token) is not { ParkAt: { } at, ParkRevision: { } revision } workflow ||
+            mark != new FoundationParkMark(revision, at) || afterRevision != 0 && workflow.Revision != afterRevision) return null;
+        return new(await new InboxReader(snapshot, workflow, reference).ReadKeptPageAsync(after, limit, token), workflow.Revision, snapshot.Now);
+    }
 }

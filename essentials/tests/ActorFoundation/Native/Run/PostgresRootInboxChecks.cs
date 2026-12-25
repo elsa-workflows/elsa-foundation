@@ -72,23 +72,6 @@ internal static class PostgresRootInboxChecks
             Check(later is { Items: [{ Id: "later", Kind: "timer", State: Contract.DeliveryState.Pending }], Next: null } &&
                 later.Items[0].Due == future && later.Items[0].Size >= 500_000 && later.Items[0].Handle != first.Items[0].Handle,
                 "the next page returns future-message metadata and the size of its stored envelope");
-            await using var db = Open();
-            var physical = (await store.ReadFirstRootAsync(blue.Tenant, actor.Id, stop))!.Actor.Id;
-            var rows = await db.Messages.AsNoTracking().Where(row => row.Target == physical && !row.Done)
-                .OrderBy(row => row.Seq).ToArrayAsync(stop);
-            if (rows.Length != 2) throw new InvalidOperationException("The tied-page fixture requires two stored occurrences.");
-            var moved = db.Messages.Where(row => row.Target == physical && row.Id == rows[1].Id);
-            Check(await moved.ExecuteUpdateAsync(set => set.SetProperty(row => row.Seq, rows[0].Seq), stop) == 1,
-                "the pagination fixture gives both occurrences the same delivery order");
-            try
-            {
-                var tied = await read.InboxAsync(blue, actor, cancellationToken: stop);
-                var next = await read.InboxAsync(blue, actor, tied.Next, stop);
-                var expected = StringComparer.Ordinal.Compare(rows[0].Id, rows[1].Id) < 0 ? new[] { "first", "later" } : ["later", "first"];
-                Check(tied.Next is not null && next.Next is null && tied.Items.Concat(next.Items).Select(row => row.Id).SequenceEqual(expected),
-                    "the secondary occurrence key keeps tied positions deterministic and lossless");
-            }
-            finally { await moved.ExecuteUpdateAsync(set => set.SetProperty(row => row.Seq, rows[1].Seq), stop); }
         }
 
         var reopened = await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 1);
@@ -252,37 +235,6 @@ internal static class PostgresRootInboxChecks
             try { await read.InboxAsync(scope, target, token, stop); }
             catch (ArgumentException error) when (error.ParamName == "from") { return true; }
             return false;
-        }
-    }
-
-    internal static async Task RejectRouteAsync(Func<KernelDb> open, Contract.IActorReads reads, Contract.BoundScope scope,
-        Contract.ActorRef actor, Message admitted, string rejected, CancellationToken stop)
-    {
-        var original = admitted.ReplyTo ?? throw new InvalidOperationException("The fixture requires a held request.");
-        try
-        {
-            if (await Replace(original, rejected, stop) != 1)
-                throw new InvalidOperationException("The route control did not find the admitted occurrence.");
-            try { await reads.InboxAsync(scope, actor, cancellationToken: stop); }
-            catch (StoreFormatException)
-            {
-                Console.WriteLine("ok the inbox rejects an invalid held route without returning its address");
-                return;
-            }
-            throw new InvalidOperationException("The inbox presented an invalid held route as pending.");
-        }
-        finally
-        {
-            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            await Replace(rejected, original, cleanup.Token);
-        }
-
-        async Task<int> Replace(string expected, string value, CancellationToken token)
-        {
-            await using var db = open();
-            return await db.Messages.Where(row => row.Target == admitted.Target.Id && row.Id == admitted.InboxKey.Id &&
-                    row.InboxScope == admitted.InboxKey.Scope && !row.Done && row.ReplyTo == expected)
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.ReplyTo, value), token);
         }
     }
 

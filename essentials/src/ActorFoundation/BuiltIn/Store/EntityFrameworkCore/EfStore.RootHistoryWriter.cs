@@ -4,11 +4,18 @@ using System.Text.Json;
 namespace Kernel.EntityFramework;
 
 // The writer's Playback rows (#6350, owner decision of 2 December). The writer appends a journal row with its sequence
-// numbers (JournalRows, EfStore.RootSequencedJournal.cs), then the Playback rows below in the same transaction: the host
+// numbers (JournalRows), then the Playback rows below in the same transaction: the host
 // classifies the row's entries, and plain statements number the playable observations against the actor's earlier rows.
 // The database parses no JSON.
 public sealed partial class EfStore
 {
+    private const string PlaybackName = "elsa_engine_playback_activity";
+    private const string PlaybackInvalidName = "elsa_engine_playback_gap";
+    private const string PlaybackScopesName = "elsa_engine_playback_scope";
+
+    /// <summary>The scope that lists the activities whose path to the root is unknown. No activity has this name.</summary>
+    internal const string UnknownScope = "";
+
     /// <summary>An entry that is an activity's first structural outcome in its journal row: its place, the activity, the observation and its parent.</summary>
     internal sealed record PlaybackCandidate(int Partition, long Position, int Slot, string Activity, string Observation, string? Parent);
 
@@ -212,4 +219,54 @@ public sealed partial class EfStore
             await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(statements.JsonRows("i", [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer")])),
                 [JsonSerializer.Serialize(new object[] { new object[] { invalid.Partition, invalid.Position, invalid.Slot } })], token);
     }
+
+    /// <summary>
+    /// Appends the journal rows of <paramref name="rows"/>, a derived table <c>r</c> with "vPartition", "vPosition",
+    /// "vActor", "vRevision", "vEntries", "vCount" (<see cref="SequencedJournalEntryCount"/>) and "vBytes". A row's entries
+    /// take the actor's next sequence numbers. A statement holds at most one row of an actor: a batch changes an actor once
+    /// (StoreBatchRules).
+    /// </summary>
+    internal static string JournalRows(string rows, string clock) => $"""
+        INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries",
+            "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
+        SELECT a."vPartition", a."vPosition", a."vActor", a."vRevision", a."vEntries", a."Last" + 1, a."Last" + a."vCount", a."vBytes", {clock}
+        FROM (
+            SELECT r.*, coalesce((SELECT prior."LastSequence" FROM "elsa_engine_journal" prior
+                WHERE prior."Partition" = r."vPartition" AND prior."Actor" = r."vActor" AND prior."LastSequence" IS NOT NULL
+                ORDER BY prior."LastSequence" DESC LIMIT 1), 0) AS "Last"
+            FROM {rows}
+        ) a
+        ORDER BY a."vPartition", a."vPosition"
+        """;
+
+    /// <summary>The entries a journal row holds in the sequenced journal: a JSON array's length, at least one; one for any other value.</summary>
+    /// <remarks>Nesting is not limited (the databases' own json accepted any depth); invalid JSON is refused as a store format error.</remarks>
+    internal static long SequencedJournalEntryCount(string entries)
+    {
+        try { return Count(); }
+        catch (JsonException error) { throw new StoreFormatException("A journal row holds invalid JSON.", error); }
+
+        long Count()
+        {
+            var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(entries), new JsonReaderOptions { MaxDepth = int.MaxValue });
+            if (!reader.Read()) throw new StoreFormatException("A journal row holds no JSON value.");
+            if (reader.TokenType != JsonTokenType.StartArray)
+            {
+                reader.Skip();
+                if (reader.Read()) throw new StoreFormatException("A journal row holds more than one JSON value.");
+                return 1;
+            }
+            var count = 0L;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                count++;
+                reader.Skip();
+            }
+            if (reader.TokenType != JsonTokenType.EndArray || reader.Read()) throw new StoreFormatException("A journal row holds invalid JSON.");
+            return Math.Max(count, 1);
+        }
+    }
+
+    /// <summary>The size of a journal row's entries in UTF-8, as the databases store them.</summary>
+    internal static long JournalBytes(string entries) => System.Text.Encoding.UTF8.GetByteCount(entries);
 }
