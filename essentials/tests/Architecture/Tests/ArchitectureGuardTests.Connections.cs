@@ -1,5 +1,5 @@
 using System.Reflection;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Sending;
 using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.NamedCredentials;

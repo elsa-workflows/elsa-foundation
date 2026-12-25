@@ -1,5 +1,5 @@
 using System.Net;
-using Elsa.Activities.Http.Constants;
+using Elsa.Activities.Http.Sending;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Activities.Http.Tests.SendHttpRequestTestSupport;

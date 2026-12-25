@@ -277,7 +277,7 @@ public sealed class ExplicitOutcomesKernelTests
     [InlineData(true, new[] { "200", "404", "Failed", "ResponseTooLarge", "Timeout", "Unmatched status code" })]
     public void The_installed_http_descriptor_declares_exact_outcomes(bool configured, string[] expected)
     {
-        const string input = nameof(Elsa.Activities.Http.Activities.SendHttpRequest.ExpectedStatusCodes);
+        const string input = nameof(Elsa.Activities.Http.Sending.SendHttpRequest.ExpectedStatusCodes);
         using var handler = new Answers(HttpStatusCode.OK);
         using var services = HttpServices(handler);
         var descriptor = SendHttpRegistration(services).Descriptor;

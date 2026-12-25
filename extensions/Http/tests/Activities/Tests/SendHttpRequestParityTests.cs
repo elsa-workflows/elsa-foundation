@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Sending;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;

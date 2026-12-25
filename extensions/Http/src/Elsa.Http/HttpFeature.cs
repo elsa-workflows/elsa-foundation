@@ -1,9 +1,9 @@
 using CShells.Features;
+using Elsa.Http.Content;
+using Elsa.Http.Core.Content;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
-using Elsa.Http.Core.Contracts;
 using Elsa.Http.Core.Routing;
 using Elsa.Http.Routing;
-using Elsa.Http.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

@@ -1,7 +1,6 @@
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Http.Options;
+using Elsa.Activities.Http.Sending;
 using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Credentials;

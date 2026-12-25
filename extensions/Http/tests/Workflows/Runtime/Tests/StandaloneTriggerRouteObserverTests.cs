@@ -1,7 +1,7 @@
 using Elsa.Events.Core.Contracts;
 using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Http.Contracts;
+using Elsa.Workflows.Runtime.Http.Routes;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

@@ -1,7 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Responding;
 using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Sequence.Activities;
 using Elsa.Migration.Host.Tests.Support;

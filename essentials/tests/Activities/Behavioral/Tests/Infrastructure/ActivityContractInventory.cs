@@ -13,7 +13,7 @@ public static class ActivityContractInventory
         typeof(DispatchWorkflow.Runtime.Activities.DispatchWorkflow),
         typeof(Flowchart.Activities.Flowchart),
         typeof(Graph.Runtime.Activities.Complete),
-        typeof(Http.Activities.HttpEndpoint),
+        typeof(Http.Receiving.HttpEndpoint),
         typeof(Primitives.Activities.WriteLine),
         typeof(Scheduling.Activities.Delay),
         typeof(Scripting.Activities.RunJavaScript),

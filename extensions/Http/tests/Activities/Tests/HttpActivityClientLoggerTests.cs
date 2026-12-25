@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Net;
-using Elsa.Activities.Http.Services;
+using Elsa.Activities.Http.Sending;
 using Microsoft.Extensions.Logging;
 using Xunit;
 

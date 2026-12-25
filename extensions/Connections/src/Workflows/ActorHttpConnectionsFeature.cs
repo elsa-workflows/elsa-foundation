@@ -1,7 +1,6 @@
 using CShells.Features;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Http.Options;
+using Elsa.Activities.Http.Sending;
 using Elsa.Connections.Http;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;

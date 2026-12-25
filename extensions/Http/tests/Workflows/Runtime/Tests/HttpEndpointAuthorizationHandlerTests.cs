@@ -1,7 +1,6 @@
 using System.Security.Claims;
-using Elsa.Http.Core.Exceptions;
-using Elsa.Http.Core.Models;
-using Elsa.Workflows.Runtime.Http.Services;
+using Elsa.Http.Core.Authorization;
+using Elsa.Workflows.Runtime.Http.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;

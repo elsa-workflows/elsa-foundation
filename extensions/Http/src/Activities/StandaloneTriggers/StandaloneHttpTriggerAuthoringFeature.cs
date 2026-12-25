@@ -1,8 +1,8 @@
 using System.Text.Json;
 using CShells.Features;
+using Elsa.Activities.Http.Receiving;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Activities.Http.Activities;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

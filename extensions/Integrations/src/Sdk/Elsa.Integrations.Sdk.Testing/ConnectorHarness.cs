@@ -1,6 +1,5 @@
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Http.Services;
+using Elsa.Activities.Http.Sending;
 using Elsa.Integrations.Sdk.DependencyInjection;
 using Elsa.Secrets.Core.Resolution;
 using Microsoft.Extensions.DependencyInjection;
