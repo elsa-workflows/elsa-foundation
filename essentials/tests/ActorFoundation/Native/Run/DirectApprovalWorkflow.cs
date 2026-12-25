@@ -80,7 +80,7 @@ public sealed class DirectApprovalWorkflow : Elsa.Activities.CompositeActivity
 
     [Activity("Tests.CatchTimeout"), Version("1.0.0"), ActivityOutcome("Done")]
     [ActivityChildSlot("Items", "items", "Items", ActivityChildSlotCardinalities.Many)]
-    public sealed class CatchTimeout : Elsa.Activities.CompositeActivity
+    public sealed class CatchTimeout : CompositeActivity<string>
     {
         public override void Execute(CompositeContext context) => context.Schedule(context.Children("Items").Single());
         public override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete(result: child.Result);
