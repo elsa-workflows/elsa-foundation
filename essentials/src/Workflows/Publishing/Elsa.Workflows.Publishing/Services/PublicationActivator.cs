@@ -23,7 +23,8 @@ namespace Elsa.Workflows.Publishing.Services;
 /// (<see cref="IWorkflowActivationSwitch"/>), so a process that stops in between leaves it lagging the slot (#2223), and
 /// <see cref="CompleteAsync"/> brings it back into line: before every activation, on a same-version republish that finds
 /// the journal lagging, and at shell start (<see cref="CompleteInterruptedPublicationsStartupTask"/>). It reads the slot
-/// and the source references, which the runtime owns, and writes only publication records.
+/// and the source references, which the runtime owns, and writes only publication
+/// records, and the source reference of an unpublish that stopped halfway.
 /// </para>
 /// </remarks>
 public sealed class PublicationActivator(
@@ -154,6 +155,7 @@ public sealed class PublicationActivator(
             // node may have recorded it first, and a replacement that followed may have retired it already; both leave
             // the journal right.
             await RetireReplacedRecordAsync(candidate, activation.ReplacedActivationId, now, cancellationToken);
+            await FinishUnpublishAsync(activation.Slot, now, cancellationToken);
             var recorded = await MarkActiveAsync(candidate, now, cancellationToken);
             if (recorded.Status is not (PublicationStatus.Active or PublicationStatus.Retired))
                 throw new InvalidOperationException(
@@ -199,13 +201,6 @@ public sealed class PublicationActivator(
                 return new(true, slot);
             return new(false, slot, Failure: MapFailure(completion));
         }
-        if (slot is { ActiveActivationId: null, UnpublishedActivationId: { } unpublishedId } &&
-            await publicationStore.FindAsync(unpublishedId, cancellationToken) is { Status: PublicationStatus.Candidate or PublicationStatus.Active } unpublished)
-        {
-            await PublicationRecordRetirement.RetireUnpublishedAsync(publicationStore, sourceReferenceStore, unpublished, timeProvider.GetUtcNow(), cancellationToken);
-            return new(true, slot);
-        }
-
         if (slot is not { ActiveActivationId: { } publicationId, Source: { } source } ||
             !source.IsSameOwnerAs(Source) ||
             await publicationStore.FindAsync(publicationId, cancellationToken) is not { } publication)
@@ -221,6 +216,7 @@ public sealed class PublicationActivator(
             return new(true, slot, publication);
 
         var retired = await PublicationRecordRetirement.RetireReplacedAsync(publicationStore, sourceReferenceStore, slot.SlotId, publicationId, now, cancellationToken);
+        await FinishUnpublishAsync(slot, now, cancellationToken);
         var lagged = publication.Status;
         publication = await MarkActiveAsync(publication, now, cancellationToken);
         if (lagged == PublicationStatus.Retired && publication.Status == PublicationStatus.Active)
@@ -320,6 +316,18 @@ public sealed class PublicationActivator(
         };
         await TransitionOrThrowAsync(failed, current.Status, cancellationToken);
         return failed;
+    }
+
+    /// <summary>
+    /// Retires what an unpublish that stopped after the runtime's switch left active. Only once another activation holds the
+    /// slot: until then the unpublish may still fail and serve its publication again.
+    /// </summary>
+    private async ValueTask FinishUnpublishAsync(WorkflowActivationSlot slot, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (slot is { ActiveActivationId: not null, UnpublishedActivationId: { } unpublishedId } &&
+            !StringComparer.Ordinal.Equals(slot.ActiveActivationId, unpublishedId) &&
+            await publicationStore.FindAsync(unpublishedId, cancellationToken) is { Status: PublicationStatus.Candidate or PublicationStatus.Active } unpublished)
+            await PublicationRecordRetirement.RetireUnpublishedAsync(publicationStore, sourceReferenceStore, unpublished, now, cancellationToken);
     }
 
     private async ValueTask RetireReplacedRecordAsync(

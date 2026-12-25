@@ -110,6 +110,7 @@ internal static class KernelExecutableProtectionContract
         Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(shared))!.SupersededAtUtcTicks);
         // Its slot remembers it, because a restore needs it. A slot that only moved on to another artifact does not.
         Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
+        Assert.Equal("three-shared", (await authority.FindAsync("three", "default"))!.UnpublishedActivationId);
         Assert.Null(await UnpublishedAsync("one"));
 
         // A repaired slot protects the artifact it serves.

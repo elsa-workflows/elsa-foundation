@@ -122,7 +122,9 @@ internal static class PublicationJournalConvergence
         ["two-same-version-publishes-racing-leave-one-active-record"] = TwoSameVersionPublishesRacingAsync,
         ["restore-after-an-unpublish-that-stopped-halfway-brings-the-unpublished-version-back"] = RestoreAfterAnInterruptedUnpublishAsync,
         ["restore-after-a-publish-and-its-unpublish-that-both-stopped-halfway-brings-that-version-back"] = RestoreAfterAnInterruptedPublishAndUnpublishAsync,
-        ["restore-brings-back-the-last-unpublished-version-when-an-earlier-unpublish-stopped-halfway"] = RestoreAfterAnEarlierInterruptedUnpublishAsync
+        ["restore-brings-back-the-last-unpublished-version-when-an-earlier-unpublish-stopped-halfway"] = RestoreAfterAnEarlierInterruptedUnpublishAsync,
+        ["shell-start-finishes-an-unpublish-that-stopped-halfway-before-a-publish-that-did-too"] = ShellStartFinishesAnInterruptedUnpublishAsync,
+        ["a-restore-that-loses-to-an-unpublish-being-undone-leaves-the-publication-serving"] = RestoreBesideAnUnpublishBeingUndoneAsync
     };
 
     public static TheoryData<string> Scenarios
@@ -493,6 +495,45 @@ internal static class PublicationJournalConvergence
         await AssertRestoresAsync(node, "version-2", unpublished, earlier);
     }
 
+    private static async Task ShellStartFinishesAnInterruptedUnpublishAsync(JournalDatabases databases)
+    {
+        var unpublished = await PublishAsync(databases, "version-1");
+        await using var node = new PublishingNode(databases);
+        await node.StopAfterUnpublishSwitchAsync("version-1");
+        var interrupted = await StopAfterSwitchAsync(databases, "version-2");
+        await node.AssertLaggingAsync(interrupted, unpublished);
+
+        await node.StartShellAsync();
+
+        await node.AssertConvergedAsync(interrupted, unpublished);
+        Assert.NotNull((await node.ReferenceAsync(unpublished)).DeletedAt);
+    }
+
+    /// <summary>
+    /// An unpublish fails after its switch and serves its publication again. Until another activation holds the slot, nobody
+    /// may retire that publication's record or reference.
+    /// </summary>
+    private static async Task RestoreBesideAnUnpublishBeingUndoneAsync(JournalDatabases databases)
+    {
+        var serving = await PublishAsync(databases, "version-1");
+        var observer = new FailWhenResumedObserver();
+        await using var unpublishing = new PublishingNode(databases, observer: observer);
+        var unpublish = unpublishing.UnpublishAsync();
+        Assert.Same(observer.Paused, await Task.WhenAny(unpublish, observer.Paused));
+        await using var restoring = new PublishingNode(databases, wrapSwitch: (inner, _) => new BeforeActivation(inner, async () =>
+        {
+            observer.Resume();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => unpublish);
+        }));
+
+        await Assert.ThrowsAsync<PublicationActivationException>(restoring.RestoreAsync);
+
+        await using var node = new PublishingNode(databases);
+        await node.AssertConvergedAsync(serving);
+        await node.AssertServingAsync(serving);
+        Assert.Null((await node.ReferenceAsync(serving)).DeletedAt);
+    }
+
     private static async Task AssertRestoresAsync(PublishingNode node, string versionId, params string[] retired)
     {
         var restored = (await node.RestoreAsync()).ActiveActivationId!;
@@ -558,7 +599,8 @@ internal static class PublicationJournalConvergence
             Func<IWorkflowActivationSwitch, IWorkflowActivationAuthority, IWorkflowActivationSwitch>? wrapSwitch = null,
             Func<IPublicationRecordStore, IPublicationRecordStore>? wrapRecords = null,
             Func<IWorkflowExecutableStore, IWorkflowExecutableStore>? wrapExecutables = null,
-            bool preflightSlotsBeforeTheyMoved = false)
+            bool preflightSlotsBeforeTheyMoved = false,
+            IWorkflowTriggerIndexObserver? observer = null)
         {
             _publishing = databases.Provider.Publishing(databases.Publishing, []);
             _runtime = databases.Provider.Runtime(databases.Runtime, []);
@@ -584,6 +626,7 @@ internal static class PublicationJournalConvergence
                 time,
                 indexer,
                 Bindings,
+                triggerObservers: observer is null ? [] : [observer],
                 logger: NullLogger<WorkflowActivationCoordinator>.Instance);
             Coordinator = coordinator;
             Activator = new PublicationActivator(coordinator, records, Authority, References, time, Log);
@@ -710,6 +753,32 @@ internal static class PublicationJournalConvergence
 
         private async Task<PublicationRecord> FindAsync(string publicationId) =>
             await Records.FindAsync(publicationId) ?? throw new InvalidOperationException($"Publication '{publicationId}' has no record.");
+    }
+
+    /// <summary>Stops at the first notification until it is resumed, and then fails it.</summary>
+    private sealed class FailWhenResumedObserver : IWorkflowTriggerIndexObserver
+    {
+        private readonly TaskCompletionSource _paused = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _resumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Paused => _paused.Task;
+        public void Resume() => _resumed.SetResult();
+
+        public async ValueTask OnTriggersIndexedAsync(WorkflowTriggerIndexSnapshot snapshot, CancellationToken cancellationToken = default)
+        {
+            if (!_paused.TrySetResult()) return;
+            await _resumed.Task;
+            throw new InvalidOperationException("Observer projection failed.");
+        }
+    }
+
+    private sealed class BeforeActivation(IWorkflowActivationSwitch inner, Func<Task> before) : ForwardingActivationSwitch(inner)
+    {
+        public override async ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default)
+        {
+            await before();
+            return await base.TryActivateAsync(request, cancellationToken);
+        }
     }
 
     /// <summary>Preflight as a publish that read the slots before another node's activation moved them: every slot is empty.</summary>
