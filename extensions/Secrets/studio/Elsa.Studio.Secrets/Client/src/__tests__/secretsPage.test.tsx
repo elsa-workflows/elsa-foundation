@@ -121,6 +121,36 @@ describe("secrets page", () => {
     expect(putJson).toHaveBeenCalledWith("/secrets/payments.api", { displayName: "Updated payments", description: "Token for payment provider" });
   });
 
+  it("shows the saved text in a list on another tab that was read before the save", async () => {
+    let current = paymentSecret();
+    let finishSave!: () => void;
+    let answerOldRead: (() => void) | undefined;
+    const putJson = vi.fn(async () => {
+      await new Promise<void>(resolve => { finishSave = resolve; });
+      return current = paymentSecret({ displayName: "Renamed API" });
+    });
+    let holdReads = false;
+    const { container, setVisible, openSecondList, listRequests } = render({ putJson, getItems: () => {
+      const items = [current];
+      return holdReads ? new Promise(resolve => { answerOldRead = () => resolve(items); }) : items;
+    } });
+    await waitForText(container, "Payments API");
+    await openEditor(container);
+    flushSync(() => change(container.querySelector<HTMLInputElement>(".studio-detail-page form input")!, "Renamed API"));
+    clickButton(container, "Save");
+    await waitFor(() => putJson.mock.calls.length === 1);
+    holdReads = true;
+    setVisible(false);
+    openSecondList();
+    await waitFor(() => answerOldRead !== undefined);
+    const reads = listRequests.length;
+    holdReads = false;
+    finishSave();
+    await waitFor(() => listRequests.length > reads);
+    answerOldRead!();
+    await waitFor(() => container.querySelector("a[data-secret-open]")?.textContent === "Renamed API");
+  });
+
   it("does not take the focus from the search field when the opened secret appears later", async () => {
     window.history.replaceState(null, "", "/security/secrets?focusSecret=payments.api");
     let finish!: (items: unknown[]) => void;
@@ -826,6 +856,7 @@ function render(options: {
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let visible = true;
+  let secondList = false;
   function Harness() {
     const [path, setPath] = useState("/security/secrets");
     const navigate = (next: string) => settleStudioNavigationReview(reviewStudioNavigation(path, next), allowed => {
@@ -840,7 +871,7 @@ function render(options: {
     return <SecretsPage context={context} dialogs={dialogs} navigate={navigate} notifications={notifications} />;
   }
   const renderPage = () => flushSync(() => root.render(
-    <QueryClientProvider client={client}><React.Activity mode={visible ? "visible" : "hidden"}><Harness /></React.Activity></QueryClientProvider>
+    <QueryClientProvider client={client}><React.Activity mode={visible ? "visible" : "hidden"}><Harness /></React.Activity>{secondList ? <SecretsPage context={context} dialogs={dialogs} navigate={() => {}} notifications={notifications} /> : null}</QueryClientProvider>
   ));
   renderPage();
 
@@ -850,7 +881,7 @@ function render(options: {
     cleanup.delete(unmount);
   };
   cleanup.add(unmount);
-  return { container: document.body, unmount, listRequests, metadataRequests, setVisible: (next: boolean) => { visible = next; renderPage(); } };
+  return { container: document.body, unmount, listRequests, metadataRequests, setVisible: (next: boolean) => { visible = next; renderPage(); }, openSecondList: () => { secondList = true; renderPage(); } };
 }
 
 function filter(container: HTMLElement, label: string) {

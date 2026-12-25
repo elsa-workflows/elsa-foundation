@@ -59,6 +59,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       onSave={async request => {
         const origin = lifetime.current;
         const created = await createSecret(api.backend, request);
+        void lists.refresh();
         if (!current()) return;
         confirmSaved("Secret created.", origin);
         endProtection();
@@ -75,6 +76,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       const origin = lifetime.current;
       const secret = await updateSecret(api.backend, name, request);
       lists.replace(secret);
+      void lists.refresh();
       if (!current()) return;
       setLoaded({ ...data, secret });
       confirmSaved("Secret saved.", origin);
