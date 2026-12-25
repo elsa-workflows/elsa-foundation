@@ -21,6 +21,9 @@ public sealed class PublishingPersistenceFamilyBackend
     /// <summary>P01: publication records.</summary>
     public const string PublicationRecords = "publication-records";
 
+    /// <summary>P02: the host's and each workflow's publication policy.</summary>
+    public const string PublicationPolicies = "publication-policies";
+
     /// <summary>P05: idempotent activity-publication receipts.</summary>
     public const string ActivityPublicationReceipts = "activity-publication-receipts";
 
@@ -70,6 +73,8 @@ public sealed class PublishingPersistenceFamilyBackend
     public IReadOnlyCollection<Type> Contracts { get; }
 
     public static IReadOnlyCollection<Type> PublicationRecordContracts { get; } = [typeof(IPublicationRecordStore)];
+
+    public static IReadOnlyCollection<Type> PublicationPolicyContracts { get; } = [typeof(IPublicationPolicyStore)];
 
     public static IReadOnlyCollection<Type> ActivityPublicationReceiptContracts { get; } = [typeof(IActivityPublicationReceiptStore)];
 

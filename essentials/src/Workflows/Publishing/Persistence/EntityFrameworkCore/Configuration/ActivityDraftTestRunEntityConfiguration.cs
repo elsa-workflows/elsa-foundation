@@ -10,17 +10,17 @@ public sealed class ActivityDraftTestRunEntityConfiguration : IEntityTypeConfigu
     {
         builder.ToTable(PublishingLedgerEfModule.ActivityDraftTestRunTableName);
         builder.HasKey(row => row.Id);
-        builder.Property(row => row.Id).HasMaxLength(PublishingPolicyProjectionEfModule.HashMaximumLength).IsRequired();
-        builder.Property(row => row.TestRunId).HasMaxLength(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength).IsRequired();
-        builder.Property(row => row.TestRunIdHash).HasMaxLength(PublishingPolicyProjectionEfModule.HashMaximumLength).IsRequired();
+        builder.Property(row => row.Id).HasMaxLength(PublishingPolicyEfModule.HashMaximumLength).IsRequired();
+        builder.Property(row => row.TestRunId).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength).IsRequired();
+        builder.Property(row => row.TestRunIdHash).HasMaxLength(PublishingPolicyEfModule.HashMaximumLength).IsRequired();
         builder.Property(row => row.TestRunIdOrderKey).HasMaxLength(PublishingLedgerEfModule.TestRunIdOrderKeyMaximumLength).IsRequired();
         builder.Property(row => row.ReceiptExpiresAtUtcTicks).IsRequired();
         builder.Property(row => row.ReceiptExpiresAtOffsetMinutes).IsRequired();
-        builder.Property(row => row.Status).HasMaxLength(PublishingPolicyProjectionEfModule.EnumMaximumLength).IsRequired();
-        builder.Property(row => row.SchemaVersion).HasMaxLength(PublishingPolicyProjectionEfModule.SchemaVersionMaximumLength).IsRequired();
+        builder.Property(row => row.Status).HasMaxLength(PublishingPolicyEfModule.EnumMaximumLength).IsRequired();
+        builder.Property(row => row.SchemaVersion).HasMaxLength(PublishingPolicyEfModule.SchemaVersionMaximumLength).IsRequired();
         builder.Property(row => row.Content).IsRequired();
-        builder.Property(row => row.TenantId).HasMaxLength(PublishingPolicyProjectionEfModule.EncodedIdentityMaximumLength);
-        builder.Property(row => row.TenantIdHash).HasMaxLength(PublishingPolicyProjectionEfModule.HashMaximumLength).IsRequired();
+        builder.Property(row => row.TenantId).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength);
+        builder.Property(row => row.TenantIdHash).HasMaxLength(PublishingPolicyEfModule.HashMaximumLength).IsRequired();
         builder.Property(row => row.Revision).IsConcurrencyToken().IsRequired();
 
         builder.HasIndex(row => new { row.TenantIdHash, row.TestRunIdHash })

@@ -28,8 +28,7 @@ services.AddPublishingEntityFrameworkCore(new() { Provider = "Sqlite" });
 ```
 
 The registration replaces (or, when composed first, prevents) the API feature's in-memory defaults for
-`IPublicationRecordStore`, `IPublicationPolicyStore`, and
-`IPublicationProjectionIntentStore`; it does not couple Publishing to a particular server application.
+`IPublicationRecordStore` and `IPublicationPolicyStore`; it does not couple Publishing to a particular server application.
 Activation is not included: the slot ledger is `IWorkflowActivationAuthority`, owned by the Runtime store
 family and consumed by Publishing through `IWorkflowActivationCoordinator`.
 The host must also compose the Runtime persistence used for executable artifacts, source references, trigger
@@ -183,7 +182,7 @@ at every raise and map site (issue #1699).
 | `named_slot_required`             | 400    | Side-by-side publication requires a meaningful named slot other than the default slot. |
 
 A publication record's `failure.code` (`GET publishing/publications/{publicationId}`) uses the same vocabulary;
-`publication_activation_refused`, `projection_delivery_failed` and `artifact_already_serving` (a same-version publish that lost
+`publication_activation_refused` and `artifact_already_serving` (a same-version publish that lost
 a race to a publication already serving the artifact; the request is answered with that publication) are recorded there only and never appear as a
 problem response's `errorCode`.
 

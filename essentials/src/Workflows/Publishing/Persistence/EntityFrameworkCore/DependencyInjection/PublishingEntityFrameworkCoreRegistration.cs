@@ -27,7 +27,7 @@ public static class PublishingEntityFrameworkCoreRegistration
     private static readonly EfModuleBinding Binding = EfModuleBinding.For(typeof(PublishingSnapshotReviewDbContext));
 
     /// <summary>
-    /// The P01, P05 and P06 families and the reusable-activity publication commands. The commands write the P05
+    /// The P01, P02, P05 and P06 families and the reusable-activity publication commands. The commands write the P05
     /// receipt as their last phase, so they are selected together with it: a receipt read from one backend and
     /// written by another's command would silently lose idempotency.
     /// </summary>
@@ -37,6 +37,10 @@ public static class PublishingEntityFrameworkCoreRegistration
             PublishingPersistenceFamilyBackend.PublicationRecords,
             PublishingPersistenceFamilyBackend.PublicationRecordContracts,
             services => AddStore<IPublicationRecordStore, EfPublicationRecordStore>(services)),
+        new(
+            PublishingPersistenceFamilyBackend.PublicationPolicies,
+            PublishingPersistenceFamilyBackend.PublicationPolicyContracts,
+            services => AddStore<IPublicationPolicyStore, EfPublicationPolicyStore>(services)),
         new(
             PublishingPersistenceFamilyBackend.ActivityPublicationReceipts,
             PublishingPersistenceFamilyBackend.ActivityPublicationReceiptContracts,
@@ -115,17 +119,10 @@ public static class PublishingEntityFrameworkCoreRegistration
         {
             _ = EfRelationalProviderBinding.ExpectedProviderName(options.Provider);
             var reviewBackend = PublicationSnapshotReviewStoreBackend.Find(services);
-            var policyProjectionBackend = PublicationPolicyProjectionStoreBackend.Find(services);
             var reviewIsEntityFramework = reviewBackend?.Name == PublicationSnapshotReviewStoreBackend.EntityFramework;
 
             if (reviewIsEntityFramework)
                 reviewBackend!.EnsureOwnsRegisteredContract(services);
-            if (policyProjectionBackend?.Name == PublicationPolicyProjectionStoreBackend.EntityFramework)
-            {
-                policyProjectionBackend.EnsureOwnsRegisteredContracts(services);
-                if (!reviewIsEntityFramework)
-                    throw new InvalidOperationException("Publication policy/projection-intent EF persistence requires the P04 snapshot-review EF context to be selected as well.");
-            }
             foreach (var family in LedgerFamilies)
             {
                 if (PublishingPersistenceFamilyBackend.Find(services, family.Name) is not { Name: PublishingPersistenceFamilyBackend.EntityFramework } ledgerBackend)
@@ -148,14 +145,6 @@ public static class PublishingEntityFrameworkCoreRegistration
                 else
                     PublicationSnapshotReviewStoreBackend.EnsureNoUnownedRegistrations(services);
                 AddSnapshotReview(services, options);
-            }
-            if (policyProjectionBackend?.Name != PublicationPolicyProjectionStoreBackend.EntityFramework)
-            {
-                if (policyProjectionBackend is not null)
-                    policyProjectionBackend.RemoveOwnedArtifacts(services);
-                else
-                    PublicationPolicyProjectionStoreBackend.EnsureNoUnownedRegistrations(services);
-                AddPolicyAndProjectionIntent(services);
             }
 
             foreach (var family in LedgerFamilies)
@@ -205,18 +194,6 @@ public static class PublishingEntityFrameworkCoreRegistration
         PublicationSnapshotReviewStoreBackend.Register(
             services,
             new PublicationSnapshotReviewStoreBackend(PublicationSnapshotReviewStoreBackend.EntityFramework, reviewOwned));
-    }
-
-    private static void AddPolicyAndProjectionIntent(IServiceCollection services)
-    {
-        var firstStore = services.Count;
-        AddStore<IPublicationPolicyStore, EfPublicationPolicyStore>(services);
-        AddStore<IPublicationProjectionIntentStore, EfPublicationProjectionIntentStore>(services);
-        PublicationPolicyProjectionStoreBackend.Register(
-            services,
-            new PublicationPolicyProjectionStoreBackend(
-                PublicationPolicyProjectionStoreBackend.EntityFramework,
-                services.Skip(firstStore).ToArray()));
     }
 
     /// <summary>Registers the scoped EF store and resolves its contract through it.</summary>

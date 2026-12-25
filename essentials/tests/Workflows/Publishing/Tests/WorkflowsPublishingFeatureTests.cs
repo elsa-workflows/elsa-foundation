@@ -32,18 +32,23 @@ public sealed class WorkflowsPublishingFeatureTests
     }
 
     [Fact]
-    public void Records_its_in_memory_record_and_receipt_stores_as_owners_only_when_it_added_them()
+    public void Records_its_in_memory_record_policy_and_receipt_stores_as_owners_only_when_it_added_them()
     {
         var services = ComposeEngine();
         Assert.Equal(PublishingPersistenceFamilyBackend.InMemory,
             PublishingPersistenceFamilyBackend.Find(services, PublishingPersistenceFamilyBackend.PublicationRecords)!.Name);
         Assert.Equal(PublishingPersistenceFamilyBackend.InMemory,
+            PublishingPersistenceFamilyBackend.Find(services, PublishingPersistenceFamilyBackend.PublicationPolicies)!.Name);
+        Assert.Equal(PublishingPersistenceFamilyBackend.InMemory,
             PublishingPersistenceFamilyBackend.Find(services, PublishingPersistenceFamilyBackend.ActivityPublicationReceipts)!.Name);
 
-        // A host-provided record store stays foreign; the receipt default it did not provide is still claimed.
+        // Host-provided record and policy stores stay foreign; the receipt default the host did not provide is still claimed.
         var hostProvided = new ServiceCollection();
         hostProvided.AddSingleton<IPublicationRecordStore>(new Services.InMemoryPublicationRecordStore());
+        hostProvided.AddSingleton<IPublicationPolicyStore>(new Services.InMemoryPublicationPolicyStore());
         new WorkflowsPublishingFeature().ConfigureServices(hostProvided);
+        Assert.Null(PublishingPersistenceFamilyBackend.Find(hostProvided, PublishingPersistenceFamilyBackend.PublicationPolicies));
+        Assert.Single(hostProvided, descriptor => descriptor.ServiceType == typeof(IPublicationPolicyStore));
         Assert.Null(PublishingPersistenceFamilyBackend.Find(hostProvided, PublishingPersistenceFamilyBackend.PublicationRecords));
         Assert.Single(hostProvided, descriptor => descriptor.ServiceType == typeof(IPublicationRecordStore));
         Assert.NotNull(PublishingPersistenceFamilyBackend.Find(hostProvided, PublishingPersistenceFamilyBackend.ActivityPublicationReceipts));
