@@ -167,7 +167,7 @@ public sealed class KernelShellChildExecutableTests
                 var release = await ingress.SendAsync(scope, new Contract.Target.Ref(childRef), "continue-protected-child",
                     NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("release-protected-child")), cancellationToken: token);
                 Check(release.Outcome == Contract.AdmissionOutcome.Accepted, "the exact committed child accepted its resume after restart");
-                var terminal = await WaitAsync(() => reads.GetAsync(scope, childRef, token),
+                await WaitAsync(() => reads.GetAsync(scope, childRef, token),
                     item => item?.Header.Status == Contract.ActorStatus.Finished, token);
                 Check(registry.Get(child.Identity.ArtifactId).ExecutableSelection == JsonSerializer.Serialize(material.Identity),
                     "the cold owner replaced the stale same-ID plan with the exact retained executable before resuming");
@@ -177,13 +177,8 @@ public sealed class KernelShellChildExecutableTests
                 Assert.Equal("disabled", retention.State);
                 Assert.Equal(new Contract.ActorRetentionWindows(), retention.Effective);
                 var foundationStore = await services.GetRequiredService<KernelShellStorage>().OpenAsync(token);
-                var policy = await foundationStore.RetentionPolicies.ReadRetentionPolicyAsync(scope, token);
-                var applied = await foundationStore.RetentionPolicies.TryApplyRetentionPolicyAsync(scope, policy.Revision,
-                    new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token);
-                Check(applied.Outcome == Contract.ActorRetentionPolicyChangeOutcome.Applied, "the prepared profile configures terminal retirement");
-                var retired = await foundationStore.AdmitRetentionDelete(scope, childRef, terminal!.Selection!, token);
-                Check(retired.Outcome == Contract.AdmissionOutcome.Accepted, "the selected Delete admitted the exact terminal child");
-                await WaitAsync(() => reads.GetAsync(scope, childRef, token), item => item is null, token);
+                await foundationStore.DeleteFinishedRunsAsync(services, scope, token);
+                Assert.Null(await reads.GetAsync(scope, childRef, token));
 
                 await using var runtimeScope = await services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
                 var stores = runtimeScope.ServiceProvider;

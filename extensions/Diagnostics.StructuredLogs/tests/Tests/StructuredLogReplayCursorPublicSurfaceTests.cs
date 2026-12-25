@@ -1,5 +1,5 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
-using Elsa.Diagnostics.StructuredLogs.Endpoints;
+using Elsa.Diagnostics.StructuredLogs.Api;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Xunit;
 
 namespace Elsa.Diagnostics.StructuredLogs.Tests;

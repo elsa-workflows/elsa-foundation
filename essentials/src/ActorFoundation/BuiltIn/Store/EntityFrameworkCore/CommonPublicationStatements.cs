@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.EntityFramework.RootPublicEventPublications;
@@ -10,18 +10,7 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class CommonPublicationStatements : PublicationStatements
 {
-    private const string Uncovered = """
-        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" r
-            WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
-                AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
-        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" r
-            WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
-                AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
-        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" t
-            WHERE t."Tenant" = p."Tenant" AND t."Publication" = p."Occurrence" AND t."Reference" IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" d
-            WHERE d."Occurrence" = p."Occurrence" AND (d."Status" = 0 OR (d."Status" = 2 AND p."ReceiptUntil" >= {CLOCK})))
-        """;
+    private const int ReceiptPage = 1_000;
 
     internal override Task<StoredPublication?> ReadReplayAsync(KernelDb db, string tenant, string key, string operation, long now,
         CancellationToken token) =>
@@ -72,72 +61,92 @@ internal abstract class CommonPublicationStatements : PublicationStatements
                 ELSE "elsa_engine_event_horizon"."Through" END
             """, token);
 
-    internal override Task<CleanupKey?> FindCleanupAsync(KernelDb db, long now, CancellationToken token) =>
-        db.Database.SqlQuery<CleanupKey>(CleanupSql($"""
+    internal override Task<List<CleanupKey>> FindCleanupAsync(KernelDb db, long now, CancellationToken token) =>
+        db.Database.SqlQueryRaw<CleanupKey>($$"""
             SELECT p."Tenant", p."Key", p."Ordinal" FROM "elsa_engine_event_publication" p
-            WHERE p."CleanupAt" < {now} /*uncovered*/
-            ORDER BY p."CleanupAt", p."Ordinal" LIMIT 1
-            """, now)).SingleOrDefaultAsync(token);
+            WHERE p."CleanupAt" < {0} AND {{Uncovered("{0}")}}
+            ORDER BY p."CleanupAt", p."Ordinal" LIMIT {{CleanupPage}}
+            """, now).ToListAsync(token);
 
-    internal override Task<CleanupPublication?> ReadCleanupAsync(KernelDb db, CleanupKey target, long now, CancellationToken token) =>
-        db.Database.SqlQuery<CleanupPublication>(CleanupSql($"""
-            SELECT p."Occurrence", p."ReceiptUntil", CASE WHEN p."CleanupAt" = p."KeepUntil" THEN p."KeepUntil" END AS "ClosedKeepUntil"
+    internal override Task<List<CleanupPublication>> ReadCleanupAsync(KernelDb db, IReadOnlyCollection<CleanupKey> targets, long now,
+        CancellationToken token)
+    {
+        var rows = JournalStatements.For(db).JsonRows("r", [("vTenant", "text"), ("vKey", "text"), ("vOrdinal", "bigint")]);
+        return db.Database.SqlQueryRaw<CleanupPublication>($$"""
+            SELECT p."Tenant", p."Key", p."Ordinal", p."Occurrence", CASE WHEN p."CleanupAt" = p."KeepUntil" THEN p."KeepUntil" END AS "ClosedKeepUntil"
             FROM "elsa_engine_event_publication" p
-            WHERE p."Tenant" = {target.Tenant} AND p."Key" = {target.Key} AND p."Ordinal" = {target.Ordinal}
-                AND p."CleanupAt" < {now} /*uncovered*/
-            """, now)).SingleOrDefaultAsync(token);
+            WHERE (p."Tenant", p."Key", p."Ordinal") IN (SELECT "vTenant", "vKey", "vOrdinal" FROM {{rows}})
+                AND p."CleanupAt" < {1} AND {{Uncovered("{1}")}}
+            """, JsonSerializer.Serialize(targets.Select(target => new object[] { target.Tenant, target.Key, target.Ordinal })), now).ToListAsync(token);
+    }
 
     // Once the horizon advances, no new wait can claim the expired occurrence. An existing entitlement
     // prevented the cleanup from starting. Repeated passes can now drop receipts without reopening coverage.
-    internal override Task<int> PruneLiveReceiptsAsync(KernelDb db, string occurrence,
-        CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    internal override Task PruneLiveReceiptsAsync(KernelDb db, string page, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync($$"""
             WITH expired AS MATERIALIZED (
-                SELECT "Delivery" FROM "elsa_engine_event_live_receipt"
-                WHERE "Occurrence" = {occurrence}
-                ORDER BY "Delivery" LIMIT {InMemoryStore.ParkPageLimit}
+                SELECT "Occurrence", "Delivery" FROM "elsa_engine_event_live_receipt"
+                WHERE "Occurrence" IN (SELECT "vOccurrence" FROM {{PageRows(db)}})
+                ORDER BY "Occurrence", "Delivery" LIMIT {{ReceiptPage}}
             )
-            DELETE FROM "elsa_engine_event_live_receipt"
-            WHERE "Occurrence" = {occurrence} AND "Delivery" IN (SELECT "Delivery" FROM expired)
-            """, token);
+            DELETE FROM "elsa_engine_event_live_receipt" WHERE ("Occurrence", "Delivery") IN (SELECT "Occurrence", "Delivery" FROM expired)
+            """, [page], token);
 
-    internal override Task<int> PruneBoundTargetsAsync(KernelDb db, string tenant, string occurrence, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    internal override Task PruneBoundTargetsAsync(KernelDb db, string page, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync($$"""
             WITH candidates AS MATERIALIZED (
-                SELECT "Registration", CAST(octet_length("Start") AS BIGINT) + coalesce(octet_length("Payload"), 0)
+                SELECT "Tenant", "Publication", "Registration", CAST(octet_length("Start") AS BIGINT) + coalesce(octet_length("Payload"), 0)
                     + octet_length("Registration") + octet_length("Key") + octet_length("Wait")
                     + octet_length("EventId") + octet_length("Reference") AS "Bytes"
                 FROM "elsa_engine_event_target"
-                WHERE "Tenant" = {tenant} AND "Publication" = {occurrence} AND "Reference" IS NOT NULL
-                ORDER BY "Registration" LIMIT {InMemoryStore.ParkPageLimit}
+                WHERE ("Tenant", "Publication") IN (SELECT "vTenant", "vOccurrence" FROM {{PageRows(db)}}) AND "Reference" IS NOT NULL
+                ORDER BY "Tenant", "Publication", "Registration" LIMIT {{InMemoryStore.ParkPageLimit}}
             ), budget AS (
-                SELECT "Registration", row_number() OVER page AS "Position", sum("Bytes") OVER page AS "Bytes"
-                FROM candidates WINDOW page AS (ORDER BY "Registration" ROWS UNBOUNDED PRECEDING)
+                SELECT "Tenant", "Publication", "Registration", row_number() OVER page AS "Position", sum("Bytes") OVER page AS "Bytes"
+                FROM candidates WINDOW page AS (ORDER BY "Tenant", "Publication", "Registration" ROWS UNBOUNDED PRECEDING)
             )
-            DELETE FROM "elsa_engine_event_target"
-            WHERE "Tenant" = {tenant} AND "Publication" = {occurrence} AND "Reference" IS NOT NULL AND "Registration" IN (
-                SELECT "Registration" FROM budget WHERE "Position" = 1 OR "Bytes" <= {ParkRecoveryCredit.LimitBytes})
-            """, token);
+            DELETE FROM "elsa_engine_event_target" WHERE "Reference" IS NOT NULL AND ("Tenant", "Publication", "Registration") IN (
+                SELECT "Tenant", "Publication", "Registration" FROM budget WHERE "Position" = 1 OR "Bytes" <= {{ParkRecoveryCredit.LimitBytes}})
+            """, [page], token);
 
-    internal override Task<int> CloseAsync(KernelDb db, CleanupKey target,
-        CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    internal override Task CloseAsync(KernelDb db, string page, long now, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync($$"""
             UPDATE "elsa_engine_event_publication" SET "Payload" = NULL, "PayloadEscaped" = false, "KeepUntil" = NULL, "CleanupAt" = "ReceiptUntil"
-            WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key} AND "Ordinal" = {target.Ordinal}
-            """, token);
+            WHERE {{Delivered(db)}} AND "ReceiptUntil" >= {1}
+            """, [page, now], token);
 
-    internal override Task<int> DeleteAsync(KernelDb db, CleanupKey target, string occurrence,
-        CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "elsa_engine_event_dispatch" WHERE "Occurrence" = {occurrence};
-            DELETE FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {occurrence};
-            DELETE FROM "elsa_engine_event_publication" WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key} AND "Ordinal" = {target.Ordinal};
-            """, token);
+    // The dispatch goes first: its delete still finds the publication that says whether the receipt is kept.
+    internal override Task DeleteAsync(KernelDb db, string page, long now, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync($$"""
+            DELETE FROM "elsa_engine_event_dispatch" WHERE "Occurrence" IN (
+                SELECT "Occurrence" FROM "elsa_engine_event_publication" WHERE {{Delivered(db)}} AND coalesce("ReceiptUntil", 0) < {1});
+            DELETE FROM "elsa_engine_event_publication" WHERE {{Delivered(db)}} AND coalesce("ReceiptUntil", 0) < {1};
+            """, [page, now], token);
 
-    private static FormattableString CleanupSql(FormattableString query, long now) =>
-        FormattableStringFactory.Create(query.Format.Replace("/*uncovered*/",
-                Uncovered.Replace("{CLOCK}", "{" + query.ArgumentCount + "}", StringComparison.Ordinal), StringComparison.Ordinal),
-            [.. query.GetArguments(), now]);
+    /// <summary>No wait, start or dispatch still needs publication <c>p</c>. <paramref name="now"/> names the clock parameter.</summary>
+    private static string Uncovered(string now) => $"""
+        NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" r
+            WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
+                AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
+        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" r
+            WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
+                AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
+        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" t
+            WHERE t."Tenant" = p."Tenant" AND t."Publication" = p."Occurrence" AND t."Reference" IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" d
+            WHERE d."Occurrence" = p."Occurrence" AND (d."Status" = 0 OR (d."Status" = 2 AND p."ReceiptUntil" >= {now})))
+        """;
+
+    private static string PageRows(KernelDb db) =>
+        JournalStatements.For(db).JsonRows("r", [("vTenant", "text"), ("vKey", "text"), ("vOrdinal", "bigint"), ("vOccurrence", "text")]);
+
+    /// <summary>The publications of the page that have no live delivery receipt and no captured start intent left.</summary>
+    private static string Delivered(KernelDb db) => $"""
+        ("Tenant", "Key", "Ordinal") IN (SELECT "vTenant", "vKey", "vOrdinal" FROM {PageRows(db)})
+            AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_live_receipt" l WHERE l."Occurrence" = "elsa_engine_event_publication"."Occurrence")
+            AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" t
+                WHERE t."Tenant" = "elsa_engine_event_publication"."Tenant" AND t."Publication" = "elsa_engine_event_publication"."Occurrence")
+        """;
 }
 
 /// <summary>

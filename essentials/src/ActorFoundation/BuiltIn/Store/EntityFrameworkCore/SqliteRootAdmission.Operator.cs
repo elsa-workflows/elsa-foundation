@@ -32,21 +32,18 @@ internal sealed partial class SqliteRootAdmission
         public Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token) =>
             SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
 
-        public async Task<IRetentionDecision> ReadRetentionAsync(string tenant, CancellationToken token) =>
-            await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, now, token);
-
         public Task<CreationAddress?> FindRootAsync(string tenant, string reference, bool exclusive, CancellationToken token) =>
             db.Database.SqlQuery<CreationAddress>($"""
                 SELECT "Actor" AS "Id", "Creation" FROM "elsa_engine_root"
                 WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
                 """).SingleOrDefaultAsync(token);
 
-        public async Task<OperatorTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, bool withHeader,
+        public async Task<OperatorTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference,
             CancellationToken token) =>
             (await db.Database.SqlQuery<OperatorTargetRow>($"""
                 SELECT "Status", "Suspended", "TerminalRevision", "TerminalAt",
                     "ParkRevision", "ParkAt",
-                    "ParkClearing" IS NOT NULL AS "Clearing", CASE WHEN {withHeader} THEN "Header" END AS "Header"
+                    "ParkClearing" IS NOT NULL AS "Clearing"
                 FROM "elsa_engine_actor"
                 WHERE "Id" = {root.Id} AND "Partition" = {new InstanceRef(root.Id).Partition}
                     AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"

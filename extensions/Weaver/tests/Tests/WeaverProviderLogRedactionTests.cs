@@ -1,16 +1,14 @@
 using System.Runtime.CompilerServices;
-using Elsa.Weaver.Anthropic.Options;
-using Elsa.Weaver.Anthropic.Services;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Core.Services;
-using Elsa.Weaver.GitHubCopilot.Options;
-using Elsa.Weaver.GitHubCopilot.Services;
+using Elsa.Weaver.Anthropic;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Providers;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Turns;
+using Elsa.Weaver.GitHubCopilot;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Elsa.Testing;
-using Elsa.Weaver.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Weaver.Tests;

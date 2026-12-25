@@ -13,15 +13,6 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
             SELECT "Tenant", "RootReference", "Retired" FROM "elsa_engine_schedule_lineage" WHERE "Reference" = {reference}
             """).SingleOrDefaultAsync(token);
 
-    internal override Task<int> RetireLineageMemberAsync(KernelDb db, string tenant, string reference, string actor, int partition,
-        long position, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_schedule_lineage" SET "Retired" = true
-            WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {actor} AND "Partition" = {partition}
-                    AND "Position" = {position} AND "Revision" = -1 AND "Entries" = '["delete"]')
-            """, token);
-
     internal override Task BindOwnerModeAsync(KernelDb db, string expected, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "elsa_engine_schedule_owner_mode" SET "ScheduleActor" = {expected} WHERE "Singleton" = 1 AND "ScheduleActor" IS NULL
@@ -73,11 +64,9 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
                 {confirmRetirement}
                 AND EXISTS (
                     SELECT 1 FROM "elsa_engine_actor" instance
-                    JOIN "elsa_engine_journal" tombstone ON tombstone."Actor" = instance."Id"
-                        AND tombstone."Partition" = instance."Partition" AND tombstone."Revision" = -1
                     WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition"
                         AND instance."Tenant" = birth."Tenant" AND instance."Reference" = birth."Reference"
-                        AND instance."Retired" AND tombstone."Entries" = '["delete"]')
+                        AND instance."Retired")
                 AND EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" member
                     WHERE member."Tenant" = birth."Tenant" AND member."Reference" = birth."Reference"
                         AND member."RootReference" = birth."Reference" AND member."Retired")

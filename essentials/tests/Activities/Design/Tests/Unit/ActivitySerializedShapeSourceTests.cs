@@ -677,7 +677,7 @@ public sealed class ActivitySerializedShapeSourceTests
         .Concat(shape.Element is null ? [] : new[] { 1 + Depth(shape.Element) })
         .Concat(shape.MapValue is null ? [] : new[] { 1 + Depth(shape.MapValue) }).Max();
     private static TypeDescriptor Descriptor(string alias, Type type) => new(alias, type, "Payload & Co", "Tests", "json",
-        Enum.GetValues<CollectionKind>().ToHashSet(), true, new HashSet<string> { "elsa.json", "not-installed" });
+        Enum.GetValues<CollectionKind>().ToHashSet(), true);
 
     private sealed class Types(params TypeDescriptor[] descriptors) : IVariableTypeDescriptorCatalog
     {
@@ -686,7 +686,7 @@ public sealed class ActivitySerializedShapeSourceTests
     }
     private sealed class Drivers : IActivityContractStorageDriverProvider
     {
-        public IReadOnlyCollection<string> DriverKeys => ["elsa.json"];
+        public IEnumerable<string> GetDriverKeys(string typeAlias) => ["elsa.json"];
     }
     private sealed class Capabilities(IReadOnlyCollection<ActivityContractTypeCapability> entries) : IActivityContractCapabilityCatalog
     {

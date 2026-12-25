@@ -6,7 +6,7 @@ Owner/composition root: `Elsa.Studio.Dashboard.Management`. Contract layer: `Els
 
 | Contract / signature authority | Kind / layer | Default, lifetime and dependants |
 | --- | --- | --- |
-| [`IDashboardQueryService`](../Core/Contracts/DashboardQueryContracts.cs) | Replacement, Core | `DashboardQueryService`, scoped; native discovery/validate/execute/drill. API/resource validation/authoring consume it. Exactly one. |
+| [`IDashboardQueryService`](../Core/Query/DashboardQueryContracts.cs) | Replacement, Core | `DashboardQueryService`, scoped; native discovery/validate/execute/drill. API/resource validation/authoring consume it. Exactly one. |
 
 Resource storage now adds scoped replacements `IDashboardResourceService` (`DashboardResourceService`), `IDashboardDefinitionValidator` (`DashboardDefinitionValidator`, or the fail-closed unavailable fallback for standalone resource composition) and `IDashboardResourceStore` (`EfDashboardResourceStore<TContext>` in the EF package). The actor context and audience directory are still host-supplied; their API defaults and Weaver authoring follow in later slices. Resource operations use current access/CAS and store definitions only, never result caches or transcripts.
 
@@ -14,7 +14,7 @@ Use deliberate replacement registrations preserving current authority, cancellat
 
 ## Implementable contributor interfaces
 
-All four are additive scoped **Sources**, layer **Core**. Their exact async signatures, cancellation and `Ownership: IReadOnlyCollection<DashboardDatasetOwner>` are defined in [DashboardQueryContracts.cs](../Core/Contracts/DashboardQueryContracts.cs). Register through `TryAddEnumerable(ServiceDescriptor.Scoped<TContract,TSource>())`; do not add another aggregator or central dataset registry.
+All four are additive scoped **Sources**, layer **Core**. Their exact async signatures, cancellation and `Ownership: IReadOnlyCollection<DashboardDatasetOwner>` are defined in [DashboardQueryContracts.cs](../Core/Query/DashboardQueryContracts.cs). Register through `TryAddEnumerable(ServiceDescriptor.Scoped<TContract,TSource>())`; do not add another aggregator or central dataset registry.
 
 | Contributor / method | Named event / single fan-in | Planned later implementations |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ Each method returns `ValueTask`. [The four aggregators](Query/DashboardQueryHand
 
 ## Events
 
-[DashboardQueryEvents.cs](../Core/Events/DashboardQueryEvents.cs) defines the named Core `IEvent` types. Payload collections are initialized/get-only and mutable only for contribution. Delivery uses the existing Sequential inline publisher: source failure propagates through the owning domain boundary and cannot become empty discovery or a partial successful aggregate.
+[DashboardQueryEvents.cs](../Core/Query/DashboardQueryEvents.cs) defines the named Core `IEvent` types. Payload collections are initialized/get-only and mutable only for contribution. Delivery uses the existing Sequential inline publisher: source failure propagates through the owning domain boundary and cannot become empty discovery or a partial successful aggregate.
 
 | Event | Payload | Single aggregator | Publication site |
 | --- | --- | --- | --- |
@@ -36,6 +36,6 @@ Each method returns `ValueTask`. [The four aggregators](Query/DashboardQueryHand
 | `DashboardQueryExecuting` | `Query: DashboardQueryContext`; `Limits: DashboardQueryLimits`; `Results: ICollection<DashboardQueryResult>` | `ExecuteDashboardQuery` | [DashboardQueryService.ExecuteAsync](Query/DashboardQueryService.cs), after current validation. |
 | `DashboardQueryDrilling` | `Query: DashboardQueryContext`; `Request: DashboardDrillRequest`; `Limits: DashboardQueryLimits`; `Results: ICollection<DashboardQueryResult>` | `DrillDashboardQuery` | [DashboardQueryService.DrillAsync](Query/DashboardQueryService.cs), after current validation and descriptor/period binding. |
 
-Query/result records and scope live in [DashboardQueryModels.cs](../Core/Models/DashboardQueryModels.cs); [the query contract](../../../../specs/1217-ai-dashboards/contracts/query.md) defines supported limits and semantics. The planned Weaver authoring profile discloses declarations/definitions only. Future model-visible source facts require a separately reviewed original-evidence contract.
+Query/result records and scope live in [DashboardQueryModels.cs](../Core/Query/DashboardQueryModels.cs); [the query contract](../../../../specs/1217-ai-dashboards/contracts/query.md) defines supported limits and semantics. The planned Weaver authoring profile discloses declarations/definitions only. Future model-visible source facts require a separately reviewed original-evidence contract.
 
 The independently packaged [Acme Processing module](../../../Examples/src/Acme.Processing/Module/EXTENSION_POINTS.md) now implements the four contributor contracts using only public Core contracts. It owns business fields/record access and adds no Workflow or central-query branch.

@@ -70,6 +70,36 @@ describe("StudioCollectionPage", () => {
     expect(document.activeElement).toBe(host.querySelectorAll("tbody tr")[2]);
   });
 
+  it("moves on to the first new row when the page had it already", () => {
+    const host = render({ items: secrets.slice(0, 1), onOpen() {}, paging: { totalCount: 2, onLoadMore() {} } });
+    buttons(host, "Load more")[0].focus();
+    buttons(host, "Load more")[0].click();
+    update({ items: secrets, paging: { totalCount: 2 } });
+    expect(document.activeElement).toBe(host.querySelectorAll("tbody tr")[1]);
+  });
+
+  it("leaves the focus on Load more when the new rows don't take it", () => {
+    const paging = { totalCount: 9, onLoadMore() {} };
+    const host = render({ items: secrets, paging });
+    const loadMore = buttons(host, "Load more")[0];
+    loadMore.focus();
+    loadMore.click();
+    update({ paging: { ...paging, loadingMore: true } });
+    update({ items: [...secrets, { id: "3", name: "s3", status: "Active" }] });
+    expect(document.activeElement).toBe(loadMore);
+  });
+
+  it("switches views and tells an empty view from an empty list", () => {
+    const onChange = vi.fn();
+    const views = { value: "all", options: [{ id: "all", label: "All" }, { id: "expired", label: "Expired" }], onChange };
+    const host = render({ views });
+    expect(host.textContent).toContain("No secrets yet");
+    buttons(host, "Expired")[0].click();
+    expect(onChange).toHaveBeenCalledWith("expired");
+    update({ views: { ...views, value: "expired" } });
+    expect(host.textContent).toContain("No secrets in this view");
+  });
+
   it("tells how many items are loaded when the server doesn't tell the total", () => {
     const host = render({ items: secrets, paging: { onLoadMore() {} } });
     expect(host.querySelector("footer")?.textContent).toBe("2 secrets loadedLoad more");

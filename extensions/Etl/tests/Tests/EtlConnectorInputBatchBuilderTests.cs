@@ -5,7 +5,6 @@ using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Runtime.Bindings;
 using Elsa.Etl.Runtime.Execution;
 using Elsa.Etl.Runtime.Http;
-using Elsa.Etl.Runtime.Output;
 using Elsa.Etl.Runtime.Preparation;
 
 namespace Elsa.Etl.Tests;

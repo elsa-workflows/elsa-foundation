@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, KernelJobLimits jobs, KernelEventPublicationRelay? events = null,
+    BoundScope testTenant, KernelJobLimits jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, KernelEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, ValueRecordingLimits? valueRecording = null)
     : IAsyncDisposable
 {
@@ -110,6 +110,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             ValueRecording = valueRecording,
             ConsoleOutput = Console.Out,
             Expressions = expressions,
+            ValueStorage = new HostValueStorage(storageDrivers),
             RepeatableRegisteredInputs = true, // Portable bindings admit the read-only, effect-free function contract.
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
@@ -139,7 +140,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new KernelJobHandlers(scopes, persistenceScope, tenant, serving, model, actor, auxiliary);
-        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, retention.Window, Environment.FailFast, logs,
+        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
             new(handlers, [tenant, testTenant], jobs.PerHost, jobs.PerWorkflow, queue.Changed)));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
@@ -147,12 +148,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         Volatile.Write(ref _publishedInlineStarts, new(inline, model));
-        var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete,
-            (scope, runs, token) => KernelRetentionWorker.WaitUntilDeletedAsync(Foundation.Reads, scope, runs, token));
-        var worker = new KernelRetentionWorker(pass, tenant,
+        var worker = new KernelRetentionWorker(Foundation.RetentionPolicies, actor, tenant,
             token => retention.InitializeAsync(Foundation.RetentionPolicies, token),
             token => retention.RefreshAsync(Foundation.RetentionPolicies, token),
-            retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
+            retention.Unavailable, clock, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
         if (Foundation.Reads is IActorCommittedRetirementReads retirements)
@@ -480,7 +479,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var executable = await scope.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().FindAsync(artifactId, token);
         // A stored actor already passed admission. The runtime only rebuilds its execution model here. Published
         // routes still use their strict mapping and separate serving authority.
-        var reconstruction = KernelHostCapabilities.All;
+        var reconstruction = KernelHostCapabilities.All with { StorageDrivers = serving.Capabilities.StorageDrivers };
         return executable is null ? null : NativeExecutableMapper.MapForRun(executable, reconstruction, definition: null,
             scope.ServiceProvider.GetService<Elsa.Activities.IActivityRegistry>());
     }

@@ -3587,7 +3587,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 await FailAsync(units, generation, cancellationToken);      // the fence matched nothing
                 return Outcome.Lost;
             }
-            batch = batch.WithoutActorJournals(result.RetentionRefusals);
             batch = batch.WithoutActorJournals(result.InlineRefusals?.Keys.ToHashSet(StringComparer.Ordinal));
             lock (_turnSync)
             {
@@ -3639,13 +3638,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                         CompleteInlineRoot(unit.Instance, inlineRefusal);
                     }
                     continue;
-                }
-                if (result.RetentionRefusals?.Contains(unit.Instance) == true)
-                {
-                    // The durable decision consumed this command without changing the terminal checkpoint.
-                    var refusal = CreationProtocol.Refuse(unit.Instance, unit.Slot?.CurrentRow, unit.Consumed, "NotEligible");
-                    (unit.Row, unit.Journal, unit.Delete, unit.Unsubscribe, unit.CreationRefused, unit.Replied) =
-                        (null, null, false, false, true, refusal.Replied);
                 }
                 if (unit.Row is { } row) unit.Row = CommitClockFacts.Stamp(row, result.Now);
                 if (result.CascadeRemovals?.GetValueOrDefault(unit.Instance) is { } removed)
@@ -4193,7 +4185,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 ForgetInMemory(unit.Instance);
             }
         }
-        if (slot.CurrentRow is not { Status: InstanceStatus.Running }) slot.Ambient = null;
+        if (unit.Memory is { } left) slot.Memory = left.Value;
+        if (slot.CurrentRow is not { Status: InstanceStatus.Running }) (slot.Ambient, slot.Memory) = (null, null);
         slot.State = unit.Row is { Status: InstanceStatus.Running } ? unit.State : null;
         slot.Busy = false;
         // Committed completion can be a new stimulus without requiring singleton selection. Revisit only after its
@@ -4482,6 +4475,7 @@ internal sealed class Slot
     public InstanceRow? CurrentRow => Row is { Retired: false } row ? row : null;
     public Message? Starting;     // semantic creation envelope, including a failed initial turn; excludes transport retry identity
     public object? State;           // the live state between turns, equal to Row.State
+    public object? Memory;          // what the last committed turn left beside its state; gone with this memory
     public bool Loaded, Busy, DeferredFresh, DetachedAuthoredTurn;
     public long WrittenDuringAliasRead; // current lookup whose snapshot this slot's commit can invalidate
     public long AbsentAt; // date of an alias-aware absence, whether observed or locally minted

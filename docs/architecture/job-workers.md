@@ -62,7 +62,8 @@ While the queue is full, workflows wait before they start another background act
 always found more work for 2 seconds and at least four jobs wait for each one that runs
 ([JobQueueWatch.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobQueueWatch.cs)). A paused workflow looks again
 after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. Work that a
-module requests with `Wait.ForWork` is not paused.
+module requests with `Wait.ForWork` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
+variable, input or output: the value would start over during the pause.
 The host logs a full queue. No setting turns the wait off: a high `JobsPerHost` keeps the queue from filling up.
 
 A cancelled workflow cancels its running jobs: at once on the owner's host, within 5 seconds on another. A job may run more

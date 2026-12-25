@@ -1,8 +1,9 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Contracts;
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Ingestion;
+using Elsa.Diagnostics.OpenTelemetry.Core.Live;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
+using Elsa.Diagnostics.OpenTelemetry.Core.Storage;
 using Elsa.Diagnostics.OpenTelemetry.Ingestion;
-using Elsa.Diagnostics.OpenTelemetry.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using System.Runtime.CompilerServices;

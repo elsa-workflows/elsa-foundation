@@ -1,3 +1,4 @@
+import { memoryOnlyStorageJourney } from "./memoryOnlyStorageJourney";
 import { nullPoliciesJourney } from "./nullPoliciesJourney";
 import { standaloneHttpTriggerJourney } from "./standaloneHttpTriggerJourney";
 import { scopedExpressionReferencesJourney } from "./scopedExpressionReferencesJourney";
@@ -622,8 +623,8 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(navLink("Executables")).toHaveAttribute("aria-current", "page");
   await expect(navLink("Workflows")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
   await expect(page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true })).toBeVisible();
-  const executableList = page.getByRole("table", { name: "Workflow executables", exact: true });
-  const emptyExecutables = page.getByRole("heading", { name: "No workflow executables", exact: true });
+  const executableList = page.getByRole("table", { name: "Executables", exact: true });
+  const emptyExecutables = page.getByRole("heading", { name: "No executables yet", exact: true });
   await expect(executableList.or(emptyExecutables)).toBeVisible();
   await capture(page, info, "executables-list");
   await page.evaluate(() => localStorage.setItem("elsa-studio.ui.nav.groups", JSON.stringify({ build: false })));
@@ -633,7 +634,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(navLink("Workflows")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("heading", { name: "Workflow tags", exact: true })).toBeVisible();
   await capture(page, info, "tags-list");
-  await page.getByRole("button", { name: "New tag", exact: true }).click();
+  await page.getByRole("button", { name: "New tag", exact: true }).first().click();
   await expect(page).toHaveURL(/\/workflows\/tags\/new(?:\?|$)/);
   await page.reload();
   await expect(build).toHaveAttribute("aria-expanded", "true");
@@ -1166,6 +1167,10 @@ test.describe("timezone presentation", () => {
 
 test("workflow state native and imported authoring and inspection", async ({ page }, info) => {
   await stepWorkflowStateJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("choose memory-only storage", async ({ page }, info) => {
+  await memoryOnlyStorageJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("Home counts workflow runs", async ({ page }, info) => {

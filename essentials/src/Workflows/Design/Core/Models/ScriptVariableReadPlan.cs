@@ -47,10 +47,9 @@ public sealed record ScriptVariableReadPlan(
 
     /// <summary>
     /// The literal writes publication refuses (spec 1231 FR-020), each with its code: a name no visible scope declares,
-    /// a loop item or index, and a transient variable as <paramref name="isTransient"/> decides it (the storage profile is
-    /// a runtime decision, so a caller without one passes nothing).
+    /// and a loop item or index.
     /// </summary>
-    public IEnumerable<(ScriptVariableWrite Write, string Code)> RefusedLiteralWrites(Func<VariableDefinition, bool>? isTransient = null)
+    public IEnumerable<(ScriptVariableWrite Write, string Code)> RefusedLiteralWrites()
     {
         foreach (var write in Writes)
         {
@@ -59,7 +58,6 @@ public sealed record ScriptVariableReadPlan(
             {
                 null => Services.ScriptVariableReadDiagnostics.UndeclaredLiteralWrite,
                 { IsIterationValue: true } => Services.ScriptVariableReadDiagnostics.ReadOnlyLiteralWrite,
-                _ when isTransient?.Invoke(resolved.Variable) == true => Services.ScriptVariableReadDiagnostics.TransientLiteralWrite,
                 _ => null
             };
             if (code is not null)

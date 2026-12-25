@@ -1,6 +1,7 @@
 using Kernel.Foundation.Contracts;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using static Kernel.EntityFramework.EfStore;
 
 namespace Kernel.EntityFramework;
@@ -26,11 +27,7 @@ internal sealed class SqliteRetentionStatements : RetentionStatements
         long expectedRevision, ActorRetentionWindows proposed, RetentionMillis after, long automaticLimit, string? confirmation,
         CancellationToken token)
     {
-        await db.Database.OpenConnectionAsync(token);
-        token.ThrowIfCancellationRequested();
-        await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: false);
-        await using var enlistment = await db.Database.UseTransactionAsync(transaction, token);
-        await RequireSqliteOperationalFormatAsync(db, token);
+        await using var transaction = await BeginSweepAsync(db, token);
         var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
         var current = await ReadPolicyAsync(db, tenant, type, key, token);
         var at = await ReadClockAsync(db, token);
@@ -46,24 +43,34 @@ internal sealed class SqliteRetentionStatements : RetentionStatements
         return change;
     }
 
-    internal override async Task<RetentionAdmissionPolicy> ReadAdmissionPolicyAsync(KernelDb db, string tenant, long? now, CancellationToken token)
+    /// <summary>The only write transaction until it ends.</summary>
+    internal override async Task<IDbContextTransaction> BeginSweepAsync(KernelDb db, CancellationToken token)
     {
-        var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        var row = await ReadPolicyRowAsync(db, tenant, token);
-        return new(DecodeRetentionPolicy(tenant, row?.ActorType ?? "", row, key), row?.ActorType, now!.Value);
+        await db.Database.OpenConnectionAsync(token);
+        token.ThrowIfCancellationRequested();
+        var immediate = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: false);
+        IDbContextTransaction? transaction = null;
+        try
+        {
+            transaction = (await db.Database.UseTransactionAsync(immediate, token))!;
+            await RequireSqliteOperationalFormatAsync(db, token);
+            return transaction;
+        }
+        catch
+        {
+            await immediate.DisposeAsync();
+            throw;
+        }
     }
 
-    // SQLite already reserves the writer for the enclosing commit.
-    internal override async Task<BatchPolicyReader> OpenBatchAsync(KernelDb db, CancellationToken token)
+    internal override async Task<(RetentionMillis Windows, long AsOf)> ReadSweepPolicyAsync(KernelDb db, string tenant, string type,
+        CancellationToken token)
     {
-        var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-        var now = await ReadClockAsync(db, token);
-        return async (tenant, type) =>
-        {
-            var saved = await ReadPolicyAsync(db, tenant, type, key, token);
-            return (RetentionMillis.From(saved.Windows), now);
-        };
+        var policy = await ReadPolicyAsync(db, tenant, type, await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), token);
+        return (RetentionMillis.From(policy.Windows), await ReadClockAsync(db, token));
     }
+
+    internal override string? LockFreeRoots => null;
 
     internal override Task<ActorRetentionQuote> ReadQuoteAsync(KernelDb db, string tenant, string type, string? label,
         RetentionMillis before, RetentionMillis after, long? asOf, CancellationToken token) =>

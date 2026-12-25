@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Serialization.Core;
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 using Xunit;
 
 namespace Elsa.Weaver.Dashboard.Tests;

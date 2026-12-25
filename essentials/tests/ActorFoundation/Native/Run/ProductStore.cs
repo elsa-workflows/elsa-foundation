@@ -20,18 +20,16 @@ internal static class ProductStore
         PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts);
 
     /// <summary>Binds partition 0 of a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
-    internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token,
-        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null)
+    internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token)
     {
         await store.PrepareOwnerAsync(token);
         var (roots, _) = await store.BindWorkerPartitionAsync(0, token);
-        return Adapter(store, roots, actor, retentionWindow);
+        return Adapter(store, roots, actor);
     }
 
-    internal static ActorAdapter Adapter(EfStore store, EfStore.WorkerRoots roots, Contract.IActorType actor,
-        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null) =>
+    internal static ActorAdapter Adapter(EfStore store, EfStore.WorkerRoots roots, Contract.IActorType actor) =>
         new(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, store.RootJobHandle,
-            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, retentionWindow: retentionWindow, rootHeldReplies: true,
+            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
             rootTerminalOutputLimit: EfStore.RootContentBytes);
 
     /// <summary>The turn that applies an admitted creator, as the worker of an owner bound to its partition would save it.</summary>

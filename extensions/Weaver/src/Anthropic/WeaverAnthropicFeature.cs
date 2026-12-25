@@ -1,6 +1,4 @@
 using CShells.Features;
-using Elsa.Weaver.Anthropic.Extensions;
-using Elsa.Weaver.Anthropic.Options;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -8,7 +8,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const header = page.locator(".studio-page-header");
     const refresh = header.getByRole("button", { name: "Refresh executables", exact: true });
     const options = header.locator('button[aria-haspopup="menu"]');
-    const table = page.getByRole("table", { name: "Workflow executables", exact: true });
+    const table = page.getByRole("table", { name: "Executables", exact: true });
     await expect(table).toBeVisible();
     await expect(refresh).toBeEnabled();
     await expect(header.locator('[data-studio-slot="studio.page-header.refresh"]')).toHaveCount(1);

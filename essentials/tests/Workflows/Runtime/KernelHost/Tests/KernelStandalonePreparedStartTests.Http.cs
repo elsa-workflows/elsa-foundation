@@ -399,13 +399,9 @@ public sealed partial class KernelStandalonePreparedStartTests
                     await RecoverAsync(host, laterPark, "recover-after-response");
                     await WaitForAsync(opened.Reads, owner, actor, item => item is { Park: null, Header.Status: Contract.ActorStatus.Running }, token);
                     await ResumeAsync(opened.Ingress, actor, Finish, "repeat-after-recover");
-                    var ended = await WaitForAsync(opened.Reads, owner, actor, item => item.Header.Status == Contract.ActorStatus.Finished, token);
-                    var plan = await opened.RetentionPolicies.TryApplyRetentionPolicyAsync(owner, 0,
-                        new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token);
-                    Assert.Equal(Contract.ActorRetentionPolicyChangeOutcome.Applied, plan.Outcome);
-                    Assert.Equal(Contract.AdmissionOutcome.Accepted,
-                        (await opened.AdmitRetentionDelete(owner, actor, Assert.IsType<string>(ended.Selection), token)).Outcome);
-                    while (await opened.Reads.GetAsync(owner, actor, token) is not null) await Task.Delay(30, token);
+                    await WaitForAsync(opened.Reads, owner, actor, item => item.Header.Status == Contract.ActorStatus.Finished, token);
+                    await opened.DeleteFinishedRunsAsync(host.Services, owner, token);
+                    Assert.Null(await opened.Reads.GetAsync(owner, actor, token));
                     using var replay = await RequestAsync(client, heldPath, HeldKey);
                     await ExpectAnswerAsync(replay, actor);
                     using var unauthorizedReplay = await RequestAsync(client, heldPath, HeldKey, authorized: false);

@@ -5,6 +5,7 @@ import type { WorkflowWeaverController } from "./weaver/workflowWeaver";
 import { WorkflowLazyBoundary } from "./shared/WorkflowLazyBoundary";
 import { updateWorkflowDefinitionIdInUrl } from "./definitions/workflowDefinitionUrl";
 import type { ExpressionToolingCacheIdentity } from "./expressions/expressionToolingClient";
+import type { ExecutableBrowseLocation } from "./executables/WorkflowExecutables";
 import { useWorkflowDefinitionBrowseSession } from "./definitions/workflowDefinitionBrowseSession";
 import { readRunSelection } from "./runs/runSelectionUrl";
 
@@ -97,34 +98,28 @@ export function WorkflowManagementPage({
 }
 
 export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrowseDefinitions, canManagePublications }: { context: StudioEndpointContext; ai: StudioWeaverRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; canBrowseDefinitions?: boolean; canManagePublications?: boolean }) {
-  const [definitionFilter, setDefinitionFilter] = useState(readExecutableDefinitionFilterFromUrl);
+  const [browse, setBrowse] = useState(readExecutableBrowseLocation);
 
   useEffect(() => {
-    const syncFromLocation = () => setDefinitionFilter(readExecutableDefinitionFilterFromUrl());
+    const syncFromLocation = () => setBrowse(readExecutableBrowseLocation());
     window.addEventListener("popstate", syncFromLocation);
     return () => window.removeEventListener("popstate", syncFromLocation);
   }, []);
 
-  const updateDefinitionFilter = useCallback((filter: string | null) => {
-    const normalizedFilter = filter?.trim() ?? "";
+  const updateBrowse = useCallback((next: ExecutableBrowseLocation) => {
     const url = new URL(window.location.href);
-
-    if (normalizedFilter) {
-      url.searchParams.set("definition", normalizedFilter);
-    } else {
-      url.searchParams.delete("definition");
-    }
-
-    setDefinitionFilter(normalizedFilter || null);
+    url.searchParams.delete("view");
+    url.searchParams.delete("definition");
+    if (next.view !== "published") url.searchParams.set("view", next.view);
+    if (next.search.trim()) url.searchParams.set("definition", next.search.trim());
+    setBrowse(next);
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
   }, []);
 
   return (
-    <WorkflowsPageFrame>
-      <WorkflowLazyBoundary label="workflow executables">
-        <WorkflowExecutables context={context} ai={ai} runInputEditors={runInputEditors} canBrowseDefinitions={canBrowseDefinitions} canManagePublications={canManagePublications} definitionFilter={definitionFilter} onDefinitionFilterChange={updateDefinitionFilter} />
-      </WorkflowLazyBoundary>
-    </WorkflowsPageFrame>
+    <WorkflowLazyBoundary label="workflow executables">
+      <WorkflowExecutables context={context} ai={ai} runInputEditors={runInputEditors} canBrowseDefinitions={canBrowseDefinitions} canManagePublications={canManagePublications} browse={browse} onBrowseChange={updateBrowse} />
+    </WorkflowLazyBoundary>
   );
 }
 
@@ -244,8 +239,10 @@ function readWorkflowEditorPanelFromUrl(): "artifacts" | null {
   return params.get("definition") && params.get("panel") === "artifacts" ? "artifacts" : null;
 }
 
-function readExecutableDefinitionFilterFromUrl() {
-  return new URLSearchParams(window.location.search).get("definition");
+function readExecutableBrowseLocation(): ExecutableBrowseLocation {
+  const query = new URLSearchParams(window.location.search);
+  const view = query.get("view");
+  return { view: view === "test-runs" || view === "all" ? view : "published", search: query.get("definition") ?? "" };
 }
 
 function readWorkflowExecutionIdFromUrl(pathname = window.location.pathname) {

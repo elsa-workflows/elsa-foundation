@@ -38,7 +38,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         public ValueTask<long> ReadClockAsync(CancellationToken token) => Foundation.ReadClockAsync(token);
 
         public async ValueTask<EngineStoreAccess> OpenAsync(CancellationToken token) =>
-            new(await Foundation.OpenIngressAsync(token), Foundation.CreateReads(), Foundation, Foundation.AdmitRetentionDeleteAsync);
+            new(await Foundation.OpenIngressAsync(token), Foundation.CreateReads(), Foundation);
 
         public Task<IIngress> OpenOperatorsAsync(Func<BoundScope, ActorRef, string, bool> authorize, CancellationToken token) =>
             Foundation.OpenIngressWithOperatorsAsync(authorize, token);
@@ -70,7 +70,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
             var workers = JobWorkers.Create(settings.Jobs, host.ScheduleActorType, (job, actor, schedule, token) =>
                 Foundation.MatchesScheduleAsync(job, actor, schedule, host.ScheduleActorType, token));
             var owner = Foundation.CreateInlineQualification(settings.Actor, settings.Schedule, settings.ProtectChildBirths,
-                settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+                settings.InlineStarts, settings.EndProcess, logger);
             owner.JobWorkers = workers;
             return new LocalOwners([owner], workers);
         }

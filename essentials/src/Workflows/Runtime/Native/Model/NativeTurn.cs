@@ -41,6 +41,8 @@ internal interface INativeTurn
     /// <summary><see cref="Now"/>, plus the time that passed since this turn began.</summary>
     long StepTime { get; }
     NativeState State { get; }
+    /// <summary>What this process keeps of the run until its next turn, and never stores.</summary>
+    object? Memory { get; set; }
     object? Ambient { get; }
     IReadOnlyList<Contract.Message> Items { get; }
     IReceiptClock Clock { get; }
@@ -85,6 +87,8 @@ internal interface INativeTurn
     };
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);
     void SetChildNoticeMetadata(string metadata) { }
+    /// <summary>Replaces the output the run's own record keeps, without the values that must not be stored there.</summary>
+    void RecordOutput(JsonNode output);
     /// <summary>One of the instance's own labels (Set Correlation Id, Set Instance Name); null removes it.</summary>
     void SetLabel(string name, string? value);
     bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;

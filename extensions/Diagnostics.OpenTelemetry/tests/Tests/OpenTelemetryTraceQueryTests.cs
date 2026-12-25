@@ -1,4 +1,4 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Tests.Providers;
 

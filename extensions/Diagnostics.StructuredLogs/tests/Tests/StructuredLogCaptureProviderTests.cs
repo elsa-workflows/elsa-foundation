@@ -1,6 +1,7 @@
 using Elsa.Diagnostics.StructuredLogs.Capture;
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Sources;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -32,7 +33,7 @@ public sealed class StructuredLogCaptureProviderTests
         public IReadOnlyList<LogSource> GetKnownSources() => [_source];
     }
 
-    private static StructuredLogCaptureProvider CreateProvider(IStructuredLogSink sink, Action<Core.Options.StructuredLogsOptions>? configure = null) =>
+    private static StructuredLogCaptureProvider CreateProvider(IStructuredLogSink sink, Action<Core.StructuredLogsOptions>? configure = null) =>
         new(sink, new FixedSourceProvider(), TestOptions.Create(configure));
 
     [Fact]

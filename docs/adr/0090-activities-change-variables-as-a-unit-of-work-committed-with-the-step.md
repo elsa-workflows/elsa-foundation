@@ -134,6 +134,12 @@ spec 266 lands), but it never misses a write.
 
 ### 4. C# activities use bound variable references by default and free names by opt-in
 
+**Not in 4.0** (2026-12-25, decided by the project coordinator). C# activities have no variable access: they take values
+as inputs and return results that a capture writes to a variable. There are no `VariableReference<T>` or
+`ReadOnlyVariableReference<T>` inputs and no `[AccessesUndeclaredVariables]` marker; only activities with a script input
+read and write by name. Elsa 3 conversion needs neither: `SetVariable` converts to the built-in Set step, and a
+custom activity with a `Variable<T>` property is ported to a captured output. The text below is the deferred design.
+
 - **Bound references (default).** An activity declares an input of type `VariableReference<T>` (read and write) or
   `ReadOnlyVariableReference<T>` (read only), which the workflow author binds in Studio as they bind a capture target.
   `context.Variables.Get<T>(target)` returns a tracked copy, or an untracked one for a read-only reference;

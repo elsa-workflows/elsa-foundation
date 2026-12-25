@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 

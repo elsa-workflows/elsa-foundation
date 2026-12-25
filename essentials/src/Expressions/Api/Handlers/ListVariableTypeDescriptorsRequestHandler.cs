@@ -20,8 +20,7 @@ internal sealed class ListVariableTypeDescriptorsRequestHandler(IVariableTypeDes
                 descriptor.Category,
                 descriptor.DefaultEditor,
                 descriptor.SupportedCollectionKinds.Order().ToArray(),
-                descriptor.SupportsDurability,
-                descriptor.CompatibleStorageDriverKeys.Order(StringComparer.Ordinal).ToArray()))
+                descriptor.SupportsDurability))
             .ToArray();
         return Task.FromResult(new VariableTypeDescriptorsResponse(descriptors));
     }

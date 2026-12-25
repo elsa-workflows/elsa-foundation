@@ -182,11 +182,6 @@
                             "expectedValue": "Completed"
                         },
                         {
-                            "op": "notexists",
-                            "actualValue": "{{ $.this.activityState }}",
-                            "description": "ActivityState a.k.a. input is not even present because all input excluded"
-                        },
-                        {
                             "op": "exists",
                             "actualValue": "{{ $.this.outputs.ParsedContent }}"
                         },
@@ -196,6 +191,19 @@
                             "expectedValue": "{{ $.globals.requestBody.testProperty1 }}"
                         }
                     ]
+                },
+                {
+                    "type": "use",
+                    "name": "Assert HttpEndpoint inputs are left out of the log",
+                    "description": "ActivityState a.k.a. input is not even present because all input excluded",
+                    "template": "elsa-activity-assert-excluded-from-log",
+                    "with": {
+                        "baseUrl": "{{ $.env['elsaApi:baseUrl'] }}",
+                        "authHeader": "{{ $.globals.authHeader }}",
+                        "workflowInstanceId": "{{ $.globals.workflowInstanceId }}",
+                        "activityInstanceId": "{{ $.activityInstanceId }}",
+                        "value": "activityState"
+                    }
                 }
             ]
         },
@@ -240,13 +248,9 @@
                             "expectedValue": "Completed"
                         },
                         {
-                            "op": "exists",
-                            "actualValue": "{{ $.this.activityState.Variable }}"
-                        },
-                        {
                             "op": "equals",
-                            "actualValue": "{{ $.this.activityState.Variable.id }}",
-                            "expectedValue": "{{ $.globals.variableIds.httpResponseBody }}"
+                            "actualValue": "{{ $.this.activityState.{{ $.env.recordedSetVariable.input }} }}",
+                            "expectedValue": "{{ $.globals.{{ $.env.recordedSetVariable.expected }} }}"
                         },
                         {
                             "op": "notexists",
@@ -311,12 +315,21 @@
                             "op": "equals",
                             "actualValue": "{{ $.this.activityState.Content.testProperty1 }}",
                             "expectedValue": "{{ $.globals.requestBody.testProperty1 }}"
-                        },
-                        {
-                            "op": "notexists",
-                            "actualValue": "{{ $.this.activityState.ResponseHeaders }}"
                         }
                     ]
+                },
+                {
+                    "type": "use",
+                    "name": "Assert WriteHttpResponse response headers are left out of the log",
+                    "description": "Only the response headers are excluded",
+                    "template": "elsa-activity-assert-excluded-from-log",
+                    "with": {
+                        "baseUrl": "{{ $.env['elsaApi:baseUrl'] }}",
+                        "authHeader": "{{ $.globals.authHeader }}",
+                        "workflowInstanceId": "{{ $.globals.workflowInstanceId }}",
+                        "activityInstanceId": "{{ $.activityInstanceId }}",
+                        "value": "activityState.ResponseHeaders"
+                    }
                 }
             ]
         },

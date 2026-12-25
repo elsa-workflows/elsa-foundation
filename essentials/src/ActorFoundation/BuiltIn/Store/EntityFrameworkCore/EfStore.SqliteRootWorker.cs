@@ -65,8 +65,7 @@ public sealed partial class EfStore
         AND (({columnPrefix}"Kind" = '{Kinds.Terminate}' AND
                 ({wire} GLOB '{OperatorEnvelope.Prefix}*' OR {wire} GLOB '{OperatorEnvelope.TerminateThenDeletePrefix}*'))
             OR ({columnPrefix}"Kind" = '{Kinds.Delete}' AND
-                ({wire} GLOB '{OperatorEnvelope.Prefix}*' OR
-                    ({address} IS NULL AND {wire} GLOB '{OperatorEnvelope.RetentionDeletePrefix}*'))){recover})
+                {wire} GLOB '{OperatorEnvelope.Prefix}*'){recover})
         AND json_valid({payload})
         """;
     }

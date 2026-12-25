@@ -67,7 +67,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         public async ValueTask<EngineStoreAccess> OpenAsync(CancellationToken token)
         {
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(OpenDatabase, _host.ActorType, Requests, cancellationToken: token);
-            return new(foundation, foundation, foundation, foundation.AdmitRetentionDeleteAsync);
+            return new(foundation, foundation, foundation);
         }
 
         public async Task<IIngress> OpenOperatorsAsync(Func<BoundScope, ActorRef, string, bool> authorize, CancellationToken token) =>
@@ -123,7 +123,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
             PostgresPreviewHostedService Create(string node, PostgresDirectRequests requests)
             {
                 var owner = PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, settings.Actor, settings.Schedule,
-                    requests, settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+                    requests, settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, logger);
                 owner.JobWorkers = workers;
                 return owner;
             }

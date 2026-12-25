@@ -1,8 +1,6 @@
 using System.Text;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
-using Elsa.Etl.Persistence.EntityFrameworkCore;
-using Elsa.Etl.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Etl.Runtime;
 using Elsa.Etl.Runtime.Bindings;

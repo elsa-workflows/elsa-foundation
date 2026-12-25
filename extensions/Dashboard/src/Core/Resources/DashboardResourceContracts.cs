@@ -1,4 +1,4 @@
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 
 namespace Elsa.Studio.Dashboard.Core.Resources;
 

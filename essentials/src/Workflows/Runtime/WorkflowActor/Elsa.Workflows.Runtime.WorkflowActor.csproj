@@ -11,7 +11,6 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.TestSupport" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelInProcessHosting" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.RetentionFixture" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.Migration.Run" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.Migration.SqliteFixture" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.Migration.SelectionFixture" />

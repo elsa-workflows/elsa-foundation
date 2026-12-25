@@ -1,5 +1,5 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Endpoints;
+using Elsa.Diagnostics.OpenTelemetry.Api;
+using Elsa.Diagnostics.OpenTelemetry.Core;
 using Microsoft.Extensions.Primitives;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Tests;

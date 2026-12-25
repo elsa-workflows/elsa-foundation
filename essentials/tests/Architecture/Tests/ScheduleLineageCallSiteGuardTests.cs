@@ -6,14 +6,8 @@ using static Elsa.Architecture.Tests.RepoPaths;
 namespace Elsa.Architecture.Tests;
 
 /// <summary>
-/// The three lineage statements that bind the owned commit source (read, child insert, retirement) are called only
-/// through <c>RootScheduleLineage</c> (#6928).
-/// <para>
-/// <c>RootScheduleLineage</c> refuses a SQLite store outside the shipped root runtime before any command. The SQLite statement
-/// set itself binds its commit source as ready, so a caller that reached it directly would read and write the lineage of a
-/// store that has no runtime to prove it. The runner's <c>sqlite-root-retirement</c> check covers the refusal on both
-/// lineage writers; this guard covers a new caller that would skip them.
-/// </para>
+/// The lineage statements that read a member and insert its children are called only through <c>RootScheduleLineage</c> (#6928),
+/// because it refuses a member of another tenant and children of a deleted parent.
 /// </summary>
 public sealed class ScheduleLineageCallSiteGuardTests
 {
@@ -21,7 +15,7 @@ public sealed class ScheduleLineageCallSiteGuardTests
         "RootScheduleLineage.cs");
 
     private static readonly HashSet<string> LineageStatements =
-        ["ReadLineageMemberAsync", "InsertLineageChildrenAsync", "RetireLineageMemberAsync"];
+        ["ReadLineageMemberAsync", "InsertLineageChildrenAsync"];
 
     [Fact]
     public void Only_RootScheduleLineage_calls_the_lineage_statements()
@@ -36,10 +30,10 @@ public sealed class ScheduleLineageCallSiteGuardTests
             .ToArray();
 
         // The owner's own calls prove the scan reached the source: one per statement.
-        Assert.Equal(3, calls.Count(call => call.File == Owner));
+        Assert.Equal(2, calls.Count(call => call.File == Owner));
         var bypasses = calls.Where(call => call.File != Owner).Select(call => call.Site).ToArray();
         Assert.True(bypasses.Length == 0,
-            "Call the schedule lineage through RootScheduleLineage, which refuses a SQLite store outside the shipped root runtime:" +
+            "Call the schedule lineage through RootScheduleLineage, which refuses a member of another tenant:" +
             Environment.NewLine + string.Join(Environment.NewLine, bypasses));
     }
 

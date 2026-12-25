@@ -9,7 +9,6 @@ using Elsa.Workflows.Runtime.Services.Executables;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
 using Kernel.WorkflowActor;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -146,7 +145,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 return false;
             }
             catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
-                IsTransientHeldStorageFailure(error))
+                KernelStorageFailures.IsTransient(error))
             {
                 token.ThrowIfCancellationRequested();
                 logger.LogDebug(error, "Held executable protection will retry for tenant {Tenant}.", actors.Tenant);
@@ -232,7 +231,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 return false;
             }
             catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
-                IsTransientHeldStorageFailure(error))
+                KernelStorageFailures.IsTransient(error))
             {
                 // Lease failures and a budget that ran out happen before COMMIT, which observes the caller's token.
                 if (error is not (WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException) &&
@@ -256,19 +255,6 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
 
         TimeoutException Unknown() => new(
             "The outcome of the atomic start admission is unknown: storage failed and the pins could not be read back.", unsettled);
-    }
-
-    private static bool IsTransientHeldStorageFailure(Exception error)
-    {
-        // A Runtime store or a provider execution strategy can wrap the original failure. SQLite reports busy and locked by code.
-        for (Exception? cause = error; cause is not null; cause = cause.InnerException)
-        {
-            if (cause is InvalidDataException) return false;
-            if (cause is OperationCanceledException or TimeoutException or DbException { IsTransient: true } or
-                SqliteException { SqliteErrorCode: 5 or 6 })
-                return true;
-        }
-        return false;
     }
 
     internal ValueTask<bool> ProtectEventStartAsync(PendingRootStart start, EventStartTarget target, CancellationToken token)

@@ -1,7 +1,10 @@
 using System.Runtime.CompilerServices;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using static Elsa.Weaver.Core.Services.WeaverProviderPrimitives;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Providers;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Core.Turns;
+using static Elsa.Weaver.Core.Providers.WeaverProviderPrimitives;
 
 namespace Elsa.Weaver.Tests;
 

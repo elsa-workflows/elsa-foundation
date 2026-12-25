@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Resources;
 
 namespace Elsa.Studio.Dashboard.Management.Resources;

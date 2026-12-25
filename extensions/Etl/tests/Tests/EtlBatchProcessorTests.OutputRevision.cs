@@ -1,7 +1,5 @@
-using Elsa.Etl.Core;
 using Elsa.Etl.Runtime.Bindings;
 using Elsa.Etl.Runtime.Preparation;
-using Xunit;
 
 namespace Elsa.Etl.Tests;
 
