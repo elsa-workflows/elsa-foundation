@@ -4,9 +4,10 @@ import {
   resolveNavigationPlacement,
   type NavigationAccess
 } from "../navigation/placement";
+import { resolveActiveNavigationItem } from "../navigation/active";
 import type { StudioNavigationContribution, StudioNavigationPlacement } from "../../sdk";
+import { isSettingsDeepLinkPath, isSettingsRootPath, settingsPathFor } from "./settingsPaths";
 
-export const settingsPathPrefix = "/settings";
 export const settingsAccessDeniedMessage = "You don't have access to this section.";
 export const settingsEmptyMessage = "No settings sections are available.";
 
@@ -16,19 +17,7 @@ export interface SettingsSectionGroup {
   sections: StudioNavigationContribution[];
 }
 
-export function settingsPathFor(item: Pick<StudioNavigationContribution, "id">) {
-  return `${settingsPathPrefix}/${item.id}`;
-}
-
-export function isSettingsRootPath(path: string) {
-  return path === settingsPathPrefix;
-}
-
-export function isSettingsDeepLinkPath(path: string) {
-  return path === settingsPathPrefix || path.startsWith(`${settingsPathPrefix}/`);
-}
-
-export function isSettingsSectionActive(item: StudioNavigationContribution, path: string) {
+function isSettingsSectionActive(item: StudioNavigationContribution, path: string) {
   if (path === settingsPathFor(item) || path.startsWith(`${settingsPathFor(item)}/`)) {
     return true;
   }
@@ -75,7 +64,8 @@ export function resolveSettingsSection(path: string, groups: SettingsSectionGrou
   if (isSettingsRootPath(path)) {
     return sections[0];
   }
-  return sections.find(section => isSettingsSectionActive(section, path));
+  // A page can own the addresses below its own, where another page lives.
+  return resolveActiveNavigationItem(path, sections.filter(section => isSettingsSectionActive(section, path)));
 }
 
 export function resolveSettingsPane(path: string, visibleGroups: SettingsSectionGroup[], navigation: readonly StudioNavigationContribution[]) {

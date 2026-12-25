@@ -376,6 +376,14 @@
   }
 }
 
+/* Here the bell is as tall as the bar, so a badge on its corner would leave the screen. */
+@media (max-width: 640px), (pointer: coarse) {
+  .topbar-actions .studio-notification-badge {
+    top: 4px;
+    right: 2px;
+  }
+}
+
 /* A phone has one bar for the areas, under the thumb. The areas' pages open above it. */
 @media (max-width: 640px) {
   :root {
@@ -455,12 +463,6 @@
   .topbar-breadcrumbs :is(a, .studio-breadcrumb-action) {
     min-height: 44px;
     line-height: 44px;
-  }
-
-  /* The bell is as tall as the bar, so a badge on its corner would leave the screen. */
-  .topbar-actions .studio-notification-badge {
-    top: 4px;
-    right: 2px;
   }
 
   .topbar-actions { gap: 0; }

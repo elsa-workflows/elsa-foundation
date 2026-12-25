@@ -1,6 +1,7 @@
 import { CirclePlay, GitBranch, House, LayoutGrid, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import type { StudioNavigationContribution, StudioNavigationPlacement } from "../../sdk";
-import { getSettingsSectionGroups, isSettingsSurfacePath, resolveSettingsSection, settingsPathFor } from "../settings/settingsSections";
+import { getSettingsSectionGroups, isSettingsSurfacePath, resolveSettingsSection } from "../settings/settingsSections";
+import { settingsPathFor } from "../settings/settingsPaths";
 import { resolveActiveNavigationItem } from "./active";
 import { compareNavigationItems, getChildNavigationItems, getTopLevelNavigationItemsByPlacement, resolveNavigationPlacement } from "./placement";
 

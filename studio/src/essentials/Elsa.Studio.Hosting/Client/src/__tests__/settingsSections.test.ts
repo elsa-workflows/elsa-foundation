@@ -5,9 +5,9 @@ import {
   isSettingsSurfacePath,
   resolveSettingsPane,
   resolveSettingsSection,
-  settingsAccessDeniedMessage,
-  settingsPathFor
+  settingsAccessDeniedMessage
 } from "../app/settings/settingsSections";
+import { settingsPathFor } from "../app/settings/settingsPaths";
 
 const appearance: StudioNavigationContribution = {
   id: "appearance",
@@ -58,6 +58,14 @@ describe("settings sections", () => {
     expect(isSettingsSurfacePath("/dashboard", navigation)).toBe(false);
     expect(isSettingsSurfacePath("/modulesX", navigation)).toBe(false);
     expect(resolveSettingsSection("/modulesX", groups)).toBeUndefined();
+  });
+
+  it("opens the page at an address below another page's address", () => {
+    const security = { id: "security", label: "Security", path: "/security", activePathPrefix: "/security", placement: "admin", order: 10 } as const;
+    const keys = { id: "keys", label: "Keys", path: "/security/keys", activePathPrefix: "/security/keys", parentId: "security", order: 11 };
+    const groups = getSettingsSectionGroups([security, keys]);
+    expect(resolveSettingsSection("/security/keys", groups)?.id).toBe("keys");
+    expect(resolveSettingsSection("/security/users", groups)?.id).toBe("security");
   });
 
   it("treats legacy admin URLs as the settings surface even when the user cannot see those sections", () => {
