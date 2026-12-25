@@ -1330,10 +1330,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     /// <summary>MUTATION (<see cref="NativeFlaw.JoinWithoutGuard"/>): the parent hears of a join, and the composite and its branches live on.</summary>
-    internal void Join(Frame frame)
+    internal void NotifyWithoutEnding(Frame frame)
     {
         RecordStarting();
-        turn.Record($"j:{frame.Id}");
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, ["Done"]);
         NotifyParent(frame, "Done", null);
     }
@@ -1638,8 +1637,6 @@ public sealed partial class CompositeContext
     /// <summary>The node whose start trigger (an HTTP request, an event) is still to be delivered, if any.</summary>
     public string? PendingTrigger => _burst.PendingTrigger;
     public void SetState<T>(T state) => _frame.State = Values.From(state);
-    /// <summary>A binding of this node that is no input, evaluated where the node runs, when the composite needs it (a Switch case's condition).</summary>
-    internal JsonNode? Evaluate(Binding binding) => _burst.Evaluate(binding, new FrameScope(_burst, _frame));
 
     // ---- for an installed composite (spec 1265): what the host's runner reads and does through this context ----
 
@@ -1666,7 +1663,7 @@ public sealed partial class CompositeContext
         {
             try
             {
-                var value = Evaluate(binding);
+                var value = _burst.Evaluate(binding, new FrameScope(_burst, _frame));
                 return admit is null ? value : admit(value);
             }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
@@ -1704,7 +1701,8 @@ public sealed partial class CompositeContext
     /// parent hears <c>Faulted</c> with an empty selection. A loop whose body faulted ends so, rather than start another pass.
     /// </summary>
     public void CompleteFaulted() => _burst.Complete(_frame, Burst.FaultedOutcome, null, [], faulted: true);
-    public void Join() => _burst.Join(_frame);
+    /// <summary>MUTATION (<see cref="NativeFlaw.JoinWithoutGuard"/>): reports completion to the parent and does not end.</summary>
+    internal void NotifyWithoutEnding() => _burst.NotifyWithoutEnding(_frame);
     public void Record(string entry) => _burst.Record(entry);
     public void Fault(ActivityFault fault) => _burst.Fail(_frame, fault);
     public void Cancel(string childFrame) => _burst.Cancel(childFrame);

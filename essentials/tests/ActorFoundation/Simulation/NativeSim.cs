@@ -128,7 +128,7 @@ public sealed partial class World
                 if (!frames.Add(parts[1])) Faults.Add($"N1 {instance}: activity frame {parts[1]} ({parts[2]}) completed twice in committed state");
                 Oracle.List(Native.CompletedNodes, instance).Add(parts[2]);
                 break;
-            case "j":
+            case "j":   // Only a Flowchart records its joins. N1 covers a Parallel that completes twice.
                 if (!Native.Joins.Add(instance + "|" + entry)) Faults.Add($"N2 {instance}: the join {entry[2..]} fired twice");
                 break;
             case "a":

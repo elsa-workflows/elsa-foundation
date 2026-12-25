@@ -21,11 +21,8 @@ internal sealed class KernelJobHandlers(KernelJobs jobs, PersistenceScope persis
         {
             if (job.ActorType == ScheduleActor.ActorType) return ReadSchedule(job) is { } schedule ? new(schedules!, Schedule: schedule) : null;
             if (CarriesWorkForItsStarter(job.ActorType, job.TypeData)) return ReadDetachedWork(job) is { } work ? new(workflows, work.Name) : null;
-            return KernelExecutableSelection.Read(job.ActorType, job.TypeData) switch
-            {
-                null or { Executable: null } => null,
-                { } start => await FindExecutableAsync(job, start.Workflow, token)
-            };
+            return KernelExecutableSelection.Read(job.ActorType, job.TypeData) is { } start
+                ? await FindExecutableAsync(job, start.Workflow, token) : null;
         }
         catch (JsonException) { return null; }
     }

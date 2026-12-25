@@ -17,7 +17,7 @@ internal static class ContainerFixtures
     internal static INativeHostedComposites Run(NativeOptions options) => Compiled.Containers((native, context) =>
     {
         context = new AuthoredNames(native, context);
-        if (options.Flaws.HasFlag(NativeFlaw.JoinWithoutGuard)) context = CompositeMutations.RepeatJoin(context, native.Join);
+        if (options.Flaws.HasFlag(NativeFlaw.JoinWithoutGuard)) context = CompositeMutations.RepeatJoin(context, native.NotifyWithoutEnding);
         var graph = FlowchartFlaws.None;
         if (options.Flaws.HasFlag(NativeFlaw.NoDeadPaths)) graph |= FlowchartFlaws.NoDeadPaths;
         if (options.Flaws.HasFlag(NativeFlaw.NoRoundReset)) graph |= FlowchartFlaws.NoRoundReset;

@@ -124,6 +124,37 @@ public sealed class SwitchMatchAnyKernelTests
         Assert.False(Ran(turn, "dead"));
     }
 
+    [Fact]
+    public void Two_cases_with_one_label_are_refused()
+    {
+        var structure = Structure("elsa.switch.structure",
+            new { cases = new[] { new { match = "a", conditionInputKey = "Case:1" }, new { match = "a", conditionInputKey = "Case:2" } } }, "2.0.0");
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(Node("switch", Types.Switch,
+            [Literal("Case:1", true, "Boolean"), Literal("Case:2", true, "Boolean")], structure))));
+
+        Assert.Contains("Switch case labels must be unique", refused.Message);
+    }
+
+    [Fact]
+    public void A_connection_to_a_node_the_flowchart_does_not_have_is_refused()
+    {
+        var flow = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "first",
+            connections = new[] { new { source = new { nodeId = "first", port = "Done" }, target = new { nodeId = "missing" } } }
+        }), slots: [Slot("Flowchart.Activities", [WriteLine("first", Literal("text", "f"))])]);
+
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(flow)));
+
+        Assert.Contains("missing", refused.Message);
+    }
+
+    [Fact]
+    public void A_case_with_an_empty_label_is_a_declared_outcome() =>
+        Assert.Equal(["", "a"], ActivityOutcomeProjection.ForStructure(
+            Structure("elsa.switch.structure", new { cases = new[] { new { match = "" }, new { match = "a" } } }, "2.0.0")));
+
     private static readonly string[] Labels = ["Approved", "Audit", "Notify", "Default"];
 
     private static void AssertSelected(NativeTurn turn, params string[] expected)
