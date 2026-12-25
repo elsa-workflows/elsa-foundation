@@ -88,17 +88,17 @@ internal static class KernelExecutablePinContract
             var exhausted = await Assert.ThrowsAsync<TimeoutException>(() => pins.TryPinAsync([first]).AsTask());
             Assert.Equal(5, Assert.IsType<SqliteException>(exhausted.InnerException).SqliteErrorCode);
             Assert.Equal(0, queries.BusyPinReads);
-            Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync());
+            Assert.False(await db.KernelExecutablePins.AnyAsync());
         }
 
         await Assert.ThrowsAsync<WorkflowExecutableDependencyGraphException>(() =>
             pins.TryPinAsync([first, second with { Executable = selected.Identity with { ArtifactHash = "different-hash" } }]).AsTask());
-        Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync());
+        Assert.False(await db.KernelExecutablePins.AnyAsync());
 
         var guard = Assert.IsType<WorkflowExecutableDeletionGuard>(await material.TryBeginDeletionAsync(dependency.Identity.ArtifactId,
             "deleting-dependency", now.AddMinutes(1), now));
         await Assert.ThrowsAsync<WorkflowExecutableRootWriteLeaseUnavailableException>(() => pins.TryPinAsync([first, second]).AsTask());
-        Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync());
+        Assert.False(await db.KernelExecutablePins.AnyAsync());
         await material.CancelDeletionAsync(guard);
 
         await using var peerScope = app.CreateAsyncScope();
@@ -117,19 +117,18 @@ internal static class KernelExecutablePinContract
 
         await using var reopened = app.CreateAsyncScope();
         var roots = reopened.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>();
-        Assert.Equal([selected.Identity.ArtifactId], await roots.ListPinnedExecutableArtifactIdsAsync());
         var tail = Assert.IsType<string>(await roots.ReadOpenTailAsync(tenant));
         var left = await roots.ListOpenAsync(tenant, null, tail, 1);
         var right = await roots.ListOpenAsync(tenant, Assert.IsType<string>(left.Next), tail, 1);
         Assert.Null(right.Next);
         Assert.Equal(new[] { first, second }, left.Items.Concat(right.Items).OrderBy(pin => pin.ActorReference, StringComparer.Ordinal));
         await Assert.ThrowsAsync<InvalidOperationException>(() => roots.ReadOpenTailAsync(new("other-scope")).AsTask());
-        Assert.Equal([selected.Identity.ArtifactId], await material.ListMaterialRetentionRootIdsAsync());
+        Assert.True(await db.IsPinnedAsync(selected.Identity.ArtifactId));
         Assert.NotNull(await material.FindAsync(selected.Identity.ArtifactId));
         Assert.NotNull(await material.FindAsync(dependency.Identity.ArtifactId));
 
         await db.KernelExecutablePins.ExecuteUpdateAsync(rows => rows.SetProperty(row => row.ScopeKeyHash, new string('A', 64)));
-        await Assert.ThrowsAsync<InvalidDataException>(() => roots.ListPinnedExecutableArtifactIdsAsync().AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => roots.TryReleaseAsync(first, UnexpectedProof).AsTask());
         var exactScopeHash = EfRuntimeOperationalStoreSupport.Hash(tenant.Value);
         await db.KernelExecutablePins.ExecuteUpdateAsync(rows => rows.SetProperty(row => row.ScopeKeyHash, exactScopeHash));
 
@@ -137,7 +136,7 @@ internal static class KernelExecutablePinContract
         Assert.False(await roots.TryReleaseAsync(first, (_, _) => throw new TimeoutException()));
         Assert.False(await roots.TryReleaseAsync(first, (_, _) => ValueTask.FromResult((RuntimeKernelExecutablePinProof)40)));
         await Assert.ThrowsAsync<InvalidDataException>(() => roots.TryReleaseAsync(first with { Issuance = "invalid" }, UnexpectedProof).AsTask());
-        Assert.Equal([selected.Identity.ArtifactId], await material.ListMaterialRetentionRootIdsAsync());
+        Assert.True(await db.IsPinnedAsync(selected.Identity.ArtifactId));
 
         Assert.True(await roots.TryReleaseAsync(first, (observed, _) =>
         {
@@ -146,16 +145,15 @@ internal static class KernelExecutablePinContract
         }));
         Assert.False(await roots.TryReleaseAsync(first, UnexpectedProof));
         Assert.Equal(1, await db.KernelExecutablePins.CountAsync());
-        Assert.Equal([selected.Identity.ArtifactId], await material.ListMaterialRetentionRootIdsAsync());
+        Assert.True(await db.IsPinnedAsync(selected.Identity.ArtifactId));
         Assert.True(await roots.TryReleaseAsync(second, (observed, _) =>
         {
             Assert.Equal(second, observed);
             return ValueTask.FromResult(RuntimeKernelExecutablePinProof.IssuanceFencedAbsent);
         }));
-        Assert.Empty(await roots.ListPinnedExecutableArtifactIdsAsync());
         Assert.Null(await roots.ReadOpenTailAsync(tenant));
         Assert.Equal(0, await db.KernelExecutablePins.CountAsync());
-        Assert.Empty(await material.ListMaterialRetentionRootIdsAsync());
+        Assert.False(await db.IsHeldAsync(selected.Identity.ArtifactId));
 
         await RefuseReplacementAsync(Artifact("replacement-root"), dependencyToReplace: null);
         var racedDependency = Artifact("replacement-dependency");
@@ -240,7 +238,7 @@ internal static class KernelExecutablePinContract
             var pin = new RuntimeKernelExecutablePin(tenant, tenant.Value, root.Identity.ArtifactId, root.Identity, "race-issuance");
             await Assert.ThrowsAsync<WorkflowExecutableDependencyGraphException>(() => racedPins.TryPinAsync([pin]).AsTask());
             Assert.Equal(replacement.Identity, (await replacing.FindMaterialAsync(old.Identity.ArtifactId))?.Identity);
-            Assert.Empty(await racedPins.ListPinnedExecutableArtifactIdsAsync());
+            Assert.False(await db.IsPinnedAsync(root.Identity.ArtifactId));
         }
 
         static ValueTask<RuntimeKernelExecutablePinProof> UnexpectedProof(RuntimeKernelExecutablePin _, CancellationToken __) =>

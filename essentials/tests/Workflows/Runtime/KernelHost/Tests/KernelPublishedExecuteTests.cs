@@ -33,6 +33,7 @@ using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Kernel.Foundation.Hosting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -423,8 +424,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             var reads = await shell.ReadAsync(token);
             Assert.Empty((await reads.ListAsync(bound, new(), cancellationToken: token)).Items);
             await using var pinScope = await scopes.CreateAsyncScopeAsync(Scope);
-            var pins = pinScope.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>();
-            Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
+            var runtimeTables = pinScope.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+            Assert.False(await runtimeTables.KernelExecutablePins.AnyAsync(token));
 
             timing?.Mark("native-execution");
             using var native = await ExecuteAsync(alias.Identity.ArtifactId, new { sourceReferenceId = target });
@@ -439,10 +440,9 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             var completedFlow = await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
             // The activations' open protection rows cover both published starts (#6350): neither writes a pin, and the
             // rows keep both executables rooted.
-            Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
-            var rooted = await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token);
-            Assert.Contains(canonical.Identity.ArtifactId, rooted);
-            Assert.Contains(flowchart.Identity.ArtifactId, rooted);
+            Assert.False(await runtimeTables.KernelExecutablePins.AnyAsync(token));
+            Assert.True(await runtimeTables.IsHeldAsync(canonical.Identity.ArtifactId, token));
+            Assert.True(await runtimeTables.IsHeldAsync(flowchart.Identity.ArtifactId, token));
             timing?.Mark("execute-idempotency");
             await VerifyIdempotencyKeyAsync();
 
@@ -585,6 +585,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             {
                 var scope = EmbeddedTenant.Bind(Scope.Value);
                 var read = await shell.ReadAsync(token);
+                var runtimeTables = stores.GetRequiredService<RuntimeDbContext>();
                 var pinRead = stores.GetRequiredService<IRuntimeKernelExecutablePinStore>();
                 var initial = await DurableRowCountAsync();
                 var pinTail = await pinRead.ReadOpenTailAsync(Scope, token);
@@ -634,7 +635,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Assert.True(pinBoundary.Retracted);
                 Assert.Null(refused.WorkflowExecutionId);
                 Assert.Equal(initial, await DurableRowCountAsync());
-                Assert.Empty(await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
+                Assert.False(await runtimeTables.KernelExecutablePins.AnyAsync(token));
 
                 var promoted = await InlineAsync(slow, HttpStatusCode.OK, "Committed");
                 Assert.Equal("Running", promoted.ActorStatus);
@@ -649,8 +650,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     Assert.Equal("boundary-level", details.InspectionGranularity);
                 }
                 // The activation's open protection row covers the promoted start (#6350): no pin, and the material stays rooted.
-                Assert.DoesNotContain(slow.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
-                Assert.Contains(slow.Identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
+                Assert.False(await runtimeTables.IsPinnedAsync(slow.Identity.ArtifactId, token));
+                Assert.True(await runtimeTables.IsHeldAsync(slow.Identity.ArtifactId, token));
                 while ((row = (await read.GetAsync(scope, actor, token))!).Header.Status == Contract.ActorStatus.Running)
                     await Task.Delay(25, token);
                 Assert.Equal(Contract.ActorStatus.Finished, row.Header.Status);
@@ -664,8 +665,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted), parked.CommandDispatchStatus);
                 var parkedActor = new Contract.ActorRef(Assert.IsType<string>(parked.WorkflowExecutionId));
                 Assert.True(await read.GetAsync(scope, parkedActor, token) is { Header: { Status: Contract.ActorStatus.Faulted, EndedAt: null } });
-                Assert.DoesNotContain(initialFault.Identity.ArtifactId, await pinRead.ListPinnedExecutableArtifactIdsAsync(token));
-                Assert.Contains(initialFault.Identity.ArtifactId, await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token));
+                Assert.False(await runtimeTables.IsPinnedAsync(initialFault.Identity.ArtifactId, token));
+                Assert.True(await runtimeTables.IsHeldAsync(initialFault.Identity.ArtifactId, token));
 
                 try
                 {
@@ -1392,7 +1393,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     await retirement.SweepPageAsync(null, token);
                     await Task.Delay(80, token);
                 }
-                while ((await pins.ListPinnedExecutableArtifactIdsAsync(token)).Contains(longChild.Identity.ArtifactId))
+                while (await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(longChild.Identity.ArtifactId, token))
                     await Task.Delay(80, token);
 
                 async Task<string> WaitForGateAsync(WorkflowTestScope test, Contract.ActorRef root)
@@ -1885,8 +1886,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     await Task.Delay(80, token);
                 }
 
-                var pins = stores.GetRequiredService<IRuntimeKernelExecutablePinStore>();
-                while ((await pins.ListPinnedExecutableArtifactIdsAsync(token)).Count > 0)
+                while (await stores.GetRequiredService<RuntimeDbContext>().KernelExecutablePins.AnyAsync(token))
                     await Task.Delay(80, token);
             }
         }
@@ -2177,8 +2177,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         public ValueTask<bool> TryReleaseAsync(RuntimeKernelExecutablePin pin,
             Func<RuntimeKernelExecutablePin, CancellationToken, ValueTask<RuntimeKernelExecutablePinProof>> confirmAsync,
             CancellationToken token) => inner.TryReleaseAsync(pin, confirmAsync, token);
-        public ValueTask<IReadOnlyCollection<string>> ListPinnedExecutableArtifactIdsAsync(CancellationToken token) =>
-            inner.ListPinnedExecutableArtifactIdsAsync(token);
     }
 
     internal sealed class FixtureTypes : IWellKnownTypeRegistry
