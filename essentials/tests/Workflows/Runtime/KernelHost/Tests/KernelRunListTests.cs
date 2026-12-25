@@ -1637,7 +1637,9 @@ public sealed class KernelRunListTests
         ];
         foreach (var other in others)
             await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, other with { Cursor = first.NextCursor }));
-        await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, request with { Cursor = "2" }));
+        var filters = first.NextCursor[..(first.NextCursor.IndexOf('.') + 1)];
+        foreach (var cursor in new[] { "2", filters, filters + "soon~2", filters + "5000~2~2" })
+            await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, request with { Cursor = cursor }));
     }
 
     [Fact]
@@ -1685,6 +1687,45 @@ public sealed class KernelRunListTests
             request = request with { Cursor = page.NextCursor };
         }
         Assert.Equal(all.Items.Select(item => item.WorkflowExecutionId), paged);
+    }
+
+    [Fact]
+    public async Task A_run_that_faults_after_the_first_page_does_not_come_back_on_the_next()
+    {
+        ActorView[] views = [AwaitingRetry("waiting-5", 5_000), AwaitingRetry("waiting-4", 4_000), Run("faulted-1", ActorStatus.Faulted, "orders@1", "orders", 500, 1_000)];
+        using var shell = Shell(new Reads(views), HostTenant);
+        var first = await ListAsync(shell, Attention(2));
+        Assert.Equal(["waiting-5", "waiting-4"], first.Items.Select(item => item.WorkflowExecutionId));
+
+        views[0] = Run("waiting-5", ActorStatus.Faulted, "orders@1", "orders", 5_000, 6_000);
+        var second = await ListAsync(shell, Attention(2) with { Cursor = first.NextCursor });
+
+        Assert.Equal(["faulted-1"], second.Items.Select(item => item.WorkflowExecutionId));
+    }
+
+    [Fact]
+    public async Task The_two_lists_of_runs_that_need_attention_share_one_bound_on_the_reads()
+    {
+        ActorView[] views = [.. Enumerable.Range(1, 60).SelectMany(id => new[]
+        {
+            Run($"faulted-{id:00}", ActorStatus.Faulted, "orders@2", "orders", 500, id * 1_000), AwaitingRetry($"waiting-{id:00}", id * 1_000 + 500)
+        })];
+        var reads = new Reads(views);
+        using var shell = Shell(reads, HostTenant, new HidesRuns([.. views.Select(view => view.Header.Ref.Id).Where(id => id != "faulted-01")]));
+
+        var found = new List<string>();
+        var request = Attention(25);
+        var requests = 0;
+        do
+        {
+            var page = await ListAsync(shell, request);
+            found.AddRange(page.Items.Select(item => item.WorkflowExecutionId));
+            Assert.True(reads.Queries.Count <= ++requests * 20);
+            request = request with { Cursor = page.NextCursor };
+        } while (request.Cursor is not null);
+
+        Assert.Equal(["faulted-01"], found);
+        Assert.True(requests > 1);
     }
 
     [Fact]

@@ -38,7 +38,8 @@ export async function runsNeedingAttentionJourney(page: Page, info: TestInfo, ca
     return { definitionId: submitted.definition.id, ...published };
   };
 
-  const child = await publish("Failing order", await node("fail", "Elsa.Fault", { message: "The order has no address." }));
+  // Its own message gives each project its own executable: equal workflows share one.
+  const child = await publish("Failing order", await node("fail", "Elsa.Fault", { message: `${suffix}: the order has no address.` }));
   const parent = await publish("Order batch", {
     ...await node("batch", "Elsa.BulkDispatchWorkflows", { Items: ["order-1"], RetryFailedItems: true }),
     structure: { kind: "elsa.bulk-dispatch-workflows.structure", schemaVersion: "1.0.0", payload: {

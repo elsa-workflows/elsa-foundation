@@ -16,7 +16,8 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 /// <summary>
 /// A kernel shell's workflow-instance list (Studio's Runs page): the runs in the host's bound tenant that the caller may
 /// inspect, newest first by their end or, while they run, their start. The foundation filters by status, definition,
-/// correlation id, time and whether it needs attention. An artifact, a suspended run and the caller's authorization are tested here, on the runs it returns.
+/// correlation id, time and the need for attention. An artifact, a suspended run and the caller's authorization are
+/// tested here, on the runs it returns.
 /// </summary>
 internal sealed class KernelWorkflowInstanceListService(
     KernelRuns runs,

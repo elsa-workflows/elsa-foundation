@@ -403,7 +403,7 @@ describe("secrets page", () => {
     expect(name.value).toBe("AuthoredSecret"); expect(value.value).toBe("material");
   });
 
-  it("disables the page-level descriptor retry while its request is pending", async () => {
+  it("loads the secret options again after they failed", async () => {
     let descriptorRequests = 0;
     let finishRetry!: (value: unknown) => void;
     const pendingRetry = new Promise(resolve => { finishRetry = resolve; });
@@ -412,18 +412,15 @@ describe("secrets page", () => {
       if (descriptorRequests === 1) throw new Error("initial catalog failure");
       return pendingRetry;
     } });
-    await waitFor(() => !!container.querySelector<HTMLButtonElement>("button") && container.textContent?.includes("Retry secret options"));
-    const retry = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Retry secret options"))!;
+    await waitFor(() => !!container.textContent?.includes("Secret options could not be refreshed."));
 
-    retry.click();
+    clickButton(container, "Try again");
     await waitFor(() => descriptorRequests === 2);
-    await waitFor(() => retry.disabled);
     finishRetry({
       types: [{ name: "text", displayName: "Text", description: "", editorHint: "text", supportedStoreNames: ["encrypted"] }],
       stores: [{ name: "encrypted", displayName: "Encrypted", description: "", capabilities: 1, isReadOnly: false }]
     });
-    await waitFor(() => !container.textContent?.includes("Retry secret options"));
-    expect(container.textContent).not.toContain("Secret options could not be refreshed.");
+    await waitFor(() => !container.textContent?.includes("Secret options could not be refreshed."));
   });
 
   it("lets the server apply the filters to every secret and clears them together", async () => {

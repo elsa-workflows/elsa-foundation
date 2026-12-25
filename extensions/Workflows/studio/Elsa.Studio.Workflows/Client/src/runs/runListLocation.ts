@@ -8,7 +8,8 @@ export type RunListLocation = Record<typeof names[number], string>;
 
 export function readRunListLocation(search: string): RunListLocation {
   const query = new URLSearchParams(search);
-  return Object.fromEntries(names.map(name => [name, query.get(name) ?? ""])) as RunListLocation;
+  const location = Object.fromEntries(names.map(name => [name, query.get(name) ?? ""])) as RunListLocation;
+  return location.needsAttention === "true" ? location : { ...location, needsAttention: "" };
 }
 
 export function runListPath(location: RunListLocation) {

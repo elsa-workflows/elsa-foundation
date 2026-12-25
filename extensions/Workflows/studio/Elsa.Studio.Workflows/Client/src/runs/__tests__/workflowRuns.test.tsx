@@ -67,6 +67,13 @@ describe("Runs", () => {
     expect(window.location.search).toBe("?needsAttention=true&status=Running&correlationId=order-7");
   });
 
+  it("shows every run for an address that does not ask for the ones that need attention", async () => {
+    show("?needsAttention=false");
+    await settled("run-1");
+    expect(lastRequest()).toEqual({ take: "50" });
+    expect(button("All").getAttribute("aria-selected")).toBe("true");
+  });
+
   it("clears every filter at once", async () => {
     show("?status=Faulted&correlationId=order-7");
     await settled("run-1");

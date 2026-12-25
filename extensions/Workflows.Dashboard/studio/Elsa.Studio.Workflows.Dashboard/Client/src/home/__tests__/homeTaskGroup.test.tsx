@@ -175,7 +175,7 @@ describe("Home workflow task group", () => {
   });
 
   it.each(["workflows/runtime:read", "WORKFLOWS/RUNTIME:MANAGE", "workflows/*:read", "*:read", "*"])(
-    "allows the exact failed-runs destination for effective runtime grant %s", async grant => {
+    "allows the exact needs-attention destination for effective runtime grant %s", async grant => {
       const api = stubApi();
       window.history.replaceState({}, "", "/dashboard?keep=one&definition=old&homeAction=create&status=Running#home");
       const view = mount(<AuthProvider manager={authenticatedManager({ permissions: [grant] })}><HomeTaskGroup api={api} /></AuthProvider>);
@@ -189,7 +189,7 @@ describe("Home workflow task group", () => {
     }
   );
 
-  it("retains the failed-runs destination when authentication is disabled", () => {
+  it("retains the needs-attention destination when authentication is disabled", () => {
     const view = mount(<AnonymousAuthProvider><HomeTaskGroup api={stubApi()} /></AnonymousAuthProvider>);
     const link = view.container.querySelector<HTMLAnchorElement>("a[href^='/workflows/instances']");
     expect(link?.getAttribute("href")).toBe("/workflows/instances?needsAttention=true");

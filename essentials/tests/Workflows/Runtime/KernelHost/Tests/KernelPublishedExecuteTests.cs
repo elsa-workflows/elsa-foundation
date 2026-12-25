@@ -187,9 +187,13 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     new { source = new { nodeId = "output", port = "Done" }, target = new { nodeId = "reply" } }
                 }
             }), slots: [Slot("Flowchart.Activities", RecoveryNodes(flowchartRoute))]));
-        // Its item always faults, so the run goes on until somebody retries the item or cancels the run.
-        var retryable = ExecutableOf("execute-retryable", "retryable", Node("items", "Tests.RetryableItems", descriptorType: ActivityRegistry.CatalogConsumer,
-            slots: [Slot("Items", Node("item", "Elsa.Fault", [Literal("Code", "item.failed", "String"), Literal("Message", "Repair this item.", "String")]))]));
+        // Its item always faults, so the run goes on until somebody retries the item or cancels the run. It holds every
+        // label that a model can set.
+        var retryable = ExecutableOf("execute-retryable", "retryable", Sequence("sequence",
+            Intrinsic("correlate", WorkflowIntrinsicKind.SetCorrelationId, null, Literal(WorkflowIntrinsicInputKeys.Value, "retryable-order", "String")),
+            Intrinsic("name", WorkflowIntrinsicKind.SetInstanceName, null, Literal(WorkflowIntrinsicInputKeys.Value, "Retryable order", "String")),
+            Node("items", "Tests.RetryableItems", descriptorType: ActivityRegistry.CatalogConsumer,
+                slots: [Slot("Items", Node("item", "Elsa.Fault", [Literal("Code", "item.failed", "String"), Literal("Message", "Repair this item.", "String")]))])));
         var pure = Ephemeral(ExecutableOf("inline-native", "inline-native", Sequence("sequence", SetOutput("inline-output", "message", Literal("value", "no durable run")))));
         var slow = Ephemeral(ExecutableOf("inline-flowchart", "inline-flowchart", Node("flow", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new

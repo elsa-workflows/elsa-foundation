@@ -1,31 +1,40 @@
+using System.Globalization;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
 using Kernel.WorkflowActor;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
 
-/// <summary>Reads one or more of the foundation's newest-first run lists, which share no run, as one newest-first list.</summary>
+/// <summary>Reads one or more of the foundation's newest-first run lists as one newest-first list. No run is in two of the lists at a time.</summary>
+/// <remarks>
+/// A run can move to another list between two reads, for example when it faults. It is then newer than the runs already
+/// taken, so the position keeps the time of the last one, and what is newer waits for a new read from the start.
+/// </remarks>
 internal sealed class KernelRunLists
 {
     private const char Separator = '~';
     private const string Ended = "end";
 
     private readonly List[] _lists;
+    private long? _lastTaken;
     private int _reads;
 
-    private KernelRunLists(List[] lists) => _lists = lists;
+    private KernelRunLists(List[] lists, long? lastTaken) => (_lists, _lastTaken) = (lists, lastTaken);
 
     /// <summary>Opens the lists at the start, or at a <see cref="Position"/> that an earlier read of the same lists returned.</summary>
     internal static KernelRunLists Open(KernelRuns runs, IReadOnlyList<ActorQuery> filters, string? position)
     {
-        var positions = position?.Split(Separator) ?? [.. filters.Select(_ => "")];
-        if (positions.Length != filters.Count)
+        if (position is null)
+            return new([.. filters.Select(filter => new List(runs, filter, position: "", newest: null))], lastTaken: null);
+        var parts = position.Split(Separator);
+        long? lastTaken = long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var time) ? time : null;
+        if (parts.Length != filters.Count + 1 || lastTaken is null && parts[0].Length > 0)
             throw new ArgumentException("The cursor does not match this list of workflow instances.", nameof(position));
-        return new([.. filters.Select((filter, index) => new List(runs, filter, positions[index]))]);
+        return new([.. filters.Select((filter, index) => new List(runs, filter, parts[index + 1], lastTaken))], lastTaken);
     }
 
-    /// <summary>Where the next read goes on: a position for each list. Null when every list has ended.</summary>
-    internal string? Position => _lists.All(list => list.HasEnded) ? null : string.Join(Separator, _lists.Select(list => list.Position));
+    /// <summary>Where the next read goes on: the time of the last run taken, if any, and a position for each list. Null when every list has ended.</summary>
+    internal string? Position => _lists.All(list => list.HasEnded) ? null : string.Join(Separator, [_lastTaken?.ToString(CultureInfo.InvariantCulture), .. _lists.Select(list => list.Position)]);
 
     /// <summary>The newest run that was not taken yet. Null when there is none, or when finding it takes more than <paramref name="maxReads"/> reads.</summary>
     internal async ValueTask<(ActorView View, WorkflowRunHeader Run)?> TakeNewestAsync(int maxReads, CancellationToken cancellationToken)
@@ -36,10 +45,13 @@ internal sealed class KernelRunLists
                 if (_reads++ >= maxReads) return null;
                 await list.ReadAsync(cancellationToken);
             }
-        return _lists.Where(list => list.Newest is not null).MaxBy(list => list.Newest!.Value.View.ListedAt)?.Take();
+        if (_lists.Where(list => list.Newest is not null).MaxBy(list => list.Newest!.Value.View.ListedAt) is not { } newest) return null;
+        var run = newest.Take();
+        _lastTaken = run.View.ListedAt;
+        return run;
     }
 
-    private sealed class List(KernelRuns runs, ActorQuery filter, string position)
+    private sealed class List(KernelRuns runs, ActorQuery filter, string position, long? newest)
     {
         private Queue<(ActorView View, WorkflowRunHeader Run)> _page = [];
         // Where the list goes on after the page.
@@ -54,7 +66,7 @@ internal sealed class KernelRunLists
         {
             var page = await runs.ReadPageAsync(filter, _next.Length == 0 ? null : new(_next), cancellationToken);
             // A row that is no published run is null.
-            _page = new(page.Items.OfType<(ActorView View, WorkflowRunHeader Run)>());
+            _page = new(page.Items.OfType<(ActorView View, WorkflowRunHeader Run)>().Where(run => newest is null || run.View.ListedAt <= newest));
             _next = page.Next?.Value ?? Ended;
             if (_page.Count == 0) Position = _next;
         }

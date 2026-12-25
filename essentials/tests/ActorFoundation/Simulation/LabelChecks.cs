@@ -72,8 +72,8 @@ internal static class LabelChecks
         await driver.PassAll(4);
         check(!(await Header(blank)).Labels.ContainsKey(NativeLabels.CorrelationId), "a blank value clears a label, as on the old core");
 
-        // Both labels beside a migration plan's answer, in either order: the actor's own labels are the definition and the
-        // answered plan, so a model's two still fit the header's four.
+        // Both labels beside a migration plan's answer, in either order: the actor's own labels are the definition, the
+        // executable and the answered plan, so a model's still fit the header.
         var plan = await Start("plan");
         await driver.PassAll(4);
         async Task<Contract.Admission> Migrate(Contract.ActorRef target, string from, string to, string id)
