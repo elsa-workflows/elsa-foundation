@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { observeActivityDefinitions } from "../activity-definitions/activityDefinitionObservability";
 import {
-  createActivityUpgradeReceiptId, errorCode, isOutdatedPlan, mayHaveApplied, unknownOutcomeReceiptId, upgradeErrorMessage
+  createActivityUpgradeReceiptId, errorCode, isOutdatedPlan, mayHaveApplied, upgradeErrorMessage
 } from "./activityUpgradeModel";
 import { applyActivityUpgradeStage, getActivityUpgradePlan, getActivityUpgradeReceipt } from "./activityUpgradesApi";
 import type { ActivityUpgradeApplyResult } from "./activityUpgradeTypes";
-import { readStepRequests, rememberStepRequest, type StepRequest } from "./stepRequests";
+import { readStepKeys, rememberStepKey } from "./stepKeys";
 
 /** Why the last step didn't end normally. */
 export type StepProblem =
@@ -26,12 +26,12 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
     queryKey: ["activity-upgrades", context.baseUrl, planId],
     queryFn: ({ signal }) => getActivityUpgradePlan(context, planId, signal)
   });
-  const applied = plan.data?.stages.filter(stage => stage.status === "applied").map(stage => stage.stageId) ?? [];
-  const resultsKey = ["activity-upgrades", context.baseUrl, planId, "results", applied] as const;
+  const receiptIds = plan.data?.stages.flatMap(stage => stage.receiptId ?? []) ?? [];
   const results = useQuery({
-    queryKey: resultsKey,
-    queryFn: ({ signal }) => loadResults(context, planId, applied, signal),
-    enabled: applied.length > 0
+    queryKey: ["activity-upgrades", context.baseUrl, planId, "results", receiptIds],
+    queryFn: async ({ signal }): Promise<ActivityUpgradeApplyResult[]> =>
+      (await Promise.all(receiptIds.map(receiptId => getActivityUpgradeReceipt(context, planId, receiptId, signal)))).flatMap(receipt => receipt.result ?? []),
+    enabled: receiptIds.length > 0
   });
 
   async function run(work: () => Promise<StepProblem | null>) {
@@ -46,25 +46,22 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
   }
 
   async function apply(stageId: string): Promise<StepProblem | null> {
-    const request = readStepRequests(planId)[stageId] ?? { idempotencyKey: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}` };
-    rememberStepRequest(planId, stageId, request);
+    const key = readStepKeys(planId)[stageId] ?? crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+    rememberStepKey(planId, stageId, key);
     try {
-      const result = await applyActivityUpgradeStage(context, planId, stageId, request.idempotencyKey);
-      rememberStepRequest(planId, stageId, { ...request, receiptId: result.receiptId ?? undefined });
+      await applyActivityUpgradeStage(context, planId, stageId, key);
       return null;
     } catch (cause) {
-      if (mayHaveApplied(cause)) return check(stageId, { ...request, receiptId: unknownOutcomeReceiptId(cause) ?? undefined });
+      if (mayHaveApplied(cause)) return check(stageId, key);
       return refused(stageId, errorCode(cause), upgradeErrorMessage(cause, "apply this step"));
     }
   }
 
-  async function check(stageId: string, request: StepRequest = readStepRequests(planId)[stageId]): Promise<StepProblem | null> {
+  async function check(stageId: string, key = readStepKeys(planId)[stageId]): Promise<StepProblem | null> {
     try {
-      const receiptId = request.receiptId ?? await createActivityUpgradeReceiptId(planId, request.idempotencyKey);
-      const receipt = await getActivityUpgradeReceipt(context, planId, receiptId);
+      const receipt = await getActivityUpgradeReceipt(context, planId, await createActivityUpgradeReceiptId(planId, key));
       if (receipt.status === "preparing") return { kind: "unknown", stageId, canRepeat: false };
       if (!receipt.result) return refused(stageId, receipt.rejectionCode, "The server refused this step. Nothing was changed.");
-      rememberStepRequest(planId, stageId, { ...request, receiptId });
       return null;
     } catch (cause) {
       return { kind: "unknown", stageId, canRepeat: cause instanceof StudioHttpError && cause.status === 404 };
@@ -73,7 +70,7 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
 
   /** The server keeps its answer to a key, so a next attempt needs a new one. */
   function refused(stageId: string, code: string | null | undefined, message: string): StepProblem {
-    rememberStepRequest(planId, stageId, null);
+    rememberStepKey(planId, stageId, null);
     return isOutdatedPlan(code) ? { kind: "outdated" } : { kind: "failed", message };
   }
 
@@ -82,14 +79,4 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
     apply: (stageId: string) => run(() => apply(stageId)),
     check: (stageId: string) => run(() => check(stageId))
   };
-}
-
-/** Only this browser tab knows the receipts. Without one, a step still shows as done, but not with its draft. */
-async function loadResults(context: StudioEndpointContext, planId: string, stageIds: string[], signal: AbortSignal): Promise<ActivityUpgradeApplyResult[]> {
-  const requests = readStepRequests(planId);
-  const receipts = await Promise.all(stageIds.map(stageId => {
-    const receiptId = requests[stageId]?.receiptId;
-    return receiptId ? getActivityUpgradeReceipt(context, planId, receiptId, signal) : null;
-  }));
-  return receipts.flatMap(receipt => receipt?.result ? [receipt.result] : []);
 }

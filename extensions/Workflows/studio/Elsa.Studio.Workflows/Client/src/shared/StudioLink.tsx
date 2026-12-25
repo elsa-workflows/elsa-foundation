@@ -8,6 +8,12 @@ export function defaultStudioPathNavigation(path: string) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** A page to link to, with the name that its link shows. */
+export interface StudioLinkTarget {
+  href: string;
+  label: string;
+}
+
 /** Root-relative in-app Studio path, e.g. `/workflows/activity-definitions`. */
 export type StudioInAppHref = `/${string}`;
 

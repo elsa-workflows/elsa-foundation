@@ -47,12 +47,11 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
 
   return <StudioDetailPage title="Upgrade plan" subject="upgrade plan"
     description="Each step changes one draft. Nothing is published for you."
-    breadcrumbs={<StudioShellBreadcrumbs items={[{ href: upgradesPath, label: "Activity upgrades" }]} current="Upgrade plan"
+    breadcrumbs={<StudioShellBreadcrumbs items={[{ href: restart, label: "Activity upgrades" }]} current="Upgrade plan"
       renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />}
     loading={query.isFetching} error={query.isError ? upgradeErrorMessage(query.error, "load it") : null}
     onRefresh={async () => { await query.refetch(); }}
-    status={finished ? <StatusChip tone="success">Done</StatusChip> : undefined}
-    notice={problem ? <Problem problem={problem} busy={busy} onRestart={() => navigate(restart)} onApply={id => run(apply(id))} onCheck={id => run(check(id))} /> : null}>
+    status={finished ? <StatusChip tone="success">Done</StatusChip> : undefined}>
     {plan ? <>
       <StudioPageSection title="Changes" description={finished ? undefined : `You can use this plan until ${formatStudioDate(new Date(plan.expiresAt))}.`}>
         <StudioFactList>
@@ -64,6 +63,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
       </StudioPageSection>
       <StudioPageSection title="Steps">
         <div ref={headingRef} tabIndex={-1} className="activity-upgrade-steps">
+          {problem ? <Problem problem={problem} busy={busy} onRestart={() => navigate(restart)} onApply={id => run(apply(id))} onCheck={id => run(check(id))} /> : null}
           {blocked.map(text => <StudioAlert key={text} tone="danger">{text}</StudioAlert>)}
           {stages.length === 0 ? <p>There is nothing to upgrade.</p> : <ol>
             {stages.map(stage => <Step key={stage.stageId} stage={stage} plan={plan} names={names} navigate={navigate}
@@ -82,7 +82,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
 function Problem({ problem, busy, onRestart, onApply, onCheck }: {
   problem: StepProblem; busy: boolean; onRestart(): void; onApply(stageId: string): void; onCheck(stageId: string): void;
 }) {
-  if (problem.kind === "failed") return <StudioAlert tone="danger">The step was not applied. {problem.message}</StudioAlert>;
+  if (problem.kind === "failed") return <StudioAlert tone="danger">{problem.message}</StudioAlert>;
   if (problem.kind === "outdated") return <StudioAlert tone="warning"><div className="studio-page-alert">
     <span>Something in this plan changed, or its time ran out. The step was not applied. Prepare the upgrade again to continue.</span>
     <StudioButton onClick={onRestart}>Prepare again</StudioButton>

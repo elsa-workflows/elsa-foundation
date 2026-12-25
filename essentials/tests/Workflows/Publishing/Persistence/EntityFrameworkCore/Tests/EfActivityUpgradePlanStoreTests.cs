@@ -377,6 +377,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         }
 
         Assert.Equal(3, ready.Length);
+        Assert.All((await ReadPlanAsync(plan.PlanId)).Stages, stage => Assert.Equal(stage.Status == ActivityUpgradeStageStatus.Applied, stage.ReceiptId is not null));
         Assert.Equal(NewVersionId, (await ReadWorkflowStateAsync()).RootActivity!.ActivityVersionId);
         Assert.Equal(3, (await ReadActivityDraftAsync()).Revision);
     }

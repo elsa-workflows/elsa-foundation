@@ -925,7 +925,7 @@
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradePublicationReceipt": "094c696764240b9a7f9e0adcede22943301cb9488311fd5fcd22cf85a93bdf2d",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradePublishedDraftSelection": "ea18db95b44be332c536d2c1c75e4fc2ba8b1a147c14103ff7659663498f6578",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradeRoot": "3790fa4bac9b8fa8e11279b245285eb4c580a15d24bd7e4e04dae610e95e3301",
-  "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradeStage": "a6d9bf15ac6296e6c926f30dd831a05e5003ba1ac4cbf38b28dcb7c212ba986c",
+  "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradeStage": "e009562b0c2dcb0a321e00cfb7b3f7296450cc2d95148bfa42637343ab0a42be",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradeStageStatus": "1c1671eacba086c02f8ef34576086af3903bcc5bc33331d79e9bc8099fa22170",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradeStep": "8fb40f6786c957405d28f4a477b93fe5d00e442d0db8b8f485100fbf35391f88",
   "shape|Elsa.Activities.Design.Api.ActivitiesDesignJsonContext|Elsa.Activities.Design.Core.Models.ActivityUpgradeTarget": "55c04e2abfe3bd693cd648408e248e0048d427e46ca5e558865e613d22159fde",

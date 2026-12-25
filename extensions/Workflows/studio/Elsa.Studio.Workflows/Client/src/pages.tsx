@@ -7,6 +7,8 @@ import { updateWorkflowDefinitionIdInUrl } from "./definitions/workflowDefinitio
 import type { ExpressionToolingCacheIdentity } from "./expressions/expressionToolingClient";
 import type { ExecutableBrowseLocation } from "./executables/WorkflowExecutables";
 import { useWorkflowDefinitionBrowseSession } from "./definitions/workflowDefinitionBrowseSession";
+import { defaultStudioPathNavigation } from "./shared/StudioLink";
+import { upgradePlanPath } from "./activity-upgrades/upgradePaths";
 import { readRunSelection } from "./runs/runSelectionUrl";
 
 const WorkflowEditor = lazy(() => import("./editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
@@ -51,6 +53,8 @@ export function WorkflowManagementPage({
   const [homeCreateRequestId, setHomeCreateRequestId] = useState<string | null>(null);
   const homeCreateSequence = useRef(0);
   const browseSession = useWorkflowDefinitionBrowseSession(context);
+  const returnPlanId = useStudioRouteLocation().searchParams.get("returnPlan");
+  const backTo = returnPlanId ? { href: upgradePlanPath(returnPlanId), label: "Upgrade plan" } : undefined;
 
   useEffect(() => {
     const syncFromLocation = () => {
@@ -85,7 +89,7 @@ export function WorkflowManagementPage({
   return definitionId
     ? (
       <WorkflowLazyBoundary label="workflow designer" backdropOptOut>
-        <WorkflowEditor backendSession={backendSession} operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} weaver={weaver} propertyEditors={propertyEditors} expressionEditors={expressionEditors} runRelatedLinks={runRelatedLinks} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} onBack={() => openDefinition(null)} />
+        <WorkflowEditor backendSession={backendSession} operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} weaver={weaver} propertyEditors={propertyEditors} expressionEditors={expressionEditors} runRelatedLinks={runRelatedLinks} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} backTo={backTo} onBack={() => backTo ? defaultStudioPathNavigation(backTo.href) : openDefinition(null)} />
       </WorkflowLazyBoundary>
     )
     : (

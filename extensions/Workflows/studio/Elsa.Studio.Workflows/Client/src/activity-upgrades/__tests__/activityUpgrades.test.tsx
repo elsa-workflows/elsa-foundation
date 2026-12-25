@@ -30,7 +30,9 @@ describe("New activity upgrade", () => {
     expect(container.textContent).toContain("Workflow draft, through Send invoice");
     await waitFor(() => expect(checkbox(container, "Packaged activity").disabled).toBe(true));
 
+    expect(container.textContent).toContain("Gets upgraded too, because something you chose uses it.");
     click(checkbox(container, "Send invoice"));
+    expect(container.textContent).not.toContain("Gets upgraded too");
     click(button(container, "Review upgrade"));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith(`${upgrades}?plan=plan-1`));
     expect(posts).toEqual([{ url: "/upgrade-plans", body: {
@@ -41,6 +43,16 @@ describe("New activity upgrade", () => {
     } }]);
   });
 
+  it("keeps the chosen activity and versions in the address", async () => {
+    const { container } = open(upgrades, {});
+    await waitForText(container, "Choose an activity");
+    choose(select(container, "Activity"), "dependency");
+    await waitForText(container, "Invoice approval");
+    choose(select(container, "From version"), "dependency-v2");
+
+    expect(window.location.search).toContain("definition=dependency&fromVersion=dependency-v2");
+  });
+
   it("keeps the selection when the plan can't be made, and says so without the server's own words", async () => {
     const { container } = open(`${upgrades}?definition=dependency`, {
       "POST /upgrade-plans": () => { throw new StudioHttpError(409, "hidden owner activity-secret"); }
@@ -48,7 +60,7 @@ describe("New activity upgrade", () => {
     await waitForText(container, "Invoice approval");
     click(button(container, "Review upgrade"));
 
-    await waitForText(container, "The upgrade could not be prepared.");
+    await waitForText(container, "The server could not prepare the upgrade.");
     expect(checkbox(container, "Invoice approval").checked).toBe(true);
     expect(container.textContent).not.toContain("activity-secret");
   });
@@ -86,6 +98,15 @@ describe("Activity upgrade plan", () => {
     expect(posts.at(-1)!.body).toEqual({ publications: [{
       receiptId: "receipt-child", publishedDrafts: [{ draftId: "activity-child-draft", publishedVersionId: "activity-child-v2" }]
     }] });
+  });
+
+  it("goes on in a browser tab that did not apply the earlier step", async () => {
+    const { container } = open(`${upgrades}?plan=plan-1`, {
+      "GET /upgrade-plans/plan-1": () => planOne(true),
+      "GET /upgrade-plans/plan-1/receipts/receipt-child": () => receipt(childApplyResult())
+    });
+    await waitForText(container, "Publish before you continue");
+    expect(button(container, "Continue")).toBeTruthy();
   });
 
   it("finds out what became of a step when the answer got lost, without sending it again", async () => {
@@ -304,7 +325,7 @@ function planOne(applied: boolean): ActivityUpgradePlan {
       }
     ],
     stages: [
-      { stageId: "stage-child", order: 10, status: applied ? "applied" : "ready", stepIds: ["step-child"], dependsOnStageIds: [] },
+      { stageId: "stage-child", order: 10, status: applied ? "applied" : "ready", receiptId: applied ? "receipt-child" : null, stepIds: ["step-child"], dependsOnStageIds: [] },
       { stageId: "stage-parent", order: 20, status: "awaitingPublication", stepIds: ["step-parent"], dependsOnStageIds: ["stage-child"] }
     ],
     binding: {
@@ -338,7 +359,7 @@ function planTwo(applied: boolean): ActivityUpgradePlan {
       }
     ],
     steps: [parent],
-    stages: [{ stageId: "stage-parent", order: 10, status: applied ? "applied" : "ready", stepIds: ["step-parent"], dependsOnStageIds: [] }],
+    stages: [{ stageId: "stage-parent", order: 10, status: applied ? "applied" : "ready", receiptId: applied ? "receipt-final" : null, stepIds: ["step-parent"], dependsOnStageIds: [] }],
     predecessorPlanId: "plan-1",
     successorPlanId: null
   };
@@ -396,6 +417,11 @@ const select = (container: HTMLElement, label: string) => control<HTMLSelectElem
 
 function click(element: HTMLElement) {
   flushSync(() => element.click());
+}
+
+function choose(element: HTMLSelectElement, value: string) {
+  element.value = value;
+  flushSync(() => element.dispatchEvent(new Event("change", { bubbles: true })));
 }
 
 async function waitFor(assertion: () => void) {

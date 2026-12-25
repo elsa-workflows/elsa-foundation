@@ -67,7 +67,7 @@ export function PublishDraftsSection({ context, planId, results, names, navigate
           trailing={<StudioLink className="studio-button" data-variant="default" data-size="sm" href={draftPath({ ...draft, kind: draft.draftKind }, planId)} navigateToStudioPath={navigate}>Open the draft</StudioLink>} />;
       })}
     </StudioListContainer>
-    {failed ? <StudioAlert tone="danger">The published versions could not be loaded. {upgradeErrorMessage(failed.error, "list them")}</StudioAlert> : null}
-    {error ? <StudioAlert tone="danger">The next steps could not be prepared. {error}</StudioAlert> : null}
+    {failed ? <StudioAlert tone="danger">{upgradeErrorMessage(failed.error, "list the published versions")}</StudioAlert> : null}
+    {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
   </StudioPageSection>;
 }

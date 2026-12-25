@@ -1,4 +1,5 @@
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
+import type { StudioLinkTarget } from "../shared/StudioLink";
 import { captureCanvasFocusIntent, type CanvasFocusIntent } from "../canvas/useGraphCanvasInteractions";
 
 import { useWorkflowNativeBlockCommit } from "../blocks/useWorkflowNativeBlockCommit";
@@ -192,6 +193,7 @@ export function WorkflowEditor({
   workflowDesignerPanels,
   autosaveEnabledByDefault,
   operations,
+  backTo,
   onBack
 }: {
   context: StudioEndpointContext;
@@ -213,6 +215,8 @@ export function WorkflowEditor({
   workflowDesignerPanels: StudioWorkflowDesignerPanelContribution[];
   autosaveEnabledByDefault?: boolean;
   operations?: {publishing:import("@elsa-workflows/studio-sdk").StudioContributionAvailability;testRuns:import("@elsa-workflows/studio-sdk").StudioContributionAvailability};
+  /** Where `onBack` leads, when that is not the list. */
+  backTo?: StudioLinkTarget;
   onBack(): void;
 }) {
   const publicationUnavailableReason = operations?.publishing.state === "unavailable" ? operations.publishing.reason ?? "Publication is unavailable on this backend." : undefined;
@@ -1620,6 +1624,7 @@ export function WorkflowEditor({
         onRedo={() => { if (!editorDoc.pinned) redo(); }}
         onAutoLayout={autoLayout}
         canvasToolsSlot={setCanvasToolsHost}
+        backTo={backTo}
         onBack={() => {
           if (!documentAdapter || !editableDraft) { onBack(); return; }
           if (templateNavigationPending) return;

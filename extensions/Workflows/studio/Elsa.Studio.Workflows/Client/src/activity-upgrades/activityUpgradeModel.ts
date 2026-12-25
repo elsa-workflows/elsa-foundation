@@ -65,13 +65,6 @@ export function upgradeErrorMessage(error: unknown, action: string): string {
   return `The server could not ${action}. Try again.`;
 }
 
-/** The receipt that the server names when it lost track of a step. */
-export function unknownOutcomeReceiptId(error: unknown): string | null {
-  if (errorCode(error) !== "activity.upgrade.outcome-unknown") return null;
-  const payload = (error as StudioHttpError).payload as { diagnostics?: ActivityUpgradeDiagnostic[] };
-  return payload.diagnostics?.find(item => item.code === "activity.upgrade.outcome-unknown")?.metadata?.receiptId ?? null;
-}
-
 /** The receipt's id follows from the request, so it is known even when the server's answer got lost. */
 export async function createActivityUpgradeReceiptId(planId: string, idempotencyKey: string) {
   const keyHash = await sha256(idempotencyKey);

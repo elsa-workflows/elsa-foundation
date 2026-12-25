@@ -1024,7 +1024,7 @@ public sealed class EfActivityUpgradePlanStore(
         if (appliedStageIds.Count != 1 || !appliedStageIds.Contains(receipt.StageId))
             throw new ActivityUpgradeApplyException(422, "activity.upgrade.stage-invalid", "One exact stage must be applied per operation.");
         var stages = plan.Stages
-            .Select(x => appliedStageIds.Contains(x.StageId) ? x with { Status = ActivityUpgradeStageStatus.Applied } : x)
+            .Select(x => appliedStageIds.Contains(x.StageId) ? x with { Status = ActivityUpgradeStageStatus.Applied, ReceiptId = receipt.ReceiptId } : x)
             .ToArray();
         var awaitingStages = stages
             .Where(x => x.Status == ActivityUpgradeStageStatus.AwaitingPublication &&

@@ -3177,6 +3177,14 @@ describe("workflows module", () => {
     expect(container.textContent).toContain("Set: Scripting Tools");
     await click(buttonByText(container, "Discard"));
 
+    // The other starting point takes its label at its word, and the saved one brings the saved choices back.
+    const [everything, nothing] = container.querySelectorAll<HTMLInputElement>("input[type=radio]");
+    await click(availabilityCheckbox(container, "Run JavaScript"));
+    await click(nothing);
+    expect(availabilityCheckbox(container, "Run JavaScript").checked).toBe(false);
+    await click(everything);
+    expect(availabilityCheckbox(container, "Run JavaScript").checked).toBe(true);
+
     expect(buttonByText(container, "Save")?.getAttribute("aria-disabled")).toBe("true");
     await click(availabilityCheckbox(container, "Run JavaScript"));
     expect(container.textContent).toContain("You have unsaved changes.");

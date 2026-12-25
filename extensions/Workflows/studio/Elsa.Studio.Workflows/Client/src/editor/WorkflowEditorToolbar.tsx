@@ -2,7 +2,7 @@ import "./WorkflowEditorToolbar.css";
 import { createContext, type ReactNode } from "react";
 import { AlertTriangle, Check, LoaderCircle, MoreHorizontal, Network, Play, Redo2, Save, Undo2 } from "lucide-react";
 import { StatusChip, StudioButton, OverflowMenu, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
-import { StudioLink } from "../shared/StudioLink";
+import { StudioLink, type StudioLinkTarget } from "../shared/StudioLink";
 import type { WorkflowPublicationStatus } from "./useWorkflowEditorData";
 import { PublishActionButton, type WorkflowPublishMode } from "../publishing/PublishActionButton";
 
@@ -111,6 +111,8 @@ interface WorkflowEditorToolbarProps {
   onUndo(): void;
   onRedo(): void;
   onAutoLayout(): void;
+  /** Where `onBack` leads, when that is not the list. */
+  backTo?: StudioLinkTarget;
   onBack(): void;
   onSave(): void;
   onPublish(mode: WorkflowPublishMode): void;
@@ -133,7 +135,7 @@ export function WorkflowEditorToolbar(props: WorkflowEditorToolbarProps) {
       className="wf-workflow-toolbar"
       identity={
         <><StudioShellBreadcrumbs
-          items={[{ href: props.templateMode ? "/workflows/templates" : "/workflows/definitions", label: props.templateMode ? "Templates" : "Definitions" }]}
+          items={[props.backTo ?? { href: props.templateMode ? "/workflows/templates" : "/workflows/definitions", label: props.templateMode ? "Templates" : "Definitions" }]}
           current={props.name}
           renderLink={item => <StudioLink href={item.href} onClick={event => {
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

@@ -125,7 +125,7 @@ function firstPlan(applied: boolean): ActivityUpgradePlan {
       resultingDiff: { compatibility: "breaking", requiredBump: "major", behaviorChanged: true, summary: { breaking: 1, additive: 0, nonBehavioral: 0, warnings: 0 } }
     }, step("stage-workflow", 20)],
     stages: [
-      { stageId: "stage-child", order: 10, status: applied ? "applied" : "ready", stepIds: ["step-stage-child"], dependsOnStageIds: [] },
+      { stageId: "stage-child", order: 10, status: applied ? "applied" : "ready", receiptId: applied ? "receipt-child" : null, stepIds: ["step-stage-child"], dependsOnStageIds: [] },
       { stageId: "stage-workflow", order: 20, status: "awaitingPublication", stepIds: ["step-stage-workflow"], dependsOnStageIds: ["stage-child"] }
     ]
   };
@@ -135,7 +135,7 @@ function secondPlan(applied: boolean): ActivityUpgradePlan {
   return {
     ...planBase("plan-2", applied ? "applied" : "ready"),
     steps: [step("stage-workflow", 10)],
-    stages: [{ stageId: "stage-workflow", order: 10, status: applied ? "applied" : "ready", stepIds: ["step-stage-workflow"], dependsOnStageIds: [] }],
+    stages: [{ stageId: "stage-workflow", order: 10, status: applied ? "applied" : "ready", receiptId: applied ? "receipt-workflow" : null, stepIds: ["step-stage-workflow"], dependsOnStageIds: [] }],
     predecessorPlanId: "plan-1"
   };
 }

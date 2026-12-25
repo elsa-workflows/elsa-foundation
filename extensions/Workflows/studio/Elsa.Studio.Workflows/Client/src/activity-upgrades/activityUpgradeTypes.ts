@@ -130,6 +130,8 @@ export interface ActivityUpgradeStage {
   status: "ready" | "awaitingPublication" | "applied" | "blocked";
   stepIds: string[];
   dependsOnStageIds: string[];
+  /** Set once the stage is applied. */
+  receiptId?: string | null;
 }
 
 export interface ActivityUpgradePlanBinding {

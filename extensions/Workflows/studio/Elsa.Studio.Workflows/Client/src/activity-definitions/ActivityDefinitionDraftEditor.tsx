@@ -52,7 +52,7 @@ import "./activityDefinitionAuthoring.css";
 import { ActivityDefinitionAuthoringTabsHostContext } from "./activityDefinitionAuthoringTabsHost";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { WorkflowCanvasToolsHostContext, WorkflowEditorSaveStatus, WorkflowEditorToolbarFrame } from "../editor/WorkflowEditorToolbar";
-import { StudioLink } from "../shared/StudioLink";
+import { StudioLink, type StudioLinkTarget } from "../shared/StudioLink";
 import {
   canRedo,
   canUndo,
@@ -73,7 +73,7 @@ const ActivityGraphVariablesEditor = lazy(() => import("./graph/ActivityGraphImp
 type ManagementSection = "drafts" | "versions" | "overview" | "relationships";
 type DraftSourceVersion = { definitionId: string; versionId: string; providerKey: string; schemaVersion: string };
 
-export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context, definitionId, draftId, versionId, allowStartEditing = false, readOnly = false, openPublicationReviewOnMount = false, onManage, onDraftStarted, activityEditors, propertyEditors = [], expressionEditors = [], graphAuthoringPanels = [], inputEditors = [], recoverySettings, identity, workspaceContribution, onNavigationGuardChange, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
+export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context, definitionId, draftId, versionId, allowStartEditing = false, readOnly = false, openPublicationReviewOnMount = false, onManage, onDraftStarted, activityEditors, propertyEditors = [], expressionEditors = [], graphAuthoringPanels = [], inputEditors = [], recoverySettings, identity, workspaceContribution, onNavigationGuardChange, backTo, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
   agentWorkspace?: boolean;
   context: StudioEndpointContext;
   definitionId: string;
@@ -93,6 +93,8 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   identity?: StudioRuntimeIdentity;
   workspaceContribution?: ActivityDefinitionWorkspaceContribution;
   onNavigationGuardChange(blocked: boolean): void;
+  /** Where `onBack` leads, when that is not the list of definitions. */
+  backTo?: StudioLinkTarget;
   onBack(force?: boolean): void;
   onOpenDraft(definitionId: string, draftId: string): void;
   onOpenVersion(definitionId: string, versionId: string): void;
@@ -167,10 +169,10 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
     });
     onDraftStarted?.(draft);
     onOpenDraft(definitionId, draft.draftId);
-  }} blockAuthoringAllowed={designAuthoringAllowed} definitionDisplayName={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || undefined} definitionLabel={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || initialDraft.presentationLabel?.trim() || generatedDraftLabel(initialDraft)} activityEditors={activityEditors} propertyEditors={propertyEditors} expressionEditors={expressionEditors} graphAuthoringPanels={graphAuthoringPanels} inputEditors={inputEditors} recoverySettings={recoverySettings} identity={identity} workspaceContribution={workspaceContribution} onNavigationGuardChange={onNavigationGuardChange} onBack={onBack} onOpenDraft={onOpenDraft} onOpenVersion={onOpenVersion} onOpenStudioPath={onOpenStudioPath} />;
+  }} blockAuthoringAllowed={designAuthoringAllowed} definitionDisplayName={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || undefined} definitionLabel={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || initialDraft.presentationLabel?.trim() || generatedDraftLabel(initialDraft)} activityEditors={activityEditors} propertyEditors={propertyEditors} expressionEditors={expressionEditors} graphAuthoringPanels={graphAuthoringPanels} inputEditors={inputEditors} recoverySettings={recoverySettings} identity={identity} workspaceContribution={workspaceContribution} onNavigationGuardChange={onNavigationGuardChange} backTo={backTo} onBack={onBack} onOpenDraft={onOpenDraft} onOpenVersion={onOpenVersion} onOpenStudioPath={onOpenStudioPath} />;
 }
 
-function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialDraft, initialVersion, allowStartEditing, readOnly, openPublicationReviewOnMount, onManage, onDraftStarted, blockAuthoringAllowed, definitionDisplayName, definitionLabel, activityEditors, propertyEditors, expressionEditors, graphAuthoringPanels, inputEditors, recoverySettings, identity, workspaceContribution, onNavigationGuardChange, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
+function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialDraft, initialVersion, allowStartEditing, readOnly, openPublicationReviewOnMount, onManage, onDraftStarted, blockAuthoringAllowed, definitionDisplayName, definitionLabel, activityEditors, propertyEditors, expressionEditors, graphAuthoringPanels, inputEditors, recoverySettings, identity, workspaceContribution, onNavigationGuardChange, backTo, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
   agentWorkspace: boolean;
   context: StudioEndpointContext;
   initialDraft: ActivityDefinitionDraftView;
@@ -192,6 +194,8 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   identity?: StudioRuntimeIdentity;
   workspaceContribution?: ActivityDefinitionWorkspaceContribution;
   onNavigationGuardChange(blocked: boolean): void;
+  /** Where `onBack` leads, when that is not the list of definitions. */
+  backTo?: StudioLinkTarget;
   onBack(force?: boolean): void;
   onOpenDraft(definitionId: string, draftId: string): void;
   onOpenVersion(definitionId: string, versionId: string): void;
@@ -1099,7 +1103,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       <WorkflowEditorToolbarFrame
         className="ad-workbench-header"
         identity={<><StudioShellBreadcrumbs
-          items={[{ href: workspaceContribution?.homePath ?? (agentWorkspace ? "/agents" : "/workflows/activity-definitions"), label: workspaceContribution?.homeLabel ?? (agentWorkspace ? "Agents" : onManage ? "Activity Definitions" : "Activity Definition") }]}
+          items={[backTo ?? { href: workspaceContribution?.homePath ?? (agentWorkspace ? "/agents" : "/workflows/activity-definitions"), label: workspaceContribution?.homeLabel ?? (agentWorkspace ? "Agents" : onManage ? "Activity Definitions" : "Activity Definition") }]}
           current={draftHeaderTitle(definitionDisplayName, draft)}
           renderLink={item => <StudioLink href={item.href} aria-disabled={revisionSensitiveActionsBlocked || undefined} tabIndex={revisionSensitiveActionsBlocked ? -1 : undefined} onClick={event => {
             if (revisionSensitiveActionsBlocked) { event.preventDefault(); return; }

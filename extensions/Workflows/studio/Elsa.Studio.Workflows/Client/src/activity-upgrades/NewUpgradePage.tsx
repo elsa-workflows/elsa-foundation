@@ -22,14 +22,20 @@ import { useDefinitionNames } from "./useDefinitionNames";
 
 type Navigate = (path: string) => void;
 
-export function NewUpgradePage({ context, navigate, initial }: {
+export interface UpgradeChoice {
+  definitionId: string;
+  fromVersionId?: string | null;
+  toVersionId?: string | null;
+}
+
+export function NewUpgradePage({ context, navigate, choice, onChoose }: {
   context: StudioEndpointContext;
   navigate: Navigate;
-  initial: { definitionId: string; fromVersionId: string | null; toVersionId: string | null };
+  choice: UpgradeChoice;
+  onChoose(choice: UpgradeChoice): void;
 }) {
   const queryClient = useQueryClient();
-  const [definitionId, setDefinitionId] = useState(initial.definitionId);
-  const [chosen, setChosen] = useState({ from: initial.fromVersionId, to: initial.toVersionId });
+  const { definitionId } = choice;
   const definitions = useQuery({
     queryKey: [...activityDesignKeys.definitionCollections, "upgradeable"],
     queryFn: ({ signal }) => listUpgradeableDefinitions(context, signal)
@@ -44,8 +50,8 @@ export function NewUpgradePage({ context, navigate, initial }: {
   // Someone comes here after publishing a version, so the newest two are the likely choice.
   const all = versions.data ?? [];
   const targets = all.filter(version => isActivityDefinitionEnumValue(version.lifecycle, "Active"));
-  const to = chosen.to ?? targets.find(version => version.versionId !== chosen.from)?.versionId ?? "";
-  const from = chosen.from ?? all[all.findIndex(version => version.versionId === to) + 1]?.versionId ?? "";
+  const to = choice.toVersionId ?? targets.find(version => version.versionId !== choice.fromVersionId)?.versionId ?? "";
+  const from = choice.fromVersionId ?? all[all.findIndex(version => version.versionId === to) + 1]?.versionId ?? "";
   const failed = definitions.isError ? definitions : versions.isError ? versions : null;
 
   return <StudioDetailPage title="Activity upgrades" subject="activity upgrades"
@@ -57,17 +63,17 @@ export function NewUpgradePage({ context, navigate, initial }: {
       <StudioPageSection title="Activity" description="Activities with more than one published version.">
         {definitions.data.length === 0 ? <p>No activity has a second version to move to yet.</p> : <>
           <StudioField label="Activity">
-            <select value={definitionId} onChange={event => { setDefinitionId(event.target.value); setChosen({ from: null, to: null }); }}>
+            <select value={definitionId} onChange={event => onChoose({ definitionId: event.target.value })}>
               <option value="" disabled>Choose an activity</option>
               {definitions.data.map(({ definition }) => <option key={definition.definitionId} value={definition.definitionId}>{definition.displayName}</option>)}
             </select>
           </StudioField>
           {versions.data ? <div className="activity-upgrade-versions">
-            <StudioField label="From version"><select value={from} onChange={event => setChosen({ from: event.target.value, to })}>
+            <StudioField label="From version"><select value={from} onChange={event => onChoose({ definitionId, fromVersionId: event.target.value, toVersionId: to })}>
               <option value="" disabled>Choose a version</option>
               {all.map(version => <VersionOption key={version.versionId} version={version} disabled={version.versionId === to} />)}
             </select></StudioField>
-            <StudioField label="To version"><select value={to} onChange={event => setChosen({ from, to: event.target.value })}>
+            <StudioField label="To version"><select value={to} onChange={event => onChoose({ definitionId, fromVersionId: from, toVersionId: event.target.value })}>
               <option value="" disabled>Choose a version</option>
               {targets.map(version => <VersionOption key={version.versionId} version={version} disabled={version.versionId === from} />)}
             </select></StudioField>
@@ -132,7 +138,7 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
   return <>
     <StudioPageSection title="Used by" description="Choose what to upgrade. A published version stays as it is and gets a new draft. Workflows that changed since the server last started may be missing here.">
       {usage.isError ? <StudioAlert tone="danger"><div className="studio-page-alert">
-        <span>The usages could not be loaded. {upgradeErrorMessage(usage.error, "list them")}</span>
+        <span>{upgradeErrorMessage(usage.error, "list what uses this version")}</span>
         <StudioButton disabled={usage.isFetching} onClick={() => void usage.refetch()}>Try again</StudioButton>
       </div></StudioAlert> : null}
       {usage.isPending ? <p role="status">Loading usages…</p> : null}
@@ -144,16 +150,17 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
         <StudioListContainer role="list">
           {users.map(user => {
             const name = names.get(user.owner.definitionId);
+            const needed = !selected.includes(user) && selected.some(item => item.path.some(between => (between.draftId ?? between.versionId) === user.root.id));
             const through = user.path.map(item => names.get(item.definitionId)?.name).filter(Boolean).join(", ");
             return <StudioListRow key={user.key} className="activity-upgrade-user"
               title={<StudioCheckboxField label={name?.name ?? user.owner.definitionId} disabled={name?.readOnly} checked={selected.includes(user)}
                 onChange={checked => select(checked ? [...selected.map(item => item.key), user.key] : selected.filter(item => item !== user).map(item => item.key))} />}
-              subtitle={`${describeUser(user)}${through ? `, through ${through}` : ""}${name?.readOnly ? ". It comes from an installed package, so it can't be changed here." : ""}`} />;
+              subtitle={`${describeUser(user)}${through ? `, through ${through}` : ""}${name?.readOnly ? ". It comes from an installed package, so it can't be changed here." : needed ? ". Gets upgraded too, because something you chose uses it." : ""}`} />;
           })}
         </StudioListContainer>
       </> : null}
     </StudioPageSection>
-    {error ? <StudioAlert tone="danger">The upgrade could not be prepared. {error}</StudioAlert> : null}
+    {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
     {users.length > 0 ? <div className="studio-page-actions">
       <StudioButton variant="primary" aria-disabled={checking || selected.length === 0} onClick={() => { if (!checking && selected.length > 0) void review(); }}>
         {checking ? "Preparing…" : "Review upgrade"}

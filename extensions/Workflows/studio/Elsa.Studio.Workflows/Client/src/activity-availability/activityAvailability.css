@@ -40,5 +40,10 @@
 }
 .activity-availability-row > p:has(+ div) { -webkit-line-clamp: none; }
 .activity-availability-row > p:empty { display: none; }
-.activity-availability-details { display: grid; gap: var(--studio-space-2); }
+.activity-availability-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); }
 .activity-availability-row pre { overflow-x: auto; }
+
+@media (width <= 30rem) {
+  .activity-availability-row > .studio-status-chip { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  .activity-availability-row > .studio-icon-button { grid-row: 1; }
+}

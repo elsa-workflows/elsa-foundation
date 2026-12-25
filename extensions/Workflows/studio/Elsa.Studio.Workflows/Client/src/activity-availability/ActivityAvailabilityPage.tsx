@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useStudioUnsavedChanges, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, useStudioUnsavedChanges, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import {
   StudioButton, StudioCheckboxField, StudioDetailPage, StudioListContainer, StudioListRow, StudioPageSection, StudioRadioGroup
 } from "@elsa-workflows/studio-ui";
@@ -64,12 +64,12 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
     onRefresh={async () => { await Promise.all([settingsQuery.refetch(), diagnosticsQuery.refetch(), catalogQuery.refetch()]); }}
     save={{
       dirty, saving, onSave: save,
-      error: saveMutation.isError ? "The changes could not be saved. They are still on this page, so you can try again." : null,
+      error: saveMutation.isError ? saveErrorMessage(saveMutation.error) : null,
       onDiscard: () => { setEdited(null); saveMutation.reset(); }
     }}>
     {settings && diagnostics ? <>
-      <StudioPageSection title="Starting point">
-        <StudioRadioGroup label="Starting point" value={draft.mode} onChange={mode => setEdited({ ...draft, mode })} options={[
+      <StudioPageSection title="Starting point" description="Another starting point clears the choices below.">
+        <StudioRadioGroup label="Starting point" value={draft.mode} onChange={mode => setEdited(mode === saved.mode ? saved : { mode, activityTypes: [], sets: [] })} options={[
           { value: "AllExcept", label: "Every activity is available, except the ones you turn off" },
           { value: "Only", label: "No activity is available, except the ones you turn on" }
         ]} />
@@ -89,6 +89,12 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
       <ActivityAvailabilityList diagnostics={diagnostics} catalog={catalogQuery.data?.activities} draft={draft} onChange={setEdited} />
     </> : null}
   </StudioDetailPage>;
+}
+
+function saveErrorMessage(error: unknown) {
+  return error instanceof StudioHttpError && [401, 403].includes(error.status)
+    ? "You don't have permission to change activity availability."
+    : "The changes could not be saved. They are still on this page, so you can try again.";
 }
 
 /** The row stays until the change is saved, so that the removal can be undone and the focus isn't lost. */
