@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { StatusChip, StudioAlert, StudioButton, StudioField, StudioPageSection, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { FactTable } from "../FactTable";
 import { cleanUp, type CleanupReport, type RetentionPolicy } from "./moduleManagementApi";
@@ -23,6 +23,9 @@ export function PackageCleanupSection({ actions: { api, registry, canManage, run
   onCountChange?(count: string): void;
 }) {
   const [report, setReport] = useState<CleanupReport | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  // The result appears below the button, often outside the visible part of the page.
+  useEffect(() => { if (report) resultRef.current?.scrollIntoView?.({ block: "nearest" }); }, [report]);
   const keepsAll = count === "";
   const blocked = busy || dirty || keepsAll;
   const deletable = report?.mode === "Preview" ? report.candidates.filter(item => item.classification === "Eligible") : [];
@@ -51,7 +54,7 @@ export function PackageCleanupSection({ actions: { api, registry, canManage, run
     <StudioField label="Old versions to keep of each package" description={onCountChange ? "Leave this empty to keep them all. Save a change before you preview the cleanup." : undefined}>
       <input inputMode="numeric" value={count} readOnly={!onCountChange} placeholder="All" onChange={event => onCountChange?.(event.target.value.trim())} />
     </StudioField>
-    {report && !dirty ? <div className="package-cleanup-report" role="region" aria-label="Cleanup result">
+    {report && !dirty ? <div ref={resultRef} className="package-cleanup-report" role="region" aria-label="Cleanup result">
       <StudioAlert tone={report.mode === "Preview" ? ready ? "info" : "warning" : report.status === "Completed" ? "success" : "warning"}>{summaryOf(report, deletable.length)}</StudioAlert>
       {report.candidates.length ? <FactTable label="Cleanup result" headers={["Package", "Version", "Result"]}
         rows={report.candidates.map(item => [item.install.packageId, item.install.version, <Outcome report={report} item={item} />])} /> : null}
@@ -73,6 +76,7 @@ function isReady(report: CleanupReport) {
 
 function summaryOf(report: CleanupReport, deletable: number) {
   if (report.mode === "Preview") {
+    if (report.diagnostics.some(item => item.code === "EnrollmentRequired")) return "Cleanup is not set up yet. An administrator must first prepare the package store on the Studio host.";
     if (!isReady(report)) return "Studio can't clean up safely, because it does not know for sure which versions are in use. Ask an administrator to look at the technical details.";
     return deletable ? `${versions(deletable)} can be deleted. Nothing is deleted yet.` : "There is nothing to clean up.";
   }

@@ -11,7 +11,8 @@
 }
 
 /* The switch is made for the head of a small panel. Here it is a control of the page. */
-.studio-collection-views { max-width: 100%; overflow-x: auto; }
+/* The padding leaves room for the focus ring, which scrolling would cut off. */
+.studio-collection-views { max-width: 100%; margin: -4px; padding: 4px; overflow-x: auto; }
 
 .studio-collection-views .studio-peer-view-switch button {
   min-height: var(--studio-control-height);

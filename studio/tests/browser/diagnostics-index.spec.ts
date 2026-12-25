@@ -4,7 +4,8 @@ const destinations = [
   ["Console", "/diagnostics/console"],
   ["Structured logs", "/diagnostics/structured-logs"],
   ["OpenTelemetry", "/diagnostics/open-telemetry"],
-  ["Database audit", "/diagnostics/audit"]
+  ["Database audit", "/diagnostics/audit"],
+  ["Module load status", "/diagnostics/modules"]
 ] as const;
 
 for (const theme of ["light", "dark"] as const) {

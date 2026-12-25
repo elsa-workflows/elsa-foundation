@@ -4,7 +4,7 @@ import { defaultStudioHostId, useStudioRouteLocation, type ElsaStudioModuleApi, 
 import { StudioAlert, StudioCollectionPage } from "@elsa-workflows/studio-ui";
 import { settingsPathFor } from "../settings/settingsPaths";
 import { ModuleDetailPage } from "./ModuleDetailPage";
-import { hostLabels, hostViews, notConnected } from "./moduleManagementApi";
+import { hostViews, notConnected } from "./moduleManagementApi";
 import { ModuleStatusChip } from "../ModuleStatusChip";
 import { useHostRegistry } from "./useHostRegistry";
 import "./modules.css";
@@ -42,7 +42,7 @@ export function ModulesPage({ api, navigate }: { api: ElsaStudioModuleApi; navig
     filters={sources.length > 1 ? [{ label: "Source", value: source, onChange: setSource, options: sources.map(value => ({ value, label: value })) }] : []}
     onOpen={module => navigate(`${modulesPath}/${hostId}/${encodeURIComponent(module.id)}`)}
     notice={problems.length ? <StudioAlert tone="warning">{problems.map((item, index) => <div key={index}>{item.reason}</div>)}</StudioAlert> : undefined}
-    empty={{ icon: <Boxes size={20} />, ...(unconnected ? notConnected : { description: `${hostLabels[hostId]} has no modules.` }) }}
+    empty={{ icon: <Boxes size={20} />, ...(unconnected ? notConnected : { description: hostId === "server" ? "The server has no modules." : "Studio has no modules." }) }}
     columns={[
       { id: "name", header: "Name", render: module => module.name },
       { id: "status", header: "Status", kind: "status", render: module => <ModuleStatusChip status={module.status} /> },

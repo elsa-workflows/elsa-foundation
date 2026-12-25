@@ -45,7 +45,8 @@ describe("diagnostics", () => {
       ["OpenTelemetry", "/diagnostics/open-telemetry"],
       ["Structured logs", "/diagnostics/structured-logs"],
       ["Console", "/diagnostics/console"],
-      ["Database audit", "/diagnostics/audit"]
+      ["Database audit", "/diagnostics/audit"],
+      ["Module load status", "/diagnostics/modules"]
     ];
     expect(links.map(link => link.getAttribute("href"))).toEqual(expectedEntries.map(([, path]) => path));
     for (const [label, path] of expectedEntries) {
@@ -74,7 +75,7 @@ describe("diagnostics", () => {
     const { container, unmount } = await renderDiagnosticsWithNavigation(stubApi(), filtered);
 
     const links = Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"));
-    expect(links.map(link => link.getAttribute("href"))).toEqual(["/diagnostics/anonymous"]);
+    expect(links.map(link => link.getAttribute("href"))).toEqual(["/diagnostics/anonymous", "/diagnostics/modules"]);
     expect(links[0].textContent).toContain("Anonymous tool");
     expect(container.textContent).not.toContain("Missing feature");
     expect(container.textContent).not.toContain("Hidden child");
@@ -94,7 +95,8 @@ describe("diagnostics", () => {
     const links = Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"));
     expect(links.map(link => link.getAttribute("href"))).toEqual([
       "/diagnostics/audit-tools",
-      "/diagnostics/audit-tools/events"
+      "/diagnostics/audit-tools/events",
+      "/diagnostics/modules"
     ]);
     expect(links[0].textContent).toContain("Audit tools");
     expect(links[1].textContent).toContain("Event index");
@@ -102,7 +104,7 @@ describe("diagnostics", () => {
     await unmount();
   });
 
-  it("shows the no-links state only for an empty filtered candidate set and keeps widgets visible", async () => {
+  it("leaves out a tool that the user may not open and keeps widgets visible", async () => {
     function Widget() {
       return <div>Widget remains available</div>;
     }
@@ -118,10 +120,8 @@ describe("diagnostics", () => {
     });
     const { container, unmount } = await renderDiagnosticsWithNavigation(api, filtered);
 
-    expect(container.textContent).toContain("There are no diagnostic tools that you can open.");
     expect(container.textContent).toContain("Widget remains available");
     expect(container.textContent).not.toContain("Restricted recorder");
-    expect(container.textContent).not.toMatch(/backend.*(unavailable|outage|down)|no (logs|traces|data) available/i);
 
     await unmount();
   });
@@ -215,9 +215,9 @@ describe("diagnostics", () => {
 
   it("puts the modules that did not load first", async () => {
     const { container, unmount } = await renderComponent(<ModuleLoadStatusPage api={stubApi({ diagnostics: [
-      { moduleId: "Elsa.Fine", status: "loaded", reason: "Loaded." }, { moduleId: "Acme.Old", status: "incompatible", reason: "Needs another version." }
+      { moduleId: "Elsa.Fine", status: "available", reason: "Accepted." }, { moduleId: "Elsa.Fine", status: "loaded", reason: "Loaded." }, { moduleId: "Acme.Old", status: "incompatible", reason: "Needs another version." }
     ] })} />);
-    expect(Array.from(container.querySelectorAll("tbody tr"), row => row.textContent)).toEqual(["Acme.OldIncompatibleNeeds another version.", "Elsa.FineLoadedLoaded."]);
+    expect(Array.from(container.querySelectorAll("tbody tr"), row => row.textContent)).toEqual(["Acme.OldIncompatibleNeeds another version.", "Elsa.FineLoaded—"]);
     await unmount();
   });
 });

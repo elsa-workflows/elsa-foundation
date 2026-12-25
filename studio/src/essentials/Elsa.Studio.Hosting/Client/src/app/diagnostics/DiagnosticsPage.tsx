@@ -2,29 +2,30 @@ import React, { useEffect, useState } from "react";
 import { StudioAlert, StudioPage, StudioPageHeader, StudioPageSection } from "@elsa-workflows/studio-ui";
 import type { ElsaStudioModuleApi, StudioDiagnosticsWidgetContribution, StudioDiagnosticsWidgetState, StudioNavigationContribution } from "../../sdk";
 import { getHealthErrorMessage } from "../hooks/useHostHealth";
-import { NavigationIcon } from "../navigation/NavigationIcon";
 import { NavigationLink } from "../navigation/NavigationLink";
 import { getDiagnosticDestinations } from "../navigation/studioNavigation";
 import "./DiagnosticsPage.css";
 
+const moduleLoadStatus = {
+  id: "module-load-status", path: "/diagnostics/modules", label: "Module load status",
+  description: "See which modules Studio loaded, and why one is missing."
+};
+
 /** Leads to the diagnostic tools that the user may open, and shows the widgets that modules add. */
 export function DiagnosticsPage({ api, navigation, navigate }: { api: ElsaStudioModuleApi; navigation: StudioNavigationContribution[]; navigate(path: string): void }) {
-  const tools = getDiagnosticDestinations(navigation);
+  const tools: Pick<StudioNavigationContribution, "id" | "path" | "label" | "description">[] = [...getDiagnosticDestinations(navigation), moduleLoadStatus];
   const widgets = api.diagnosticsWidgets.list().sort((a, b) => (a.order ?? 500) - (b.order ?? 500) || a.title.localeCompare(b.title));
 
   return <StudioPage aria-label="Diagnostics">
     <StudioPageHeader headingLevel={2} title="Diagnostics" description="Find out what the server and Studio are doing, and why something went wrong." />
-    {tools.length ? <ul className="diagnostics-tools">
+    <ul className="diagnostics-tools">
       {tools.map(tool => <li key={tool.id}>
         <NavigationLink path={tool.path} onNavigate={navigate}>
-          {tool.icon ? <NavigationIcon item={tool} size={20} /> : null}
-          <span>
-            <strong>{tool.label}</strong>
-            {tool.description ? <span>{tool.description}</span> : null}
-          </span>
+          <strong>{tool.label}</strong>
+          {tool.description ? <span>{tool.description}</span> : null}
         </NavigationLink>
       </li>)}
-    </ul> : <p role="status">There are no diagnostic tools that you can open.</p>}
+    </ul>
     {widgets.map(widget => <StudioPageSection key={widget.id} title={widget.title}>
       <WidgetBoundary><DiagnosticsWidget widget={widget} /></WidgetBoundary>
     </StudioPageSection>)}

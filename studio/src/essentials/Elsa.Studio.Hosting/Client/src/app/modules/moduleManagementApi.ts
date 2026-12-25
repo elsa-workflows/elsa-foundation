@@ -10,6 +10,8 @@ import {
 import { isPermissionDenied } from "../hostControlPermissions";
 
 export const hostLabels: Record<StudioHostId, string> = { server: "Server", studio: "Studio" };
+/** The hosts inside a sentence. */
+export const hostNames: Record<StudioHostId, string> = { server: "the server", studio: "Studio" };
 export const hostViews = [{ id: "server", label: hostLabels.server }, { id: "studio", label: hostLabels.studio }];
 
 /** What a host has installed and how it gets packages. The two hosts answer in different shapes; the pages see only this one. */
@@ -37,7 +39,7 @@ export interface InstalledModule {
   manifest?: unknown;
 }
 
-export interface ModuleContribution { id: string; type: string; label: string; status: string }
+export interface ModuleContribution { label: string; status: string }
 export interface PackageDependency { id: string; versionRange: string; group?: string | null }
 export interface ModuleDiagnostic { source: string; status: string; reason: string }
 export interface UploadedPackage { fileName: string; size: number; lastWriteTimeUtc: string }
@@ -155,7 +157,7 @@ function fromServer({ modules, ...registry }: ServerRegistryResponse): HostRegis
     modules: sorted(modules.map((module): InstalledModule => ({
       id: module.id, name: module.displayName, version: module.version, status: module.status, compatibility: module.compatibility,
       ...(module.sourceKind === "package" ? packageFacts(module) : { source: null, dependencies: [] }),
-      contributions: module.features.map(feature => ({ id: feature.id, type: "feature", label: feature.displayName, status: feature.enabled ? "enabled" : "disabled" })),
+      contributions: module.features.map(feature => ({ label: feature.displayName, status: feature.enabled ? "enabled" : "disabled" })),
       // The server repeats a feature's problem on its module.
       diagnostics: module.diagnostics,
       manifest: manifestOf(module)
@@ -164,7 +166,8 @@ function fromServer({ modules, ...registry }: ServerRegistryResponse): HostRegis
 }
 
 const common = ({ dropFolderPackages, feeds, retentionPolicy, capabilities, diagnostics }: RegistryResponse) =>
-  ({ uploads: dropFolderPackages, feeds, retentionPolicy, capabilities, diagnostics });
+  // A configured feed may say "every package" with only an asterisk.
+  ({ uploads: dropFolderPackages, feeds: feeds.map(feed => ({ ...feed, includeAll: feed.includeAll || feed.includePatterns.includes("*") })), retentionPolicy, capabilities, diagnostics });
 const packageFacts = (item: PackageResponse) =>
   ({ source: item.sourceName || item.feedName || "Unknown source", folder: item.installPath, dependencies: item.dependencies });
 const manifestOf = (item: PackageResponse) => item.manifest?.content ?? item.manifest?.text ?? undefined;

@@ -115,6 +115,16 @@ describe("package feeds", () => {
     for (const action of ["New feed", "Upload packages", "Preview cleanup", "Save"]) expect(page.button(action)).toBeUndefined();
   });
 
+  it("shows a feed whose only pattern is an asterisk as a feed with all packages", async () => {
+    const registry = await (await answers[`GET ${studioPath}/registry`]()).json();
+    answers[`GET ${studioPath}/registry`] = () => Response.json({ ...registry, feeds: [{ ...feed("Local"), trust: "Trusted", includePatterns: ["*"] }] });
+    const page = await open(studioFeeds);
+    expect(page.rows()[0]).toContain("Local https://acme.example/index.json All Trusted");
+    await page.click("Actions for Local");
+    await page.click("Edit");
+    expect(page.text()).not.toContain("Packages (required)");
+  });
+
   it("keeps the keyboard focus on the host that the user switches to", async () => {
     const page = await open("/settings/package-feeds");
     await page.click("Studio");
@@ -252,13 +262,20 @@ describe("package feeds", () => {
 
     it.each<Partial<CleanupReport>>([
       { inventoryComplete: false }, { enrollmentEpoch: null }, { rootIdentity: null },
-      { protectionKnowledge: "Unknown", diagnostics: [{ code: "EnrollmentRequired", message: "No complete enrollment" }] }
+      { protectionKnowledge: "Unknown", diagnostics: [{ code: "GraphUseUnknown", message: "" }] }
     ])("offers no deletion when Studio can't be sure what is in use: %j", async overrides => {
       answers[`POST ${studioPath}/prune`] = () => Response.json(report(overrides));
       const page = await open(studioFeeds);
       await page.click("Preview cleanup");
       expect(page.text()).toContain("Studio can't clean up safely");
       expect(page.button("Delete 1 version")).toBeUndefined();
+    });
+
+    it("says that an administrator must first set up cleanup", async () => {
+      answers[`POST ${studioPath}/prune`] = () => Response.json(report({ protectionKnowledge: "Unknown", candidates: [], diagnostics: [{ code: "EnrollmentRequired", message: "EnrollmentRequired" }] }));
+      const page = await open(studioFeeds);
+      await page.click("Preview cleanup");
+      expect(page.text()).toContain("Cleanup is not set up yet.");
     });
 
     it("can clean up after a process that stopped without ending its use of a package", async () => {

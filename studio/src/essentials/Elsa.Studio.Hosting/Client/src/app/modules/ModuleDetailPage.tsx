@@ -3,7 +3,7 @@ import type { StudioHostId } from "../../sdk";
 import { StudioDetailPage, StudioFactList, StudioPageSection, StudioShellBreadcrumbs, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { NavigationLink } from "../navigation/NavigationLink";
 import { FactTable } from "../FactTable";
-import { hostLabels, type InstalledModule } from "./moduleManagementApi";
+import { hostLabels, hostNames, type InstalledModule } from "./moduleManagementApi";
 import { ModuleStatusChip } from "../ModuleStatusChip";
 
 export function ModuleDetailPage({ hostId, module, loading, error, onRefresh, listPath, navigate }: {
@@ -39,12 +39,12 @@ function ModuleSections({ hostId, module }: { hostId: StudioHostId; module: Inst
         <Fact label="Installed on" value={hostLabels[hostId]} />
         <Fact label="Source" value={module.source ?? "Built in"} />
         <Fact label="Folder" value={module.folder} />
-        {module.compatibility === "incompatible" ? <Fact label="Compatibility" value={`Made for another version of ${hostLabels[hostId]}`} /> : null}
+        {module.compatibility === "incompatible" ? <Fact label="Compatibility" value={`Made for another version of ${hostNames[hostId]}`} /> : null}
       </StudioFactList>
     </StudioPageSection>
-    {module.contributions.length ? <StudioPageSection title="Contents" description={`What this module adds to ${hostLabels[hostId]}.`}>
-      <FactTable label="Contents" headers={["Name", "Kind", "Status"]}
-        rows={module.contributions.map(item => [item.label, item.type, <ModuleStatusChip status={item.status} />])} />
+    {module.contributions.length ? <StudioPageSection title="Contents" description={`What this module adds to ${hostNames[hostId]}.`}>
+      <FactTable label="Contents" headers={["Name", "Status"]}
+        rows={module.contributions.map(item => [item.label, <ModuleStatusChip status={item.status} />])} />
     </StudioPageSection> : null}
     {module.dependencies.length ? <StudioPageSection title="Dependencies">
       <FactTable label="Dependencies" headers={["Package", "Versions", "Framework"]}
