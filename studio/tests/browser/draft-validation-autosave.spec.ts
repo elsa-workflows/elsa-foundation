@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { expectNoIssues, issueList, issuesToggle, openIssues, saveStatus } from "../workflowEditor";
+import { editorViews, expectNoIssues, issueList, issuesToggle, openIssues, saveStatus } from "../workflowEditor";
 
 async function reads(page: Page) {
   return page.evaluate(() => (window as Window & { staleValidationReads?: boolean[] }).staleValidationReads ?? []);
@@ -66,13 +66,14 @@ test("an issue wraps without horizontal overflow on a phone", async ({ page }) =
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
-for (const [where, width, composition] of [["on a wide screen", 1440, ""], ["on a phone", 390, ""], ["in a BPMN process", 1440, "&composition=bpmn&run-layout"]] as const) {
+for (const [where, width, composition] of [["on a wide screen", 1440, ""], ["on a phone", 390, ""], ["from another tab on a phone", 390, ""], ["in a BPMN process", 1440, "&composition=bpmn&run-layout"]] as const) {
   test(`choosing an issue brings its activity back into view (${where})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`/?mode=activity-duplicate-editor&stale-validations=normal${composition}`);
     const node = page.locator(".wf-canvas .react-flow__node").filter({ hasText: "Send Invoice" });
     await expect(node).toBeInViewport();
     await panAway(page, node);
+    if (where.startsWith("from another tab")) await editorViews(page).getByRole("tab", { name: "Variables", exact: true }).click();
     await (await openIssues(page)).getByRole("button").click();
     await expect(page.getByRole("complementary", { name: "Inspector", exact: true })).toBeVisible();
     await expect(node).toBeInViewport({ ratio: 0.99 });

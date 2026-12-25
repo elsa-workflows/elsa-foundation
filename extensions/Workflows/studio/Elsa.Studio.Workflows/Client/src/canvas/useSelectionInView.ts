@@ -2,13 +2,41 @@ import { useEffect, useRef, type RefObject } from "react";
 import type { Node, ReactFlowInstance } from "@xyflow/react";
 import { graphFitViewOptions } from "./useGraphViewport";
 
+type CanvasInstance<TNode extends Node> = Pick<ReactFlowInstance<TNode>, "fitView" | "getZoom">;
+
+function showNode<TNode extends Node>(instance: CanvasInstance<TNode>, id: string) {
+  const zoom = instance.getZoom();
+  void instance.fitView({ nodes: [{ id }], minZoom: zoom, maxZoom: zoom });
+}
+
+/**
+ * Shows a node on a canvas that can still be opening, or becoming smaller above the sheet of a phone. A node that isn't
+ * on the canvas, such as the container it shows, changes nothing.
+ */
+export function showNodeWhenSettled<TNode extends Node>(canvas: HTMLElement, instance: CanvasInstance<TNode> & Pick<ReactFlowInstance<TNode>, "getNode">, id: string) {
+  // A canvas that the user left again never gets a size.
+  const deadline = performance.now() + 1000;
+  let previous = "";
+  const check = () => {
+    const { width, height } = canvas.getBoundingClientRect();
+    const size = `${width}x${height}`;
+    if (width && height && size === previous) {
+      if (instance.getNode(id)) showNode(instance, id);
+    } else if (performance.now() < deadline) {
+      previous = size;
+      requestAnimationFrame(check);
+    }
+  };
+  requestAnimationFrame(check);
+}
+
 /**
  * A canvas that becomes smaller, such as above the sheet of a phone, keeps its top left corner. This brings the
  * selection back into view when that cut something off it, and the diagram when none of it is left to see. What the user
  * had moved out of view before stays there.
  */
 export function useSelectionInView<TNode extends Node>(canvasRef: RefObject<HTMLElement | null>,
-  instance: Pick<ReactFlowInstance<TNode>, "fitView" | "getZoom"> | null, selectedNodeId: string | null) {
+  instance: CanvasInstance<TNode> | null, selectedNodeId: string | null) {
   // One observer across selections: a tap on a phone selects an activity and makes the canvas smaller at once.
   const selectedNodeIdRef = useRef(selectedNodeId);
   selectedNodeIdRef.current = selectedNodeId;
@@ -32,8 +60,7 @@ export function useSelectionInView<TNode extends Node>(canvasRef: RefObject<HTML
         before = after;
         const selectedId = selectedNodeIdRef.current;
         const selected = nodes.find(node => node.dataset.id === selectedId);
-        const zoom = instance.getZoom();
-        if (selected && areaNow(selected) < areaBefore(selected)) void instance.fitView({ nodes: [{ id: selectedId! }], minZoom: zoom, maxZoom: zoom });
+        if (selected && areaNow(selected) < areaBefore(selected)) showNode(instance, selectedId!);
         else if (nodes.some(areaBefore) && !nodes.some(areaNow)) void instance.fitView(graphFitViewOptions);
       });
     });

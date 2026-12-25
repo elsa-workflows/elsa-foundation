@@ -2,6 +2,7 @@ import "./WorkflowEditor.css";
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
 import type { StudioLinkTarget } from "../shared/StudioLink";
 import { captureCanvasFocusIntent, type CanvasFocusIntent } from "../canvas/useGraphCanvasInteractions";
+import { showNodeWhenSettled } from "../canvas/useSelectionInView";
 
 import { useWorkflowNativeBlockCommit } from "../blocks/useWorkflowNativeBlockCommit";
 import type { GraphAuthoringView } from "../canvas/GraphAuthoringView";
@@ -1223,14 +1224,8 @@ export function WorkflowEditor({
       setValidationFocus({ nodeId: targetNodeId, inputKey: targetPath.referenceKey, request: ++validationFocusRequest.current });
     }
     const canvasNodeId = repairVariableReference(targetNodeId);
-    // The user can have moved the canvas away from the activity. The sheet that a phone opens over the canvas makes it
-    // smaller first, which React Flow knows one frame later.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      // The container that the canvas shows has no node of its own there.
-      if (!reactFlowInstance || !canvasNodeId || !reactFlowInstance.getNode(canvasNodeId)) return;
-      const zoom = reactFlowInstance.getZoom();
-      void reactFlowInstance.fitView({ nodes: [{ id: canvasNodeId }], minZoom: zoom, maxZoom: zoom });
-    }));
+    // The user can have moved the canvas away from the activity.
+    if (canvasNodeId && canvasRef.current && reactFlowInstance) showNodeWhenSettled(canvasRef.current, reactFlowInstance, canvasNodeId);
   }, [draft?.state.rootActivity, catalogByVersion, reactFlowInstance, repairVariableReference]);
 
   // Spec 1222 FR-021/FR-022: a committed variable rename updates the scripts that read the variable and lists the
