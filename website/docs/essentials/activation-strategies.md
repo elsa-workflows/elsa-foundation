@@ -1,0 +1,81 @@
+# Activation strategies
+
+An activation strategy decides whether a workflow can start while another run is active. Without one, every start creates a run.
+
+| Strategy | At most one active run per | Needs a correlation id |
+|---|---|---|
+| `Singleton` | Workflow | No |
+| `CorrelatedSingleton` | Workflow and correlation id | Yes |
+| `Correlation` | Correlation id, across all workflows that use `Correlation` | Yes |
+
+The rule holds across all hosts of a cluster: when two hosts start the same singleton at the same moment, one run starts and the other start is refused. It applies per tenant, and to all versions of the workflow together.
+
+## Setting the strategy
+
+Set it in the workflow definition:
+
+```json
+"strategyOptions": {
+  "activationStrategyType": "Singleton"
+}
+```
+
+The choice is part of the published workflow: changing it takes a new published version.
+
+## Which runs count
+
+Only runs that started under the same strategy block a new start. Runs from before you switched the strategy on do not count, and neither do test runs.
+
+A run counts until it completes, faults or is cancelled. A run that waits, for example for an event, is active. So is a run that the engine set aside after a failure of its own: resume or cancel it to make room for a new one.
+
+## When a start is refused
+
+| Start | Answer |
+|---|---|
+| Execute API | `409` with `reason: "AlreadyRunning"` and the active run in `activeWorkflowExecutionId` |
+| Request to an HTTP Endpoint | `409` |
+
+A refused start leaves no run behind and is not started later. Repeating a start with the `idempotencyKey` of a run that did start answers `Duplicate` with that run, as it does for every workflow.
+
+Pass the correlation id in the body of the Execute request. A strategy that needs one refuses a start without it with `400`:
+
+```json
+{ "inputs": { "orderId": 42 }, "correlationId": "order-42" }
+```
+
+## Where a strategy does not apply
+
+Publishing fails when the strategy could not hold:
+
+- The host does not have the strategy.
+- The workflow is [`Ephemeral`](persistence-modes.md), because other hosts cannot see a run in memory.
+- The strategy needs a correlation id and the workflow starts from a Timer, a Cron or an HTTP Endpoint, which carry none.
+
+> **Not covered yet:** runs started by a Timer, a Cron, an event, a standalone trigger or **Dispatch Workflow** do not follow the strategy. They always start, and they do not block other starts.
+
+## Write your own strategy
+
+A strategy turns a start into a key. The engine allows one active run per key, so a strategy never has to look for active runs itself. This one groups workflows by the part of the correlation id before the first dash:
+
+```csharp
+public sealed class CustomerStrategy : IWorkflowActivationStrategy
+{
+    public string Alias => "Acme.Customer";
+    public string DisplayName => "One per customer";
+    public string Description => "Only one run can be active at a time for each customer.";
+    public bool RequiresCorrelationId => true;
+    public string GetExclusiveKey(WorkflowActivationContext context) => context.CorrelationId!.Split('-')[0];
+}
+```
+
+Register it on every host:
+
+```csharp
+services.AddSingleton<IWorkflowActivationStrategy, CustomerStrategy>();
+```
+
+Workflows store the alias. Do not rename it while runs are active, or those runs no longer block new ones.
+
+---
+
+[Edit this page on GitHub](https://github.com/elsa-workflows/elsa-foundation/edit/main/website/docs/essentials/activation-strategies.md).

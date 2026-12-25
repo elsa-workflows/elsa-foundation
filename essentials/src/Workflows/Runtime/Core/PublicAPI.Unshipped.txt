@@ -8185,3 +8185,24 @@ static Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxItem.CreateStan
 static Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult.operator !=(Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult? left, Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult.operator ==(Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult? left, Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult? right) -> bool
 static readonly Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaimTransitions.RetryDelay -> System.TimeSpan
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Alias.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Description.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.DisplayName.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.GetExclusiveKey(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext! context) -> string!
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.RequiresCorrelationId.get -> bool
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext!
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.CorrelationId.get -> string?
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.CorrelationId.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.Deconstruct(out string! DefinitionId, out string? CorrelationId) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.DefinitionId.get -> string!
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.DefinitionId.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? other) -> bool
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.WorkflowActivationContext(string! DefinitionId, string? CorrelationId) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable.ActivationStrategy.get -> string?
+override Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.ToString() -> string!
+static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? right) -> bool
+static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? right) -> bool

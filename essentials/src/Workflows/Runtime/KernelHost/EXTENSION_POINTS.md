@@ -49,6 +49,15 @@ module's availability reason for the pinned activity version.
 - **Extend:** `services.AddSingleton<IRuntimeDurableValueStorageDriver, MyDriver>()` on every host. Two drivers under one
   key fail the start. The [migration guide](../../../../../docs/migration/elsa3-storage-drivers.md#port-a-custom-driver) has an example.
 
+### `IWorkflowActivationStrategy` *(Core contract — `Elsa.Workflows.Runtime.Core`; built-ins here)*
+- **Kind:** Fan-in by alias. A workflow names one strategy in `strategyOptions.activationStrategyType`; without one, every start runs.
+- **Signature:** `Alias`, `DisplayName`, `Description`, `RequiresCorrelationId`, `GetExclusiveKey(context)`.
+- **Built in:** `Singleton`, `CorrelatedSingleton`, `Correlation`.
+- **Depends on it:** `KernelActivationCoordinator` refuses to publish a workflow whose strategy cannot hold (`activation-strategy-unsupported`);
+  the start paths give the key to the engine, which claims it in the transaction that creates the run.
+- **Extend:** `services.AddSingleton<IWorkflowActivationStrategy, MyStrategy>()` on every host. Two strategies under one alias
+  fail the start. The [guide](../../../../../website/docs/essentials/activation-strategies.md#write-your-own-strategy) has an example.
+
 ## Consumed replacement contracts
 
 ### `IJobDispatcher` *(Core contract — `Elsa.Workflows.Runtime.Core`; no default)*

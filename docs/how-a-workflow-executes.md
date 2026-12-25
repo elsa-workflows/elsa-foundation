@@ -74,6 +74,15 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
   key cannot be honoured there. Such a request is refused with `409` and
   `reason: "IdempotencyKeyRequiresDurableStart"`. Send Ephemeral starts without a key.
 
+#### Allowing one active run
+
+A workflow can name an activation strategy, such as `Singleton`. The start then carries a key, and the transaction that
+creates the run also claims that key in `elsa_engine_exclusive_start`. A start whose key belongs to an active run is refused
+with `409`, `commandDispatchStatus: "Rejected"`, `reason: "AlreadyRunning"` and the active run in
+`activeWorkflowExecutionId`. Nothing releases the key when a run ends: the next start sees that the holder ended and takes
+the key over. See [activation strategies](../website/docs/essentials/activation-strategies.md) for the rules and for writing
+your own.
+
 ### 3. Run and commit a turn
 
 The owner reads the actor's committed state and eligible inbox messages. The Elsa workflow actor
