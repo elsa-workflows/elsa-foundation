@@ -68,6 +68,22 @@ describe("workflow tag pages", () => {
     expect(reads).toContain("/tags?pageSize=100&search=missing");
   });
 
+  it("keeps the search on the way to a tag and back", async () => {
+    const { fetcher, reads } = fixture();
+    const { container } = await renderWorkflowRoute("/workflows/tags", fetcher, capabilities(), { followNavigation: true });
+    await waitForText(container, "Region");
+    await fill(container.querySelector('[aria-label="Search tags"]'), "Reg & Co");
+    await waitForText(container, "No tags match your search");
+    expect(window.location.search).toBe("?search=Reg+%26+Co");
+    await click(button(container, "New tag"));
+    await waitForText(container, "Details");
+    reads.length = 0;
+    await click(container.querySelector('nav[aria-label="Breadcrumb"] a[href^="/workflows/tags"]'));
+    await waitForText(container, "No tags match your search");
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Search tags"]')?.value).toBe("Reg & Co");
+    expect(reads.filter(read => read.startsWith("/tags?") && !read.includes("search="))).toEqual([]);
+  });
+
   for (const path of ["/workflows/tags/new", "/workflows/tags/region"]) it(`denies direct mutation navigation to ${path}`, async () => {
     const { fetcher, reads } = fixture({ denied: true });
     const { container } = await renderWorkflowRoute(path, fetcher, capabilities());

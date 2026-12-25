@@ -201,7 +201,7 @@ function Library() {
   }, []);
   if (path.includes("/workflows/tags")) {
     const view = path.endsWith("/new") ? "create" : path.endsWith("/tags") ? "list" : "edit";
-    return <main style={{ height: "100vh", overflow: "auto", padding: 24 }}><WorkflowTagsRoute key={view} context={context} view={view} navigate={next => {
+    return <main className="content" style={{ height: "100vh" }}><WorkflowTagsRoute key={view} context={context} view={view} navigate={next => {
       window.history.pushState({}, "", `${next}${window.location.search}`);
       window.dispatchEvent(new PopStateEvent("popstate"));
     }} /></main>;
