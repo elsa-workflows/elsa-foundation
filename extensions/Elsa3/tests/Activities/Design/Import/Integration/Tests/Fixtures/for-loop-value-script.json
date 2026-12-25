@@ -2,7 +2,7 @@
   "id": "for-loop-value-script-v1",
   "definitionId": "for-loop-value-script",
   "name": "for-loop-value-script",
-  "description": "Test-owned For loop whose body reads the captured loop value through a JavaScript conversion, as the converter's guidance says.",
+  "description": "Test-owned For loop whose body writes the captured loop value from a script that returns the number as it is, and keeps it through a String(…) conversion, as the converter's guidance says.",
   "createdAt": "1970-01-01T00:00:00Z",
   "version": 1,
   "toolVersion": "3.6.0",
@@ -30,7 +30,7 @@
         "activities": [
           {
             "id": "write", "nodeId": "Workflow1:root:loop:body:write", "type": "Elsa.WriteLine", "version": 1,
-            "text": { "typeName": "String", "expression": { "type": "JavaScript", "value": "return String(getLoopValue());" } }
+            "text": { "typeName": "String", "expression": { "type": "JavaScript", "value": "return getLoopValue();" } }
           },
           {
             "id": "remember", "nodeId": "Workflow1:root:loop:body:remember", "type": "Elsa.SetVariable", "version": 1,

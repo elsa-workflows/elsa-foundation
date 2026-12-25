@@ -89,7 +89,7 @@ internal static class Elsa3LoopCaptures
         var read = $"variables.{loopVariable}";
         var converted = loopVariable == "index" && variable.Type is { Alias: "Int32", CollectionKind: CollectionKind.Single }
             ? null
-            : Elsa3StoredValueConversion.Apply(read, read, variable.Type, variable.Name);
+            : Elsa3ValueConversion.Apply(read, read, variable.Type, $"variable '{variable.Name}'");
         object expression = converted is null
             ? new { type = "Variable", value = new { declaringScopeId = loopId, referenceKey = loopVariable } }
             : new

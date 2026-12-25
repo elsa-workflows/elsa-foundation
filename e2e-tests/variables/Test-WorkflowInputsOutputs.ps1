@@ -13,7 +13,7 @@ param(
     [string] $Username = "admin",
     [string] $Password = "Password123!"
 )
-. "$PSScriptRoot/_VarCommon.ps1"
+. "$PSScriptRoot/../_ElsaCommon.ps1"
 
 Write-Host "== Workflow inputs/outputs typing ==  -> $BaseUrl" -ForegroundColor Cyan
 $ctx = Connect-Elsa -BaseUrl $BaseUrl -Username $Username -Password $Password
@@ -35,20 +35,6 @@ $body = @{ sourceReferenceId = $pub.sourceReferenceId; inputs = @{ iName = "Ada"
 $run = Invoke-Step "execute (with inputs)" { Invoke-RestMethod "$BaseUrl/runtime/workflows/executables/$($pub.artifactId)/execute" -Method Post -WebSession $ctx.Session -ContentType 'application/json' -Body $body }
 $inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $run.workflowExecutionId
 Show-WorkflowInstance -Instance $inst
-
-$name  = Get-OutputPreview -Instance $inst -Name "oName"
-$count = Get-OutputPreview -Instance $inst -Name "oCount"
-Write-Host ""
-Write-Host ("oName='{0}' oCount='{1}'" -f $name, $count)
-$fail = @()
-if ($inst.instance.status -notin @('Completed','Finished')) { $fail += "status $($inst.instance.status)" }
-if ("$name" -ne "Ada") { $fail += "oName='$name' (expected Ada)" }
-if ("$count" -ne "7") { $fail += "oCount='$count' (expected 7)" }
-
-Write-Host ""
-if ($fail.Count -eq 0) {
-    Write-Host "SUCCESS - typed inputs bound via input.* (WorkflowRequest) surfaced as typed outputs." -ForegroundColor Green
-} else {
-    Write-Host ("MISMATCH - {0}" -f ($fail -join '; ')) -ForegroundColor Red
-    exit 1
-}
+Assert-RunCompleted -Instance $inst -Nodes 'root', 'oName', 'oCount'
+Assert-That 'the text input reached its output' ((Get-WorkflowOutput -Instance $inst -Name 'oName') -ceq 'Ada')
+Assert-That 'the number input reached its output' ((Get-WorkflowOutput -Instance $inst -Name 'oCount') -eq 7)

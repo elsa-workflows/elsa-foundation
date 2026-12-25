@@ -808,6 +808,30 @@ describe("Activity Definition authoring", () => {
     consoleError.mockRestore();
   });
 
+  it("shows the authoring tabs only once the graph editor hosts them, and focuses a view asked for before that (#7320)", async () => {
+    const loaded = graphContribution().component;
+    let finishLoading!: () => void;
+    const LazyEditor = React.lazy(() => new Promise<{ default: typeof loaded }>(resolve => { finishLoading = () => resolve({ default: loaded }); }));
+    const rendered = renderPage({
+      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
+      contributions: [{ ...graphContribution(), component: LazyEditor }],
+      getJson: async (url: string) => {
+        if (url === "/capabilities") return capabilities();
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3 });
+        throw new Error(`Unexpected GET ${url}`);
+      }
+    });
+
+    await waitForText(rendered.container, "Loading the exact provider editor…");
+    expect(rendered.container.querySelector(".ad-authoring-view-tabs")).toBeNull();
+    click(buttonByText(rendered.container, "Edit code"));
+    finishLoading();
+    await waitFor(() => expect(rendered.container.querySelector(".ad-authoring-canvas-tabs .ad-authoring-view-tabs")).not.toBeNull());
+    await waitFor(() => expect((document.activeElement as HTMLElement).dataset.tabId).toBe("code"));
+
+    await rendered.unmount();
+  });
+
   it("offers a draft reload for provider asset failures without trapping other authoring views", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const rendered = renderPage({
@@ -3364,17 +3388,19 @@ function graphContribution(providerSchemaVersion = "1"): StudioActivityDefinitio
       },
       layout: []
     }),
-    component: function GraphImplementationFixture() {
-      const authoringTabsHostRef = React.useContext(ActivityDefinitionAuthoringTabsHostContext);
-      return <main className="wf-canvas-shell ad-graph-canvas">
-        <div ref={authoringTabsHostRef?.setTablistHost} className="wf-canvas-tabs ad-authoring-canvas-tabs" />
-        <div className="ad-graph-center-content">
-          <section id={authoringTabsHostRef?.designerPanelId} className="ad-graph-designer-panel" role="tabpanel" aria-label="Designer" aria-labelledby={authoringTabsHostRef?.designerTabId} hidden={authoringTabsHostRef?.activeView !== "designer"}>Graph implementation editor</section>
-          <div ref={authoringTabsHostRef?.setCenterViewHost} className="ad-graph-authoring-view-host" hidden={authoringTabsHostRef?.activeView === "designer"} />
-        </div>
-      </main>;
-    }
+    component: () => <GraphEditorFixture>Graph implementation editor</GraphEditorFixture>
   };
+}
+
+function GraphEditorFixture({ children }: { children: React.ReactNode }) {
+  const authoringTabsHostRef = React.useContext(ActivityDefinitionAuthoringTabsHostContext);
+  return <main className="wf-canvas-shell ad-graph-canvas">
+    <div ref={authoringTabsHostRef?.setTablistHost} className="wf-canvas-tabs ad-authoring-canvas-tabs" />
+    <div className="ad-graph-center-content">
+      <section id={authoringTabsHostRef?.designerPanelId} className="ad-graph-designer-panel" role="tabpanel" aria-label="Designer" aria-labelledby={authoringTabsHostRef?.designerTabId} hidden={authoringTabsHostRef?.activeView !== "designer"}>{children}</section>
+      <div ref={authoringTabsHostRef?.setCenterViewHost} className="ad-graph-authoring-view-host" hidden={authoringTabsHostRef?.activeView === "designer"} />
+    </div>
+  </main>;
 }
 
 function editingContribution(onChangeCapture?: { current: StudioActivityDefinitionImplementationEditorProps["onChange"] | null }): StudioActivityDefinitionImplementationEditorContribution {
@@ -3383,7 +3409,7 @@ function editingContribution(onChangeCapture?: { current: StudioActivityDefiniti
     component: ({ value, onChange, readOnly }: StudioActivityDefinitionImplementationEditorProps) => {
       if (onChangeCapture) onChangeCapture.current = onChange;
       const payload = value.payload as { edit?: number };
-      return <button type="button" disabled={readOnly} onClick={() => onChange({ ...value, payload: { edit: (payload.edit ?? 0) + 1 } })}>Edit implementation {payload.edit ?? 0}</button>;
+      return <GraphEditorFixture><button type="button" disabled={readOnly} onClick={() => onChange({ ...value, payload: { edit: (payload.edit ?? 0) + 1 } })}>Edit implementation {payload.edit ?? 0}</button></GraphEditorFixture>;
     }
   };
 }

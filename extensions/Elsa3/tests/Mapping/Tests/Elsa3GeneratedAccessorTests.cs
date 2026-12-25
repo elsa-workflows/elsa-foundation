@@ -202,7 +202,7 @@ public sealed class Elsa3GeneratedAccessorTests
     private static Elsa3WorkflowDefinition Definition(string expression, Elsa3Variable[] variables, Elsa3WorkflowArgumentDefinition[] inputs)
     {
         var definition = ConversionServices.Definition(
-            Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression)))),
+            Sequence("root", Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", expression, "Object")))),
             variables: variables);
         definition.Inputs = inputs.ToList();
         return definition;
@@ -216,7 +216,7 @@ public sealed class Elsa3GeneratedAccessorTests
 
     private static ExpressionDefinition ReadExpression(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result)
     {
-        var argument = Input(Node(result.Value!.State, "node"), "text");
+        var argument = Input(Node(result.Value!.State, "node"), "Body");
         return (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
             .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
     }

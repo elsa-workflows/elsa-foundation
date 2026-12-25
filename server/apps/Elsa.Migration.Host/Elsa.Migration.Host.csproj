@@ -47,8 +47,6 @@
     <ProjectReference Include="../../../essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
     <!-- Api -->
     <ProjectReference Include="../../../essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" />
-    <!-- Caching -->
-    <ProjectReference Include="../../../essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj" />
     <!-- Events -->
     <ProjectReference Include="../../../essentials/src/Events/Elsa.Events/Elsa.Events.csproj" />
     <!-- Expressions -->

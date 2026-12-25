@@ -104,7 +104,7 @@ public sealed class CompositionInspectionCapture : IDisposable
             if (!WorkerContract.IsValidCandidateSelection(authored.Accepted.FeatureIds, authored.Remove))
                 throw CliRefusal.Usage("candidate-capture-invalid", "The candidate selection is not valid for inspection.");
             var catalog = catalogPath is null
-                ? FoundationSelectionCatalog.LoadFor(authored.Catalog)
+                ? FoundationSelectionCatalog.Load()
                 : SelectionJsonReader.ParseCatalog(inputs.ReadText(catalogPath));
             var review = reviewPath is null ? null : SettingReviewReader.Parse(inputs.ReadText(reviewPath));
             var profiles = profilePaths.Select(path => SelectionJsonReader.ParseWorkspaceProfile(inputs.ReadText(path))).ToArray();

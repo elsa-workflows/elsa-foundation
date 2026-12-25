@@ -63,7 +63,7 @@ public sealed class Elsa3LoopCaptureTests
         var value = Assert.Single(Node(state, "loop.set-value").Inputs).Value;
         Assert.Equal("JavaScript", value.ExpressionType);
         var script = Assert.IsType<JsonElement>(value.Value).Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
-        Assert.Contains($"cannot be stored as {variableType}", script.Source, StringComparison.Ordinal);
+        Assert.Contains($"cannot be converted to {variableType}", script.Source, StringComparison.Ordinal);
         Assert.Contains($"variables.{loopVariable}", script.Source, StringComparison.Ordinal);
         var parameter = Assert.IsType<VariableExpressionParameterBinding>(Assert.Single(script.Parameters).Value);
         Assert.Equal(("loop", loopVariable), (parameter.DeclaringScopeNodeId, parameter.VariableKey));

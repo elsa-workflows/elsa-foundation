@@ -41,7 +41,7 @@ public sealed class Elsa3UndefinedResultTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         // Every declared parameter (here only the variable o) reads an empty object.
-        var definition = ReadExpression(Input(Node(result.Value!.State, "node"), "text"));
+        var definition = ReadExpression(Input(Node(result.Value!.State, "node"), "Body"));
         var value = await PortableJavaScript.EvaluateAsync(definition,
             definition.Parameters.Keys.ToDictionary(name => name, _ => JsonSerializer.SerializeToElement(new { })),
             undefinedAsNull: result.Value.State.StrategyOptions!.NullHandling!.UndefinedAsNull);
@@ -54,7 +54,7 @@ public sealed class Elsa3UndefinedResultTests
         var result = await ConvertTextAsync("getVariable('o').x");
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("variables.o.x", Source(Input(Node(result.Value!.State, "node"), "text")));
+        Assert.Equal("variables.o.x", Source(Input(Node(result.Value!.State, "node"), "Body")));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class Elsa3UndefinedResultTests
         var result = await ConvertTextAsync("var greeting = 'hi'; greeting + '!'");
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("(function () {\nvar greeting = 'hi'; return greeting + '!'\n})()", Source(Input(Node(result.Value!.State, "node"), "text")));
+        Assert.Equal("(function () {\nvar greeting = 'hi'; return greeting + '!'\n})()", Source(Input(Node(result.Value!.State, "node"), "Body")));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class Elsa3UndefinedResultTests
         var result = await ConvertTextAsync("[1, 2].map(function (x) { return x * 2 })[1]");
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("[1, 2].map(function (x) { return x * 2 })[1]", Source(Input(Node(result.Value!.State, "node"), "text")));
+        Assert.Equal("[1, 2].map(function (x) { return x * 2 })[1]", Source(Input(Node(result.Value!.State, "node"), "Body")));
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class Elsa3UndefinedResultTests
         .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertTextAsync(string expression) =>
-        ConvertAsync(Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression)))),
+        ConvertAsync(Sequence("root", Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", expression, "Object")))),
             new Elsa3Variable { Id = "o", Name = "o", TypeName = "Object" });
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>

@@ -190,7 +190,6 @@
     <ProjectReference Include="..\..\..\src\Activities\Sequence\Elsa.Activities.Sequence.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Weaver\src\Anthropic\Elsa.Weaver.Anthropic.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Weaver\src\GitHubCopilot\Elsa.Weaver.GitHubCopilot.csproj" />
-    <ProjectReference Include="..\..\..\src\Caching\Memory\Elsa.Caching.Memory.csproj" />
     <ProjectReference Include="..\..\..\src\Cluster\EntityFrameworkCore\Elsa.Cluster.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\ConsoleStream\src\Elsa.Diagnostics.ConsoleLogStreaming\Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Diagnostics.OpenTelemetry\src\Persistence\EntityFrameworkCore\Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj" />

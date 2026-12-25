@@ -74,7 +74,8 @@ public sealed class ExecutableUsageTests : IAsyncLifetime
         var guard = Assert.IsType<WorkflowExecutableDeletionGuard>(
             await Store(other).TryBeginDeletionAsync("guarded", "cleanup", Now.AddMinutes(1), Now));
         // Between the two reads of the second executable.
-        var meanwhile = new BeforeExecutableCoordinationRead(() => Store(other).SaveAsync(next).AsTask(), skippedReads: 1);
+        var meanwhile = new BeforeTableRead(RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName,
+            () => Store(other).SaveAsync(next).AsTask(), skippedReads: 1);
         await using var context = Open(meanwhile);
 
         await Store(context).SaveBatchAsync([guarded, next]);
