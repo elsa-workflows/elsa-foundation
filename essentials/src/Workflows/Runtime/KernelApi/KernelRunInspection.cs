@@ -54,8 +54,8 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         }
     }
 
-    internal async ValueTask<Result> ReadAsync(
-        KernelRunReader.Run run, CancellationToken cancellationToken)
+    /// <param name="fetchesStoredValues">Whether to fetch the variables that a storage driver keeps. Without it they are only referred to.</param>
+    internal async ValueTask<Result> ReadAsync(KernelRunReader.Run run, bool fetchesStoredValues, CancellationToken cancellationToken)
     {
         if (run.Header.Model != NativeExecutionModel.ModelKey) return default;
 
@@ -65,7 +65,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         if (executable is null) return new(ReadMode((await ReadStateAsync<CommittedMode>(run, cancellationToken)).State?.Mode), null, HasNoIncident: false);
         if (await ReadStateAsync<CommittedInspection>(run, cancellationToken) is not ({ } retained, var status)) return default;
         var variables = retained.Variables is { } committed
-            ? await ProjectVariablesAsync(committed, retained.StoredValues, executable, run.State.WorkflowExecutionId, cancellationToken)
+            ? await ProjectVariablesAsync(committed, retained.StoredValues, fetchesStoredValues, executable, run.State.WorkflowExecutionId, cancellationToken)
             : null;
         return new(ReadMode(retained.Mode), variables, HasNoIncident(executable, status, retained));
     }
@@ -111,7 +111,8 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
     };
 
     private async ValueTask<VariableFrameState> ProjectVariablesAsync(Dictionary<string, JsonNode?> variables,
-        Dictionary<string, NativeValueEncoding>? storedValues, WorkflowExecutable executable, string workflowExecutionId, CancellationToken cancellationToken)
+        Dictionary<string, NativeValueEncoding>? storedValues, bool fetchesStoredValues, WorkflowExecutable executable, string workflowExecutionId,
+        CancellationToken cancellationToken)
     {
         var values = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
         foreach (var declaration in executable.WorkflowVariables)
@@ -120,7 +121,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
             var location = Burst.WorkflowLocation + name;
             if (storedValues?.GetValueOrDefault(location) is { } stored)
             {
-                values[declaration.VariableKey] = await DecodeAsync(workflowExecutionId, location, stored, cancellationToken) is { } decoded
+                values[declaration.VariableKey] = fetchesStoredValues && await DecodeAsync(workflowExecutionId, location, stored, cancellationToken) is { } decoded
                     ? ValueEnvelope.Inline(declaration.Type, decoded, declaration.Policy)
                     : ValueEnvelope.External(declaration.Type, new(stored.Driver, location, ReadOnlyDictionary<string, string>.Empty), declaration.Policy);
                 continue;

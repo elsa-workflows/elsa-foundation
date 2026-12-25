@@ -49,6 +49,22 @@ public sealed partial class KernelRunVariablesTests
         Assert.DoesNotContain(Canary, JsonSerializer.Serialize(view), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Details_fetch_no_stored_value_for_a_reader_who_may_not_see_it()
+    {
+        var driver = new RememberingStorageDriver();
+        var ended = await BurstRun.StartAsync(Modes.Balanced, new() { Drivers = [driver] }, Sequence("root"),
+            StoredVariable(RememberingStorageDriver.Key, "blob", "Blob", Canary, "String"));
+        using var shell = await ShellAsync(new Reads((Run("ended", ActorStatus.Finished, ended.Executable.Identity.ArtifactId, endedAt: 2_000), ended.Checkpoints[^1])),
+            ended.Executable, values: false, driver);
+
+        var view = await DetailsAsync(shell, "ended");
+
+        Assert.Single(driver.Stored);
+        Assert.Equal(0, driver.Fetches);
+        Assert.Equal(["Blob=redacted:Caller is not authorized to inspect sensitive values."], Describe(view));
+    }
+
     private static string[] Outputs(WorkflowInstanceDetailsView view) => view.Outputs.OrderBy(output => output.Key, StringComparer.Ordinal)
         .Select(output => $"{output.Key}={output.Value.RedactionReason ?? output.Value.Value!.Value.GetRawText()}").ToArray();
 }

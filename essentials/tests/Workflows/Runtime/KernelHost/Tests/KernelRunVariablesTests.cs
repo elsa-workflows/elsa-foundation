@@ -319,7 +319,7 @@ public sealed partial class KernelRunVariablesTests
 
         var (_, frame, _) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)),
                 new RuntimeDurableValueStorageDriverRegistry([]))
-            .ReadAsync(run, CancellationToken.None);
+            .ReadAsync(run, fetchesStoredValues: true, CancellationToken.None);
 
         Assert.Empty(ordinary.StateReads);
         if (activity)

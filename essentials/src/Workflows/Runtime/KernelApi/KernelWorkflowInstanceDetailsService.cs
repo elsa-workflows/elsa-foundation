@@ -30,7 +30,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
         var canInspectSensitive = await authorization.CanInspectSensitiveValuesAsync(state, cancellationToken);
         var canManage = run.IsolatedReads is null && await management.CanManageAsync(
             await management.GetCallerAsync(cancellationToken), state, cancellationToken);
-        var committed = await inspection.ReadAsync(run, cancellationToken);
+        var committed = await inspection.ReadAsync(run, fetchesStoredValues: canInspectSensitive, cancellationToken);
         var mode = run.Header.Ephemeral ? PersistenceMode.Ephemeral : committed.Mode;
         var projection = mode is { } knownMode ? RuntimePersistenceModeProjection.For(knownMode) : null;
         var supportsTimeline = KernelActivityTimeline.Supports(run.Header);

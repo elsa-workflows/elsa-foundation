@@ -12,6 +12,9 @@ internal sealed class RememberingStorageDriver(string key = RememberingStorageDr
     /// <summary>The stored values in the order they were stored, with the place each was stored for.</summary>
     public List<(string Location, string Value)> Stored { get; } = [];
 
+    /// <summary>How often a value was fetched from the store.</summary>
+    public int Fetches { get; private set; }
+
     public bool Fails { get; set; }
 
     public string DriverKey => key;
@@ -26,6 +29,7 @@ internal sealed class RememberingStorageDriver(string key = RememberingStorageDr
     public ValueTask<JsonElement> DecodeAsync(JsonElement encoding, RuntimeStoredValueContext context, CancellationToken cancellationToken = default)
     {
         if (Fails) throw new IOException("The blob store is unavailable.");
+        Fetches++;
         var number = int.Parse(encoding.GetProperty("blob").GetString()!["blob-".Length..]);
         return ValueTask.FromResult(JsonSerializer.Deserialize<JsonElement>(Stored[number - 1].Value));
     }
