@@ -64,7 +64,7 @@ internal static class KernelHistoryStream
             var first = await ReadAsync(kernelHistory, request, CurrentStatusAsync, token);
             if (first.Status is { } status)
             {
-                response.StatusCode = status;
+                Refuse(status);
                 return;
             }
 
@@ -99,8 +99,14 @@ internal static class KernelHistoryStream
             if (!context.RequestAborted.IsCancellationRequested && !response.HasStarted)
             {
                 response.ContentType = null;
-                response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                Refuse(StatusCodes.Status503ServiceUnavailable);
             }
+        }
+
+        void Refuse(int status)
+        {
+            if (status == StatusCodes.Status503ServiceUnavailable) response.Headers.RetryAfter = "1";
+            response.StatusCode = status;
         }
 
         async Task<int?> CurrentStatusAsync(WorkflowExecutionState workflow)
@@ -143,7 +149,8 @@ internal static class KernelHistoryStream
             };
         }
         catch (ArgumentException) { return new(null, StatusCodes.Status400BadRequest); }
-        catch (RuntimeHistoryUnavailableException) { return new(null, StatusCodes.Status503ServiceUnavailable); }
+        // The permission check reads the identity store, which can be away too.
+        catch (Exception error) when (error is RuntimeHistoryUnavailableException || RuntimeStorageFailures.IsTransient(error)) { return new(null, StatusCodes.Status503ServiceUnavailable); }
     }
 }
 

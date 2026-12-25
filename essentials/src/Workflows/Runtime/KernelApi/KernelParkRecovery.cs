@@ -9,6 +9,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Capabilities;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
@@ -24,7 +25,6 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     KernelRecoveryIterationPaths? iterationPaths = null)
 {
     internal const string Route = "runtime/workflows/instances/{workflowExecutionId}/recovery";
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
     private readonly TimeProvider _clock = clock;
 
     // Keep the legacy token out of Retry requests. An older host that ignores the new fields
@@ -79,13 +79,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     {
         context.Response.Headers.CacheControl = "no-store";
         if (context.RequestServices.GetService<KernelParkRecovery>() is not { } recovery) return Results.NotFound();
-        using var deadline = new CancellationTokenSource(Budget, recovery._clock);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, deadline.Token);
-        try { return await action(recovery, budget.Token); }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)
-        { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
-        catch (Exception error) when (error is TimeoutException or System.Data.Common.DbException { IsTransient: true })
-        { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
+        return await KernelRequestBudget.RunAsync(context, recovery._clock, token => action(recovery, token));
     }
 
     private async Task<IResult> ReadAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
@@ -222,7 +216,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
                 ? iterationPaths.Project(run, checkpoint.State, retries)
                 : retries;
         }
-        catch (Exception error) when (error is TimeoutException or System.Data.Common.DbException { IsTransient: true })
+        catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
         {
             token.ThrowIfCancellationRequested();
             return retries;

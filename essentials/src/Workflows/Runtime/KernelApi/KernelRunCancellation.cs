@@ -25,7 +25,6 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
     internal const string Route = "runtime/workflows/instances/{workflowExecutionId}/cancel";
     internal const string Cancelled = "Cancelled";
     private const int Attempts = 3;
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
     private readonly TimeProvider _clock = clock;
 
     internal sealed record CancellationView(string WorkflowExecutionId, string Status);
@@ -42,14 +41,8 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
     {
         context.Response.Headers.CacheControl = "no-store";
         if (context.RequestServices.GetService<KernelRunCancellation>() is not { } cancellation) return Results.NotFound();
-        using var deadline = new CancellationTokenSource(Budget, cancellation._clock);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, deadline.Token);
-        try { return await cancellation.CancelAsync(workflowExecutionId, context, budget.Token); }
-        catch (Exception error) when (!context.RequestAborted.IsCancellationRequested &&
-            (error is TimeoutException || error is OperationCanceledException && deadline.IsCancellationRequested))
-        {
-            return Unconfirmed(UnsettledDetail);
-        }
+        return await KernelRequestBudget.RunAsync(context, cancellation._clock,
+            token => cancellation.CancelAsync(workflowExecutionId, context, token), () => Unconfirmed(UnsettledDetail));
     }
 
     private async Task<IResult> CancelAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
@@ -82,7 +75,7 @@ internal sealed class KernelRunCancellation(KernelRunReader runs, KernelRuns fou
             var actor = view.Header.Ref;
             var ingress = await operators.Open((scope, target, operation) =>
                 scope.Tenant == binding.Tenant && target == actor && operation == Kinds.Terminate, token);
-            var expires = checked(await operators.ReadClock(token) + (long)Budget.TotalMilliseconds);
+            var expires = checked(await operators.ReadClock(token) + (long)KernelRequestBudget.Length.TotalMilliseconds);
             var reply = await ingress.RequestAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), Kinds.Terminate,
                 JsonSerializer.Serialize(new OperatorCommand(selection, ExpectedTarget: actor)), null, new(null, expires), token);
 
