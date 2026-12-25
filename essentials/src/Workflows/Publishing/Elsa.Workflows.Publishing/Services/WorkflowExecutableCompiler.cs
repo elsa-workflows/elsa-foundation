@@ -300,6 +300,8 @@ public sealed class WorkflowExecutableCompiler(
             var dependencies = BuildDependencies(dependencyClaims);
             var persistenceMode = CompilePersistenceMode(state.StrategyOptions);
             var valueRecording = CompileValueRecording(state.StrategyOptions);
+            // The host that activates the workflow checks whether it has the strategy.
+            var activationStrategy = string.IsNullOrWhiteSpace(state.StrategyOptions?.ActivationStrategyType) ? null : state.StrategyOptions.ActivationStrategyType;
             var workflowVariables = policyNodeCompiler.CompileWorkflowVariables(state.Variables);
             var outputStorageDrivers = CompileOutputStorageDrivers(state.Outputs);
             var incidentStrategy = ResolveIncidentStrategy(state.StrategyOptions, incidentStrategyCatalog);
@@ -312,7 +314,8 @@ public sealed class WorkflowExecutableCompiler(
                 incidentStrategy,
                 valuePolicies,
                 outputStorageDrivers,
-                valueRecording);
+                valueRecording,
+                activationStrategy);
             var artifactId = hasher.CreateArtifactId(request.ArtifactIdPrefix, artifactHash);
             await ValidateDependencyGraphAsync(artifactId, artifactHash, dependencies, cancellationToken);
             var metadata = (request.CompatibilityMetadata ?? new Dictionary<string, string>())
@@ -345,7 +348,8 @@ public sealed class WorkflowExecutableCompiler(
                 incidentStrategy: incidentStrategy,
                 valuePolicies: valuePolicies,
                 outputStorageDrivers: outputStorageDrivers,
-                valueRecording: valueRecording);
+                valueRecording: valueRecording,
+                activationStrategy: activationStrategy);
             placementSidecars?.Set(source.DefinitionVersionId, placedLayoutSegments);
             placementSidecars?.SetPresentation(source.DefinitionVersionId, placedPresentation);
             return executable;

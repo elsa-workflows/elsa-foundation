@@ -23,7 +23,7 @@ internal sealed class BoundProtectedRootStarts(string actorType,
         budget.CancelAfter(ProtectedStartRules.OneWayBudget);
         try
         {
-            var start = new StartSpec(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels);
+            var start = StartSpec.ForRoot(spec, labels);
             var admission = await admit(operationId, start, budget.Token, cancellationToken);
             // An operation id names one start. A repeat that would start something else must not be told it is the first.
             if (admission is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } first })

@@ -48,9 +48,11 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
         WorkflowValuePolicies valuePolicies,
-        IReadOnlyDictionary<string, string>? outputStorageDrivers = null, ValueRecordingPolicy? valueRecording = null) =>
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
+        ValueRecordingPolicy? valueRecording = null,
+        string? activationStrategy = null) =>
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
-            incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording);
+            incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording, activationStrategy);
 
     public bool MatchesHash(WorkflowExecutable executable)
     {
@@ -64,7 +66,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
 
         return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
             executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies,
-            executable.OutputStorageDrivers, executable.ValueRecording), executable.Identity.ArtifactHash);
+            executable.OutputStorageDrivers, executable.ValueRecording, executable.ActivationStrategy), executable.Identity.ArtifactHash);
     }
 
     private static string ComputeBehavioralHash(
@@ -76,7 +78,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IncidentStrategyReference? incidentStrategy,
         WorkflowValuePolicies? valuePolicies = null,
         IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
-        ValueRecordingPolicy? valueRecording = null)
+        ValueRecordingPolicy? valueRecording = null,
+        string? activationStrategy = null)
     {
         ArgumentNullException.ThrowIfNull(rootActivity);
         ArgumentNullException.ThrowIfNull(inputContract);
@@ -94,7 +97,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 incidentStrategy ?? IncidentStrategyBuiltIns.FaultReference,
                 valuePolicies,
                 outputStorageDrivers,
-                valueRecording);
+                valueRecording,
+                activationStrategy);
 
         return Hash(stream.ToArray());
     }
@@ -292,7 +296,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IncidentStrategyReference incidentStrategy,
         WorkflowValuePolicies? valuePolicies,
         IReadOnlyDictionary<string, string>? outputStorageDrivers,
-        ValueRecordingPolicy? valueRecording)
+        ValueRecordingPolicy? valueRecording,
+        string? activationStrategy)
     {
         writer.WriteStartObject();
         writer.WriteNumber("schemaVersion", inputContract.Inputs.Count == 0 ? 2 : 3);
@@ -323,6 +328,9 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             if (valueRecording.RetentionDays is { } days) writer.WriteNumber("retentionDays", days);
             writer.WriteEndObject();
         }
+
+        if (activationStrategy is not null)
+            writer.WriteString("activationStrategy", activationStrategy);
 
         // Workflow-scope variable declarations are behavioral content (#972): they define the root variable
         // frame's key set, types, and defaults, so equal-hash must imply an equal workflow scope. Written only

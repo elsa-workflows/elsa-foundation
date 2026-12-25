@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -15,13 +16,16 @@ public sealed class SourceOwnedGraphDependencyTests
     {
         await using var f = await PublishedNativeFixture.Create();
         var writeLine = await f.PublishWriteLineCatalog();
+        var db = f.Service<ActivitiesDesignDbContext>();
+        // A publication adds its rows to the view a host made when it started.
+        db.ActivityDependencyProjections.Add(new() { Id = ActivityDependencyProjectionState.CurrentId, RebuildId = "startup" });
+        await db.SaveChangesAsync();
 
         var s = await f.PublishSourceOwnedGraph("source-s", "Migrated.S", writeLine, childIsWriteLine: true);
         var t = await f.PublishSourceOwnedGraph("source-t", "Migrated.T", "source-s", childIsWriteLine: false);
 
         Assert.True(s.IsPublished, string.Join(",", s.Diagnostics.Select(x => x.Code)));
         Assert.True(t.IsPublished, string.Join(",", t.Diagnostics.Select(x => x.Code)));
-        var db = f.Service<ActivitiesDesignDbContext>();
         db.ChangeTracker.Clear();
         var edges = await db.ActivityDependencyEdges.AsNoTracking().OrderBy(x => x.OwnerVersionId).ToListAsync();
         Assert.Equal([("source-s", writeLine), ("source-t", "source-s")], edges.Select(x => (x.OwnerVersionId, x.DependencyVersionId)));

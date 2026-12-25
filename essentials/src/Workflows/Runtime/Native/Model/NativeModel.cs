@@ -56,7 +56,7 @@ public enum NativeFlaw
 /// <summary>An HTTP start gives its trigger as the turn's ambient value instead (the kernel's Ambient: never stored).</summary>
 public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input = null, string? TriggerNode = null, JsonNode? Trigger = null)
 {
-    /// <summary>The correlation id a Dispatch Workflow gave this child: its own, or its parent's.</summary>
+    /// <summary>The correlation id the run begins with: the caller's, or for a child the one Dispatch Workflow gave it or its parent's.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationId { get; init; }
 }
@@ -393,7 +393,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 (_s.TriggerNode, _s.Trigger) = (start.TriggerNode, start.Trigger ?? turn.Ambient as JsonNode);
                 if (start.CorrelationId is { } correlation)
                 {
-                    // The dispatching parent checked the length. A turn that holds no labels still lets expressions read the id.
+                    // Whoever started the run checked the length. A turn that holds no labels still lets expressions read the id.
                     _s.CorrelationId = correlation;
                     try { turn.SetLabel(NativeLabels.CorrelationId, correlation); }
                     catch (NotSupportedException) { }

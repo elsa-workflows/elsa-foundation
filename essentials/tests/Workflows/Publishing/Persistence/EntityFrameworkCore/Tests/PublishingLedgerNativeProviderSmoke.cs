@@ -206,6 +206,8 @@ internal static class PublishingLedgerNativeProviderSmoke
             await SeedDraftAsync(context, "definition-1", "draft-1");
             await SeedDraftAsync(context, "definition-2", "draft-2");
             await SeedDraftAsync(context, "definition-3", "draft-3");
+            context.ActivityDependencyProjections.Add(new() { Id = Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.CurrentId, RebuildId = "empty", AsOf = DateTimeOffset.UnixEpoch });
+            await context.SaveChangesAsync();
         }
 
         ActivityPublicationScope Open(IInterceptor[]? publishingInterceptors = null, IInterceptor[]? runtimeInterceptors = null) =>
@@ -358,6 +360,16 @@ internal static class PublishingLedgerNativeProviderSmoke
             // The stamped instant survives the provider's own timestamp resolution, so the revision the
             // caller was given is the one the next reader observes.
             Assert.Equal(result.Drafts.Single(x => x.Kind == "WorkflowDraft").Revision, EfWorkflowDraftRevision.Of(draft.LastModifiedAt));
+        }
+
+        // The upgrade recorded the revisions a refresh reads back, so there is nothing new to store.
+        await using (var refreshed = Open())
+        {
+            await refreshed.Updater.RefreshAsync();
+            Assert.Equal(2, (await refreshed.Activities.ActivityDependencyProjections.AsNoTracking().SingleAsync()).Sequence);
+            await refreshed.Updater.RebuildAsync();
+            var rebuilt = await refreshed.Activities.ActivityDependencyProjections.AsNoTracking().SingleAsync();
+            Assert.Contains(rebuilt.Items, item => item.Owner.DraftId == ActivityUpgradeFixtures.WorkflowDraftId && item.Dependency.VersionId == ActivityUpgradeFixtures.NewVersionId);
         }
     }
 

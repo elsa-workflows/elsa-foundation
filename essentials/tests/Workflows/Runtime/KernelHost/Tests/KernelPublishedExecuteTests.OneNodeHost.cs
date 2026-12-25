@@ -22,7 +22,8 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed partial class KernelPublishedExecuteTests
 {
     // One node on an idle store, served over HTTP, and every partition owned: no stimulus waits for a partition to be
-    // taken. It runs the last of the published workflows. prepareStore changes the store before the node starts.
+    // taken. It runs the last of the published workflows. prepareStore changes the store before the node starts. AddNodeAsync adds
+    // a second node on the same store.
     private sealed class OneNodeHost : IAsyncDisposable
     {
         internal const long Ended = -1;
@@ -30,6 +31,7 @@ public sealed partial class KernelPublishedExecuteTests
         private readonly PostgresTestDatabase _database;
         private readonly bool _atomicAdmission;
         private readonly int _owners;
+        private readonly bool _ownsDatabase;
         private readonly string _artifact;
         private readonly Action<IServiceCollection>? _configureServices;
         private WebApplication _app;
@@ -37,10 +39,10 @@ public sealed partial class KernelPublishedExecuteTests
         private HttpClient _http;
 
         private OneNodeHost(PostgresTestDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact,
-            Action<IServiceCollection>? configureServices)
+            Action<IServiceCollection>? configureServices, bool ownsDatabase = true)
         {
-            (_database, _app, _stores, _atomicAdmission, _owners, _artifact, _configureServices) =
-                (database, app, stores, atomicAdmission, owners, artifact, configureServices);
+            (_database, _app, _stores, _atomicAdmission, _owners, _artifact, _configureServices, _ownsDatabase) =
+                (database, app, stores, atomicAdmission, owners, artifact, configureServices, ownsDatabase);
             _http = new HttpClient();
         }
 
@@ -92,6 +94,16 @@ public sealed partial class KernelPublishedExecuteTests
             var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId, configureServices);
             await host.ServeAsync(token);
             return host;
+        }
+
+        /// <summary>Another node on the same store, which serves what the first one published. Dispose it before the first one.</summary>
+        internal async Task<OneNodeHost> AddNodeAsync(CancellationToken token)
+        {
+            var app = await BuildAsync(_database, _atomicAdmission, _owners, null, _configureServices, token);
+            var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
+            var node = new OneNodeHost(_database, app, stores, _atomicAdmission, _owners, _artifact, _configureServices, ownsDatabase: false);
+            await node.ServeAsync(token);
+            return node;
         }
 
         /// <summary>Stops the node and starts another one, with the hosting settings that <paramref name="configure"/> gives it, on the same store.</summary>
@@ -195,7 +207,7 @@ public sealed partial class KernelPublishedExecuteTests
         public async ValueTask DisposeAsync()
         {
             await StopAsync();
-            await _database.DisposeAsync();
+            if (_ownsDatabase) await _database.DisposeAsync();
         }
     }
 }

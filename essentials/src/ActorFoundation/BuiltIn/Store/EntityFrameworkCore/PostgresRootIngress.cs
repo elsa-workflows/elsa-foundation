@@ -45,8 +45,7 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             if (!StartLabels.TryEncode(spec.Labels, out var labels)) return new(Contract.AdmissionOutcome.Refused);
             try
             {
-                return (await admission.StartAsync(new(scope.Tenant, id,
-                    new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels))
+                return (await admission.StartAsync(new(scope.Tenant, id, StartSpec.ForRoot(spec, labels))
                 {
                     Due = options?.DueAt, KeepFor = options?.KeepFor
                 }, cancellationToken))!;

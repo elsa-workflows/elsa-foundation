@@ -31,17 +31,17 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     /// <param name="workflow">The workflow to run (<see cref="Workflow.Id"/>).</param>
     /// <param name="definition">
     /// Its <see cref="Workflow.Definition"/>, when it is not the workflow itself. A publishing host starts a published version
-    /// with <see cref="Start(Workflow, string, JsonObject?)"/>, which passes it; without it, the instance's definition is the
+    /// with <see cref="Start(Workflow, string, JsonObject?, string?)"/>, which passes it; without it, the instance's definition is the
     /// workflow.
     /// </param>
     public static Models.WorkflowStart Start(string workflow, string mode = Modes.Balanced, JsonObject? input = null,
-        string? triggerNode = null, JsonNode? trigger = null, string? definition = null) =>
-        new(ModelKey, workflow, JsonSerializer.Serialize(new NativeStart(mode, input, triggerNode, trigger)),
+        string? triggerNode = null, JsonNode? trigger = null, string? definition = null, string? correlationId = null) =>
+        new(ModelKey, workflow, JsonSerializer.Serialize(new NativeStart(mode, input, triggerNode, trigger) { CorrelationId = correlationId }),
             Ephemeral: mode == Modes.Ephemeral, Definition: definition == workflow ? null : definition);
 
     /// <summary>A start of a registered workflow, under its definition.</summary>
-    public static Models.WorkflowStart Start(Workflow workflow, string mode = Modes.Balanced, JsonObject? input = null) =>
-        Start(workflow.Id, mode, input, definition: workflow.Definition) with { ExecutableSelection = workflow.ExecutableSelection };
+    public static Models.WorkflowStart Start(Workflow workflow, string mode = Modes.Balanced, JsonObject? input = null, string? correlationId = null) =>
+        Start(workflow.Id, mode, input, definition: workflow.Definition, correlationId: correlationId) with { ExecutableSelection = workflow.ExecutableSelection };
 
     public object CreateState(Models.WorkflowStart start) => NewState(start.Input);
 

@@ -16,7 +16,8 @@ public sealed class WorkflowStrategyOptions
     public WorkflowValueRecording? ValueRecording { get; set; }
 
     /// <summary>
-    /// The alias of an activation strategy. It is stored with the workflow but not applied: every start request starts a run.
+    /// The alias of the activation strategy, such as <c>"Singleton"</c>, that decides which runs may be active at the same time,
+    /// or <see langword="null"/> to start a run for every request.
     /// </summary>
     public string? ActivationStrategyType { get; set; }
 

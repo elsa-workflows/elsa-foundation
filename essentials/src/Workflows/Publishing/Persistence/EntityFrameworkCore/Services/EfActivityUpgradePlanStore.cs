@@ -50,7 +50,8 @@ public sealed class EfActivityUpgradePlanStore(
     ActivityContractAuthoringValidator contractValidator,
     IEnumerable<IActivityProviderReferenceRewriter> activityRewriters,
     IIdentityGenerator identityGenerator,
-    IDistributedLockProvider lockProvider) :
+    IDistributedLockProvider lockProvider,
+    IActivityUsageRefresher usageRefresher) :
     IActivityUpgradeDiscoverySource,
     IActivityUpgradePlanMutationStore,
     IActivityUpgradePublishedDraftResolver
@@ -60,12 +61,13 @@ public sealed class EfActivityUpgradePlanStore(
 
     private EfActivityUpgradeLane Ambient() => new(activitiesDb, workflowsDb, accessContextAccessor, payloadSerializer);
 
-    public ValueTask<ActivityUpgradeDiscovery> DiscoverAsync(
+    public async ValueTask<ActivityUpgradeDiscovery> DiscoverAsync(
         ActivityUpgradePlanRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return DiscoverAsync(Ambient(), request, cancellationToken);
+        await usageRefresher.RefreshAsync(cancellationToken);
+        return await DiscoverAsync(Ambient(), request, cancellationToken);
     }
 
     public async ValueTask<ActivityUpgradePublishedDraft?> ResolveAsync(
@@ -179,7 +181,6 @@ public sealed class EfActivityUpgradePlanStore(
             await ApplyDependencyProjectionAsync(
                 lane,
                 BuildProjectionChanges(selectedSteps, applied, plan.TenantId),
-                appliedAt,
                 cancellationToken);
 
             var result = BuildResult(plan, selectedSteps, applied, receipt, appliedAt, out var appliedPlan);
@@ -285,7 +286,8 @@ public sealed class EfActivityUpgradePlanStore(
                     offset,
                     DiscoveryPageSize), cancellationToken);
                 watermark ??= page.Watermark;
-                candidateItems.AddRange(page.Items);
+                // What uses a version that is itself replaced gets that version's replacement instead.
+                candidateItems.AddRange(page.Items.Where(x => !x.Path.SkipLast(1).Any(y => y.VersionId is { } id && replacements.ContainsKey(id))));
                 if (page.NextOffset is null)
                     break;
                 offset = page.NextOffset.Value;
@@ -323,7 +325,8 @@ public sealed class EfActivityUpgradePlanStore(
                     if (owner is null)
                         diagnostics.Add(Diagnostic("activity.upgrade.owner-unavailable", "The affected owner could not be read or is not mutable under this plan.", item.Owner.Kind, item.Owner.DraftId ?? item.Owner.VersionId ?? item.Owner.DefinitionId));
                     else
-                        owners.Add(owner);
+                        // The usage index only follows some edits of a draft, so its path can have an old revision of the owner.
+                        owners.Add(owner with { DependencyPaths = [[owner.Owner, .. item.Path.Skip(1)]] });
                 }
                 catch (ActivityUpgradeApplyException exception)
                 {
@@ -565,6 +568,12 @@ public sealed class EfActivityUpgradePlanStore(
                      ?? throw Stale("The source workflow version is unavailable.");
         if (!StringComparer.Ordinal.Equals(await FindWorkflowHeadAsync(lane, source.DefinitionId, cancellationToken), step.ExpectedDefinitionHeadVersionId))
             throw Stale("The workflow definition head changed.");
+        // A draft of an older version would undo what the newer ones changed.
+        if (step.ExpectedDefinitionHeadVersionId != source.Id)
+            throw Stale("The workflow has a newer version, which has to be upgraded instead.");
+        // A workflow opens its newest draft only, so a second one would hide what the author is working on.
+        if (await lane.WorkflowDrafts.FindByWorkflowDefinitionIdAsync(source.DefinitionId, cancellationToken) is not null)
+            throw Stale("The workflow has a draft, which has to be upgraded instead.");
 
         var id = identityGenerator.Generate();
         var sourceLayout = await lane.WorkflowVersionLayouts.FindByVersionIdAsync(source.Id, cancellationToken);
@@ -610,14 +619,14 @@ public sealed class EfActivityUpgradePlanStore(
     private async Task ApplyDependencyProjectionAsync(
         EfActivityUpgradeLane lane,
         IReadOnlyList<ActivityDependencyProjectionOwnerChange> changes,
-        DateTimeOffset asOf,
         CancellationToken cancellationToken)
     {
         var publications = Publications(lane);
         var current = await EfActivityUpgradeScope
             .ById(lane.Activities.ActivityDependencyProjections, ActivityDependencyProjectionState.CurrentId)
-            .SingleOrDefaultAsync(cancellationToken);
-        var items = current?.Items.ToList() ?? [];
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw Stale("The usage information the plan was made from is unavailable.");
+        var items = current.Items.ToList();
 
         foreach (var change in changes)
         {
@@ -647,23 +656,9 @@ public sealed class EfActivityUpgradePlanStore(
         }
 
         ValidateProjectionItems(items);
-        var ordered = items.OrderBy(ItemSortKey, StringComparer.Ordinal).ToList();
-        if (current is null)
-        {
-            lane.Activities.ActivityDependencyProjections.Add(new ActivityDependencyProjectionState
-            {
-                Id = ActivityDependencyProjectionState.CurrentId,
-                RebuildId = "incremental",
-                Sequence = 1,
-                AsOf = asOf,
-                Items = ordered
-            });
-            return;
-        }
-
+        // AsOf stays: other drafts may have changed since, and a refresh looks for changes from there.
         current.Sequence = checked(current.Sequence + 1);
-        current.AsOf = asOf;
-        current.Items = ordered;
+        current.Items = items.OrderBy(ItemSortKey, StringComparer.Ordinal).ToList();
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -748,28 +743,25 @@ public sealed class EfActivityUpgradePlanStore(
             plan.TenantId,
             plan.Binding.AccessProfileFingerprint,
             plan.PredecessorPlanId), cancellationToken);
-        var appliedDraftKeys = (plan.AppliedDrafts ?? [])
-            .Select(x => $"{x.Kind}{x.DraftId}")
-            .ToHashSet(StringComparer.Ordinal);
+        // An applied stage takes its owner out of discovery, and with it everything that reached a replaced version
+        // only through that owner. The loop above has checked those, so only a reference that is new or that moved counts.
+        var appliedDrafts = plan.AppliedDrafts ?? [];
+        var hasAppliedStages = appliedDrafts.Count > 0;
+        // A published version still uses what its new draft no longer does, and the usage information has that again
+        // once it is read from the version itself. The plan is done with that version.
+        var upgradedVersions = appliedDrafts.Where(x => x.Created).Select(x => x.SourceVersionId).ToHashSet(StringComparer.Ordinal);
         if (discovery.Diagnostics.Any(x =>
                 x.Severity == ActivityDiagnosticSeverity.Error &&
-                !(x.Code == "activity.upgrade.root-not-affected" &&
-                  appliedDraftKeys.Contains($"{x.Subject.Kind}{x.Subject.Id}"))))
+                !(hasAppliedStages && x.Code == "activity.upgrade.root-not-affected")))
             throw Stale("The bound root closure can no longer be discovered without errors.");
+        var expectedClosure = plan.Binding.SelectedClosure.ToDictionary(ReferenceKey, StringComparer.Ordinal);
         var currentClosure = discovery.Owners
             .SelectMany(owner => owner.DependencyPaths.SelectMany(path => path.Append(owner.Owner)))
-            .Concat(plan.Binding.SelectedClosure.Where(reference =>
-                reference.DraftId is not null &&
-                appliedDraftKeys.Contains($"{reference.Kind}{reference.DraftId}")))
-            .GroupBy(ReferenceKey, StringComparer.Ordinal)
-            .Select(group => group.First())
-            .OrderBy(ReferenceKey, StringComparer.Ordinal)
+            .Where(x => x.VersionId is null || !upgradedVersions.Contains(x.VersionId))
+            .DistinctBy(ReferenceKey, StringComparer.Ordinal)
             .ToArray();
-        var expectedClosure = plan.Binding.SelectedClosure
-            .OrderBy(ReferenceKey, StringComparer.Ordinal)
-            .ToArray();
-        if (currentClosure.Length != expectedClosure.Length ||
-            !currentClosure.Zip(expectedClosure).All(pair => SameReferenceSnapshot(pair.First, pair.Second)))
+        if (!hasAppliedStages && currentClosure.Length != expectedClosure.Count ||
+            currentClosure.Any(current => !expectedClosure.TryGetValue(ReferenceKey(current), out var expected) || !SameReferenceSnapshot(current, expected)))
             throw Stale("The selected dependency closure changed before apply.");
     }
 
@@ -1030,7 +1022,7 @@ public sealed class EfActivityUpgradePlanStore(
         if (appliedStageIds.Count != 1 || !appliedStageIds.Contains(receipt.StageId))
             throw new ActivityUpgradeApplyException(422, "activity.upgrade.stage-invalid", "One exact stage must be applied per operation.");
         var stages = plan.Stages
-            .Select(x => appliedStageIds.Contains(x.StageId) ? x with { Status = ActivityUpgradeStageStatus.Applied } : x)
+            .Select(x => appliedStageIds.Contains(x.StageId) ? x with { Status = ActivityUpgradeStageStatus.Applied, ReceiptId = receipt.ReceiptId } : x)
             .ToArray();
         var awaitingStages = stages
             .Where(x => x.Status == ActivityUpgradeStageStatus.AwaitingPublication &&

@@ -238,8 +238,9 @@ internal sealed class RootAdmissionPressure
     }
 }
 
-internal sealed class RootAdmissionRefused(Contract.RefusalReason reason, TimeSpan retryAfter) : Exception(reason.ToString())
+internal sealed class RootAdmissionRefused(Contract.RefusalReason reason, TimeSpan? retryAfter, Contract.ActorRef? actor = null)
+    : Exception(reason.ToString())
 {
-    internal Contract.Admission Admission => new(Contract.AdmissionOutcome.Refused, Reason: reason, RetryAfter: retryAfter);
-    internal Contract.Reply Reply => new(null, null, Error: Message) { RefusalReason = reason, RetryAfter = retryAfter };
+    internal Contract.Admission Admission => new(Contract.AdmissionOutcome.Refused, actor, reason, retryAfter);
+    internal Contract.Reply Reply => new(null, null, Error: Message) { Actor = actor, RefusalReason = reason, RetryAfter = retryAfter };
 }

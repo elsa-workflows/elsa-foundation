@@ -25,7 +25,7 @@ public static class ActivityUpgradeViewMappings
             plan.PlanId,
             plan.CreatedAt,
             plan.ExpiresAt,
-            plan.Status.ToString(),
+            plan.Status,
             replacements,
             plan.ExpectedSnapshots,
             plan.Steps.Select(x => x with { Diagnostics = ActivityDiagnosticOrderer.Order(x.Diagnostics) }).ToArray(),
@@ -38,7 +38,7 @@ public static class ActivityUpgradeViewMappings
 
     public static ActivityUpgradeApplyResultView ToView(this ActivityUpgradeApplyResult result) => new(
         result.PlanId,
-        result.Status.ToString(),
+        result.Status,
         result.AppliedAt,
         result.Drafts,
         ActivityDiagnosticOrderer.Order(result.Diagnostics),
@@ -50,7 +50,7 @@ public static class ActivityUpgradeViewMappings
         receipt.ReceiptId,
         receipt.PlanId,
         receipt.StageId,
-        receipt.Status.ToString(),
+        receipt.Status,
         receipt.CreatedAt,
         receipt.UpdatedAt,
         receipt.Result?.ToView(),

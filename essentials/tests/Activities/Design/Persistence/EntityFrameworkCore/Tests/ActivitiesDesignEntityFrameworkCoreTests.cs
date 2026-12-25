@@ -421,8 +421,7 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         await ProjectionStore(db).RebuildAsync(initial);
         var scoped = new EfActivityDesignStores(db, new TestAccess(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a"))));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => scoped.RebuildCurrentAsync(
-            "tenant-replacement", DateTimeOffset.UtcNow, []));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => scoped.RebuildAsync(new("tenant-replacement", 2, DateTimeOffset.UtcNow, [])));
         var state = await db.ActivityDependencyProjections.SingleAsync();
         Assert.Equal("initial", state.RebuildId);
         Assert.Equal("initial-edge", Assert.Single(state.Items).RelationshipId);
@@ -1354,12 +1353,12 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         var tenantDependency = new ActivityDefinitionReference("ActivityVersion", "t", "tenant-dep", "1.0.0", TenantId: "tenant-a");
         var otherTenantDependency = new ActivityDefinitionReference("ActivityVersion", "o", "other-dep", "1.0.0", TenantId: "tenant-b");
         await db.SaveChangesAsync();
-        await ProjectionStore(db).RebuildCurrentAsync("scoped-read", DateTimeOffset.UtcNow,
+        await ProjectionStore(db).RebuildAsync(new("scoped-read", 1, DateTimeOffset.UtcNow,
         [
             new("global-edge", owner, globalDependency, new("occurrence-a", []), true, 1, []),
             new("tenant-edge", owner, tenantDependency, new("occurrence-b", []), true, 1, []),
             new("other-edge", owner, otherTenantDependency, new("occurrence-c", []), true, 1, [])
-        ]);
+        ]));
 
         var store = new EfActivityDesignStores(db, new TestAccess(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a"))));
         var result = await store.ReadAsync(new ActivityDependencyProjectionReadRequest("root", new(ActivityDependencyDirection.Outbound, false, new HashSet<string>(["Versions"])), "tenant-a", null, 0, 10));
@@ -1380,11 +1379,11 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         var draftOwner = new ActivityDefinitionReference("ActivityDraft", "owner-definition", DraftId: "draft", Revision: 1, TenantId: "tenant-a");
         var dependency = new ActivityDefinitionReference("ActivityVersion", "root-definition", "root", "1.0.0", TenantId: "tenant-a");
         var store = ProjectionStore(db);
-        await store.RebuildCurrentAsync("mixed-owners", DateTimeOffset.UtcNow,
+        await store.RebuildAsync(new("mixed-owners", 1, DateTimeOffset.UtcNow,
         [
             new("version-edge", versionOwner, dependency, new("version-occurrence", []), true, 1, []),
             new("draft-edge", draftOwner, dependency, new("draft-occurrence", []), true, 1, [])
-        ]);
+        ]));
 
         var versions = await store.ReadAsync(new ActivityDependencyProjectionReadRequest("root", new(ActivityDependencyDirection.Inbound, false, new HashSet<string>(["Versions"])), "tenant-a", null, 0, 10));
         var drafts = await store.ReadAsync(new ActivityDependencyProjectionReadRequest("root", new(ActivityDependencyDirection.Inbound, false, new HashSet<string>(["Drafts"])), "tenant-a", null, 0, 10));
@@ -1406,8 +1405,8 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         var otherTenantDependency = new ActivityDefinitionReference("ActivityVersion", "dependency", "other", "1.0.0", TenantId: "tenant-b");
         var store = new EfActivityDesignStores(db, new TestAccess(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a"))));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.RebuildCurrentAsync("cross-tenant", DateTimeOffset.UtcNow,
-        [new("cross-tenant-edge", owner, otherTenantDependency, new("occurrence", []), true, 1, [])]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.RebuildAsync(new("cross-tenant", 1, DateTimeOffset.UtcNow,
+        [new("cross-tenant-edge", owner, otherTenantDependency, new("occurrence", []), true, 1, [])])));
         Assert.Empty(await db.ActivityDependencyProjections.ToListAsync());
     }
 
@@ -1500,11 +1499,11 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         var owner = new ActivityDefinitionReference("ActivityVersion", "root-definition", "root", "1.0.0");
         var dependency = new ActivityDefinitionReference("ActivityVersion", "dependency", "dep", "1.0.0");
         var transitive = new ActivityDefinitionReference("ActivityVersion", "transitive", "transitive", "1.0.0");
-        await ProjectionStore(db).RebuildCurrentAsync("direct-only", DateTimeOffset.UnixEpoch,
+        await ProjectionStore(db).RebuildAsync(new("direct-only", 1, DateTimeOffset.UnixEpoch,
         [
             new("direct", owner, dependency, new("direct-occurrence", []), true, 99, []),
             new("stored-transitive", dependency, transitive, new("stored-occurrence", []), false, 1, [])
-        ]);
+        ]));
 
         var page = await new EfActivityDesignStores(db).ReadAsync(new ActivityDependencyProjectionReadRequest(
             "root", new(ActivityDependencyDirection.Outbound, true, new HashSet<string>(["Versions"])), null, null, 0, 10));
@@ -2379,7 +2378,7 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
         };
         await db.SaveChangesAsync();
         var store = ProjectionStore(db);
-        await store.RebuildCurrentAsync("rebuild", DateTimeOffset.UtcNow, items);
+        await store.RebuildAsync(new("rebuild", 1, DateTimeOffset.UtcNow, items));
         var page = await store.ReadAsync(new ActivityDependencyProjectionReadRequest("root", new(ActivityDependencyDirection.Outbound, false, new HashSet<string>(["Versions"])), null, null, 0, 10));
         Assert.Equal("global-edge", Assert.Single(page.Items).RelationshipId);
         var inbound = await store.ReadAsync(new ActivityDependencyProjectionReadRequest("root", new(ActivityDependencyDirection.Inbound, false, new HashSet<string>(["Versions"])), null, null, 0, 10));

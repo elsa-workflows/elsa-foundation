@@ -144,7 +144,7 @@ public static partial class SqliteEmbeddedHosting
                 try
                 {
                     return (await admission.StartAsync(new(scope.Tenant, id,
-                        new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: sqliteLabels))
+                        StartSpec.ForRoot(spec, sqliteLabels))
                     {
                         Due = options?.DueAt, KeepFor = options?.KeepFor
                     }, cancellationToken))!;

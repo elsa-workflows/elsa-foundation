@@ -86,8 +86,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     `ContinueWithIncidents`, fixed on the workflow. Any other type is `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`. A
     workflow without one takes the default of the Elsa 4 host that publishes it, as it took the Elsa 3 host's; the
     [readiness page](../../../../docs/reference/elsa3-migration-readiness.md#incident-handling) says how to match it.
-  - `activationStrategyType`: Always, or none, converts, because Elsa 4 starts a run for every start request. Singleton,
-    Correlated singleton, Correlation and custom strategies are `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `activationStrategyType`: Always, or none, converts to a workflow without a strategy. The converter does not carry
+    Singleton, Correlated singleton, Correlation and custom strategies over yet: they are
+    `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
   - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
     at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
     An activity's own commit strategy gives the same warning on the activity.
