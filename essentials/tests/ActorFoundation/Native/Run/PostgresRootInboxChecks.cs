@@ -16,7 +16,7 @@ internal static class PostgresRootInboxChecks
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
         KernelDb Context(DbContextOptions<KernelDb> configuration) =>
-            PostgresPreviewHosting.CreateShippedContext(configuration, new Probe().Type, protectsStarts: false);
+            PostgresPreviewHosting.CreateShippedContext(configuration, new Probe().Type);
         KernelDb Open() => Context(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(1));

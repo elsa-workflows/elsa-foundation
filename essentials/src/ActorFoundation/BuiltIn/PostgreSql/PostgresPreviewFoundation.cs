@@ -138,7 +138,7 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
         string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
     {
-        if (directRequests is null || target is not (Contract.Target.Ref or Contract.Target.Start or Contract.Target.Event or Contract.Target.Key))
+        if (directRequests is null || target is not (Contract.Target.Ref or Contract.Target.Start or Contract.Target.Event))
             throw new NotSupportedException("This preview holds requests only with a reply-capable store and its direct requests.");
         // Classify operator commands only when addressed to an exact reference.
         if (target is not Contract.Target.Ref exact || authorizeExactOperator is null || !Contract.Kinds.IsCommand(kind))
@@ -157,10 +157,6 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
         return directRequests.RequestOperatorAsync(scope, exact.Actor, id, add, request,
             (caller, token) => ingress.AdmitHeldOperatorAsync(scope, exact.Actor, id, kind, payload, add, caller, token), cancellationToken);
     }
-
-    public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
-        CancellationToken cancellationToken = default) =>
-        ingress.SetStartAsync(scope, key, wait, spec, cancellationToken);
 
     public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query,
         Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>

@@ -57,7 +57,7 @@ public static partial class SqliteEmbeddedHosting
 
         using var file = AcquireFile(databasePath, requests: requests);
         requests?.RequireBinding(file.Path, actorType);
-        var eventHost = requests?.PublicEventHost ?? new(actorType, false);
+        var eventHost = requests?.PublicEventHost ?? new(actorType);
         var pressure = requests?.Pressure ?? RootAdmissionPressure.CreateDefault();
         var admission = CreateAdmission(file, window, pressure, eventHost);
         await admission.VerifyAsync(cancellationToken);
@@ -155,9 +155,6 @@ public static partial class SqliteEmbeddedHosting
                 }
             }
 
-            if (target is Contract.Target.Key keyed)
-                return await admission.AdmitKeyedAsync(scope.Tenant, keyed, id, kind, payload, options?.DueAt, options?.KeepFor,
-                    actorType, cancellationToken);
             if (target is not Contract.Target.Ref direct || FoundationMetadataLimits.IsReservedKind(kind))
                 throw new NotSupportedException("SQLite supports ordinary input addressed to a root reference.");
             return (await admission.SendAsync(new(scope.Tenant, direct.Actor.Id, id, kind, payload)
@@ -170,7 +167,7 @@ public static partial class SqliteEmbeddedHosting
             Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
         {
             if (requests is null) throw new NotSupportedException("SQLite held requests require the Embedded owner's reply edge.");
-            if (target is Contract.Target.Event or Contract.Target.Key || !Contract.Kinds.IsCommand(kind))
+            if (target is Contract.Target.Event || !Contract.Kinds.IsCommand(kind))
                 return requests.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
 
             ArgumentNullException.ThrowIfNull(scope);
@@ -209,17 +206,6 @@ public static partial class SqliteEmbeddedHosting
                 authorizeOperator?.Invoke(scope, exact.Actor, Contract.Kinds.Delete) != true)) return default;
             return command.Selection is { Length: > 0 } ? (exact.Actor, command, null)
                 : (exact.Actor, null, Contract.RefusalReason.StaleSelection);
-        }
-
-        public async ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
-            CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(scope);
-            cancellationToken.ThrowIfCancellationRequested();
-            RootPublicEventStarts.Validate(actorType, key, wait, spec);
-            using var file = AcquireFile(path);
-            var admission = CreateAdmission(file, window, pressure, eventHost);
-            await admission.SetPublicEventStartAsync(scope.Tenant, key, wait, spec, cancellationToken);
         }
     }
 }

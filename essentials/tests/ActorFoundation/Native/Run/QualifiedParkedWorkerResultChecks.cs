@@ -35,7 +35,7 @@ internal static class QualifiedParkedWorkerResultChecks
                 ?? throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
-            var eventHost = new RootPublicEventHost(Kind, false);
+            var eventHost = new RootPublicEventHost(Kind);
             KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())

@@ -4,11 +4,8 @@ namespace Kernel.EntityFramework;
 
 internal static class RootPublicEventDispatch
 {
-    internal sealed record Cursor(SubscriptionPosition? LiveThrough, bool LiveComplete, string? StartThrough,
-        bool StartsComplete = false)
-    {
-        internal static Cursor Initial { get; } = new(null, false, null);
-    }
+    /// <summary>How far the event has been delivered to live waits. The starts that it causes follow once that is complete.</summary>
+    internal sealed record Cursor(SubscriptionPosition? LiveThrough, bool LiveComplete);
 
     internal sealed record Publication(string Occurrence, string Tenant, string Key, string EventId,
         (string? Text, bool Escaped) Payload, long KeepUntil, Cursor Position);
@@ -27,7 +24,7 @@ internal static class RootPublicEventDispatch
             throw new StoreFormatException("The pending publication is missing its payload retention.");
         SubscriptionPosition? through = row.LiveThroughActor is { } instance ? new(instance, row.LiveThroughWait!) : null;
         return new(occurrence, row.Tenant, row.Key, DurableKeyJson.Read<string>(row.EventId), (row.Payload, row.PayloadEscaped), keepUntil,
-            new(through, row.LiveComplete, row.StartThrough, row.StartsComplete));
+            new(through, row.LiveComplete));
     }
 
     internal static async Task<bool> ChangeAsync(KernelDb db, Publication publication, Cursor next, Contract.PublicationStatus status, CancellationToken token)

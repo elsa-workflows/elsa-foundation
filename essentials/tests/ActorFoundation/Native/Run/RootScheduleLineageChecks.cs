@@ -40,8 +40,8 @@ internal static class RootScheduleLineageChecks
 
             const string workflow = "workflow";
             KernelDb Open() => postgres
-                ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow, protectsStarts: false)
-                : KernelDb.ForRoots(options.Options, publicEventHost: new(workflow, ProtectsStarts: false));
+                ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow)
+                : KernelDb.ForRoots(options.Options, publicEventHost: new(workflow));
             await using var db = Open();
             if (postgres)
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");

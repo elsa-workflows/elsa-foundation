@@ -27,8 +27,6 @@ internal static class RootAdmissionWire
     internal const string AuthoredEventDirectPrefix = "!kernel-authored-event/1:";
     internal const string PublicEventDirectPrefix = "!kernel-public-event/1:";
     internal const string HeldPublicEventDirectPrefix = "!kernel-held-public-event/1:";
-    internal const string KeyedDirectPrefix = "!kernel-keyed-direct/1:";
-    internal const string HeldKeyedDirectPrefix = "!kernel-held-keyed-direct/1:";
 
     internal static string AuthoredEventOccurrence(string reference, string id, string wait) =>
         $"{reference}/{FoundationRootCreator.OperationDigest(id)}/{FoundationRootCreator.OperationDigest(wait)}";
@@ -75,22 +73,20 @@ internal static class RootAdmissionWire
     }
 
     internal static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind, string? payload,
-        long? due, bool held, StoredEventWait? eventWait = null, StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null, bool keyed = false) =>
-        EncodeDirect(id, creation, kind, EncodePayload(payload), due, held, eventWait, scheduleControl, eventOccurrence, keyed);
+        long? due, bool held, StoredEventWait? eventWait = null, StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null) =>
+        EncodeDirect(id, creation, kind, EncodePayload(payload), due, held, eventWait, scheduleControl, eventOccurrence);
 
     internal static (string Header, string? Payload, string Kind) EncodeDirect(string id, long creation, string kind,
         (string? Text, bool Escaped) stored, long? due, bool held, StoredEventWait? eventWait = null,
-        StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null, bool keyed = false)
+        StoredScheduleControl? scheduleControl = null, string? eventOccurrence = null)
     {
         var (storedPayload, escaped) = stored;
         var escapedKind = kind.Contains('\0') ? kind : null;
-        var prefix = (eventOccurrence is not null, keyed, held) switch
+        var prefix = (eventOccurrence is not null, held) switch
         {
-            (true, _, true) => HeldPublicEventDirectPrefix,
-            (true, _, false) => PublicEventDirectPrefix,
-            (_, true, true) => HeldKeyedDirectPrefix,
-            (_, true, false) => KeyedDirectPrefix,
-            (_, false, true) => HeldDirectPrefix,
+            (true, true) => HeldPublicEventDirectPrefix,
+            (true, false) => PublicEventDirectPrefix,
+            (false, true) => HeldDirectPrefix,
             _ => DirectPrefix
         };
         var header = new StoredDirect(id, creation, escaped, due == 0, escapedKind)
@@ -99,13 +95,9 @@ internal static class RootAdmissionWire
     }
 
     /// <summary>Whether an occurrence is one that admitting <paramref name="operation"/> to this workflow writes.</summary>
-    internal static bool MatchesOccurrence(string reference, string operation, string occurrence,
-        bool keyed = false, string? admittedDigest = null)
+    internal static bool MatchesOccurrence(string reference, string operation, string occurrence, string? admittedDigest = null)
     {
-        if (!FoundationRootCreator.IsGeneratedReference(reference) || operation is null) return false;
-        if (keyed
-            ? !operation.StartsWith("key/", StringComparison.Ordinal) || !FoundationRootCreator.IsGeneratedReference(operation[4..])
-            : !FoundationMetadataLimits.IsOutsideMessageId(operation))
+        if (!FoundationRootCreator.IsGeneratedReference(reference) || operation is null || !FoundationMetadataLimits.IsOutsideMessageId(operation))
             return false;
         var prefix = $"{reference}/{admittedDigest ?? FoundationRootCreator.OperationDigest(operation)}/";
         if (occurrence.Length != prefix.Length + 32 || !occurrence.StartsWith(prefix, StringComparison.Ordinal)) return false;
