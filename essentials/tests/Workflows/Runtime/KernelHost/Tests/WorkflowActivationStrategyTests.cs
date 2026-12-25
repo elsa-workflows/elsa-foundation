@@ -41,12 +41,13 @@ public sealed class WorkflowActivationStrategyTests
 
     private static async Task CheckSingletonAsync(bool postgres)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Waiting("job"), "Singleton"));
+        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Waiting("job"), "Singleton"), WithActivationStrategy(Waiting("other"), "Singleton"));
 
         var first = await host.StartAsync("job", key: "first");
         Assert.Equal("Accepted", first.CommandDispatchStatus);
         var second = await host.StartAsync("job");
         Assert.Equal(("Rejected", "AlreadyRunning", first.WorkflowExecutionId), (second.CommandDispatchStatus, second.Reason, second.ActiveWorkflowExecutionId));
+        Assert.Equal("Accepted", (await host.StartAsync("other")).CommandDispatchStatus);
         Assert.Equal(0, await host.CountAsync("elsa_engine_prepared_start"));
         await AssertRepeatFindsFirstAsync();
 
