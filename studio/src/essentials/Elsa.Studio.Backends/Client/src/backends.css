@@ -53,5 +53,5 @@
   .backend-switcher-trigger > :is(span,svg:last-child) { display:none; }
 }
 @media(pointer:coarse) {
-  .backend-switcher-trigger { min-height:44px; }
+  .backend-switcher-trigger { min-width:44px; min-height:44px; justify-content:center; }
 }
