@@ -1,0 +1,125 @@
+using System.Data.Common;
+using System.Runtime.CompilerServices;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+
+namespace Kernel.EntityFramework;
+
+/// <summary>
+/// What each database writes in its own way for the parts of the store that query the engine's EF model. Everything else is one query
+/// for every database.
+/// </summary>
+internal abstract class EngineDialect
+{
+    internal static EngineDialect For(KernelDb db) =>
+        db.Database.IsNpgsql() ? PostgreSqlDialect.Instance
+        : db.Database.IsSqlite() ? SqliteDialect.Instance
+        : throw new NotSupportedException("The engine's store has no dialect for this database.");
+
+    /// <summary>Ends a query that holds its rows of <paramref name="tables"/>, in that order, until the transaction ends.</summary>
+    internal abstract string ForUpdate(params string[] tables);
+
+    /// <summary>Ends a query on one table whose rows several transactions can hold together.</summary>
+    protected abstract string ForShare { get; }
+
+    /// <summary>Whether a statement failed because a row with the same unique key exists.</summary>
+    internal abstract bool IsDuplicateKey(DbException error);
+
+    /// <summary>
+    /// Deletes at most {2} of the tenant {0}'s job receipts that ended at {1} or earlier, and skips those that another host deletes.
+    /// </summary>
+    internal abstract string DeleteJobReceipts { get; }
+
+    /// <summary>A context on the engine's tables that takes part in the connection and the transaction of <paramref name="db"/>.</summary>
+    internal ActorFoundationDbContext Open(KernelDb db)
+    {
+        var context = Create(db.HostOptions);
+        context.Database.SetDbConnection(db.Database.GetDbConnection());
+        context.Database.SetCommandTimeout(db.Database.GetCommandTimeout());
+        if (db.Database.CurrentTransaction is { } transaction)
+            context.Database.UseTransaction(transaction.GetDbTransaction());
+        return context;
+    }
+
+    /// <summary>
+    /// The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. They don't change until the transaction ends, and
+    /// others can hold them too.
+    /// </summary>
+    internal IQueryable<T> HoldShared<T>(ActorFoundationDbContext context, string where, params object[] values) where T : class =>
+        context.Set<T>().FromSqlRaw($"SELECT * FROM \"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\" WHERE {where} {ForShare}", values);
+
+    protected abstract ActorFoundationDbContext Create(DbContextOptions<KernelDb> host);
+
+    /// <summary>
+    /// The options of the engine's context, with the interceptors and the logging of the host's context. They are made once for a host,
+    /// because EF takes long to compare new ones.
+    /// </summary>
+    private sealed class SharedOptions<TContext>(Action<DbContextOptionsBuilder<TContext>> useDatabase) where TContext : DbContext
+    {
+        private readonly ConditionalWeakTable<DbContextOptions<KernelDb>, DbContextOptions<TContext>> _options = new();
+
+        internal DbContextOptions<TContext> For(DbContextOptions<KernelDb> host) => _options.GetValue(host, host =>
+        {
+            var shared = host.FindExtension<CoreOptionsExtension>()!;
+            var options = new DbContextOptionsBuilder<TContext>().UseLoggerFactory(shared.LoggerFactory);
+            if (shared.Interceptors is { } interceptors) options.AddInterceptors(interceptors);
+            useDatabase(options);
+            return options.Options;
+        });
+    }
+
+    private sealed class PostgreSqlDialect : EngineDialect
+    {
+        internal static readonly PostgreSqlDialect Instance = new();
+
+        private readonly SharedOptions<ActorFoundationPostgreSqlDbContext> _options = new(options => options.UseNpgsql());
+
+        internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
+
+        protected override string ForShare => "FOR SHARE";
+
+        internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
+
+        internal override string DeleteJobReceipts => """
+            WITH candidates AS MATERIALIZED (SELECT locator AS ctid FROM (SELECT ctid AS locator FROM "elsa_engine_worker_assignment"
+            WHERE "Tenant"={0} AND "ReceiptUntil"<={1}
+            ORDER BY "ReceiptUntil" LIMIT 64) bounded LIMIT {2}),
+            due AS MATERIALIZED (SELECT t.ctid FROM candidates c JOIN "elsa_engine_worker_assignment" t ON t.ctid=c.ctid
+                FOR UPDATE OF t SKIP LOCKED)
+            DELETE FROM "elsa_engine_worker_assignment" a USING due
+            WHERE a.ctid=due.ctid AND a."Tenant"={0} AND a."ReceiptUntil"<={1}
+            """;
+
+        protected override ActorFoundationDbContext Create(DbContextOptions<KernelDb> host) => new ActorFoundationPostgreSqlDbContext(_options.For(host));
+    }
+
+    /// <summary>SQLite has one writer at a time, so that every row a transaction reads is held.</summary>
+    private sealed class SqliteDialect : EngineDialect
+    {
+        // SQLITE_CONSTRAINT_UNIQUE
+        private const int UniqueViolation = 2067;
+
+        internal static readonly SqliteDialect Instance = new();
+
+        private readonly SharedOptions<ActorFoundationSqliteDbContext> _options = new(options => options.UseSqlite());
+
+        internal override string ForUpdate(params string[] tables) => "";
+
+        protected override string ForShare => "";
+
+        internal override bool IsDuplicateKey(DbException error) => error is SqliteException { SqliteExtendedErrorCode: UniqueViolation };
+
+        // The expiry index selects the page, and rowid seeks delete its rows.
+        internal override string DeleteJobReceipts => """
+            DELETE FROM "elsa_engine_worker_assignment" NOT INDEXED WHERE "Tenant"={0} AND "ReceiptUntil"<={1}
+            AND rowid IN (SELECT rowid FROM "elsa_engine_worker_assignment"
+            WHERE "Tenant"={0} AND "ReceiptUntil"<={1} ORDER BY "ReceiptUntil" LIMIT {2})
+            """;
+
+        protected override ActorFoundationDbContext Create(DbContextOptions<KernelDb> host) => new ActorFoundationSqliteDbContext(_options.For(host));
+    }
+}

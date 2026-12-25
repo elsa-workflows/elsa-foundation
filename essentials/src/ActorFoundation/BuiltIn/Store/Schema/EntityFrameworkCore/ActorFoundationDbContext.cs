@@ -11,8 +11,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// one history table covers them all.
 /// </summary>
 /// <remarks>
-/// The migrations create the tables of the store that Elsa ships (ADR 0102). The engine reads and writes them through its own context,
-/// <c>KernelDb</c>. The store without runs, which only tests use, creates its tables itself.
+/// The migrations create the tables of the store that Elsa ships (ADR 0102). The engine's background jobs use this context. The rest of
+/// the engine still has its own, <c>KernelDb</c>. The store without runs, which only tests use, creates its tables itself.
 /// </remarks>
 public abstract class ActorFoundationDbContext(DbContextOptions options) : DbContext(options)
 {

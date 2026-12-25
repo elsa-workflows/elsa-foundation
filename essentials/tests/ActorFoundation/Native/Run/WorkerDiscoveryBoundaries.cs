@@ -57,7 +57,7 @@ internal static class WorkerDiscoveryBoundaries
         Check(seeded.Count(row => row.Partition == 0) == 25 && seeded.All(row => row is { Number: 0, Slot: null, EnteredAt: null }),
             $"all {expected} jobs were authored through protected roots, including a raw full page plus one");
 
-        var pickupStore = (IWorkerJobStore)store;
+        var pickupStore = store.WorkerJobs;
         if (sparseSweep)
             Check(await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Queued, token) is null,
                 "65 raw queue rows refuse a partial snapshot even when many share a scope");
@@ -291,14 +291,13 @@ internal static class WorkerDiscoveryBoundaries
 
         private static Query? ReadQuery(DbCommand command)
         {
-            if (command.CommandText.Contains("/* sparse-queued */", StringComparison.Ordinal)) return new("sparse-queued", []);
-            if (command.CommandText.Contains("/* sparse-staged */", StringComparison.Ordinal)) return new("sparse-staged", []);
-            if (command.CommandText.Contains("/* sparse-assigned */", StringComparison.Ordinal)) return new("sparse-assigned", []);
-            if (!command.CommandText.Contains("worker-scope-", StringComparison.Ordinal)) return null;
-            var scan = command.CommandText.Contains("worker-scope-queued", StringComparison.Ordinal) ? "queued"
-                : command.CommandText.Contains("worker-scope-staged", StringComparison.Ordinal) ? "staged" : "assigned";
-            var scopes = command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).OfType<int[]>().Single();
-            return new(scan, scopes);
+            foreach (var (scan, name) in new[] { (WorkerScan.Queued, "queued"), (WorkerScan.Staged, "staged"), (WorkerScan.Assigned, "assigned") })
+            {
+                if (command.CommandText.Contains("jobs-in-few-partitions " + scan, StringComparison.Ordinal)) return new("sparse-" + name, []);
+                if (command.CommandText.Contains("jobs-in-partitions " + scan, StringComparison.Ordinal))
+                    return new(name, command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).OfType<int[]>().Single());
+            }
+            return null;
         }
 
         internal sealed record Query(string Scan, int[] Scopes);

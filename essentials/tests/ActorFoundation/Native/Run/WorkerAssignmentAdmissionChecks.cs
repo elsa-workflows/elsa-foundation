@@ -507,12 +507,12 @@ internal static class WorkerAssignmentAdmissionChecks
                     rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
                 var queued = jobs.Select(job => new Identity(Tenant, job.Partition, job.Actor, job.Creation, JobKey, job.Generation)).ToArray();
                 Task<Grant?> AssignAsync(Identity job, int priorAttempt, TimeSpan? lease = null) =>
-                    workerStore.TryGrantDispatchedWorkerJobAsync(job, priorAttempt, "completion-worker", 2, lease ?? TimeSpan.FromMinutes(1), token);
+                    workerStore.TryGrantWorkerJobAsync(job, "completion-worker", 2, lease ?? TimeSpan.FromMinutes(1), token, priorAttempt);
                 var a = await AssignAsync(queued[0], 0) ?? throw new InvalidOperationException("Missing first grant.");
                 var b = await AssignAsync(queued[1], 0, TimeSpan.FromSeconds(6)) ?? throw new InvalidOperationException("Missing sibling grant.");
                 Check(a.Origin == b.Origin && a.Slot != b.Slot && await AssignAsync(queued[2], 0) is null,
                     "exact siblings fill capacity before either offers a completion");
-                Check(await workerStore.StageWorkerCompletionAsync(a, success, token) == Stage.Refused,
+                Check(await workerStore.WorkerJobs.StageWorkerCompletionAsync(a, success, token) == Stage.Refused,
                     "a grant without committed entry cannot stage a completion");
                 var aReference = await PhysicalReferenceAsync(a);
                 var bReference = await PhysicalReferenceAsync(b);
@@ -534,7 +534,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 };
                 var withholdingAdapter = new ActorAdapter(headers, withholdingActor, workerStore.RootSelfIssuer,
                     rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
-                var withheld = await workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, withholdingAdapter, token);
+                var withheld = await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, withholdingAdapter, token);
                 var unspent = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
                 Check(withheld is null && withholdingActor.Entries == 0 &&
                     withheldHeader is { Status: Contract.ActorStatus.Running, TypeData: "carrier", Parent: null } &&
@@ -560,9 +560,9 @@ internal static class WorkerAssignmentAdmissionChecks
                     rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
                 var wrongModel = new ActorAdapter(headers, new FixtureActor(type: "another-model"), workerStore.RootSelfIssuer,
                     rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
-                Check(await workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, foreign, token) is null &&
-                    await workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, wrongModel, token) is null &&
-                    await workerStore.TryExecuteQualifiedWorkerJobAsync(a, "another-worker", adapter, token) is null &&
+                Check(await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, foreign, token) is null &&
+                    await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, wrongModel, token) is null &&
+                    await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, "another-worker", adapter, token) is null &&
                     await ExecuteAsync(a with { Attempt = b.Attempt }) is null &&
                     await ExecuteAsync(a with { Origin = b.Origin with { Creation = b.Origin.Creation + 1 } }) is null &&
                     await ExecuteAsync(a with { Job = a.Job with { Creation = a.Job.Creation + 1 } }) is null &&
@@ -594,7 +594,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await first.RunAsync(token);
                 }
                 Check(await rejectedReport == ResultDisposition.Refused &&
-                    await workerStore.StageWorkerCompletionAsync(b, reportedDeadline, token) == Stage.Refused &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(b, reportedDeadline, token) == Stage.Refused &&
                     await PendingAsync(b.Job) is null && (await TimedRowsAsync(b)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
                     (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor) is { ReceiptUntil: null, Slot: { } blockedSlot } &&
                     blockedSlot == b.Slot, "a reported deadline cannot stage, settle or release the matching entered grant");
@@ -608,13 +608,13 @@ internal static class WorkerAssignmentAdmissionChecks
                     await AssignAsync(queued[2], 0) is null && actor.Applied.Count == 0,
                     $"a staged report cannot claim the deadline or release the grant (actual disposition: {legacyDisposition})");
                 Check(await SetLegacyReportAsync(b, legacyReport, null) == 1, "remove only the test-seeded legacy report");
-                Check(await workerStore.StageWorkerCompletionAsync(a with { Attempt = b.Attempt }, success, token) == Stage.Refused &&
-                    await workerStore.StageWorkerCompletionAsync(a with { Origin = a.Origin with { Creation = 2 } }, success, token) == Stage.Refused,
+                Check(await workerStore.WorkerJobs.StageWorkerCompletionAsync(a with { Attempt = b.Attempt }, success, token) == Stage.Refused &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(a with { Origin = a.Origin with { Creation = 2 } }, success, token) == Stage.Refused,
                     "the entered grant must match both attempt and origin");
                 txProbe.AbortCommit = true;
                 try
                 {
-                    await workerStore.StageWorkerCompletionAsync(a, success, token);
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(a, success, token);
                     throw new InvalidOperationException("The fixture's staging write did not roll back.");
                 }
                 catch (Exception error) when (!txProbe.AbortCommit && error.ToString().Contains(Injected, StringComparison.Ordinal)) { }
@@ -622,20 +622,20 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await PendingAsync(a.Job) is null && before.Slot == a.Slot && before.ReceiptUntil is null &&
                     (await TimedRowsAsync(a)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
                     "staging rollback preserves the pair and slot with no body or receipt");
-                Check(await workerStore.StageWorkerCompletionAsync(a, callbackSuccess!, token) == Stage.Staged &&
-                    await workerStore.StageWorkerCompletionAsync(b, callbackFailure!, token) == Stage.Staged &&
-                    await workerStore.StageWorkerCompletionAsync(a, success, token) == Stage.AlreadyStaged &&
-                    await workerStore.StageWorkerCompletionAsync(a, failure, token) == Stage.Refused &&
+                Check(await workerStore.WorkerJobs.StageWorkerCompletionAsync(a, callbackSuccess!, token) == Stage.Staged &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(b, callbackFailure!, token) == Stage.Staged &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(a, success, token) == Stage.AlreadyStaged &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(a, failure, token) == Stage.Refused &&
                     await AssignAsync(queued[2], 0) is null && actor.Applied.Count == 0,
                     "staging retains exact success and error without accepting either or releasing capacity");
                 var epoch = first.EpochOf(0);
-                var page = postgres ? await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token) :
+                var page = postgres ? await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token) :
                     await ReadWhileWriterHeldAsync() ?? throw new InvalidOperationException("The populated SQLite page waited for the writer.");
-                var second = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, page.Next, 1, token);
-                var end = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, second.Next, 1, token);
+                var second = await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, page.Next, 1, token);
+                var end = await store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, second.Next, 1, token);
                 Check(page.Grants.SequenceEqual([a]) && page.Next == a.Job && second.Grants.SequenceEqual([b]) && second.Next == b.Job &&
                     end is { Grants.Length: 0, Next: null } &&
-                    (await store.ReadStagedWorkerCompletionsAsync("other-tenant", 0, null, 1, token)).Grants.Length == 0,
+                    (await store.WorkerJobs.ReadStagedWorkerCompletionsAsync("other-tenant", 0, null, 1, token)).Grants.Length == 0,
                     "one-row pages recover both exact grants in scope without returning result bodies");
                 Check(await AcceptAsync(first, liveBinding, a with { Attempt = b.Attempt }) == ResultDisposition.Refused &&
                     await AcceptAsync(first, liveBinding, a) == ResultDisposition.Accepted &&
@@ -654,13 +654,13 @@ internal static class WorkerAssignmentAdmissionChecks
                 var binding = Bind(successorStore, successor);
                 while (await successorStore.ReadRootTimedJobPublicationTimeAsync(token) <= b.LeaseUntil) await Task.Delay(20, token);
                 var heldResult = await PendingAsync(b.Job);
-                var latePage = await successorStore.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                var latePage = await successorStore.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
                 Check(await successorStore.ReadRootTimedJobPublicationTimeAsync(token) < b.Deadline &&
                     heldResult == JobResultEncoding.Payload(callbackFailure!) && latePage.Grants.SequenceEqual([b]) && latePage.Next == b.Job &&
-                    !await workerStore.TryExpireWorkerGrantAsync(b, token) &&
-                    await workerStore.TryRenewWorkerGrantAsync(b, TimeSpan.FromSeconds(30), token) is null &&
-                    await workerStore.StageWorkerCompletionAsync(b, callbackFailure!, token) == Stage.Refused &&
-                    await workerStore.StageWorkerCompletionAsync(b, success, token) == Stage.Refused &&
+                    !await workerStore.WorkerJobs.TryExpireWorkerGrantAsync(b, token) &&
+                    await workerStore.WorkerJobs.TryRenewWorkerGrantAsync(b, TimeSpan.FromSeconds(30), token) is null &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(b, callbackFailure!, token) == Stage.Refused &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(b, success, token) == Stage.Refused &&
                     await AssignAsync(b.Job, 1) is null, "saved result remains discoverable without allowing a new grant, renewal or restaging");
                 var staleReport = binding.SubmitAsync(b, callbackFailure!, receipt, token);
                 if (!staleReport.IsCompleted)
@@ -679,20 +679,20 @@ internal static class WorkerAssignmentAdmissionChecks
                 await DriveAsync(successor, () => Task.FromResult(actor.Applied.Count == 2));
                 Check(actor.Applied[aReference] == callbackSuccess && actor.Applied[bReference] == callbackFailure &&
                     await AcceptAsync(successor, binding, a) == ResultDisposition.AlreadyAccepted &&
-                    await workerStore.StageWorkerCompletionAsync(a, success, token) == Stage.AlreadyAccepted &&
-                    await workerStore.StageWorkerCompletionAsync(a, failure, token) == Stage.Refused &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(a, success, token) == Stage.AlreadyAccepted &&
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(a, failure, token) == Stage.Refused &&
                     await ExecuteAsync(a) is null && await ExecuteAsync(b) is null && actor.Entries == 2,
                     "the exact success and error each apply once and receipt replay cannot change the disposition");
 
                 Check(await workerStore.TryEnterWorkerJobAsync(spare, token) is not null &&
                     await PendingAsync(spare.Job) is null, "the refilled worker entered and died before writing a result");
                 while (await successorStore.ReadRootTimedJobPublicationTimeAsync(token) <= spare.LeaseUntil) await Task.Delay(20, token);
-                var expired = await successorStore.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                var expired = await successorStore.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
                 Check(expired.Grants.Length == 0 && expired.Next is null && await PendingAsync(spare.Job) is null &&
                     await AcceptAsync(successor, binding, spare) == ResultDisposition.Refused &&
                     (await TimedRowsAsync(spare)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
                     "a worker without a stored result cannot settle after expiry");
-                Check(await workerStore.TryExpireWorkerGrantAsync(spare, token) && await PendingAsync(spare.Job) is null &&
+                Check(await workerStore.WorkerJobs.TryExpireWorkerGrantAsync(spare, token) && await PendingAsync(spare.Job) is null &&
                     await AssignAsync(spare.Job, 0) is null, "expiry releases only unfinished work and old delivery cannot acquire a replacement");
                 var replacement = await AssignAsync(spare.Job, 1) ?? throw new InvalidOperationException("Missing authorized replacement.");
                 // Do not let module code stall the provider writer. Termination must win while
@@ -710,15 +710,15 @@ internal static class WorkerAssignmentAdmissionChecks
                 };
                 var heldAdapter = new ActorAdapter(headers, heldActor, workerStore.RootSelfIssuer,
                     rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
-                var heldRun = Task.Run(() => workerStore.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, heldAdapter, token), token);
+                var heldRun = Task.Run(() => workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, heldAdapter, token), token);
                 await reached.Task.WaitAsync(TimeSpan.FromSeconds(4), token);
                 Console.WriteLine("predicate held before spending replacement");
                 try
                 {
                     Check(replacement.AttemptNumber == 2 && replacement.Attempt != spare.Attempt && replacement.Deadline == spare.Deadline &&
                         replacement.Job == spare.Job && await workerStore.TryEnterWorkerJobAsync(replacement, token) is not null &&
-                        await workerStore.StageWorkerCompletionAsync(spare, success, token) == Stage.Refused &&
-                        await workerStore.StageWorkerCompletionAsync(replacement, success, token) == Stage.Staged,
+                        await workerStore.WorkerJobs.StageWorkerCompletionAsync(spare, success, token) == Stage.Refused &&
+                        await workerStore.WorkerJobs.StageWorkerCompletionAsync(replacement, success, token) == Stage.Staged,
                         "the exact next occurrence keeps the logical job and deadline while the spent attempt stays refused");
                     var target = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
                     await using var cursorDb = Open();
@@ -751,10 +751,10 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await AcceptAsync(cold, coldBinding, a) == ResultDisposition.AlreadyAccepted &&
                     await AcceptAsync(cold, coldBinding, b) == ResultDisposition.AlreadyAccepted &&
                     await AcceptAsync(cold, coldBinding, replacement) == ResultDisposition.Refused && actor.Applied.Count == 2 &&
-                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, coldAdapter, token) is null &&
-                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(b, b.Worker, coldAdapter, token) is null &&
-                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(spare, spare.Worker, coldAdapter, token) is null &&
-                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, coldAdapter, token) is null &&
+                    await coldWorker.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, coldAdapter, token) is null &&
+                    await coldWorker.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(b, b.Worker, coldAdapter, token) is null &&
+                    await coldWorker.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(spare, spare.Worker, coldAdapter, token) is null &&
+                    await coldWorker.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, coldAdapter, token) is null &&
                     actor.Entries == 2,
                     "cold receipt replay leaves both committed results and the cancellation unchanged");
                 // Only A committed three additional turns to update its header during eligibility.
@@ -770,16 +770,16 @@ internal static class WorkerAssignmentAdmissionChecks
                 var cutoffPair = await ReadCutoffPairAsync();
                 Check(cutoffPair.SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
                     await workerStore.TryEnterWorkerJobAsync(cutoff, token) is not null &&
-                    await workerStore.StageWorkerCompletionAsync(cutoff, success, token) == Stage.Staged,
+                    await workerStore.WorkerJobs.StageWorkerCompletionAsync(cutoff, success, token) == Stage.Staged,
                     "the cutoff control saves a valid result before its original deadline");
                 while (await coldStore.ReadRootTimedJobPublicationTimeAsync(token) < cutoff.Deadline)
                     await Task.Delay(20, token);
-                var cutoffPage = await coldStore.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                var cutoffPage = await coldStore.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
                 Check(cutoff.LeaseUntil == cutoff.Deadline && cutoffPage.Grants.Length == 0 &&
                     cutoffPage.Next == cutoff.Job && await PendingAsync(cutoff.Job) == JobResultEncoding.Payload(success),
                     "a page containing only a staged result past its deadline advances without returning the result");
-                Check(await workerStore.TryExpireWorkerGrantAsync(cutoff, token) &&
-                    !await workerStore.TryExpireWorkerGrantAsync(cutoff, token) &&
+                Check(await workerStore.WorkerJobs.TryExpireWorkerGrantAsync(cutoff, token) &&
+                    !await workerStore.WorkerJobs.TryExpireWorkerGrantAsync(cutoff, token) &&
                     await PendingAsync(cutoff.Job) is null && (await ReadCutoffPairAsync()).SequenceEqual(cutoffPair) &&
                     await AssignAsync(cutoff.Job, 1) is null,
                     "cutoff releases the saved attempt once, leaves the ordered timeout pair and refuses replacement");
@@ -817,7 +817,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
 
                 Task<JobFinished?> ExecuteAsync(Grant grant) =>
-                    workerStore.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token);
+                    workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token);
 
                 async Task VerifyBindingChangedAsync(bool refuseUpdated)
                 {
@@ -843,7 +843,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     var checkingAdapter = new ActorAdapter(headers, checking, workerStore.RootSelfIssuer,
                         rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
                     var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
-                    var pending = Task.Run(() => workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, checkingAdapter, token), token);
+                    var pending = Task.Run(() => workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, checkingAdapter, token), token);
                     try
                     {
                         await ChangeHeaderAsync(firstCheck.Task, refuseUpdated ? "withhold" : "another", refuseUpdated ? 2 : 3);
@@ -895,7 +895,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         read = Task.Run(() =>
                         {
                             started.TrySetResult();
-                            return store.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                            return store.WorkerJobs.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
                         }, token);
                         await started.Task.WaitAsync(token);
                         completedUnderLock = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(2), token)) == read;
@@ -1037,7 +1037,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     {
                         while (await store.ReadRootTimedJobPublicationTimeAsync(token) < receipt.ReceiptUntil!.Value)
                             await Task.Delay(TimeSpan.FromMilliseconds(20), token);
-                        Check(await store.ForgetExpiredWorkerResultAsync(grant!.Job, token), "only the expired receipt was removed");
+                        Check(await store.SweepWorkerReceiptAsync(Tenant, token), "only the expired receipt was removed");
                     }
                     rows = await TimedAsync(read);
                     entered = (await ReadAssignmentsAsync()).OrderBy(row => row.Generation).ToArray();
@@ -1300,7 +1300,7 @@ internal static class WorkerAssignmentAdmissionChecks
                                     TimeSpan.FromMinutes(2), token) == ResultDisposition.Refused,
                                 "late success with the current physical fence cannot resurrect the run");
                         }
-                        Check(await store.TryRenewWorkerGrantAsync(grant!, TimeSpan.FromMinutes(2), token) is null,
+                        Check(await store.WorkerJobs.TryRenewWorkerGrantAsync(grant!, TimeSpan.FromMinutes(2), token) is null,
                             "the terminal grant cannot renew");
                         await CheckParkedPageAsync(firstJobs, firstChildren, hasNext);
                         if (!retainReceipt && firstJobs == count)
@@ -1628,7 +1628,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     "terminal commit removes only the target's grant and pair without changing the entered sibling");
                 var refill = await AssignAsync(jobs[2], "job-c");
                 Check(refill is { Slot: 1 } && await store.ReadRootTimedJobPublicationTimeAsync(token) < ended.LeaseUntil &&
-                    await store.TryEnterWorkerJobAsync(ended, token) is null && !await store.TryExpireWorkerGrantAsync(ended, token),
+                    await store.TryEnterWorkerJobAsync(ended, token) is null && !await store.WorkerJobs.TryExpireWorkerGrantAsync(ended, token),
                     "the queued sibling can refill the invalidated slot immediately and the old attempt cannot return");
             }
 
@@ -1931,7 +1931,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 var b = await AssignAsync(jobs[1], "renewal-sibling") ?? throw new InvalidOperationException("Missing B.");
                 var extension = TimeSpan.FromSeconds(45);
 
-                Task<Grant?> RenewAsync(Grant grant, TimeSpan duration) => store.TryRenewWorkerGrantAsync(grant, duration, token);
+                Task<Grant?> RenewAsync(Grant grant, TimeSpan duration) => store.WorkerJobs.TryRenewWorkerGrantAsync(grant, duration, token);
                 async Task<AdmissionRow> RowAsync(Grant grant) => (await ReadAssignmentsAsync()).Single(row => row.Actor == grant.Job.Actor);
                 async Task WaitForLeaseAsync(Grant grant)
                 {
@@ -1999,7 +1999,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 try
                 {
                     await WaitForLeaseAsync(winning);
-                    expiry = await ObserveBlockedAttemptAsync(() => store.TryExpireWorkerGrantAsync(winning, token));
+                    expiry = await ObserveBlockedAttemptAsync(() => store.WorkerJobs.TryExpireWorkerGrantAsync(winning, token));
                     Check((await RowAsync(winning)).LeaseUntil == winning.LeaseUntil,
                         "the uncommitted renewal remains invisible after the old horizon");
                 }
@@ -2025,8 +2025,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     delayed = await ObserveBlockedAttemptAsync(() => RenewAsync(losing, extension));
                     await WaitForLeaseAsync(losing);
                 }
-                Check(await delayed is null && await store.TryExpireWorkerGrantAsync(losing, token) &&
-                    !await store.TryExpireWorkerGrantAsync(losing, token), "a renewal reading the clock after its lock sees actual expiry");
+                Check(await delayed is null && await store.WorkerJobs.TryExpireWorkerGrantAsync(losing, token) &&
+                    !await store.WorkerJobs.TryExpireWorkerGrantAsync(losing, token), "a renewal reading the clock after its lock sees actual expiry");
                 var replacement = await AssignAsync(race[1], "replacement") ?? throw new InvalidOperationException("No replacement grant.");
                 Check(replacement.Job == losing.Job && replacement.Origin == losing.Origin && replacement.Slot == losing.Slot &&
                     replacement.AttemptNumber == losing.AttemptNumber + 1 && await store.TryEnterWorkerJobAsync(replacement, token) is not null &&
@@ -2068,7 +2068,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         await using var observeLock = Open();
                         while (!await observeLock.Database.SqlQueryRaw<bool>("""
                             SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
-                                AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'SELECT a."OriginPartition", a."OriginActor",%') AS "Value"
+                                AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'SELECT i."Status", i."Retired"%') AS "Value"
                             """).SingleAsync(token))
                             await Task.Delay(20, token);
                     }
@@ -2111,14 +2111,14 @@ internal static class WorkerAssignmentAdmissionChecks
                 var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
                 if (verifyRenewal)
                     Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil &&
-                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMilliseconds(1), token) == a &&
+                        await store.WorkerJobs.TryRenewWorkerGrantAsync(a, TimeSpan.FromMilliseconds(1), token) == a &&
                         (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
                         "a job that has started keeps its grant while the workflow is suspended");
-                Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.TryExpireWorkerGrantAsync(a, token) &&
+                Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token) &&
                     await store.TryEnterWorkerJobAsync(a, token) is null && await SettleAsync(a) == ResultDisposition.Refused,
                     "suspension disallows entry and result delivery without expiring a valid worker lease early");
                 while (await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil) await Task.Delay(20, token);
-                Check(await store.TryExpireWorkerGrantAsync(a, token) && !await store.TryExpireWorkerGrantAsync(a, token),
+                Check(await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token) && !await store.WorkerJobs.TryExpireWorkerGrantAsync(a, token),
                     "the expired exact attempt releases its slot once while the executing actor remains suspended");
                 var refill = await store.TryGrantWorkerJobAsync(Job(jobs[2]), "refill-sibling", 2, TimeSpan.FromSeconds(2), token);
                 var after = await ReadAssignmentsAsync();
@@ -2130,7 +2130,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await AssignAsync(jobs[0], "withheld") is null,
                     "only the worker attempt changes, an independent sibling refills the slot, and new work stays withheld during suspension");
                 while (await store.ReadRootTimedJobPublicationTimeAsync(token) < refill!.LeaseUntil) await Task.Delay(20, token);
-                Check(await store.TryExpireWorkerGrantAsync(refill!, token), "the temporary sibling grant releases capacity before resume");
+                Check(await store.WorkerJobs.TryExpireWorkerGrantAsync(refill!, token), "the temporary sibling grant releases capacity before resume");
                 await OperateAsync(Contract.Kinds.Resume, suspended: false);
                 var replacement = await AssignAsync(jobs[0], "replacement-after-resume");
                 Check(replacement is { AttemptNumber: 2 } && replacement.Job == a.Job && replacement.Deadline == a.Deadline &&
@@ -2242,15 +2242,15 @@ internal static class WorkerAssignmentAdmissionChecks
                     await backing.TryEnterWorkerJobAsync(lost with { Worker = "other-worker" }, token) is null,
                     "an admitted grant exists before entry and a different worker cannot use it");
                 Check(await backing.TryEnterWorkerJobAsync(lost, token) is { } entered && entered < lost.LeaseUntil &&
-                    !await backing.TryExpireWorkerGrantAsync(lost, token), "a live entered worker's lease cannot be invalidated early");
+                    !await backing.WorkerJobs.TryExpireWorkerGrantAsync(lost, token), "a live entered worker's lease cannot be invalidated early");
                 while (await backing.ReadRootTimedJobPublicationTimeAsync(token) < lost.LeaseUntil) await Task.Delay(20, token);
-                Check(await backing.TryExpireWorkerGrantAsync(lost, token) && !await backing.TryExpireWorkerGrantAsync(lost, token) &&
+                Check(await backing.WorkerJobs.TryExpireWorkerGrantAsync(lost, token) && !await backing.WorkerJobs.TryExpireWorkerGrantAsync(lost, token) &&
                     await backing.TryEnterWorkerJobAsync(lost, token) is null,
                     "the provider lease invalidates the attempt and releases its slot once without replaying it");
                 var next = await backing.TryGrantWorkerJobAsync(identity, "replacement-worker", 2, TimeSpan.FromMinutes(1), token);
                 Check(next is not null && next.Job == lost.Job && next.Origin == lost.Origin && next.Deadline == lost.Deadline &&
                     next.AttemptNumber == lost.AttemptNumber + 1 && next.Attempt != lost.Attempt && next.Slot == lost.Slot &&
-                    !await backing.TryExpireWorkerGrantAsync(lost, token) && await backing.TryEnterWorkerJobAsync(lost, token) is null &&
+                    !await backing.WorkerJobs.TryExpireWorkerGrantAsync(lost, token) && await backing.TryEnterWorkerJobAsync(lost, token) is null &&
                     await backing.TryEnterWorkerJobAsync(next, token) is not null,
                     "worker loss replaces only the attempt while the same logical job and original deadline remain");
                 return (lost, next!);
@@ -2288,13 +2288,13 @@ internal static class WorkerAssignmentAdmissionChecks
                     "one committed acknowledgement releases the slot and leaves one independently pending result");
                 Check(await SettleAsync(healthy, success) == ResultDisposition.AlreadyAccepted &&
                     await SettleAsync(healthy, error) == ResultDisposition.Refused &&
-                    !await backing.ForgetExpiredWorkerResultAsync(healthy.Job, token),
+                    !await backing.SweepWorkerReceiptAsync(Tenant, token),
                     "an identical lost reply replays while changes are refused and early cleanup keeps the acknowledgement");
                 while (await backing.ReadRootTimedJobPublicationTimeAsync(token) < accepted.ReceiptUntil!.Value) await Task.Delay(20, token);
                 Check(await SettleAsync(healthy, success) == ResultDisposition.Refused &&
-                    await backing.ForgetExpiredWorkerResultAsync(healthy.Job, token) && !await backing.ForgetExpiredWorkerResultAsync(healthy.Job, token) &&
+                    await backing.SweepWorkerReceiptAsync(Tenant, token) && !await backing.SweepWorkerReceiptAsync(Tenant, token) &&
                     (await TimedRowsAsync(healthy)).SequenceEqual([Kinds.JobFinished]),
-                    "expiry refuses even before cleanup and the bounded keyed deletion cannot discard the pending result");
+                    "expiry refuses even before cleanup and the cleanup cannot discard the pending result");
                 Check(await SettleAsync(replacement, error) == ResultDisposition.Accepted,
                     "a replacement attempt records the exact error using the same settlement path as success");
                 await DriveAsync(owner, () => Task.FromResult(actor.Applied.Count == 2));
@@ -2393,7 +2393,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                         while (!await verify.Database.SqlQueryRaw<bool>("""
                             SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
-                              AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'UPDATE "elsa_engine_worker_assignment"%') AS "Value"
+                              AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'UPDATE elsa_engine_worker_assignment%') AS "Value"
                             """).SingleAsync(timeout.Token))
                             await Task.Delay(10, timeout.Token);
                     }
@@ -2487,7 +2487,7 @@ internal static class WorkerAssignmentAdmissionChecks
         private IDisposable? _all;
         private string? _loss;
         private int _armed;
-        private Guid? _transaction;
+        private DbTransaction? _transaction;
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -2508,15 +2508,15 @@ internal static class WorkerAssignmentAdmissionChecks
 
         public void OnNext(KeyValuePair<string, object?> entry)
         {
-            if (entry.Value is CommandEventData { Context: KernelDb { HoldsRoots: true } db } command &&
-                command.Command.CommandText.Contains("\"ReceiptResult\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) != 0)
+            if (entry.Value is CommandEventData { Command: var command } &&
+                command.CommandText.Contains("\"ReceiptResult\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) != 0)
             {
-                _transaction = db.Database.CurrentTransaction?.TransactionId;
+                _transaction = command.Transaction;
                 if (_loss != "kill-after") WaitAtCut();
                 if (_loss == "loss-before") throw new StoreException(Failure.Unknown, "Injected loss before the qualified settlement commit.");
             }
             else if (_loss is "loss-after" or "kill-after" && entry.Key == RelationalEventId.TransactionCommitted.Name &&
-                entry.Value is TransactionEndEventData committed && committed.TransactionId == _transaction)
+                entry.Value is TransactionEndEventData committed && committed.Transaction == _transaction)
             {
                 if (_loss == "kill-after") WaitAtCut();
                 else throw new StoreException(Failure.Unknown, "Injected loss after the qualified settlement commit.");
@@ -2580,27 +2580,25 @@ internal static class WorkerAssignmentAdmissionChecks
                 AbortRemoval = false;
                 throw new InvalidOperationException(Injected);
             }
-            if (AbortResult && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
-                command.CommandText.Contains("\"ReceiptUntil\" =", StringComparison.Ordinal))
+            if (AbortResult && command.UpdatesWorkerJob("ReceiptUntil"))
             {
                 Check(command.Transaction is not null && result == 1, "the receipt and released slot are staged inside the fenced result transaction");
                 AbortResult = false;
                 throw new InvalidOperationException(Injected);
             }
-            if (LoseResultAcknowledgement && result == 1 && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
-                command.CommandText.Contains("\"ReceiptUntil\" =", StringComparison.Ordinal))
+            if (LoseResultAcknowledgement && result == 1 && command.UpdatesWorkerJob("ReceiptUntil"))
             {
                 LoseResultAcknowledgement = false;
                 transaction.DropAcknowledgement = true;
             }
-            if (HoldRenewal && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\" SET \"LeaseUntil\" =", StringComparison.Ordinal))
+            if (HoldRenewal && command.UpdatesWorkerJob("LeaseUntil") && !command.UpdatesWorkerJob("Slot"))
             {
                 HoldRenewal = false;
                 Check(command.Transaction is not null && result == 1, "the renewal has staged its exact store row");
                 GrantWritten.SetResult();
                 await ReleaseGrant.Task.WaitAsync(cancellationToken);
             }
-            if (HoldGrant && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
+            if (HoldGrant && command.UpdatesWorkerJob("Slot") &&
                 command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, "first-contender")))
             {
                 HoldGrant = false;

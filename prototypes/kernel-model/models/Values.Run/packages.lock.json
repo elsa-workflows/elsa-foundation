@@ -609,6 +609,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
+          "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
           "Microsoft.Data.SqlClient": "[7.0.2, )",
           "Microsoft.Data.Sqlite.Core": "[10.0.13, )",
@@ -888,12 +889,6 @@
           "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Native.Activities": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.workflows.runtime.native.retentionfixture": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Workflows.Runtime.WorkflowActor": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.runtime.persistence": {

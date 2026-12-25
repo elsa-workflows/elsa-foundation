@@ -123,6 +123,7 @@ public class KernelDb : DbContext
 
     private KernelDb(DbContextOptions<KernelDb> options, bool holdsRoots, RootPublicEventHost? publicEventHost) : base(options)
     {
+        HostOptions = options;
         HoldsRoots = holdsRoots;
         PublicEventHost = publicEventHost;
     }
@@ -130,6 +131,9 @@ public class KernelDb : DbContext
     /// <summary>Opens the store that the EF migrations of the Actor Foundation create.</summary>
     internal static KernelDb ForRoots(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, holdsRoots: true, publicEventHost);
+
+    /// <summary>The options that the host made. EF gives every context a copy of its own.</summary>
+    internal DbContextOptions<KernelDb> HostOptions { get; }
 
     /// <summary>Whether this is the store of a host, which the EF migrations create, and not the plain store.</summary>
     internal bool HoldsRoots { get; }

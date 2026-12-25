@@ -186,7 +186,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         var starting = new ConcurrentDictionary<WorkerJobIdentity, byte>();
         var jobs = new List<Task>();
         var first = FirstPartition ?? Random.Shared.Next(partitions);
-        var hints = partitions > 1 && store.SupportsWorkerScopeHints
+        var hints = partitions > 1
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Queued, null, reportError) : null;
         using var closing = CancellationTokenSource.CreateLinkedTokenSource(stop, _closing.Token);
         try
@@ -315,7 +315,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, PendingScopes ready, CancellationToken stop)
     {
         var after = new WorkerJobIdentity?[partitions];
-        var hints = partitions > 1 && store.SupportsWorkerScopeHints
+        var hints = partitions > 1
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Staged, owns, reportError) : null;
         try
         {
@@ -373,7 +373,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         var after = new ActiveWorkerCursor?[partitions];
         using var timer = new PeriodicTimer(poll);
         Task cleanup = Task.CompletedTask;
-        var hints = partitions > 1 && store.SupportsWorkerScopeHints
+        var hints = partitions > 1
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Assigned, null, reportError) : null;
         try
         {
