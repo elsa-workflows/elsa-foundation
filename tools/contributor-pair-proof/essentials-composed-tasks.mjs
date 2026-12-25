@@ -140,10 +140,14 @@ try {
     await page.screenshot({ path: join(output, name), fullPage: true, animations: "disabled" });
     screenshots.push(name);
   };
+  // From inside the page: Playwright's own requests leave out the Secure sign-in cookie on plain HTTP.
   const get = async path => {
-    const response = await page.request.get(server + path, { timeout: 5000, maxRedirects: 0 });
-    assert.ok(response.ok(), `GET ${path}: HTTP ${response.status()}`);
-    return response.json();
+    const { status, body } = await page.evaluate(async url => {
+      const response = await fetch(url, { credentials: "include", redirect: "error", signal: AbortSignal.timeout(5000) });
+      return { status: response.status, body: await response.text() };
+    }, server + path);
+    assert.equal(status, 200, `GET ${path}: HTTP ${status}`);
+    return JSON.parse(body);
   };
   const observePost = (pathname, action) => Promise.all([
     page.waitForResponse(item => item.request().method() === "POST" && pathname(new URL(item.url()).pathname), { timeout: 60_000 }),
