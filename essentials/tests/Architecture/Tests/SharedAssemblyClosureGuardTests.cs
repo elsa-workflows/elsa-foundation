@@ -63,7 +63,7 @@ public sealed class SharedAssemblyClosureGuardTests
         Assert.NotEmpty(Examined(workbench));
         Assert.Equal(workbench.Where(ProjectGraph.IsElsa), Examined(workbench));
 
-        // Elsa.Foundation.Host shares Line A's ten contracts (#2126), the two host-composed ones (#2143) and the
+        // Elsa.Foundation.Host shares Line A's contracts (#2126), the two host-composed ones (#2143) and the
         // Elsa.Persistence.EntityFramework its cluster membership provider carries (#2151), beside its three
         // CShells.*.Abstractions ones and EF Core's own. Line A is closed under its own dependencies by definition.
         // The root OpenIddict token store adds the feature-free identity contract and the vendor manager contracts.

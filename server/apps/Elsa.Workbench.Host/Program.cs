@@ -30,7 +30,6 @@ using Elsa.Weaver.Workflows;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities;
 using Elsa.Attention.Api;
-using Elsa.Caching.Memory;
 using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
 using Elsa.Diagnostics.ConsoleLogStreaming;
@@ -267,7 +266,6 @@ builder.AddFoundationShellHosting(shells =>
             typeof(TasksFeature).Assembly,
             typeof(Elsa.UserTasks.UserTasksRuntimeFeature).Assembly,
             typeof(Elsa.Workflows.Runtime.Api.WorkflowsRuntimeUserTasksApiFeature).Assembly,
-            typeof(MemoryCacheFeature).Assembly,
             typeof(MediatorFeature).Assembly,
             typeof(EventsFeature).Assembly,
             typeof(ExpressionsFeature).Assembly,

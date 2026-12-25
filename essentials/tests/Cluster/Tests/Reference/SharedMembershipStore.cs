@@ -107,8 +107,7 @@ internal sealed class SharedMembershipStore
 
     /// <summary>
     /// A change token that completes once, the next time this store observes a fleet change: a join, a status change
-    /// (including a leave) or a report change. Call this again after it completes to observe the next one, as
-    /// with <see cref="IChangeToken"/> elsewhere in the framework (Elsa.Caching). It carries no dependency on the
+    /// (including a leave) or a report change. Call this again after it completes to observe the next one. It carries no dependency on the
     /// Events feature.
     /// </summary>
     public IChangeToken GetChangeToken()
