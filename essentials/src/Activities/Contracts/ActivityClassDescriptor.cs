@@ -86,11 +86,12 @@ internal static class ActivityClassDescriptor
                 continue;
 
             var definition = candidate.GetGenericTypeDefinition();
-            if (definition == typeof(Activity<>) || definition == typeof(StatefulActivity<,,>))
+            if (definition == typeof(Activity<>) || definition == typeof(StatefulActivity<,,>) || definition == typeof(CompositeActivity<>))
                 return candidate.GetGenericArguments()[0];
         }
 
-        return null;
+        // A composite without a declared result completes with an outcome only.
+        return typeof(CompositeActivity).IsAssignableFrom(type) ? typeof(ActivityUnit) : null;
     }
 
     internal static IReadOnlyCollection<Type> ValueTypes(Type type)

@@ -27,7 +27,8 @@ public sealed class ActivitySideEffectProfileReaderTests
 {
     private static readonly ActivityDefinitionVersion ReplaySafeVersion = ClrVersion("activity-replay-safe", typeof(ReplaySafeLeafActivity));
     private static readonly ActivityDefinitionVersion UnmarkedVersion = ClrVersion("activity-unmarked", typeof(UnmarkedLeafActivity));
-    private static readonly ActivityDefinitionVersion SequenceVersion = ClrVersion("activity-sequence", typeof(Elsa.Activities.Sequence.Activities.Sequence));
+    private static readonly ActivityDefinitionVersion SequenceVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(
+        typeof(Elsa.Activities.Sequence.Activities.Sequence), "activity-sequence");
     private static readonly ActivityDefinitionVersion GhostVersion = ClrVersion("activity-ghost", alias: "Test.NotLoaded");
     private static readonly ActivityDefinitionVersion GraphVersion = new("1.0.0", "activity-graph-definition")
     {

@@ -1,23 +1,12 @@
 # Elsa.Activities.For
 
 Counted-loop `For` composite activity module. The activity runs a single body once for each index in a
-numeric range, advancing by a step each pass, through the `For.Body` named child slot and the runtime
-composite-activity seam. Each pass exposes the current index to the body as a per-iteration scoped
-variable (`index`, #259 / ADR 0028) and is scheduled with a distinct engine `IterationId` that encodes
-the index. When the range is exhausted — or empty — the composite completes with the `Done` outcome.
+numeric range, advancing by a step each pass, through the `For.Body` named child slot. Each pass exposes the
+current index to the body as the variable `index` and has its own iteration id. When the range is exhausted,
+or empty, `For` completes with the `Done` outcome.
 
-## How the index reaches the body
-
-The loop owner publishes the per-pass index as a protected `ValueEnvelope` on a typed
-`LoopIterationScopeRequest`; scheduling metadata carries identity only. When the body starts,
-`RuntimeContainerScopeService` consumes that request and activates a durable `VariableFrameState` — built
-by `RuntimeLoopIterationFrameFactory`, exposing the index under the `index` reference key — as the
-**innermost** frame on top of the body's enclosing lexical chain (ADR 0028). The body's input
-expressions therefore resolve the current index through the **real** expression-evaluation path: a body
-input bound to a `Variable` expression `{ referenceKey: "index", declaringScopeId: <For node id> }`
-resolves to the current pass's value. This wires #259's loop-frame factory into execution; it is the
-shared hook `ForEach`/`While`/`Do` (#264/#266/#267) reuse rather than re-inventing iteration-variable
-threading.
+A body input bound to a `Variable` expression `{ referenceKey: "index", declaringScopeId: <For node id> }`
+reads the index of its own pass.
 
 ## Range / step semantics
 

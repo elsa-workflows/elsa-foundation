@@ -7,15 +7,7 @@ namespace Elsa.Activities.Sequence.Internal;
 
 internal sealed class SequenceNavigator
 {
-    private readonly IReadOnlyDictionary<string, int> _indexesByNodeId;
-
-    private SequenceNavigator(IReadOnlyList<ExecutableNode> children)
-    {
-        Children = children;
-        _indexesByNodeId = children
-            .Select((node, index) => new { node.ExecutableNodeId, Index = index })
-            .ToDictionary(item => item.ExecutableNodeId, item => item.Index, StringComparer.Ordinal);
-    }
+    private SequenceNavigator(IReadOnlyList<ExecutableNode> children) => Children = children;
 
     public IReadOnlyList<ExecutableNode> Children { get; }
 
@@ -53,17 +45,6 @@ internal sealed class SequenceNavigator
 
     public ExecutableNode? SelectFirst() =>
         Children.Count == 0 ? null : Children[0];
-
-    public ExecutableNode? SelectAfter(string completedChildExecutableNodeId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(completedChildExecutableNodeId);
-
-        if (!_indexesByNodeId.TryGetValue(completedChildExecutableNodeId, out var index))
-            throw new SequenceExecutionException($"Completed child executable node '{completedChildExecutableNodeId}' does not exist in child slot '{SequenceActivity.ActivitiesSlotName}'.");
-
-        var nextIndex = index + 1;
-        return nextIndex >= Children.Count ? null : Children[nextIndex];
-    }
 
     private static SequenceExecutionException Fail(string message, Exception? inner) =>
         inner is null ? new(message) : new(message, inner);

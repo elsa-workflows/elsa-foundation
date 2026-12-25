@@ -1,15 +1,9 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.If.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.If.Activities;
 
@@ -25,47 +19,33 @@ namespace Elsa.Activities.If.Activities;
 /// An unbound <see cref="Condition"/> resolves to <c>false</c> (the default of <c>bool</c>), so an
 /// <c>If</c> with no condition wired up runs the <c>Else</c> branch and emits <see cref="ActivityOutcomes.False"/>.
 /// </remarks>
-[Contracts.RepeatableCompositeInputs]
-[Activity(TypeKey, Icon = Icon)]
+[RepeatableCompositeInputs]
+[Activity("Elsa.If", Icon = "GitBranch")]
 [ActivityStructure("elsa.if.structure", "1.0.0")]
 [ActivityOutcome(ActivityOutcomes.True)]
 [ActivityOutcome(ActivityOutcomes.False)]
 [ActivityOutcome(ActivityOutcomes.Break)]
-[SelectsOutcomeOnEveryCompletion]
 [ActivityChildSlot("If.Then", "then", "Then", ActivityChildSlotCardinalities.Single)]
 [ActivityChildSlot("If.Else", "else", "Else", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
+public sealed class If : CompositeActivity, ICompositePublicationValidation
 {
-    private const string TypeKey = "Elsa.If";
-    private const string Icon = "GitBranch";
-
     public const string ThenSlotName = "If.Then";
     public const string ElseSlotName = "If.Else";
     public const string StructureKind = "elsa.if.structure";
     public const string StructureSchemaVersion = "1.0.0";
 
     /// <summary>The boolean condition that selects the branch to run.</summary>
-    [ActivityInput(Key = nameof(Condition))]
+    [ActivityInput]
     public bool Condition { get; set; }
 
-    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<If>(
-        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
-        [ControlFlowRegistration.Input<bool>(nameof(Condition))],
-        [new(ThenSlotName, ActivityChildSlotCardinalities.Single, "then", "Then"),
-         new(ElseSlotName, ActivityChildSlotCardinalities.Single, "else", "Else")],
-        [ActivityOutcomes.True, ActivityOutcomes.False, ActivityOutcomes.Break]);
-
-    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
-        throw new InvalidOperationException("If must be invoked through its structural callbacks.");
-
-    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication)
+    void ICompositePublicationValidation.ValidatePublication(CompositePublication publication)
     {
-        var compiled = publication.Read<IfExecutableStructure>() ?? throw new Contracts.CompositeStructureException("If requires a compiled structure. Republish the workflow from source.");
+        var compiled = publication.Read<IfExecutableStructure>() ?? throw new CompositeStructureException("If requires a compiled structure. Republish the workflow from source.");
         publication.RequireChildren("If", [(ThenSlotName, compiled.Then), (ElseSlotName, compiled.Else)]);
     }
 
-    public override void Execute(Contracts.CompositeContext context)
+    public override void Execute(CompositeContext context)
     {
         var condition = context.Input(nameof(Condition)) is { ValueKind: not JsonValueKind.Null } value && value.GetBoolean();
         var outcome = Outcome(condition);
@@ -80,7 +60,7 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
         context.Schedule(child, outcome);
     }
 
-    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var branch = context.GetState<Branch>();
         if (branch?.Child != child.Child) return;
@@ -89,7 +69,7 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
             : Outcome(branch.Condition));
     }
 
-    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    public override JsonElement? PrepareRetry(JsonElement? state, ChildActivation child)
     {
         var branch = state?.Deserialize<Branch>(JsonBaseline.Options);
         // The successor replaces the child frame while the selected branch stays committed.
@@ -98,7 +78,7 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
             : null;
     }
 
-    public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move)
+    public override StructureMigration MigrateStructure(StructureMove move)
     {
         var branch = move.State?.Deserialize<Branch>(JsonBaseline.Options);
         var before = move.From<IfExecutableStructure>();

@@ -45,6 +45,9 @@ internal sealed record Elsa3ResolvedActivity(
     Elsa3StructureContract? Structure,
     AuthoredWorkflowIntrinsicKind? IntrinsicKind = null)
 {
+    /// <summary>The version of the catalog activity.</summary>
+    public string? Version { get; init; }
+
     /// <summary>The outcomes the Elsa 4 activity emits, which graph conversion routes connections by (spec 239 R-3).</summary>
     public Elsa3ActivityOutcomes Outcomes { get; init; } = Elsa3ActivityOutcomes.DoneOnly;
 
