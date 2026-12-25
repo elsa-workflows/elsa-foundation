@@ -706,7 +706,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
     await expect(settingsSelect.locator("option:checked")).toHaveText("Activity availability");
   } else await expect(settingsSections).toContainText("Workflow authoring");
   await expect(navLink("Settings")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText("Loading availability…", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "Loading activity availability", exact: true })).toHaveCount(0);
   await capture(page, info, "workflow-authoring-settings");
   const sectionTabCount = await screens.getByRole("tab").count();
   const settingsDocument = await page.evaluate(() => performance.timeOrigin);

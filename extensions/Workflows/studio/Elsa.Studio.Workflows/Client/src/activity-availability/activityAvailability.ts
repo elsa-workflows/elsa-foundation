@@ -4,10 +4,11 @@ import type {
   ActivityAvailabilityDiagnostics,
   ActivityAvailabilityMode,
   ActivityAvailabilitySetDiagnostic,
-  ActivityAvailabilitySettings
+  ActivityAvailabilitySettings,
+  ActivityCatalogItem
 } from "../workflow-model/workflowTypes";
 import { groupByCategory } from "../activities/categoryGrouping";
-import { argumentNameKeys, isPlainRecord, readArgumentType, readStringField } from "../workflow-model/workflowProperties";
+import { argumentNameKeys, isPlainRecord, readStringField } from "../workflow-model/workflowProperties";
 
 const diagnosticStateNames: ActivityAvailabilityDiagnosticState[] = [
   "Available",
@@ -19,20 +20,14 @@ const diagnosticStateNames: ActivityAvailabilityDiagnosticState[] = [
 
 const stateLabels: Record<ActivityAvailabilityDiagnosticState, string> = {
   Available: "Available",
-  BlockedByHostBaseline: "Host blocked",
-  HiddenByManagementSettings: "Management hidden",
-  RemovedFromCatalog: "Removed",
-  UnresolvedReference: "Unresolved"
+  BlockedByHostBaseline: "Blocked by the server",
+  HiddenByManagementSettings: "Turned off in Settings",
+  RemovedFromCatalog: "No longer installed",
+  UnresolvedReference: "Not installed"
 };
 
-// Insertion order mirrors the backend enum so numeric wire values index correctly.
-const policyLayerLabels = {
-  Catalog: "Catalog",
-  HostBaseline: "Host baseline",
-  ManagementSettings: "Management settings"
-} as const;
-
-const policyLayerNames = Object.keys(policyLayerLabels) as Array<keyof typeof policyLayerLabels>;
+// The order mirrors the backend enum, so that numeric wire values index correctly.
+const policyLayerNames = ["Catalog", "HostBaseline", "ManagementSettings"] as const;
 const referenceKindNames = ["ActivityType", "ActivitySet"] as const;
 
 function normalizeEnumName<T extends string>(value: unknown, names: readonly T[], fallback: T): T {
@@ -40,13 +35,6 @@ function normalizeEnumName<T extends string>(value: unknown, names: readonly T[]
   if (typeof value !== "string") return fallback;
   const key = value.replace(/[\s_-]/g, "").toLowerCase();
   return names.find(name => name.toLowerCase() === key) ?? fallback;
-}
-
-/** Human label for the policy layer that produced a diagnostic (number or string on the wire). */
-export function getAvailabilityLayerLabel(value: unknown): string {
-  if (value == null) return "";
-  const name = normalizeEnumName(value, policyLayerNames, "Catalog");
-  return policyLayerLabels[name];
 }
 
 /** Normalizes a diagnostic state (number or string) into its canonical name. */
@@ -59,18 +47,13 @@ export function getAvailabilityStateLabel(value: unknown): string {
   return stateLabels[state] ?? state;
 }
 
-/** Derives a CSS modifier class from a state, e.g. `BlockedByHostBaseline` -> `blocked-by-host-baseline`. */
-export function getAvailabilityStateClass(value: unknown): string {
-  return getAvailabilityStateName(value).replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-}
-
 /** True when a diagnostic state means the activity is not addable to new workflows. */
-export function isUnavailableState(value: unknown): boolean {
+function isUnavailableState(value: unknown): boolean {
   return getAvailabilityStateName(value) !== "Available";
 }
 
 /** True when the host baseline blocks the activity — the management UI cannot override it. */
-export function isHostBlockedEntry(entry: ActivityAvailabilityDiagnosticEntry): boolean {
+function isHostBlockedEntry(entry: ActivityAvailabilityDiagnosticEntry): boolean {
   return getAvailabilityStateName(entry.state) === "BlockedByHostBaseline";
 }
 
@@ -98,8 +81,13 @@ export function createAvailabilityDraft(settings: ActivityAvailabilitySettings |
   };
 }
 
-function isActivityTypeReference(entry: ActivityAvailabilityDiagnosticEntry): boolean {
+export function isActivityTypeReference(entry: ActivityAvailabilityDiagnosticEntry): boolean {
   return normalizeEnumName(entry.referenceKind, referenceKindNames, "ActivityType") === "ActivityType";
+}
+
+/** Whether the settings on this page caused the entry, rather than the server configuration. */
+export function isManagementEntry(entry: ActivityAvailabilityDiagnosticEntry): boolean {
+  return normalizeEnumName(entry.layer, policyLayerNames, "Catalog") === "ManagementSettings";
 }
 
 export function normalizeActivityAvailabilitySettings(settings: unknown): ActivityAvailabilitySettings {
@@ -180,7 +168,7 @@ export function getUnresolvedAvailabilityEntries(diagnostics: ActivityAvailabili
 }
 
 /** Activity rows bucketed by category for the grouped availability list. */
-export interface AvailabilityCategoryGroup {
+interface AvailabilityCategoryGroup {
   category: string;
   entries: ActivityAvailabilityDiagnosticEntry[];
 }
@@ -266,36 +254,11 @@ export function toggleListValue(values: string[], value: string): string[] {
     : [...values, value].sort((left, right) => left.localeCompare(right));
 }
 
-export function getActivityDisplayName(activity: { displayName?: string | null; activityTypeKey?: string | null } | null | undefined): string {
-  const displayName = activity?.displayName?.trim();
-  if (displayName) return displayName;
-  const typeName = getActivityTypeName(activity?.activityTypeKey);
-  return humanizeIdentifier(typeName) || activity?.activityTypeKey || "Activity";
-}
-
 export function getAvailabilityActivityName(activity: { displayName?: string | null; activityTypeKey?: string | null } | null | undefined): string {
   const displayName = activity?.displayName?.trim();
   if (displayName && displayName.toLowerCase() !== "activity") return displayName;
   const typeName = getActivityTypeName(activity?.activityTypeKey);
   return humanizeIdentifier(typeName) || displayName || activity?.activityTypeKey || "Activity";
-}
-
-export function getAvailabilityActivityTypeLabel(activity: { activityTypeKey?: string | null } | null | undefined): string {
-  const segments = getActivityTypeSegments(activity?.activityTypeKey);
-  if (segments.length === 0) return "";
-
-  const typeName = segments[segments.length - 1];
-  const parentName = segments[segments.length - 2];
-  return typeName === "Activity" && parentName ? `${parentName}.${typeName}` : typeName;
-}
-
-export function getAvailabilityActivityDescription(activity: ActivityAvailabilityDiagnosticEntry): string {
-  const description = activity.description?.trim();
-  if (description) return description;
-
-  const reason = activity.reason?.trim();
-  if (!reason || !isUnavailableState(activity.state)) return "";
-  return reason;
 }
 
 export function humanizeIdentifier(value: string): string {
@@ -320,26 +283,21 @@ function getActivityTypeSegments(activityTypeKey: string | null | undefined): st
   return activityTypeKey?.split(".").filter(Boolean) ?? [];
 }
 
-/** A catalog input/output rendered in the availability details panel. */
-export interface AvailabilityArgumentSummary {
-  name: string;
-  typeName: string;
-  description: string;
+/** The display names of a catalog activity's inputs or outputs, which are `unknown[]` on the wire. */
+export function getArgumentNames(values: unknown[] | null | undefined): string[] {
+  return (values ?? [])
+    .map(value => isPlainRecord(value) ? (readStringField(value, ["displayName", "DisplayName"]) || readStringField(value, argumentNameKeys)).trim() : "")
+    .filter(Boolean);
 }
 
-/**
- * Summarizes catalog argument metadata for display. Catalog inputs/outputs are `unknown[]` on the
- * wire, so this leans on the shared tolerant readers from workflowProperties (casing aliases +
- * legacy typeInformation shapes) and skips anything that has no name.
- */
-export function summarizeAvailabilityArguments(values: unknown[] | null | undefined): AvailabilityArgumentSummary[] {
-  return (values ?? []).flatMap(value => {
-    if (!isPlainRecord(value)) return [];
-    const name = (readStringField(value, ["displayName", "DisplayName"]) || readStringField(value, argumentNameKeys)).trim();
-    if (!name) return [];
-    const typeName = (readArgumentType(value).alias || readStringField(value, ["typeName", "TypeName", "alias", "Alias"])).trim();
-    return [{ name, typeName, description: readStringField(value, ["description", "Description"]).trim() }];
-  });
+/** The catalog has one item for each version of an activity; this keeps the newest. */
+export function newestVersionByTypeKey(items: ActivityCatalogItem[]): Map<string, ActivityCatalogItem> {
+  const newest = new Map<string, ActivityCatalogItem>();
+  for (const item of items) {
+    const current = newest.get(item.activityTypeKey);
+    if (!current || item.version.localeCompare(current.version, undefined, { numeric: true }) > 0) newest.set(item.activityTypeKey, item);
+  }
+  return newest;
 }
 
 /**

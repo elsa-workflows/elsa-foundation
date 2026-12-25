@@ -20,11 +20,13 @@ export function StudioRadioGroup<Value extends string>({ label, value, options, 
   </div>;
 }
 
-export function StudioCheckboxField({ label, checked, onChange, disabled, className }: {
+export function StudioCheckboxField({ label, checked, indeterminate = false, onChange, disabled, className }: {
   label: ReactNode; checked: boolean; onChange(checked: boolean): void; disabled?: boolean; className?: string;
+  /** For a checkbox that stands for several others: only some of them are checked. */
+  indeterminate?: boolean;
 }) {
   return <label className={["studio-choice-field", className].filter(Boolean).join(" ")}>
-    <input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
+    <input type="checkbox" ref={element => { if (element) element.indeterminate = indeterminate; }} checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
     <span>{label}</span>
   </label>;
 }

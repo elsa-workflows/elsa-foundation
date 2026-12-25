@@ -2,7 +2,7 @@ export const activityDefinitionsObservationEvent = "elsa:activity-definitions:ob
 
 export type ActivityDefinitionsObservation = {
   event: "route-view" | "query-start" | "query-success" | "query-failure" | "refresh" | "open-definition" | "create-start" | "create-success" | "create-failure" | "provider-editor" | "autosave" | "test-run" | "upgrade-plan" | "upgrade-apply";
-  surface: "collection" | "workbench" | "creation" | "editor" | "upgrade-workbench";
+  surface: "collection" | "workbench" | "creation" | "editor" | "upgrades";
   outcome?: "ready" | "empty" | "stale" | "unavailable" | "forbidden" | "not-found" | "expired" | "failed" | "pending" | "saving" | "saved" | "offline" | "conflict" | "dispatching" | "reconciling" | "accepted" | "waiting" | "running" | "suspended" | "completed" | "faulted" | "cancelled" | "validation-rejected" | "dispatch-rejected";
   providerKey?: string;
   providerSchemaVersion?: string;
@@ -17,7 +17,7 @@ export type ActivityDefinitionsObservation = {
 const events = new Set<ActivityDefinitionsObservation["event"]>([
   "route-view", "query-start", "query-success", "query-failure", "refresh", "open-definition", "create-start", "create-success", "create-failure", "provider-editor", "autosave", "test-run", "upgrade-plan", "upgrade-apply"
 ]);
-const surfaces = new Set<ActivityDefinitionsObservation["surface"]>(["collection", "workbench", "creation", "editor", "upgrade-workbench"]);
+const surfaces = new Set<ActivityDefinitionsObservation["surface"]>(["collection", "workbench", "creation", "editor", "upgrades"]);
 const outcomes = new Set<NonNullable<ActivityDefinitionsObservation["outcome"]>>([
   "ready", "empty", "stale", "unavailable", "forbidden", "not-found", "expired", "failed", "pending", "saving", "saved", "offline", "conflict", "dispatching", "reconciling", "accepted", "waiting", "running", "suspended", "completed", "faulted", "cancelled", "validation-rejected", "dispatch-rejected"
 ]);

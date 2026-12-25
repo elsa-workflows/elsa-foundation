@@ -56,7 +56,7 @@ export interface ActivityUpgradeDiagnosticLocation {
 
 export interface ActivityUpgradeDiagnostic {
   code: string;
-  severity: string | number;
+  severity: string;
   message: string;
   subject: ActivityUpgradeDiagnosticSubject;
   location?: ActivityUpgradeDiagnosticLocation | null;
@@ -72,7 +72,7 @@ export interface ActivityUpgradeReference {
   draftId?: string | null;
   revision?: number | null;
   templateHash?: string | null;
-  lifecycle?: string | number | null;
+  lifecycle?: string | null;
 }
 
 export interface ActivityUpgradeExpectedSnapshot {
@@ -98,8 +98,8 @@ export interface ActivityUpgradeOccurrenceReplacement {
 }
 
 export interface ActivityUpgradeVersionDiff {
-  compatibility: string | number;
-  requiredBump: string | number;
+  compatibility: string;
+  requiredBump: string;
   behaviorChanged: boolean;
   summary?: {
     breaking: number;
@@ -114,7 +114,7 @@ export interface ActivityUpgradeStep {
   stepId: string;
   order: number;
   target: ActivityUpgradeTarget;
-  action: string | number;
+  action: "updateDraft" | "cloneActivityVersion" | "cloneWorkflowVersion";
   dependsOnStepIds: string[];
   replacements: ActivityUpgradeOccurrenceReplacement[];
   expectedRevision?: number | null;
@@ -127,7 +127,7 @@ export interface ActivityUpgradeStep {
 export interface ActivityUpgradeStage {
   stageId: string;
   order: number;
-  status: string | number;
+  status: "ready" | "awaitingPublication" | "applied" | "blocked";
   stepIds: string[];
   dependsOnStageIds: string[];
 }
@@ -140,11 +140,13 @@ export interface ActivityUpgradePlanBinding {
   selectedClosure: ActivityUpgradeReference[];
 }
 
+export type ActivityUpgradePlanStatus = "ready" | "blocked" | "awaitingPublication" | "applied" | "superseded" | "expired";
+
 export interface ActivityUpgradePlan {
   planId: string;
   createdAt: string;
   expiresAt: string;
-  status: string | number;
+  status: ActivityUpgradePlanStatus;
   replacements: ActivityUpgradeReplacementView[];
   expectedSnapshots: ActivityUpgradeExpectedSnapshot[];
   steps: ActivityUpgradeStep[];
@@ -175,7 +177,7 @@ export interface ActivityUpgradePublicationHandoff {
 
 export interface ActivityUpgradeApplyResult {
   planId: string;
-  status: string | number;
+  status: ActivityUpgradePlanStatus;
   appliedAt: string;
   drafts: ActivityUpgradeAppliedDraft[];
   diagnostics: ActivityUpgradeDiagnostic[];
@@ -188,7 +190,7 @@ export interface ActivityUpgradeApplyReceipt {
   receiptId: string;
   planId: string;
   stageId: string;
-  status: string | number;
+  status: "preparing" | "applied" | "rejected";
   createdAt: string;
   updatedAt: string;
   result?: ActivityUpgradeApplyResult | null;

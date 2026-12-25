@@ -1,140 +1,78 @@
 import { StudioHttpError } from "@elsa-workflows/studio-sdk";
+import { ApiCapabilityUnavailableError } from "../shared/capabilities";
 import type {
-  ActivityUpgradeApplyReceipt,
   ActivityUpgradeDiagnostic,
   ActivityUpgradePlan,
-  ActivityUpgradeRoot,
-  ActivityUpgradeRootKind,
   ActivityUpgradeStage,
-  CreateActivityUpgradePlanRequest
+  ActivityUpgradeStep
 } from "./activityUpgradeTypes";
-
-export interface ActivityUpgradeDraft {
-  roots: ActivityUpgradeRoot[];
-  fromVersionId: string;
-  toVersionId: string;
-  includeTransitiveDependents: boolean;
-  createDraftsForPublishedDependents: boolean;
-}
-
-export interface ActivityUpgradeDraftSeed {
-  rootKind?: string | null;
-  rootId?: string | null;
-  fromVersionId?: string | null;
-  toVersionId?: string | null;
-}
-
-const rootKinds = new Set<ActivityUpgradeRootKind>([
-  "ActivityDraft",
-  "ActivityVersion",
-  "WorkflowDraft",
-  "WorkflowVersion"
-]);
-
-export function createActivityUpgradeDraft(seed: ActivityUpgradeDraftSeed = {}): ActivityUpgradeDraft {
-  const root = normalizeRoot(seed.rootKind, seed.rootId);
-  return {
-    roots: root ? [root] : [],
-    fromVersionId: seed.fromVersionId?.trim() ?? "",
-    toVersionId: seed.toVersionId?.trim() ?? "",
-    includeTransitiveDependents: true,
-    createDraftsForPublishedDependents: false
-  };
-}
-
-export function addExactUpgradeRoot(
-  draft: ActivityUpgradeDraft,
-  candidate: ActivityUpgradeRoot
-): ActivityUpgradeDraft {
-  const root = normalizeRoot(candidate.kind, candidate.id);
-  if (!root || draft.roots.some(item => item.kind === root.kind && item.id === root.id)) return draft;
-  return { ...draft, roots: [...draft.roots, root] };
-}
-
-export function removeExactUpgradeRoot(
-  draft: ActivityUpgradeDraft,
-  candidate: ActivityUpgradeRoot
-): ActivityUpgradeDraft {
-  return {
-    ...draft,
-    roots: draft.roots.filter(item => item.kind !== candidate.kind || item.id !== candidate.id)
-  };
-}
-
-export function buildActivityUpgradePlanRequest(draft: ActivityUpgradeDraft): CreateActivityUpgradePlanRequest {
-  const fromVersionId = draft.fromVersionId.trim();
-  const toVersionId = draft.toVersionId.trim();
-  if (!fromVersionId || !toVersionId || fromVersionId === toVersionId) {
-    throw new Error("Choose two different exact Activity Definition Version identities.");
-  }
-  if (draft.roots.length === 0) throw new Error("Choose at least one explicit exact root.");
-  return {
-    replacements: [{ fromVersionId, toVersionId }],
-    roots: draft.roots.map(root => ({ ...root })),
-    includeTransitiveDependents: draft.includeTransitiveDependents,
-    createDraftsForPublishedDependents: draft.createDraftsForPublishedDependents
-  };
-}
-
-export function isActivityUpgradePlanReady(plan: ActivityUpgradePlan) {
-  return normalizePlanStatus(plan.status) === "Ready";
-}
 
 export function nextReadyActivityUpgradeStage(plan: ActivityUpgradePlan): ActivityUpgradeStage | null {
   const applied = new Set(
     plan.stages
-      .filter(stage => normalizeStageStatus(stage.status) === "Applied")
+      .filter(stage => stage.status === "applied")
       .map(stage => stage.stageId)
   );
   return [...plan.stages]
     .sort((left, right) => left.order - right.order)
     .find(stage =>
-      normalizeStageStatus(stage.status) === "Ready" &&
+      stage.status === "ready" &&
       stage.dependsOnStageIds.every(stageId => applied.has(stageId))
     ) ?? null;
 }
 
-export function normalizePlanStatus(status: string | number) {
-  if (typeof status === "string") return status;
-  return ["Ready", "Blocked", "AwaitingPublication", "Applied", "Superseded", "Expired"][status] ?? `Unknown (${status})`;
+const problems: Record<string, string> = {
+  "activity.upgrade.diff-unavailable": "The server could not build this activity with the new version. Check its inputs and outputs.",
+  "activity.upgrade.owner-unavailable": "Something you selected can't be changed, or you don't have access to it.",
+  "activity.upgrade.root-not-affected": "Something you selected no longer uses the old version. Select again what to upgrade.",
+  "activity.upgrade.target-not-active": "The new version can't be used any more. Choose another version."
+};
+
+/** What stops an upgrade, in words for the user. The technical details have what the server said. */
+export function blockingProblems(diagnostics: ActivityUpgradeDiagnostic[]): string[] {
+  return [...new Set(diagnostics.filter(item => item.severity === "error")
+    .map(item => problems[item.code] ?? "The server found a problem. The technical details say more."))];
 }
 
-export function normalizeStageStatus(status: string | number) {
-  if (typeof status === "string") return status;
-  return ["Ready", "AwaitingPublication", "Applied", "Blocked"][status] ?? `Unknown (${status})`;
+/** The problems of the plan as a whole. The server refuses every step while there are any. */
+export function planProblems(plan: ActivityUpgradePlan): string[] {
+  const ofSteps = new Set(plan.steps.flatMap(step => step.diagnostics.map(item => `${item.code}:${item.subject.id}`)));
+  return blockingProblems(plan.diagnostics.filter(item => !ofSteps.has(`${item.code}:${item.subject.id}`)));
 }
 
-export function normalizeUpgradeAction(action: string | number) {
-  if (typeof action === "string") return action;
-  return ["UpdateDraft", "CloneActivityVersion", "CloneWorkflowVersion"][action] ?? `Unknown (${action})`;
+export function isBreakingChange(step: ActivityUpgradeStep) {
+  return step.resultingDiff?.compatibility === "breaking";
 }
 
-export function normalizeDiagnosticSeverity(severity: string | number) {
-  if (typeof severity === "string") return severity;
-  return ["Info", "Warning", "Error"][severity] ?? `Unknown (${severity})`;
+/** The server may have applied a step even though its answer never arrived. */
+export function mayHaveApplied(error: unknown) {
+  return !(error instanceof StudioHttpError) || error.status >= 500 || errorCode(error) === "activity.upgrade.outcome-unknown";
 }
 
-export function activityUpgradeOutcomeUnknown(error: unknown): {
-  receiptId: string | null;
-  diagnostic: ActivityUpgradeDiagnostic | null;
-} | null {
-  if (!(error instanceof StudioHttpError)) return null;
-  const payload = error.payload as {
-    errorCode?: string;
-    diagnostics?: ActivityUpgradeDiagnostic[];
-  } | null;
-  if (payload?.errorCode !== "activity.upgrade.outcome-unknown") return null;
-  const diagnostic = payload.diagnostics?.find(item => item.code === "activity.upgrade.outcome-unknown") ?? null;
-  return { receiptId: diagnostic?.metadata?.receiptId ?? null, diagnostic };
+/** The plan can't be used any more, because something in it changed or its time ran out. */
+export function isOutdatedPlan(code: string | null | undefined) {
+  return code === "activity.upgrade.stale-plan" || code === "activity.upgrade.plan-expired";
 }
 
-export function receiptIsTerminal(receipt: ActivityUpgradeApplyReceipt) {
-  const status = typeof receipt.status === "string"
-    ? receipt.status
-    : ["Preparing", "Applied", "Rejected"][receipt.status] ?? "";
-  return status === "Applied" || status === "Rejected";
+export function errorCode(error: unknown): string | undefined {
+  return error instanceof StudioHttpError ? (error.payload as { errorCode?: string } | null)?.errorCode : undefined;
 }
 
+export function upgradeErrorMessage(error: unknown, action: string): string {
+  if (error instanceof ApiCapabilityUnavailableError) return "This server does not support activity upgrades.";
+  if (error instanceof StudioHttpError && [401, 403].includes(error.status)) return `You don't have permission to ${action}.`;
+  if (error instanceof StudioHttpError && error.status === 404) return "It no longer exists, or you don't have access to it.";
+  return `The server could not ${action}. Try again.`;
+}
+
+/** The receipt that the server names when it lost track of a step. */
+export function unknownOutcomeReceiptId(error: unknown): string | null {
+  if (errorCode(error) !== "activity.upgrade.outcome-unknown") return null;
+  const payload = (error as StudioHttpError).payload as { diagnostics?: ActivityUpgradeDiagnostic[] };
+  return payload.diagnostics?.find(item => item.code === "activity.upgrade.outcome-unknown")?.metadata?.receiptId ?? null;
+}
+
+/** The receipt's id follows from the request, so it is known even when the server's answer got lost. */
 export async function createActivityUpgradeReceiptId(planId: string, idempotencyKey: string) {
   const keyHash = await sha256(idempotencyKey);
   return `activity-upgrade-receipt-${await sha256(`${planId}\u001f${keyHash}`)}`;
@@ -146,10 +84,4 @@ async function sha256(value: string) {
   return [...new Uint8Array(digest)]
     .map(byte => byte.toString(16).padStart(2, "0"))
     .join("");
-}
-
-function normalizeRoot(kind: string | null | undefined, id: string | null | undefined): ActivityUpgradeRoot | null {
-  const trimmedId = id?.trim();
-  if (!trimmedId || !kind || !rootKinds.has(kind as ActivityUpgradeRootKind)) return null;
-  return { kind: kind as ActivityUpgradeRootKind, id: trimmedId };
 }

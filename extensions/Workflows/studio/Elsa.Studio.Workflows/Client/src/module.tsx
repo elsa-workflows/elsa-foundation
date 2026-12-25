@@ -31,7 +31,7 @@ const WorkflowExecutableInspectorPage = lazy(() => import("./executables/executa
 const WorkflowInstancesPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowInstancesPage })));
 const WorkflowInstanceDetailsPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowInstanceDetailsPage })));
 const ActivityDefinitionsPage = lazy(() => import("./activity-definitions/ActivityDefinitionsPage").then(module => ({ default: module.ActivityDefinitionsPage })));
-const ActivityUpgradeWorkbenchPage = lazy(() => import("./activity-upgrades/ActivityUpgradeWorkbenchPage").then(module => ({ default: module.ActivityUpgradeWorkbenchPage })));
+const ActivityUpgradesPage = lazy(() => import("./activity-upgrades/ActivityUpgradesPage").then(module => ({ default: module.ActivityUpgradesPage })));
 const ActivityAvailabilityPage = lazy(() => import("./activity-availability/ActivityAvailabilityPage").then(module => ({ default: module.ActivityAvailabilityPage })));
 const StandaloneTriggersRoute = lazy(() => import("./triggers/TriggersRoute").then(module => ({ default: module.TriggersRoute })));
 const StandaloneWorkflowTriggersPanel = lazy(() => import("./triggers/Subscriptions").then(module => ({ default: module.WorkflowTriggersPanel })));
@@ -182,9 +182,9 @@ export function register(api: ElsaStudioModuleApi) {
       {
         id: "workflows-activity-upgrades", requiresBackend: [{id:"elsa.api.activity-design",contractVersion:"1"}],
         path: "/workflows/activity-definitions/upgrades",
-        label: "Activity definition upgrades",
+        label: "Activity upgrades",
         workspace: workspaceResource("activity-upgrade-plan", "plan"),
-        component: ({ navigate }) => deferred("Activity definition upgrades", <ActivityUpgradeWorkbenchPage context={api.backend} navigateToStudioPath={navigate} />)
+        component: ({ navigate }) => deferred("activity upgrades", <ActivityUpgradesPage context={api.backend} navigate={navigate} />)
       },
       ...[
         { id: "workflows-activity-definitions", path: "/workflows/activity-definitions", label: "Activity definitions" },

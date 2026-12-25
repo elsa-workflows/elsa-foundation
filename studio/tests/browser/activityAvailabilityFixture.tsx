@@ -11,7 +11,7 @@ const items: ActivityAvailabilityDiagnosticEntry[] = Array.from({ length: parame
   activityDefinitionId: `definition-${index + 1}`,
   activityTypeKey: `Fixture.Activity${index + 1}`,
   displayName: `Fixture activity ${String(index + 1).padStart(3, "0")}`,
-  description: index === 1 ? "Activity details remain independently scrollable in a constrained workspace. ".repeat(40) : "Fixture activity.",
+  description: index === 1 ? "A long description of what this activity does. ".repeat(40) : "Fixture activity.",
   category: "Primitives",
   state: index === 0 ? "BlockedByHostBaseline" : "Available",
   layer: index === 0 ? "HostBaseline" : "Catalog",
@@ -43,7 +43,9 @@ if (parameters.has("installed")) items.push({
 const unresolvedKey = "Elsa.Workbench.ActivityDataSelectionProof.WaitForApprovalRemovedSince";
 const extras = parameters.has("extras");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-client.setQueryData(activityDesignKeys.availabilitySettings, { scope: "host-default", mode: "AllExcept", rules: { activityTypes: [], sets: [] } });
+client.setQueryData(activityDesignKeys.availabilitySettings, { scope: "host-default", mode: "AllExcept", rules: {
+  activityTypes: parameters.has("installed") ? [unresolvedKey] : [], sets: extras ? ["Unknown set"] : []
+} });
 client.setQueryData(activityDesignKeys.availabilityDiagnostics, {
   items: [...items,
     ...(extras ? [{ state: "UnresolvedReference", layer: "ManagementSettings", referenceKind: "ActivitySet", referenceName: "Unknown set", reason: "Set not found." }] : []),

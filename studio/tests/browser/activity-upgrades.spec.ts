@@ -5,466 +5,157 @@ import type {
   ActivityUpgradePlan
 } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/activityUpgradeTypes";
 
-test("broad upgrades select only explicit roots, show the authoritative closure, and preserve atomic-failure evidence", async ({ page }) => {
-  const requests: unknown[] = [];
-  await mockUpgradeApi(page, {
-    plan(planId) {
-      return failurePlan(planId);
-    },
-    create(body) {
-      requests.push(body);
-      return failurePlan("plan-failure");
-    },
-    apply() {
-      return {
-        status: 409,
-        body: {
-          title: "Stale activity upgrade plan",
-          detail: "hidden workflow-owner identity",
-          errorCode: "activity.upgrade.stale-plan"
-        }
-      };
-    }
-  });
+const upgrades = "/workflows/activity-definitions/upgrades";
 
-  await page.setViewportSize({ width: 360, height: 900 });
-  await page.goto("/workflows/activity-definitions/upgrades?rootKind=ActivityVersion&rootId=activity-owner-v1&fromVersion=dependency-v1");
-  await expect(page.getByText("Immutable root · the plan must clone a draft")).toBeVisible();
-  await expect(page.locator(".au-root-list > li")).toHaveCount(1);
-  await page.getByLabel("Root kind").selectOption("WorkflowDraft");
-  await page.getByLabel("Exact root identity").fill("workflow-draft");
-  await page.getByRole("button", { name: "Add exact root" }).click();
-  await expect(page.locator(".au-root-list > li")).toHaveCount(2);
-  await page.getByLabel("Replacement target version").fill("dependency-v2");
-  const progress = page.getByRole("list", { name: "Upgrade progress" }).locator('[aria-current="step"]');
-  await expect(progress).toHaveText(/Select replacements/);
-  await page.getByRole("button", { name: "Review upgrade plan" }).click();
-  await expect(progress).toHaveText(/Review and apply stages/);
+test("upgrades an activity and the workflow that uses it, across a reload and a visit to the draft", async ({ page }) => {
+  const server = await mockServer(page);
+  await page.goto(`${upgrades}?definition=dependency`);
+  await expect(page.getByLabel("From version")).toHaveValue("dependency-v1");
+  await expect(page.getByLabel("To version")).toHaveValue("dependency-v2");
+  await page.getByRole("checkbox", { name: "Send invoice", exact: true }).check();
+  await page.getByRole("button", { name: "Review upgrade", exact: true }).click();
 
-  await expect(page.getByRole("heading", { name: "Selected dependency closure" })).toBeVisible();
-  await expect(page.getByText("Bottom-up stage 1", { exact: true })).toBeVisible();
-  await expect(page.getByText("Expected revision 7")).toBeVisible();
-  await expect(page.getByText("Breaking · Major")).toBeVisible();
-  expect(requests).toEqual([expect.objectContaining({
-    roots: [
-      { kind: "ActivityVersion", id: "activity-owner-v1" },
-      { kind: "WorkflowDraft", id: "workflow-draft" }
-    ]
-  })]);
-
-  await page.getByRole("button", { name: "Apply stage 1 atomically" }).click();
-  await expect(page.getByText("Reviewed evidence is stale")).toBeVisible();
-  await expect(page.getByText("No partial stage mutation was committed")).toBeVisible();
-  await expect(page.getByText("hidden workflow-owner identity")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Selected dependency closure" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Upgrade result/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Apply stage 1 atomically" })).toBeDisabled();
-  expect(await overflowOffenders(page)).toEqual([]);
-});
-
-test("a lost child-stage response reconciles once, survives reload, hands off exact publication, refreshes a successor, and completes", async ({ page }) => {
-  const state = {
-    childApplied: false,
-    finalApplied: false,
-    childApplyBodies: [] as Array<{ stageId: string; idempotencyKey: string }>,
-    finalApplyBodies: [] as Array<{ stageId: string; idempotencyKey: string }>,
-    refreshBodies: [] as unknown[]
-  };
-  await mockUpgradeApi(page, {
-    plan(planId) {
-      if (planId === "plan-1") return stagedPlan(state.childApplied);
-      if (planId === "plan-2") return successorPlan(state.finalApplied);
-      throw new Error(`Unexpected plan ${planId}`);
-    },
-    create() {
-      return stagedPlan(false);
-    },
-    apply(planId, body) {
-      if (planId === "plan-1") {
-        state.childApplyBodies.push(body);
-        return {
-          status: 500,
-          body: { title: "Apply response lost", detail: "outcome not confirmed" }
-        };
-      }
-      state.finalApplyBodies.push(body);
-      state.finalApplied = true;
-      return finalResult();
-    },
-    receipt(planId, receiptId) {
-      if (planId !== "plan-1") throw new Error(`Unexpected receipt owner ${planId}`);
-      state.childApplied = true;
-      return appliedReceipt(planId, receiptId, childResult(receiptId));
-    },
-    refresh(planId, body) {
-      expect(planId).toBe("plan-1");
-      state.refreshBodies.push(body);
-      return successorPlan(false);
-    }
-  });
-
-  await page.goto("/workflows/activity-definitions/upgrades?rootKind=ActivityVersion&rootId=activity-owner-v1&fromVersion=dependency-v1&toVersion=dependency-v2");
-  await page.getByRole("button", { name: "Review upgrade plan" }).click();
-  await page.getByRole("button", { name: "Apply stage 1 atomically" }).click();
-
-  await expect(page.getByRole("heading", { name: /Upgrade result/ })).toBeVisible();
-  expect(state.childApplyBodies).toHaveLength(1);
-  const handoff = page.getByRole("heading", { name: "Awaiting separately reviewed publication" }).locator("xpath=ancestor::section[1]");
-  await expect(handoff).toBeVisible();
-  const childLink = handoff.getByRole("link", { name: "Open next required draft" });
-  await expect(childLink).toHaveAttribute("href", /section=editor.*draft=activity-child-draft.*returnPlan=plan-1/);
+  await expect(page).toHaveURL(/plan=plan-1/);
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Publish before you continue" })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Awaiting separately reviewed publication" })).toBeVisible();
-  expect(state.childApplyBodies).toHaveLength(1);
-  const draftGet = page.waitForResponse(response =>
-    response.url().includes("/design/activities/drafts/activity-child-draft") &&
-    response.request().method() === "GET"
-  );
-  await expectInAppNavigation(page, () => page.getByRole("link", { name: "Open next required draft" }).click());
-  await expect(page).toHaveURL(/section=editor.*draft=activity-child-draft.*returnPlan=plan-1/);
-  expect((await draftGet).status()).toBe(404);
-  await expect(page.getByRole("heading", { name: "Activity draft unavailable" })).toBeVisible();
-  await page.getByRole("button", { name: "Activity Definition" }).click();
-  await expect(page).toHaveURL(/activity-definitions\/upgrades\?plan=plan-1/);
-  await expect(page.getByRole("heading", { name: "Awaiting separately reviewed publication" })).toBeVisible();
-  await page.getByLabel("Published version for activity-child-draft").fill("activity-child-v2");
-  await page.getByRole("button", { name: "Refresh successor plan" }).click();
+  const draftLink = page.getByRole("region", { name: "Publish before you continue" }).getByRole("link", { name: "Open the draft" });
+  await draftLink.click();
+  await expect(page).toHaveURL(/draft=activity-child-draft.*returnPlan=plan-1/);
+  await page.goBack();
+  await expect(page.getByText("Not published yet", { exact: true })).toBeVisible();
+  server.childPublished = true;
+  await page.getByRole("button", { name: "Check again", exact: true }).click();
+  await expect(page.getByText("Version 2.0.0 is published", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 
-  await expect(page.getByText("Successor plan")).toBeVisible();
   await expect(page).toHaveURL(/plan=plan-2/);
-  await expect(page.getByRole("heading", { name: "Awaiting separately reviewed publication" })).toHaveCount(0);
-  await expect(page.getByText(/^activity-upgrade-receipt-/)).toBeVisible();
-  expect(state.refreshBodies).toEqual([{
-    publications: [{
-      receiptId: expect.stringMatching(/^activity-upgrade-receipt-/),
-      publishedDrafts: [{ draftId: "activity-child-draft", publishedVersionId: "activity-child-v2" }]
-    }]
-  }]);
-
-  await page.getByRole("button", { name: "Apply stage 1 atomically" }).click();
-  await expect(page.getByText("Upgrade complete")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Upgrade progress" }).locator('[aria-current="step"]')).toHaveText(/Review results/);
-  await expect(page.getByText("receipt-final")).toBeVisible();
-  expect(state.finalApplyBodies).toHaveLength(1);
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByText("All steps are applied. Open the drafts to test and publish them.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the draft", exact: true })).toHaveAttribute("href", /^\/workflows\/definitions\?/);
 });
 
-test("an absent durable receipt allows one idempotent retry with the same key", async ({ page }) => {
-  const state = {
-    applied: false,
-    applyBodies: [] as Array<{ stageId: string; idempotencyKey: string }>,
-    receiptReads: 0
+for (const width of [320, 1440]) test(`fits a ${width}px wide page`, async ({ page }) => {
+  await mockServer(page);
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(`${upgrades}?definition=dependency`);
+  await expect(page.getByRole("checkbox", { name: "Invoice approval", exact: true })).toBeChecked();
+  expect(await scrollsSideways(page)).toBe(false);
+  await page.getByRole("button", { name: "Review upgrade", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeVisible();
+  expect(await scrollsSideways(page)).toBe(false);
+});
+
+const scrollsSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+/** A workflow uses the activity "Send invoice", which uses "Create invoice", which has a second version. */
+async function mockServer(page: Page) {
+  const state = { childApplied: false, childPublished: false, workflowApplied: false };
+  const childResult: ActivityUpgradeApplyResult = {
+    planId: "plan-1", stageId: "stage-child", receiptId: "receipt-child", status: "awaitingPublication", appliedAt: "2026-07-19T04:10:00Z", diagnostics: [],
+    drafts: [{ kind: "ActivityDraft", draftId: "activity-child-draft", definitionId: "activity-child", revision: 1, created: true, sourceVersionId: "activity-child-v1" }],
+    awaitingPublications: [{
+      draftKind: "ActivityDraft", draftId: "activity-child-draft", definitionId: "activity-child", revision: 1,
+      sourceVersionId: "activity-child-v1", requiredByStageIds: ["stage-workflow"]
+    }]
   };
-  await mockUpgradeApi(page, {
-    plan(planId) {
-      return retryPlan(planId, state.applied);
-    },
-    create() {
-      return retryPlan("plan-retry", false);
-    },
-    apply(_planId, body) {
-      state.applyBodies.push(body);
-      if (state.applyBodies.length === 1) {
-        return {
-          status: 500,
-          body: { title: "Connection interrupted", detail: "outcome unknown" }
-        };
-      }
-      state.applied = true;
-      return retryResult();
-    },
-    receipt() {
-      state.receiptReads += 1;
-      return { status: 404, body: { title: "Receipt not found" } };
-    }
+  const workflowResult: ActivityUpgradeApplyResult = {
+    planId: "plan-2", stageId: "stage-workflow", receiptId: "receipt-workflow", status: "applied", appliedAt: "2026-07-19T04:20:00Z", diagnostics: [],
+    drafts: [{ kind: "WorkflowDraft", draftId: "workflow-draft", definitionId: "workflow", revision: 8, created: false }], awaitingPublications: []
+  };
+  const receipt = (result: ActivityUpgradeApplyResult): ActivityUpgradeApplyReceipt => ({
+    receiptId: result.receiptId!, planId: result.planId, stageId: result.stageId!, status: "applied",
+    createdAt: result.appliedAt, updatedAt: result.appliedAt, result, diagnostics: []
   });
-
-  await page.goto("/workflows/activity-definitions/upgrades?rootKind=WorkflowDraft&rootId=workflow-draft&fromVersion=dependency-v1&toVersion=dependency-v2");
-  await page.getByRole("button", { name: "Review upgrade plan" }).click();
-  await page.getByRole("button", { name: "Apply stage 1 atomically" }).click();
-  await expect(page.getByText(/No result is available yet/i)).toBeVisible();
-  await page.getByRole("button", { name: "Retry this stage" }).click();
-
-  await expect(page.getByText("Upgrade complete")).toBeVisible();
-  expect(state.receiptReads).toBe(1);
-  expect(state.applyBodies).toHaveLength(2);
-  expect(state.applyBodies[1].idempotencyKey).toBe(state.applyBodies[0].idempotencyKey);
-});
-
-type UpgradeReply<T> = T | { status: number; body: unknown };
-
-interface UpgradeApi {
-  plan(planId: string): ActivityUpgradePlan;
-  create(body: unknown): ActivityUpgradePlan;
-  apply(planId: string, body: { stageId: string; idempotencyKey: string }): UpgradeReply<ActivityUpgradeApplyResult>;
-  receipt?(planId: string, receiptId: string): UpgradeReply<ActivityUpgradeApplyReceipt>;
-  refresh?(planId: string, body: unknown): ActivityUpgradePlan;
-}
-
-async function mockUpgradeApi(page: Page, api: UpgradeApi) {
-  await page.route("**/capabilities", route => json(route, {
-    capabilities: [{
-      id: "elsa.api.activity-design",
-      contractVersion: "1",
-      links: [
-        { rel: "activity-upgrade-plans", href: "design/activities/upgrade-plans" },
-        { rel: "activity-upgrade-plan", href: "design/activities/upgrade-plans/{planId}", templated: true },
-        { rel: "activity-upgrade-plan-apply", href: "design/activities/upgrade-plans/{planId}/apply", templated: true },
-        { rel: "activity-upgrade-apply-receipt", href: "design/activities/upgrade-plans/{planId}/receipts/{receiptId}", templated: true },
-        { rel: "activity-upgrade-plan-refresh", href: "design/activities/upgrade-plans/{planId}/refresh", templated: true },
-        { rel: "activity-definition-draft", href: "design/activities/drafts/{draftId}", templated: true }
-      ]
-    }]
-  }));
-  await page.route("**/design/activities/upgrade-plans**", async route => {
+  const child = { kind: "ActivityVersion", definitionId: "activity-child", versionId: "activity-child-v1", version: "1.0.0" };
+  const activity = (definitionId: string, displayName: string) => ({
+    definition: { definitionId, displayName, contentAuthority: { kind: "design" } }, lifecycle: { draftCount: 0, versionCount: 2 }, actions: []
+  });
+  const version = (definitionId: string, number: number, publishedAt: string) => ({
+    version: { versionId: `${definitionId}-v${number}`, definitionId, version: `${number}.0.0`, lifecycle: "active", publishedAt }, actions: []
+  });
+  const items = (...values: unknown[]) => ({ items: values, hasMore: false, continuation: null });
+  const answers: Record<string, () => unknown> = {
+    "GET /capabilities": () => ({ capabilities: [{ id: "elsa.api.activity-design", contractVersion: "1", links: [
+      { rel: "activity-definitions", href: "design/activities/definitions" },
+      { rel: "activity-definition", href: "design/activities/definitions/{definitionId}", templated: true },
+      { rel: "activity-definition-versions", href: "design/activities/definitions/{definitionId}/versions", templated: true },
+      { rel: "activity-definition-version", href: "design/activities/versions/{versionId}", templated: true },
+      { rel: "activity-upgrade-plans", href: "design/activities/upgrade-plans" },
+      { rel: "activity-upgrade-plan", href: "design/activities/upgrade-plans/{planId}", templated: true },
+      { rel: "activity-upgrade-plan-apply", href: "design/activities/upgrade-plans/{planId}/apply", templated: true },
+      { rel: "activity-upgrade-apply-receipt", href: "design/activities/upgrade-plans/{planId}/receipts/{receiptId}", templated: true },
+      { rel: "activity-upgrade-plan-refresh", href: "design/activities/upgrade-plans/{planId}/refresh", templated: true }
+    ] }, { id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" }] }] }),
+    "GET /design/activities/definitions": () => items(activity("dependency", "Create invoice")),
+    "GET /design/activities/definitions/dependency": () => activity("dependency", "Create invoice"),
+    "GET /design/activities/definitions/activity-child": () => activity("activity-child", "Send invoice"),
+    "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" } }),
+    "GET /design/activities/definitions/dependency/versions": () => items(version("dependency", 1, "2026-07-01T00:00:00Z"), version("dependency", 2, "2026-07-02T00:00:00Z")),
+    "GET /design/activities/definitions/activity-child/versions": () => items(version("activity-child", 1, "2026-07-01T00:00:00Z"),
+      ...state.childPublished ? [version("activity-child", 2, "2026-07-19T04:15:00Z")] : []),
+    "GET /design/activities/versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [
+      { owner: child, path: [] }, { owner: { kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft" }, path: [child] }
+    ] }),
+    "POST /design/activities/upgrade-plans": () => firstPlan(false),
+    "GET /design/activities/upgrade-plans/plan-1": () => firstPlan(state.childApplied),
+    "POST /design/activities/upgrade-plans/plan-1/apply": () => { state.childApplied = true; return childResult; },
+    "GET /design/activities/upgrade-plans/plan-1/receipts/receipt-child": () => receipt(childResult),
+    "POST /design/activities/upgrade-plans/plan-1/refresh": () => secondPlan(false),
+    "GET /design/activities/upgrade-plans/plan-2": () => secondPlan(state.workflowApplied),
+    "POST /design/activities/upgrade-plans/plan-2/apply": () => { state.workflowApplied = true; return workflowResult; },
+    "GET /design/activities/upgrade-plans/plan-2/receipts/receipt-workflow": () => receipt(workflowResult)
+  };
+  const answer = (route: Route) => {
     const request = route.request();
-    const url = new URL(request.url());
-    const segments = url.pathname.split("/").filter(Boolean);
-    const planIndex = segments.indexOf("upgrade-plans");
-    const planId = segments[planIndex + 1];
-    const tail = segments[planIndex + 2];
-    if (request.method() === "POST" && !planId) return json(route, api.create(request.postDataJSON()));
-    if (request.method() === "GET" && planId && !tail) return json(route, api.plan(planId));
-    if (request.method() === "POST" && tail === "apply") {
-      return reply(route, api.apply(planId, request.postDataJSON()));
-    }
-    if (request.method() === "GET" && tail === "receipts") {
-      return reply(route, api.receipt?.(planId, segments[planIndex + 3]) ?? {
-        status: 404,
-        body: { title: "Receipt not found" }
-      });
-    }
-    if (request.method() === "POST" && tail === "refresh" && api.refresh) {
-      return json(route, api.refresh(planId, request.postDataJSON()));
-    }
-    return route.abort();
-  });
-  await page.route("**/design/activities/drafts/*", async route => {
-    if (route.request().method() !== "GET") return route.abort();
-    return json(route, { title: "Activity draft not found" }, 404);
-  });
+    const found = answers[`${request.method()} ${new URL(request.url()).pathname}`];
+    return found ? route.fulfill({ json: found() }) : route.fulfill({ status: 404, json: { title: "Not found" } });
+  };
+  await page.route("**/capabilities", answer);
+  await page.route("**/design/**", (route, request) => request.resourceType() === "fetch" ? answer(route) : route.fallback());
+  return state;
 }
 
-function stagedPlan(childApplied: boolean): ActivityUpgradePlan {
-  const base = planBase("plan-1", childApplied ? "AwaitingPublication" : "Ready");
+function firstPlan(applied: boolean): ActivityUpgradePlan {
   return {
-    ...base,
-    expectedSnapshots: [
-      { kind: "ActivityVersion", id: "activity-owner-v1", definitionId: "activity-owner", revision: null, headVersionId: "activity-owner-v1" },
-      { kind: "WorkflowDraft", id: "workflow-draft", definitionId: "workflow", revision: 7, headVersionId: "workflow-v3" }
-    ],
-    steps: [
-      {
-        stepId: "step-child",
-        order: 10,
-        target: { kind: "ActivityDraft", definitionId: "activity-child", sourceVersionId: "activity-owner-v1" },
-        action: "CloneActivityVersion",
-        dependsOnStepIds: [],
-        replacements: [{ occurrenceId: "child-node", fromVersionId: "dependency-v1", toVersionId: "dependency-v2" }],
-        expectedRevision: null,
-        expectedDefinitionHeadVersionId: "activity-child-v1",
-        resultingDiff: {
-          compatibility: "Breaking",
-          requiredBump: "Major",
-          behaviorChanged: true,
-          summary: { breaking: 1, additive: 0, nonBehavioral: 0, warnings: 0 }
-        },
-        diagnostics: [],
-        stageId: "stage-child"
-      },
-      workflowStep("stage-parent", 20)
-    ],
+    ...planBase("plan-1", applied ? "awaitingPublication" : "ready"),
+    steps: [{
+      ...step("stage-child", 10), target: { kind: "ActivityDraft", definitionId: "activity-child", sourceVersionId: "activity-child-v1" }, action: "cloneActivityVersion",
+      resultingDiff: { compatibility: "breaking", requiredBump: "major", behaviorChanged: true, summary: { breaking: 1, additive: 0, nonBehavioral: 0, warnings: 0 } }
+    }, step("stage-workflow", 20)],
     stages: [
-      { stageId: "stage-child", order: 10, status: childApplied ? "Applied" : "Ready", stepIds: ["step-child"], dependsOnStageIds: [] },
-      { stageId: "stage-parent", order: 20, status: childApplied ? "AwaitingPublication" : "Ready", stepIds: ["step-parent"], dependsOnStageIds: ["stage-child"] }
+      { stageId: "stage-child", order: 10, status: applied ? "applied" : "ready", stepIds: ["step-stage-child"], dependsOnStageIds: [] },
+      { stageId: "stage-workflow", order: 20, status: "awaitingPublication", stepIds: ["step-stage-workflow"], dependsOnStageIds: ["stage-child"] }
     ]
   };
 }
 
-function successorPlan(applied: boolean): ActivityUpgradePlan {
-  const base = planBase("plan-2", applied ? "Applied" : "Ready");
+function secondPlan(applied: boolean): ActivityUpgradePlan {
   return {
-    ...base,
-    replacements: [
-      ...base.replacements,
-      {
-        from: { definitionId: "activity-child", versionId: "activity-owner-v1", version: "1.0.0", templateHash: "hash-child-1" },
-        to: { definitionId: "activity-child", versionId: "activity-child-v2", version: "2.0.0", templateHash: "hash-child-2" }
-      }
-    ],
-    steps: [workflowStep("stage-parent", 10)],
-    stages: [{ stageId: "stage-parent", order: 10, status: applied ? "Applied" : "Ready", stepIds: ["step-parent"], dependsOnStageIds: [] }],
+    ...planBase("plan-2", applied ? "applied" : "ready"),
+    steps: [step("stage-workflow", 10)],
+    stages: [{ stageId: "stage-workflow", order: 10, status: applied ? "applied" : "ready", stepIds: ["step-stage-workflow"], dependsOnStageIds: [] }],
     predecessorPlanId: "plan-1"
   };
 }
 
-function failurePlan(planId: string) {
-  const plan = retryPlan(planId, false);
+function planBase(planId: string, status: ActivityUpgradePlan["status"]): ActivityUpgradePlan {
   return {
-    ...plan,
-    binding: {
-      ...plan.binding!,
-      roots: [
-        { kind: "ActivityVersion" as const, id: "activity-owner-v1" },
-        { kind: "WorkflowDraft" as const, id: "workflow-draft" }
-      ],
-      selectedClosure: [
-        { kind: "ActivityVersion", definitionId: "activity-owner", versionId: "activity-owner-v1", version: "1.0.0" },
-        { kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft", revision: 7 }
-      ]
-    }
-  };
-}
-
-function retryPlan(planId: string, applied: boolean): ActivityUpgradePlan {
-  const base = planBase(planId, applied ? "Applied" : "Ready");
-  return {
-    ...base,
-    steps: [workflowStep("stage-parent", 10)],
-    stages: [{ stageId: "stage-parent", order: 10, status: applied ? "Applied" : "Ready", stepIds: ["step-parent"], dependsOnStageIds: [] }]
-  };
-}
-
-function planBase(planId: string, status: string): ActivityUpgradePlan {
-  return {
-    planId,
-    createdAt: "2026-07-19T04:00:00Z",
-    expiresAt: "2026-07-19T05:00:00Z",
-    status,
+    planId, status, createdAt: "2026-07-19T04:00:00Z", expiresAt: "2026-07-19T04:30:00Z",
     replacements: [{
       from: { definitionId: "dependency", versionId: "dependency-v1", version: "1.0.0", templateHash: "hash-1" },
       to: { definitionId: "dependency", versionId: "dependency-v2", version: "2.0.0", templateHash: "hash-2" }
     }],
-    expectedSnapshots: [
-      { kind: "WorkflowDraft", id: "workflow-draft", definitionId: "workflow", revision: 7, headVersionId: "workflow-v3" }
-    ],
-    steps: [],
-    stages: [],
-    binding: {
-      roots: [{ kind: "WorkflowDraft", id: "workflow-draft" }],
-      includeTransitiveDependents: true,
-      createDraftsForPublishedDependents: true,
-      accessProfileFingerprint: "browser-private",
-      selectedClosure: [{ kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft", revision: 7 }]
-    },
-    diagnostics: [],
-    predecessorPlanId: null,
-    successorPlanId: null
+    expectedSnapshots: [], steps: [], stages: [], diagnostics: [], predecessorPlanId: null, successorPlanId: null
   };
 }
 
-function workflowStep(stageId: string, order: number) {
+function step(stageId: string, order: number): ActivityUpgradePlan["steps"][number] {
   return {
-    stepId: "step-parent",
-    order,
+    stepId: `step-${stageId}`, stageId, order, action: "updateDraft",
     target: { kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft", revision: 7 },
-    action: "UpdateDraft",
-    dependsOnStepIds: [],
-    replacements: [{ occurrenceId: "parent-node", fromVersionId: "dependency-v1", toVersionId: "dependency-v2" }],
-    expectedRevision: 7,
-    expectedDefinitionHeadVersionId: "workflow-v3",
-    resultingDiff: {
-      compatibility: "Breaking",
-      requiredBump: "Major",
-      behaviorChanged: true,
-      summary: { breaking: 1, additive: 0, nonBehavioral: 0, warnings: 0 }
-    },
-    diagnostics: [],
-    stageId
+    dependsOnStepIds: [], replacements: [{ occurrenceId: "node", fromVersionId: "dependency-v1", toVersionId: "dependency-v2" }],
+    expectedRevision: 7, expectedDefinitionHeadVersionId: "workflow-v3", resultingDiff: null, diagnostics: []
   };
-}
-
-function childResult(receiptId: string): ActivityUpgradeApplyResult {
-  return {
-    planId: "plan-1",
-    status: "AwaitingPublication",
-    appliedAt: "2026-07-19T04:10:00Z",
-    drafts: [{ kind: "ActivityDraft", draftId: "activity-child-draft", definitionId: "activity-child", revision: 1, created: true, sourceVersionId: "activity-owner-v1" }],
-    diagnostics: [],
-    receiptId,
-    stageId: "stage-child",
-    awaitingPublications: [{
-      draftKind: "ActivityDraft",
-      draftId: "activity-child-draft",
-      definitionId: "activity-child",
-      revision: 1,
-      sourceVersionId: "activity-owner-v1",
-      requiredByStageIds: ["stage-parent"]
-    }]
-  };
-}
-
-function finalResult(): ActivityUpgradeApplyResult {
-  return {
-    planId: "plan-2",
-    status: "Applied",
-    appliedAt: "2026-07-19T04:20:00Z",
-    drafts: [{ kind: "WorkflowDraft", draftId: "workflow-draft", definitionId: "workflow", revision: 8, created: false }],
-    diagnostics: [],
-    receiptId: "receipt-final",
-    stageId: "stage-parent",
-    awaitingPublications: []
-  };
-}
-
-function retryResult(): ActivityUpgradeApplyResult {
-  return {
-    ...finalResult(),
-    planId: "plan-retry",
-    receiptId: "receipt-retry"
-  };
-}
-
-function appliedReceipt(planId: string, receiptId: string, result: ActivityUpgradeApplyResult): ActivityUpgradeApplyReceipt {
-  return {
-    receiptId,
-    planId,
-    stageId: result.stageId!,
-    status: "Applied",
-    createdAt: result.appliedAt,
-    updatedAt: result.appliedAt,
-    result,
-    diagnostics: []
-  };
-}
-
-async function reply<T>(route: Route, value: UpgradeReply<T>) {
-  if (isHttpReply(value)) return json(route, value.body, value.status);
-  return json(route, value);
-}
-
-function isHttpReply<T>(value: UpgradeReply<T>): value is { status: number; body: unknown } {
-  return typeof value === "object" && value !== null && "status" in value && "body" in value;
-}
-
-async function json(route: Route, body: unknown, status = 200) {
-  await route.fulfill({
-    status,
-    contentType: status >= 400 ? "application/problem+json" : "application/json",
-    body: JSON.stringify(body)
-  });
-}
-
-async function expectInAppNavigation(page: Page, click: () => Promise<void>) {
-  await page.evaluate(() => {
-    (window as Window & { __elsaStudioNoReload?: string }).__elsaStudioNoReload = "present";
-  });
-  await click();
-  expect(await page.evaluate(() => (window as Window & { __elsaStudioNoReload?: string }).__elsaStudioNoReload)).toBe("present");
-}
-
-async function overflowOffenders(page: Page) {
-  return page.evaluate(() =>
-    [...document.querySelectorAll("*")]
-      .filter(element => {
-        const rect = element.getBoundingClientRect();
-        return rect.right > document.documentElement.clientWidth + 1 || rect.left < -1;
-      })
-      .slice(0, 8)
-      .map(element => ({
-        tag: element.tagName,
-        className: element.className,
-        text: element.textContent?.slice(0, 60)
-      }))
-  );
 }

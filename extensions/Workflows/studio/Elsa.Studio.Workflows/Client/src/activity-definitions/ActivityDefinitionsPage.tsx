@@ -20,6 +20,7 @@ import {
   type ActivityDefinitionCollectionRequest,
   type ActivityDefinitionManagementView
 } from "./activityDefinitionTypes";
+import { newUpgradePath, upgradePlanPath, upgradesPath } from "../activity-upgrades/upgradePaths";
 import { isActivityDefinitionTimestamp, formatActivityVersion, resolveActivityDefinitionTitle } from "../shared/workflowFormatting";
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
@@ -202,7 +203,7 @@ export function ActivityDefinitionsPage({
       return <WorkflowLazyBoundary label="activity definition draft editor"><ActivityDefinitionDraftEditor agentWorkspace={agentWorkspace} context={context} definitionId={route.definitionId} draftId={route.draftId ?? undefined} versionId={route.versionId ?? undefined} allowStartEditing={!route.draftId && Boolean(route.versionId)} openPublicationReviewOnMount={route.publicationReview} activityEditors={activityEditors()} propertyEditors={extensions.properties} expressionEditors={extensions.expressions} graphAuthoringPanels={extensions.panels} inputEditors={inputEditors()} recoverySettings={runtime.activityDefinitions?.localRecovery} identity={runtime.identity} onNavigationGuardChange={blocked => { navigationBlockedRef.current = blocked; }} onBack={force => {
         if (route.returnPlanId) {
           navigationBlockedRef.current = false;
-          navigateToStudioPath(`/workflows/activity-definitions/upgrades?plan=${encodeURIComponent(route.returnPlanId)}`);
+          navigateToStudioPath(upgradePlanPath(route.returnPlanId));
           return;
         }
         void queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionCollections });
@@ -222,7 +223,7 @@ export function ActivityDefinitionsPage({
             })
           } : next;
           navigate(destination, false, replace);
-        }} onOpenWorkflows={() => navigateToStudioPath("/workflows/definitions")} onPlanUpgrade={(kind, id) => navigateToStudioPath(`/workflows/activity-definitions/upgrades?rootKind=${encodeURIComponent(kind)}&rootId=${encodeURIComponent(id)}`)} />
+        }} onOpenWorkflows={() => navigateToStudioPath("/workflows/definitions")} onPlanUpgrade={(definitionId, versionId) => navigateToStudioPath(newUpgradePath(definitionId, versionId))} />
       </WorkflowLazyBoundary>
     );
   }
@@ -495,7 +496,7 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
           <summary>Tools</summary>
           <div className="ad-disclosure-panel">
             {tools.map(tool => <StudioButton key={tool.id} type="button" onClick={() => onNavigateToTool(tool.path)}>{tool.label}</StudioButton>)}
-            <StudioButton type="button" onClick={() => onNavigateToTool("/workflows/activity-definitions/upgrades")}>Plan broad upgrade</StudioButton>
+            <StudioButton type="button" onClick={() => onNavigateToTool(upgradesPath)}>Upgrade an activity</StudioButton>
           </div>
         </details>
       </div>} />

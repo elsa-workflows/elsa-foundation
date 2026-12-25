@@ -3,21 +3,22 @@ import {
   computeEffectiveAvailability,
   createAvailabilityDraft,
   findActivityAvailabilityDiagnostic,
+  getArgumentNames,
   getAvailabilityActivityEntries,
-  getAvailabilityLayerLabel,
   getAvailabilityModePayload,
   getAvailabilityStateLabel,
   getAvailabilityStateName,
   groupAvailabilityEntriesByCategory,
   isAvailabilityDraftDirty,
   isRuleTargetEnabled,
+  newestVersionByTypeKey,
   normalizeActivityAvailabilityDiagnostics,
   normalizeActivityAvailabilitySettings,
   normalizeAvailabilityMode,
   setRuleTargetEnabled,
-  summarizeAvailabilityArguments,
   toggleListValue
 } from "../activityAvailability";
+import { writeLine } from "../../__tests__/fixtures";
 import type { ActivityAvailabilityDiagnostics } from "../../workflow-model/workflowTypes";
 
 const diagnostics: ActivityAvailabilityDiagnostics = {
@@ -41,8 +42,8 @@ describe("getAvailabilityStateName", () => {
 
 describe("getAvailabilityStateLabel", () => {
   it("renders human labels", () => {
-    expect(getAvailabilityStateLabel(1)).toBe("Host blocked");
-    expect(getAvailabilityStateLabel("HiddenByManagementSettings")).toBe("Management hidden");
+    expect(getAvailabilityStateLabel(1)).toBe("Blocked by the server");
+    expect(getAvailabilityStateLabel("HiddenByManagementSettings")).toBe("Turned off in Settings");
   });
 });
 
@@ -207,23 +208,13 @@ describe("isAvailabilityDraftDirty", () => {
   });
 });
 
-describe("details panel helpers", () => {
-  it("labels policy layers from numeric and string forms", () => {
-    expect(getAvailabilityLayerLabel(1)).toBe("Host baseline");
-    expect(getAvailabilityLayerLabel("ManagementSettings")).toBe("Management settings");
-    expect(getAvailabilityLayerLabel(null)).toBe("");
+describe("catalog details", () => {
+  it("reads the names of inputs and outputs, and skips what has none", () => {
+    expect(getArgumentNames([{ name: "condition", displayName: "Condition" }, { name: "body" }, { noName: true }, null])).toEqual(["Condition", "body"]);
   });
 
-  it("summarizes catalog arguments defensively", () => {
-    const summaries = summarizeAvailabilityArguments([
-      { name: "condition", displayName: "Condition", type: { typeName: "Boolean" }, description: "The condition." },
-      { name: "body", type: "String" },
-      { noName: true },
-      null
-    ]);
-    expect(summaries).toEqual([
-      { name: "Condition", typeName: "Boolean", description: "The condition." },
-      { name: "body", typeName: "String", description: "" }
-    ]);
+  it("keeps the newest version of each activity", () => {
+    const newest = newestVersionByTypeKey(["1.2.0", "1.10.0", "1.9.0"].map(version => ({ ...writeLine, version })));
+    expect([...newest.values()].map(item => item.version)).toEqual(["1.10.0"]);
   });
 });
