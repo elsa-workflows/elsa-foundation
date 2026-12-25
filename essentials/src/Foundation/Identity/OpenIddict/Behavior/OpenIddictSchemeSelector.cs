@@ -12,8 +12,8 @@ namespace Elsa.Foundation.Identity.OpenIddict;
 /// Picks the concrete authentication scheme for a request behind the
 /// <see cref="OpenIddictIdentityDefaults.SelectorScheme"/> policy scheme:
 /// <list type="bullet">
-/// <item>A bearer token (in the <c>Authorization</c> header, or in the <c>access_token</c> query parameter of a request
-/// that can't set headers, such as a browser WebSocket) that is first-party (issuer matches
+/// <item>A bearer token (in the <c>Authorization</c> header or, without one, in the <c>access_token</c> query parameter,
+/// the only place where a browser WebSocket can send it) that is first-party (issuer matches
 /// <see cref="OpenIddictIdentityOptions.Issuer"/>, or unparseable) → the OpenIddict validation handler.</item>
 /// <item>A bearer token with a foreign issuer → <see cref="OpenIddictIdentityOptions.ExternalBearerScheme"/>
 /// (the external-OIDC JwtBearer scheme), when that scheme is registered. That scheme reads the header only.</item>
@@ -33,7 +33,7 @@ public static class OpenIddictSchemeSelector
         var options = context.RequestServices.GetRequiredService<IOptions<OpenIddictIdentityOptions>>().Value;
 
         // A token beats the cookie wherever it is sent. A SignalR client sends it in the header to negotiate and in the query
-        // to connect, and SignalR refuses the connection when those two requests don't have the same identity.
+        // to connect, and SignalR refuses the connection when those two requests don't have the same identity (since ASP.NET Core 10.0.16).
         if (FindBearerToken(context.Request) is { } token)
         {
             if (!IsLocallyIssued(token, options.Issuer) && IsRegistered(context, options.ExternalBearerScheme))

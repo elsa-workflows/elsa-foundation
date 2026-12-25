@@ -24,6 +24,8 @@ namespace Elsa.Foundation.Identity.Tests.OpenIddict;
 /// </summary>
 public sealed class OpenIddictBearerAuthenticationTests
 {
+    private const string CookieScheme = "Elsa.Identity.Cookie";
+
     [Fact]
     public async Task Protected_Endpoint_Accepts_A_Freshly_Issued_Token_And_Sees_Its_Claims()
     {
@@ -31,6 +33,21 @@ public sealed class OpenIddictBearerAuthenticationTests
         var issued = await IssueAsync(host);
 
         var response = await CallProtectedAsync(host, issued.AccessToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("tenant-a", await response.Content.ReadAsStringAsync());
+    }
+
+    // A browser's WebSocket sends the token in the query, and the browser adds the cookie of the signed-in user.
+    [Fact]
+    public async Task Protected_Endpoint_Prefers_A_Token_In_The_Query_To_The_Cookie()
+    {
+        using var host = await StartHostAsync();
+        var issued = await IssueAsync(host);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/protected?access_token={issued.AccessToken}");
+        request.Headers.Add("Cookie", $"{CookieScheme}=session-value");
+
+        var response = await host.GetTestClient().SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("tenant-a", await response.Content.ReadAsStringAsync());
@@ -120,6 +137,7 @@ public sealed class OpenIddictBearerAuthenticationTests
                     services.AddLogging();
                     services.AddRouting();
                     services.AddAuthorization();
+                    services.AddAuthentication().AddCookie(CookieScheme);
                     services.AddOpenIddictVendorForTests(
                         builder => builder.UseInMemoryDatabase(databaseName));
                     services.AddFoundationIdentityOpenIddict(

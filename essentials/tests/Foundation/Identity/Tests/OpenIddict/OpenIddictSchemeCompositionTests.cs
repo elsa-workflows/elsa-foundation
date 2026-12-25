@@ -173,6 +173,10 @@ public sealed class OpenIddictSchemeCompositionTests : IAsyncDisposable
         var context = CreateContext(provider, authorization: $"Bearer {CreateForeignJwt()}");
 
         Assert.Equal(new OidcAuthenticationOptions().JwtBearerScheme, OpenIddictSchemeSelector.SelectScheme(context));
+
+        // The header wins over a token in the query.
+        context.Request.QueryString = new("?access_token=not-a-jwt");
+        Assert.Equal(new OidcAuthenticationOptions().JwtBearerScheme, OpenIddictSchemeSelector.SelectScheme(context));
     }
 
     [Fact]
