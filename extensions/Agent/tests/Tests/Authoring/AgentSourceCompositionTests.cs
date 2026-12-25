@@ -1,5 +1,4 @@
-using Elsa.Agent.Core.Contracts;
-using Elsa.Agent.Core.Models;
+using Elsa.Agent.Core;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;

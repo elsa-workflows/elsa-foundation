@@ -1,7 +1,6 @@
-using Elsa.Agent.Core.Models;
 using Microsoft.Extensions.AI;
 
-namespace Elsa.Agent.Core.Contracts;
+namespace Elsa.Agent.Core;
 
 /// <summary>
 /// Trusted model-provider contribution. Implementations resolve the existing operational connection,

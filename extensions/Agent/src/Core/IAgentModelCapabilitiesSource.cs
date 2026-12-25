@@ -1,7 +1,6 @@
-using Elsa.Agent.Core.Models;
 using System.Text.Json;
 
-namespace Elsa.Agent.Core.Contracts;
+namespace Elsa.Agent.Core;
 
 /// <summary>Authoring metadata contribution, resolved in the selected publication scope without opening an inference client.</summary>
 public interface IAgentModelCapabilitiesSource

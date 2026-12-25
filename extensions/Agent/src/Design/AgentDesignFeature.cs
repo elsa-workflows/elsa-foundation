@@ -1,7 +1,6 @@
 using CShells.Features;
 using Elsa.Agent.JsonSchema;
 using Elsa.Activities.Design.Core.Contracts;
-using Elsa.Agent.Design.Services;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;

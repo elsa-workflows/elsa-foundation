@@ -1,6 +1,5 @@
-using Elsa.Agent.Api.Endpoints;
-using Elsa.Agent.Core.Contracts;
-using Elsa.Agent.Core.Models;
+using Elsa.Agent.Api.Sources;
+using Elsa.Agent.Core;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
 using Xunit;
 
