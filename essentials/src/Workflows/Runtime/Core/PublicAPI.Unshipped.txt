@@ -1,8 +1,10 @@
 #nullable enable
 Elsa.Workflows.Runtime.Core.Models.JobDelivery
-Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobDelivery(string! Reference, string! JobName) -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobDelivery(string! Reference, string! JobName, string! Pool) -> void
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.get -> string!
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.init -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Pool.get -> string!
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Pool.init -> void
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.get -> string!
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CheckpointValueCapture.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture?

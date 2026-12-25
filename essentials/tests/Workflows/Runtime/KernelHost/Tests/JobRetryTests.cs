@@ -1,6 +1,7 @@
 using System.Net;
 using Elsa.Activities;
 using Elsa.Workflows.Runtime.KernelHosting;
+using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -115,7 +116,7 @@ public sealed class JobRetryTests
         Retries(limit: null, new() { FirstDelay = TimeSpan.FromSeconds(1) }).DelayAfterFault(Activity(3, firstDelaySeconds: 10), earlierFaults: 1));
 
     private static KernelJobs Retries(int? limit, JobSettings job) =>
-        new(new(64, 2, limit, new Dictionary<string, JobSettings> { [CallService.Type] = job }), [], NullLogger<KernelJobs>.Instance);
+        new(new(64, 2, limit, new Dictionary<string, JobSettings> { [CallService.Type] = job }, [JobPool.Default]), [], NullLogger<KernelJobs>.Instance);
 
     private static HostedActivityRef Activity(int maxAttempts, int firstDelaySeconds)
     {

@@ -31,7 +31,7 @@ internal sealed partial class ActorAdapter
             const int sample = Durable.InMemoryStore.MaxRestoreWaits + 1;
             subscriptionRecipes = plan.Subscriptions.Take(sample).Select(wait => new Durable.ParkSubscriptionRecipe(wait.Key, wait.Wait, wait.Keep)).ToArray();
             timerRecipes = plan.Timers.Take(sample).Select(timer => new Durable.ParkTimerRecipe(timer.Id, timer.Kind, timer.Payload, timer.Due)).ToArray();
-            jobRecipes = plan.Jobs.Take(sample).Select(job => new Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline)).ToArray();
+            jobRecipes = plan.Jobs.Take(sample).Select(job => new Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline, job.Pool)).ToArray();
             withholds = actor.Withholds(header with { Status = Contract.ActorStatus.Running, Fault = null, EndedAt = null });
         }
         catch (Exception) { return InvalidPlan(); }

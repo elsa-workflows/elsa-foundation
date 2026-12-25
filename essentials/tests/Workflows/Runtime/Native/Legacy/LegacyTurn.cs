@@ -66,7 +66,7 @@ internal sealed class LegacyTurn : INativeTurn
         _turn.Send(new InstanceRef(child.Key), NativeKinds.Cancel, options: new SendOptions(TargetCreation: child.Creation > 0 ? child.Creation : null));
 
     // The in-memory store keeps no job deadlines, so a job here has no time limit.
-    public void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout) => _turn.StartJob(key, arguments);
+    public void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout, string? pool) => _turn.StartJob(key, arguments);
     public void CancelJob(string key) => _turn.CancelJob(key);
     public void Subscribe(string key, string wait) => _turn.Subscribe(key, wait);
     public void Unsubscribe(string key, string wait) => _turn.Unsubscribe(key, wait);
