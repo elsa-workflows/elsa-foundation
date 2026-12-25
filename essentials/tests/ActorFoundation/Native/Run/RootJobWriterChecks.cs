@@ -36,12 +36,9 @@ internal static class RootJobWriterChecks
             await ProductStore.PrepareAsync(Open, token);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
-            var postgresAdmission = new PostgresRootAdmission(Open, TimeSpan.Zero);
-            var sqliteAdmission = new SqliteRootAdmission(Open, TimeSpan.Zero);
+            var admission = new RootAdmission(Open, TimeSpan.Zero);
             var spec = new StartSpec(JobStarter.ActorType, "root");
-            var reference = postgres
-                ? (await postgresAdmission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference
-                : (await sqliteAdmission.StartAsync(Tenant, "root", spec, null, null, token)).Actor!.Value.Id;
+            var reference = (await admission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference;
 
             IReadOnlyList<Message>? firstStart = null;
             var refusals = 0;
@@ -65,10 +62,8 @@ internal static class RootJobWriterChecks
 
             var initial = await JobsAsync(1);
             Check(initial is [{ Key: First, Generation: 1 }], "a job withdrawn before the first commit leaves a gap and no rows");
-            Check(postgres
-                ? await postgresAdmission.AdmitDirectAsync(Tenant, reference, AdmitSecond, AdmitSecond, cancellationToken: token) == true
-                : (await sqliteAdmission.SendAsync(Tenant, new(reference), AdmitSecond, AdmitSecond, null, null, null, token))
-                    .Outcome == Contract.AdmissionOutcome.Accepted, "the running actor takes the command that starts the second job");
+            Check(await admission.AdmitDirectAsync(Tenant, reference, AdmitSecond, AdmitSecond, cancellationToken: token) == true,
+                "the running actor takes the command that starts the second job");
             var both = await JobsAsync(2);
             Check(both is [var first, { Key: Second, Generation: 2 }] && first == initial[0],
                 "the second job takes the next generation and leaves the first job's rows as they were");

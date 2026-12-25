@@ -101,8 +101,9 @@ without cloning or building the repositories. That guide includes macOS/Linux an
 
 This starts **Elsa.Workbench** (`http://localhost:13000`) and **Elsa Studio**
 (`http://localhost:14000`) from the Docker Hub images `elsaworkflows/elsa-workbench` and
-`elsaworkflows/elsa-studio` (SQLite, ephemeral). `elsa-studio` runs the Studio Essentials profile. The Studio app with every
-module compiled in publishes as `elsaworkflows/elsa-studio-workbench` (see [Studio Docker](studio/docs/docker.md)). The [Docker quickstart](docker/compose/README.md)
+`elsaworkflows/elsa-studio` (SQLite, ephemeral). `elsa-studio` runs the Studio Essentials profile
+(see [Studio Docker](studio/docs/docker.md)). The Workbench image is no longer published, so this runs a build of 17 December 2026.
+For a current version, [try a preview](docs/try-a-preview.md). The [Docker quickstart](docker/compose/README.md)
 covers this plus the build-from-source path with PostgreSQL, and explains the settings that wire
 Studio to the server backend (`Studio__BackendBaseUrl`, the Elsa host management key, CORS). For the
 full container/image reference (environment variables, mounts, persistence composition,

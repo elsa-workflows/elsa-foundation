@@ -21,8 +21,8 @@ internal interface IMessageTransaction : IRootTargetTransaction
     Task<bool> HasReceiptAsync(string reference, string digest, CancellationToken token);
 
     /// <summary>
-    /// Writes the message's receipt for <paramref name="windowMs"/> and returns when it ends. Null, and nothing written, when a live
-    /// receipt already holds the message.
+    /// Adds a receipt that lives for <paramref name="windowMs"/> to the message that is enqueued next, and returns when it ends. Null when a
+    /// live receipt already holds the message.
     /// </summary>
-    Task<long?> TryWriteReceiptAsync(string reference, string digest, long windowMs, CancellationToken token);
+    Task<long?> TryAddReceiptAsync(string reference, string digest, long windowMs, CancellationToken token);
 }

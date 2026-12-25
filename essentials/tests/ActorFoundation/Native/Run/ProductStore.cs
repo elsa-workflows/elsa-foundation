@@ -73,7 +73,7 @@ internal static class ProductStore
 
     /// <summary>Public reads of an installed PostgreSQL store.</summary>
     internal static async Task<RootReads> OpenReadsAsync(EfStore store, Func<KernelDb> open, CancellationToken token, int pageSize = 64) =>
-        new(store, await new PostgresRootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
+        new(store, await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
     /// <summary>Public ingress of an installed PostgreSQL store whose caller may use the authorized operator commands.</summary>
     internal static PostgresRootIngress OpenIngress(Func<KernelDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
@@ -91,7 +91,8 @@ internal static class ProductStore
     internal static async Task BindScheduleOwnerAsync(Func<KernelDb> open, string scheduleActorType, CancellationToken token)
     {
         await using var db = open();
-        await RootScheduleOwnerMode.BindAsync(db, scheduleActorType, token);
+        await using var engine = EngineDialect.For(db).Open(db);
+        await RootScheduleOwnerMode.BindAsync(engine, scheduleActorType, token);
     }
 
     /// <summary>Prepares the file this composition owns and binds the composition to it.</summary>

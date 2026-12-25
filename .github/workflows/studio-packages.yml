@@ -3,11 +3,11 @@ name: Studio Packages (consolidated gated)
 # This workflow is manual-only. Build-only is the default; publication is inert until
 # the old Studio publisher has been disabled and the repository variable below is
 # explicitly enabled during the approved cutover. The Foundation `Packages` workflow
-# remains the sole publisher for Foundation packages and its Docker consumer.
+# remains the sole publisher for Foundation packages.
 #
 # Frontend (React/Vite) client assets are generated into each module's ignored wwwroot.
 # Build them in this job before .NET build/test/pack so the NuGet packages contain the
-# same host and RCL assets that the Studio Docker image ships.
+# same host and RCL assets that the Studio images ship.
 #
 # Alongside the NuGet packages, four workspace libraries are also published to npm as standalone
 # deliverables (@elsa-workflows/studio-sdk, studio-ui, studio-code-editor, studio-workflows).

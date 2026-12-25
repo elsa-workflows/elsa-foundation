@@ -43,6 +43,29 @@ internal abstract class EngineDialect
     /// <summary>Whether a statement failed because a row with the same unique key exists.</summary>
     internal abstract bool IsDuplicateKey(DbException error);
 
+    /// <summary>Whether a save failed because a row with the same unique key exists.</summary>
+    internal bool IsDuplicateKey(DbUpdateException error) => error.InnerException is DbException failure && IsDuplicateKey(failure);
+
+    /// <summary>Whether the database rolled a transaction back because of what others did.</summary>
+    protected virtual bool IsRolledBack(DbException error) => false;
+
+    /// <summary>Whether a transaction failed only because of what others did at the same time, so that it can succeed when it runs again.</summary>
+    internal bool IsConflict(Exception error)
+    {
+        // EF wraps an error of a query or a save.
+        for (var cause = error; cause is not null; cause = cause.InnerException)
+            if (cause is DbException failure && (IsDuplicateKey(failure) || IsRolledBack(failure))) return true;
+        return false;
+    }
+
+    /// <summary>Whether a database did not answer for now, such as when it is busy or can't be reached.</summary>
+    internal static bool IsUnavailable(Exception error)
+    {
+        for (var cause = error; cause is not null; cause = cause.InnerException)
+            if (cause is TimeoutException or DbException { IsTransient: true } or SqliteException { SqliteErrorCode: 5 or 6 }) return true;
+        return false;
+    }
+
     /// <summary>
     /// Deletes at most {2} of the tenant {0}'s job receipts that ended at {1} or earlier, and skips those that another host deletes.
     /// </summary>
@@ -128,24 +151,14 @@ internal abstract class EngineDialect
 
     private sealed record SnapshotStamp(int StoreSchema, int MessageProtocol, int JournalCodec, long Now);
 
-    /// <summary>Begins a transaction for writing that holds the format of the store.</summary>
-    internal async Task<IDbContextTransaction> BeginWriteAsync(KernelDb db, CancellationToken token)
-    {
-        var transaction = await db.Database.BeginTransactionAsync(token);
-        try
-        {
-            await HoldFormatAsync(db, token);
-            return transaction;
-        }
-        catch
-        {
-            await transaction.DisposeAsync();
-            throw;
-        }
-    }
+    /// <summary>Begins a transaction in which each query sees what is committed by then.</summary>
+    /// <param name="readOnly">Whether the transaction writes nothing.</param>
+    internal virtual Task<IDbContextTransaction> BeginAsync(KernelDb db, bool readOnly, CancellationToken token) =>
+        db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
 
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
-    protected abstract Task HoldFormatAsync(KernelDb db, CancellationToken token);
+    /// <param name="keepPlans">Whether the queries of the transaction keep one plan, whatever their parameters are.</param>
+    internal abstract Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token, bool keepPlans = false);
 
     /// <summary>Holds names that need not be rows, such as the key of an event, until the transaction ends.</summary>
     internal abstract Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token);
@@ -233,12 +246,22 @@ internal abstract class EngineDialect
 
         protected override string ForUpdateFree => "FOR UPDATE SKIP LOCKED";
 
-        protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).LockFormatAsync(db, token);
+        internal override Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token, bool keepPlans) =>
+            PostgresFormatHold.HoldAsync(db, keepPlans, token);
 
+        // Every transaction takes its locks in the order of their numbers, also when two names share one.
         internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
-            RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
+            db.Database.ExecuteSqlInterpolatedAsync($"""
+                SELECT pg_catalog.pg_advisory_xact_lock(ordered.lock_id)
+                FROM (SELECT DISTINCT pg_catalog.hashtextextended(key COLLATE "C", 625728219) AS lock_id
+                    FROM unnest({keys}::text[]) AS waits(key)) ordered
+                ORDER BY ordered.lock_id
+                """, token);
 
         internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
+
+        protected override bool IsRolledBack(DbException error) =>
+            error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure;
 
         internal override string AddEventHorizon => AddMissingHorizon;
 
@@ -304,7 +327,23 @@ internal abstract class EngineDialect
             return now;
         }
 
-        protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RequireSqliteOperationalFormatAsync(db, token);
+        internal override async Task<IDbContextTransaction> BeginAsync(KernelDb db, bool readOnly, CancellationToken token)
+        {
+            await db.Database.OpenConnectionAsync(token);
+            token.ThrowIfCancellationRequested();
+            if (!readOnly) return await base.BeginAsync(db, readOnly, token);
+            // The connection ends this transaction when it closes.
+            return (await db.Database.UseTransactionAsync(await BeginSnapshotAsync(db.Database.GetDbConnection(), token), token))!;
+        }
+
+        // No other connection can change the format while this one writes.
+        internal override async Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token, bool keepPlans)
+        {
+            token.ThrowIfCancellationRequested();
+            await RequireSqliteOperationalFormatAsync(db, token);
+            await using var engine = Open(db);
+            return new(await ReadTimeAsync(db, token), await StoreIssuer.FindAsync(engine, token));
+        }
 
         internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
 

@@ -72,7 +72,7 @@ public static partial class SqliteEmbeddedHosting
         QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        RequireFoundationActorType(actor.Type);
+        RootAdmission.RequireActorType(actor.Type);
         if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
         return StartCoreAsync(databasePath, node, store => new ActorAdapter(
                 store.WorkerHeaders(store.BindSqliteWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor))), actor, store.RootSelfIssuer,
@@ -115,7 +115,7 @@ public static partial class SqliteEmbeddedHosting
                 if (jobWorkers is not null) workerResults ??= new();
                 if (shipped)
                 {
-                    var admission = new SqliteRootAdmission(Open, TimeSpan.Zero);
+                    var admission = new RootAdmission(Open, TimeSpan.Zero);
                     partitions = await admission.VerifyOwnerAsync(auxiliaryActorType, cancellationToken);
                 }
                 else
@@ -149,7 +149,7 @@ public static partial class SqliteEmbeddedHosting
             var adapter = createActor(store);
             var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
             await store.PrimeAdmissionPressureAsync(cancellationToken);
-            var publicEvents = new SqliteRootAdmission(OpenMaintenance, TimeSpan.Zero);
+            var publicEvents = new RootAdmission(OpenMaintenance, TimeSpan.Zero);
             var workersReady = jobWorkers is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
                 beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)

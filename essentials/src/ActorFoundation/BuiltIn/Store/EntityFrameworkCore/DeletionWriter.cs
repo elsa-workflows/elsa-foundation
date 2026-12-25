@@ -120,7 +120,7 @@ internal sealed class DeletionWriter(KernelDb db, ActorFoundationDbContext engin
             var stored = WorkflowInbox.ToKernel(message);
             var decoded = OperatorEnvelope.IsOccurrence(new(message.Id, message.InboxScope))
                 ? OperatorRows.Decode(stored, _root.Reference)
-                : PostgresRootAdmission.DecodeDirect(stored, _root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
+                : DirectRows.Decode(stored, _root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
                     authoredEvents: true, publicEvents: true);
             if (decoded.ReplyTo is { } route) (db.RetiredReplies ??= []).Add(new(message.Id, new(route, _root.Tenant)));
         }

@@ -1,9 +1,7 @@
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Hosting;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredPartition = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PartitionEntity;
@@ -32,9 +30,7 @@ public sealed partial class EfStore
                 return FoundationChildBirthProof.BirthRetired;
             return fenced && !await births.AnyAsync(token) ? FoundationChildBirthProof.IssuanceFencedAbsent : FoundationChildBirthProof.Unresolved;
         }
-        catch (Exception error) when (!token.IsCancellationRequested &&
-            // EF wraps a failure that Npgsql calls temporary.
-            (error is InvalidOperationException { InnerException: { } cause } ? cause : error) is TimeoutException or SqliteException { SqliteErrorCode: 5 or 6 } or NpgsqlException { IsTransient: true })
+        catch (Exception error) when (!token.IsCancellationRequested && EngineDialect.IsUnavailable(error))
         {
             return FoundationChildBirthProof.Unresolved;
         }

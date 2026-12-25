@@ -13,6 +13,6 @@ public static partial class PostgresPreviewHosting
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(scope);
-        return new PostgresRootAdmission(open, TimeSpan.Zero).BindAuthoredStandaloneEvents(scope);
+        return new RootAdmission(open, TimeSpan.Zero).BindAuthoredStandaloneEvents(scope);
     }
 }

@@ -59,7 +59,7 @@ public sealed partial class EfStore
         if (read.Birth is not { } birth || new InstanceRef(row.Target).Partition != birth.Partition) throw RootShape();
         var root = new WorkerRoot(birth.Tenant, birth.Reference, birth.Actor, birth.Partition, birth.Fingerprint);
         var message = row.InboxScope != 0 ? DecodeRootInput(db, row, root.Reference, RootSelfIssuer, timed: true)
-            : (db.Database.IsSqlite() ? DecodeSqliteCreator(row, true) : PostgresRootAdmission.DecodeCreator(row, true))
+            : CreatorRows.Decode(row, children: true)
                 with { FoundationRootBinding = (root.Actor, root.Tenant, root.Reference) };
         if (!root.Owns(message.InboxKey)) throw RootShape();
         return Read(message) with
@@ -96,7 +96,7 @@ public sealed partial class EfStore
         if (Engine is null) key = IssuedMailKey.FromTextKey(key);
         else if (row.IssuedWire is { Length: > 0 } wire) key = key with { Id = IssuedMailKey.Decode(wire) };
         if (OperatorEnvelope.IsOccurrence(key) || key.Match is null &&
-            (PostgresRootAdmission.IsStoredCreator(row.Start) || PostgresRootAdmission.IsStoredDirect(row.Start) ||
+            (CreatorRows.IsCreator(row.Start) || DirectRows.IsDirect(row.Start) ||
                 OperatorEnvelope.IsStored(row.Start) || IsStoredRootChildNotice(row.Start) || IsStoredRootChildInput(row.Start) || row.Start == RootChildCascadeWire ||
                 key.Scope is RootSelfScope or RootTimedJobScope))
             throw new StoreException(Failure.Definite, "Messages for workflows require an owner that runs workflows.");
