@@ -10,6 +10,7 @@ import { StudioField } from "../forms/Field";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { StudioCollectionEmptyState, StudioCollectionFooter, StudioCollectionToolbar, StudioPage, StudioPageHeader, StudioResultState, StudioTableContainer } from "../layout/Page";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
+import { useFocusOnOpen } from "./useFocusOnOpen";
 import "./CollectionPage.css";
 
 export interface StudioCollectionPageColumn<T> {
@@ -74,6 +75,7 @@ export function StudioCollectionPage<T>({
   title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, onOpen, rowActions, empty, truncated, paging, notice
 }: StudioCollectionPageProps<T>) {
   const titleId = useId();
+  const pageRef = useFocusOnOpen();
   const { singular, plural } = resource;
   const createButton = create ? <StudioButton variant="primary" onClick={create.onCreate} disabled={create.disabled}>
     <Plus size={16} aria-hidden="true" />New {singular}
@@ -100,7 +102,7 @@ export function StudioCollectionPage<T>({
     : paging?.onLoadMore ? `${count(items.length)} loaded`
     : count(items.length);
 
-  return <StudioPage aria-labelledby={titleId}>
+  return <StudioPage ref={pageRef} tabIndex={-1} aria-labelledby={titleId}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} actions={createButton}
       refresh={{ id: title, label: `Refresh ${plural}`, onRefresh, refreshing: loading, autoRefresh: true }} />
     {views ? <div className="studio-collection-views">

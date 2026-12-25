@@ -35,6 +35,11 @@ describe("StudioCollectionPage", () => {
     expect(host.textContent).toContain("2 secrets");
   });
 
+  it("takes the focus that the page before it lost", () => {
+    const host = render({});
+    expect(document.activeElement).toBe(host.querySelector("section"));
+  });
+
   it("clears the search and every filter when they match nothing", () => {
     const search = { value: "s", onChange: vi.fn() };
     const status = { label: "Status", value: "Revoked", options: [{ value: "Revoked", label: "Revoked" }], onChange: vi.fn() };

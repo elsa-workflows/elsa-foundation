@@ -705,12 +705,12 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 .studio-toast-host {
   position: fixed;
   --studio-toast-bottom-inset: min(var(--studio-shell-bottom-inset, 0px), max(0px, calc((100vh - var(--studio-shell-header-bottom, 54px)) / 2)));
-  bottom: calc(var(--studio-toast-bottom-inset) + 16px);
+  bottom: calc(var(--studio-toast-bottom-inset) + var(--studio-save-bar-height, 0px) + 16px);
   right: 16px;
   z-index: 15;
   display: flex;
   width: min(360px, calc(100vw - 32px));
-  max-height: max(0px, min(50vh, calc(100vh - var(--studio-shell-header-bottom, 54px) - var(--studio-toast-bottom-inset) - 32px)));
+  max-height: max(0px, min(50vh, calc(100vh - var(--studio-shell-header-bottom, 54px) - var(--studio-toast-bottom-inset) - var(--studio-save-bar-height, 0px) - 32px)));
   overflow-y: auto;
   flex-direction: column;
   gap: 8px;
