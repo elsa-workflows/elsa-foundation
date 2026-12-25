@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
@@ -22,7 +21,6 @@ internal static class KernelRecordedValueEndpoints
 {
     internal const string Route =
         "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload";
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
 
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -45,7 +43,7 @@ internal static class KernelRecordedValueEndpoints
 
     private static Task<IResult> ReadAsync(string workflowExecutionId, string activityExecutionId, string evidenceId, HttpContext context,
         IActivityExecutionValuePayloadReader values, TimeProvider clock) =>
-        WithBudgetAsync(context, clock, async token =>
+        KernelRequestBudget.RunAsync(context, clock, async token =>
         {
             var read = await values.ReadAsync(workflowExecutionId, activityExecutionId, evidenceId, token);
             switch (read.Outcome)
@@ -68,7 +66,7 @@ internal static class KernelRecordedValueEndpoints
     private static Task<IResult> EraseAsync(string workflowExecutionId, string activityExecutionId, string evidenceId, HttpContext context,
         KernelRunReader reader, KernelRuns runs, KernelRecordedValues values, IActivityInspectionContextAsync inspection,
         NormalizedPrincipalValidator principals, [FromServices] IPermissionAuthorizationService authorization, TimeProvider clock) =>
-        WithBudgetAsync(context, clock, async token =>
+        KernelRequestBudget.RunAsync(context, clock, async token =>
         {
             if (KernelRunOperatorCaller.Read(context.User, principals) is not { } caller || !caller.Matches(runs.Tenant) ||
                 await reader.GetAsync(workflowExecutionId, token) is not { } run ||
@@ -79,19 +77,4 @@ internal static class KernelRecordedValueEndpoints
                 ? Results.NoContent()
                 : Results.NotFound();
         });
-
-    private static async Task<IResult> WithBudgetAsync(HttpContext context, TimeProvider clock, Func<CancellationToken, Task<IResult>> work)
-    {
-        context.Response.Headers.CacheControl = "no-store";
-        using var deadline = new CancellationTokenSource(Budget, clock);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, deadline.Token);
-        try { return await work(budget.Token); }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)
-        { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
-        catch (Exception error) when (error is TimeoutException or DbException { IsTransient: true })
-        {
-            context.RequestAborted.ThrowIfCancellationRequested();
-            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-        }
-    }
 }

@@ -1,11 +1,11 @@
 using System.Collections.ObjectModel;
-using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
@@ -125,7 +125,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
             return default;
         }
         // The rest of the instance details remain available when a checkpoint read fails transiently.
-        catch (Exception error) when (error is TimeoutException or DbException { IsTransient: true })
+        catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return default;

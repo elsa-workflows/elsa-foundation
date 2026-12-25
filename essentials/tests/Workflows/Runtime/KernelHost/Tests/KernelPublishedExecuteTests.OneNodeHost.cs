@@ -135,7 +135,7 @@ public sealed partial class KernelPublishedExecuteTests
 
         internal async Task<WorkflowExecutionStartDispatchView> ExecuteAsync(CancellationToken token, Dictionary<string, string>? inputs = null)
         {
-            using var response = await PostAsync($"/runtime/workflows/executables/{_artifact}/execute", token, inputs is null ? null : new { inputs });
+            using var response = await SendAsync(HttpMethod.Post, ExecutePath, token, inputs is null ? null : new { inputs });
             Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(token)}");
             return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
         }
@@ -156,7 +156,7 @@ public sealed partial class KernelPublishedExecuteTests
 
         internal async Task CancelAsync(string reference, CancellationToken token)
         {
-            using var response = await PostAsync($"/runtime/workflows/instances/{reference}/cancel", token);
+            using var response = await SendAsync(HttpMethod.Post, $"/runtime/workflows/instances/{reference}/cancel", token);
             Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(token)}");
         }
 
@@ -178,12 +178,17 @@ public sealed partial class KernelPublishedExecuteTests
                 WHERE birth."Reference" = {reference}) AS "Value"
             """).SingleAsync(token);
 
-        private async Task<HttpResponseMessage> PostAsync(string path, CancellationToken token, object? body = null)
+        internal string ExecutePath => $"/runtime/workflows/executables/{_artifact}/execute";
+
+        internal PostgresTestDatabase Database => _database;
+
+        internal async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, CancellationToken token, object? body = null)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body ?? new { }) };
+            using var request = new HttpRequestMessage(method, path);
+            if (method == HttpMethod.Post) request.Content = JsonContent.Create(body ?? new { });
             request.Headers.Add("X-Fixture-Subject", "accepted");
             request.Headers.Add("X-Fixture-Tenant", Scope.Value);
-            request.Headers.Add("X-Fixture-Manage", "yes");
+            foreach (var grant in new[] { "Read", "Manage", "Inspect" }) request.Headers.Add("X-Fixture-" + grant, "yes");
             return await _http.SendAsync(request, token);
         }
 

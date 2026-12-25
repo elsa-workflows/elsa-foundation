@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Kernel.Foundation.Contracts;
 using Microsoft.Extensions.Logging;
 
@@ -32,7 +33,8 @@ internal sealed class KernelRetentionWorker(IActorRetentionPolicies policies, IA
                     }
                     await SweepAsync(token);
                 }
-                catch (Exception error) when (!token.IsCancellationRequested && KernelStorageFailures.IsTransient(error))
+                catch (Exception error) when (!token.IsCancellationRequested &&
+                    (error is OperationCanceledException || RuntimeStorageFailures.IsTransient(error)))
                 {
                     logger.LogWarning(error, "Kernel retention failed for tenant {Tenant}. The sweep will retry.", tenant.Tenant);
                 }

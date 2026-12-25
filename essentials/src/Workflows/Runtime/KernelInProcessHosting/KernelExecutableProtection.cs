@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
@@ -92,8 +91,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         {
             return ChildBirthProtectionOutcome.Retry;
         }
-        catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException or
-            TimeoutException or DbException { IsTransient: true })
+        catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
+            RuntimeStorageFailures.IsTransient(error))
         {
             logger.LogWarning(error, "Child executable protection will retry for tenant {Tenant}.", actors.Tenant);
             return ChildBirthProtectionOutcome.Retry;
@@ -144,8 +143,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 logger.LogWarning(error, "Held executable protection refused the selected identity for tenant {Tenant}.", actors.Tenant);
                 return false;
             }
-            catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
-                KernelStorageFailures.IsTransient(error))
+            catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException or OperationCanceledException ||
+                RuntimeStorageFailures.IsTransient(error))
             {
                 token.ThrowIfCancellationRequested();
                 logger.LogDebug(error, "Held executable protection will retry for tenant {Tenant}.", actors.Tenant);
@@ -230,8 +229,8 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 if (unsettled is not null) throw Unknown();
                 return false;
             }
-            catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException ||
-                KernelStorageFailures.IsTransient(error))
+            catch (Exception error) when (error is WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException or OperationCanceledException ||
+                RuntimeStorageFailures.IsTransient(error))
             {
                 // Lease failures and a budget that ran out happen before COMMIT, which observes the caller's token.
                 if (error is not (WorkflowExecutableRootWriteLeaseLostException or WorkflowExecutableRootWriteLeaseUnavailableException) &&
