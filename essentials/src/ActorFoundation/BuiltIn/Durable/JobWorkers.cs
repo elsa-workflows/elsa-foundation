@@ -300,11 +300,18 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
 
         async Task RunJobAsync(QueuedWorkerJob queued)
         {
+            // The slot that a job needs to run here, when the pickup's slot is not that one.
+            SemaphoreSlim? running = null;
             try
             {
                 if (await store.ReadQueuedWorkerDispatchAsync(queued, scheduleType, closing.Token) is not { } dispatch ||
                     await FindAsync(dispatch, closing.Token) is not { } handler) return;
                 var offers = offer is not null && handler.Name is not null;
+                if (_offerSlots is not null && !offers)
+                {
+                    await _slots.WaitAsync(closing.Token);
+                    running = _slots;
+                }
                 // Only the locked grant decides. Another host may have the job by now, or its workflow may run enough jobs.
                 if (await store.TryGrantDispatchedWorkerJobAsync(dispatch, WorkerFor(dispatch), _jobsPerWorkflow,
                     offers ? OfferLease : _workerLease, closing.Token) is not { } grant) return;
@@ -317,6 +324,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
             finally
             {
                 starting.TryRemove(queued.Job, out _);
+                running?.Release();
                 PickupSlots.Release();
             }
         }

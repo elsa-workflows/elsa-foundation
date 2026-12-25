@@ -178,12 +178,12 @@ its lease, watches the time limit and the cancellation, and saves the result. So
 | repeats a job, or runs it again from its dashboard | does nothing, because the reference was used |
 | loses a job, or starts it after more than 5 minutes | offers it again under a new reference |
 | refuses a job, or takes more than 30 seconds to accept it | offers it again after 5 seconds |
-| cancels a running job | stops the attempt and offers the job again |
+| cancels a running job | cancels its code, and offers the job again once that code has returned |
 | starts it on a host without the job's code | fails that call and keeps the reference usable |
 
 A failure of the job itself never reaches the scheduler: Elsa [retries it](#a-job-that-fails) or gives it to the workflow. Turn
 the scheduler's own retries on only for calls that fail. `JobsPerHost` still limits the jobs that run in one host, and a call waits
-for a free slot. The jobs of schedules always run in the host that takes them
+for a free slot. The jobs of schedules always run in the host that takes them, in the same slots
 ([JobWorkers.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobWorkers.cs)).
 
 - **The runner belongs to a shell.** The dispatcher and `IJobRunner` are services of one shell. When the scheduler lives outside it,

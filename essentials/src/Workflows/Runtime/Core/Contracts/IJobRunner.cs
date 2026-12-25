@@ -11,6 +11,6 @@ public interface IJobRunner
     /// host does not have the job's code or is not running.
     /// </summary>
     /// <param name="reference">The <see cref="JobDelivery.Reference"/>.</param>
-    /// <param name="cancellationToken">Stops the attempt. Elsa then offers the job again.</param>
+    /// <param name="cancellationToken">Cancels the job's code. Elsa offers the job again once that code has returned.</param>
     Task RunAsync(string reference, CancellationToken cancellationToken);
 }
