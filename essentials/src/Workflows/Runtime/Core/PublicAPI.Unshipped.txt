@@ -240,6 +240,7 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification.IsRetryable.ge
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy.Decide(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest! request) -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Default.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Resolve(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationSnapshot
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceRegistrationSnapshot.Rollback() -> void
