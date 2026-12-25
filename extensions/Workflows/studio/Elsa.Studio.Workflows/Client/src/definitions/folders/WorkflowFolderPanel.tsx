@@ -38,6 +38,9 @@ export function WorkflowFolderPanel({ context, selection, selected, includeDesce
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const folder = selected?.folder;
+  // For what continues after an answer of the server: the user can have gone elsewhere with the browser meanwhile.
+  const currentSelection = useRef(selection);
+  currentSelection.current = selection;
 
   useEffect(() => { void loadPage(); }, [loadPage]);
 
@@ -114,8 +117,7 @@ export function WorkflowFolderPanel({ context, selection, selected, includeDesce
       {dialog.kind === "delete" ? <WorkflowFolderDeletionDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
         onDeleted={async preview => {
           setDialog(null);
-          // The user can have gone to another folder with the browser meanwhile.
-          const wasShown = folder?.id === dialog.folder.id;
+          const wasShown = typeof currentSelection.current === "object" && currentSelection.current.id === dialog.folder.id;
           if (wasShown) choose(preview.parent ? { id: preview.parent.id } : "unfiled");
           invalidatePages([dialog.folder.id]);
           await reload([preview.parent?.id]);

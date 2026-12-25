@@ -15,6 +15,7 @@ import { getWorkflowFolder, listDefinitions } from "../workflow-model/workflowDe
 import type { WorkflowDefinitionSummary } from "../workflow-model/workflowTypes";
 import { useCreateWorkflow } from "./create/useCreateWorkflow";
 import { WorkflowFolderPanel } from "./folders/WorkflowFolderPanel";
+import { definitionListKey, useDefinitionLists, type DefinitionListPage, type DefinitionListView } from "./definitionLists";
 import { SavedViewPicker, useWorkflowViews } from "./SavedViewPicker";
 import { useDefinitionActions } from "./useDefinitionActions";
 import { parseWorkflowDefinitionBrowseLocation, updateWorkflowDefinitionBrowseUrl, workflowBrowseKey, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
@@ -51,12 +52,10 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   const whenActive = useStudioWorkspaceWhenActive();
   const [location, setLocation] = useState(() => parseWorkflowDefinitionBrowseLocation(address.search));
   const [selected, setSelected] = useState(noKeys);
-  /** What an action took out of the active workflows or the Recycle bin, as `state/id`. It can be in the other one by now. */
-  const [removed, setRemoved] = useState(noKeys);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [run, setRun] = useState<{ id: number; definition: WorkflowDefinitionSummary } | null>(null);
 
-  const follow = (next: WorkflowDefinitionBrowseLocation) => { setLocation(next); setSelected(noKeys); setRemoved(noKeys); };
+  const follow = (next: WorkflowDefinitionBrowseLocation) => { setLocation(next); setSelected(noKeys); };
   useEffect(() => {
     const update = () => follow(parseWorkflowDefinitionBrowseLocation(window.location.search));
     window.addEventListener("popstate", update);
@@ -85,18 +84,19 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   });
 
   const inRecycleBin = location.listState === "deleted";
-  const view = inRecycleBin ? "deleted" : location.favoritesOnly ? "favorites" : "all";
+  const view: DefinitionListView = inRecycleBin ? "deleted" : location.favoritesOnly ? "favorites" : "all";
   const query = workflowBrowseQuery(location);
-  const { pages, ...list } = useStudioPagedCollection(["workflow-definitions", context.baseUrl, view, JSON.stringify(location.folderSelection), JSON.stringify(query)], async (cursor, signal) => {
+  const { pages, ...list } = useStudioPagedCollection<DefinitionListPage>([...definitionListKey(context), view, JSON.stringify(location.folderSelection), JSON.stringify(query)], async (cursor, signal) => {
     const page = await listDefinitions(context, { ...query, search: query.searchTerm ?? "", page: 1, pageSize: partSize, continuationToken: cursor }, signal);
     return { items: page.definitions, next: page.nextContinuationToken, totalCount: page.totalCount };
   });
-  const items = list.items.filter(definition => !removed.has(`${location.listState}/${definition.id}`));
+  const { items } = list;
   const totalCount = pages[0]?.totalCount;
 
+  const lists = useDefinitionLists(context);
   const actions = useDefinitionActions(context, {
-    onRemoved: ids => { setRemoved(current => new Set([...current, ...ids.map(id => `${location.listState}/${id}`)])); void list.onRefresh(); },
-    onChanged: id => { setRemoved(current => new Set([...current].filter(item => item !== `active/${id}`))); void list.onRefresh(); }
+    onRemoved: ids => { lists.remove(ids, inRecycleBin ? "recycle-bin" : "active"); void lists.refresh(); },
+    onChanged: () => void lists.refresh()
   });
   const create = useCreateWorkflow({ context, ai, weaver, folderId, onOpen });
   const { open: openCreate } = create;
@@ -160,7 +160,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   return <>
     <StudioCollectionPage title="Workflow definitions" description="The workflows you design. Open one to edit it."
       resource={{ singular: "workflow", plural: "workflows" }} getKey={definition => definition.id}
-      {...list} items={items} paging={{ ...list.paging, totalCount }} notice={actions.notice ?? organizationNotice}
+      {...list} paging={{ ...list.paging, totalCount }} notice={actions.notice ?? organizationNotice}
       create={inRecycleBin ? undefined : { onCreate: openCreate }}
       search={{ value: location.search, onChange: search => change({ search }) }}
       views={{

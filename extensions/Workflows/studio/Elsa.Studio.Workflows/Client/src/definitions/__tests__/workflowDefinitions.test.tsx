@@ -49,6 +49,8 @@ const getJson = async (path: string) => {
   return { items: definitions.filter(definition => !!definition.deletedAt === deleted), totalCount: definitions.length };
 };
 
+const markDeleted = (id: string, deleted: boolean) => { definitions = definitions.map(item => item.id === id ? { ...item, deletedAt: deleted ? "2026-01-01T00:00:00Z" : undefined } : item); };
+
 const context = { baseUrl: "https://elsa.test", http: { getJson, postJson, putJson, deleteJson } } as unknown as StudioEndpointContext;
 
 beforeEach(() => {
@@ -61,6 +63,8 @@ beforeEach(() => {
     ...organizationLinks
   ];
   answers = {};
+  deleteJson.mockImplementation(async url => markDeleted(url.split("/").at(-1)!, true));
+  postJson.mockImplementation(async url => { if (url.endsWith("/restore")) markDeleted(url.split("/").at(-2)!, false); });
   requested.length = 0;
   setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => {} });
   Element.prototype.scrollIntoView = vi.fn();
@@ -148,7 +152,7 @@ it("applies a saved view, and says when the list no longer matches it", async ()
 });
 
 it("deletes the chosen workflows, and keeps the ones that the server refuses with the reason", async () => {
-  deleteJson.mockImplementation(async url => { if (url.endsWith("/order")) throw new Error("It is in use."); });
+  deleteJson.mockImplementation(async url => { if (url.endsWith("/order")) throw new Error("It is in use."); markDeleted("invoice", true); });
   await open();
   for (const name of ["Invoice evaluator", "Order intake"]) click(row(name)!.querySelector("input[type=checkbox]")!);
   click(button("Delete"));
@@ -179,9 +183,27 @@ it("brings a deleted workflow back from the notification", async () => {
   await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
 });
 
+it("shows a deleted workflow again once it was restored elsewhere", async () => {
+  await open();
+  await choose("Order intake", "Delete");
+  await vi.waitFor(() => expect(row("Order intake")).toBeUndefined());
+  markDeleted("order", false);
+  click(host.querySelector("[aria-label^='Refresh']")!);
+  await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
+});
+
+it("takes a deleted workflow off the list although the list can't be loaded again", async () => {
+  await open();
+  answers["/definitions/page"] = async () => { throw new Error("Server busy."); };
+  await choose("Order intake", "Delete");
+  await vi.waitFor(() => expect(host.textContent).toContain("Server busy."));
+  expect(row("Order intake")).toBeUndefined();
+  expect(row("Invoice evaluator")).toBeDefined();
+});
+
 it("shows a workflow in the Recycle bin when its deletion ends after the user went there", async () => {
   let finish!: () => void;
-  deleteJson.mockImplementation(() => new Promise<void>(resolve => { finish = () => { definitions[1].deletedAt = "2026-01-01T00:00:00Z"; resolve(); }; }));
+  deleteJson.mockImplementation(() => new Promise<void>(resolve => { finish = () => { markDeleted("order", true); resolve(); }; }));
   await open();
   await choose("Order intake", "Delete");
   await vi.waitFor(() => expect(deleteJson).toHaveBeenCalled());

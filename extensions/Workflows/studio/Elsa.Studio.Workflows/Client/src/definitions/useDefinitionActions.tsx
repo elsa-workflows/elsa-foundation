@@ -18,17 +18,17 @@ function notifyRestored(definition: WorkflowDefinitionSummary) {
 export function useDefinitionActions(context: StudioEndpointContext, { onRemoved, onChanged }: {
   /** These workflows left the list. */
   onRemoved(ids: readonly string[]): void;
-  /** This workflow changed or came back. */
-  onChanged(id: string): void;
+  /** A workflow changed or came back. */
+  onChanged(): void;
 }) {
   const [failure, setFailure] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
 
-  const change = async (definition: WorkflowDefinitionSummary, failed: string, act: () => Promise<unknown>, after: (id: string) => void = id => onRemoved([id])) => {
+  const change = async (definition: WorkflowDefinitionSummary, failed: string, act: () => Promise<unknown>, after: () => void = () => onRemoved([definition.id])) => {
     setFailure(null);
     try { await act(); }
     catch (error) { setFailure(`${definition.name} ${failed}. ${reason(error)}`); return false; }
-    after(definition.id);
+    after();
     return true;
   };
 
@@ -64,7 +64,7 @@ export function useDefinitionActions(context: StudioEndpointContext, { onRemoved
   const undoRemove = async (definition: WorkflowDefinitionSummary) => {
     await restoreDefinition(context, definition.id);
     notifyRestored(definition);
-    onChanged(definition.id);
+    onChanged();
   };
 
   const restore = async (definition: WorkflowDefinitionSummary) => {

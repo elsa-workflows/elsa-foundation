@@ -45,6 +45,30 @@ describe("workflow folder deletion", () => {
     await waitForCondition(() => expect(document.activeElement?.getAttribute("data-folder-id")).toBe("parent"));
   });
 
+  it("stays in the folder that the user went to while the deletion ran", async () => {
+    const finance = { ...folder, id: "finance", name: "Finance" };
+    let finish!: () => void;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/workflows/tags") || url.pathname.endsWith("/workflows/views")) return response({ items: [], permissions: { canManageFolders: true } });
+      if (url.pathname.endsWith("/preview")) return response(preview());
+      if (url.pathname.endsWith("/remove")) return new Promise<Response>(resolve => { finish = () => resolve(new Response(null, { status: 204 })); });
+      if (url.pathname.endsWith("/folders/demo")) return response({ folder, ancestors: [] });
+      if (url.pathname.endsWith("/folders/finance")) return response({ folder: finance, ancestors: [] });
+      return response({ items: url.pathname.endsWith("/folders") ? [folder, finance] : [] });
+    });
+    const { container } = await renderWorkflowRoute("/workflows/definitions?folderId=demo", fetchMock, capabilities());
+    await chooseDelete(container);
+    await waitForText(document.body, "2 active workflows");
+    await click(button(document.body, "Delete folder"));
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    window.history.replaceState({}, "", "/workflows/definitions?folderId=finance");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    finish();
+    await vi.waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: "Deleted folder Demo" })));
+    expect(new URLSearchParams(window.location.search).get("folderId")).toBe("finance");
+  });
+
   it("preserves loaded promoted and unrelated expanded branches", async () => {
     const child = { ...folder, id: "child", name: "Child", parentId: folder.id };
     const grandchild = { ...folder, id: "grandchild", name: "Grandchild", parentId: child.id };
