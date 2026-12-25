@@ -57,7 +57,6 @@ import { useMediaQuery } from "./useMediaQuery";
 import { WeaverSurface } from "./weaver";
 import "./styles.css";
 import { WeaverLauncher, createWeaverClient, type WeaverSessionIndicatorSession } from "./weaver";
-import "./weaver/weaverControls.css";
 import "./weaver/weaver.css";
 import { HostAuthContext } from "./auth/HostAuthContext";
 import { useWorkspaceTabs } from "./workspace/useWorkspaceTabs";
