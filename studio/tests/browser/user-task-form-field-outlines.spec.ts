@@ -31,7 +31,7 @@ test("built-in and contributed scalar controls use one full-width outline in can
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme });
       await page.goto("/form-designer.html?custom-control");
-      await createForm(page, "Contact");
+      await createForm(page, "Outlines");
 
       if (size === "narrow") await showFormControls(page);
       const palette = page.getByRole("complementary", { name: "Controls", exact: true });

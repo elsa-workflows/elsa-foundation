@@ -120,6 +120,20 @@ describe("the list of task forms", () => {
     expect(server.navigate).toHaveBeenCalledWith("/user-tasks/forms/purchase-request-eu");
   });
 
+  it("can't be cancelled while the form is being created", async () => {
+    await open();
+    await click("New form");
+    await enter(field("Name")!, "Purchase");
+    let finish!: () => void;
+    const store = server.post.getMockImplementation()!;
+    server.post.mockImplementationOnce(async (path, body) => { await new Promise<void>(resolve => { finish = resolve; }); return store(path, body); });
+    await click("Create");
+    expect(button("Cancel")!.disabled).toBe(true);
+    expect(button("Close dialog")!.disabled).toBe(true);
+    await act(() => finish());
+    expect(server.navigate).toHaveBeenCalledWith("/user-tasks/forms/purchase");
+  });
+
   it("asks for another ID when the ID is taken", async () => {
     server.add(published(formOf("purchase", "Purchase")));
     await open();
@@ -227,6 +241,19 @@ describe("the form editor", () => {
     await click("Save");
     expect(container.querySelector("[role=alert]")).toBeTruthy();
     await enter(field("Name")!, "Purchase");
+    expect(container.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("does not report a failed save of an edit that the user undid meanwhile", async () => {
+    await open();
+    await turnOffAutosave();
+    await enter(field("Name")!, "Purchase approval");
+    let fail!: () => void;
+    server.post.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new StudioHttpError(503, "The server is not reachable.")); }));
+    await click("Save");
+    await enter(field("Name")!, "Purchase");
+    await act(() => fail());
+    expect(container.querySelector("header")!.textContent).not.toContain("Not saved");
     expect(container.querySelector("[role=alert]")).toBeNull();
   });
 

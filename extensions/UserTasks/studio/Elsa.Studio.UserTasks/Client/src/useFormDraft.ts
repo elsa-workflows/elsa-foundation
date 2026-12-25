@@ -52,6 +52,8 @@ export function useFormDraft(api: ElsaStudioModuleApi, opened: FormDefinition, a
       try {
         accept(await saveFormDraft(api, id, sent, latest.current.revision), sent);
       } catch (cause) {
+        // The user undid the edit in the meantime, so nothing is left to save.
+        if (!isConflict(cause) && same(latest.current.form, latest.current.saved)) continue;
         setFailure({ message: message(cause), conflict: isConflict(cause) });
         return false;
       } finally {

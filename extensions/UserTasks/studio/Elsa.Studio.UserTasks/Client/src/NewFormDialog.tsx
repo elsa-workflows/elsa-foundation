@@ -5,6 +5,8 @@ import { basicProvider, formDefinition, isConflict, message, saveFormDraft, stat
 
 const suggestId = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 
+const taken = { field: "id" as const, message: "Another form uses this ID, or a deleted form did. Choose another." };
+
 /** Creates an empty draft on the server, so that the editor always works on a saved form with its own address. */
 export function NewFormDialog({ api, onCreated, onCancel }: { api: ElsaStudioModuleApi; onCreated(id: string): void; onCancel(): void }) {
   const nameInput = useRef<HTMLInputElement>(null);
@@ -13,7 +15,6 @@ export function NewFormDialog({ api, onCreated, onCancel }: { api: ElsaStudioMod
   const [description, setDescription] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<{ message: string; field?: "id" } | null>(null);
-  const taken = { field: "id" as const, message: "Another form uses this ID, or a deleted form did. Choose another." };
   const id = chosenId ?? suggestId(name);
 
   const create = async () => {
