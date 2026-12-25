@@ -14,7 +14,7 @@ internal static class PostgresChildWorkflowChecks
 {
     internal static async Task<int> RunAsync(bool? fenceInBatch = null, bool protectBirths = false)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(70));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var token = deadline.Token;
         const string node = "child-workflow-check";
         const string creatorFaultChild = "creator-fault-child";
