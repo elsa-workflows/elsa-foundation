@@ -36,16 +36,18 @@ public sealed class VariableExpressionResolverValidator(
     {
         var state = draft.State;
         var maxDepth = options.Value.MaxRecursionDepth;
-        var visibility = scopedVariableResolver.Resolve(state.Variables, state.RootActivity, maxDepth);
+        // A loop's item and index are read-only: its body binds an input to them, and no step stores a result in them.
+        var readable = scopedVariableResolver.Resolve(state.Variables, state.RootActivity, maxDepth, includeIterationScopes: true);
+        var writable = scopedVariableResolver.Resolve(state.Variables, state.RootActivity, maxDepth);
         var errors = new List<ValidationError>();
 
         foreach (var node in activityTreeWalker.Walk(state.RootActivity, maxDepth))
         {
             foreach (var argument in activityTreeWalker.EffectiveInputs(node))
-                CheckArgument(errors, node.NodeId, "inputs", argument, visibility);
+                CheckArgument(errors, node.NodeId, "inputs", argument, readable);
 
             foreach (var argument in node.Outputs)
-                CheckArgument(errors, node.NodeId, "outputs", argument, visibility);
+                CheckArgument(errors, node.NodeId, "outputs", argument, writable);
         }
 
         return ValueTask.FromResult<IEnumerable<ValidationError>>(errors);
