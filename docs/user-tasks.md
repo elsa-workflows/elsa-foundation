@@ -14,7 +14,8 @@ a prefill object. The Actor activity uses plain literal fields. Connect the Flow
 by action name and use the `TaskId`, `Action` and `Data` outputs to carry the result forward.
 
 Publish and execute the workflow. The assigned person can respond from the inbox. Eligible
-group members can claim or release a group task. An accepted response may show **Response
+group members can claim or release a group task. A manager can move an open or claimed task to
+another person or group, for example when someone is away. An accepted response may show **Response
 pending** while the workflow resumes. The inbox shows **Completed** after the Actor records
 consumption of that response. Recovery can resume a parked workflow with its existing task.
 Historical classic task records remain readable in the Actor inbox.
@@ -48,10 +49,11 @@ for workflows that do not open user tasks.
 
 ### Participant API
 
-In `elsa.api.user-tasks` version 1, the Actor task owner advertises `claim`, `release`, `complete`
-and `targets` alongside the inbox and form relations. Participants need `user-tasks:read` and
-`user-tasks:act`. Clients send the task revision and a stable request ID when completing a task.
-Keep the request ID and response together for retries. A `202` means the response is recorded
+In `elsa.api.user-tasks` version 1, the Actor task owner advertises `claim`, `release`, `complete`,
+`reassign` and `targets` alongside the inbox and form relations. Participants need `user-tasks:read`
+and `user-tasks:act`. Reassigning a task needs `user-tasks:read` and `user-tasks:manage`. Clients send
+the task revision and a stable request ID with every change. Keep the request ID and response together
+for retries. A `202` means the response is recorded
 and still awaiting confirmation that the Actor consumed it.
 
 ## Classic workflow tasks

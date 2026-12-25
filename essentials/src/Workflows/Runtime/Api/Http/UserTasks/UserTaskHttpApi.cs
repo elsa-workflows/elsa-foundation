@@ -26,6 +26,7 @@ internal static class UserTaskHttpApi
         new("claim", "runtime/user-tasks/{id}/claim", templated: true),
         new("release", "runtime/user-tasks/{id}/release", templated: true),
         new("complete", "runtime/user-tasks/{id}/complete", templated: true),
+        new("reassign", "runtime/user-tasks/{id}/reassign", templated: true),
         new("targets", "runtime/user-task-targets")
     ];
 
@@ -51,13 +52,14 @@ internal static class UserTaskHttpApi
             api.MapEndpoint<ClaimTask>();
             api.MapEndpoint<ReleaseTask>();
             api.MapEndpoint<CompleteTask>();
+            api.MapEndpoint<ReassignTask>();
         }
     }
 
     internal static IEnumerable<Permission> ReadAndFormPermissions() =>
     [
         new(UserTaskPermissions.Read, "Read my tasks", "User Tasks", "Read assigned tasks and eligible group work."),
-        new(UserTaskPermissions.Manage, "Manage user tasks", "User Tasks", "Inspect tenant work and reassign it where supported."),
+        new(UserTaskPermissions.Manage, "Manage user tasks", "User Tasks", "Inspect tenant work and reassign it."),
         new(UserTaskPermissions.FormsRead, "Read task forms", "User Tasks", "Use published reusable task form versions."),
         new(UserTaskPermissions.FormsManage, "Manage task forms", "User Tasks", "Manage drafts and publish immutable reusable task form versions.")
     ];

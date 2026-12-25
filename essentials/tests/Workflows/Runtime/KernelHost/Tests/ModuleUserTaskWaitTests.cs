@@ -131,13 +131,7 @@ public sealed class ModuleUserTaskWaitTests
         var scopeId = new PersistenceScope("module-test");
         var waits = new Waits();
         var events = new Events();
-        var services = new ServiceCollection().AddLogging();
-        services.AddSingleton(scopeId).AddSingleton(TimeProvider.System);
-        services.AddSingleton<IWorkflowWaits>(waits).AddSingleton<IWorkflowEvents>(events);
-        services.AddScoped<IUserTaskAccess, PermitAssignment>();
-        new RuntimeArtifactsEntityFrameworkCoreFeature { ConnectionString = $"Data Source={path};Pooling=False" }.ConfigureServices(services);
-        new RuntimeUserTaskArchiveEntityFrameworkCoreFeature().ConfigureServices(services);
-        new UserTasksRuntimeFeature().ConfigureServices(services);
+        var services = Compose(path, scopeId, waits, events, new PermitAssignment());
         try
         {
             await using var composition = services.BuildServiceProvider();
@@ -273,6 +267,76 @@ public sealed class ModuleUserTaskWaitTests
         }
     }
 
+    [Theory]
+    [InlineData("bob", null)]
+    [InlineData(null, "approvers")]
+    public async Task A_manager_moves_a_claimed_task_to_another_person_or_group(string? assignee, string? group)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"elsa-user-task-reassign-{Guid.NewGuid():N}.db");
+        var scopeId = new PersistenceScope("module-test");
+        var waits = new Waits();
+        var access = new SignedInUser(scopeId.Value);
+        try
+        {
+            await using var composition = Compose(path, scopeId, waits, new Events(), access).BuildServiceProvider();
+            await using (var migration = composition.CreateAsyncScope())
+                await migration.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync();
+            await using var scope = await composition.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(scopeId);
+            var journal = Assert.IsAssignableFrom<IActorUserTaskJournal>(scope.ServiceProvider.GetRequiredService<IUserTaskStore>());
+            var tasks = scope.ServiceProvider.GetRequiredService<IUserTaskOperations>();
+            var id = $"t{new string('c', 63)}";
+            waits.Statuses[("run", "w1")] = new(WaitState.Live);
+            var opened = new UserTaskRecord(id, scopeId.Value, "run", id, "review", id, "Review", null, null, "reviewers", null,
+                ["Approve"], [], null, JsonSerializer.SerializeToElement(new { }), UserTaskStatus.Open, 1,
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, [])
+            {
+                ActorRecipient = new("run", id, "w1")
+            };
+            Assert.True(await journal.TryWriteAsync(opened, null));
+            access.SignIn("alice", "reviewers");
+            await tasks.ClaimAsync(id, new(1, "claim"));
+
+            var assignment = new UserTaskAssignment(2, "reassign", assignee, group);
+            Assert.Equal("forbidden", (await Assert.ThrowsAsync<UserTaskException>(async () => await tasks.ReassignAsync(id, assignment))).Code);
+            access.SignInManager("manager");
+            var moved = await tasks.ReassignAsync(id, assignment);
+            Assert.Equal((assignee, group, null, UserTaskStatus.Open), (moved.AssigneeId, moved.GroupId, moved.ClaimantId, moved.Status));
+            Assert.Equal(new UserTaskHistory("reassigned", "manager", moved.UpdatedAt, null, assignee, group), moved.History[^1]);
+            Assert.Equal("conflict", (await Assert.ThrowsAsync<UserTaskException>(async () => await tasks.ReassignAsync(id, assignment))).Code);
+
+            access.SignIn("alice", "reviewers");
+            Assert.Equal("missing", (await Assert.ThrowsAsync<UserTaskException>(async () => await tasks.GetAsync(id))).Code);
+            access.SignIn("bob", "approvers");
+            var current = await tasks.GetAsync(id);
+            if (group is not null) current = await tasks.ClaimAsync(id, new(current.Revision, "claim-again"));
+            var completed = await tasks.CompleteAsync(id, new(current.Revision, "complete", "Approve", JsonSerializer.SerializeToElement(new { })));
+            Assert.Equal("bob", completed.Decision!.ActorId);
+
+            access.SignInManager("manager");
+            var late = assignment with { Revision = completed.Revision };
+            Assert.Equal("conflict", (await Assert.ThrowsAsync<UserTaskException>(async () => await tasks.ReassignAsync(id, late))).Code);
+            Assert.Equal("conflict", (await Assert.ThrowsAsync<UserTaskException>(async () => await journal.TryWriteAsync(
+                completed with { AssigneeId = "carol", GroupId = null, Status = UserTaskStatus.Completed, Revision = completed.Revision + 1 },
+                completed.Revision))).Code);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static IServiceCollection Compose(string path, PersistenceScope scope, Waits waits, Events events, IUserTaskAccess access)
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddSingleton(scope).AddSingleton(TimeProvider.System);
+        services.AddSingleton<IWorkflowWaits>(waits).AddSingleton<IWorkflowEvents>(events).AddSingleton(access);
+        services.Configure<UserTaskOptions>(options => options.CursorEncryptionKey = Convert.ToBase64String(new byte[32]));
+        new RuntimeArtifactsEntityFrameworkCoreFeature { ConnectionString = $"Data Source={path};Pooling=False" }.ConfigureServices(services);
+        new RuntimeUserTaskArchiveEntityFrameworkCoreFeature().ConfigureServices(services);
+        new UserTasksRuntimeFeature().ConfigureServices(services);
+        return services;
+    }
+
     private sealed class Waits : IWorkflowWaits
     {
         internal Dictionary<(string Run, string Handle), WaitStatus> Statuses { get; } = [];
@@ -307,6 +371,22 @@ public sealed class ModuleUserTaskWaitTests
     {
         public ValueTask<UserTaskActor> GetActorAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask AuthorizeAsync(UserTaskRecord task, string operation, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask ValidateAssignmentAsync(string tenantId, string? assigneeId, string? groupId, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+    }
+
+    private sealed class SignedInUser(string tenantId) : IUserTaskAccess
+    {
+        private UserTaskActor? _actor;
+
+        internal void SignIn(string userId, params string[] groups) =>
+            _actor = new(tenantId, userId, groups.ToHashSet(), CanRead: true, CanAct: true, CanManage: false, CanManageForms: false);
+
+        internal void SignInManager(string userId) =>
+            _actor = new(tenantId, userId, new HashSet<string>(), CanRead: true, CanAct: false, CanManage: true, CanManageForms: false);
+
+        public ValueTask<UserTaskActor> GetActorAsync(CancellationToken cancellationToken = default) => new(_actor!);
+        public ValueTask AuthorizeAsync(UserTaskRecord task, string operation, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
         public ValueTask ValidateAssignmentAsync(string tenantId, string? assigneeId, string? groupId, CancellationToken cancellationToken = default) =>
             ValueTask.CompletedTask;
     }

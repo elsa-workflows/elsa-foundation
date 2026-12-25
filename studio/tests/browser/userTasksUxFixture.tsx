@@ -49,6 +49,7 @@ const api = {
     getJson: async (path: string) => {
       if (path.includes("identity")) return { userId: "alice", canRead: !params.has("denied"), canAct: true, canManage: params.has("manage"), canReadForms: !params.has("denied"), canManageForms: !params.has("denied") && !params.has("read-only") };
       if (params.has("error")) throw new Error("The server is unavailable. Please try again.");
+      if (path.includes("/runtime/user-task-targets")) return { users: [{ id: "bob", name: "Bob Builder" }], groups: [{ id: "finance", name: "Finance" }], moreUsers: false, moreGroups: false };
       const url = new URL(path, location.origin);
       if (path.includes("/runtime/user-task-forms/definitions")) {
         const after = url.searchParams.get("after");

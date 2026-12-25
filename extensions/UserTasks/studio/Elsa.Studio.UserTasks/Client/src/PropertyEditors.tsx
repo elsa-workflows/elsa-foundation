@@ -1,9 +1,10 @@
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { Trash2 } from "lucide-react";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { ElsaStudioModuleApi, StudioActivityPropertyEditorGroupInput, StudioActivityPropertyEditorGroupProps, StudioActivityPropertyEditorProps } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
-import { forms, targets, message, type FormVersion, type TaskTargets } from "./taskApi";
+import { forms, message, type FormVersion } from "./taskApi";
+import { useTaskTargets } from "./taskTargets";
 export function ActionsEditor({ value, disabled, onChange, onValidationChange }: StudioActivityPropertyEditorProps) {
   let literal: unknown = value;
   if (typeof literal === "string") { try { literal = JSON.parse(literal); } catch { literal = null; } }
@@ -24,26 +25,9 @@ export function AssignmentEditor({ api, group, value, disabled, onChange, contex
   const siblingKey = group ? "AssigneeId" : "GroupId";
   const invalid = Boolean(canValidate && hasUser === hasGroup);
   useEffect(() => { onValidationChange?.(invalid); return () => onValidationChange?.(false); }, [invalid, onValidationChange]);
-  const [items, setItems] = useState<{ id: string; name: string }[]>([]); const [error, setError] = useState("");
-  const [skip, setSkip] = useState(0); const [more, setMore] = useState(false); const [loading, setLoading] = useState(false);
-  const busy = useRef(false); const requestScope = useRef<{ active: boolean }>({ active: false });
-  const load = useCallback(async (offset: number, append: boolean) => {
-    const scope = requestScope.current;
-    if (busy.current || !scope.active) return; busy.current = true; setLoading(true);
-    try {
-      const page = await targets(api, offset); if (!scope.active || scope !== requestScope.current) return;
-      const next = group ? page.groups : page.users;
-      setItems(previous => append ? [...previous, ...next] : next); setMore(group ? page.moreGroups : page.moreUsers);
-      setSkip(offset + 100); setError("");
-    } catch (failure) { if (scope.active && scope === requestScope.current) setError(message(failure)); }
-    finally { if (scope.active && scope === requestScope.current) { busy.current = false; setLoading(false); } }
-  }, [api, group]);
-  useEffect(() => {
-    const scope = { active: true };
-    requestScope.current = scope;
-    busy.current = false; setItems([]); setMore(false); setSkip(0); void load(0, false);
-    return () => { scope.active = false; busy.current = false; };
-  }, [load]);
+  const available = useTaskTargets(api);
+  const { error, loading, loadMore } = available;
+  const [items, more] = group ? [available.groups, available.moreGroups] : [available.users, available.moreUsers];
   return <div className="user-task-property-editor user-task-assignment">
     {group ? <div className="user-task-assignment-or"><span>or</span></div> : null}
     <StudioField label={group ? "Task group" : "Task assignee"}><select className="studio-input" aria-invalid={invalid} disabled={disabled} aria-label={group ? "Task group" : "Task assignee"} value={typeof value === "string" ? value : ""} onChange={event => {
@@ -57,7 +41,7 @@ export function AssignmentEditor({ api, group, value, disabled, onChange, contex
     <option value="">None</option>{value && !items.some(item => item.id === value) ? <option value={String(value)}>{String(value)}</option> : null}{items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></StudioField>
     {!group && !context.setLiteralInputs ? <p role="status">If both assignment choices are set, clear one before continuing.</p> : null}
     {invalid && !group && <StudioAlert tone="danger">{hasUser ? "Choose either an assignee or a group; clear the other assignment." : "Select an assignee or a group for this task."}</StudioAlert>}
-    {more ? <StudioButton disabled={disabled || loading} onClick={() => void load(skip, true)}>More choices</StudioButton> : null}{error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}</div>;
+    {more ? <StudioButton disabled={disabled || loading} onClick={loadMore}>More choices</StudioButton> : null}{error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}</div>;
 }
 
 type AssignmentInputKey = "AssigneeId" | "GroupId";
@@ -99,60 +83,12 @@ export function AssignmentGroupEditor({
     : fixedKey === "GroupId" && typeof group?.value === "string"
       ? `group:${group.value}`
       : "";
-  const [items, setItems] = useState<Pick<TaskTargets, "users" | "groups">>({ users: [], groups: [] });
-  const [error, setError] = useState("");
-  const [skip, setSkip] = useState(0);
-  const [moreUsers, setMoreUsers] = useState(false);
-  const [moreGroups, setMoreGroups] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const busy = useRef(false);
-  const requestScope = useRef<{ active: boolean }>({ active: false });
+  const { users, groups, moreUsers, moreGroups, error, loading, retry, loadMore } = useTaskTargets(api);
 
   useEffect(() => {
     onValidationChange?.(invalid);
     return () => onValidationChange?.(false);
   }, [invalid, onValidationChange]);
-
-  const load = useCallback(async (offset: number, append: boolean) => {
-    const scope = requestScope.current;
-    if (busy.current || !scope.active) return;
-    busy.current = true;
-    setLoading(true);
-    try {
-      const page = await targets(api, offset);
-      if (!scope.active || scope !== requestScope.current) return;
-      setItems(previous => ({
-        users: mergeTargets(previous.users, page.users, append),
-        groups: mergeTargets(previous.groups, page.groups, append)
-      }));
-      setMoreUsers(page.moreUsers);
-      setMoreGroups(page.moreGroups);
-      setSkip(offset + 100);
-      setError("");
-    } catch (failure) {
-      if (scope.active && scope === requestScope.current) setError(message(failure));
-    } finally {
-      if (scope.active && scope === requestScope.current) {
-        busy.current = false;
-        setLoading(false);
-      }
-    }
-  }, [api]);
-
-  useEffect(() => {
-    const scope = { active: true };
-    requestScope.current = scope;
-    busy.current = false;
-    setItems({ users: [], groups: [] });
-    setMoreUsers(false);
-    setMoreGroups(false);
-    setSkip(0);
-    void load(0, false);
-    return () => {
-      scope.active = false;
-      busy.current = false;
-    };
-  }, [load]);
 
   const setAssignment = (key: AssignmentInputKey, value: string | null) => {
     const siblingKey = key === "AssigneeId" ? "GroupId" : "AssigneeId";
@@ -187,9 +123,9 @@ export function AssignmentGroupEditor({
   };
 
   const selected = fixedKey === "AssigneeId"
-    ? !items.users.some(item => item.id === person?.value)
+    ? !users.some(item => item.id === person?.value)
     : fixedKey === "GroupId"
-      ? !items.groups.some(item => item.id === group?.value)
+      ? !groups.some(item => item.id === group?.value)
       : false;
 
   return <div className="user-task-property-editor user-task-assignment">
@@ -231,11 +167,11 @@ export function AssignmentGroupEditor({
           <option value="">No assignment</option>
           <optgroup label="People">
             {selected && selectedFixedValue.startsWith("person:") ? <option value={selectedFixedValue}>Unavailable person · {String(person?.value)}</option> : null}
-            {items.users.map(item => <option key={item.id} value={`person:${item.id}`}>{item.name} · Person</option>)}
+            {users.map(item => <option key={item.id} value={`person:${item.id}`}>{item.name} · Person</option>)}
           </optgroup>
           <optgroup label="Groups">
             {selected && selectedFixedValue.startsWith("group:") ? <option value={selectedFixedValue}>Unavailable group · {String(group?.value)}</option> : null}
-            {items.groups.map(item => <option key={item.id} value={`group:${item.id}`}>{item.name} · Group</option>)}
+            {groups.map(item => <option key={item.id} value={`group:${item.id}`}>{item.name} · Group</option>)}
           </optgroup>
         </select>
       </StudioField>
@@ -251,8 +187,8 @@ export function AssignmentGroupEditor({
     </>}
     {invalid && !conflict ? <StudioAlert tone="danger">Select a person or a group for this task.</StudioAlert> : null}
     {notice ? <p role="status">{notice}</p> : null}
-    {moreUsers || moreGroups ? <StudioButton disabled={disabled || loading} onClick={() => void load(skip, true)}>More choices</StudioButton> : null}
-    {error ? <StudioAlert tone="danger"><p>{error}</p><StudioButton disabled={disabled || loading} onClick={() => void load(0, false)}>Retry loading people and groups</StudioButton></StudioAlert> : null}
+    {moreUsers || moreGroups ? <StudioButton disabled={disabled || loading} onClick={loadMore}>More choices</StudioButton> : null}
+    {error ? <StudioAlert tone="danger"><p>{error}</p><StudioButton disabled={disabled || loading} onClick={retry}>Retry loading people and groups</StudioButton></StudioAlert> : null}
     {loading && !error ? <p role="status">Loading people and groups…</p> : null}
   </div>;
 }
@@ -263,11 +199,6 @@ function assignmentInputKey(input: StudioActivityPropertyEditorGroupInput) {
 
 function isAssignmentInputSet(input: StudioActivityPropertyEditorGroupInput | undefined) {
   return !!input && (input.syntax !== "Literal" || (typeof input.value === "string" && input.value.trim().length > 0));
-}
-
-function mergeTargets<T extends { id: string }>(current: T[], next: T[], append: boolean) {
-  const values = append ? [...current, ...next] : next;
-  return [...new Map(values.map(item => [item.id, item])).values()];
 }
 
 function RemoveIcon() {
