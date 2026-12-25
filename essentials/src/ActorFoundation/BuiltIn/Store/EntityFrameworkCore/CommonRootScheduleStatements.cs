@@ -10,26 +10,26 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
 {
     internal override Task<LineageMember?> ReadLineageMemberAsync(KernelDb db, string reference, CancellationToken token) =>
         db.Database.SqlQuery<LineageMember>($"""
-            SELECT "Tenant", "RootReference", "Retired" FROM "FoundationScheduleLineage" WHERE "Reference" = {reference}
+            SELECT "Tenant", "RootReference", "Retired" FROM "elsa_engine_schedule_lineage" WHERE "Reference" = {reference}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<int> RetireLineageMemberAsync(KernelDb db, string tenant, string reference, string actor, int partition,
         long position, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationScheduleLineage" SET "Retired" = true
+            UPDATE "elsa_engine_schedule_lineage" SET "Retired" = true
             WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {actor} AND "Partition" = {partition}
+                AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {actor} AND "Partition" = {partition}
                     AND "Position" = {position} AND "Revision" = -1 AND "Entries" = '["delete"]')
             """, token);
 
     internal override Task BindOwnerModeAsync(KernelDb db, string expected, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationScheduleOwnerMode" SET "ScheduleActor" = {expected} WHERE "Singleton" = 1 AND "ScheduleActor" IS NULL
+            UPDATE "elsa_engine_schedule_owner_mode" SET "ScheduleActor" = {expected} WHERE "Singleton" = 1 AND "ScheduleActor" IS NULL
             """, token);
 
     internal override Task<OwnerMode?> ReadOwnerModeAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQuery<OwnerMode>($"""
-            SELECT "ScheduleActor" FROM "FoundationScheduleOwnerMode" WHERE "Singleton" = 1
+            SELECT "ScheduleActor" FROM "elsa_engine_schedule_owner_mode" WHERE "Singleton" = 1
             """).SingleOrDefaultAsync(token);
 
     internal override Task<StoredScheduleRoot?> FindRootAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
@@ -37,27 +37,27 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
             SELECT schedule."Key", schedule."Definition", schedule."Reference", schedule."ActorType", birth."Tenant" AS "BirthTenant",
                 birth."Actor" AS "BirthActor", birth."Partition" AS "BirthPartition", birth."Creation" AS "BirthCreation",
                 birth."Creator" AS "BirthCreator"
-            FROM "FoundationScheduleRoots" schedule
-            LEFT JOIN "FoundationRootBirths" birth ON birth."Reference" = schedule."Reference"
+            FROM "elsa_engine_schedule" schedule
+            LEFT JOIN "elsa_engine_root" birth ON birth."Reference" = schedule."Reference"
             WHERE schedule."Tenant" = {tenant} AND schedule."Key" = {key}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<ScheduleControlMark?> ReadControlAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
         db.Database.SqlQuery<ScheduleControlMark>($"""
             SELECT "Tenant", "Key", "Definition", "ActorType", "Revision", "Kind", "Fingerprint", "Reference"
-            FROM "FoundationScheduleControls" WHERE "Tenant" = {tenant} AND "Key" = {key}
+            FROM "elsa_engine_schedule_control" WHERE "Tenant" = {tenant} AND "Key" = {key}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<int> InsertControlAsync(KernelDb db, ScheduleControlMark next, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationScheduleControls" ("Tenant", "Key", "Definition", "ActorType", "Revision", "Kind", "Fingerprint", "Reference")
+            INSERT INTO "elsa_engine_schedule_control" ("Tenant", "Key", "Definition", "ActorType", "Revision", "Kind", "Fingerprint", "Reference")
             VALUES ({next.Tenant}, {next.Key}, {next.Definition}, {next.ActorType}, {next.Revision}, {next.Kind}, {next.Fingerprint}, {next.Reference})
             ON CONFLICT ("Tenant", "Key") DO NOTHING
             """, token);
 
     internal override Task<int> AdvanceControlAsync(KernelDb db, ScheduleControlMark next, ScheduleControlMark prior, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationScheduleControls" SET "Revision" = {next.Revision}, "Kind" = {next.Kind},
+            UPDATE "elsa_engine_schedule_control" SET "Revision" = {next.Revision}, "Kind" = {next.Kind},
                 "Fingerprint" = {next.Fingerprint}, "Reference" = {next.Reference}
             WHERE "Tenant" = {next.Tenant} AND "Key" = {next.Key} AND "Definition" = {next.Definition} AND "ActorType" = {next.ActorType}
                 AND "Revision" = {prior.Revision} AND "Revision" < {next.Revision} AND "Kind" = {prior.Kind}
@@ -68,23 +68,23 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
         CancellationToken token) =>
         db.Database.SqlQuery<StoredWorkflowBirth>($"""
             SELECT birth."Tenant", birth."Actor", birth."Partition", birth."Creation", birth."Creator", birth."Fingerprint",
-                EXISTS (SELECT 1 FROM "FoundationScheduleLineage" lineage WHERE lineage."Reference" = birth."Reference"
+                EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" lineage WHERE lineage."Reference" = birth."Reference"
                     AND lineage."Tenant" = birth."Tenant" AND lineage."RootReference" = birth."Reference") AS "HasLineage",
                 {confirmRetirement}
                 AND EXISTS (
-                    SELECT 1 FROM "Instances" instance
-                    JOIN "Journal" tombstone ON tombstone."Instance" = instance."Id"
+                    SELECT 1 FROM "elsa_engine_actor" instance
+                    JOIN "elsa_engine_journal" tombstone ON tombstone."Actor" = instance."Id"
                         AND tombstone."Partition" = instance."Partition" AND tombstone."Revision" = -1
                     WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition"
-                        AND instance."FoundationTenant" = birth."Tenant" AND instance."FoundationReference" = birth."Reference"
+                        AND instance."Tenant" = birth."Tenant" AND instance."Reference" = birth."Reference"
                         AND instance."Retired" AND tombstone."Entries" = '["delete"]')
-                AND EXISTS (SELECT 1 FROM "FoundationScheduleLineage" member
+                AND EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" member
                     WHERE member."Tenant" = birth."Tenant" AND member."Reference" = birth."Reference"
                         AND member."RootReference" = birth."Reference" AND member."Retired")
-                AND NOT EXISTS (SELECT 1 FROM "FoundationScheduleLineage" member
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" member
                     WHERE member."Tenant" = birth."Tenant" AND member."RootReference" = birth."Reference" AND NOT member."Retired")
                     AS "Retired"
-            FROM "FoundationRootBirths" birth
+            FROM "elsa_engine_root" birth
             WHERE birth."Reference" = {reference}
             """).SingleOrDefaultAsync(token);
 }
@@ -99,7 +99,7 @@ internal sealed class PostgresRootScheduleStatements : CommonRootScheduleStateme
     internal override Task<int> InsertLineageChildrenAsync(KernelDb db, string tenant, string rootReference, string[] childReferences,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationScheduleLineage" ("Tenant", "Reference", "RootReference", "Retired")
+            INSERT INTO "elsa_engine_schedule_lineage" ("Tenant", "Reference", "RootReference", "Retired")
             SELECT {tenant}, reference, {rootReference}, false FROM unnest({childReferences}::text[]) AS children(reference)
             """, token);
 }
@@ -114,7 +114,7 @@ internal sealed class SqliteRootScheduleStatements : CommonRootScheduleStatement
     internal override Task<int> InsertLineageChildrenAsync(KernelDb db, string tenant, string rootReference, string[] childReferences,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationScheduleLineage" ("Tenant", "Reference", "RootReference", "Retired")
+            INSERT INTO "elsa_engine_schedule_lineage" ("Tenant", "Reference", "RootReference", "Retired")
             SELECT {tenant}, value, {rootReference}, false FROM json_each({DurableKeyJson.Write(childReferences)})
             """, token);
 }

@@ -72,7 +72,7 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 var receipts = await db.Database.SqlQuery<string>($"""
-                    SELECT "EventId" AS "Value" FROM "FoundationPublicEventPublications"
+                    SELECT "EventId" AS "Value" FROM "elsa_engine_event_publication"
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {"authored-events_event:Order"}
                     """).ToListAsync(token);
                 Check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && duplicate.Actor == publisher &&
@@ -102,14 +102,14 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await using var db = open();
                 detached = await db.Database.SqlQuery<string>($"""
-                    SELECT child."FoundationReference" AS "Value"
-                    FROM "Instances" parent
-                    JOIN "Messages" creator ON creator."Sender" = parent."Id" AND creator."InboxScope" = 0
-                        AND creator."Kind" = {Contract.Kinds.Start} AND creator."Done" AND creator."FoundationKeptBy" = 0
-                    JOIN "Instances" child ON child."Id" = creator."Target" AND child."Partition" = creator."Partition"
-                    WHERE parent."FoundationReference" = {issuingParent.Id} AND parent."FoundationTenant" = {scope.Tenant}
-                        AND child."FoundationTenant" = parent."FoundationTenant" AND child."Parent" IS NULL
-                        AND child."FoundationParkAt" IS NOT NULL
+                    SELECT child."Reference" AS "Value"
+                    FROM "elsa_engine_actor" parent
+                    JOIN "elsa_engine_message" creator ON creator."Sender" = parent."Id" AND creator."InboxScope" = 0
+                        AND creator."Kind" = {Contract.Kinds.Start} AND creator."Done" AND creator."KeptBy" = 0
+                    JOIN "elsa_engine_actor" child ON child."Id" = creator."Target" AND child."Partition" = creator."Partition"
+                    WHERE parent."Reference" = {issuingParent.Id} AND parent."Tenant" = {scope.Tenant}
+                        AND child."Tenant" = parent."Tenant" AND child."Parent" IS NULL
+                        AND child."ParkAt" IS NOT NULL
                     """).SingleOrDefaultAsync(token);
                 return detached is not null;
             });
@@ -150,7 +150,7 @@ internal static partial class KernelAuthoredEventChecks
                 await UntilAsync(async () => (await ViewAsync(scope, publisher))?.Park is not null);
                 await using var db = open();
                 var overflow = await db.Database.SqlQuery<int>($"""
-                    SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventPublications"
+                    SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_publication"
                     WHERE "Tenant" = {scope.Tenant} AND "Key" IN ({"authored-events_event:overflow"}, {"authored-events_event:rollback"})
                     """).SingleAsync(token);
                 var fault = (await ViewAsync(scope, publisher))?.Header.Fault;

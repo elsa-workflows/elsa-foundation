@@ -285,7 +285,7 @@ public sealed partial class InMemoryStore
 
     private static void ValidateFoundationHeader(TurnCommit turn)
     {
-        if (turn.FoundationHeader is not { } header) return;
+        if (turn.Header is not { } header) return;
         if (turn.Row is not { Retired: false } || header.Labels.Count > HeaderLimits.MaxLabels ||
             header.Labels.Any(label => Encoding.UTF8.GetByteCount(label.Key) > 1024 || Encoding.UTF8.GetByteCount(label.Value) > 1024))
             throw new StoreException(Failure.Definite, "Actor headers carry at most five labels, with each name and value at most 1,024 bytes.");
@@ -304,7 +304,7 @@ public sealed partial class InMemoryStore
             return;
         }
 
-        if (turn.FoundationHeader is { } replacement)
+        if (turn.Header is { } replacement)
             _foundationHeaders[address] = new(replacement.TypeData, replacement.Labels.ToFrozenDictionary(StringComparer.Ordinal));
 
         if (row.Status == InstanceStatus.Running)

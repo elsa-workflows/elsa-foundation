@@ -62,12 +62,12 @@ internal static class RetentionPolicyChecks
         await using var db = open();
         // Restore once both operations below have refused the committed tamper.
         var tag = await db.Database.SqlQuery<byte[]>($"""
-            SELECT "Authentication" AS "Value" FROM "FoundationRetentionPolicies" WHERE "Tenant" = {tenant.Tenant}
+            SELECT "Authentication" AS "Value" FROM "elsa_engine_retention_policy" WHERE "Tenant" = {tenant.Tenant}
             """).SingleAsync(token);
         var forged = tag.ToArray();
         forged[0] ^= 0xff;
         Task<int> SetTagAsync(byte[] value) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationRetentionPolicies" SET "Authentication" = {value} WHERE "Tenant" = {tenant.Tenant}
+            UPDATE "elsa_engine_retention_policy" SET "Authentication" = {value} WHERE "Tenant" = {tenant.Tenant}
             """, token);
         await SetTagAsync(forged);
         try

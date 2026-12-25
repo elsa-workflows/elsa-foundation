@@ -81,7 +81,7 @@ public sealed partial class InMemoryStore
                 Jobs = next.Jobs, NextJobGeneration = next.NextJobGeneration
             }) || StoreBatchRules.AddressPartition(previous.Id) is not { } partition || !epochs.ContainsKey(partition) ||
             turn.OpensPark || turn.Delete || turn.FoundationParkClear is not null ||
-            turn.FoundationKept is not null || turn.FoundationHeader is not null ||
+            turn.FoundationKept is not null || turn.Header is not null ||
             turn.Held is { Count: > 0 } || turn.FoundationHeldPromotions is { Count: > 0 } ||
             turn.FoundationReleasedHolds is { Count: > 0 } ||
             turn.Unsubscribed.Count != 0 || turn.Unsubscribe ||
@@ -155,7 +155,7 @@ public sealed partial class InMemoryStore
             }) || StoreBatchRules.AddressPartition(previous.Id) is not { } partition || !epochs.ContainsKey(partition) ||
             !_foundationParks.TryGetValue(address, out var park) ||
             turn.OpensPark || turn.Delete || !turn.Unsubscribe || turn.FoundationParkClear is not null ||
-            turn.FoundationRecoveryPage is not null || turn.FoundationHeader is not null ||
+            turn.FoundationRecoveryPage is not null || turn.Header is not null ||
             turn.FoundationKept!.Values.Any(reason => reason != ParkKeepReason.Consumed) ||
             turn.Consumed is not [var control] || control != drain.Control)
             throw InvalidDrain();
@@ -178,7 +178,7 @@ public sealed partial class InMemoryStore
     {
         if (previous is not { Status: not InstanceStatus.Running, Retired: false, ParkRecovery: { Deletion: null } before } ||
             turn.Delete || turn.OpensPark || turn.Journal is not null || turn.FoundationParkClear is not null ||
-            turn.FoundationKept is not null || turn.FoundationHeader is not null ||
+            turn.FoundationKept is not null || turn.Header is not null ||
             turn.Held is { Count: > 0 } || turn.FoundationReleasedHolds is { Count: > 0 } ||
             turn.Unsubscribe || turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 ||
             StoreBatchRules.AddressPartition(next.Id) is not { } partition || !epochs.ContainsKey(partition) ||
@@ -231,7 +231,7 @@ public sealed partial class InMemoryStore
             turn.Consumed is not [var key] || key != before.Control || turn.Done.Count != 0 ||
             turn.Held is { Count: > 0 } || turn.FoundationReleasedHolds is { Count: > 0 } ||
             turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Unsubscribe != retiring ||
-            turn.FoundationHeader is not null || turn.FoundationKept is not null ||
+            turn.Header is not null || turn.FoundationKept is not null ||
             turn.FoundationHeldPromotions is { Count: > 0 } ||
             Messages.GetValueOrDefault(key) is not { Done: false } input || input.Message.Due > now)
             throw InvalidDrain();

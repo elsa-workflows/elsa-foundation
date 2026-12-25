@@ -25,16 +25,16 @@ public sealed partial class EfStore
     internal static string SequencedJournalRanges(string rows, string clock) => $"""
         INSERT INTO "{SequencedJournalName}" (
             "Partition", "Position", "Actor", "Revision", "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
-        SELECT a."Partition", a."Position", a."Instance", a."Revision", a."Last" + 1, a."Last" + a."Count", a."Bytes",
+        SELECT a."Partition", a."Position", a."Actor", a."Revision", a."Last" + 1, a."Last" + a."Count", a."Bytes",
             {clock}
         FROM (
-            SELECT j."Partition", j."Position", j."Instance", j."Revision", r."vCount" AS "Count", octet_length(j."Entries") AS "Bytes",
+            SELECT j."Partition", j."Position", j."Actor", j."Revision", r."vCount" AS "Count", octet_length(j."Entries") AS "Bytes",
                 coalesce((SELECT s."LastSequence" FROM "{SequencedJournalName}" s
-                    WHERE s."Partition" = j."Partition" AND s."Actor" = j."Instance"
+                    WHERE s."Partition" = j."Partition" AND s."Actor" = j."Actor"
                     ORDER BY s."LastSequence" DESC LIMIT 1), 0) AS "Last"
-            FROM {rows} JOIN "Journal" j ON j."Partition" = r."vPartition" AND j."Position" = r."vPosition"
-            WHERE j."Revision" > 0 AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b
-                WHERE b."Actor" = j."Instance" AND b."Partition" = j."Partition" AND b."Creation" = 1)
+            FROM {rows} JOIN "elsa_engine_journal" j ON j."Partition" = r."vPartition" AND j."Position" = r."vPosition"
+            WHERE j."Revision" > 0 AND EXISTS (SELECT 1 FROM "elsa_engine_root" b
+                WHERE b."Actor" = j."Actor" AND b."Partition" = j."Partition" AND b."Creation" = 1)
         ) a
         """;
 
@@ -97,12 +97,12 @@ public sealed partial class EfStore
             /* root-sequenced-journal */
             WITH marker AS (
                 SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
-                FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+                FROM "elsa_engine_store_version" WHERE "Id" = {StoreVersionEntity.MarkerId}
             ), root AS (
                 SELECT b."Actor", b."Partition", i."Revision", i."History", /*first-revision*/ AS "ExpectedFirstRevision"
-                FROM "FoundationRootBirths" b JOIN "Instances" i
+                FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
+                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
                     AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
                         AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
@@ -144,8 +144,8 @@ public sealed partial class EfStore
                 FROM bodies
             ), page AS (
                 SELECT q.*, CASE WHEN q."BodyBytes" > 0 THEN
-                    (SELECT j."Entries" FROM "Journal" j WHERE j."Partition" = q."Partition" AND j."Position" = q."Position"
-                        AND j."Instance" = q."Actor" AND j."Revision" = q."Revision"
+                    (SELECT j."Entries" FROM "elsa_engine_journal" j WHERE j."Partition" = q."Partition" AND j."Position" = q."Position"
+                        AND j."Actor" = q."Actor" AND j."Revision" = q."Revision"
                         AND (q."BodyBytes" <= {SequencedJournalEntryBytes} OR octet_length(j."Entries") = q."BodyBytes")) END AS "Entries"
                 FROM quoted q
                 WHERE q."PageBytes" <= {SequencedJournalPageBytes}

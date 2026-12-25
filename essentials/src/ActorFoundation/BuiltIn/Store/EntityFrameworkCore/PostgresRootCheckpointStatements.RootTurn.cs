@@ -21,17 +21,17 @@ internal sealed partial class PostgresRootCheckpointStatements
 
         var home = new InstanceRef(turn.Current.Actor.Id).Partition;
         var locked = await db.Database.SqlQuery<EfStore.LockedRoot>($"""
-            SELECT i."FoundationHeader" AS "Header", CASE WHEN {overBudget}
-                THEN octet_length(i."State")::bigint + octet_length(i."FoundationHeader") + coalesce(octet_length(i."Jobs"), 0)
+            SELECT i."Header", CASE WHEN {overBudget}
+                THEN octet_length(i."State")::bigint + octet_length(i."Header") + coalesce(octet_length(i."Jobs"), 0)
                 ELSE 0 END AS "ContentBytes",
-                CASE WHEN {overBudget} THEN octet_length(i."FoundationHeader") ELSE 0 END AS "HeaderBytes"
-            FROM "Instances" i JOIN "FoundationRootBirths" b
-                ON b."Reference" = i."FoundationReference" AND b."Tenant" = i."FoundationTenant"
+                CASE WHEN {overBudget} THEN octet_length(i."Header") ELSE 0 END AS "HeaderBytes"
+            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
+                ON b."Reference" = i."Reference" AND b."Tenant" = i."Tenant"
                 AND b."Actor" = i."Id" AND b."Partition" = i."Partition"
             WHERE b."Reference" = {turn.Reference} AND b."Tenant" = {turn.Tenant} AND b."Creation" = {turn.Current.Actor.Creation}
                 AND i."Id" = {turn.Current.Actor.Id} AND i."Partition" = {home} AND i."Revision" = {turn.Current.Revision}
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."Suspended" = {turn.Current.Suspended}
-                AND i."FoundationTerminalAt" IS NULL AND i."FoundationTerminalRevision" IS NULL
+                AND i."TerminalAt" IS NULL AND i."TerminalRevision" IS NULL
                 AND i."Jobs" IS NOT DISTINCT FROM {turn.Current.Jobs} AND i."NextJobGeneration" IS NOT DISTINCT FROM {turn.Current.NextJobGeneration}
             FOR UPDATE OF i
             """).ToListAsync(cancellationToken);
@@ -64,7 +64,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         {
             // A recall is idempotent. Only an existing private row addressed by this creation changes.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "Messages" WHERE "InboxScope" = {EfStore.RootSelfScope} AND "Id" = ANY({turn.Recalls})
+                DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {EfStore.RootSelfScope} AND "Id" = ANY({turn.Recalls})
                     AND "Target" = {turn.Current.Actor.Id} AND "Sender" = {turn.Current.Actor.Id} AND "Partition" = {home}
                     AND "Kind" IN ({EfStore.RootSelfWire}, {EfStore.RootSelfTimerWire})
                     AND "EventMatch" IS NULL AND "KeepUntil" IS NULL AND NOT "Done"
@@ -78,17 +78,17 @@ internal sealed partial class PostgresRootCheckpointStatements
         // UnsubscribeAll here only when the exact root has no physical subscriptions.
         var encoded = family + turn.State;
         var updated = await db.Database.ExecuteSqlInterpolatedAsync(EfStore.AddRootWire($"""
-            UPDATE "Instances" SET "State" = {encoded}, "FoundationHeader" = {turn.Header}, "StateVersion" = {turn.StateVersion}, /*root-wire*/
-                "Status" = {(int)turn.Status}, "Revision" = {turn.JournalRevision}, "FoundationWriteRevision" = {turn.JournalRevision},
+            UPDATE "elsa_engine_actor" SET "State" = {encoded}, "Header" = {turn.Header}, "StateVersion" = {turn.StateVersion}, /*root-wire*/
+                "Status" = {(int)turn.Status}, "Revision" = {turn.JournalRevision}, "WriteRevision" = {turn.JournalRevision},
                 "Suspended" = {turn.OperatorSuspension ?? turn.Current.Suspended},
                 "Jobs" = {jobs}, "NextJobGeneration" = {nextJobGeneration},
                 "Children" = CASE WHEN {turn.ChildEffects is not null} THEN {turn.ChildEffects?.Children} ELSE "Children" END,
-                "FoundationTerminalRevision" = CASE WHEN {ended} THEN {turn.JournalRevision} ELSE NULL END,
-                "FoundationTerminalAt" = CASE WHEN {ended} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint ELSE NULL END
-            WHERE "Id" = {turn.Current.Actor.Id} AND "Partition" = {home} AND "FoundationTenant" = {turn.Tenant}
-                AND "FoundationReference" = {turn.Reference} AND "Revision" = {turn.Current.Revision}
-                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions"
-                    WHERE "Instance" = {turn.Current.Actor.Id}))
+                "TerminalRevision" = CASE WHEN {ended} THEN {turn.JournalRevision} ELSE NULL END,
+                "TerminalAt" = CASE WHEN {ended} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint ELSE NULL END
+            WHERE "Id" = {turn.Current.Actor.Id} AND "Partition" = {home} AND "Tenant" = {turn.Tenant}
+                AND "Reference" = {turn.Reference} AND "Revision" = {turn.Current.Revision}
+                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription"
+                    WHERE "Actor" = {turn.Current.Actor.Id}))
             """, turn.Wire), cancellationToken);
         if (updated == 1) await EfStore.WriteRootListAsync(db, turn.Current.Actor.Id, turn.Header, cancellationToken);
         return updated == 1 && (turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, cancellationToken));
@@ -111,11 +111,11 @@ internal sealed partial class PostgresRootCheckpointStatements
         if (turn.Inputs.Any(input => input.InboxKey.Id.StartsWith(EfStore.ChildCascadePrefix(turn.Reference), StringComparison.Ordinal))) return null;
         var consumed = turn.Inputs.Select(input => input.InboxKey.Id).ToArray();
         var origin = CreationProtocol.Origin(turn.Current.Actor.Id, turn.Current.Actor.Creation);
-        var cohort = $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {EfStore.RootReleasedCohortFilter()})""";
+        var cohort = $"""AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {EfStore.RootReleasedCohortFilter()})""";
         // A root that ends clears its remaining timers page by page with an authenticity check in the process. When
         // it has none, which is the usual case, there is nothing to clear.
         var residual = ended ? $"""
-            SELECT 1 FROM "Messages" r WHERE r."Target" = /*actor*/ AND r."Partition" = /*home*/ AND {EfStore.UnkeptRootSelf}
+            SELECT 1 FROM "elsa_engine_message" r WHERE r."Target" = /*actor*/ AND r."Partition" = /*home*/ AND {EfStore.UnkeptRootSelf}
                 AND r."Sender" = /*actor*/ AND r."Start" IS NULL AND r."KeepUntil" IS NULL AND r."ReplyTo" IS NULL AND r."JobGeneration" = 0
                 AND r."Kind" = '{EfStore.RootSelfTimerWire}' AND r."Payload" IS NOT NULL
                 AND r."Id" COLLATE "C" > /*origin-from*/ AND r."Id" COLLATE "C" < /*origin-until*/ AND r."Id" <> ALL(/*consumed*/)
@@ -123,27 +123,27 @@ internal sealed partial class PostgresRootCheckpointStatements
             """ : "SELECT 1 WHERE false";
         FormattableString statement = $"""
             WITH settled AS MATERIALIZED (
-                SELECT * FROM "Messages" m WHERE "Target" = {turn.Current.Actor.Id} AND "Partition" = {home}
+                SELECT * FROM "elsa_engine_message" m WHERE "Target" = {turn.Current.Actor.Id} AND "Partition" = {home}
                     AND ("InboxScope" = {InboxKey.FoundationOccurrenceScope} OR "InboxScope" = {EfStore.RootSelfScope}) AND "EventMatch" IS NULL
                     AND NOT "Done" AND "Due" <= /*clock*/ /*cohort*/
                 ORDER BY "Seq" LIMIT {consumed.Length} FOR UPDATE OF m
             ), residual AS MATERIALIZED (/*residual*/), consumed AS (
-                DELETE FROM "Messages" d USING settled s WHERE d."InboxScope" = {EfStore.RootSelfScope} AND d."Id" = ANY({consumed})
+                DELETE FROM "elsa_engine_message" d USING settled s WHERE d."InboxScope" = {EfStore.RootSelfScope} AND d."Id" = ANY({consumed})
                     AND s."Id" = d."Id" AND s."InboxScope" = d."InboxScope"
                     AND d."Target" = {turn.Current.Actor.Id} AND d."Partition" = {home} AND NOT d."Done" AND d."EventMatch" IS NULL
                     AND d."KeepUntil" IS NULL AND NOT EXISTS (SELECT 1 FROM residual)
-                    AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {turn.Current.Actor.Id}))
+                    AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {turn.Current.Actor.Id}))
                 RETURNING d."Id"
             ), updated AS (
-                UPDATE "Instances" SET "State" = {family + turn.State}, "FoundationHeader" = {turn.Header}, "StateVersion" = {turn.StateVersion}, /*root-wire*/
-                    "Status" = {(int)turn.Status}, "Revision" = {turn.JournalRevision}, "FoundationWriteRevision" = {turn.JournalRevision},
+                UPDATE "elsa_engine_actor" SET "State" = {family + turn.State}, "Header" = {turn.Header}, "StateVersion" = {turn.StateVersion}, /*root-wire*/
+                    "Status" = {(int)turn.Status}, "Revision" = {turn.JournalRevision}, "WriteRevision" = {turn.JournalRevision},
                     "Suspended" = {turn.Current.Suspended}, "Jobs" = {jobs}, "NextJobGeneration" = {nextJobGeneration},
                     "Children" = CASE WHEN {turn.ChildEffects is not null} THEN {turn.ChildEffects?.Children} ELSE "Children" END,
-                    "FoundationTerminalRevision" = CASE WHEN {ended} THEN {turn.JournalRevision} ELSE NULL END,
-                    "FoundationTerminalAt" = CASE WHEN {ended} THEN /*clock*/ ELSE NULL END
-                WHERE "Id" = {turn.Current.Actor.Id} AND "Partition" = {home} AND "FoundationTenant" = {turn.Tenant}
-                    AND "FoundationReference" = {turn.Reference} AND "Revision" = {turn.Current.Revision}
-                    AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {turn.Current.Actor.Id}))
+                    "TerminalRevision" = CASE WHEN {ended} THEN {turn.JournalRevision} ELSE NULL END,
+                    "TerminalAt" = CASE WHEN {ended} THEN /*clock*/ ELSE NULL END
+                WHERE "Id" = {turn.Current.Actor.Id} AND "Partition" = {home} AND "Tenant" = {turn.Tenant}
+                    AND "Reference" = {turn.Reference} AND "Revision" = {turn.Current.Revision}
+                    AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {turn.Current.Actor.Id}))
                     AND (SELECT count(*) FROM consumed) = {consumed.Length} AND NOT EXISTS (SELECT 1 FROM residual)
                 RETURNING "Id"
             )

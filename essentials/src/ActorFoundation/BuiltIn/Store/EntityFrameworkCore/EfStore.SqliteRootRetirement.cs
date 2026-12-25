@@ -15,19 +15,19 @@ public sealed partial class EfStore
         var clearsPrivate = park is null;
         // The owned immediate transaction holds the position and prevents a concurrent admission during retirement.
         if (!await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" i
-                JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                    AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i
+                JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                    AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
                 WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Creation" = {current.Actor.Creation}
                     AND i."Id" = {root.Actor} AND i."Partition" = {root.Partition} AND i."Revision" = {current.Revision}
                     AND i."Status" = {(int)current.Status} AND NOT i."Retired" AND i."Suspended" = {current.Suspended}
-                    AND i."FoundationTerminalRevision" IS NOT DISTINCT FROM {current.TerminalRevision}
-                    AND i."FoundationTerminalAt" IS NOT DISTINCT FROM {current.TerminalAt}
-                    AND i."FoundationParkAt" IS NOT DISTINCT FROM {park?.Mark.At}
+                    AND i."TerminalRevision" IS NOT DISTINCT FROM {current.TerminalRevision}
+                    AND i."TerminalAt" IS NOT DISTINCT FROM {current.TerminalAt}
+                    AND i."ParkAt" IS NOT DISTINCT FROM {park?.Mark.At}
                     AND i."Jobs" IS NULL AND i."Children" IS NULL AND i."CustomHandles" IS NULL
-                    AND (i."Parent" IS NULL OR {!ending} AND i."FoundationTerminalRevision" = i."Revision")
-                    AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = i."Id")
-                    AND ({clearsPrivate} OR NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
+                    AND (i."Parent" IS NULL OR {!ending} AND i."TerminalRevision" = i."Revision")
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = i."Id")
+                    AND ({clearsPrivate} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
                         AND NOT m."Done" AND (m."InboxScope" <> {scope} OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL))))
             AS "Value"
             """).SingleAsync(token)) return false;
@@ -56,12 +56,12 @@ public sealed partial class EfStore
         var terminalRevision = ending ? revision : current.TerminalRevision;
         var terminalAt = ending ? await ReadSqliteParkClockAsync(db, token) : current.TerminalAt;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "State" = 'null', "FoundationHeader" = NULL, "FoundationStateWire" = NULL,
+            UPDATE "elsa_engine_actor" SET "State" = 'null', "Header" = NULL, "StateWire" = NULL,
                 "Model" = '', "Definition" = '', "Fault" = NULL, "StateVersion" = 1, "History" = {(int)History.Minimal},
                 "NextJobGeneration" = NULL, "Parent" = NULL, "Suspended" = false, "Retired" = true, "Revision" = {revision},
-                "FoundationWriteRevision" = {revision}, "Status" = {(int)status},
-                "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL, "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL,
-                "FoundationTerminalRevision" = {terminalRevision}, "FoundationTerminalAt" = {terminalAt}
+                "WriteRevision" = {revision}, "Status" = {(int)status},
+                "ParkAt" = NULL, "ParkRevision" = NULL, "ParkClearing" = NULL, "ParkClearingKind" = NULL, "ParkCleared" = NULL,
+                "TerminalRevision" = {terminalRevision}, "TerminalAt" = {terminalAt}
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {current.Revision}
             """, token) != 1) return false;
         await WriteRootListAsync(db, root.Actor, null, token);
@@ -81,25 +81,25 @@ public sealed partial class EfStore
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Done" = 1, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
+            UPDATE "elsa_engine_message" SET "Done" = 1, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
             WHERE "InboxScope" = {scope} AND "Target" = {root.Actor} AND "Partition" = {root.Partition} AND NOT "Done";
-            DELETE FROM "Journal" WHERE "Instance" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" > 0;
+            DELETE FROM "elsa_engine_journal" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" > 0;
             """, token);
 
         await ClearSkippedParkEventsAsync(db, root.Reference, token);
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Journal" ("Instance", "Partition", "Position", "Revision", "Entries")
+            INSERT INTO "elsa_engine_journal" ("Actor", "Partition", "Position", "Revision", "Entries")
             SELECT {root.Actor}, {root.Partition}, {retire.Position}, -1, '["delete"]'
-            WHERE EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition}
-                AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
-                AND "Revision" = {revision} AND "FoundationWriteRevision" = {revision}
+            WHERE EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition}
+                AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
+                AND "Revision" = {revision} AND "WriteRevision" = {revision}
                 AND "Retired" AND "Status" = {(int)status} AND "State" = 'null'
-                AND "FoundationHeader" IS NULL AND "FoundationStateWire" IS NULL
-                AND "FoundationTerminalRevision" = {terminalRevision} AND "FoundationTerminalAt" = {terminalAt})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference})
+                AND "Header" IS NULL AND "StateWire" IS NULL
+                AND "TerminalRevision" = {terminalRevision} AND "TerminalAt" = {terminalAt})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference})
                 AND NOT EXISTS (SELECT 1 FROM "FoundationWorkflowHistory" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {root.Actor} AND "Partition" = {root.Partition})
-                AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))
             """, token) == 1 &&
             (await RootScheduleLineage.MarkRetiredAsync(db, root.Tenant, root.Reference,

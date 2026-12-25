@@ -33,7 +33,7 @@ internal sealed class EventDispatchEntity
     public string Target { get; set; } = "";
     public int Partition { get; set; }
     public int Status { get; set; }
-    public string? LiveThroughInstance { get; set; }
+    public string? LiveThroughActor { get; set; }
     public string? LiveThroughWait { get; set; }
     public bool LiveComplete { get; set; }
     public string? StartThrough { get; set; }
@@ -73,7 +73,7 @@ internal sealed class EventLiveWaitEntity
 {
     public string Tenant { get; set; } = "";
     public string Key { get; set; } = "";
-    public string Instance { get; set; } = "";
+    public string Actor { get; set; } = "";
     public string Wait { get; set; } = "";
     public string Registration { get; set; } = "";
     public long RetainFrom { get; set; }

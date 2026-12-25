@@ -87,21 +87,21 @@ internal static class PostgresShippedHistoryChecks
             db.Instances.Add(new InstanceEntity { Id = id, Partition = 0, Model = Model, Definition = Definition, Status = InstanceStatus.Running, State = "{}" });
             await db.SaveChangesAsync(stop);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
                 VALUES ({reference}, {tenant.Tenant}, {id}, 0, 1, {"creator-" + name}, 'seed');
-                UPDATE "Instances" SET "FoundationReference" = {reference}, "FoundationTenant" = {tenant.Tenant}, "FoundationHeader" = {header},
-                    "Revision" = 1, "FoundationWriteRevision" = 1 WHERE "Id" = {id};
+                UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {tenant.Tenant}, "Header" = {header},
+                    "Revision" = 1, "WriteRevision" = 1 WHERE "Id" = {id};
                 """, stop);
             await EfStore.WriteRootListAsync(db, id, header, stop);
         }
         Check((await Seeded(null)) is [{ TerminalRevision: null, ParkAt: null }, { TerminalRevision: null, ParkAt: null }],
             "both seeded runs are listed as running and unmarked");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "FoundationWriteRevision" = 2,
-                "FoundationTerminalRevision" = 2, "FoundationTerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "WriteRevision" = 2,
+                "TerminalRevision" = 2, "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/ended';
-            UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
-                "Revision" = 2, "FoundationWriteRevision" = 2, "FoundationParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
+                "Revision" = 2, "WriteRevision" = 2, "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/parked';
             """, stop);
         await EfStore.WriteRootListAsync(db, "0/ended", null, stop);

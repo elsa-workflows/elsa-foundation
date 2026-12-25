@@ -53,21 +53,21 @@ internal sealed class InstanceEntity
     public string? Children { get; set; }
     public int StateVersion { get; set; }
     public bool Retired { get; set; }
-    public string? FoundationReference { get; set; }
-    public string? FoundationTenant { get; set; }
-    public string? FoundationHeader { get; set; }
-    public long? FoundationWriteRevision { get; set; }
-    public long? FoundationTerminalRevision { get; set; }
-    public long? FoundationTerminalAt { get; set; }
-    public byte[]? FoundationStateWire { get; set; }
-    public long? FoundationParkAt { get; set; }
-    public long? FoundationParkRevision { get; set; }
-    public long FoundationParkGeneration { get; set; }
-    public string? FoundationParkJobResult { get; set; }
-    public string? FoundationParkLiveJob { get; set; }
-    public string? FoundationParkClearing { get; set; }
-    public string? FoundationParkClearingKind { get; set; }
-    public long? FoundationParkCleared { get; set; }
+    public string? Reference { get; set; }
+    public string? Tenant { get; set; }
+    public string? Header { get; set; }
+    public long? WriteRevision { get; set; }
+    public long? TerminalRevision { get; set; }
+    public long? TerminalAt { get; set; }
+    public byte[]? StateWire { get; set; }
+    public long? ParkAt { get; set; }
+    public long? ParkRevision { get; set; }
+    public long ParkGeneration { get; set; }
+    public string? ParkJobResult { get; set; }
+    public string? ParkLiveJob { get; set; }
+    public string? ParkClearing { get; set; }
+    public string? ParkClearingKind { get; set; }
+    public long? ParkCleared { get; set; }
 }
 
 /// <summary>A message waiting for an actor, or kept until a duplicate can no longer arrive.</summary>
@@ -91,15 +91,15 @@ internal sealed class MessageEntity
     public long? KeepUntil { get; set; }
     public bool Done { get; set; }
     public string? ReplyTo { get; set; }
-    public short? FoundationKeptBy { get; set; }
-    public long? FoundationReleasedBy { get; set; }
+    public short? KeptBy { get; set; }
+    public long? ReleasedBy { get; set; }
 }
 
 /// <summary>An actor waiting for an event key.</summary>
 internal sealed class SubscriptionEntity
 {
     public string Key { get; set; } = "";
-    public string Instance { get; set; } = "";
+    public string Actor { get; set; } = "";
     public string Wait { get; set; } = "";
     public int Partition { get; set; }
     public string? Start { get; set; }
@@ -119,7 +119,7 @@ internal sealed class JournalEntryEntity
 {
     public int Partition { get; set; }
     public long Position { get; set; }
-    public string Instance { get; set; } = "";
+    public string Actor { get; set; } = "";
     public long Revision { get; set; }
     public string Entries { get; set; } = "";
 }

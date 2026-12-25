@@ -67,7 +67,7 @@ internal static class WorkerIndexStartupChecks
         }
         if (postgres)
         {
-            await db.Database.ExecuteSqlRawAsync("""ALTER INDEX "IX_FoundationWorkerAssignments_Queued" SET (fillfactor = 70)""", token);
+            await db.Database.ExecuteSqlRawAsync("""ALTER INDEX "IX_elsa_engine_worker_assignment_Queued" SET (fillfactor = 70)""", token);
             options.UseNpgsql(connection + ";Options=-c quote_all_identifiers=on");
         }
         await PrepareAsync();
@@ -102,7 +102,7 @@ internal static class WorkerIndexStartupChecks
 
         async Task CheckAsync(string index, string damage, string store, Func<Task> open)
         {
-            var name = "IX_FoundationWorkerAssignments_" + index;
+            var name = "IX_elsa_engine_worker_assignment_" + index;
             var definition = await (postgres
                 ? db.Database.SqlQuery<string>($"""SELECT indexdef AS "Value" FROM pg_catalog.pg_indexes WHERE indexname = {name}""")
                 : db.Database.SqlQuery<string>($"""SELECT sql AS "Value" FROM sqlite_schema WHERE name = {name}""")).SingleAsync(token);
@@ -134,8 +134,8 @@ internal static class WorkerIndexStartupChecks
         }
 
         Task<string> StartingRowsAsync() => db.Database.SqlQueryRaw<string>($"""
-            SELECT (SELECT count(*) FROM "Partitions") || '/' ||
-                coalesce((SELECT {(postgres ? """encode("Key", 'hex')""" : """hex("Key")""")} FROM "FoundationRootIssuer"), 'none') AS "Value"
+            SELECT (SELECT count(*) FROM "elsa_engine_partition") || '/' ||
+                coalesce((SELECT {(postgres ? """encode("Key", 'hex')""" : """hex("Key")""")} FROM "elsa_engine_reference_issuer"), 'none') AS "Value"
             """).SingleAsync(token);
     }
 

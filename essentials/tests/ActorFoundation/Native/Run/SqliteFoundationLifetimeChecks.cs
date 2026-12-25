@@ -245,12 +245,12 @@ internal static partial class SqliteHostLifetimeChecks
             NextJobGeneration = 0,
             FoundationDispatchHeader = new(scope.Tenant, root.Id, header)
         };
-        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { FoundationHeader = header };
+        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header };
         var batch = new CommitBatch(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []);
 
         await using var db = OpenFoundationDb(path);
         await db.Database.ExecuteSqlRawAsync("""
-            CREATE TRIGGER refuse_projection BEFORE INSERT ON "FoundationActorList" BEGIN SELECT RAISE(ABORT, 'projection'); END
+            CREATE TRIGGER refuse_projection BEFORE INSERT ON "elsa_engine_actor_list" BEGIN SELECT RAISE(ABORT, 'projection'); END
             """, token);
         try
         {
@@ -267,7 +267,7 @@ internal static partial class SqliteHostLifetimeChecks
             "a failed commit rolls back the checkpoint and leaves its creator pending");
         await db.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_projection", token);
         Require((await store.CommitAsync(batch, token)).Landed && await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {scope.Tenant}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {scope.Tenant}
                 AND "Reference" = {root.Id}) AS "Value"
             """).SingleAsync(token), "the same fenced checkpoint and its projection then commit together");
         await store.ReleaseAsync(0, lease.Epoch, token);

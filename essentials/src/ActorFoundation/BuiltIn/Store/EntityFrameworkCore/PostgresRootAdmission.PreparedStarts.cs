@@ -101,8 +101,8 @@ internal sealed partial class PostgresRootAdmission
             if (existing is not null) return (new(existing, true), null);
 
             var name = tenant + "_" + Guid.NewGuid().ToString("N");
-            var preferred = InstanceRef.Spread(name, issuer.Partitions);
-            var actor = InstanceRef.In(attempt?.Place(preferred, issuer.Partitions) ?? preferred, name);
+            var preferred = InstanceRef.Spread(name, issuer.PartitionCount);
+            var actor = InstanceRef.In(attempt?.Place(preferred, issuer.PartitionCount) ?? preferred, name);
             try { attempt?.Require(actor.Partition); }
             catch (RootAdmissionRefused)
             {

@@ -93,7 +93,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
 
         var first = await RunAsync("apply", database);
         // The log sees the statements that create tables, so an empty one elsewhere means that none ran.
-        Assert.Contains(commands.Changes, statement => statement.Contains("CREATE TABLE \"KernelStoreVersions\"", StringComparison.Ordinal));
+        Assert.Contains(commands.Changes, statement => statement.Contains("CREATE TABLE \"elsa_engine_store_version\"", StringComparison.Ordinal));
         var created = await database.DescribeAsync();
         var second = await RunAsync("apply", database);
 
@@ -101,7 +101,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         Assert.Single(Applied(first.Response));
         Assert.Equal(EfToolingExitCode.Success, second.ExitCode);
         Assert.Empty(Applied(second.Response));
-        Assert.Contains("KernelStoreVersions", created);
+        Assert.Contains("elsa_engine_store_version", created);
         Assert.Equal(created, await database.DescribeAsync());
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("validate", database)).ExitCode);
     }
@@ -140,7 +140,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         Assert.Equal("pending-migrations", response.GetProperty("error").GetProperty("code").GetString());
         Assert.Contains("persistence apply", response.GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain("Use a new database", response.GetRawText(), StringComparison.Ordinal);
-        Assert.DoesNotContain("KernelStoreVersions", await database.DescribeAsync());
+        Assert.DoesNotContain("elsa_engine_store_version", await database.DescribeAsync());
     }
 
     /// <summary>The engine has one migration today. Two of the test's own stand in for a build that adds one.</summary>
@@ -151,8 +151,8 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
     {
         var database = await servers.CreateAsync(provider);
         await database.ExecuteAsync($"""
-            CREATE TABLE "KernelStoreVersions" ("Id" integer NOT NULL PRIMARY KEY, "StoreSchema" integer NOT NULL, "MessageProtocol" integer NOT NULL, "JournalCodec" integer NOT NULL);
-            INSERT INTO "KernelStoreVersions" VALUES (1, {ActorFoundationEfModule.StoreSchema}, {ActorFoundationEfModule.MessageProtocol}, {ActorFoundationEfModule.JournalCodec});
+            CREATE TABLE "elsa_engine_store_version" ("Id" integer NOT NULL PRIMARY KEY, "StoreSchema" integer NOT NULL, "MessageProtocol" integer NOT NULL, "JournalCodec" integer NOT NULL);
+            INSERT INTO "elsa_engine_store_version" VALUES (1, {ActorFoundationEfModule.StoreSchema}, {ActorFoundationEfModule.MessageProtocol}, {ActorFoundationEfModule.JournalCodec});
             CREATE TABLE "{History}" ("MigrationId" varchar(150) NOT NULL PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL);
             INSERT INTO "{History}" VALUES ('{TestMigrations.Initial}', '10.0.0');
             """);
@@ -174,7 +174,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         using var cancellation = new CancellationTokenSource();
         using var commands = new CommandLog(database.Name, statement =>
         {
-            if (statement.Contains("KernelStoreVersions", StringComparison.Ordinal)) cancellation.Cancel();
+            if (statement.Contains("elsa_engine_store_version", StringComparison.Ordinal)) cancellation.Cancel();
         });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync("apply", database, cancellation.Token));
@@ -205,12 +205,12 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
     public async Task Apply_creates_the_store_beside_another_schema_with_a_table_of_the_same_name()
     {
         var database = await servers.CreateAsync("PostgreSql");
-        await database.ExecuteAsync("CREATE TABLE \"Messages\" (); CREATE SCHEMA engine;");
+        await database.ExecuteAsync("CREATE TABLE \"elsa_engine_message\" (); CREATE SCHEMA engine;");
 
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("apply", InEngineSchema(database))).ExitCode);
 
-        Assert.Contains("KernelStoreVersions", await database.RowsAsync("SELECT tablename::text FROM pg_tables WHERE schemaname = 'engine'"));
-        Assert.DoesNotContain("KernelStoreVersions", await database.DescribeAsync());
+        Assert.Contains("elsa_engine_store_version", await database.RowsAsync("SELECT tablename::text FROM pg_tables WHERE schemaname = 'engine'"));
+        Assert.DoesNotContain("elsa_engine_store_version", await database.DescribeAsync());
     }
 
     /// <summary>A configured schema is the only one the command looks in, and it may need quotes.</summary>
@@ -227,7 +227,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         Assert.Empty(Applied((await RunAsync("apply", database, schema: schema)).Response));
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("validate", database, schema: schema)).ExitCode);
 
-        Assert.Contains("KernelStoreVersions", await database.RowsAsync($"SELECT tablename::text FROM pg_tables WHERE schemaname = '{schema}'"));
+        Assert.Contains("elsa_engine_store_version", await database.RowsAsync($"SELECT tablename::text FROM pg_tables WHERE schemaname = '{schema}'"));
         Assert.Equal(before, await database.DescribeAsync());
     }
 
@@ -259,9 +259,9 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
     {
         NoHistory => $"""DROP TABLE "{History}" """,
         OtherHistory => $"""UPDATE "{History}" SET "MigrationId" = '{OtherInitial}'""",
-        OtherVersion => """UPDATE "KernelStoreVersions" SET "MessageProtocol" = "MessageProtocol" - 1""",
-        NoVersion => """DELETE FROM "KernelStoreVersions" """,
-        NewerVersion => NewerMigration + """UPDATE "KernelStoreVersions" SET "MessageProtocol" = "MessageProtocol" + 1""",
+        OtherVersion => """UPDATE "elsa_engine_store_version" SET "MessageProtocol" = "MessageProtocol" - 1""",
+        NoVersion => """DELETE FROM "elsa_engine_store_version" """,
+        NewerVersion => NewerMigration + """UPDATE "elsa_engine_store_version" SET "MessageProtocol" = "MessageProtocol" + 1""",
         _ => throw new ArgumentOutOfRangeException(nameof(difference), difference, null)
     };
 

@@ -257,8 +257,8 @@ internal static class PostgresRootRetentionChecks
         {
             // Keep Instances and its triggers visible to the projection's catalog readiness query.
             // The list joins a parent to its children by tenant and reference, so those two names stay.
-            string[] columns = ["State", "FoundationStateWire", "StateVersion", "FoundationHeader",
-                "FoundationTerminalAt", "FoundationTerminalRevision", "Status", "Revision", "Retired"];
+            string[] columns = ["State", "StateWire", "StateVersion", "Header",
+                "TerminalAt", "TerminalRevision", "Status", "Revision", "Retired"];
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(token);
             var journalHidden = await db.Database.SqlQueryRaw<bool>("""
@@ -266,7 +266,7 @@ internal static class PostgresRootRetentionChecks
                 """).SingleAsync(token);
             var checkpointHidden = await db.Database.SqlQueryRaw<bool>("""
                 SELECT NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
-                    WHERE attrelid = to_regclass('"Instances"') AND NOT attisdropped AND attname = 'FoundationStateWire') AS "Value"
+                    WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped AND attname = 'StateWire') AS "Value"
                 """).SingleAsync(token);
             if (checkpointHidden != hideCheckpoint)
             {
@@ -274,22 +274,22 @@ internal static class PostgresRootRetentionChecks
                 await using var ddl = db.Database.GetDbConnection().CreateCommand();
                 ddl.Transaction = transaction.GetDbTransaction();
                 var renames = columns.Select(column => hideCheckpoint
-                    ? $"ALTER TABLE \"Instances\" RENAME COLUMN \"{column}\" TO \"Fixture{column}\""
-                    : $"ALTER TABLE \"Instances\" RENAME COLUMN \"Fixture{column}\" TO \"{column}\"");
+                    ? $"ALTER TABLE \"elsa_engine_actor\" RENAME COLUMN \"{column}\" TO \"Fixture{column}\""
+                    : $"ALTER TABLE \"elsa_engine_actor\" RENAME COLUMN \"Fixture{column}\" TO \"{column}\"");
                 ddl.CommandText = string.Join(";\n", renames);
                 await ddl.ExecuteNonQueryAsync(token);
             }
             if (journalHidden != hideJournal)
                 await db.Database.ExecuteSqlRawAsync(hideJournal
-                    ? "ALTER TABLE \"Journal\" RENAME TO \"FixtureJournalRows\""
-                    : "ALTER TABLE \"FixtureJournalRows\" RENAME TO \"Journal\"", token);
+                    ? "ALTER TABLE \"elsa_engine_journal\" RENAME TO \"FixtureJournalRows\""
+                    : "ALTER TABLE \"FixtureJournalRows\" RENAME TO \"elsa_engine_journal\"", token);
 
             var expectedColumns = hideCheckpoint ? 0 : columns.Length;
             var valid = await db.Database.SqlQuery<bool>($"""
-                SELECT (to_regclass('"Journal"') IS NULL) = {hideJournal}
+                SELECT (to_regclass('"elsa_engine_journal"') IS NULL) = {hideJournal}
                    AND (to_regclass('"FixtureJournalRows"') IS NOT NULL) = {hideJournal}
                    AND (SELECT count(*) FROM pg_catalog.pg_attribute
-                        WHERE attrelid = to_regclass('"Instances"') AND NOT attisdropped
+                        WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped
                           AND attname::text = ANY({columns})) = {expectedColumns} AS "Value"
                 """).SingleAsync(token);
             await transaction.CommitAsync(token);

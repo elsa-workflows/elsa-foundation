@@ -14,11 +14,11 @@ internal sealed partial class PostgresRootActorStatements
         var expected = db.RequiredFormat;
         FormattableString query = $"""
             WITH marker AS (
-                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "elsa_engine_store_version" WHERE "Id" = {StoreVersionEntity.MarkerId}
             ), page AS (
                 SELECT m."Seq", m."Id" AS "Occurrence", m."Kind",
                     CASE WHEN octet_length(m."Start") <= {MaxRootInboxHeaderBytes} THEN m."Start" END AS "Header",
-                    m."Due", m."Attempts", m."FoundationKeptBy" AS "KeptBy",
+                    m."Due", m."Attempts", m."KeptBy",
                     (octet_length(m."Id")::bigint + octet_length(m."Kind") + coalesce(octet_length(m."Start"), 0)
                         + coalesce(octet_length(m."Payload"), 0)) AS "Size",
                     m."ReplyTo" IS NOT NULL AS "HasReply",
@@ -32,10 +32,10 @@ internal sealed partial class PostgresRootActorStatements
                                  normalized.digits COLLATE "C" <= '9223372036854775807')
                             AND (m."Id" NOT LIKE 'operator/%' OR right(m."ReplyTo", 6) <> '|early')
                         ))) AS "SupportedShape"
-                FROM "FoundationRootBirths" b JOIN "Instances" i
+                FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
-                JOIN "Messages" m ON m."Partition" = b."Partition" AND m."Target" COLLATE "C" = b."Actor"
+                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
+                JOIN "elsa_engine_message" m ON m."Partition" = b."Partition" AND m."Target" COLLATE "C" = b."Actor"
                 CROSS JOIN LATERAL (
                     SELECT btrim(split_part(m."ReplyTo", '|', 2), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)) AS deadline
                 ) reply
@@ -43,8 +43,8 @@ internal sealed partial class PostgresRootActorStatements
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
                     AND m."InboxScope" = -4 AND m."EventMatch" IS NULL
                     /*root-child-notices*/
-                    AND (NOT m."Done" OR m."FoundationKeptBy" IN (0, 1))
-                    AND (NOT m."Done" OR i."FoundationParkAt" IS NOT NULL)
+                    AND (NOT m."Done" OR m."KeptBy" IN (0, 1))
+                    AND (NOT m."Done" OR i."ParkAt" IS NOT NULL)
                     AND (m."Seq", m."Id" COLLATE "C") > ({afterSeq}, {afterOccurrence})
                     AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
                         AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})

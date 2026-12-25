@@ -40,8 +40,8 @@ internal sealed partial class PostgresRootCheckpointStatements
             AS w(tenant, reference, actor, partition, deadline, epoch, position, header, wire, status)
             """;
         const string currentOwner = """
-            JOIN "Partitions" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" >= w.position
-            JOIN "Nodes" n ON n."Id" = p."Owner"
+            JOIN "elsa_engine_partition" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" >= w.position
+            JOIN "elsa_engine_node" n ON n."Id" = p."Owner"
             WHERE n."LeaseUntil" > t.now
             """;
         const string clock = """SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now""";
@@ -49,22 +49,22 @@ internal sealed partial class PostgresRootCheckpointStatements
         {
             $$"""
             WITH wanted AS MATERIALIZED ({{admission}}), t AS MATERIALIZED ({{clock}}), accepted AS (
-                INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
+                INSERT INTO "elsa_engine_start_receipt" ("Tenant", "Operation", "Reference", "Until")
                 SELECT w.tenant, w.operation, w.reference, t.now + w.receipt_window FROM t CROSS JOIN wanted w
                 {{currentOwner}}
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference", "Until" = EXCLUDED."Until"
-                    WHERE "FoundationRootReceipts"."Until" < (SELECT now FROM t)
+                    WHERE "elsa_engine_start_receipt"."Until" < (SELECT now FROM t)
                 RETURNING "Tenant", "Operation", "Reference"
             )
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+            INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
             SELECT w.tenant, w.reference, w.actor, w.partition, 1, 'root:' || w.actor, w.fingerprint, w.executable
             FROM wanted w JOIN accepted a ON a."Tenant" = w.tenant AND a."Operation" = w.operation AND a."Reference" = w.reference
             """,
             $$"""
             WITH wanted AS MATERIALIZED ({{journal}})
-            INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
+            INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries")
             SELECT w.partition, w.position, w.actor, 1, w.journal FROM wanted w
-            JOIN "FoundationRootBirths" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
+            JOIN "elsa_engine_root" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
             ORDER BY w.partition, w.position
             """,
             $$"""
@@ -72,15 +72,15 @@ internal sealed partial class PostgresRootCheckpointStatements
                 SELECT w.*, t.now FROM t CROSS JOIN wanted w
                 {{currentOwner}}
             )
-            UPDATE "Instances" i SET "FoundationReference" = w.reference, "FoundationTenant" = w.tenant,
-                "FoundationHeader" = w.header, "FoundationStateWire" = w.wire,
-                "FoundationWriteRevision" = 1,
-                "FoundationTerminalRevision" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN 1 END,
-                "FoundationTerminalAt" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN w.now END,
+            UPDATE "elsa_engine_actor" i SET "Reference" = w.reference, "Tenant" = w.tenant,
+                "Header" = w.header, "StateWire" = w.wire,
+                "WriteRevision" = 1,
+                "TerminalRevision" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN 1 END,
+                "TerminalAt" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN w.now END,
                 "State" = $10 || i."State"
-            FROM eligible w JOIN "FoundationRootBirths" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
+            FROM eligible w JOIN "elsa_engine_root" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
             WHERE i."Id" = w.actor AND i."Partition" = w.partition AND i."Revision" = 1 AND i."Status" = w.status
-                AND i."FoundationReference" IS NULL AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = i."Id")
+                AND i."Reference" IS NULL AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = i."Id")
             """
         };
 

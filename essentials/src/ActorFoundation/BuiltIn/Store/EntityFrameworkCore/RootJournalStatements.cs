@@ -63,21 +63,21 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
         var sampled = await db.Database.SqlQuery<JournalProjection>($"""
             WITH marker AS (
                 SELECT "StoreSchema", "MessageProtocol", "JournalCodec"
-                FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+                FROM "elsa_engine_store_version" WHERE "Id" = {StoreVersionEntity.MarkerId}
             ), root AS (
                 SELECT b."Actor", b."Partition", i."Revision", p."Position" AS "HeadPosition",
-                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalRevision" END AS "CancellationRevision",
-                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalAt" END AS "CancellationAt"
-                FROM "FoundationRootBirths" b JOIN "Instances" i
+                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."TerminalRevision" END AS "CancellationRevision",
+                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."TerminalAt" END AS "CancellationAt"
+                FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
-                JOIN "Partitions" p ON p."Id" = b."Partition"
+                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
+                JOIN "elsa_engine_partition" p ON p."Id" = b."Partition"
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
                     AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
                         AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
             ), page AS (
                 SELECT j."Position", j."Revision", j."Entries"
-                FROM root r JOIN "Journal" j ON j."Partition" = r."Partition" AND j."Instance" = r."Actor"
+                FROM root r JOIN "elsa_engine_journal" j ON j."Partition" = r."Partition" AND j."Actor" = r."Actor"
                 WHERE j."Position" >= {fromPosition} AND j."Revision" BETWEEN 1 AND r."Revision"
                 ORDER BY j."Position" LIMIT {limit}
             )
@@ -123,17 +123,17 @@ internal sealed class SqliteRootJournalStatements : RootJournalStatements
             /* sqlite-root-journal */
             WITH root AS MATERIALIZED (
                 SELECT b."Partition", b."Actor", i."Revision", p."Position" AS "HeadPosition",
-                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalRevision" END AS "CancellationRevision",
-                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."FoundationTerminalAt" END AS "CancellationAt"
-                FROM "FoundationRootBirths" b JOIN "Instances" i
+                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."TerminalRevision" END AS "CancellationRevision",
+                    CASE WHEN i."Status" = {(int)InstanceStatus.Cancelled} THEN i."TerminalAt" END AS "CancellationAt"
+                FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                JOIN "Partitions" p ON p."Id" = b."Partition"
+                    AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
+                JOIN "elsa_engine_partition" p ON p."Id" = b."Partition"
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
             ), page AS (
                 SELECT j."Position", j."Revision", j."Entries"
-                FROM "Journal" j
-                WHERE (j."Partition", j."Instance") = (SELECT "Partition", "Actor" FROM root)
+                FROM "elsa_engine_journal" j
+                WHERE (j."Partition", j."Actor") = (SELECT "Partition", "Actor" FROM root)
                     AND j."Position" >= {fromPosition} AND j."Revision" BETWEEN 1 AND (SELECT "Revision" FROM root)
                 ORDER BY j."Position" LIMIT {limit}
             )

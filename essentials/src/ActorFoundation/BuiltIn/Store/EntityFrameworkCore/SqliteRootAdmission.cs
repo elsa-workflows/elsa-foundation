@@ -9,8 +9,8 @@ namespace Kernel.EntityFramework;
 internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow,
     RootAdmissionPressure? pressure = null)
 {
-    private sealed record Issuer(byte[] Key, int Partitions);
-    private sealed record StartAdmission(long Now, string? Reference, byte[]? Key, int? Partitions);
+    private sealed record Issuer(byte[] Key, int PartitionCount);
+    private sealed record StartAdmission(long Now, string? Reference, byte[]? Key, int? PartitionCount);
     private sealed record Target(string Actor, int Partition, bool HasCheckpoint, int? Status, bool Terminal, bool Pending, bool Parked, string? Header);
     private sealed class PreparationExpired : Exception;
 
@@ -25,8 +25,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         await RootAuthoredStandaloneEvents.ReadTenantAsync(db, ct);
         var issuer = await ReadIssuerAsync(db, ct);
         if (!await db.Database.SqlQuery<bool>($"""
-            SELECT (count(*) = {issuer.Partitions} AND min("Id") = 0 AND max("Id") = {issuer.Partitions - 1}) AS "Value"
-            FROM "Partitions"
+            SELECT (count(*) = {issuer.PartitionCount} AND min("Id") = 0 AND max("Id") = {issuer.PartitionCount - 1}) AS "Value"
+            FROM "elsa_engine_partition"
             """).SingleAsync(ct))
             throw new StoreFormatException("The SQLite root issuer and installed virtual partitions must agree.");
         if (bindOwner)
@@ -35,7 +35,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             await EfStore.RequireWorkerIndexesAsync(db, ct);
             await RootScheduleOwnerMode.BindAsync(db, auxiliaryActor, ct);
         }
-        return issuer.Partitions;
+        return issuer.PartitionCount;
     }, token);
 
     internal async Task<Contract.Admission> StartAsync(string tenant, string operation, StartSpec spec, long? due, TimeSpan? keepFor,
@@ -94,7 +94,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             }
 
             attempt?.RequireCapacity();
-            if (admission is not { Key: { } key, Partitions: { } partitions })
+            if (admission is not { Key: { } key, PartitionCount: { } partitions })
                 throw new StoreFormatException("The SQLite root issuer is missing or invalid.");
             var actor = prepared is null ? PlaceStart(tenant, partitions, attempt) : new InstanceRef(prepared.Actor);
             if (prepared is not null) _ = attempt?.Place(actor.Partition, partitions);
@@ -114,11 +114,11 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
                 if (prepared != expected || !await PreparedStartStatements.For(db).ConsumeAsync(db, prepared, ct)) return null;
             }
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+                INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
                 VALUES ({tenant}, {reference}, {actor.Id}, {actor.Partition}, 1, {creator.InboxKey.Id}, {fingerprint}, {StartLabels.Executable(spec)})
                 """, ct));
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
+                INSERT INTO "elsa_engine_start_receipt" ("Tenant", "Operation", "Reference", "Until")
                 VALUES ({tenant}, {digest}, {reference}, {until})
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
                 """, ct));
@@ -153,7 +153,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
                 return (existing, null, null);
             }
             attempt?.RequireCapacity();
-            if (admission is not { Key: { } key, Partitions: { } partitions })
+            if (admission is not { Key: { } key, PartitionCount: { } partitions })
                 throw new StoreFormatException("The SQLite root issuer is missing or invalid.");
             var actor = PlaceStart(tenant, partitions, attempt);
             attempt?.Require(actor.Partition);
@@ -216,7 +216,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
 
     internal Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token) =>
         InAdmissionTransactionAsync((db, ct) => db.Database.SqlQuery<string>($"""
-            SELECT "Fingerprint" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            SELECT "Fingerprint" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
             """).SingleOrDefaultAsync(ct), token, readOnly: true);
 
     internal Task<bool> HasAcceptedPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
@@ -251,12 +251,12 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     private static Task<StartAdmission> ReadStartAdmissionAsync(KernelDb db, string tenant, string digest, CancellationToken ct) =>
         db.Database.SqlQuery<StartAdmission>(EfStore.UseSqliteRootClock($"""
                 WITH clock AS MATERIALIZED (SELECT /*sqlite-root-clock*/ AS "Now")
-                SELECT clock."Now", receipt."Reference", issuer."Key", issuer."Partitions"
+                SELECT clock."Now", receipt."Reference", issuer."Key", issuer."PartitionCount"
                 FROM clock
-                LEFT JOIN "FoundationRootReceipts" receipt ON receipt."Tenant" = {tenant}
+                LEFT JOIN "elsa_engine_start_receipt" receipt ON receipt."Tenant" = {tenant}
                     AND receipt."Operation" = {digest} AND receipt."Until" >= clock."Now"
-                LEFT JOIN "FoundationRootIssuer" issuer ON receipt."Reference" IS NULL
-                    AND issuer."Singleton" = 1 AND length(issuer."Key") = 32 AND issuer."Partitions" > 0
+                LEFT JOIN "elsa_engine_reference_issuer" issuer ON receipt."Reference" IS NULL
+                    AND issuer."Singleton" = 1 AND length(issuer."Key") = 32 AND issuer."PartitionCount" > 0
                 """)).SingleAsync(ct);
 
     internal async Task<Contract.Admission> SendAsync(string tenant, Contract.ActorRef reference, string id, string kind, string? payload,
@@ -308,7 +308,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             if (canReceive && reply is not null && reply.Caller.Deadline <= now) return null;
             var liveReceipt = (canReceive || target.Terminal || target.Status is null)
                 && await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationDirectReceipts"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_direct_receipt"
                         WHERE "Reference" = {reference.Id} AND "Operation" = {digest} AND "Until" >= {now}) AS "Value"
                     """).SingleAsync(ct);
             if (liveReceipt) return new(Contract.AdmissionOutcome.Duplicate, reference);
@@ -324,7 +324,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             var until = checked(now + (long)window.TotalMilliseconds);
             var occurrence = $"{reference.Id}/{digest}/{Guid.NewGuid():N}";
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationDirectReceipts" ("Reference", "Operation", "Until")
+                INSERT INTO "elsa_engine_direct_receipt" ("Reference", "Operation", "Until")
                 VALUES ({reference.Id}, {digest}, {until})
                 ON CONFLICT ("Reference", "Operation") DO UPDATE SET "Until" = excluded."Until"
                 """, ct));
@@ -386,8 +386,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
 
     private static async Task<Issuer> ReadIssuerAsync(KernelDb db, CancellationToken token) =>
         await db.Database.SqlQueryRaw<Issuer>("""
-            SELECT "Key", "Partitions" FROM "FoundationRootIssuer"
-            WHERE "Singleton" = 1 AND length("Key") = 32 AND "Partitions" > 0
+            SELECT "Key", "PartitionCount" FROM "elsa_engine_reference_issuer"
+            WHERE "Singleton" = 1 AND length("Key") = 32 AND "PartitionCount" > 0
             """).SingleOrDefaultAsync(token) ??
         throw new StoreFormatException("The SQLite root issuer is missing or invalid.");
 
@@ -399,20 +399,20 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     {
         return db.Database.SqlQuery<Target>($"""
             SELECT b."Actor", b."Partition", i."Id" IS NOT NULL AS "HasCheckpoint",
-                CASE WHEN i."Partition" = b."Partition" AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
+                CASE WHEN i."Partition" = b."Partition" AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
                     AND NOT i."Retired"
                     THEN i."Status" END AS "Status",
                 (i."Status" IN ({(int)InstanceStatus.Finished}, {(int)InstanceStatus.Faulted})
                     OR i."Status" = {(int)InstanceStatus.Cancelled}
-                        AND instr(i."State", {RootState.Prefix}) = 1 AND i."FoundationTerminalAt" IS NOT NULL
-                        AND i."FoundationTerminalRevision" = i."Revision") IS TRUE AS "Terminal",
-                EXISTS (SELECT 1 FROM "Messages" m
+                        AND instr(i."State", {RootState.Prefix}) = 1 AND i."TerminalAt" IS NOT NULL
+                        AND i."TerminalRevision" = i."Revision") IS TRUE AS "Terminal",
+                EXISTS (SELECT 1 FROM "elsa_engine_message" m
                     WHERE m."Id" = b."Creator" AND m."Target" = b."Actor" AND m."Partition" = b."Partition"
                         AND m."InboxScope" = 0 AND NOT m."Done") AS "Pending",
-                i."FoundationParkAt" IS NOT NULL AS "Parked",
-                CASE WHEN {includeRetentionHeader} THEN i."FoundationHeader" END AS "Header"
-            FROM "FoundationRootBirths" b
-            LEFT JOIN "Instances" i ON i."Id" = b."Actor"
+                i."ParkAt" IS NOT NULL AS "Parked",
+                CASE WHEN {includeRetentionHeader} THEN i."Header" END AS "Header"
+            FROM "elsa_engine_root" b
+            LEFT JOIN "elsa_engine_actor" i ON i."Id" = b."Actor"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
             """).SingleOrDefaultAsync(token);
     }
@@ -421,9 +421,9 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         string header, string? payload, long? due, long? keepUntil, string? replyTo, CancellationToken token)
     {
         RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Payload", "Start",
+            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Payload", "Start",
                 "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeepUntil", "ReplyTo")
-            VALUES ({id}, {scope}, {actor}, {partition}, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages"),
+            VALUES ({id}, {scope}, {actor}, {partition}, (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"),
                 {kind}, {due ?? 0}, {payload}, {header}, 0, 0, 0, 0, 0, {keepUntil}, {replyTo})
             """, token));
     }

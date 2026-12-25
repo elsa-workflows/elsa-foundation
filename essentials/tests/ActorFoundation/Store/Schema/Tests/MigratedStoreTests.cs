@@ -38,13 +38,13 @@ public sealed class MigratedStoreTests : IDisposable
         await using var connection = new SqliteConnection($"Data Source={path};Pooling=False;Mode=ReadOnly");
         await connection.OpenAsync();
         // One marker row. The migrations version the tables, so there is no second stamp for them.
-        Assert.Equal(["1"], await RowsAsync(connection, "SELECT CAST(\"Id\" AS TEXT) FROM \"KernelStoreVersions\" WHERE \"Id\" IN (1, 2)"));
+        Assert.Equal(["1"], await RowsAsync(connection, "SELECT CAST(\"Id\" AS TEXT) FROM \"elsa_engine_store_version\" WHERE \"Id\" IN (1, 2)"));
         var tables = await RowsAsync(connection, "SELECT sql FROM sqlite_schema WHERE type = 'table' AND sql IS NOT NULL");
         Assert.DoesNotContain(tables, sql => sql.Contains("COLLATE NOCASE", StringComparison.OrdinalIgnoreCase) || sql.Contains("COLLATE RTRIM", StringComparison.OrdinalIgnoreCase));
         // Two queries name the index to use.
         var indexes = await RowsAsync(connection, "SELECT name FROM sqlite_schema WHERE type = 'index'");
-        Assert.Contains("IX_FoundationRootInbox_CohortGroups", indexes);
-        Assert.Contains("IX_FoundationRootInbox_CohortSequence", indexes);
+        Assert.Contains("IX_elsa_engine_message_CohortGroups", indexes);
+        Assert.Contains("IX_elsa_engine_message_CohortSequence", indexes);
     }
 
     [Fact]

@@ -278,7 +278,7 @@ internal static class FoundationEventSendChecks
         const int count = InMemoryStore.ParkPageLimit + 1;
         for (var index = 0; index < count; index++)
             await Events.PublishAsync(store, new EventRow(scope.Tenant + "_late", $"event-{index:D3}", "owed", now + 100)
-                { FoundationTenant = scope.Tenant });
+                { Tenant = scope.Tenant });
         await edge.SetStartAsync(scope, "late", "starter", new(actor.Type, "paged"));
 
         CommitBatch? oldPage = null;
@@ -419,7 +419,7 @@ internal static class FoundationEventSendChecks
         var fence = worker.Fences.Single();
         var rowless = new TurnCommit(previous.Id, null, null, [], [], [], [], [], "[]");
         var wait = new SubscriptionRow(scope.Tenant + "_key", previous.Id, "wait", Creation: previous.Creation)
-            { FoundationTenant = scope.Tenant, FoundationKeepsEvents = true };
+            { Tenant = scope.Tenant, FoundationKeepsEvents = true };
         var next = previous with { Revision = previous.Revision + 1 };
         var registering = new TurnCommit(previous.Id, next, previous.Revision, [], [], [], [wait], [], "[]");
         try
@@ -452,7 +452,7 @@ internal static class FoundationEventSendChecks
         }
 
         var typed = wait with { Key = scope.Tenant + "_mixed" };
-        var raw = typed with { FoundationTenant = null, FoundationKeepsEvents = false, Creation = 0 };
+        var raw = typed with { Tenant = null, FoundationKeepsEvents = false, Creation = 0 };
         var addRaw = rowless with { Subscribed = [raw] };
         var addTyped = Add(typed);
         await RefusesWithoutWrites([addRaw, addTyped], "the batch refuses an exact raw key that precedes the typed keeping wait");
@@ -475,7 +475,7 @@ internal static class FoundationEventSendChecks
         var enter = await store.CommitAsync(new(0, fence.Epoch, partition.Position, Defaults.Lease, false,
             [rowless with { Unsubscribed = [transferRaw] }, Add(transferTyped)], [], []));
         check(enter.Landed && store.Subscriptions.Single(wait => wait.Key == transferRaw.Key) is
-            { FoundationTenant: not null, FoundationIncarnation: not null }, "a preceding raw removal frees the exact slot for the scoped wait");
+            { Tenant: not null, FoundationIncarnation: not null }, "a preceding raw removal frees the exact slot for the scoped wait");
         var leave = await store.CommitAsync(new(0, fence.Epoch, partition.Position, Defaults.Lease, false,
             [rowless with { Unsubscribed = [transferTyped] }, rowless with { Subscribed = [transferRaw] }], [], []));
         check(leave.Landed && store.Subscriptions.Single(wait => wait.Key == transferRaw.Key) == transferRaw,

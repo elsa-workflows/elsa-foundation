@@ -15,17 +15,17 @@ public sealed partial class EfStore
     internal sealed record RootPointRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? ParentReference);
 
-    // Reach the listed actor's Instances row through its own birth: both seeks use a primary key. FoundationReference has no
+    // Reach the listed actor's Instances row through its own birth: both seeks use a primary key. Reference has no
     // index and retired rows stay in Instances, so matching on it would scan every retained run for each listed actor (#6906).
     // On PostgreSQL the birth's actor is "C"-collated; compare it under the Instances key collation too, as LoadRootsAsync does.
     internal static FormattableString WithRootParent(FormattableString query, bool postgres) => FormattableStringFactory.Create(
         query.Format.Replace("/*parent*/", RootChildParentProjection(postgres), StringComparison.Ordinal), query.GetArguments());
 
     private static string RootChildParentProjection(bool postgres) => $$"""
-        (SELECT p."Reference" FROM "FoundationRootBirths" own
-            JOIN "Instances" child ON {{(postgres ? PostgresChildInstanceKey : SqliteChildInstanceKey)}}
-                AND child."FoundationReference" = own."Reference" AND child."FoundationTenant" = own."Tenant"
-            JOIN "FoundationRootBirths" p ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
+        (SELECT p."Reference" FROM "elsa_engine_root" own
+            JOIN "elsa_engine_actor" child ON {{(postgres ? PostgresChildInstanceKey : SqliteChildInstanceKey)}}
+                AND child."Reference" = own."Reference" AND child."Tenant" = own."Tenant"
+            JOIN "elsa_engine_root" p ON p."Actor" = child."Parent" AND p."Tenant" = child."Tenant" AND p."Creation" = 1
             WHERE own."Reference" = l."Reference" AND own."Tenant" = l."Tenant")
         """;
 

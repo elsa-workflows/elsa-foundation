@@ -47,7 +47,7 @@ internal sealed class PgKeyAdmission(NpgsqlDataSource db, int partitions) : IKey
                 END IF;
                 SELECT * INTO binding FROM key_binding b WHERE b.key_hash=md5(k) AND b.key=k;
                 assigned := FOUND;
-                SELECT EXISTS(SELECT 1 FROM "Instances" i WHERE i."Id" = binding.physical AND i."Retired") INTO retired;
+                SELECT EXISTS(SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = binding.physical AND i."Retired") INTO retired;
                 ms := floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint;
                 IF spec IS NOT NULL THEN
                     IF assigned AND (ms < binding.keep_until OR NOT retired) THEN
@@ -60,7 +60,7 @@ internal sealed class PgKeyAdmission(NpgsqlDataSource db, int partitions) : IKey
                 ELSIF NOT assigned OR retired THEN
                     RETURN QUERY SELECT 'missing'::text, NULL::text, NULL::bigint; RETURN;
                 END IF;
-                INSERT INTO "Messages" ("InboxScope","Id","Partition","Target","Kind","Payload","Start","Due","Seen","Attempts","Trial","Done")
+                INSERT INTO "elsa_engine_message" ("InboxScope","Id","Partition","Target","Kind","Payload","Start","Due","Seen","Attempts","Trial","Done")
                 VALUES (CASE WHEN spec IS NULL THEN 0 ELSE 9223372036854775807 END,wire,part,binding.physical,kind,payload,spec,due,0,0,0,false);
                 INSERT INTO key_receipt VALUES(md5(k),md5(op),k,op,d,binding.physical,binding.keep_until);
                 RETURN QUERY SELECT 'accepted'::text, binding.physical, binding.keep_until;

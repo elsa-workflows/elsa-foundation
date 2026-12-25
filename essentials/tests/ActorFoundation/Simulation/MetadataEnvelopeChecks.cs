@@ -83,9 +83,9 @@ internal static class MetadataEnvelopeChecks
         store.SetFoundationEventStart(scope.Tenant, "old-start", Probe.LegacyWait, new(model.Type, "old-start"));
         var existing = Checkpoint(live);
         await store.SubscribeAsync(new SubscriptionRow("metadata_old-wait", existing.Id, Probe.LegacyWait, Creation: existing.Creation)
-            { FoundationTenant = scope.Tenant });
+            { Tenant = scope.Tenant });
         await store.SubscribeAsync(new SubscriptionRow("metadata_keep-wait", existing.Id, "keep", Creation: existing.Creation)
-            { FoundationTenant = scope.Tenant });
+            { Tenant = scope.Tenant });
         var oldStartRemoved = true;
         try { await ingress.SetStartAsync(scope, "old-start", Probe.LegacyWait, null); }
         catch (Contract.MetadataLimitExceeded) { oldStartRemoved = false; }
@@ -157,7 +157,7 @@ internal static class MetadataEnvelopeChecks
         }
 
         const string oldPayload = "before-frame";
-        var old = new EventRow("metadata_signal", "old", oldPayload, now) { FoundationTenant = "metadata" };
+        var old = new EventRow("metadata_signal", "old", oldPayload, now) { Tenant = "metadata" };
         var encoded = new Message("old", new(prior.Id), Kinds.Publish, Json.Write(old));
         check(FoundationEventTicket.Decode(encoded) == old &&
             new string?[] { null, "", "x|:\u0001" }.All(payload =>

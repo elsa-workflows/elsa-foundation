@@ -18,7 +18,7 @@ public sealed partial class EfStore
             var committedAt = await db.Database.SqlQuery<long?>($"""
                 SELECT history."UpdatedAt" AS "Value"
                 FROM "FoundationWorkflowHistory" history
-                JOIN "Instances" i ON i."FoundationTenant" = history."Tenant" AND i."FoundationReference" = history."Reference"
+                JOIN "elsa_engine_actor" i ON i."Tenant" = history."Tenant" AND i."Reference" = history."Reference"
                 WHERE history."Tenant" = {Root.Tenant} AND history."Reference" = {Root.Reference}
                     AND history."Revision" = {Revision} AND i."Revision" = {Revision}
                     AND i."Id" = {Root.Actor} AND i."Partition" = {Root.Partition} AND NOT i."Retired"
@@ -43,7 +43,7 @@ public sealed partial class EfStore
         private static Task<int> InsertAsync(KernelDb db, object?[][] rows, CancellationToken token)
         {
             var sql = new StringBuilder("""
-                INSERT INTO "RecordedValues" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution",
+                INSERT INTO "elsa_engine_recorded_value" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution",
                     "RecordedAt", "Status", "Size", "ExpiresAt", "Payload") VALUES 
                 """);
             var parameters = new List<object?>();
@@ -79,7 +79,7 @@ public sealed partial class EfStore
         var rows = await db.Database.SqlQuery<RecordedValueRow>($"""
             SELECT "Revision", "Ordinal", "Kind", "Key", "RecordedAt", "Size",
                 CASE WHEN "ExpiresAt" <= {now} THEN {(int)Contract.ActorRecordedValueStatus.Expired} ELSE "Status" END AS "Status"
-            FROM "RecordedValues"
+            FROM "elsa_engine_recorded_value"
             WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "ActivityExecution" = {activityExecution}
             ORDER BY "Revision", "Ordinal"
             """).ToListAsync(token);
@@ -100,7 +100,7 @@ public sealed partial class EfStore
         FormattableString query = $"""
             SELECT CASE WHEN "ExpiresAt" <= {now} THEN {(int)Contract.ActorRecordedValueStatus.Expired} ELSE "Status" END AS "Status",
                 CASE WHEN "ExpiresAt" <= {now} THEN NULL ELSE "Payload" END AS "Payload"
-            FROM "RecordedValues"
+            FROM "elsa_engine_recorded_value"
             WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
                 AND "ActivityExecution" = {activityExecution}
             """;
@@ -112,7 +112,7 @@ public sealed partial class EfStore
         if (status != Contract.ActorRecordedValueStatus.Recorded) return new(status, null);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "RecordedValueReads" ("Id", "Tenant", "Reference", "Revision", "Ordinal", "ReadAt", "Subject", "Correlation")
+            INSERT INTO "elsa_engine_recorded_value_read" ("Id", "Tenant", "Reference", "Revision", "Ordinal", "ReadAt", "Subject", "Correlation")
             VALUES ({Guid.NewGuid().ToString("N")}, {tenant}, {reference}, {revision}, {ordinal}, {now}, {subject}, {correlation})
             """, token);
         await transaction!.CommitAsync(token);
@@ -125,12 +125,12 @@ public sealed partial class EfStore
         await using var db = create();
         await using var transaction = await RecordedValueStatements.For(db).BeginOperationAsync(db, writes: true, token);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "RecordedValues" SET "Status" = {(int)Contract.ActorRecordedValueStatus.Erased}, "ExpiresAt" = NULL, "Payload" = NULL
+            UPDATE "elsa_engine_recorded_value" SET "Status" = {(int)Contract.ActorRecordedValueStatus.Erased}, "ExpiresAt" = NULL, "Payload" = NULL
             WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
                 AND "ActivityExecution" = {activityExecution} AND "Payload" IS NOT NULL
             """, token);
         var found = await db.Database.SqlQuery<int>($"""
-            SELECT count(*) AS "Value" FROM "RecordedValues"
+            SELECT count(*) AS "Value" FROM "elsa_engine_recorded_value"
             WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Revision" = {revision} AND "Ordinal" = {ordinal}
                 AND "ActivityExecution" = {activityExecution}
             """).SingleAsync(token);
@@ -145,9 +145,9 @@ public sealed partial class EfStore
         await using var transaction = await statements.BeginOperationAsync(db, writes: true, token);
         var now = await ReadInlineClockAsync(db, token);
         FormattableString due = $"""
-            UPDATE "RecordedValues" SET "Status" = {(int)Contract.ActorRecordedValueStatus.Expired}, "ExpiresAt" = NULL, "Payload" = NULL
+            UPDATE "elsa_engine_recorded_value" SET "Status" = {(int)Contract.ActorRecordedValueStatus.Expired}, "ExpiresAt" = NULL, "Payload" = NULL
             WHERE ("Tenant", "Reference", "Revision", "Ordinal") IN (
-                SELECT "Tenant", "Reference", "Revision", "Ordinal" FROM "RecordedValues"
+                SELECT "Tenant", "Reference", "Revision", "Ordinal" FROM "elsa_engine_recorded_value"
                 WHERE "Tenant" = {tenant} AND "ExpiresAt" <= {now}
                 ORDER BY "ExpiresAt" LIMIT {RecordedValueExpiryBatch}
             """;

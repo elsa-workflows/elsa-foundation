@@ -87,7 +87,7 @@ internal static class QualifiedInlineRootCoreChecks
                 store.FoundationTarget("other-tenant", exact) is null &&
                 store.Instances[yielding.Target.Id].Status == InstanceStatus.Running &&
                 store.Subscriptions.SingleOrDefault() is { } wait && wait.Instance == yielding.Target.Id &&
-                wait.FoundationTenant == "ephemeral-fixture" &&
+                wait.Tenant == "ephemeral-fixture" &&
                 trace.ToString().Split("waiting once", StringSplitOptions.None).Length == 2,
                 "promotion retains the original actor, tenant, subscription and completed work");
 

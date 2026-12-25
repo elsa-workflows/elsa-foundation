@@ -10,7 +10,7 @@ internal abstract class LiveEventStatements
 {
     internal sealed record WaitTarget(string Actor, string Reference, int Partition, string Wait);
     internal sealed record SavedWaitReceipt(string Request, string Cohort, int Count);
-    internal sealed record LiveMatch(string Instance, string Wait, string Reference, int Partition);
+    internal sealed record LiveMatch(string Actor, string Wait, string Reference, int Partition);
 
     internal static LiveEventStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresLiveEventStatements.Instance

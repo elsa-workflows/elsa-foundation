@@ -13,24 +13,24 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal override Task<CreationAddress?> ReadRootAddressAsync(KernelDb db, string tenant, string reference,
         CancellationToken token) =>
         db.Database.SqlQuery<CreationAddress>($"""
-            SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            SELECT "Actor" AS "Id", "Creation" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<InstanceStatus?> LockRootStatusAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         CancellationToken token) =>
         db.Database.SqlQuery<InstanceStatus?>($"""
-            SELECT "Status" AS "Value" FROM "Instances"
-            WHERE "Id" = {address.Id} AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
+            SELECT "Status" AS "Value" FROM "elsa_engine_actor"
+            WHERE "Id" = {address.Id} AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
             FOR SHARE
             """).SingleOrDefaultAsync(token);
 
     internal override async Task<bool> LockPendingCreatorAsync(KernelDb db, string reference, CancellationToken token)
     {
         var pending = await db.Database.SqlQuery<string>($"""
-            SELECT m."Id" AS "Value" FROM "Messages" m
-            JOIN "FoundationRootBirths" b ON b."Creator" = m."Id" AND b."Actor" = m."Target"
+            SELECT m."Id" AS "Value" FROM "elsa_engine_message" m
+            JOIN "elsa_engine_root" b ON b."Creator" = m."Id" AND b."Actor" = m."Target"
             WHERE b."Reference" = {reference} AND m."InboxScope" = 0 AND NOT m."Done"
-                AND NOT EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = b."Actor")
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = b."Actor")
             FOR SHARE OF m
             """).ToListAsync(token);
         return pending.Count != 0;
@@ -39,25 +39,25 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal override Task<bool> IsParkedAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
-                AND "FoundationParkAt" IS NOT NULL) AS "Value"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
+                AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
+                AND "ParkAt" IS NOT NULL) AS "Value"
             """).SingleAsync(token);
 
     // The admission's status read already holds a share lock on this exact checkpoint until the receipt lookup ends.
     internal override Task<bool> IsQualifiedTerminalAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         InstanceStatus status, string stateFamily, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor"
                 WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                    AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
+                    AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
                     AND "Status" = {(int)status} AND starts_with("State", {stateFamily})
-                    AND "FoundationTerminalAt" IS NOT NULL AND "FoundationTerminalRevision" = "Revision") AS "Value"
+                    AND "TerminalAt" IS NOT NULL AND "TerminalRevision" = "Revision") AS "Value"
             """).SingleAsync(token);
 
     internal override Task<bool> HasDirectReceiptAsync(KernelDb db, string reference, string digest, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationDirectReceipts"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_direct_receipt"
                 WHERE "Reference" = {reference} AND "Operation" = {digest}
                     AND "Until" >= floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
             """).SingleAsync(token);
@@ -66,7 +66,7 @@ internal sealed partial class PostgresRootAdmissionStatements
         CancellationToken token)
     {
         var receipt = await db.Database.SqlQuery<long>($"""
-            INSERT INTO "FoundationDirectReceipts" AS r ("Reference", "Operation", "Until")
+            INSERT INTO "elsa_engine_direct_receipt" AS r ("Reference", "Operation", "Until")
             VALUES ({reference}, {digest}, floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs})
             ON CONFLICT ("Reference", "Operation") DO UPDATE
                 SET "Until" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs}
@@ -79,7 +79,7 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal override Task<List<MessageEntity>> ReadPendingDirectAsync(KernelDb db, string tenant, string reference,
         CancellationToken token) =>
         db.Messages.FromSqlInterpolated($"""
-            SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b
+            SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
                 ON b."Actor" = m."Target" AND b."Partition" = m."Partition" AND b."Creation" = 1
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
                 AND m."EventMatch" IS NULL AND NOT m."Done" AND m."Id" NOT LIKE 'operator/%' ORDER BY m."Seq"

@@ -173,7 +173,7 @@ public sealed partial class KernelPublishedExecuteTests
             var store = scope.ServiceProvider.GetRequiredService<RuntimeDbContext>();
             var reference = await store.Database.SqlQueryRaw<string>(
                 """
-                SELECT "Reference" AS "Value" FROM "FoundationRootBirths"
+                SELECT "Reference" AS "Value" FROM "elsa_engine_root"
                 """)
                 .SingleOrDefaultAsync(cancellationToken);
             Calls.Enqueue((request.Reference.Name, reference is null ? null : new Contract.ActorRef(reference)));
@@ -270,25 +270,25 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal("Committed", next.PersistenceOutcome);
                 Assert.Equal("Finished", next.ActorStatus);
                 Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
-                    SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
-                    JOIN "FoundationRootReceipts" receipt ON receipt."Reference" = birth."Reference" AND receipt."Tenant" = birth."Tenant" AND receipt.xmin = birth.xmin
-                    JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
-                    JOIN "Journal" journal ON journal."Instance" = birth."Actor" AND journal."Partition" = birth."Partition" AND journal.xmin = birth.xmin
+                    SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
+                    JOIN "elsa_engine_start_receipt" receipt ON receipt."Reference" = birth."Reference" AND receipt."Tenant" = birth."Tenant" AND receipt.xmin = birth.xmin
+                    JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
+                    JOIN "elsa_engine_journal" journal ON journal."Actor" = birth."Actor" AND journal."Partition" = birth."Partition" AND journal.xmin = birth.xmin
                     WHERE birth."Reference" = {next.WorkflowExecutionId} AND instance."Revision" = 1
                         AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                     """).SingleAsync(token));
                 // The owner of the start's partition, read right after its commit was acknowledged. It counts as the
                 // committing owner only when the partition's epoch is still the one of that read at the end of the loop.
                 var holder = await runtime.Database.SqlQuery<string>($"""
-                    SELECT partition."Owner" || '@' || partition."Id" || '@' || partition."Epoch" AS "Value" FROM "FoundationRootBirths" birth
-                    JOIN "Partitions" partition ON partition."Id" = birth."Partition"
+                    SELECT partition."Owner" || '@' || partition."Id" || '@' || partition."Epoch" AS "Value" FROM "elsa_engine_root" birth
+                    JOIN "elsa_engine_partition" partition ON partition."Id" = birth."Partition"
                     WHERE birth."Reference" = {next.WorkflowExecutionId}
                     """).SingleAsync(token);
                 if (await StillHeldAsync(holder)) committingOwners.Add(holder[..holder.IndexOf('@')]);
                 committed++;
             }
             Assert.Equal(0, await runtime.Database.SqlQueryRaw<int>(
-                """SELECT (SELECT count(*) FROM "FoundationPreparedRootStarts")::integer + (SELECT count(*) FROM "Messages")::integer AS "Value" """).SingleAsync(token));
+                """SELECT (SELECT count(*) FROM "elsa_engine_prepared_start")::integer + (SELECT count(*) FROM "elsa_engine_message")::integer AS "Value" """).SingleAsync(token));
 
             // A workflow outside the gate takes durable admission: accepted without a committed first turn, then it runs.
             var durable = await StartAsync(output, HttpStatusCode.OK);
@@ -338,7 +338,7 @@ public sealed partial class KernelPublishedExecuteTests
             }
 
             Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
-                """SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" """).SingleAsync(token);
+                """SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" """).SingleAsync(token);
 
             async Task<bool> StillHeldAsync(string holder)
             {
@@ -346,7 +346,7 @@ public sealed partial class KernelPublishedExecuteTests
                 var partition = int.Parse(parts[1]);
                 var epoch = long.Parse(parts[2]);
                 return await runtime.Database.SqlQuery<int>($"""
-                    SELECT count(*)::integer AS "Value" FROM "Partitions"
+                    SELECT count(*)::integer AS "Value" FROM "elsa_engine_partition"
                     WHERE "Id" = {partition} AND "Epoch" = {epoch} AND "Owner" = {parts[0]}
                     """).SingleAsync(token) == 1;
             }
@@ -524,7 +524,7 @@ public sealed partial class KernelPublishedExecuteTests
             }
 
             Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
-                """SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" """).SingleAsync(token);
+                """SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" """).SingleAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
@@ -591,7 +591,7 @@ public sealed partial class KernelPublishedExecuteTests
                 }
             }
 
-            Assert.Equal(2, await runtime.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "Partitions" """).SingleAsync(token));
+            Assert.Equal(2, await runtime.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "elsa_engine_partition" """).SingleAsync(token));
 
             // Eligible starts of both definitions arrive at a steady pace, whether or not earlier ones were answered, so
             // some are always queued on the owner when it begins its next batch. Meanwhile durable starts are admitted
@@ -646,8 +646,8 @@ public sealed partial class KernelPublishedExecuteTests
             // protection row covers them, #6350).
             var committed = eligible.Select(receipt => receipt.WorkflowExecutionId!).ToArray();
             Assert.Equal(committed.Length, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
-                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
+                SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
+                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                 WHERE birth."Reference" = ANY({committed})
                     AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
@@ -655,10 +655,10 @@ public sealed partial class KernelPublishedExecuteTests
             // start's row belongs to one of the durable runs and was written by another transaction.
             Assert.True(await runtime.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (
-                    SELECT 1 FROM "Journal" shared JOIN "FoundationRootBirths" birth ON birth."Actor" = shared."Instance" AND birth."Partition" = shared."Partition"
-                    JOIN "Journal" other ON other."Partition" = shared."Partition" AND other."Position" = shared."Position" - 1
+                    SELECT 1 FROM "elsa_engine_journal" shared JOIN "elsa_engine_root" birth ON birth."Actor" = shared."Actor" AND birth."Partition" = shared."Partition"
+                    JOIN "elsa_engine_journal" other ON other."Partition" = shared."Partition" AND other."Position" = shared."Position" - 1
                     WHERE birth."Reference" = ANY({committed}) AND other.xmin <> shared.xmin
-                        AND EXISTS (SELECT 1 FROM "FoundationRootBirths" first WHERE first."Actor" = other."Instance"
+                        AND EXISTS (SELECT 1 FROM "elsa_engine_root" first WHERE first."Actor" = other."Actor"
                             AND first."Partition" = other."Partition" AND first."Reference" = ANY({durableRuns}))) AS "Value"
                 """).SingleAsync(token));
             // A shared commit may hold starts of both definitions: the Runtime protection locks each publication's rows
@@ -716,7 +716,7 @@ public sealed partial class KernelPublishedExecuteTests
             }
 
             Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
-                """SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" """).SingleAsync(token);
+                """SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" """).SingleAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
@@ -801,8 +801,8 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Contains(admittedByProductGate, definition => definition == parallel.Identity.DefinitionId);
             Assert.Equal("Finished", forked.ActorStatus);
             Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
-                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
+                SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
+                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                 WHERE birth."Reference" = {forked.WorkflowExecutionId} AND instance."Revision" = 1
                 """).SingleAsync(token));
 
@@ -820,11 +820,11 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal("Running", delayed.ActorStatus);
             var actor = new Contract.ActorRef(Assert.IsType<string>(delayed.WorkflowExecutionId));
             Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationRootBirths" birth
-                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
-                JOIN "Messages" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer.xmin = birth.xmin
-                JOIN "Journal" history ON history."Instance" = birth."Actor" AND history."Partition" = birth."Partition" AND history.xmin = birth.xmin
-                WHERE birth."Reference" = {actor.Id} AND instance."Revision" = 1 AND instance."FoundationTerminalRevision" IS NULL
+                SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
+                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
+                JOIN "elsa_engine_message" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer.xmin = birth.xmin
+                JOIN "elsa_engine_journal" history ON history."Actor" = birth."Actor" AND history."Partition" = birth."Partition" AND history.xmin = birth.xmin
+                WHERE birth."Reference" = {actor.Id} AND instance."Revision" = 1 AND instance."TerminalRevision" IS NULL
                     AND timer."Due" > 0 AND timer."Sender" = birth."Actor" AND timer."Seen" > 0
                     AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
@@ -834,10 +834,10 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(5));
             // The timer was applied once: one more history row, revision 2, and no timer row left.
             Assert.Equal("2,2,0", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "Journal" history WHERE history."Instance" = birth."Actor" AND history."Partition" = birth."Partition")::text
-                    || ',' || (SELECT instance."Revision" FROM "Instances" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
-                    || ',' || (SELECT count(*) FROM "Messages" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text AS "Value"
-                FROM "FoundationRootBirths" birth WHERE birth."Reference" = {actor.Id}
+                SELECT (SELECT count(*) FROM "elsa_engine_journal" history WHERE history."Actor" = birth."Actor" AND history."Partition" = birth."Partition")::text
+                    || ',' || (SELECT instance."Revision" FROM "elsa_engine_actor" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
+                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text AS "Value"
+                FROM "elsa_engine_root" birth WHERE birth."Reference" = {actor.Id}
                 """).SingleAsync(token));
 
             // A start whose burst does not end in a form the shared commit takes is not kept in memory, although its
@@ -854,8 +854,8 @@ public sealed partial class KernelPublishedExecuteTests
             actor = new Contract.ActorRef(Assert.IsType<string>(forkedWait.WorkflowExecutionId));
             int timers;
             while ((timers = await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "Messages" message
-                JOIN "FoundationRootBirths" birth ON birth."Actor" = message."Target" AND birth."Partition" = message."Partition"
+                SELECT count(*)::integer AS "Value" FROM "elsa_engine_message" message
+                JOIN "elsa_engine_root" birth ON birth."Actor" = message."Target" AND birth."Partition" = message."Partition"
                 WHERE birth."Reference" = {actor.Id} AND message."Due" > 0
                 """).SingleAsync(token)) == 0)
             {
@@ -939,8 +939,8 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal("Running", receipt.ActorStatus);
             reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
             epoch = await runtime.Database.SqlQuery<long>($"""
-                SELECT partition."Epoch" AS "Value" FROM "Partitions" partition
-                JOIN "FoundationRootBirths" birth ON birth."Partition" = partition."Id" WHERE birth."Reference" = {reference}
+                SELECT partition."Epoch" AS "Value" FROM "elsa_engine_partition" partition
+                JOIN "elsa_engine_root" birth ON birth."Partition" = partition."Id" WHERE birth."Reference" = {reference}
                 """).SingleAsync(token);
 
             using var kill = new CancellationTokenSource();
@@ -950,11 +950,11 @@ public sealed partial class KernelPublishedExecuteTests
             // Killed, not stood down: the partition still names the dead owner at the same epoch with a lease that has
             // not run out, the run has not moved, and its timer row is in the store.
             leaseUntil = await runtime.Database.SqlQuery<long>($"""
-                SELECT coalesce(max(node."LeaseUntil"), 0) AS "Value" FROM "FoundationRootBirths" birth
-                JOIN "Partitions" partition ON partition."Id" = birth."Partition" AND partition."Epoch" = {epoch}
-                JOIN "Nodes" node ON node."Id" = partition."Owner"
-                JOIN "Instances" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance."Revision" = 1
-                JOIN "Messages" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer."Due" > 0
+                SELECT coalesce(max(node."LeaseUntil"), 0) AS "Value" FROM "elsa_engine_root" birth
+                JOIN "elsa_engine_partition" partition ON partition."Id" = birth."Partition" AND partition."Epoch" = {epoch}
+                JOIN "elsa_engine_node" node ON node."Id" = partition."Owner"
+                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance."Revision" = 1
+                JOIN "elsa_engine_message" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer."Due" > 0
                 WHERE birth."Reference" = {reference}
                     AND node."LeaseUntil" > floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
                 """).SingleAsync(token);
@@ -976,24 +976,24 @@ public sealed partial class KernelPublishedExecuteTests
             {
                 Assert.False(await runtime.Database.SqlQuery<bool>($"""
                     SELECT (partition."Epoch" > {epoch} AND floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint < {leaseUntil}) AS "Value"
-                    FROM "Partitions" partition JOIN "FoundationRootBirths" birth ON birth."Partition" = partition."Id"
+                    FROM "elsa_engine_partition" partition JOIN "elsa_engine_root" birth ON birth."Partition" = partition."Id"
                     WHERE birth."Reference" = {reference}
                     """).SingleAsync(token), "The partition changed owner before the dead owner's lease ran out.");
                 await Task.Delay(100, token);
             }
             // The run's own end time, taken from the database clock in its last commit, is not before that lease ran out.
             Assert.True(await runtime.Database.SqlQuery<bool>($"""
-                SELECT instance."FoundationTerminalAt" >= {leaseUntil} AS "Value" FROM "Instances" instance
-                JOIN "FoundationRootBirths" birth ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
+                SELECT instance."TerminalAt" >= {leaseUntil} AS "Value" FROM "elsa_engine_actor" instance
+                JOIN "elsa_engine_root" birth ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
                 WHERE birth."Reference" = {reference}
                 """).SingleAsync(token), "The run finished before the dead owner's lease ran out.");
             // Applied once by the new owner: a higher epoch, one more history row, revision 2, and no timer row left.
             Assert.Equal("2,2,0,true", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "Journal" history WHERE history."Instance" = birth."Actor" AND history."Partition" = birth."Partition")::text
-                    || ',' || (SELECT instance."Revision" FROM "Instances" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
-                    || ',' || (SELECT count(*) FROM "Messages" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text
-                    || ',' || (SELECT partition."Epoch" > {epoch} FROM "Partitions" partition WHERE partition."Id" = birth."Partition")::text AS "Value"
-                FROM "FoundationRootBirths" birth WHERE birth."Reference" = {reference}
+                SELECT (SELECT count(*) FROM "elsa_engine_journal" history WHERE history."Actor" = birth."Actor" AND history."Partition" = birth."Partition")::text
+                    || ',' || (SELECT instance."Revision" FROM "elsa_engine_actor" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
+                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text
+                    || ',' || (SELECT partition."Epoch" > {epoch} FROM "elsa_engine_partition" partition WHERE partition."Id" = birth."Partition")::text AS "Value"
+                FROM "elsa_engine_root" birth WHERE birth."Reference" = {reference}
                 """).SingleAsync(token));
         }
         finally { await successor.StopAsync(CancellationToken.None); }
@@ -1066,13 +1066,13 @@ public sealed partial class KernelPublishedExecuteTests
             }
             // Every timer was applied once: two history rows and revision 2 for each run, and no timer row left.
             Assert.Equal($"{references.Length},{references.Length * 2},0", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "Instances" instance JOIN "FoundationRootBirths" birth
+                SELECT (SELECT count(*) FROM "elsa_engine_actor" instance JOIN "elsa_engine_root" birth
                         ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
                         WHERE birth."Reference" = ANY({references}) AND instance."Revision" = 2)::text
-                    || ',' || (SELECT count(*) FROM "Journal" history JOIN "FoundationRootBirths" birth
-                        ON birth."Actor" = history."Instance" AND birth."Partition" = history."Partition"
+                    || ',' || (SELECT count(*) FROM "elsa_engine_journal" history JOIN "elsa_engine_root" birth
+                        ON birth."Actor" = history."Actor" AND birth."Partition" = history."Partition"
                         WHERE birth."Reference" = ANY({references}))::text
-                    || ',' || (SELECT count(*) FROM "Messages" timer JOIN "FoundationRootBirths" birth
+                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer JOIN "elsa_engine_root" birth
                         ON birth."Actor" = timer."Target" AND birth."Partition" = timer."Partition"
                         WHERE birth."Reference" = ANY({references}))::text AS "Value"
                 """).SingleAsync(token));
@@ -1286,7 +1286,7 @@ public sealed partial class KernelPublishedExecuteTests
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::integer[]%",
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[]%",
                 "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%",
-                "SELECT i.\"FoundationHeader\" AS \"Header\"%", "WITH settled AS MATERIALIZED%"
+                "SELECT i.\"Header\" AS \"Header\"%", "WITH settled AS MATERIALIZED%"
             ];
             List<string> report = [];
             var reused = true;

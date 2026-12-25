@@ -39,19 +39,19 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         var occurrence = InboxKey.FoundationOccurrenceScope;
         var clearsPrivate = retirement.Park is null;
         var rows = await db.Database.SqlQuery<long>($"""
-            SELECT i."Revision" AS "Value" FROM "Instances" i
-            JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+            SELECT i."Revision" AS "Value" FROM "elsa_engine_actor" i
+            JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE b."Tenant" = {retirement.Root.Tenant} AND b."Reference" = {retirement.Root.Reference} AND b."Creation" = {retirement.Current.Actor.Creation}
                 AND i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
                 AND i."Status" = {(int)retirement.Current.Status} AND NOT i."Retired"
                 AND i."Suspended" = {retirement.Current.Suspended}
-                AND i."FoundationTerminalRevision" IS NOT DISTINCT FROM {retirement.Current.TerminalRevision}
-                AND i."FoundationTerminalAt" IS NOT DISTINCT FROM {retirement.Current.TerminalAt}
+                AND i."TerminalRevision" IS NOT DISTINCT FROM {retirement.Current.TerminalRevision}
+                AND i."TerminalAt" IS NOT DISTINCT FROM {retirement.Current.TerminalAt}
                 AND i."Jobs" IS NULL AND i."Children" IS NULL AND i."CustomHandles" IS NULL
-                AND (i."Parent" IS NULL OR {!ending} AND i."FoundationTerminalRevision" = i."Revision")
-                AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = i."Id")
-                AND ({clearsPrivate} OR NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
+                AND (i."Parent" IS NULL OR {!ending} AND i."TerminalRevision" = i."Revision")
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = i."Id")
+                AND ({clearsPrivate} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
                     AND NOT m."Done" AND (m."InboxScope" <> {occurrence} OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)))
             FOR UPDATE OF i
             """).ToListAsync(token);
@@ -76,20 +76,20 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             WITH terminal AS MATERIALIZED (
                 SELECT CASE WHEN {ending} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint
                     ELSE {retirement.Current.TerminalAt} END AS "At")
-            UPDATE "Instances" i SET "State" = 'null', "FoundationHeader" = NULL, "FoundationStateWire" = NULL,
+            UPDATE "elsa_engine_actor" i SET "State" = 'null', "Header" = NULL, "StateWire" = NULL,
                 "Model" = '', "Definition" = '', "Fault" = NULL, "StateVersion" = 1, "History" = {(int)History.Minimal},
                 "NextJobGeneration" = NULL, "Suspended" = false, "Retired" = true, "Parent" = NULL,
-                "Revision" = {revision}, "FoundationWriteRevision" = {revision},
+                "Revision" = {revision}, "WriteRevision" = {revision},
                 "Status" = {(int)status}, /*park*/
-                "FoundationTerminalRevision" = CASE WHEN {ending} THEN {revision} ELSE "FoundationTerminalRevision" END,
-                "FoundationTerminalAt" = terminal."At"
+                "TerminalRevision" = CASE WHEN {ending} THEN {revision} ELSE "TerminalRevision" END,
+                "TerminalAt" = terminal."At"
             FROM terminal
             WHERE i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
             RETURNING terminal."At" AS "Value"
             """;
         var updated = await db.Database.SqlQuery<long>(FormattableStringFactory.Create(retire.Format.Replace("/*park*/", retirement.Park is null ? "" : """
-            "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL, "FoundationParkClearing" = NULL,
-            "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL,
+            "ParkAt" = NULL, "ParkRevision" = NULL, "ParkClearing" = NULL,
+            "ParkClearingKind" = NULL, "ParkCleared" = NULL,
             """, StringComparison.Ordinal), retire.GetArguments())).ToListAsync(token);
         if (updated is not [var terminalAt]) return false;
         // The retired root leaves the actor list (EfStore.RootListWriter.cs).
@@ -97,7 +97,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
 
         // Admission holds a shared lock on this root. The retirement lock fixes the set of remaining callers.
         var waiting = await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "Messages" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
+            SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
                 AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
                 AND "Id" LIKE 'operator/%' AND "Payload" IS NULL
             ORDER BY "Seq" FOR UPDATE
@@ -113,7 +113,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         // reference refuses an input that reaches a retired row (RetiredCreation), which its caller reads as "missing".
         // Direct admission also share-locks the root, so this lock fixes these callers too.
         var held = await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "Messages" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
+            SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
                 AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
                 AND "Id" NOT LIKE 'operator/%'
             ORDER BY "Seq" FOR UPDATE
@@ -127,27 +127,27 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
+            UPDATE "elsa_engine_message" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
             WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition} AND NOT "Done";
-            DELETE FROM "Journal" WHERE "Instance" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition} AND "Revision" > 0;
+            DELETE FROM "elsa_engine_journal" WHERE "Actor" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition} AND "Revision" > 0;
             """, token);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
             """, token);
         await ClearSkippedParkEventsAsync(db, retirement.Root.Reference, token);
         var marked = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Journal" ("Instance", "Partition", "Position", "Revision", "Entries")
+            INSERT INTO "elsa_engine_journal" ("Actor", "Partition", "Position", "Revision", "Entries")
             SELECT {retirement.Root.Actor}, {retirement.Root.Partition}, {retirement.Position}, -1, '["delete"]'
-            WHERE EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
-                AND "FoundationTenant" = {retirement.Root.Tenant} AND "FoundationReference" = {retirement.Root.Reference}
-                AND "Revision" = {revision} AND "FoundationWriteRevision" = {revision}
+            WHERE EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
+                AND "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
+                AND "Revision" = {revision} AND "WriteRevision" = {revision}
                 AND "Retired" AND "Status" = {(int)status} AND "State" = 'null'
-                AND "FoundationHeader" IS NULL AND "FoundationStateWire" IS NULL
-                AND "FoundationTerminalRevision" = {terminalRevision} AND "FoundationTerminalAt" = {terminalAt})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
+                AND "Header" IS NULL AND "StateWire" IS NULL
+                AND "TerminalRevision" = {terminalRevision} AND "TerminalAt" = {terminalAt})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
                 AND NOT EXISTS (SELECT 1 FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition})
-                AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))
             """, token);
         return marked == 1 &&
@@ -158,22 +158,22 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         async Task<bool> ClearParkedAsync(ParkedRetirement parked)
         {
             if (!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
                     AND "Revision" = {retirement.Current.Revision} AND "Status" = {(int)InstanceStatus.Faulted} AND "Fault" IS NOT NULL
-                    AND "FoundationParkAt" = {parked.Mark.At} AND "FoundationParkRevision" = {parked.Mark.Revision}
-                    AND "FoundationParkClearing" IS NOT DISTINCT FROM {parked.Clearing}::text
-                    AND ({parked.Clearing}::text IS NULL OR "FoundationParkClearingKind" = {retirement.Command.Kind})
-                    AND coalesce("FoundationParkCleared", 0) = {parked.Cleared}) AS "Value"
+                    AND "ParkAt" = {parked.Mark.At} AND "ParkRevision" = {parked.Mark.Revision}
+                    AND "ParkClearing" IS NOT DISTINCT FROM {parked.Clearing}::text
+                    AND ({parked.Clearing}::text IS NULL OR "ParkClearingKind" = {retirement.Command.Kind})
+                    AND coalesce("ParkCleared", 0) = {parked.Cleared}) AS "Value"
                 """).SingleAsync(token)) return false;
             var kept = await ParkCheckpointStatements.For(db).ReadKeptAsync(db, retirement.Root.Actor, retirement.Root.Partition, true, token,
                 parked.Clearing is null ? int.MaxValue : InMemoryStore.ParkPageLimit + 1);
             if (KeptSetDigest(kept) != parked.KeptDigest || kept.Count != parked.Count || PageLength(kept) != kept.Count) return false;
             var ids = kept.Select(row => row.Id).ToArray();
             return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "FoundationKeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL,
+                UPDATE "elsa_engine_message" SET "KeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL,
                     "KeepUntil" = floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {retirement.Command.Operator!.RootParkWindow!.Value}
                 WHERE "Id" = ANY({ids}) AND "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
-                    AND "InboxScope" = -4 AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" IS NOT NULL
+                    AND "InboxScope" = -4 AND "EventMatch" IS NULL AND "Done" AND "KeptBy" IS NOT NULL
                 """, token) == ids.Length && await AbandonParkPublicationsAsync(db, retirement.Root, token);
         }
     }

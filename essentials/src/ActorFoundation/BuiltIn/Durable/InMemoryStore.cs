@@ -94,21 +94,21 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     internal IReadOnlyDictionary<(string Key, string Id), EventRow> FoundationEvents => _foundationEvents;
 
     private Dictionary<(string Key, string Id), EventRow> EventsFor(EventRow @event) =>
-        @event.FoundationTenant is null ? EventRows : _foundationEvents;
+        @event.Tenant is null ? EventRows : _foundationEvents;
 
     private StringComparer EventEquality(EventRow publication) =>
-        publication.FoundationTenant is null ? StringComparer.Ordinal : _foundationEventEquality;
+        publication.Tenant is null ? StringComparer.Ordinal : _foundationEventEquality;
 
     private EventRoute MatchRoute(EventRow publication, SubscriptionRow wait) =>
         new(publication, wait) { FoundationKeyEquality = EventEquality(publication) };
 
     private SubscriptionRow? RegisteredSubscription(SubscriptionRow requested)
     {
-        if (_subscriptions.TryGetValue(requested, out var stored) && stored.FoundationTenant == requested.FoundationTenant)
+        if (_subscriptions.TryGetValue(requested, out var stored) && stored.Tenant == requested.Tenant)
             return stored;
-        if (requested.FoundationTenant is null || _foundationEventEquality == StringComparer.Ordinal) return null;
+        if (requested.Tenant is null || _foundationEventEquality == StringComparer.Ordinal) return null;
 
-        return Subscriptions.FirstOrDefault(wait => wait.FoundationTenant == requested.FoundationTenant &&
+        return Subscriptions.FirstOrDefault(wait => wait.Tenant == requested.Tenant &&
             wait.Instance == requested.Instance && _foundationEventEquality.Equals(wait.Key, requested.Key) &&
             _foundationEventEquality.Equals(wait.Wait, requested.Wait));
     }
@@ -297,8 +297,8 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                 var hasSubscriptionWrites = batch.Turns.Any(turn => turn.Subscribed.Count != 0);
                 var trackSubscriptionRemovals = batch.Turns.Count > 1 && hasSubscriptionWrites;
                 var mixedSubscriptionWrites = hasSubscriptionWrites &&
-                    batch.Turns.Any(turn => turn.Subscribed.Any(wait => wait.FoundationTenant is null)) &&
-                    batch.Turns.Any(turn => turn.Subscribed.Any(wait => wait.FoundationTenant is not null));
+                    batch.Turns.Any(turn => turn.Subscribed.Any(wait => wait.Tenant is null)) &&
+                    batch.Turns.Any(turn => turn.Subscribed.Any(wait => wait.Tenant is not null));
                 var removedWaits = trackSubscriptionRemovals ? new HashSet<SubscriptionRow>(ReferenceEqualityComparer.Instance) : null;
                 var clearedWaits = trackSubscriptionRemovals ? new HashSet<string>(StringComparer.Ordinal) : null;
                 Dictionary<(string Key, string Instance, string Wait), SubscriptionRow>? plannedSubscriptionSlots = null;
@@ -374,19 +374,19 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     }
                     if (mixedSubscriptionWrites)
                     {
-                        foreach (var addition in (subscriptions?.Rows ?? []).Concat(turn.Subscribed.Where(wait => wait.FoundationTenant is null)))
+                        foreach (var addition in (subscriptions?.Rows ?? []).Concat(turn.Subscribed.Where(wait => wait.Tenant is null)))
                         {
                             var key = (addition.Key, addition.Instance, addition.Wait);
                             plannedSubscriptionSlots ??= [];
                             if (!plannedSubscriptionSlots.TryAdd(key, addition) &&
-                                plannedSubscriptionSlots[key].FoundationTenant != addition.FoundationTenant)
+                                plannedSubscriptionSlots[key].Tenant != addition.Tenant)
                                 throw ConflictingSubscriptionScope();
                         }
                         if (plannedSubscriptionSlots is not null && (turn.Unsubscribe || turn.Unsubscribed.Count != 0))
                             foreach (var (key, planned) in plannedSubscriptionSlots.ToArray())
                                 if (turn.Unsubscribe && planned.Instance == turn.Instance || turn.Unsubscribed.Any(removal =>
-                                    removal.FoundationTenant == planned.FoundationTenant && removal.Instance == planned.Instance &&
-                                    (removal.FoundationTenant is null
+                                    removal.Tenant == planned.Tenant && removal.Instance == planned.Instance &&
+                                    (removal.Tenant is null
                                         ? removal.Key == planned.Key && removal.Wait == planned.Wait
                                         : removal.Creation == planned.Creation && _foundationEventEquality.Equals(removal.Key, planned.Key) &&
                                             _foundationEventEquality.Equals(removal.Wait, planned.Wait))))
@@ -395,7 +395,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     if (turn.Unsubscribe) clearedWaits?.Add(turn.Instance);
                     if (removedWaits is not null)
                         foreach (var removal in turn.Unsubscribed)
-                            if (RegisteredSubscription(removal) is { } wait && (removal.FoundationTenant is null || wait.Creation == removal.Creation))
+                            if (RegisteredSubscription(removal) is { } wait && (removal.Tenant is null || wait.Creation == removal.Creation))
                                 removedWaits.Add(wait);
                     foreach (var id in turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? []))
                     {
@@ -576,10 +576,10 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                 if (subscriptionInserts?.GetValueOrDefault(turn) is { } subscriptions)
                     InsertFoundationSubscriptions(subscriptions);
                 foreach (var subscription in turn.Subscribed)
-                    if (subscription.FoundationTenant is null && RegisteredSubscription(subscription) is null) AddRegisteredSubscription(subscription);
+                    if (subscription.Tenant is null && RegisteredSubscription(subscription) is null) AddRegisteredSubscription(subscription);
                 foreach (var subscription in turn.Unsubscribed)
                     if (RegisteredSubscription(subscription) is { } found &&
-                        (subscription.FoundationTenant is null || found.Creation == subscription.Creation))
+                        (subscription.Tenant is null || found.Creation == subscription.Creation))
                         RemoveRegisteredSubscription(found);
                 if (turn.Unsubscribe)
                     foreach (var subscription in Subscriptions.Where(subscription => subscription.Instance == turn.Instance).ToArray())
@@ -806,7 +806,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     private EventWrite PrepareEventWrite(EventDelivery delivery, ref long serial)
     {
         var message = delivery.Message.Start is null ? delivery.Message : delivery.At(checked(++serial).ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (delivery.FoundationTenant is { } tenant && message.Start is { } start)
+        if (delivery.Tenant is { } tenant && message.Start is { } start)
         {
             var address = new CreationAddress(message.Target.Id, 1);
             start = start with { Creation = new CreationStart(1, 0, address.Id) };
@@ -869,7 +869,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             var now = clock();
             var until = keepFor is { } keep ? checked(now + (long)keep.TotalMilliseconds) : now - 1;
             var reuseUntil = checked(now + (long)(keepFor ?? IngressDeduplicationWindow).TotalMilliseconds);
-            var publication = new EventRow(tenant + "_" + correlation, id, payload, until) { FoundationTenant = tenant };
+            var publication = new EventRow(tenant + "_" + correlation, id, payload, until) { Tenant = tenant };
             var receipt = PublishOutside(publication, replyTo, replyTo is not null, reuseUntil, now, cancellationToken);
             return receipt is null ? null : !receipt.Duplicate;
         }
@@ -888,8 +888,8 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         if (reuseUntil is not null)
             request = request with { FoundationOccurrence = checked(_foundationEventOccurrence + 1) };
         request = IdentifyPublication(request);
-        var waits = request.FoundationTenant is { } tenant ? FoundationWaits(tenant, request.Key) :
-            Subscriptions.Where(wait => wait.FoundationTenant is null && wait.Key == request.Key)
+        var waits = request.Tenant is { } tenant ? FoundationWaits(tenant, request.Key) :
+            Subscriptions.Where(wait => wait.Tenant is null && wait.Key == request.Key)
                 .OrderBy(wait => wait.Instance, StringComparer.Ordinal).ThenBy(wait => wait.Wait, StringComparer.Ordinal);
         var deliveries = waits
             .Select(wait => MatchRoute(request, wait).Delivery(partitions, replyTo)).ToArray();
@@ -903,7 +903,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             _foundationEventOccurrence = request.FoundationOccurrence;
             _foundationEventReceipts[key] = expires;
         }
-        if (request.FoundationTenant is null) events[key] = request;
+        if (request.Tenant is null) events[key] = request;
         else RecordFoundationPublication(request);
         return new(false, Array.ConvertAll(deliveries, InsertEventDelivery));
     }
@@ -913,7 +913,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         var message = delivery.Message;
         if (!CreationIdentityAvailable)
         {
-            if (delivery.FoundationTenant is not null)
+            if (delivery.Tenant is not null)
                 throw new StoreException(Failure.Definite, "A bound event delivery requires qualified creation identity.");
             CreationProtocol.RejectUnsupported(message);
         }
@@ -921,7 +921,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         {
             var tenant = message.TargetCreation is > 0
                 ? _referenceBirths.GetValueOrDefault(new(message.Target.Id, message.TargetCreation.Value))?.Tenant : null;
-            if (tenant != delivery.FoundationTenant)
+            if (tenant != delivery.Tenant)
                 throw new StoreException(Failure.Definite, "The event's scope does not own the target creation.");
         }
     }
@@ -937,7 +937,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             if (start is not null && !CreationIdentityAvailable)
                 throw new StoreException(Failure.Definite, "A bound event starter requires qualified creation identity.");
 
-            var row = new SubscriptionRow(key, "", wait, start) { FoundationTenant = tenant };
+            var row = new SubscriptionRow(key, "", wait, start) { Tenant = tenant };
             if (start is not null) RequireSameSubscriptionScope(row);
             var previous = RegisteredSubscription(row);
             if (previous is not null)
@@ -991,10 +991,10 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             var key = (@event.Key, @event.Id);
             if (!events.TryGetValue(key, out var stored))
             {
-                if (@event.FoundationTenant is null) events.Add(key, @event);
+                if (@event.Tenant is null) events.Add(key, @event);
                 else RecordFoundationPublication(IdentifyPublication(@event));
             }
-            else if (stored.FoundationTenant is not null && stored.FoundationPublishTicket is null &&
+            else if (stored.Tenant is not null && stored.FoundationPublishTicket is null &&
                 @event.FoundationPublishTicket is { } ticket)
                 RecordFoundationPublication(stored with { FoundationPublishTicket = ticket });
         }
@@ -1002,7 +1002,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     }
 
     private static EventRow IdentifyPublication(EventRow publication) =>
-        publication is { FoundationTenant: not null, FoundationIncarnation: null }
+        publication is { Tenant: not null, FoundationIncarnation: null }
             ? publication with { FoundationIncarnation = Guid.NewGuid() }
             : publication;
 
@@ -1023,9 +1023,9 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         var target = new CreationAddress(subscription.Instance, subscription.Creation);
         var targetTenant = inlineRoot?.Address == target ? inlineRoot.Tenant
             : subscription.Creation > 0 ? _referenceBirths.GetValueOrDefault(target)?.Tenant : null;
-        if (subscription.Start is null && targetTenant != subscription.FoundationTenant)
+        if (subscription.Start is null && targetTenant != subscription.Tenant)
             throw new StoreException(Failure.Definite, "The subscription's scope does not own the target creation.");
-        if (_subscriptions.TryGetValue(subscription, out var previous) && previous.FoundationTenant != subscription.FoundationTenant &&
+        if (_subscriptions.TryGetValue(subscription, out var previous) && previous.Tenant != subscription.Tenant &&
             !SubscriptionWasRemoved(previous, removed, cleared) && RegisteredSubscription(subscription) is null)
             throw ConflictingSubscriptionScope();
     }
@@ -1039,7 +1039,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
 
     public ValueTask<IReadOnlyList<SubscriptionRow>> FindSubscriptionsAsync(string key, CancellationToken cancellationToken = default)
     {
-        lock (_gate) return new(Subscriptions.Where(s => s.Key == key && s.FoundationTenant is null).OrderBy(s => s.Instance, StringComparer.Ordinal).ToList());
+        lock (_gate) return new(Subscriptions.Where(s => s.Key == key && s.Tenant is null).OrderBy(s => s.Instance, StringComparer.Ordinal).ToList());
     }
 
     public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken cancellationToken = default)
@@ -1047,8 +1047,8 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         lock (_gate)
         {
             if (!EventsFor(published).TryGetValue((published.Key, published.Id), out var stored)) return new([]);
-            var waits = stored.FoundationTenant is { } tenant ? FoundationWaits(tenant, stored.Key) :
-                Subscriptions.Where(wait => wait.FoundationTenant is null && wait.Key == stored.Key)
+            var waits = stored.Tenant is { } tenant ? FoundationWaits(tenant, stored.Key) :
+                Subscriptions.Where(wait => wait.Tenant is null && wait.Key == stored.Key)
                     .OrderBy(wait => wait.Instance, StringComparer.Ordinal);
             return new(waits.Select(wait => MatchRoute(stored, wait)).ToList());
         }
@@ -1063,12 +1063,12 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     stored.Creation == w.Creation ? stored : null)
                 .OfType<SubscriptionRow>().ToHashSet();
             var registered = Subscriptions.Where(selected.Contains).ToArray();
-            var raw = registered.Where(s => s.FoundationTenant is null).ToLookup(s => s.Key, StringComparer.Ordinal);
-            var bound = registered.Where(s => s.FoundationTenant is not null).ToLookup(s => s.Key, _foundationEventEquality);
+            var raw = registered.Where(s => s.Tenant is null).ToLookup(s => s.Key, StringComparer.Ordinal);
+            var bound = registered.Where(s => s.Tenant is not null).ToLookup(s => s.Key, _foundationEventEquality);
             return new((from e in EventRows.Values.Concat(FoundationEvents.Values) orderby e.Id
                 where e.KeepUntil >= now
-                from s in (e.FoundationTenant is null ? raw[e.Key] : bound[e.Key])
-                where e.FoundationTenant == s.FoundationTenant
+                from s in (e.Tenant is null ? raw[e.Key] : bound[e.Key])
+                where e.Tenant == s.Tenant
                 select MatchRoute(e, s)).ToList());
         }
     }
@@ -1136,7 +1136,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             events.ForEach(key => EventRows.Remove(key));
             var foundationEvents = FoundationEvents.Where(pair => pair.Value.KeepUntil < now &&
                     !UnsettledPublication(pair.Value) && !OwedToCatchUp(pair.Value))
-                .GroupBy(pair => pair.Value.FoundationTenant, StringComparer.Ordinal)
+                .GroupBy(pair => pair.Value.Tenant, StringComparer.Ordinal)
                 .SelectMany(tenant => tenant.OrderBy(pair => pair.Value.KeepUntil).ThenBy(pair => pair.Value.Id, StringComparer.Ordinal).Take(ParkPageLimit)).ToArray();
             foreach (var (key, publication) in foundationEvents) SweepFoundationPublication(key, publication);
             var eventReceipts = _foundationEventReceipts.Where(pair => pair.Value < now).Select(pair => pair.Key).ToList();
@@ -1147,9 +1147,9 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             {
                 if (message.Kind != Kinds.Event || message.EventMatch is null || FoundationEvents.Count == 0) return false;
                 if (!FoundationEventDelivery.HasDigest(message))
-                    return Events.MatchFor(message) is { FoundationTenant: not null } legacy &&
+                    return Events.MatchFor(message) is { Tenant: not null } legacy &&
                         FoundationEvents.GetValueOrDefault((legacy.Key, legacy.Event)) is { FoundationIncarnation: null } original &&
-                        original.FoundationTenant == legacy.FoundationTenant && original.FoundationOccurrence == legacy.FoundationOccurrence;
+                        original.Tenant == legacy.Tenant && original.FoundationOccurrence == legacy.FoundationOccurrence;
 
                 liveMatches ??= FoundationEvents.Values.Where(e => e.FoundationIncarnation.HasValue)
                     .Select(e => FoundationEventIdentity.Match(e, e.FoundationIncarnation!.Value)).ToHashSet(StringComparer.Ordinal);

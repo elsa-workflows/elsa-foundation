@@ -358,7 +358,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             await using var connection = Connect();
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
-            command.CommandText = provider.Engine == "mysql" ? "DELETE FROM `Nodes` WHERE `Id` = @node" : "DELETE FROM \"Nodes\" WHERE \"Id\" = @node";
+            command.CommandText = provider.Engine == "mysql" ? "DELETE FROM `elsa_engine_node` WHERE `Id` = @node" : "DELETE FROM \"elsa_engine_node\" WHERE \"Id\" = @node";
             var parameter = command.CreateParameter();
             (parameter.ParameterName, parameter.Value) = ("@node", node);
             command.Parameters.Add(parameter);
@@ -418,10 +418,10 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             command.Transaction = transaction;
             command.CommandText = provider.Engine switch
             {
-                "postgres" => $"""SELECT 1 FROM "Partitions" WHERE "Id" = {partition} FOR UPDATE""",
-                "sqlserver" => $"""SELECT 1 FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {partition}""",
-                "mysql" => $"""SELECT 1 FROM `Partitions` WHERE `Id` = {partition} FOR UPDATE""",
-                _ => $"""UPDATE "Partitions" SET "Owner" = "Owner" WHERE "Id" = {partition}""",
+                "postgres" => $"""SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = {partition} FOR UPDATE""",
+                "sqlserver" => $"""SELECT 1 FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {partition}""",
+                "mysql" => $"""SELECT 1 FROM `elsa_engine_partition` WHERE `Id` = {partition} FOR UPDATE""",
+                _ => $"""UPDATE "elsa_engine_partition" SET "Owner" = "Owner" WHERE "Id" = {partition}""",
             };
             await command.ExecuteNonQueryAsync();
             return new Hold(connection, transaction);

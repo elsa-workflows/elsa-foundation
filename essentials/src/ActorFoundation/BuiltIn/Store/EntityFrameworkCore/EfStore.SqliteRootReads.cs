@@ -21,7 +21,7 @@ public sealed partial class EfStore
         FormattableString query = $"""
             SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
                 l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference", 0 AS "SortAt"
-            FROM "FoundationActorList" l WHERE l."Tenant" = {tenant} AND l."Reference" = {reference}
+            FROM "elsa_engine_actor_list" l WHERE l."Tenant" = {tenant} AND l."Reference" = {reference}
             """;
         var row = await db.Database.SqlQuery<SqliteActorProjection>(WithRootParent(query, postgres: false)).SingleOrDefaultAsync(token);
         return row is null ? null : (ToSqliteRootListItem(row), at);
@@ -44,7 +44,7 @@ public sealed partial class EfStore
                 /* sqlite-root-actor-list */
                 SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
                     l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference", l."SortAt" AS "SortAt"
-                FROM "FoundationActorList" l WHERE l."Tenant" = {0}{{conditions}} ORDER BY {{order}} LIMIT {1}
+                FROM "elsa_engine_actor_list" l WHERE l."Tenant" = {0}{{conditions}} ORDER BY {{order}} LIMIT {1}
                 """;
             var rows = await db.Database.SqlQuery<SqliteActorProjection>(
                 WithRootParent(FormattableStringFactory.Create(sql, [.. arguments]), postgres: false)).ToListAsync(token);
@@ -68,20 +68,20 @@ public sealed partial class EfStore
             WITH page AS (
                 SELECT m."Seq", m."Id" AS "Occurrence", m."Kind",
                     CASE WHEN octet_length(m."Start") <= {MaxRootInboxHeaderBytes} THEN m."Start" END AS "Header",
-                    m."Due", m."Attempts", m."FoundationKeptBy" AS "KeptBy",
+                    m."Due", m."Attempts", m."KeptBy",
                     (octet_length(m."Id") + octet_length(m."Kind") + coalesce(octet_length(m."Start"), 0)
                         + coalesce(octet_length(m."Payload"), 0)) AS "Size",
                     m."ReplyTo", (m."JobGeneration" = 0 AND m."Sender" IS NULL AND m."KeepUntil" IS NOT NULL
                         AND (m."Id" NOT GLOB 'operator/*' OR m."Payload" IS NULL)) AS "EnvelopeShape"
-                FROM "FoundationRootBirths" b JOIN "Instances" i
+                FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                JOIN "Messages" m ON m."Target" = b."Actor" AND m."Partition" = b."Partition"
+                    AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
+                JOIN "elsa_engine_message" m ON m."Target" = b."Actor" AND m."Partition" = b."Partition"
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
                     AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."EventMatch" IS NULL
                     /*root-child-notices*/
                     AND (NOT m."Done" OR /*kept-reasons*/)
-                    AND (NOT m."Done" OR i."FoundationParkAt" IS NOT NULL)
+                    AND (NOT m."Done" OR i."ParkAt" IS NOT NULL)
                     AND (m."Seq", m."Id") > ({afterSeq}, {afterOccurrence})
                 ORDER BY m."Seq", m."Id" LIMIT {limit}
             ), route AS (
@@ -108,7 +108,7 @@ public sealed partial class EfStore
                 ))) AS "SupportedShape"
             FROM normalized ORDER BY "Seq", "Occurrence"
             """;
-        var kept = KeptReasons().Replace("\"FoundationKeptBy\"", "m.\"FoundationKeptBy\"", StringComparison.Ordinal).Trim();
+        var kept = KeptReasons().Replace("\"KeptBy\"", "m.\"KeptBy\"", StringComparison.Ordinal).Trim();
         var sql = query.Format.Replace("/*kept-reasons*/", kept, StringComparison.Ordinal)
             .Replace("/*root-child-notices*/", "AND NOT " + RootChildNoticePredicate("m"), StringComparison.Ordinal);
         var rows = await db.Database.SqlQuery<SqliteInboxProjection>(FormattableStringFactory.Create(sql, query.GetArguments())).ToListAsync(token);

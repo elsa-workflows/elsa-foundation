@@ -6,8 +6,8 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal const string PlaybackName = "FoundationJournalPlayback";
-    private const string PlaybackInvalidName = "FoundationJournalPlaybackInvalid";
+    internal const string PlaybackName = "elsa_engine_playback_activity";
+    private const string PlaybackInvalidName = "elsa_engine_playback_gap";
 
     private sealed record PlaybackRoot(int Partition, string Actor, long RetainedAfter, long Latest, long? LastRecordedAt);
     private sealed record PlaybackOrdinal(long Ordinal);
@@ -16,7 +16,7 @@ public sealed partial class EfStore
         string Observation, long RecordedAt);
     private const string PlaybackRowsSql = """
         SELECT "Activity", "Ordinal", "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt"
-        FROM "FoundationJournalPlayback" WHERE "Partition" = {0} AND "Actor" = {1}
+        FROM "elsa_engine_playback_activity" WHERE "Partition" = {0} AND "Actor" = {1}
         """;
 
     internal async Task<ActorPlaybackPage?> ReadRootPlaybackAsync(string tenant, string reference, ActorPlaybackQuery query,
@@ -48,9 +48,9 @@ public sealed partial class EfStore
                     (SELECT "RecordedAt" FROM "FoundationSequencedJournal" s
                         WHERE s."Partition" = birth."Partition" AND s."Actor" = birth."Actor"
                         ORDER BY s."LastSequence" DESC LIMIT 1) AS "LastRecordedAt"
-                FROM "FoundationRootBirths" birth JOIN "Instances" i ON i."Partition" = birth."Partition"
-                    AND i."Id" = birth."Actor" AND i."FoundationReference" = birth."Reference"
-                    AND i."FoundationTenant" = birth."Tenant"
+                FROM "elsa_engine_root" birth JOIN "elsa_engine_actor" i ON i."Partition" = birth."Partition"
+                    AND i."Id" = birth."Actor" AND i."Reference" = birth."Reference"
+                    AND i."Tenant" = birth."Tenant"
                 WHERE birth."Tenant" = {tenant} AND birth."Reference" = {reference} AND birth."Creation" = 1 AND NOT i."Retired"
                 """);
             var root = roots.SingleOrDefault();
@@ -61,7 +61,7 @@ public sealed partial class EfStore
             if (upper > root.Latest || query.RetainedAfterSequence is { } retained && retained != root.RetainedAfter)
                 return Result(ActorPlaybackAvailability.Invalidated, "retained-range-changed");
             var invalid = await ReadRowsAsync<PlaybackInvalid>($"""
-                SELECT "Sequence" FROM "FoundationJournalPlaybackInvalid"
+                SELECT "Sequence" FROM "elsa_engine_playback_gap"
                 WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor}
                     AND "Sequence" > {root.RetainedAfter} AND "Sequence" <= {upper}
                 ORDER BY "Sequence" LIMIT 1
@@ -86,7 +86,7 @@ public sealed partial class EfStore
 
                 var unknown = await ReadRowsAsync<PlaybackInvalid>($"""
                     /* playback scoped ancestry */
-                    SELECT "Sequence" FROM "FoundationJournalPlaybackScopes"
+                    SELECT "Sequence" FROM "elsa_engine_playback_scope"
                     WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor} AND "Known" = 0
                         AND "Sequence" > {root.RetainedAfter} AND "Sequence" <= {upper}
                     ORDER BY "Sequence" LIMIT 1
@@ -136,7 +136,7 @@ public sealed partial class EfStore
 
             async Task<PlaybackOrdinal?> FindScopedOrdinalAsync(string scopeId, PlaybackRow member) =>
                 (await ReadRowsAsync<PlaybackOrdinal>($"""
-                    SELECT "Ordinal" FROM "FoundationJournalPlaybackScopes" WHERE "Partition" = {root.Partition}
+                    SELECT "Ordinal" FROM "elsa_engine_playback_scope" WHERE "Partition" = {root.Partition}
                         AND "Actor" = {root.Actor} AND "Scope" = {scopeId} AND "Activity" = {member.Activity}
                         AND "Sequence" = {member.Sequence}
                     """)).SingleOrDefault();

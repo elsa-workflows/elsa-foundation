@@ -105,14 +105,14 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
     internal override Task<List<WorkerRoot>> ReadRootsAsync(KernelDb db, int? partition, string[] actors, string[] references,
         CancellationToken token) =>
         db.Database.SqlQuery<WorkerRoot>($"""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "elsa_engine_root"
             WHERE ({partition}::integer IS NULL OR "Partition" = {partition}) AND "Creation" = 1 AND ("Actor" = ANY({actors}) OR "Reference" = ANY({references}))
             """).ToListAsync(token);
 
     internal override Task<int> MarkAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
+            UPDATE "elsa_engine_message" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
             WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope}
                 AND "Id" = ANY({ids}) AND "EventMatch" IS NULL AND NOT "Done"
             """, token);
@@ -123,22 +123,22 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
     internal override Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {
         return db.Database.SqlQuery<long>($"""
-            SELECT i."FoundationTerminalRevision" AS "Value" FROM "Instances" i
-            JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+            SELECT i."TerminalRevision" AS "Value" FROM "elsa_engine_actor" i
+            JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
                 AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
                 AND (i."Status" = {(int)InstanceStatus.Finished} OR
                     i."Status" IN ({(int)InstanceStatus.Cancelled}, {(int)InstanceStatus.Faulted})
                         AND starts_with(i."State", {RootState.Prefix}))
-                AND i."FoundationTerminalAt" IS NOT NULL AND i."FoundationTerminalRevision" = i."Revision" FOR SHARE OF i
+                AND i."TerminalAt" IS NOT NULL AND i."TerminalRevision" = i."Revision" FOR SHARE OF i
             """).ToListAsync(token);
     }
 
     internal override Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references,
         CancellationToken token) =>
         db.Database.SqlQuery<WorkerRoot>($"""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "elsa_engine_root"
             WHERE ("Tenant", "Reference") IN (SELECT * FROM unnest({tenants}::text[], {references}::text[])) AND "Creation" = 1
             """).ToListAsync(token);
 
@@ -149,15 +149,15 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
         db.Database.SqlQuery<WorkerRootLoad>(WithPhysicalRootColumns(db, $"""
             SELECT b."Tenant", b."Reference", b."Actor", b."Partition", b."Fingerprint",
                 i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision",
-                i."FoundationHeader" AS "Header", i."History", i."Status", i."Suspended",
-                i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
+                i."Header", i."History", i."Status", i."Suspended",
+                i."TerminalRevision", i."TerminalAt",
                 /*root-read-clock*/ AS "AsOf", i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt",
                 i."Parent", i."Children"
             FROM unnest({actors}::text[]) WITH ORDINALITY AS request(actor, ordinal)
-            JOIN "FoundationRootBirths" b ON b."Actor" = request.actor AND b."Creation" = 1
-            LEFT JOIN "Instances" i ON i."Id" = b."Actor" COLLATE pg_catalog."default"
+            JOIN "elsa_engine_root" b ON b."Actor" = request.actor AND b."Creation" = 1
+            LEFT JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" COLLATE pg_catalog."default"
                 AND i."Id" COLLATE pg_catalog."C" = b."Actor" AND i."Partition" = b."Partition"
-                AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant" AND NOT i."Retired"
+                AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant" AND NOT i."Retired"
             WHERE ({partition}::integer IS NULL OR b."Partition" = {partition})
             ORDER BY request.ordinal
             """)).ToListAsync(token);
@@ -177,7 +177,7 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
 
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<int>("""
-            SELECT CAST(count(*) AS integer) AS "Value" FROM "Nodes"
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_node"
             WHERE "LeaseUntil" >= floor(extract(epoch from statement_timestamp()) * 1000)::bigint
             """).SingleAsync(token);
 
@@ -207,7 +207,7 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
     internal override Task<List<WorkerRoot>> ReadRootsAsync(KernelDb db, int? partition, string[] actors, string[] references,
         CancellationToken token) =>
         db.Database.SqlQuery<WorkerRoot>($"""
-            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "FoundationRootBirths"
+            SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "elsa_engine_root"
             WHERE ({partition} IS NULL OR "Partition" = {partition}) AND "Creation" = 1
                 AND ("Actor" IN (SELECT value FROM json_each({Json.Write(actors)}))
                     OR "Reference" IN (SELECT value FROM json_each({Json.Write(references)})))
@@ -216,23 +216,23 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
     internal override Task<int> MarkAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
+            UPDATE "elsa_engine_message" SET "Seen" = {epoch}, "Trial" = CASE WHEN {trial} THEN {epoch} ELSE "Trial" END
             WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {scope}
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)})) AND "EventMatch" IS NULL AND NOT "Done"
             """, token);
 
     internal override Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
         db.Database.SqlQuery<long>($"""
-            SELECT i."Revision" AS "Value" FROM "Instances" i JOIN "FoundationRootBirths" b
+            SELECT i."Revision" AS "Value" FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                 ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
                 AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
                 AND (i."Status" = {(int)InstanceStatus.Finished} OR
                     i."Status" IN ({(int)InstanceStatus.Cancelled}, {(int)InstanceStatus.Faulted})
-                        AND instr(i."State", {RootState.Prefix}) = 1 AND i."FoundationParkAt" IS NULL)
-                AND i."FoundationTerminalAt" IS NOT NULL
-                AND i."FoundationTerminalRevision" = i."Revision"
+                        AND instr(i."State", {RootState.Prefix}) = 1 AND i."ParkAt" IS NULL)
+                AND i."TerminalAt" IS NOT NULL
+                AND i."TerminalRevision" = i."Revision"
             """).ToListAsync(token);
 
     // BindWorkerRootsAsync refuses every store but PostgreSQL before it reads.

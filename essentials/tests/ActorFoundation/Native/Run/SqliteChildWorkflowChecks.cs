@@ -72,8 +72,8 @@ internal static class SqliteChildWorkflowChecks
                 row => row is { Status: InstanceStatus.Running, Children: not null });
             await using var db = Open();
             var childId = await EventuallyAsync(service, () => db.Database.SqlQuery<string>($"""
-                SELECT "FoundationReference" AS "Value" FROM "Instances"
-                WHERE "Parent" = {waiting!.Actor.Id} AND "FoundationTenant" = {tenant.Tenant}
+                SELECT "Reference" AS "Value" FROM "elsa_engine_actor"
+                WHERE "Parent" = {waiting!.Actor.Id} AND "Tenant" = {tenant.Tenant}
                 """).SingleOrDefaultAsync(token), value => value is not null);
             var childRef = new Contract.ActorRef(childId!);
             var child = await EventuallyAsync(service, () => store.ReadFirstRootAsync(tenant.Tenant, childRef.Id, token),
@@ -169,7 +169,7 @@ internal static class SqliteChildWorkflowChecks
             var cancelled = await WaitAsync(raceChild, row => row.Status == InstanceStatus.Cancelled);
             var endedRace = await WaitAsync(raceParent, row => row is { Status: InstanceStatus.Finished, Children: null });
             Check(await db.Database.SqlQuery<int>($"""
-                SELECT CAST(count(*) AS integer) AS "Value" FROM "Messages" WHERE "Target" = {endedRace.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
+                SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {endedRace.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
                 """).SingleAsync(token) == 0, "an ended parent settles each final notice in the commit that removes its child");
             Check(cancelled.Revision == 2 && endedRace.Revision == 2, "the losing child cancels and its final notice closes the terminal registry without a new revision");
 
@@ -212,9 +212,9 @@ internal static class SqliteChildWorkflowChecks
             var earlyNotice = await WaitAsync(earlyParent, row => row.Revision == 2);
             Check(earlyChild.Parent == earlyRegistered.Actor.Id && earlyNotice is { Status: InstanceStatus.Running, Children: not null } &&
                 await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Messages"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_message"
                         WHERE "Target" = {earlyChild.Actor.Id} AND "InboxScope" = 0 AND "Done"
-                            AND "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                            AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
                     """).SingleAsync(token), "a fault in the child's creator turn retains its creator and commits a non-final parent notice");
             var creatorPark = await ChildBirthProofChecks.ReadBirthAsync(Open, tenant, earlyParent, earlyChildRef, 1, token);
             if (protection is not null)
@@ -236,7 +236,7 @@ internal static class SqliteChildWorkflowChecks
             await WaitAsync(bulkParent, row => row is { Status: InstanceStatus.Cancelled, Children: null });
             await WaitAsync(lastChild, row => row.Status == InstanceStatus.Cancelled);
             Check(await db.Database.SqlQuery<long>($"""
-                SELECT count(*) AS "Value" FROM "FoundationRootChildCascades" WHERE "Reference" = {bulkParent.Id}
+                SELECT count(*) AS "Value" FROM "elsa_engine_child_cascade" WHERE "Reference" = {bulkParent.Id}
                 """).SingleAsync(token) == 0, "the persisted second cascade page reaches its last live child and closes the ledger");
 
             var endedParent = await StartAsync("parent", "ended-with-child");
@@ -296,7 +296,7 @@ internal static class SqliteChildWorkflowChecks
             }
 
             async Task<Contract.ActorRef> ReferenceAsync(CreationAddress exact) => new(await db.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "FoundationRootBirths" WHERE "Actor" = {exact.Id} AND "Tenant" = {tenant.Tenant}
+                SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {exact.Id} AND "Tenant" = {tenant.Tenant}
                 """).SingleAsync(token));
 
             async Task<EfStore.RootImage> WaitAsync(Contract.ActorRef target, Func<EfStore.RootImage, bool> ready) =>

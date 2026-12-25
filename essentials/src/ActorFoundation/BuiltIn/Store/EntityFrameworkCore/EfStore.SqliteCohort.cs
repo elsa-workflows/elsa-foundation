@@ -15,8 +15,8 @@ public sealed partial class EfStore
     internal static string SqliteCohortDecisions(string[] actors, long[] revisions) =>
         Json.Write(actors.Zip(revisions, (actor, revision) => new { Actor = actor, Revision = revision }).ToArray());
 
-    private const string SqliteCohortSource = "\"Messages\" INDEXED BY \"IX_FoundationRootInbox_CohortGroups\"";
-    private const string SqliteCohortSpareSource = "\"Messages\" INDEXED BY \"IX_FoundationRootInbox_CohortSequence\"";
+    private const string SqliteCohortSource = "\"elsa_engine_message\" INDEXED BY \"IX_elsa_engine_message_CohortGroups\"";
+    private const string SqliteCohortSpareSource = "\"elsa_engine_message\" INDEXED BY \"IX_elsa_engine_message_CohortSequence\"";
 
     internal static FormattableString SqliteCohortCandidates(List<CohortFence> windows, int limit) => FormattableStringFactory.Create(
         $"""

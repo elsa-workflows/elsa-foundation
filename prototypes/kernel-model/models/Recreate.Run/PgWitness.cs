@@ -33,7 +33,7 @@ internal static class PgWitness
         await pgStore.AddAsync(new(request.WireId, new("0/unrelated"), "collision"));
         // Ordinary namesakes coexist. Collision must use the exact trusted creator origin.
         await using var collision = data.CreateCommand("""
-            INSERT INTO "Messages" ("InboxScope","Id","Partition","Target","Kind","Due","Seen","Attempts","Trial","Done")
+            INSERT INTO "elsa_engine_message" ("InboxScope","Id","Partition","Target","Kind","Due","Seen","Attempts","Trial","Done")
             VALUES (9223372036854775807,$1,0,'0/unrelated','collision',0,0,0,0,false)
             """);
         collision.Parameters.AddWithValue(request.WireId);
@@ -84,7 +84,7 @@ internal static class PgWitness
         await AdverseChecks.Run("PostgreSQL", pgStore, pg);
         async Task<int> StoredBytes(string actor)
         {
-            await using var bytes=data.CreateCommand("""SELECT octet_length("State") FROM "Instances" WHERE "Id"=$1""");
+            await using var bytes=data.CreateCommand("""SELECT octet_length("State") FROM "elsa_engine_actor" WHERE "Id"=$1""");
             bytes.Parameters.AddWithValue(actor);return Convert.ToInt32(await bytes.ExecuteScalarAsync());
         }
         await KeyedMetadataChecks.Run("PostgreSQL",pgStore,pg,WaitUntil,()=>workerMeter.Trips,StoredBytes);

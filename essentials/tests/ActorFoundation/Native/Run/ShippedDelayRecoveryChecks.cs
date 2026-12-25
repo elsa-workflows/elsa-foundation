@@ -496,17 +496,17 @@ internal static class ShippedDelayRecoveryChecks
                     FoundationSelfSend.Create(timer.Actor, 1, key, Immediate, null));
                 if (postgres)
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
+                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
                             "Done", "Seen", "Attempts", "Trial", "JobGeneration")
                         VALUES ({wire.Id}, {wire.InboxScope}, 0, {timer.Actor}, {wire.Kind}, {wire.Sender}, {wire.Payload}, 0,
                             false, 0, 0, 0, 0)
                         """, token);
                 else
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due", "Seq",
+                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due", "Seq",
                             "Done", "Seen", "Attempts", "Trial", "JobGeneration")
                         VALUES ({wire.Id}, {wire.InboxScope}, 0, {timer.Actor}, {wire.Kind}, {wire.Sender}, {wire.Payload}, 0,
-                            (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages"), 0, 0, 0, 0, 0)
+                            (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), 0, 0, 0, 0, 0)
                         """, token);
 
                 var actor = new PublicActor([new NativeExecutionModel(serving.Registry)]);
@@ -547,7 +547,7 @@ internal static class ShippedDelayRecoveryChecks
                     (await cold.ReadJournalOfAsync(0, timer.Actor, 0, token)).Any(entry => entry.Revision == -1 && entry.Entries == """["delete"]"""),
                     "the terminal root retires with its deletion marker and no private timer");
                 return await db.Database.SqlQuery<long>($"""
-                    SELECT "FoundationTerminalAt" AS "Value" FROM "Instances" WHERE "Id" = {timer.Actor}
+                    SELECT "TerminalAt" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {timer.Actor}
                     """).SingleAsync(token);
             }
 
@@ -581,8 +581,8 @@ internal static class ShippedDelayRecoveryChecks
             Task<long> EpochAsync() => db.Partitions.AsNoTracking().Select(row => row.Epoch).SingleAsync(token);
 
             Task<PhysicalTimer?> FindTimerAsync(string actor, string id) => db.Database.SqlQuery<PhysicalTimer>($"""
-                SELECT "Due", "Seq" AS "Sequence", "Done", "FoundationKeptBy" AS "KeptBy"
-                FROM "Messages" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} AND "Id" = {id}
+                SELECT "Due", "Seq" AS "Sequence", "Done", "KeptBy"
+                FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} AND "Id" = {id}
                 """).SingleOrDefaultAsync(token);
 
             async Task<T> UntilAsync<T>(Func<Task<T?>> read) where T : class

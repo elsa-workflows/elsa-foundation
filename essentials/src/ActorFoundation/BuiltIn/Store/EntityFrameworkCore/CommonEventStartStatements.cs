@@ -17,27 +17,27 @@ internal abstract class CommonEventStartStatements : EventStartStatements
 
     internal override Task<int> DeleteStartAsync(KernelDb db, string tenant, string key, string wait, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationPublicEventStarts" WHERE "Tenant" = {tenant} AND "Key" = {key} AND "Wait" = {wait}
+            DELETE FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {tenant} AND "Key" = {key} AND "Wait" = {wait}
             """, token);
 
     internal override Task<int> UpsertStartAsync(KernelDb db, string tenant, string key, string wait, string start, long retainedFrom, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationPublicEventStarts"
+            INSERT INTO "elsa_engine_event_start_wait"
                 ("Tenant", "Key", "Wait", "Incarnation", "Start", "RetainFrom", "CatchAfter", "CatchThrough")
             VALUES ({tenant}, {key}, {wait}, {Guid.NewGuid().ToString("N")}, {start}, {retainedFrom}, 0,
-                coalesce((SELECT p."Ordinal" FROM "FoundationPublicEventPublications" p
+                coalesce((SELECT p."Ordinal" FROM "elsa_engine_event_publication" p
                     WHERE p."Tenant" = {tenant} AND p."Key" = {key} ORDER BY p."Ordinal" DESC LIMIT 1), 0))
             ON CONFLICT ("Tenant", "Key", "Wait") DO UPDATE
                 SET "Incarnation" = excluded."Incarnation", "Start" = excluded."Start", "RetainFrom" = excluded."RetainFrom",
                     "CatchAfter" = excluded."CatchAfter", "CatchThrough" = excluded."CatchThrough"
-                WHERE "FoundationPublicEventStarts"."Start" <> excluded."Start"
+                WHERE "elsa_engine_event_start_wait"."Start" <> excluded."Start"
             """, token);
 
     internal override Task<CaptureQuote> QuoteCaptureAsync(KernelDb db, string tenant, string key, int available, CancellationToken token)
     {
         FormattableString query = $"""
             WITH candidates AS MATERIALIZED (
-                SELECT /*start-bytes*/ AS "Bytes" FROM "FoundationPublicEventStarts"
+                SELECT /*start-bytes*/ AS "Bytes" FROM "elsa_engine_event_start_wait"
                 WHERE "Tenant" = {tenant} AND "Key" = {key}
                 ORDER BY "Wait" LIMIT {available + 1}
             )
@@ -52,10 +52,10 @@ internal abstract class CommonEventStartStatements : EventStartStatements
     internal override Task<int> CaptureTargetsAsync(KernelDb db, string tenant, string key, string eventId, string publication,
         string? payload, bool escaped, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationPublicEventTargets"
+            INSERT INTO "elsa_engine_event_target"
                 ("Tenant", "Publication", "Registration", "Key", "Wait", "EventId", "Start", "Payload", "PayloadEscaped")
             SELECT "Tenant", {publication}, "Incarnation", "Key", "Wait", {DurableKeyJson.Write(eventId)}, "Start", CAST({payload} AS TEXT), {escaped}
-            FROM "FoundationPublicEventStarts"
+            FROM "elsa_engine_event_start_wait"
             WHERE "Tenant" = {tenant} AND "Key" = {key}
             ORDER BY "Wait"
             """, token);
@@ -65,7 +65,7 @@ internal abstract class CommonEventStartStatements : EventStartStatements
     {
         FormattableString query = $"""
             SELECT t."Registration", t."Key", t."Wait", t."EventId", t."Start", t."Payload", t."PayloadEscaped"
-            FROM "FoundationPublicEventTargets" t
+            FROM "elsa_engine_event_target" t
             WHERE t."Tenant" = {tenant} AND t."Publication" = {publication} AND t."Reference" IS NULL
                 /*selected-registrations*/
             ORDER BY t."Wait"
@@ -80,19 +80,19 @@ internal abstract class CommonEventStartStatements : EventStartStatements
 
     internal override Task<Issuer?> ReadIssuerAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQuery<Issuer>($"""
-            SELECT "Key", "Partitions" FROM "FoundationRootIssuer"
+            SELECT "Key", "PartitionCount" FROM "elsa_engine_reference_issuer"
             """).SingleOrDefaultAsync(token);
 
     internal override Task<bool> HasMatchAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventStarts" WHERE "Tenant" = {tenant} AND "Key" = {key}) AS "Value"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {tenant} AND "Key" = {key}) AS "Value"
             """).SingleAsync(token);
 
     internal override Task<List<MatchCandidate>> ReadMatchPageAsync(KernelDb db, string tenant, string key, string? after, CancellationToken token)
     {
         FormattableString select = $"""
             SELECT "Wait", "Incarnation" AS "Registration", CAST(/*template-bytes*/ AS BIGINT) AS "TemplateBytes"
-            FROM "FoundationPublicEventStarts"
+            FROM "elsa_engine_event_start_wait"
             WHERE "Tenant" = {tenant} AND "Key" = {key} AND "Wait" > {after ?? ""}
             ORDER BY "Wait" LIMIT {InMemoryStore.ParkPageLimit}
             """;
@@ -106,11 +106,11 @@ internal abstract class CommonEventStartStatements : EventStartStatements
         var packed = Json.Write(waits);
         FormattableString write = $"""
             WITH selected AS (/*selected-waits*/)
-            INSERT INTO "FoundationPublicEventTargets"
+            INSERT INTO "elsa_engine_event_target"
                 ("Tenant", "Publication", "Registration", "Key", "Wait", "EventId", "Start", "Payload", "PayloadEscaped")
             SELECT r."Tenant", {publication.Occurrence}, r."Incarnation", r."Key", r."Wait", {DurableKeyJson.Write(publication.EventId)},
                 r."Start", CAST({text} AS TEXT), {escaped}
-            FROM selected JOIN "FoundationPublicEventStarts" r
+            FROM selected JOIN "elsa_engine_event_start_wait" r
                 ON r."Tenant" = {publication.Tenant} AND r."Key" = {publication.Key} AND r."Wait" = selected.value
             WHERE true
             ON CONFLICT ("Tenant", "Publication", "Registration") DO NOTHING
@@ -124,7 +124,7 @@ internal abstract class CommonEventStartStatements : EventStartStatements
     internal override Task<CatchUpKey?> FindCatchUpAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQuery<CatchUpKey>($"""
             SELECT "Tenant", "Key", "Wait", "Incarnation" AS "Registration"
-            FROM "FoundationPublicEventStarts" WHERE "CatchAfter" < "CatchThrough"
+            FROM "elsa_engine_event_start_wait" WHERE "CatchAfter" < "CatchThrough"
             ORDER BY "Tenant", "Key", "Wait" LIMIT 1
             """).SingleOrDefaultAsync(token);
 
@@ -133,12 +133,12 @@ internal abstract class CommonEventStartStatements : EventStartStatements
         db.Database.SqlQuery<CatchUpStep>($"""
             WITH registration AS MATERIALIZED (
                 SELECT "Incarnation" AS "Registration", "CatchAfter" AS "After", "CatchThrough" AS "Through", "RetainFrom"
-                FROM "FoundationPublicEventStarts" WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key}
+                FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key}
                     AND "Wait" = {target.Wait} AND "Incarnation" = {target.Registration}
                     AND "CatchAfter" < "CatchThrough"
             ), page AS MATERIALIZED (
                 SELECT p."Ordinal", p."KeepUntil", p."CleanupAt", p."Occurrence"
-                FROM "FoundationPublicEventPublications" p, registration r
+                FROM "elsa_engine_event_publication" p, registration r
                 WHERE p."Tenant" = {target.Tenant} AND p."Key" = {target.Key}
                     AND p."Ordinal" > r."After" AND p."Ordinal" <= r."Through"
                 ORDER BY p."Ordinal" LIMIT {InMemoryStore.ParkPageLimit}
@@ -154,18 +154,18 @@ internal abstract class CommonEventStartStatements : EventStartStatements
 
     internal override Task<int> CaptureCatchUpAsync(KernelDb db, CatchUpKey target, long? ordinal, string registration, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationPublicEventTargets"
+            INSERT INTO "elsa_engine_event_target"
                 ("Tenant", "Publication", "Registration", "Key", "Wait", "EventId", "Start", "Payload", "PayloadEscaped")
             SELECT p."Tenant", p."Occurrence", r."Incarnation", p."Key", r."Wait", p."EventId", r."Start", p."Payload", p."PayloadEscaped"
-            FROM "FoundationPublicEventPublications" p
-            JOIN "FoundationPublicEventStarts" r ON r."Tenant" = p."Tenant" AND r."Key" = p."Key"
+            FROM "elsa_engine_event_publication" p
+            JOIN "elsa_engine_event_start_wait" r ON r."Tenant" = p."Tenant" AND r."Key" = p."Key"
             WHERE p."Tenant" = {target.Tenant} AND p."Key" = {target.Key} AND p."Ordinal" = {ordinal}
                 AND r."Wait" = {target.Wait} AND r."Incarnation" = {registration}
             """, token);
 
     internal override Task<int> AdvanceCatchUpAsync(KernelDb db, CatchUpKey target, string registration, long? after, long? through, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationPublicEventStarts" SET "CatchAfter" = {through}
+            UPDATE "elsa_engine_event_start_wait" SET "CatchAfter" = {through}
             WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key} AND "Wait" = {target.Wait} AND "Incarnation" = {registration}
                 AND "CatchAfter" = {after}
             """, token);
@@ -189,7 +189,7 @@ internal sealed class PostgresEventStartStatements : CommonEventStartStatements
     {
         var references = starts.Select(start => start.Reference).ToArray();
         RequireWritten(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
                 SELECT {tenant}, item.reference, item.actor, item.partition, 1, item.creator, item.fingerprint
                 FROM unnest({references}::text[], {starts.Select(s => s.Actor.Id).ToArray()}::text[],
                     {starts.Select(s => s.Actor.Partition).ToArray()}::integer[], {starts.Select(s => s.Creator.Id).ToArray()}::text[],
@@ -199,7 +199,7 @@ internal sealed class PostgresEventStartStatements : CommonEventStartStatements
         // WITH ORDINALITY gives each creator the earlier sequence, without a database round trip per target.
         var messages = starts.SelectMany(start => new[] { (start.Actor, Input: start.Creator), (start.Actor, Input: start.Event) }).ToArray();
         RequireWritten(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Done","Seen",
+                INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Done","Seen",
                     "Attempts","Trial","JobGeneration","KeepUntil","ReplyTo")
                 SELECT item.id, item.scope, item.actor, item.partition, item.kind, 0, item.payload, item.header, false, 0, 0, 0, 0, item.keep, item.reply
                 FROM unnest({messages.Select(m => m.Input.Id).ToArray()}::text[], {messages.Select(m => m.Input.Scope).ToArray()}::bigint[],
@@ -210,7 +210,7 @@ internal sealed class PostgresEventStartStatements : CommonEventStartStatements
                 WITH ORDINALITY AS item(id, scope, actor, partition, kind, header, payload, keep, reply, position) ORDER BY item.position
                 """, token) == messages.Length);
         RequireWritten(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationPublicEventTargets" target SET "Reference" = item.reference
+                UPDATE "elsa_engine_event_target" target SET "Reference" = item.reference
                 FROM unnest({starts.Select(s => s.Registration).ToArray()}::text[], {references}::text[]) AS item(registration, reference)
                 WHERE target."Tenant" = {tenant} AND target."Publication" = {publication} AND target."Registration" = item.registration
                     AND target."Reference" IS NULL
@@ -237,14 +237,14 @@ internal sealed class SqliteEventStartStatements : CommonEventStartStatements
         foreach (var start in starts)
         {
             RequireWritten(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
                 VALUES ({tenant}, {start.Reference}, {start.Actor.Id}, {start.Actor.Partition}, 1, {start.Creator.Id}, {start.Fingerprint})
                 """, token) == 1);
             // Both messages name the same life. The creator gets the earlier sequence.
             await EnqueueAsync(start.Creator);
             await EnqueueAsync(start.Event);
             RequireWritten(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationPublicEventTargets" SET "Reference" = {start.Reference}
+                UPDATE "elsa_engine_event_target" SET "Reference" = {start.Reference}
                 WHERE "Tenant" = {tenant} AND "Publication" = {publication} AND "Registration" = {start.Registration} AND "Reference" IS NULL
                 """, token) == 1);
 

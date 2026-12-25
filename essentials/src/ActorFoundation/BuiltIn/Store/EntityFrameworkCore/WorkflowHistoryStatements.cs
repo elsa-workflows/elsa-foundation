@@ -57,12 +57,12 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         var encodedDefinition = definition is null ? null : EncodeListFilter(DurableKeyJson.Write(new KeyValuePair<string, string>("definition", definition)));
         var rows = await db.Database.SqlQuery<RootWorkflowHistoryRow>(WithHistoryFormat(projectionVersion, $"""
             WITH kernel AS (
-                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "elsa_engine_store_version" WHERE "Id" = {StoreVersionEntity.MarkerId}
             ), format AS (
                 /*history-format*/
             ), page AS (
                 SELECT l."Reference", l."Status", l."Header", h."UpdatedAt"
-                FROM "FoundationWorkflowHistory" h JOIN "FoundationActorList" l USING ("Tenant", "Reference")
+                FROM "FoundationWorkflowHistory" h JOIN "elsa_engine_actor_list" l USING ("Tenant", "Reference")
                 WHERE h."Tenant" = {tenant}
                     AND EXISTS (SELECT 1 FROM format WHERE "Version" = {projectionVersion})
                     AND EXISTS (SELECT 1 FROM kernel WHERE "StoreSchema" = {expected.StoreSchema}
@@ -145,7 +145,7 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
                 var sql = """
                     /* sqlite-root-workflow-history */
                     SELECT h."Reference", l."Status", l."Header", h."UpdatedAt"
-                    FROM "FoundationWorkflowHistory" h JOIN "FoundationActorList" l USING ("Tenant", "Reference")
+                    FROM "FoundationWorkflowHistory" h JOIN "elsa_engine_actor_list" l USING ("Tenant", "Reference")
                     WHERE h."Tenant" = {0} AND l."Type" COLLATE BINARY = {1}
                         AND ({2} IS NULL OR EXISTS (SELECT 1 FROM json_each(l."Labels") label
                             WHERE label.value COLLATE BINARY = {2}))

@@ -240,7 +240,7 @@ internal static class PostgresShippedFormatChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "Messages" WHERE "Target" = {actorId} AND NOT "Done"
+                SELECT count(*)::integer AS "Value" FROM "elsa_engine_message" WHERE "Target" = {actorId} AND NOT "Done"
                 """).SingleAsync(stop);
         }
 
@@ -296,16 +296,16 @@ internal static class PostgresShippedFormatChecks
             await using (var activity = await context.Database.BeginTransactionAsync(token))
             {
                 await context.Database.ExecuteSqlRawAsync("""
-                    LOCK TABLE "FoundationActorList", "Instances" IN ACCESS SHARE MODE;
-                    LOCK TABLE "Partitions", "FoundationRootIssuer", "FoundationRootBirths", "Subscriptions",
-                        "FoundationEventStartSlots", "FoundationPublicEventPublications" IN ROW EXCLUSIVE MODE;
+                    LOCK TABLE "elsa_engine_actor_list", "elsa_engine_actor" IN ACCESS SHARE MODE;
+                    LOCK TABLE "elsa_engine_partition", "elsa_engine_reference_issuer", "elsa_engine_root", "elsa_engine_subscription",
+                        "elsa_engine_event_start_slot", "elsa_engine_event_publication" IN ROW EXCLUSIVE MODE;
                     """, token);
                 using var restart = CancellationTokenSource.CreateLinkedTokenSource(token);
                 restart.CancelAfter(TimeSpan.FromSeconds(10));
                 await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), restart.Token, Defaults.ServerPartitions);
                 Require(true, "same-version startup verifies the shipped store while active readers and writers hold its tables");
             }
-            await context.Database.ExecuteSqlRawAsync("""DELETE FROM "FoundationPublicEventHost" """, token);
+            await context.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_public_event_host" """, token);
             try
             {
                 await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
@@ -444,7 +444,7 @@ internal static class PostgresShippedFormatChecks
         await using var advance = await advancing.Database.BeginTransactionAsync(token);
         await TakeMigrationLockAsync(advancing, token);
         await advancing.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "KernelStoreVersions" SET "MessageProtocol" = {expected.MessageProtocol + 1}
+            UPDATE "elsa_engine_store_version" SET "MessageProtocol" = {expected.MessageProtocol + 1}
             WHERE "Id" = {expected.Id}
             """, token);
         var blocker = ((NpgsqlConnection)advancing.Database.GetDbConnection()).ProcessID;
@@ -477,8 +477,8 @@ internal static class PostgresShippedFormatChecks
     // What a migration that changes the format marker does first. It locks the marker table's store out of every pinned
     // operation: the advisory lock for those at READ COMMITTED, the marker row for those at a stricter level.
     private static Task TakeMigrationLockAsync(KernelDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
-        SELECT pg_advisory_xact_lock(48602346, ('"KernelStoreVersions"'::regclass::oid::bigint - 2147483648)::integer);
-        SELECT 1 FROM "KernelStoreVersions" FOR UPDATE;
+        SELECT pg_advisory_xact_lock(48602346, ('"elsa_engine_store_version"'::regclass::oid::bigint - 2147483648)::integer);
+        SELECT 1 FROM "elsa_engine_store_version" FOR UPDATE;
         """, token);
 
     // A pinned operation at READ COMMITTED and a migration exclude each other through the advisory format lock. The
@@ -566,7 +566,7 @@ internal static class PostgresShippedFormatChecks
             FoundationDispatchHeader = new(tenant, reference, header)
         };
         var turn = new TurnCommit(actor, row, null, [creator.InboxKey], [], [], [], [], "[]")
-            { FoundationHeader = header, RootCreator = admitted.RootCreator };
+            { Header = header, RootCreator = admitted.RootCreator };
         var batch = new CommitBatch(partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
 
         // The birth fingerprint omits the reply route. Drift after the poll must reach the full envelope comparison.
@@ -630,8 +630,8 @@ internal static class PostgresShippedFormatChecks
         async Task<(int Receipts, int Births, int Messages)> CountAsync()
         {
             await using var db = open();
-            return (await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "FoundationRootReceipts" """).SingleAsync(token),
-                await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "FoundationRootBirths" """).SingleAsync(token),
+            return (await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "elsa_engine_start_receipt" """).SingleAsync(token),
+                await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "elsa_engine_root" """).SingleAsync(token),
                 await db.Messages.CountAsync(token));
         }
 

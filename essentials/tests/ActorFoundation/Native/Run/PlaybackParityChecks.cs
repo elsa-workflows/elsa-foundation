@@ -191,11 +191,11 @@ internal static partial class PlaybackChecks
                     "the start and the diagnostic row store one step each, and the steps are numbered without a gap");
                 RequireSteps(stored[2..], ExpectedSteps, step => rowStarts[step.Row], "the corpus");
                 var invalid = await db.Database.SqlQueryRaw<long>("""
-                    SELECT "Sequence" AS "Value" FROM "FoundationJournalPlaybackInvalid" ORDER BY "Sequence"
+                    SELECT "Sequence" AS "Value" FROM "elsa_engine_playback_gap" ORDER BY "Sequence"
                     """).ToArrayAsync(token);
                 Require(await db.Database.SqlQueryRaw<int>("""
                     SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "FoundationSequencedJournal" s
-                    JOIN "Journal" j ON j."Partition" = s."Partition" AND j."Position" = s."Position"
+                    JOIN "elsa_engine_journal" j ON j."Partition" = s."Partition" AND j."Position" = s."Position"
                     WHERE s."EntryBytes" <> octet_length(j."Entries")
                     """).SingleAsync(token) == 0, "each journal row records the size of its entries");
                 Require(invalid.Length == malformedDiagnostics.Length + 1 && invalid[0] == rowStarts[1] + 1,
@@ -207,13 +207,13 @@ internal static partial class PlaybackChecks
                 await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token))
                 {
                     var tail = await db.Database.SqlQueryRaw<ParityTail>("""
-                        SELECT s."Partition", s."Actor", (SELECT MAX(j."Position") FROM "Journal" j WHERE j."Partition" = s."Partition") AS "Position"
+                        SELECT s."Partition", s."Actor", (SELECT MAX(j."Position") FROM "elsa_engine_journal" j WHERE j."Partition" = s."Partition") AS "Position"
                         FROM "FoundationSequencedJournal" s ORDER BY s."Position" DESC LIMIT 1
                         """).SingleAsync(token);
                     var entries = ParityCorpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
                         .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal);
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
+                        INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries")
                         VALUES ({tail.Partition}, {tail.Position + 1}, {tail.Actor}, {1000L}, {entries})
                         """, token);
                     Require(await EfStore.WriteRootHistoryAsync(db, tail.Partition, tail.Position + 1, entries, token) == 1,
@@ -251,10 +251,10 @@ internal static partial class PlaybackChecks
         async Task<StoredStep[]> StepsAsync(KernelDb db)
         {
             var steps = await db.Database.SqlQueryRaw<StoredStep>("""
-                SELECT "Activity", "Ordinal", "Sequence", "CommitOrdinal", "Parent", "Observation" FROM "FoundationJournalPlayback" ORDER BY "Ordinal"
+                SELECT "Activity", "Ordinal", "Sequence", "CommitOrdinal", "Parent", "Observation" FROM "elsa_engine_playback_activity" ORDER BY "Ordinal"
                 """).ToArrayAsync(token);
             var scopes = await db.Database.SqlQueryRaw<StoredScope>("""
-                SELECT "Activity", "Scope", "Ordinal", "Sequence", "Known" FROM "FoundationJournalPlaybackScopes"
+                SELECT "Activity", "Scope", "Ordinal", "Sequence", "Known" FROM "elsa_engine_playback_scope"
                 """).ToArrayAsync(token);
             Require(scopes.Where(member => member.Known == 1).GroupBy(member => member.Scope).All(scope =>
                     scope.OrderBy(member => member.Sequence).Select((member, index) => member.Ordinal == index).All(numbered => numbered)),

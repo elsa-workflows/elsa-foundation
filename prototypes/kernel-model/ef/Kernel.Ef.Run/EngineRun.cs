@@ -611,7 +611,7 @@ static class EngineRun
         // An UPDATE that sets a row to the values it has: does the driver report it as one row?
         await target.ResetAsync(2);
         await using var db = create();
-        var unchanged = await db.Database.ExecuteSqlRawAsync(target.Quote("""UPDATE "Partitions" SET "Position" = "Position" WHERE "Id" = 0"""));
+        var unchanged = await db.Database.ExecuteSqlRawAsync(target.Quote("""UPDATE "elsa_engine_partition" SET "Position" = "Position" WHERE "Id" = 0"""));
         Console.WriteLine($"an UPDATE that changes no value reports {unchanged} row(s)");
         return ok && unchanged == 1 ? 0 : 1;
     }
@@ -676,7 +676,7 @@ static class EngineRun
     {
         if (target.Engine == "sqlite")
         {
-            var seq = await db.Database.SqlQueryRaw<long>("""SELECT COALESCE(MAX("Seq"), 0) AS "Value" FROM "Messages" """).SingleAsync();
+            var seq = await db.Database.SqlQueryRaw<long>("""SELECT COALESCE(MAX("Seq"), 0) AS "Value" FROM "elsa_engine_message" """).SingleAsync();
             foreach (var entry in db.ChangeTracker.Entries<MessageEntity>()) entry.Entity.Seq = ++seq;
         }
         await db.SaveChangesAsync();
@@ -992,9 +992,9 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
         var transaction = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlRawAsync(engine switch
         {
-            "sqlserver" => $"""SELECT 1 FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {partition}""",
-            "sqlite" => $"""UPDATE "Partitions" SET "Owner" = "Owner" WHERE "Id" = {partition}""",
-            _ => Quote($"""SELECT 1 FROM "Partitions" WHERE "Id" = {partition} FOR UPDATE"""),
+            "sqlserver" => $"""SELECT 1 FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {partition}""",
+            "sqlite" => $"""UPDATE "elsa_engine_partition" SET "Owner" = "Owner" WHERE "Id" = {partition}""",
+            _ => Quote($"""SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = {partition} FOR UPDATE"""),
         });
         return new Held(db, transaction);
     }

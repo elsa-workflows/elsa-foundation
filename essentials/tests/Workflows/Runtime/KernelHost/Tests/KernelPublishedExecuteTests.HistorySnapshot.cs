@@ -166,7 +166,7 @@ public sealed partial class KernelPublishedExecuteTests
                     SELECT l."Status", l."EndedAt" IS NOT NULL AS "Ended", l."TerminalRevision", l."Header", l."Type"::text AS "Type",
                         l."Labels"::text AS "Labels", l."ParkAt", l."ParkFault", h."Revision" AS "HistoryRevision",
                         h."UpdatedAt" IS NOT NULL AS "HistoryUpdated", h."UpdatedAt" = l."EndedAt" AS "HistoryAtEnd"
-                    FROM "FoundationActorList" l LEFT JOIN "FoundationWorkflowHistory" h USING ("Tenant", "Reference")
+                    FROM "elsa_engine_actor_list" l LEFT JOIN "FoundationWorkflowHistory" h USING ("Tenant", "Reference")
                     ORDER BY l."Labels"::text, l."Status") r
                 """, connection);
             await using var reader = await rows.ExecuteReaderAsync(token);

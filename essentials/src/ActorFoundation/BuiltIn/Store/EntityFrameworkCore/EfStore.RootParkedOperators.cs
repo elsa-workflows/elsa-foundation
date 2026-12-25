@@ -81,13 +81,13 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision}
+                UPDATE "elsa_engine_actor" SET "Revision" = {JournalRevision}, "WriteRevision" = {JournalRevision}
                 WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
                     AND "Status" = {(int)InstanceStatus.Running} AND NOT "Retired" AND "Suspended" = {Suspended}
-                    AND "FoundationParkAt" IS NULL AND "FoundationParkRevision" IS NULL
-                    AND "FoundationTerminalAt" IS NULL AND "FoundationTerminalRevision" IS NULL
-                    AND "FoundationTenant" = {Root.Tenant} AND "FoundationReference" = {Root.Reference}
-                    AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Tenant" = {Root.Tenant}
+                    AND "ParkAt" IS NULL AND "ParkRevision" IS NULL
+                    AND "TerminalAt" IS NULL AND "TerminalRevision" IS NULL
+                    AND "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
+                    AND EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Tenant" = {Root.Tenant}
                         AND "Reference" = {Root.Reference} AND "Actor" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Creation" = 1)
                 """, token);
             if (updated == 1) await WriteRootListAsync(db, Root.Actor, null, token);
@@ -122,12 +122,12 @@ public sealed partial class EfStore
 
     // The latest Open starts a new retry budget, including when the operation ID has been reused.
     private static string ParkProtectionRefusalsSql(string actor, string partition, string before, string matchesRefusal) => $$$"""
-        SELECT count(DISTINCT r."Revision") AS "Value" FROM "Journal" r
-        WHERE r."Instance" = {{{actor}}} AND r."Partition" = {{{partition}}} AND r."Revision" < {{{before}}}
+        SELECT count(DISTINCT r."Revision") AS "Value" FROM "elsa_engine_journal" r
+        WHERE r."Actor" = {{{actor}}} AND r."Partition" = {{{partition}}} AND r."Revision" < {{{before}}}
             AND r.{{{RootOutcomeEntry}}} AND {{{matchesRefusal}}}
             AND r."Revision" > (
-                SELECT max(j."Revision") FROM "Journal" j
-                WHERE j."Instance" = {{{actor}}} AND j."Partition" = {{{partition}}} AND j."Revision" < {{{before}}}
+                SELECT max(j."Revision") FROM "elsa_engine_journal" j
+                WHERE j."Actor" = {{{actor}}} AND j."Partition" = {{{partition}}} AND j."Revision" < {{{before}}}
                     AND j.{{{RootOutcomeEntry}}} AND j."Entries" LIKE '{{"Outcome":"clearing",%'
             )
         """;

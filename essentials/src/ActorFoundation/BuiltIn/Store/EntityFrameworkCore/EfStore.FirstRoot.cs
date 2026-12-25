@@ -151,7 +151,7 @@ public sealed partial class EfStore
 
     internal static FormattableString AddRootWire(FormattableString sql, byte[]? wire) =>
         FormattableStringFactory.Create(
-            sql.Format.Replace("/*root-wire*/", $$""" "FoundationStateWire" = {{{sql.ArgumentCount}}}, """, StringComparison.Ordinal),
+            sql.Format.Replace("/*root-wire*/", $$""" "StateWire" = {{{sql.ArgumentCount}}}, """, StringComparison.Ordinal),
             [.. sql.GetArguments(), wire]);
 
     // The exact stable-body row content. Jobs count as in MeasureRootContentAsync; only a job-protocol set writes them.
@@ -182,12 +182,12 @@ public sealed partial class EfStore
         CancellationToken cancellationToken)
     {
         FormattableString query = $"""
-            SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."FoundationHeader" AS "Header",
-                i."History", i."Status", i."Suspended", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationTerminalAt" AS "TerminalAt",
+            SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."Header",
+                i."History", i."Status", i."Suspended", i."TerminalRevision", i."TerminalAt",
                 /*root-read-clock*/ AS "AsOf",
                 i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt", i."Parent", i."Children"
-            FROM "Instances" i JOIN "FoundationRootBirths" b ON b."Reference" = i."FoundationReference"
-                AND /*root-actor-address*/ AND b."Tenant" = i."FoundationTenant"
+            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b ON b."Reference" = i."Reference"
+                AND /*root-actor-address*/ AND b."Tenant" = i."Tenant"
             WHERE /*root-tenant*/ = {tenant} AND /*root-reference*/ = {reference}
                 AND i."Partition" = b."Partition" AND NOT i."Retired"
             """;

@@ -68,13 +68,13 @@ internal static partial class KernelAuthoredEventChecks
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 var address = await db.Database.SqlQuery<string>($"""
-                    SELECT "Actor" AS "Value" FROM "FoundationRootBirths"
+                    SELECT "Actor" AS "Value" FROM "elsa_engine_root"
                     WHERE "Tenant" = {scope.Tenant} AND "Reference" = {author.Id} AND "Creation" = 1
                     """).SingleAsync(token);
                 var key = scope.Tenant + "_dead-letter";
                 var now = db.Database.IsNpgsql() ? await RootAdmissionStatements.For(db).ReadClockAsync(db, token) :
                     await SqliteRootAdmission.ReadClockAsync(db, token);
-                var publication = new EventRow(key, "~" + id, "an exact \"Event\" body\0after NUL", 0) { FoundationTenant = scope.Tenant };
+                var publication = new EventRow(key, "~" + id, "an exact \"Event\" body\0after NUL", 0) { Tenant = scope.Tenant };
                 var ticket = RootPublicEventTicket.Authored(publication, new(id, new(address), Kinds.Publish), now - 1000);
                 if (db.Database.IsNpgsql())
                 {
@@ -83,7 +83,7 @@ internal static partial class KernelAuthoredEventChecks
                 }
                 await ticket.EnqueueAsync(db, token);
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope}
+                    UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope}
                     """, token) != 1) throw new InvalidOperationException("Could not exhaust the initial publication ticket.");
                 await transaction.CommitAsync(token);
                 return ticket;
@@ -105,8 +105,8 @@ internal static partial class KernelAuthoredEventChecks
                     stored.KeepUntil > ticket.Author!.AcceptedAt + (long)TimeSpan.FromMinutes(59).TotalMilliseconds,
                     "the original ticket identity and exact body survive as a bounded dead letter off the author mailbox");
                 var materialized = await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventDispatch" WHERE "Occurrence" = {ticket.Occurrence}
-                        UNION ALL SELECT 1 FROM "FoundationPublicEventPublications" WHERE "Occurrence" = {ticket.Occurrence}) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" WHERE "Occurrence" = {ticket.Occurrence}
+                        UNION ALL SELECT 1 FROM "elsa_engine_event_publication" WHERE "Occurrence" = {ticket.Occurrence}) AS "Value"
                     """).SingleAsync(token);
                 Check(!materialized, "no Event or dispatch row appears when the initial publication never committed");
             }
@@ -115,7 +115,7 @@ internal static partial class KernelAuthoredEventChecks
                 .SingleAsync(message => message.Id == ticket.Id && message.InboxScope == RootPublicEventTicket.Scope, token);
 
             Task<short?> ReadKeptReasonAsync(KernelDb db, RootPublicEventTicket ticket) => db.Database.SqlQuery<short?>($"""
-                SELECT "FoundationKeptBy" AS "Value" FROM "Messages" WHERE "Id" = {ticket.Id} AND "InboxScope" = {RootPublicEventTicket.Scope}
+                SELECT "KeptBy" AS "Value" FROM "elsa_engine_message" WHERE "Id" = {ticket.Id} AND "InboxScope" = {RootPublicEventTicket.Scope}
                 """).SingleAsync(token);
 
             async Task UntilAsync(IAsyncDisposable activeOwner, Func<Task<bool>> condition)

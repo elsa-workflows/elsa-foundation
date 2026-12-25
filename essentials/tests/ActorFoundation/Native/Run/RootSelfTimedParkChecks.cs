@@ -88,7 +88,7 @@ internal static class RootSelfTimedParkChecks
                 // Install the ordinary Done footprint while no owner can have the timer buffered.
                 var settled = originals[1].Id;
                 Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Done" = {true}
+                    UPDATE "elsa_engine_message" SET "Done" = {true}
                     WHERE "Target" = {parked.Actor.Id} AND "Id" = {settled} AND "InboxScope" = {EfStore.RootSelfScope}
                         AND "EventMatch" IS NULL AND NOT "Done"
                     """, token) == 1, "the fixture leaves an ordinary Done timer in the store");
@@ -121,11 +121,11 @@ internal static class RootSelfTimedParkChecks
                     "the exact Retry is admitted by the new owner");
                 var running = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
                 var outsideKeep = await db.Database.SqlQuery<long>($"""
-                    SELECT "KeepUntil" AS "Value" FROM "Messages"
-                    WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'outside' AND "FoundationReleasedBy" = 1
+                    SELECT "KeepUntil" AS "Value" FROM "elsa_engine_message"
+                    WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'outside' AND "ReleasedBy" = 1
                     """).SingleAsync(token);
                 var commandKeep = await db.Database.SqlQuery<long>($"""
-                    SELECT "Until" AS "Value" FROM "FoundationOperatorReceipts" WHERE "Reference" = {root.Id}
+                    SELECT "Until" AS "Value" FROM "elsa_engine_operator_receipt" WHERE "Reference" = {root.Id}
                     """).SingleAsync(token);
                 Check(outsideKeep >= commandKeep + 30_000,
                     "Retry uses the shorter receipt for itself and the ordinary one-minute window for an unrelated restored delivery");
@@ -209,8 +209,8 @@ internal static class RootSelfTimedParkChecks
                     Mode: retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume)), selected, retry);
 
             Task<PhysicalTimer[]> TimersAsync(string actor) => db.Database.SqlQuery<PhysicalTimer>($"""
-                SELECT "Id", "Seq", "Due", "Done", "FoundationKeptBy" AS "KeptBy", "FoundationReleasedBy" AS "Released"
-                FROM "Messages" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} ORDER BY "Seq"
+                SELECT "Id", "Seq", "Due", "Done", "KeptBy", "ReleasedBy" AS "Released"
+                FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} ORDER BY "Seq"
                 """).ToArrayAsync(token);
 
             async Task<Worker> OwnAsync(string name)

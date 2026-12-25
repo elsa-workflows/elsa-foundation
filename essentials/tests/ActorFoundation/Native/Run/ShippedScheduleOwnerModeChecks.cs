@@ -99,13 +99,13 @@ internal static class ShippedScheduleOwnerModeChecks
         var scheduled = await CountControlsAsync();
         await using (var db = Open())
         {
-            await db.Database.ExecuteSqlRawAsync("""DELETE FROM "FoundationScheduleOwnerMode" WHERE "Singleton" = 1""", token);
+            await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_schedule_owner_mode" WHERE "Singleton" = 1""", token);
             if (postgres) await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
             else await sqlite!.InstallAsync(token);
 
             await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: false), "missing from the installed root store");
             await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: true), "missing from the installed root store");
-            var modes = await db.Database.SqlQueryRaw<long>("""SELECT count(*) AS "Value" FROM "FoundationScheduleOwnerMode" """).SingleAsync(token);
+            var modes = await db.Database.SqlQueryRaw<long>("""SELECT count(*) AS "Value" FROM "elsa_engine_schedule_owner_mode" """).SingleAsync(token);
             Check(modes == 0 && await CountControlsAsync() == scheduled, "a missing owner mode refuses either owner even after reinstall");
         }
 
@@ -140,7 +140,7 @@ internal static class ShippedScheduleOwnerModeChecks
         {
             await using var db = Open();
             return await db.Database.SqlQueryRaw<long>("""
-                SELECT (SELECT count(*) FROM "FoundationScheduleControls") + (SELECT count(*) FROM "FoundationScheduleRoots")
+                SELECT (SELECT count(*) FROM "elsa_engine_schedule_control") + (SELECT count(*) FROM "elsa_engine_schedule")
                     AS "Value"
                 """).SingleAsync(token);
         }

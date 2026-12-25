@@ -5,8 +5,8 @@ Relational stores for the Built-in Actor Foundation, using Entity Framework Core
 ## Run history rows
 
 The writer that appends a journal row also writes its history rows in the same transaction: the row's range in
-`FoundationSequencedJournal`, its first structural outcomes in `FoundationJournalPlayback`, the first malformed entry in
-`FoundationJournalPlaybackInvalid`, and the scope memberships in `FoundationJournalPlaybackScopes`. The host classifies the
+`FoundationSequencedJournal`, its first structural outcomes in `elsa_engine_playback_activity`, the first malformed entry in
+`elsa_engine_playback_gap`, and the scope memberships in `elsa_engine_playback_scope`. The host classifies the
 entries; the schema has no triggers. History is readable as soon as the run's commit lands. The owned commit, the typed
 first turn and inline promotion are the three writers.
 

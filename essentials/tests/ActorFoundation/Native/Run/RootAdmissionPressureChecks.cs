@@ -112,7 +112,7 @@ internal static class RootAdmissionPressureChecks
                 await using var blockedDb = Open();
                 await using var blockerWrite = await blockedDb.Database.BeginTransactionAsync(token);
                 await blockedDb.Database.ExecuteSqlInterpolatedAsync($"""
-                    SELECT 1 FROM "Instances" WHERE "FoundationReference" = {live.Id} FOR UPDATE
+                    SELECT 1 FROM "elsa_engine_actor" WHERE "Reference" = {live.Id} FOR UPDATE
                     """, token);
                 var first = CallAsync(target, "stalled-send", "work");
                 await CheckConcurrentBusyAsync(target, "busy-held-send", "work", first);

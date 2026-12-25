@@ -297,7 +297,7 @@ internal static class SqlitePreparedStartChecks
     {
         await using var db = Open(path);
         return await db.Database.SqlQuery<string?>($"""
-            SELECT "Executable" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
+            SELECT "Executable" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {reference}
             """).SingleAsync(token);
     }
 
@@ -305,9 +305,9 @@ internal static class SqlitePreparedStartChecks
     {
         await using var db = Open(path);
         return await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationRootBirths" b JOIN "Messages" m ON m."Id" = b."Creator"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" b JOIN "elsa_engine_message" m ON m."Id" = b."Creator"
                 WHERE b."Tenant" = {offer.Tenant} AND b."Reference" = {offer.Actor.Id} AND m."ReplyTo" IS NULL)
-                AND NOT EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts" WHERE "Reference" = {offer.Actor.Id}) AS "Value"
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_prepared_start" WHERE "Reference" = {offer.Actor.Id}) AS "Value"
             """).SingleAsync(token);
     }
 
@@ -330,10 +330,10 @@ internal static class SqlitePreparedStartChecks
         var result = await admission.StartProtectedAsync(request.Tenant, caller.Id, spec, request, token, null, stage);
         await using var db = Open();
         var rolledBack = await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts" WHERE "Reference" = {stage.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {stage.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationRootReceipts" WHERE "Operation" = {stage.Operation})
-                AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {stage.Actor}) AS "Value"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_prepared_start" WHERE "Reference" = {stage.Reference})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {stage.Reference})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_start_receipt" WHERE "Operation" = {stage.Operation})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {stage.Actor}) AS "Value"
             """).SingleAsync(token);
         Require(result is null && pause.Reached && rolledBack,
             "a protected held start crossing the SQLite deadline after enqueue rolls back the birth, receipt, creator and stage consumption");
@@ -348,7 +348,7 @@ internal static class SqlitePreparedStartChecks
         public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.TrimStart().StartsWith("INSERT INTO \"Messages\"", StringComparison.Ordinal))
+            if (!command.CommandText.TrimStart().StartsWith("INSERT INTO \"elsa_engine_message\"", StringComparison.Ordinal))
                 return result;
             await using var clock = command.Connection!.CreateCommand();
             clock.Transaction = command.Transaction;

@@ -754,7 +754,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 await using var command = db.CreateCommand();
                 command.Transaction = tx;
                 command.CommandText = """
-                    INSERT INTO "RecordedValues" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution",
+                    INSERT INTO "elsa_engine_recorded_value" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution",
                         "RecordedAt", "Status", "Size", "ExpiresAt", "Payload")
                     SELECT "Tenant", "Reference", 1, 1, 0, 'fixture-input', 'fixture-step', "UpdatedAt", 0, 3, NULL, @payload
                     FROM "FoundationWorkflowHistory" WHERE "Tenant" = @tenant AND "Reference" = @reference
@@ -777,7 +777,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     : new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
                 await db.OpenAsync(token);
                 await using var command = db.CreateCommand();
-                command.CommandText = "SELECT \"Executable\" FROM \"FoundationRootBirths\" WHERE \"Reference\" = @reference";
+                command.CommandText = "SELECT \"Executable\" FROM \"elsa_engine_root\" WHERE \"Reference\" = @reference";
                 var parameter = command.CreateParameter();
                 (parameter.ParameterName, parameter.Value) = ("reference", reference);
                 command.Parameters.Add(parameter);
@@ -791,10 +791,10 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     : new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
                 await db.OpenAsync(token);
                 await using var command = db.CreateCommand();
-                command.CommandText = birthsOnly ? "SELECT count(*) FROM \"FoundationRootBirths\"" : """
-                    SELECT (SELECT count(*) FROM "Instances") + (SELECT count(*) FROM "FoundationRootBirths")
-                       + (SELECT count(*) FROM "FoundationRootReceipts") + (SELECT count(*) FROM "FoundationPreparedRootStarts")
-                       + (SELECT count(*) FROM "Journal")
+                command.CommandText = birthsOnly ? "SELECT count(*) FROM \"elsa_engine_root\"" : """
+                    SELECT (SELECT count(*) FROM "elsa_engine_actor") + (SELECT count(*) FROM "elsa_engine_root")
+                       + (SELECT count(*) FROM "elsa_engine_start_receipt") + (SELECT count(*) FROM "elsa_engine_prepared_start")
+                       + (SELECT count(*) FROM "elsa_engine_journal")
                     """;
                 return Convert.ToInt64(await command.ExecuteScalarAsync(token));
             }

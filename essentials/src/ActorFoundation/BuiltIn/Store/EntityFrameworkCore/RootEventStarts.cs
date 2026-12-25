@@ -56,7 +56,7 @@ internal static partial class RootEventStarts
     private static async Task InsertMatchesAsync(KernelDb db, EventRow publication, long publicationUntil,
         List<MatchRow> matches, string? packedPayload, string stagedOccurrence, CancellationToken token)
     {
-        var tenant = publication.FoundationTenant!;
+        var tenant = publication.Tenant!;
         // The key lock (or SQLite writer) keeps the bounded quote current. Only matched rows load the registered authority.
         var identities = JsonSerializer.Serialize(matches.Select(match => new
         {

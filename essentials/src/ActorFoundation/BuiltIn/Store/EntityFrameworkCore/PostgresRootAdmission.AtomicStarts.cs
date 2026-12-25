@@ -19,9 +19,9 @@ internal sealed partial class PostgresRootAdmission
         var storedOperation = ProtectedStartRules.OneWayOperation(operation);
         var digest = ProtectedStartRules.OneWayOperationDigest(operation);
         var name = tenant + "_" + Guid.NewGuid().ToString("N");
-        var preferred = InstanceRef.Spread(name, issuer.Partitions);
+        var preferred = InstanceRef.Spread(name, issuer.PartitionCount);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
-        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.Partitions) ?? preferred, name);
+        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.PartitionCount) ?? preferred, name);
         try { attempt?.Require(actor.Partition); }
         catch (RootAdmissionRefused)
         {
@@ -87,7 +87,7 @@ internal sealed partial class PostgresRootAdmission
             db.Database.SetDbConnection(transaction.Connection ?? throw new InvalidOperationException("Missing shared PostgreSQL connection."));
             await using var joined = await db.Database.UseTransactionAsync(transaction, ct);
             var current = await statements.LockFormatAndReadIssuerAsync(db, ct);
-            if (current.Partitions != issuer.Partitions || !CryptographicOperations.FixedTimeEquals(current.Key, issuer.Key))
+            if (current.PartitionCount != issuer.PartitionCount || !CryptographicOperations.FixedTimeEquals(current.Key, issuer.Key))
             {
                 // Fail this start and read the store again for the next one: a reinstalled store has a new issuer.
                 Interlocked.CompareExchange(ref _atomicStartIssuer, null, issuer);

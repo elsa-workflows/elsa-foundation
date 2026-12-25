@@ -149,7 +149,7 @@ internal static class PostgresFlowchartPreview
             await using var db = Open();
             return await db.Database.SqlQuery<bool>($"""
                 SELECT COUNT(*) = 1 AND bool_and(m.xmin = i.xmin) AS "Value"
-                FROM "Messages" m JOIN "Instances" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
+                FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
                 WHERE m."Target" = {image.Actor.Id} AND i."Revision" = {image.Revision}
                   AND m."InboxScope" = {EfStore.RootSelfScope} AND NOT m."Done" AND m."Sender" = m."Target"
                 """).SingleAsync(stop);

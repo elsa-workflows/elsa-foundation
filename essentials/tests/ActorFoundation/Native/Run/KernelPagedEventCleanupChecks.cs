@@ -52,7 +52,7 @@ internal static partial class KernelAuthoredEventChecks
                     Enumerable.Range(0, 341).Select(index => $"delivery-{index:D3}").ToArray(), token);
                 foreach (var reference in references)
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "FoundationPublicEventTargets"
+                        INSERT INTO "elsa_engine_event_target"
                             ("Tenant", "Publication", "Registration", "Key", "Wait", "EventId", "Start", "Payload", "PayloadEscaped", "Reference")
                         VALUES ({scope.Tenant}, {occurrence}, {reference}, {key}, {"wait"}, {eventId}, {"start"}, {body}, false, {reference})
                         """, token);
@@ -84,13 +84,13 @@ internal static partial class KernelAuthoredEventChecks
                 await using var db = open();
                 return (
                     await db.Database.SqlQuery<int>($"""
-                        SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventLiveReceipts" WHERE "Occurrence" = {occurrence}
+                        SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {occurrence}
                         """).SingleAsync(token),
                     await db.Database.SqlQuery<int>($"""
-                        SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventTargets" WHERE "Publication" = {occurrence}
+                        SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_target" WHERE "Publication" = {occurrence}
                         """).SingleAsync(token),
                     await db.Database.SqlQuery<int>($"""
-                        SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventPublications" WHERE "Occurrence" = {occurrence}
+                        SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_publication" WHERE "Occurrence" = {occurrence}
                         """).SingleAsync(token));
             }
 

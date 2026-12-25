@@ -86,13 +86,13 @@ internal static class PostgresWorkflowHistoryChecks
             birth.UpdatedAt.ToUnixTimeMilliseconds() == birthImage.TerminalAt &&
             await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (
-                    SELECT 1 FROM "Instances" i JOIN "Journal" j
-                        ON j."Instance" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = 1 AND j.xmin = i.xmin
-                    JOIN "FoundationActorList" l ON l."Tenant" = i."FoundationTenant" AND l."Reference" = i."FoundationReference"
-                        AND l."EndedAt" = i."FoundationTerminalAt" AND l.xmin = i.xmin
+                    SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_journal" j
+                        ON j."Actor" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = 1 AND j.xmin = i.xmin
+                    JOIN "elsa_engine_actor_list" l ON l."Tenant" = i."Tenant" AND l."Reference" = i."Reference"
+                        AND l."EndedAt" = i."TerminalAt" AND l.xmin = i.xmin
                     JOIN "FoundationWorkflowHistory" h USING ("Tenant", "Reference")
                     WHERE l."Tenant" = {scope.Tenant} AND l."Reference" = {completedAtBirth.Id}
-                        AND h."UpdatedAt" = i."FoundationTerminalAt" AND h."Revision" = 1 AND h.xmin = i.xmin
+                        AND h."UpdatedAt" = i."TerminalAt" AND h."Revision" = 1 AND h.xmin = i.xmin
                 ) AS "Value"
                 """).SingleAsync(ct),
             "a Native run finishing at birth writes its terminal clock, journal, list row and history row in one PostgreSQL transaction");
@@ -176,8 +176,8 @@ internal static class PostgresWorkflowHistoryChecks
         }
         Task<PhysicalRun> ReadPhysical(Contract.ActorRef actor) => db.Database.SqlQuery<PhysicalRun>($"""
             SELECT h."Revision", h."UpdatedAt", h.xmin = i.xmin AS "SameTransaction"
-            FROM "FoundationWorkflowHistory" h JOIN "Instances" i ON h."Reference" = i."FoundationReference"
-                AND h."Tenant" = i."FoundationTenant"
+            FROM "FoundationWorkflowHistory" h JOIN "elsa_engine_actor" i ON h."Reference" = i."Reference"
+                AND h."Tenant" = i."Tenant"
             WHERE h."Tenant" = {scope.Tenant} AND h."Reference" = {actor.Id}
             """).SingleAsync(ct);
         Task<long> Clock() => db.Database.SqlQueryRaw<long>("""

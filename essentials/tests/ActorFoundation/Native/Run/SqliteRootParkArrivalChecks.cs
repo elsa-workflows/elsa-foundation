@@ -85,7 +85,7 @@ internal static partial class SqliteHostLifetimeChecks
             var actorPartition = new InstanceRef(kept.Actor.Id).Partition;
             var view = (await reads.GetAsync(scope, actor, token))!;
             var inbox = await reads.InboxAsync(scope, actor, cancellationToken: token);
-            Require(observation.Plan.Any(step => step.Contains("IX_FoundationRootInbox_Inspectable", StringComparison.Ordinal) &&
+            Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Inspectable", StringComparison.Ordinal) &&
                 step.Contains("Target=?", StringComparison.Ordinal)),
                 "the arrival inbox uses its actor-scoped partial index with both kept reasons");
             var heldInput = await db.Messages.AsNoTracking().SingleAsync(row => row.Target == parked.Actor.Id && row.Kind == "held", token);
@@ -95,8 +95,8 @@ internal static partial class SqliteHostLifetimeChecks
                     [{ Id: "fail", State: Contract.DeliveryState.Consumed }, { Id: "arrival", State: Contract.DeliveryState.Arrived }] &&
                 heldInput is { Done: false, InboxScope: InboxKey.FoundationOccurrenceScope, KeepUntil: > 0 } && heldInput.ReplyTo == pending.Address &&
                 await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
-                        AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload}) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
+                        AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload}) AS "Value"
                     """).SingleAsync(token), "the replacement owner keeps the exact arrival under the original Park without invoking the actor");
             if (recovery)
             {
@@ -125,12 +125,12 @@ internal static partial class SqliteHostLifetimeChecks
                     (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, token))?.Revision == kept.Revision,
                     "a missing release write rolls back the Recover checkpoint and projection");
                 Require(await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
-                            AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload})
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
+                            AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload})
                         AS "Value"
                         """).SingleAsync(token), "a missing release write preserves the retained arrival");
                 Require(await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {parked.Actor.Id} AND "Kind" = {Kinds.Recover}
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = {Kinds.Recover}
                             AND NOT "Done") AS "Value"
                         """).SingleAsync(token), "a missing release write rolls back the command settlement");
                 Require((await store.ReadJournalOfAsync(actorPartition, kept.Actor.Id, 0, token)).All(entry => entry.Revision <= kept.Revision),
@@ -143,13 +143,13 @@ internal static partial class SqliteHostLifetimeChecks
                 var recovered = await DriveAsync(recoveryOwner, actor, row => row is { Revision: >= 6, Status: InstanceStatus.Running });
                 Require(recoveryOwner.Owns && recovered is { ParkAt: null, TerminalRevision: null } && executor.Order is ["ordinary", "held"] &&
                     await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
-                            AND "Done" AND "FoundationReleasedBy" = 1 AND "FoundationKeptBy" IS NULL)
-                        AND EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'fail'
-                            AND "Done" AND "Payload" IS NULL AND "Start" IS NULL AND "FoundationKeptBy" IS NULL) AS "Value"
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
+                            AND "Done" AND "ReleasedBy" = 1 AND "KeptBy" IS NULL)
+                        AND EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'fail'
+                            AND "Done" AND "Payload" IS NULL AND "Start" IS NULL AND "KeptBy" IS NULL) AS "Value"
                         """).SingleAsync(token), "the SQLite recovery candidate delivers the released cohort before the older held call");
                 Require(await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Messages" a JOIN "Messages" f ON f."Target" = a."Target"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" a JOIN "elsa_engine_message" f ON f."Target" = a."Target"
                         WHERE a."Target" = {parked.Actor.Id} AND a."Kind" = 'ordinary' AND f."Kind" = 'fail'
                         AND a."KeepUntil" = f."KeepUntil") AS "Value"
                     """).SingleAsync(token), "restored and consumed inputs use the same receipt expiry across a write delay");
@@ -178,8 +178,8 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(refused.ParkAt == beforeRefusal.ParkAt && refused.State == beforeRefusal.State && executor.OrdinaryTurns == 1 &&
                     journal.Entries.Contains("\"Reason\":\"page\"", StringComparison.Ordinal) &&
                     await db.Database.SqlQuery<int>($"""
-                        SELECT count(*) AS "Value" FROM "Messages" WHERE "Target" = {refused.Actor.Id} AND "Done"
-                            AND "FoundationKeptBy" IS NOT NULL AND "FoundationReleasedBy" IS NULL AND "Payload" = {large}
+                        SELECT count(*) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {refused.Actor.Id} AND "Done"
+                            AND "KeptBy" IS NOT NULL AND "ReleasedBy" IS NULL AND "Payload" = {large}
                         """).SingleAsync(token) == 3, "Recover refuses a second page and preserves all retained envelopes and the checkpoint");
                 Require(rollback.Quote is [(ParkKeepReason.Consumed, false), (ParkKeepReason.Arrived, true), (ParkKeepReason.Arrived, false)],
                     "the Recover reader opens one quoted arrival body and skips the consumed and over-budget bodies");
@@ -230,9 +230,9 @@ internal static partial class SqliteHostLifetimeChecks
                 var partition = new InstanceRef(park.Actor.Id).Partition;
                 Require(JobRegistry.Read(park.Jobs) is [{ Key: SqliteArrivalActor.RecordedJob, Generation: 0 }] &&
                     await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {park.Actor.Id} AND "Partition" = {partition}
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {park.Actor.Id} AND "Partition" = {partition}
                             AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {Kinds.JobFinished} AND "Done"
-                            AND "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                            AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
                         """).SingleAsync(token), "a faulting job result remains consumed beside its registration");
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
                 if (oversizedArrival is not null)
@@ -351,7 +351,7 @@ internal static partial class SqliteHostLifetimeChecks
                         executor.LiveInvocations == previousInvocations + 1 && executor.LiveResults == previousResults &&
                         (await ReadTimedRowsAsync()).Count == 0 &&
                         !await db.Database.SqlQuery<bool>($"""
-                            SELECT EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {cancelled.Actor.Id}) AS "Value"
+                            SELECT EXISTS (SELECT 1 FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {cancelled.Actor.Id}) AS "Value"
                             """).SingleAsync(token),
                         "Terminate cancels the entered callback and removes its exact timed rows and protected references");
                     return;
@@ -437,13 +437,13 @@ internal static partial class SqliteHostLifetimeChecks
                 }
 
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Due" = -1 WHERE "Target" = {restored.Actor.Id} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
+                    UPDATE "elsa_engine_message" SET "Due" = -1 WHERE "Target" = {restored.Actor.Id} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                     """, token);
                 await using var replacement = await OwnAsync("authored-next");
                 var partition = new InstanceRef(restored.Actor.Id).Partition;
                 var epoch = await db.Partitions.Where(row => row.Id == partition).Select(row => row.Epoch).SingleAsync(token);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Due" = 0, "Seen" = {epoch}
+                    UPDATE "elsa_engine_message" SET "Due" = 0, "Seen" = {epoch}
                     WHERE "Target" = {observedActor} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                     """, token);
                 var polls = cohortPlan.PlanReads;
@@ -455,10 +455,10 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(replacement.Epoch > oldEpoch && replacement.Owns && executor.Order.Count == 0 &&
                     journal.Entries.Contains("\"Reason\":\"selection\"", StringComparison.Ordinal) &&
                     await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {settled.Actor.Id} AND "Kind" = 'cohort-arrival'
-                            AND NOT "Done" AND "FoundationKeptBy" IS NULL AND "FoundationReleasedBy" = 1 AND "Payload" = {payload}) AS "Value"
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {settled.Actor.Id} AND "Kind" = 'cohort-arrival'
+                            AND NOT "Done" AND "KeptBy" IS NULL AND "ReleasedBy" = 1 AND "Payload" = {payload}) AS "Value"
                         """).SingleAsync(token), "a cold owner settles the stale control with a negative due time and preserves the released arrival");
-                Require(cohortPlan.Plan.Any(step => step.Contains("IX_FoundationRootInbox_CohortGroups", StringComparison.Ordinal) &&
+                Require(cohortPlan.Plan.Any(step => step.Contains("IX_elsa_engine_message_CohortGroups", StringComparison.Ordinal) &&
                     step.Contains("Partition=? AND Seen=? AND Due=? AND Seq>? AND Seq<?", StringComparison.Ordinal)),
                     "the SQLite cohort sampler seeks waiting controls inside the sequence ceiling");
                 await CheckReusedSequencesAsync();
@@ -471,18 +471,18 @@ internal static partial class SqliteHostLifetimeChecks
                             selection, 0, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                         "the replacement admits a fresh control on the authored-withheld root");
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "Seen" = {epoch - 1}
+                        UPDATE "elsa_engine_message" SET "Seen" = {epoch - 1}
                         WHERE "Target" = {settled.Actor.Id} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                         """, token);
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "Seen" = {epoch}
+                        UPDATE "elsa_engine_message" SET "Seen" = {epoch}
                         WHERE "Target" = {settled.Actor.Id} AND "Kind" = 'cohort-arrival' AND NOT "Done"
                         """, token);
                     await AddControlAsync(0);
                     await AddControlAsync(1);
                     var ceiling = await db.Messages.Where(row => row.Partition == partition).MaxAsync(row => row.Seq, token) + 128;
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Seq", "Due", "Seen", "Attempts", "Trial", "Done")
+                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Seq", "Due", "Seen", "Attempts", "Trial", "Done")
                         VALUES ('old-settled-high', 0, {partition}, 'other-source', 'ordinary', {ceiling}, 0, 0, 0, 0, 1)
                         """, token);
 
@@ -491,7 +491,7 @@ internal static partial class SqliteHostLifetimeChecks
                     sampler.BindSqliteWorkerNode(executor.Withholds);
                     Require((await sampler.PollAsync(partition, epoch, TimeSpan.Zero, 1, token)).Messages.Count == 0,
                         "an earlier group fills the only header slot when the SQLite sampler freezes its ceiling");
-                    await db.Database.ExecuteSqlRawAsync("""DELETE FROM "Messages" WHERE "Id" = 'old-settled-high'""", token);
+                    await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_message" WHERE "Id" = 'old-settled-high'""", token);
                     await AddControlAsync(2);
                     Require(await db.Messages.Where(row => row.Partition == partition).MaxAsync(row => row.Seq, token) < ceiling,
                         "a later SQLite admission reuses sequence space below the old ceiling");
@@ -500,9 +500,9 @@ internal static partial class SqliteHostLifetimeChecks
                         "the next sequence pass offers the older control while recycled groups still fill the grouped path");
 
                     Task<int> AddControlAsync(int index) => db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Seq", "Due", "Seen", "Attempts", "Trial", "Done")
+                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Seq", "Due", "Seen", "Attempts", "Trial", "Done")
                         SELECT {"operator/recycled-" + index}, {InboxKey.FoundationOccurrenceScope}, {partition}, 'other-source',
-                            {Kinds.Terminate}, coalesce(max("Seq"), 0) + 1, -2, 0, 0, 0, 0 FROM "Messages"
+                            {Kinds.Terminate}, coalesce(max("Seq"), 0) + 1, -2, 0, 0, 0, 0 FROM "elsa_engine_message"
                         """, token);
                 }
 
@@ -554,7 +554,7 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(first is { Items: [{ Kind: "fail" }], Next: not null }, "the first page starts after the pending delayed delivery");
 
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Due" = 0 WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'delayed' AND NOT "Done"
+                    UPDATE "elsa_engine_message" SET "Due" = 0 WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'delayed' AND NOT "Done"
                     """, token);
                 await DriveAsync(owner, root, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
                 var current = (await reads.GetAsync(scope, root, token))!;
@@ -599,7 +599,7 @@ internal static partial class SqliteHostLifetimeChecks
                     await parkReads.ReadParkInboxAsync(scope, root, selection, cancellationToken: token) is null,
                     "a page from the first Park cannot read evidence in the replacement Park");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Due" = 0 WHERE "Target" = {repark.Actor.Id} AND "Kind" = 'older-future' AND NOT "Done"
+                    UPDATE "elsa_engine_message" SET "Due" = 0 WHERE "Target" = {repark.Actor.Id} AND "Kind" = 'older-future' AND NOT "Done"
                     """, token);
                 var fences = await db.Partitions.AsNoTracking().OrderBy(row => row.Id)
                     .Select(row => new PartitionFence(row.Id, row.Epoch, row.Position)).ToArrayAsync(token);
@@ -607,8 +607,8 @@ internal static partial class SqliteHostLifetimeChecks
                     "the new Park offers the older due input ahead of the earlier generation's pending release");
                 await DriveAsync(owner, root, row => row is { Revision: 7, Status: InstanceStatus.Faulted });
                 Require(await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {repark.Actor.Id} AND "Kind" = 'older-future'
-                        AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {repark.Actor.Id} AND "Kind" = 'older-future'
+                        AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
                     """).SingleAsync(token), "the fenced writer retains the older due input under the new Park");
             }
 
@@ -685,7 +685,7 @@ internal static partial class SqliteHostLifetimeChecks
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains("""SET "Done" = 0, "FoundationKeptBy" = NULL, "Seen" = 0""",
+            if (!command.CommandText.Contains("""SET "Done" = 0, "KeptBy" = NULL, "Seen" = 0""",
                 StringComparison.Ordinal)) return result;
             if (DelayRelease)
             {

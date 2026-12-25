@@ -12,8 +12,8 @@ namespace Kernel.EntityFramework;
 internal sealed class AliasUpdateGuard:DbCommandInterceptor
 {
     internal static readonly AliasUpdateGuard Instance=new();
-    private static readonly Regex Update=new("UPDATE\\s+(?:\\[Instances\\]|\"Instances\"|`Instances`)\\s+SET\\b[\\s\\S]*?\\bWHERE\\s+(?<id>\\[Id\\]|\"Id\"|`Id`)\\s*=\\s*(?<parameter>@[A-Za-z0-9_]+)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-    private static readonly Regex Insert=new("INSERT\\s+INTO\\s+(?<table>\\[Instances\\]|`Instances`)\\s*\\((?<columns>[^)]+)\\)\\s*VALUES\\s*(?<rows>[^;]+);",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex Update=new("UPDATE\\s+(?:\\[elsa_engine_actor\\]|\"elsa_engine_actor\"|`elsa_engine_actor`)\\s+SET\\b[\\s\\S]*?\\bWHERE\\s+(?<id>\\[Id\\]|\"Id\"|`Id`)\\s*=\\s*(?<parameter>@[A-Za-z0-9_]+)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static readonly Regex Insert=new("INSERT\\s+INTO\\s+(?<table>\\[elsa_engine_actor\\]|`elsa_engine_actor`)\\s*\\((?<columns>[^)]+)\\)\\s*VALUES\\s*(?<rows>[^;]+);",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     internal static bool Refused(Exception error)
     {
         for(Exception? e=error;e is not null;e=e.InnerException)
@@ -43,9 +43,9 @@ internal sealed class AliasUpdateGuard:DbCommandInterceptor
                 var key=items[idColumn].Trim();var p=command.Parameters.Cast<DbParameter>().SingleOrDefault(p=>p.ParameterName==key);
                 if(p?.Value is not string row || !db.InsertAliasGuards.Contains(row))continue;
                 var guard=command.CreateParameter();guard.ParameterName="@kernel_actor_"+command.Parameters.Count;guard.Value=db.AliasGuards[row];command.Parameters.Add(guard);
-                if(sqlServer)tail.Append($"\nIF NOT EXISTS(SELECT 1 FROM [Instances] WHERE [Id]={key} AND [Id]={guard.ParameterName}) THROW 51029, 'kernel actor alias mismatch', 1;\n");
+                if(sqlServer)tail.Append($"\nIF NOT EXISTS(SELECT 1 FROM [elsa_engine_actor] WHERE [Id]={key} AND [Id]={guard.ParameterName}) THROW 51029, 'kernel actor alias mismatch', 1;\n");
                 // Cardinality failure is independent of strict mode and affected-row conventions.
-                else tail.Append($"\nDO IF(EXISTS(SELECT 1 FROM `Instances` WHERE `Id`={key} AND `Id`={guard.ParameterName}),0,(SELECT n FROM (SELECT 0 AS n UNION ALL SELECT 0) kernel_alias_refusal));\n");
+                else tail.Append($"\nDO IF(EXISTS(SELECT 1 FROM `elsa_engine_actor` WHERE `Id`={key} AND `Id`={guard.ParameterName}),0,(SELECT n FROM (SELECT 0 AS n UNION ALL SELECT 0) kernel_alias_refusal));\n");
                 db.GuardedAliases.Add(row);
             }
             return match.Value+tail;

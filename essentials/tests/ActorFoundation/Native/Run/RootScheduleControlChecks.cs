@@ -159,7 +159,7 @@ internal static class RootScheduleControlChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<bool>($"""
-                SELECT NOT EXISTS(SELECT 1 FROM "Messages" m JOIN "FoundationRootBirths" b ON b."Actor" = m."Target"
+                SELECT NOT EXISTS(SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_root" b ON b."Actor" = m."Target"
                     WHERE b."Tenant" = {scope.Tenant} AND b."Reference" = {reference.Id}
                     AND m."Kind" IN ({ScheduleActor.FireKind}, {ScheduleActor.SetKind}, {ScheduleActor.StopKind}) AND NOT m."Done") AS "Value"
                 """).SingleAsync(token);

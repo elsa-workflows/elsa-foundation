@@ -42,7 +42,7 @@ public sealed partial class EfStore
     }
 
     internal static string IsLiveRootJob(string prefix = "") =>
-        $"""{prefix}"InboxScope" = {RootTimedJobScope} AND NOT {prefix}"Done" AND {prefix}"FoundationKeptBy" IS NULL""";
+        $"""{prefix}"InboxScope" = {RootTimedJobScope} AND NOT {prefix}"Done" AND {prefix}"KeptBy" IS NULL""";
 
     internal static string ValidLiveRootJob(string prefix = "") => $"""
         {prefix}"EventMatch" IS NULL AND {prefix}"Start" IS NULL AND {prefix}"Payload" IS NOT NULL
@@ -52,7 +52,7 @@ public sealed partial class EfStore
     // The protected membership survives Recover. A later running job transition may remove
     // the timed rows, but committing an isolated deletion leaves an outstanding reference.
     internal static string ReferencesLiveJob(string row) => $"""
-        EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" p
+        EXISTS (SELECT 1 FROM "elsa_engine_protected_timed_job" p
             WHERE p."Id" = {row}."Id" AND p."InboxScope" = {row}."InboxScope"
                 {$"""AND p."Actor" = {row}."Target" """})
         """;

@@ -26,7 +26,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
 
         Assert.Equal((0, ""), await server.RunAsync(database, script));
         var created = await server.DumpAsync(database);
-        Assert.Contains("KernelStoreVersions", created, StringComparison.Ordinal);
+        Assert.Contains("elsa_engine_store_version", created, StringComparison.Ordinal);
         Assert.Equal((0, ""), await server.RunAsync(database, script));
 
         Assert.Equal(created, await server.DumpAsync(database));
@@ -36,12 +36,12 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     [SkippableFact]
     public async Task It_creates_the_store_beside_an_incompatible_store_in_another_schema()
     {
-        var (database, _) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
+        var (database, _) = await CreateStoreAsync("UPDATE \"elsa_engine_store_version\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
         await UseEngineSchemaAsync(database);
 
         Assert.Equal((0, ""), await server.RunAsync(database, await ScriptAsync()));
 
-        Assert.Contains("CREATE TABLE engine.\"KernelStoreVersions\"", await server.DumpAsync(database), StringComparison.Ordinal);
+        Assert.Contains("CREATE TABLE engine.elsa_engine_store_version", await server.DumpAsync(database), StringComparison.Ordinal);
     }
 
     [SkippableFact]
@@ -50,7 +50,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         var (database, _) = await CreateStoreAsync("SELECT 1 WHERE false");
         await UseEngineSchemaAsync(database);
         Assert.Equal((0, ""), await server.RunAsync(database, await ScriptAsync()));
-        Assert.Equal((0, ""), await server.RunAsync(database, "DROP TABLE engine.\"KernelStoreVersions\";"));
+        Assert.Equal((0, ""), await server.RunAsync(database, "DROP TABLE engine.\"elsa_engine_store_version\";"));
 
         var (exitCode, error) = await server.RunAsync(database, await ScriptAsync());
 
@@ -62,14 +62,14 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     [SkippableFact]
     public async Task It_creates_and_checks_the_store_in_a_configured_schema()
     {
-        var (database, _) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
+        var (database, _) = await CreateStoreAsync("UPDATE \"elsa_engine_store_version\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
         var script = await ScriptAsync("Engine");
 
         Assert.Equal((0, ""), await server.RunAsync(database, script));
         Assert.Equal((0, ""), await server.RunAsync(database, script));
-        Assert.Contains("CREATE TABLE \"Engine\".\"KernelStoreVersions\"", await server.DumpAsync(database), StringComparison.Ordinal);
+        Assert.Contains("CREATE TABLE \"Engine\".\"elsa_engine_store_version\"", await server.DumpAsync(database), StringComparison.Ordinal);
 
-        Assert.Equal((0, ""), await server.RunAsync(database, "DELETE FROM \"Engine\".\"KernelStoreVersions\";"));
+        Assert.Equal((0, ""), await server.RunAsync(database, "DELETE FROM \"Engine\".\"elsa_engine_store_version\";"));
         var (exitCode, error) = await server.RunAsync(database, script);
         Assert.Equal(3, exitCode);
         Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
@@ -78,12 +78,12 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     [SkippableTheory]
     [InlineData($"DROP TABLE {History}", OtherVersion)]
     [InlineData($"DELETE FROM {History}", OtherVersion)]
-    [InlineData($"DROP TABLE {History}; DROP TABLE \"KernelStoreVersions\"", "already exists")]
+    [InlineData($"DROP TABLE {History}; DROP TABLE \"elsa_engine_store_version\"", "already exists")]
     [InlineData($"UPDATE {History} SET \"MigrationId\" = '20261201000000_Initial'", UnknownMigration)]
     [InlineData($"INSERT INTO {History} VALUES ('20990101000000_Newer', '10.0.10')", UnknownMigration)]
-    [InlineData("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1", OtherVersion)]
-    [InlineData("DELETE FROM \"KernelStoreVersions\"", OtherVersion)]
-    [InlineData("DROP TABLE \"KernelStoreVersions\"", OtherVersion)]
+    [InlineData("UPDATE \"elsa_engine_store_version\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1", OtherVersion)]
+    [InlineData("DELETE FROM \"elsa_engine_store_version\"", OtherVersion)]
+    [InlineData("DROP TABLE \"elsa_engine_store_version\"", OtherVersion)]
     public async Task It_refuses_an_incompatible_store_and_changes_nothing(string damage, string reason)
     {
         var (database, before) = await CreateStoreAsync(damage);
@@ -126,7 +126,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     [SkippableFact]
     public async Task It_keeps_a_later_migration_from_running_when_psql_continues_after_the_refusal()
     {
-        var (database, before) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
+        var (database, before) = await CreateStoreAsync("UPDATE \"elsa_engine_store_version\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
 
         var (_, error) = await server.RunAsync(database, await LaterScriptAsync(), stopOnError: false);
 

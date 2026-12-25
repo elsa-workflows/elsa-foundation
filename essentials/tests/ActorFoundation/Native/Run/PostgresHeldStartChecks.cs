@@ -113,7 +113,7 @@ internal static class PostgresHeldStartChecks
             await using (var blocker = Open())
             await using (var transaction = await blocker.Database.BeginTransactionAsync(stop))
             {
-                await blocker.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationPreparedRootStarts" IN ACCESS EXCLUSIVE MODE""", stop);
+                await blocker.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "elsa_engine_prepared_start" IN ACCESS EXCLUSIVE MODE""", stop);
                 Require(await starts.StartAsync("one-way-contended", spec, stop).AsTask()
                         .WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
                         { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
@@ -267,7 +267,7 @@ internal static class PostgresHeldStartChecks
         async Task<int> PreparedCountAsync()
         {
             await using var db = Open();
-            return await db.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "FoundationPreparedRootStarts" """).SingleAsync(stop);
+            return await db.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "elsa_engine_prepared_start" """).SingleAsync(stop);
         }
 
         async ValueTask<bool> ProtectAsync(PendingRootStart offer, CancellationToken token)
@@ -277,11 +277,11 @@ internal static class PostgresHeldStartChecks
             await using var transaction = await db.Database.BeginTransactionAsync(token);
             await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", token);
             Require(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationPreparedRootStarts" SET "Deadline" = "Deadline"
+                UPDATE "elsa_engine_prepared_start" SET "Deadline" = "Deadline"
                 WHERE "Reference" = {offer.Actor.Id} AND "Tenant" = {offer.Tenant}
                 """, token) == 1, "protection sees the committed exact preparation and can obtain its write lock");
             Require(!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {offer.Actor.Id}) AS "Value"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {offer.Actor.Id}) AS "Value"
                 """).SingleAsync(token), "protection runs before birth admission");
             await transaction.RollbackAsync(token);
             if (offers.Count == 1)
@@ -331,7 +331,7 @@ internal static class PostgresHeldStartChecks
     private static async Task<int> BirthsAsync(Func<KernelDb> open, CancellationToken stop)
     {
         await using var db = open();
-        return await db.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM "FoundationRootBirths" """).SingleAsync(stop);
+        return await db.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM "elsa_engine_root" """).SingleAsync(stop);
     }
 
     private static async Task RequireArgumentRefusedAsync(Func<Task> start, string description)
@@ -460,7 +460,7 @@ internal static class PostgresHeldStartChecks
         {
             using var db = open();
             return db.Database.SqlQuery<int>($"""
-                SELECT count(*)::int AS "Value" FROM "Instances" i JOIN "FoundationRootBirths" b ON b."Reference" = i."FoundationReference"
+                SELECT count(*)::int AS "Value" FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b ON b."Reference" = i."Reference"
                 WHERE b."Tenant" = {tenant} AND i."Status" = {(int)InstanceStatus.Finished}
                 """).Single();
         }

@@ -215,9 +215,9 @@ internal static class RelationalTimedJobChecks
                 await using var db = open();
                 if (db.Database.IsNpgsql()) Check(await db.Database.SqlQuery<bool>($"""
                     SELECT COUNT(*) = 2 AND bool_and(m.xmin = i.xmin AND j.xmin = i.xmin) AS "Value"
-                    FROM "Instances" i
-                    JOIN "Messages" m ON m."Target" = i."Id" AND m."Partition" = i."Partition"
-                    JOIN "Journal" j ON j."Instance" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision"
+                    FROM "elsa_engine_actor" i
+                    JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Partition" = i."Partition"
+                    JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision"
                     WHERE i."Id" = {Actor.Id} AND i."Revision" = {revision} AND (m."Id" = {ticket.Id} OR m."Id" = {timer.Id})
                     """).SingleAsync(stop), "The job ticket, timer, checkpoint and waiting journal entry must share a PostgreSQL transaction.");
             }

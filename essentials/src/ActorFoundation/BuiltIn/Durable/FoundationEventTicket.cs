@@ -31,7 +31,7 @@ internal static class FoundationEventTicket
 
         return new EventRow(key, id, FoundationEventFrame.ReadPayload(rest), until)
         {
-            FoundationTenant = key[..separator]
+            Tenant = key[..separator]
         };
     }
 
@@ -41,7 +41,7 @@ internal static class FoundationEventTicket
         if (!encoded.StartsWith(Version, StringComparison.Ordinal))
         {
             var legacy = Json.Read<LegacyIdentity>(encoded);
-            return legacy.FoundationTenant is not null ? (legacy.Key, legacy.Id) : null;
+            return legacy.Tenant is not null ? (legacy.Key, legacy.Id) : null;
         }
 
         var rest = encoded.AsSpan(Version.Length);
@@ -54,7 +54,7 @@ internal static class FoundationEventTicket
     private sealed record LegacyIdentity(
         [property: JsonConverter(typeof(DurableKeyJson))] string Key,
         [property: JsonConverter(typeof(DurableKeyJson))] string Id,
-        string? FoundationTenant);
+        string? Tenant);
 }
 
 internal static class FoundationEventFrame

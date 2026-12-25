@@ -51,26 +51,26 @@ internal sealed class PostgresRootListStatements : RootListStatements
     /// </summary>
     internal static string RootListRows(string actors) => $"""
         WITH source AS MATERIALIZED (
-            SELECT i."Id", i."Partition", i."FoundationTenant" AS "Tenant", i."FoundationReference" AS "Reference", i."Status",
-                i."FoundationTerminalAt" AS "EndedAt", i."FoundationTerminalRevision" AS "TerminalRevision", i."FoundationHeader" AS "Header",
+            SELECT i."Id", i."Partition", i."Tenant", i."Reference", i."Status",
+                i."TerminalAt" AS "EndedAt", i."TerminalRevision", i."Header",
                 i."Revision", i."Retired", w."vType"::jsonb AS "Type", w."vLabels"::jsonb AS "Labels",
-                i."FoundationParkAt" AS "ParkAt", CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."Fault" END AS "ParkFault",
-                i."FoundationParkRevision" AS "ParkRevision", {ParkResolutionSql("i").Trim()} AS "ParkResolution",
+                i."ParkAt", CASE WHEN i."ParkAt" IS NOT NULL THEN i."Fault" END AS "ParkFault",
+                i."ParkRevision", {ParkResolutionSql("i").Trim()} AS "ParkResolution",
                 w."vDefinitionKey" AS "DefinitionKey", w."vCorrelationKey" AS "CorrelationKey"
-            FROM {actors} JOIN "Instances" i ON i."Id" = w."vId"
-            WHERE i."FoundationReference" IS NOT NULL
+            FROM {actors} JOIN "elsa_engine_actor" i ON i."Id" = w."vId"
+            WHERE i."Reference" IS NOT NULL
         ), retired AS (
-            DELETE FROM "FoundationActorList" l USING source s
+            DELETE FROM "elsa_engine_actor_list" l USING source s
             WHERE s."Retired" AND l."Tenant" = s."Tenant" AND l."Reference" = s."Reference"
         ), listed AS (
-            INSERT INTO "FoundationActorList" AS l ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
+            INSERT INTO "elsa_engine_actor_list" AS l ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
                 "ParkAt", "ParkFault", "ParkRevision", "ParkResolution", "SortAt", "DefinitionKey", "CorrelationKey")
             SELECT s."Tenant", s."Reference", s."Status", s."EndedAt", s."TerminalRevision", s."Header",
                 COALESCE(s."Type", stored."Type"), COALESCE(s."Labels", stored."Labels"),
                 s."ParkAt", s."ParkFault", s."ParkRevision", s."ParkResolution", COALESCE(s."EndedAt", stored."SortAt", {Clock}),
                 CASE WHEN s."Type" IS NULL THEN stored."DefinitionKey" ELSE s."DefinitionKey" END,
                 CASE WHEN s."Type" IS NULL THEN stored."CorrelationKey" ELSE s."CorrelationKey" END
-            FROM source s LEFT JOIN "FoundationActorList" stored ON stored."Tenant" = s."Tenant" AND stored."Reference" = s."Reference"
+            FROM source s LEFT JOIN "elsa_engine_actor_list" stored ON stored."Tenant" = s."Tenant" AND stored."Reference" = s."Reference"
             WHERE NOT s."Retired"
             ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
                 "TerminalRevision" = excluded."TerminalRevision", "Header" = excluded."Header", "Type" = excluded."Type",
@@ -85,7 +85,7 @@ internal sealed class PostgresRootListStatements : RootListStatements
         INSERT INTO "FoundationWorkflowHistory" AS h ("Tenant", "Reference", "Revision", "UpdatedAt")
         SELECT s."Tenant", s."Reference", s."Revision", CASE WHEN s."TerminalRevision" = s."Revision" THEN s."EndedAt"
             ELSE {Clock} END
-        FROM source s JOIN "FoundationRootBirths" b ON b."Tenant" = s."Tenant" AND b."Reference" = s."Reference"
+        FROM source s JOIN "elsa_engine_root" b ON b."Tenant" = s."Tenant" AND b."Reference" = s."Reference"
             AND b."Actor" = s."Id" AND b."Partition" = s."Partition" AND b."Creation" = 1
         WHERE NOT s."Retired" AND s."Revision" > 0
         ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Revision" = excluded."Revision", "UpdatedAt" = excluded."UpdatedAt"
@@ -111,16 +111,16 @@ internal sealed class SqliteRootListStatements : RootListStatements
     private static readonly string SortedRootListRows = ListRows();
 
     private static string ListRows() => $$"""
-        DELETE FROM "FoundationActorList" WHERE EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = {0} AND i."Retired"
-            AND i."FoundationTenant" = "FoundationActorList"."Tenant" AND i."FoundationReference" = "FoundationActorList"."Reference");
-        INSERT INTO "FoundationActorList" ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
+        DELETE FROM "elsa_engine_actor_list" WHERE EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = {0} AND i."Retired"
+            AND i."Tenant" = "elsa_engine_actor_list"."Tenant" AND i."Reference" = "elsa_engine_actor_list"."Reference");
+        INSERT INTO "elsa_engine_actor_list" ("Tenant", "Reference", "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels",
             "ParkAt", "ParkRevision", "ParkFault", "ParkResolution", "SortAt", "DefinitionKey", "CorrelationKey" )
-        SELECT i."FoundationTenant", i."FoundationReference", i."Status", i."FoundationTerminalAt", i."FoundationTerminalRevision",
-            i."FoundationHeader", i."FoundationHeader" -> '$.Model', i."FoundationHeader" -> '$.Labels',
-            i."FoundationParkAt", i."FoundationParkRevision", CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."Fault" END,
-            CASE i."FoundationParkClearingKind" WHEN '{{Kinds.Terminate}}' THEN '{{ParkTerminating}}' WHEN '{{Kinds.Delete}}' THEN '{{ParkDeleting}}' END
-            {{$$""", COALESCE(i."FoundationTerminalAt", {{SqliteCommitDialect.MillisecondClock}}), {2}, {3}"""}}
-        FROM "Instances" i WHERE i."Id" = {0} AND i."FoundationReference" IS NOT NULL AND NOT i."Retired"
+        SELECT i."Tenant", i."Reference", i."Status", i."TerminalAt", i."TerminalRevision",
+            i."Header", i."Header" -> '$.Model', i."Header" -> '$.Labels',
+            i."ParkAt", i."ParkRevision", CASE WHEN i."ParkAt" IS NOT NULL THEN i."Fault" END,
+            CASE i."ParkClearingKind" WHEN '{{Kinds.Terminate}}' THEN '{{ParkTerminating}}' WHEN '{{Kinds.Delete}}' THEN '{{ParkDeleting}}' END
+            {{$$""", COALESCE(i."TerminalAt", {{SqliteCommitDialect.MillisecondClock}}), {2}, {3}"""}}
+        FROM "elsa_engine_actor" i WHERE i."Id" = {0} AND i."Reference" IS NOT NULL AND NOT i."Retired"
         ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Status" = excluded."Status", "EndedAt" = excluded."EndedAt",
             "TerminalRevision" = excluded."TerminalRevision", "Header" = excluded."Header", "Type" = excluded."Type", "Labels" = excluded."Labels",
             "ParkAt" = excluded."ParkAt", "ParkRevision" = excluded."ParkRevision", "ParkFault" = excluded."ParkFault",
@@ -134,9 +134,9 @@ internal sealed class SqliteRootListStatements : RootListStatements
             OR "ParkAt" IS NOT excluded."ParkAt" OR "ParkRevision" IS NOT excluded."ParkRevision" OR "ParkFault" IS NOT excluded."ParkFault"
             OR "ParkResolution" IS NOT excluded."ParkResolution";
         INSERT INTO "FoundationWorkflowHistory" ("Tenant", "Reference", "Revision", "UpdatedAt")
-        SELECT i."FoundationTenant", i."FoundationReference", i."Revision", CASE WHEN i."FoundationTerminalRevision" = i."Revision"
-            THEN i."FoundationTerminalAt" ELSE {{SqliteCommitDialect.MillisecondClock}} END
-        FROM "Instances" i JOIN "FoundationRootBirths" b ON b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+        SELECT i."Tenant", i."Reference", i."Revision", CASE WHEN i."TerminalRevision" = i."Revision"
+            THEN i."TerminalAt" ELSE {{SqliteCommitDialect.MillisecondClock}} END
+        FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b ON b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             AND b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
         WHERE i."Id" = {0} AND NOT i."Retired" AND i."Revision" > 0
         ON CONFLICT ("Tenant", "Reference") DO UPDATE SET "Revision" = excluded."Revision", "UpdatedAt" = excluded."UpdatedAt"

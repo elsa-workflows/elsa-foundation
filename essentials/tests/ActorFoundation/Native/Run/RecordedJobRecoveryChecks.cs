@@ -19,7 +19,7 @@ internal static class RecordedJobRecoveryChecks
         check(await ReadAsync(db, actor, partition, token) is { ConsumedId: not null, Live: null }, "Recover finds the pinned consumed result");
         await using var write = await db.Database.BeginTransactionAsync(token);
         check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Id" = 'other-recorded-result'
+            UPDATE "elsa_engine_message" SET "Id" = 'other-recorded-result'
             WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {EfStore.RootTimedJobScope}
                 AND "Kind" = {Kinds.JobFinished} AND "Done"
             """, token) == 1 && await ReadAsync(db, actor, partition, token) is null,
@@ -37,18 +37,18 @@ internal static class RecordedJobRecoveryChecks
         check(await ReadAsync(db, actor, partition, token) is { Live: not null, ConsumedId: null }, "Recover finds the pinned live job");
         await using (await db.Database.BeginTransactionAsync(token))
             await ExpectHeldAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Id" = 'different-pending-job'
+                UPDATE "elsa_engine_message" SET "Id" = 'different-pending-job'
                 WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
                 """, token), check, "the protected reference keeps a live timed row's storage identity");
         await RefusedAsync($"""
-            UPDATE "Messages" SET "Target" = 'different-target'
+            UPDATE "elsa_engine_message" SET "Target" = 'different-target'
             WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
             """, "that belongs to another run");
         await RefusedAsync($"""
-            UPDATE "Messages" SET "Done" = {true}
+            UPDATE "elsa_engine_message" SET "Done" = {true}
             WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
             """, "that is already done");
-        await RefusedAsync($"""DELETE FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {actor}""", "without its protected reference");
+        await RefusedAsync($"""DELETE FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {actor}""", "without its protected reference");
 
         async Task RefusedAsync(FormattableString change, string description)
         {
@@ -62,8 +62,8 @@ internal static class RecordedJobRecoveryChecks
     private static async Task<EfStore.RecoverableRootJob?> ReadAsync(KernelDb db, string actor, int partition, CancellationToken token)
     {
         var pins = await db.Database.SqlQuery<Pins>($"""
-            SELECT "Jobs" AS "Registry", "FoundationParkJobResult" AS "Result", "FoundationParkLiveJob" AS "Live"
-            FROM "Instances" WHERE "Id" = {actor} AND "Partition" = {partition}
+            SELECT "Jobs" AS "Registry", "ParkJobResult" AS "Result", "ParkLiveJob" AS "Live"
+            FROM "elsa_engine_actor" WHERE "Id" = {actor} AND "Partition" = {partition}
             """).SingleAsync(token);
         return await EfStore.ReadRecoverableRootJobAsync(db, actor, partition, pins.Registry, pins.Result, pins.Live, token);
     }
@@ -76,7 +76,7 @@ internal static class RecordedJobRecoveryChecks
         var kind = published ? Kinds.JobFinished : Kinds.JobDeadline;
         await using var write = await db.Database.BeginTransactionAsync(token);
         await ExpectHeldAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
+            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
             """, token), check, "a protected timed row cannot be deleted while its reference is outstanding");
     }

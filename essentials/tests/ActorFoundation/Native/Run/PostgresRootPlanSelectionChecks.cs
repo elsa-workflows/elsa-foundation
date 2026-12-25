@@ -127,13 +127,13 @@ internal static class PostgresRootPlanSelectionChecks
             if (visible != (hide ? 0 : 3))
             {
                 await db.Database.ExecuteSqlRawAsync(hide ? """
-                    ALTER TABLE "Instances" RENAME COLUMN "State" TO "FixtureSelectionState";
-                    ALTER TABLE "Instances" RENAME COLUMN "StateVersion" TO "FixtureSelectionVersion";
-                    ALTER TABLE "Instances" RENAME COLUMN "FoundationHeader" TO "FixtureSelectionHeader";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "State" TO "FixtureSelectionState";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "StateVersion" TO "FixtureSelectionVersion";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "Header" TO "FixtureSelectionHeader";
                     """ : """
-                    ALTER TABLE "Instances" RENAME COLUMN "FixtureSelectionState" TO "State";
-                    ALTER TABLE "Instances" RENAME COLUMN "FixtureSelectionVersion" TO "StateVersion";
-                    ALTER TABLE "Instances" RENAME COLUMN "FixtureSelectionHeader" TO "FoundationHeader";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionState" TO "State";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionVersion" TO "StateVersion";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionHeader" TO "Header";
                     """, token);
                 visible = await CountOwnerColumns();
             }
@@ -142,8 +142,8 @@ internal static class PostgresRootPlanSelectionChecks
 
             Task<int> CountOwnerColumns() => db.Database.SqlQueryRaw<int>("""
                 SELECT count(*)::int AS "Value" FROM pg_catalog.pg_attribute
-                WHERE attrelid = to_regclass('"Instances"') AND NOT attisdropped
-                  AND attname IN ('State', 'StateVersion', 'FoundationHeader')
+                WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped
+                  AND attname IN ('State', 'StateVersion', 'Header')
                 """).SingleAsync(token);
         }
     }

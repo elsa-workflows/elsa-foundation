@@ -196,7 +196,7 @@ internal static partial class SqliteHostLifetimeChecks
         // Bind the real admitted creator with the physical fields from the preceding SQLite slice.
         await using var tx = await db.Database.BeginTransactionAsync(token);
         var actor = await db.Database.SqlQuery<string>($"""
-            SELECT "Actor" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
             """).SingleAsync(token);
         var home = new InstanceRef(actor).Partition;
         db.Instances.Add(new()
@@ -213,11 +213,11 @@ internal static partial class SqliteHostLifetimeChecks
         });
         var wire = RootSelfContent.Encode("\"waiting\"");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = {actor} AND "InboxScope" = 0;
-            UPDATE "Instances" SET "FoundationReference" = {reference}, "FoundationTenant" = {tenant},
-                "FoundationHeader" = {header}, "FoundationStateWire" = {wire}, "State" = {RootState.Prefix} || "State"
+            DELETE FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = 0;
+            UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {tenant},
+                "Header" = {header}, "StateWire" = {wire}, "State" = {RootState.Prefix} || "State"
             WHERE "Id" = {actor};
-            UPDATE "Partitions" SET "Position" = 1 WHERE "Id" = {home};
+            UPDATE "elsa_engine_partition" SET "Position" = 1 WHERE "Id" = {home};
             """, token);
         await tx.CommitAsync(token);
     }

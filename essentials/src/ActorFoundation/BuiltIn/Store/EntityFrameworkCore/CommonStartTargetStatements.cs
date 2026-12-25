@@ -35,28 +35,28 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
 
     internal override Task<SlotState?> ReadSlotAsync(KernelDb db, string tenant, string slot, CancellationToken token) =>
         db.Database.SqlQuery<SlotState>($"""
-            SELECT s."Revision", s."Fingerprint" FROM "FoundationEventStartSlots" s WHERE s."Tenant" = {tenant} AND s."Slot" = {slot}
+            SELECT s."Revision", s."Fingerprint" FROM "elsa_engine_event_start_slot" s WHERE s."Tenant" = {tenant} AND s."Slot" = {slot}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<int> UpsertSlotAsync(KernelDb db, string tenant, string slot, long revision, string fingerprint, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationEventStartSlots" ("Tenant", "Slot", "Revision", "Fingerprint")
+                INSERT INTO "elsa_engine_event_start_slot" ("Tenant", "Slot", "Revision", "Fingerprint")
                 VALUES ({tenant}, {slot}, {revision}, {fingerprint})
                 ON CONFLICT ("Tenant", "Slot") DO UPDATE SET "Revision" = excluded."Revision", "Fingerprint" = excluded."Fingerprint"
-                WHERE "FoundationEventStartSlots"."Revision" < excluded."Revision"
+                WHERE "elsa_engine_event_start_slot"."Revision" < excluded."Revision"
                 """, token);
 
     internal override Task<int> DeleteRegistrationsAsync(KernelDb db, string tenant, string slot, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationEventStartRegistrations" WHERE "Tenant" = {tenant} AND "Slot" = {slot}
+            DELETE FROM "elsa_engine_event_start_registration" WHERE "Tenant" = {tenant} AND "Slot" = {slot}
             """, token);
 
     internal override Task<List<MatchRow>> FindMatchesAsync(KernelDb db, string tenant, string key, int limit, CancellationToken token)
     {
         FormattableString quote = $"""
             SELECT r."Slot", r."Node", slots."Revision", /*authority-bytes*/ AS "Bytes"
-            FROM "FoundationEventStartRegistrations" r
-            JOIN "FoundationEventStartSlots" slots ON slots."Tenant" = r."Tenant" AND slots."Slot" = r."Slot"
+            FROM "elsa_engine_event_start_registration" r
+            JOIN "elsa_engine_event_start_slot" slots ON slots."Tenant" = r."Tenant" AND slots."Slot" = r."Slot"
             WHERE r."Tenant" = {tenant} AND r."Key" = {key}
             ORDER BY r."Slot", r."Node" LIMIT {limit}
             """;
@@ -69,10 +69,10 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
         string? packedPayload, long publicationUntil, string stagedOccurrence, CancellationToken token)
     {
         var insert = FormattableStringFactory.Create($$"""
-            INSERT INTO "FoundationEventStartTargets" ("Tenant", "Id", "Slot", "Node", "Revision", "Key", "EventId", "Authority", "Payload", "ReceiptUntil")
+            INSERT INTO "elsa_engine_event_start_target" ("Tenant", "Id", "Slot", "Node", "Revision", "Key", "EventId", "Authority", "Payload", "ReceiptUntil")
             SELECT r."Tenant", selected."Id", r."Slot", r."Node", selected."Revision", r."Key", {3}, r."Authority", {{PayloadParameter}}, {5}
             FROM {{SelectedTable}}
-            JOIN "FoundationPagedEventStarts" r ON r."Occurrence" = {6} AND r."Tenant" = {1}
+            JOIN "elsa_engine_event_start_page" r ON r."Occurrence" = {6} AND r."Tenant" = {1}
                 AND r."Slot" = selected."Slot" AND r."Node" = selected."Node" AND r."Key" = {2} AND r."Revision" = selected."Revision"
             """, identities, tenant, key, eventId, packedPayload, publicationUntil, stagedOccurrence);
         return db.Database.ExecuteSqlInterpolatedAsync(insert, token);
@@ -82,7 +82,7 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
     {
         FormattableString query = $"""
             WITH sized AS MATERIALIZED (
-                SELECT "Id", /*target-bytes*/ AS "Bytes" FROM "FoundationEventStartTargets"
+                SELECT "Id", /*target-bytes*/ AS "Bytes" FROM "elsa_engine_event_start_target"
                 WHERE "Tenant" = {tenant} AND "Id" > {after ?? ""} AND "Reference" IS NULL
                 ORDER BY "Id" LIMIT {PageSize}
             ), quoted AS MATERIALIZED (
@@ -90,7 +90,7 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
                     row_number() OVER (ORDER BY "Id") AS "Ordinal" FROM sized
             ), page AS MATERIALIZED (
                 SELECT t."Id", t."Slot", t."Revision", t."EventId", t."Key", t."Payload", t."Authority"
-                FROM quoted q JOIN "FoundationEventStartTargets" t ON t."Tenant" = {tenant} AND t."Id" = q."Id"
+                FROM quoted q JOIN "elsa_engine_event_start_target" t ON t."Tenant" = {tenant} AND t."Id" = q."Id"
                 WHERE q."Ordinal" = 1 OR q."Through" <= {FoundationMetadataLimits.MessageContentBytes}
             )
             SELECT page.*, CAST(NULL AS TEXT) AS "Reference", false AS "Birth" FROM page ORDER BY page."Id"
@@ -103,9 +103,9 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
     internal override Task<TargetRow?> ReadTargetAsync(KernelDb db, string tenant, string target, CancellationToken token) =>
         db.Database.SqlQuery<TargetRow>($"""
             SELECT t."Id", t."Slot", t."Revision", t."EventId", t."Key", t."Payload", t."Authority",
-                t."Reference", EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Tenant" = t."Tenant"
+                t."Reference", EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Tenant" = t."Tenant"
                     AND b."Reference" = t."Reference" AND b."Fingerprint" = t."BirthFingerprint" AND b."Creation" = 1) AS "Birth"
-            FROM "FoundationEventStartTargets" t
+            FROM "elsa_engine_event_start_target" t
             WHERE t."Tenant" = {tenant} AND t."Id" = {target}
             """).SingleOrDefaultAsync(token);
 
@@ -114,11 +114,11 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
         FormattableString query = $"""
             WITH selected AS MATERIALIZED (
                 SELECT t."Tenant", t."Id", t."Authority", t."Reference", t."Intent", t."BirthFingerprint"
-                FROM "FoundationEventStartTargets" t
+                FROM "elsa_engine_event_start_target" t
                 WHERE t."Tenant" = {tenant} AND t."Id" = {id} /*lock-target*/
             )
             SELECT target."Id", target."Authority", target."Reference", target."Intent",
-                EXISTS (SELECT 1 FROM "FoundationRootBirths" b
+                EXISTS (SELECT 1 FROM "elsa_engine_root" b
                     WHERE b."Tenant" = target."Tenant" AND b."Reference" = target."Reference"
                         AND b."Fingerprint" = target."BirthFingerprint" AND b."Creation" = 1) AS "Birth"
             FROM selected target
@@ -131,11 +131,11 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
     internal override Task<int> SettleAsync(KernelDb db, string tenant, string id, PreparedRootStart stage, string intent, CancellationToken token)
     {
         FormattableString query = $"""
-            UPDATE "FoundationEventStartTargets"
+            UPDATE "elsa_engine_event_start_target"
             SET "Reference" = {stage.Reference}, "Intent" = {intent}, "BirthFingerprint" = {stage.Fingerprint},
                 "Authority" = NULL, "Payload" = NULL /*event-start-receipt*/
             WHERE "Tenant" = {tenant} AND "Id" = {id} AND "Reference" IS NULL
-                AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Tenant" = {tenant} AND b."Reference" = {stage.Reference}
+                AND EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Tenant" = {tenant} AND b."Reference" = {stage.Reference}
                     AND b."Actor" = {stage.Actor} AND b."Partition" = {stage.Partition} AND b."Creation" = 1
                     AND b."Creator" = {"root:" + stage.Actor} AND b."Fingerprint" = {stage.Fingerprint})
             """;
@@ -154,11 +154,11 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
         FormattableString query = $"""
             WITH cutoff AS MATERIALIZED (SELECT /*event-start-clock*/ AS "Now"),
                 expired AS MATERIALIZED (
-                    SELECT "Id" FROM "FoundationEventStartTargets"
+                    SELECT "Id" FROM "elsa_engine_event_start_target"
                     WHERE "Tenant" = {tenant} AND "Reference" IS NOT NULL AND "ReceiptUntil" < (SELECT "Now" FROM cutoff)
                     ORDER BY "ReceiptUntil", "Id" LIMIT {PageSize}
                 )
-            DELETE FROM "FoundationEventStartTargets"
+            DELETE FROM "elsa_engine_event_start_target"
             WHERE "Tenant" = {tenant} AND "Reference" IS NOT NULL AND "Id" IN (SELECT "Id" FROM expired)
             """;
         query = FormattableStringFactory.Create(query.Format.Replace("/*event-start-clock*/", Clock, StringComparison.Ordinal),
@@ -169,24 +169,24 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
     internal override Task<bool> ConfirmDrainedAsync(KernelDb db, string tenant, string slot, long revision, CancellationToken token)
     {
         return db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationEventStartSlots" WHERE "Tenant" = {tenant} AND "Slot" = {slot} AND "Revision" > {revision})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationEventStartTargets"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_start_slot" WHERE "Tenant" = {tenant} AND "Slot" = {slot} AND "Revision" > {revision})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_target"
                     WHERE "Tenant" = {tenant} AND "Slot" = {slot} AND "Revision" = {revision} AND "Reference" IS NULL)
-                AND NOT EXISTS (SELECT 1 FROM "FoundationPagedEventStarts"
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_page"
                     WHERE "Tenant" = {tenant} AND "Slot" = {slot} AND "Revision" = {revision}) AS "Value"
             """).SingleAsync(token);
     }
 
     internal override Task<long> ReadPendingTailAsync(KernelDb db, string tenant, CancellationToken token) =>
         db.Database.SqlQuery<long>($"""
-            SELECT coalesce(max("Ordinal"), 0) AS "Value" FROM "FoundationEventStartTargets" WHERE "Tenant" = {tenant} AND "Reference" IS NULL
+            SELECT coalesce(max("Ordinal"), 0) AS "Value" FROM "elsa_engine_event_start_target" WHERE "Tenant" = {tenant} AND "Reference" IS NULL
             """).SingleAsync(token);
 
     internal override Task<ScanRow[]> ReadPendingPageAsync(KernelDb db, string tenant, long after, long through, int limit, CancellationToken token)
     {
         FormattableString query = $"""
             WITH sized AS MATERIALIZED (
-                SELECT "Ordinal", /*target-bytes*/ AS "Bytes" FROM "FoundationEventStartTargets"
+                SELECT "Ordinal", /*target-bytes*/ AS "Bytes" FROM "elsa_engine_event_start_target"
                 WHERE "Tenant" = {tenant} AND "Reference" IS NULL AND "Ordinal" > {after} AND "Ordinal" <= {through}
                 ORDER BY "Ordinal" LIMIT {limit}
             ), quoted AS MATERIALIZED (
@@ -194,7 +194,7 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
                     row_number() OVER (ORDER BY "Ordinal") AS "Position" FROM sized
             ), page AS MATERIALIZED (
                 SELECT t."Ordinal", t."Id", t."Slot", t."Revision", t."EventId", t."Key", t."Payload", t."Authority"
-                FROM quoted q JOIN "FoundationEventStartTargets" t ON t."Tenant" = {tenant} AND t."Ordinal" = q."Ordinal"
+                FROM quoted q JOIN "elsa_engine_event_start_target" t ON t."Tenant" = {tenant} AND t."Ordinal" = q."Ordinal"
                 WHERE q."Position" = 1 OR q."Through" <= {FoundationMetadataLimits.MessageContentBytes}
             )
             SELECT page.* FROM page ORDER BY page."Ordinal"
@@ -206,34 +206,34 @@ internal abstract class CommonStartTargetStatements : StartTargetStatements
 
     internal override Task<int> StageMatchesAsync(KernelDb db, string occurrence, string tenant, string key, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationPagedEventStarts" ("Occurrence", "Tenant", "Key", "Slot", "Node", "Revision", "Authority")
+            INSERT INTO "elsa_engine_event_start_page" ("Occurrence", "Tenant", "Key", "Slot", "Node", "Revision", "Authority")
             SELECT {occurrence}, r."Tenant", r."Key", r."Slot", r."Node", slots."Revision", r."Authority"
-            FROM "FoundationEventStartRegistrations" r
-            JOIN "FoundationEventStartSlots" slots ON slots."Tenant" = r."Tenant" AND slots."Slot" = r."Slot"
+            FROM "elsa_engine_event_start_registration" r
+            JOIN "elsa_engine_event_start_slot" slots ON slots."Tenant" = r."Tenant" AND slots."Slot" = r."Slot"
             WHERE r."Tenant" = {tenant} AND r."Key" = {key}
             """, token);
 
     internal override Task<bool> HasStagedMatchesAsync(KernelDb db, string occurrence, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationPagedEventStarts" WHERE "Occurrence" = {occurrence}) AS "Value"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_start_page" WHERE "Occurrence" = {occurrence}) AS "Value"
             """).SingleAsync(token);
 
     internal override Task<List<MatchRow>> ReadStagedPageAsync(KernelDb db, string occurrence, CancellationToken token) =>
         db.Database.SqlQuery<MatchRow>($"""
             SELECT "Slot", "Node", "Revision", CAST(octet_length("Authority") AS BIGINT) AS "Bytes"
-            FROM "FoundationPagedEventStarts" WHERE "Occurrence" = {occurrence}
+            FROM "elsa_engine_event_start_page" WHERE "Occurrence" = {occurrence}
             ORDER BY "Slot", "Node" LIMIT {InMemoryStore.ParkPageLimit + 1}
             """).ToListAsync(token);
 
     internal override Task<int> DeleteStagedPageAsync(KernelDb db, string occurrence, string lastSlot, string lastNode, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationPagedEventStarts"
+            DELETE FROM "elsa_engine_event_start_page"
             WHERE "Occurrence" = {occurrence} AND ("Slot", "Node") <= ({lastSlot}, {lastNode})
             """, token);
 
     internal override Task DiscardStagedAsync(KernelDb db, string occurrence, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationPagedEventStarts" WHERE "Occurrence" = {occurrence}
+            DELETE FROM "elsa_engine_event_start_page" WHERE "Occurrence" = {occurrence}
             """, token);
 }
 
@@ -270,7 +270,7 @@ internal sealed class PostgresStartTargetStatements : CommonStartTargetStatement
     internal override async Task LockKeysAsync(KernelDb db, string tenant, string slot, IEnumerable<string> published, CancellationToken token)
     {
         var keys = await db.Database.SqlQuery<string>($"""
-            SELECT DISTINCT r."Key" AS "Value" FROM "FoundationEventStartRegistrations" r
+            SELECT DISTINCT r."Key" AS "Value" FROM "elsa_engine_event_start_registration" r
             WHERE r."Tenant" = {tenant} AND r."Slot" = {slot}
             """).ToArrayAsync(token);
         var all = keys.Concat(published).Distinct(StringComparer.Ordinal).ToArray();
@@ -279,7 +279,7 @@ internal sealed class PostgresStartTargetStatements : CommonStartTargetStatement
 
     internal override Task<int> InsertRegistrationsAsync(KernelDb db, string tenant, string slot, string envelope, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationEventStartRegistrations" ("Tenant", "Slot", "Node", "Key", "Authority")
+            INSERT INTO "elsa_engine_event_start_registration" ("Tenant", "Slot", "Node", "Key", "Authority")
             SELECT {tenant}, {slot}, row."Node", row."Key", row."Authority"
             FROM jsonb_to_recordset({envelope}::jsonb) row("Node" text, "Key" text, "Authority" text)
             """, token);
@@ -319,7 +319,7 @@ internal sealed class SqliteStartTargetStatements : CommonStartTargetStatements
 
     internal override Task<int> InsertRegistrationsAsync(KernelDb db, string tenant, string slot, string envelope, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationEventStartRegistrations" ("Tenant", "Slot", "Node", "Key", "Authority")
+            INSERT INTO "elsa_engine_event_start_registration" ("Tenant", "Slot", "Node", "Key", "Authority")
             SELECT {tenant}, {slot}, json_extract(row.value, '$.Node'), json_extract(row.value, '$.Key'), json_extract(row.value, '$.Authority')
             FROM json_each({envelope}) row
             """, token);

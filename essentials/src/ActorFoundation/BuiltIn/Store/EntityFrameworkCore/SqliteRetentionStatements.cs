@@ -81,21 +81,21 @@ internal sealed class SqliteRetentionStatements : RetentionStatements
     private static Task<RetentionPolicyRow?> ReadPolicyRowAsync(KernelDb db, string tenant, CancellationToken token) =>
         db.Database.SqlQuery<RetentionPolicyRow>($"""
             SELECT "ActorType", "Revision", "FinishedTicks", "CancelledTicks", "FaultedTicks", "Authentication"
-            FROM "FoundationRetentionPolicies" WHERE "Tenant" = {tenant}
+            FROM "elsa_engine_retention_policy" WHERE "Tenant" = {tenant}
             """).SingleOrDefaultAsync(token);
 
     private static async Task WritePolicyAsync(KernelDb db, string tenant, long expected, RetentionPolicyRow row,
         CancellationToken token)
     {
         var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRetentionPolicies" ("Tenant", "ActorType", "Revision", "FinishedTicks", "CancelledTicks",
+            INSERT INTO "elsa_engine_retention_policy" ("Tenant", "ActorType", "Revision", "FinishedTicks", "CancelledTicks",
                 "FaultedTicks", "Authentication")
             SELECT {tenant}, {row.ActorType}, {row.Revision}, {row.FinishedTicks}, {row.CancelledTicks}, {row.FaultedTicks}, {row.Authentication}
-            WHERE {expected} = 0 OR EXISTS (SELECT 1 FROM "FoundationRetentionPolicies" prior
+            WHERE {expected} = 0 OR EXISTS (SELECT 1 FROM "elsa_engine_retention_policy" prior
                 WHERE prior."Tenant" = {tenant} AND prior."Revision" = {expected} AND prior."ActorType" = {row.ActorType})
             ON CONFLICT ("Tenant") DO UPDATE SET "Revision" = excluded."Revision", "FinishedTicks" = excluded."FinishedTicks",
                 "CancelledTicks" = excluded."CancelledTicks", "FaultedTicks" = excluded."FaultedTicks", "Authentication" = excluded."Authentication"
-            WHERE "FoundationRetentionPolicies"."Revision" = {expected}
+            WHERE "elsa_engine_retention_policy"."Revision" = {expected}
             """, token);
         if (affected != 1) throw new StoreFormatException("The SQLite retention policy changed during activation.");
     }
@@ -109,7 +109,7 @@ internal sealed class SqliteRetentionStatements : RetentionStatements
                 ({(int)InstanceStatus.Cancelled}, {before.Cancelled}, {after.Cancelled}),
                 ({(int)InstanceStatus.Faulted}, {before.Faulted}, {after.Faulted}))
             SELECT count(*) AS "Value"
-            FROM "FoundationActorList" l JOIN windows w ON w."Status" = l."Status"
+            FROM "elsa_engine_actor_list" l JOIN windows w ON w."Status" = l."Status"
             WHERE l."Tenant" = {tenant} AND l."Type" COLLATE BINARY = {type}
                 AND l."ParkAt" IS NULL AND l."TerminalRevision" > 0 AND l."EndedAt" > 0
                 AND l."EndedAt" <= {at} - w."Proposed"

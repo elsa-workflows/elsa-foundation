@@ -53,7 +53,7 @@ internal static class PostgresRootPollPlanChecks
             var root = document.RootElement[0];
             var plan = root.GetProperty("Plan");
             var scans = Nodes(plan)
-                .Where(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "Messages" &&
+                .Where(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "elsa_engine_message" &&
                     !(node.TryGetProperty("Parent Relationship", out var parent) && parent.GetString() == "SubPlan")).ToArray();
             var messageRows = scans.Sum(node => node.GetProperty("Actual Rows").GetInt64() * Math.Max(1, node.GetProperty("Actual Loops").GetInt64()));
             var removed = scans.Sum(node => (Removed(node, "Rows Removed by Filter") + Removed(node, "Rows Removed by Index Recheck")) *
@@ -126,11 +126,11 @@ internal static class PostgresRootPollPlanChecks
         // second target at its earliest row, so its partition's due-order window cannot hold it back.
         var arrived = await db.Database.SqlQueryRaw<long>("""SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value" """).SingleAsync(stop);
         await db.Database.ExecuteSqlRawAsync($"""
-            INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+            INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
             VALUES (-1, 'order-timer', 0, 1, '1/order', 'kernel.publish', 'P', {arrived} - 1000, 0, 0, 0, false),
                    (-1, 'order-later', 0, 1, '1/order', 'kernel.publish', 'P', 0, 0, 0, 0, false),
                    (-1, 'stall-head', 0, 2, '2/stall', 'kernel.publish', 'P', {arrived} - 1000, 0, 0, 0, false);
-            INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+            INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
             SELECT -1, 'stall-' || n, 0, 2, '2/stall', 'kernel.publish', 'P', {arrived} - 700000 + n, 0, 0, 0, false
             FROM generate_series(1, {limit + 5}) AS n;
             """, stop);
@@ -139,7 +139,7 @@ internal static class PostgresRootPollPlanChecks
             "a target's undelayed row comes with its earlier timer that came due later");
         Check(ordered.Contains("stall-head") && !ordered.Contains($"stall-{limit + 5}"),
             $"a target whose due-order window is all later rows starts at its earliest due row ({ordered.Count} rows)");
-        await db.Database.ExecuteSqlRawAsync("""UPDATE "Messages" SET "Done" = true WHERE "Id" LIKE 'order-%' OR "Id" LIKE 'stall-%'""", stop);
+        await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_message" SET "Done" = true WHERE "Id" LIKE 'order-%' OR "Id" LIKE 'stall-%'""", stop);
         var (tenThousand, tenThousandGeneric) = await PollDue(10_000);
         var (hundredThousand, hundredThousandGeneric) = await PollDue(100_000);
         foreach (var (mode, small, large) in new[] { ("custom", tenThousand, hundredThousand), ("generic", tenThousandGeneric, hundredThousandGeneric) })
@@ -158,7 +158,7 @@ internal static class PostgresRootPollPlanChecks
         // Over due rows the planner prices each row's correlated filters high whether or not they run, so its estimate is
         // not a measure here, and is what the connection default jit=off is for (EfPostgresConnectionDefaults).
 
-        // A turn's settled read finds one actor's due inputs on IX_Messages_Partition_Target_Seq, however many rows its
+        // A turn's settled read finds one actor's due inputs on IX_elsa_engine_message_Partition_Target_Seq, however many rows its
         // partition holds (#6485: 5.3 ms per resume at 1,000,000 parked rows, when it read every row of the partition).
         var near = await SettleWith(1_000);
         var far = await SettleWith(100_000);
@@ -177,17 +177,17 @@ internal static class PostgresRootPollPlanChecks
         async Task<(PollPlan Custom, PollPlan Generic)> SettleWith(int parked)
         {
             await db.Database.ExecuteSqlRawAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
                 SELECT {EfStore.RootSelfScope}, 'parked-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/parked-' || n, '!foundation-self-timer/1', 'T',
                     floor(extract(epoch from clock_timestamp()) * 1000)::bigint - 600000 + n, 0, 0, 0, false
-                FROM generate_series((SELECT count(*) FROM "Messages" WHERE "Id" LIKE 'parked-%') + 1, {parked}) AS n
+                FROM generate_series((SELECT count(*) FROM "elsa_engine_message" WHERE "Id" LIKE 'parked-%') + 1, {parked}) AS n
                 """, stop);
-            await db.Database.ExecuteSqlRawAsync("""ANALYZE "Messages" """, stop);
+            await db.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
             var target = FormattableString.Invariant($"{parked % Partitions}/parked-{parked}");
             await using var session = new NpgsqlConnection(connection);
             await session.OpenAsync(stop);
             await using (var prepare = new NpgsqlCommand("""
-                PREPARE settle(text, integer, integer, integer, boolean) AS SELECT * FROM "Messages" m
+                PREPARE settle(text, integer, integer, integer, boolean) AS SELECT * FROM "elsa_engine_message" m
                 WHERE "Target" = $1 AND "Partition" = $2 AND ("InboxScope" = $3 OR $5 AND "InboxScope" = $4) AND "EventMatch" IS NULL
                     AND NOT "Done" AND "Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
                 ORDER BY "Seq" LIMIT 1 FOR UPDATE OF m
@@ -225,12 +225,12 @@ internal static class PostgresRootPollPlanChecks
         async Task<(PollPlan Custom, PollPlan Generic)> PollDue(int due)
         {
             await db.Database.ExecuteSqlRawAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
                 SELECT -1, 'due-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/due-' || n, 'kernel.publish', 'P',
                     floor(extract(epoch from clock_timestamp()) * 1000)::bigint - 600000 + n, 0, 0, 0, false
-                FROM generate_series((SELECT count(*) FROM "Messages" WHERE "Id" LIKE 'due-%') + 1, {due}) AS n
+                FROM generate_series((SELECT count(*) FROM "elsa_engine_message" WHERE "Id" LIKE 'due-%') + 1, {due}) AS n
                 """, stop);
-            await db.Database.ExecuteSqlRawAsync("""ANALYZE "Messages" """, stop);
+            await db.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
             await using var session = new NpgsqlConnection(connection);
             await session.OpenAsync(stop);
             var (text, parameters) = plans.Poll!.Value;
@@ -270,12 +270,12 @@ internal static class PostgresRootPollPlanChecks
         async Task<(PollPlan Custom, PollPlan Generic)> PollWith(int timers)
         {
             await db.Database.ExecuteSqlRawAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
                 SELECT -5, 'future-' || n, 0, n % {Partitions}, (n % {Partitions}) || '/future-' || n, '!foundation-self-timer/1', 'T',
                     floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 3600000, 0, 0, 0, false
-                FROM generate_series((SELECT count(*) FROM "Messages") + 1, {timers}) AS n
+                FROM generate_series((SELECT count(*) FROM "elsa_engine_message") + 1, {timers}) AS n
                 """, stop);
-            await db.Database.ExecuteSqlRawAsync("""ANALYZE "Messages" """, stop);
+            await db.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
             plans.Observe = true;
             var polled = await store.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop);
             Check(polled.Messages.Count == 0 && plans.Last is not null, $"the poll over {timers} future timers returns nothing due");

@@ -14,19 +14,19 @@ internal sealed partial class PostgresParkCheckpointStatements
     internal override async Task<bool> BindParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token)
     {
         var locked = await db.Database.SqlQuery<LockedParkedRoot>($"""
-            SELECT i."FoundationParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion",
-                i."FoundationParkClearingKind" AS "ClearingKind"
-            FROM "Instances" i JOIN "FoundationRootBirths" b
+            SELECT i."ParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
+                sha256(convert_to(i."Header", 'UTF8')) AS "HeaderDigest", i."StateVersion",
+                i."ParkClearingKind" AS "ClearingKind"
+            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                 ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE i."Id" = {refusal.Root.Actor} AND i."Partition" = {refusal.Root.Partition} AND NOT i."Retired" AND i."Suspended" = {refusal.Suspended}
-                AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Revision" = {refusal.Expected} AND i."FoundationParkAt" IS NOT NULL
-                AND i."Fault" IS NOT NULL AND i."FoundationTerminalRevision" IS NULL
-                AND i."FoundationTenant" = {refusal.Root.Tenant} AND i."FoundationReference" = {refusal.Root.Reference}
-                AND (NOT {refusal.Retries} OR i."FoundationParkClearing" = {refusal.Command.Id}
-                    AND i."FoundationParkClearingKind" = {refusal.Command.Kind}
-                    AND i."FoundationParkAt" = {refusal.Command.Operator?.RootParkMark?.At} AND i."FoundationParkRevision" = {refusal.Command.Operator?.RootParkMark?.Revision})
+                AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Revision" = {refusal.Expected} AND i."ParkAt" IS NOT NULL
+                AND i."Fault" IS NOT NULL AND i."TerminalRevision" IS NULL
+                AND i."Tenant" = {refusal.Root.Tenant} AND i."Reference" = {refusal.Root.Reference}
+                AND (NOT {refusal.Retries} OR i."ParkClearing" = {refusal.Command.Id}
+                    AND i."ParkClearingKind" = {refusal.Command.Kind}
+                    AND i."ParkAt" = {refusal.Command.Operator?.RootParkMark?.At} AND i."ParkRevision" = {refusal.Command.Operator?.RootParkMark?.Revision})
             FOR UPDATE OF i
             """).ToListAsync(token);
         if (locked is not [var prior] || !await refusal.MatchesProtectionRefusalsAsync(db, token)) return false;
@@ -35,10 +35,10 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (!await SettleRootInputsAsync(db, refusal.Root.Reference, new(refusal.Root.Actor, 1), [refusal.Command.InboxKey], [refusal.Command], refusal.Issue,
                 suspended: prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Revision" = {refusal.JournalRevision}, "FoundationWriteRevision" = {refusal.JournalRevision},
-                "FoundationParkClearing" = CASE WHEN {refusal.Stops} THEN NULL ELSE "FoundationParkClearing" END,
-                "FoundationParkClearingKind" = CASE WHEN {refusal.Stops} THEN NULL ELSE "FoundationParkClearingKind" END,
-                "FoundationParkCleared" = CASE WHEN {refusal.Stops} THEN NULL ELSE "FoundationParkCleared" END
+            UPDATE "elsa_engine_actor" SET "Revision" = {refusal.JournalRevision}, "WriteRevision" = {refusal.JournalRevision},
+                "ParkClearing" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearing" END,
+                "ParkClearingKind" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearingKind" END,
+                "ParkCleared" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkCleared" END
             WHERE "Id" = {refusal.Root.Actor} AND "Partition" = {refusal.Root.Partition} AND "Revision" = {refusal.Expected}
             """, token) != 1) return false;
         await WriteRootListAsync(db, refusal.Root.Actor, null, token);
@@ -48,21 +48,21 @@ internal sealed partial class PostgresParkCheckpointStatements
             var (id, header) = PostgresRootAdmission.ClearControl(refusal.Root.Reference, refusal.Command.Id, refusal.Command.Kind, refusal.Command.Operator!.RootParkMark!,
                 refusal.Command.Operator.RootParkWindow!.Value, refusal.Command.Operator.RootThenDelete);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
                 VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, {refusal.Root.Partition}, {refusal.Root.Actor}, {refusal.Command.Kind}, {header},
                     floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {ParkRetryDelay(refusals)},
                     floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {refusal.Command.Operator.RootParkWindow.Value}, false, 0, 0, 0)
                 """, token);
         }
         return await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {refusal.Root.Actor} AND "Partition" = {refusal.Root.Partition}
-                    AND "Revision" = {refusal.JournalRevision} AND "FoundationWriteRevision" = {refusal.JournalRevision}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {refusal.Root.Actor} AND "Partition" = {refusal.Root.Partition}
+                    AND "Revision" = {refusal.JournalRevision} AND "WriteRevision" = {refusal.JournalRevision}
                     AND "Status" = {(int)InstanceStatus.Faulted} AND "Suspended" = {refusal.Suspended} AND "Fault" = {prior.Fault}
-                    AND "FoundationParkAt" = {prior.At} AND "FoundationTerminalRevision" IS NULL AND "StateVersion" = {prior.StateVersion}
-                    AND (NOT {refusal.Stops} OR "FoundationParkClearing" IS NULL AND "FoundationParkClearingKind" IS NULL AND "FoundationParkCleared" IS NULL)
+                    AND "ParkAt" = {prior.At} AND "TerminalRevision" IS NULL AND "StateVersion" = {prior.StateVersion}
+                    AND (NOT {refusal.Stops} OR "ParkClearing" IS NULL AND "ParkClearingKind" IS NULL AND "ParkCleared" IS NULL)
                     AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                    AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                AND EXISTS (SELECT 1 FROM "FoundationActorList"
+                    AND sha256(convert_to("Header", 'UTF8')) = {prior.HeaderDigest})
+                AND EXISTS (SELECT 1 FROM "elsa_engine_actor_list"
                     WHERE "Tenant" = {refusal.Root.Tenant} AND "Reference" = {refusal.Root.Reference} AND "Status" = {(int)InstanceStatus.Faulted}
                         AND "ParkAt" = {prior.At} AND "ParkFault" = {prior.Fault}
                         AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(refusal.Stops ? null : prior.ClearingKind)}::text)
@@ -78,22 +78,22 @@ internal sealed partial class PostgresParkCheckpointStatements
     {
         var parentTerminate = IsRootChildTerminate(terminate.Command);
         var locked = await db.Database.SqlQuery<LockedParkedRoot>($"""
-            SELECT i."FoundationParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion",
-                i."FoundationParkClearingKind" AS "ClearingKind"
-            FROM "Instances" i JOIN "FoundationRootBirths" b
+            SELECT i."ParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
+                sha256(convert_to(i."Header", 'UTF8')) AS "HeaderDigest", i."StateVersion",
+                i."ParkClearingKind" AS "ClearingKind"
+            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                 ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
             WHERE i."Id" = {terminate.Root.Actor} AND i."Partition" = {terminate.Root.Partition} AND NOT i."Retired" AND i."Suspended" = {terminate.Suspended}
-                AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Revision" = {terminate.Expected} AND i."FoundationParkAt" = {terminate.Mark.At}
-                AND i."FoundationParkRevision" = {terminate.Mark.Revision} AND i."Fault" IS NOT NULL AND i."FoundationTerminalRevision" IS NULL
+                AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Revision" = {terminate.Expected} AND i."ParkAt" = {terminate.Mark.At}
+                AND i."ParkRevision" = {terminate.Mark.Revision} AND i."Fault" IS NOT NULL AND i."TerminalRevision" IS NULL
                 AND i."Jobs" IS NOT DISTINCT FROM {terminate.Jobs}::text AND i."Children" IS NOT DISTINCT FROM {terminate.Children}::text
                 AND i."CustomHandles" IS NULL
                 AND (NOT {parentTerminate} OR i."Parent" = {terminate.Command.Sender})
-                AND i."FoundationParkClearing" IS NOT DISTINCT FROM {terminate.Clearing}::text
-                AND ({terminate.Clearing}::text IS NULL OR i."FoundationParkClearingKind" = {terminate.Command.Kind})
-                AND coalesce(i."FoundationParkCleared", 0) = {terminate.Cleared}
-                AND i."FoundationTenant" = {terminate.Root.Tenant} AND i."FoundationReference" = {terminate.Root.Reference}
+                AND i."ParkClearing" IS NOT DISTINCT FROM {terminate.Clearing}::text
+                AND ({terminate.Clearing}::text IS NULL OR i."ParkClearingKind" = {terminate.Command.Kind})
+                AND coalesce(i."ParkCleared", 0) = {terminate.Cleared}
+                AND i."Tenant" = {terminate.Root.Tenant} AND i."Reference" = {terminate.Root.Reference}
             FOR UPDATE OF i
             """).ToListAsync(token);
         if (locked is not [var prior]) return false;
@@ -101,8 +101,8 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (terminate.Ends && terminate.Jobs is not null)
         {
             var pins = await db.Database.SqlQuery<ParkedJobPins>($"""
-                SELECT "FoundationParkJobResult" AS "Result", "FoundationParkLiveJob" AS "Live"
-                FROM "Instances" WHERE "Id" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
+                SELECT "ParkJobResult" AS "Result", "ParkLiveJob" AS "Live"
+                FROM "elsa_engine_actor" WHERE "Id" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
                 """).SingleAsync(token);
             job = await ReadRecoverableRootJobAsync(db, terminate.Root.Actor, terminate.Root.Partition, terminate.Jobs, pins.Result, pins.Live, token);
             if (job is null) return false;
@@ -127,18 +127,18 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (terminate.Ends && !await ClearTerminalRootSelfAsync(db, new(terminate.Root.Actor, 1), terminate.Root.Partition,
             terminate.Expected, terminate.SelfIssuer, includeImmediate: false, token)) return false;
         FormattableString end = $"""
-            UPDATE "Instances" SET "Revision" = {terminate.JournalRevision}, "FoundationWriteRevision" = {terminate.JournalRevision},
+            UPDATE "elsa_engine_actor" SET "Revision" = {terminate.JournalRevision}, "WriteRevision" = {terminate.JournalRevision},
                 "Status" = {(int)status}, "Suspended" = {discards} AND "Suspended", "Children" = NULL, "Jobs" = NULL,
-                "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL /*park-job-result*/,
-                "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL,
-                "FoundationTerminalRevision" = {terminate.JournalRevision},
-                "FoundationTerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+                "ParkAt" = NULL, "ParkRevision" = NULL /*park-job-result*/,
+                "ParkClearing" = NULL, "ParkClearingKind" = NULL, "ParkCleared" = NULL,
+                "TerminalRevision" = {terminate.JournalRevision},
+                "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition} AND "Revision" = {terminate.Expected}
-                AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {terminate.Root.Actor})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {terminate.Root.Actor})
             """;
         FormattableString advance = $"""
-            UPDATE "Instances" SET "Revision" = {terminate.JournalRevision}, "FoundationWriteRevision" = {terminate.JournalRevision},
-                "FoundationParkClearing" = {terminate.Command.Id}, "FoundationParkClearingKind" = {terminate.Command.Kind}, "FoundationParkCleared" = {total}
+            UPDATE "elsa_engine_actor" SET "Revision" = {terminate.JournalRevision}, "WriteRevision" = {terminate.JournalRevision},
+                "ParkClearing" = {terminate.Command.Id}, "ParkClearingKind" = {terminate.Command.Kind}, "ParkCleared" = {total}
             WHERE "Id" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition} AND "Revision" = {terminate.Expected}
             """;
         if (await db.Database.ExecuteSqlInterpolatedAsync(terminate.Ends ? ClearParkJobPins(db, end, job is not null) : advance, token) != 1)
@@ -153,7 +153,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         // its copy by the same predicate (Worker), so the next poll reads it again under the clearing's filter.
         if (terminate.Clearing is null && !terminate.Ends)
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
+                UPDATE "elsa_engine_message" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
                     AND "EventMatch" IS NULL AND NOT "Done"
                     AND ("InboxScope" IN ({RootSelfScope}, {RootJobScope}, {RootTimedJobScope})
@@ -165,7 +165,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             var (id, header) = PostgresRootAdmission.ClearControl(terminate.Root.Reference, terminate.Command.Id, terminate.Command.Kind, terminate.Mark, window,
                 terminate.Command.Operator.RootThenDelete);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
                 VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, {terminate.Root.Partition}, {terminate.Root.Actor}, {terminate.Command.Kind}, {header}, 0,
                     floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {window}, false, 0, 0, 0)
                 """, token);
@@ -173,18 +173,18 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (!await VerifyClearedParkRowsAsync(db, terminate.Root, page, window, token) ||
             effects is not null && !await effects.BindAsync(db, terminate.Root.Tenant, token)) return false;
         return await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
-                    AND "Revision" = {terminate.JournalRevision} AND "FoundationWriteRevision" = {terminate.JournalRevision}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
+                    AND "Revision" = {terminate.JournalRevision} AND "WriteRevision" = {terminate.JournalRevision}
                     AND "Status" = {(int)status} AND "Suspended" = {(!terminate.Ends || discards) && terminate.Suspended}
-                    AND "Fault" = {prior.Fault} AND "FoundationParkAt" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Mark.At)}::bigint
-                    AND "FoundationParkRevision" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Mark.Revision)}::bigint
-                    AND "FoundationParkClearing" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Command.Id)}::text
-                    AND "FoundationParkClearingKind" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Command.Kind)}::text
-                    AND "FoundationParkCleared" IS NOT DISTINCT FROM {(terminate.Ends ? null : total)}::bigint
-                    AND "FoundationTerminalRevision" IS NOT DISTINCT FROM {(terminate.Ends ? terminate.JournalRevision : null)}::bigint
+                    AND "Fault" = {prior.Fault} AND "ParkAt" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Mark.At)}::bigint
+                    AND "ParkRevision" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Mark.Revision)}::bigint
+                    AND "ParkClearing" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Command.Id)}::text
+                    AND "ParkClearingKind" IS NOT DISTINCT FROM {(terminate.Ends ? null : terminate.Command.Kind)}::text
+                    AND "ParkCleared" IS NOT DISTINCT FROM {(terminate.Ends ? null : total)}::bigint
+                    AND "TerminalRevision" IS NOT DISTINCT FROM {(terminate.Ends ? terminate.JournalRevision : null)}::bigint
                     AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                    AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                AND EXISTS (SELECT 1 FROM "FoundationActorList"
+                    AND sha256(convert_to("Header", 'UTF8')) = {prior.HeaderDigest})
+                AND EXISTS (SELECT 1 FROM "elsa_engine_actor_list"
                     WHERE "Tenant" = {terminate.Root.Tenant} AND "Reference" = {terminate.Root.Reference}
                         AND "Status" = {(int)status}
                         AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(terminate.Ends ? null : terminate.Command.Kind)}::text

@@ -5,7 +5,7 @@ internal sealed class ReferenceIssuerEntity
 {
     public bool Singleton { get; set; }
     public byte[] Key { get; set; } = [];
-    public int Partitions { get; set; }
+    public int PartitionCount { get; set; }
 }
 
 /// <summary>The start of one top-level or child actor. Its reference never changes.</summary>

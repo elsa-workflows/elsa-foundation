@@ -96,7 +96,7 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationPublicEventPublications" SET "ReceiptUntil" = 100
+                    UPDATE "elsa_engine_event_publication" SET "ReceiptUntil" = 100
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {scope.Tenant + "_" + key}
                         AND "Operation" = {FoundationRootCreator.OperationDigest("event\0id")}
                     """, token);
@@ -169,11 +169,11 @@ internal static partial class KernelAuthoredEventChecks
                 return await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (
                         SELECT 1 FROM "FoundationPublicEventLiveWaits" w
-                        JOIN "FoundationRootBirths" b ON b."Actor" = w."Instance"
+                        JOIN "elsa_engine_root" b ON b."Actor" = w."Actor"
                         WHERE b."Reference" = {keepingStart.Reference}
                             AND w."CatchAfter" = w."CatchThrough" AND w."CatchThrough" > 0
-                            AND (SELECT count(*) FROM "Messages" m WHERE m."Target" = b."Actor" AND m."Kind" = 'event') = 1
-                            AND EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = b."Actor" AND m."Kind" = 'event' AND m."Done")
+                            AND (SELECT count(*) FROM "elsa_engine_message" m WHERE m."Target" = b."Actor" AND m."Kind" = 'event') = 1
+                            AND EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."Target" = b."Actor" AND m."Kind" = 'event' AND m."Done")
                     ) AS "Value"
                     """).SingleAsync(token);
             });
@@ -201,7 +201,7 @@ internal static partial class KernelAuthoredEventChecks
                 var owed = await db.Database.SqlQuery<bool>($"""
                     SELECT p."ReceiptUntil" > p."KeepUntil" AND p."Payload" = {"kept payload"}
                         AND r."CatchAfter" < p."Ordinal" AND r."CatchThrough" = p."Ordinal" AS "Value"
-                    FROM "FoundationPublicEventPublications" p JOIN "FoundationPublicEventStarts" r
+                    FROM "elsa_engine_event_publication" p JOIN "elsa_engine_event_start_wait" r
                         ON r."Tenant" = p."Tenant" AND r."Key" = p."Key"
                     WHERE p."Tenant" = {scope.Tenant} AND p."Key" = {scope.Tenant + "_" + quietKey} AND r."Wait" = 'late'
                     """).SingleAsync(token);
@@ -224,8 +224,8 @@ internal static partial class KernelAuthoredEventChecks
             {
                 var consumed = await db.Database.SqlQuery<bool>($"""
                     SELECT count(r."Delivery") = 1 AS "Value"
-                    FROM "FoundationPublicEventPublications" p
-                    JOIN "FoundationPublicEventLiveReceipts" r ON r."Occurrence" = p."Occurrence"
+                    FROM "elsa_engine_event_publication" p
+                    JOIN "elsa_engine_event_live_receipt" r ON r."Occurrence" = p."Occurrence"
                     WHERE p."Tenant" = {scope.Tenant} AND p."Key" = {scope.Tenant + "_" + keeperKey}
                     """).SingleAsync(token);
                 Check(consumed, "the cold owner matched one retained occurrence to the keeping actor's exact wait");
@@ -248,7 +248,7 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await using var db = open();
                 return await db.Database.SqlQuery<bool>($"""
-                    SELECT "Payload" IS NULL AND "CleanupAt" = "ReceiptUntil" AS "Value" FROM "FoundationPublicEventPublications"
+                    SELECT "Payload" IS NULL AND "CleanupAt" = "ReceiptUntil" AS "Value" FROM "elsa_engine_event_publication"
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {scope.Tenant + "_" + quietKey}
                     """).SingleAsync(token);
             });
@@ -257,14 +257,14 @@ internal static partial class KernelAuthoredEventChecks
                 "cleanup drops the expired payload after cold catch-up and preserves the exact replay receipt");
             await using (var db = open())
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationPublicEventPublications" SET "ReceiptUntil" = 0, "CleanupAt" = 0
+                    UPDATE "elsa_engine_event_publication" SET "ReceiptUntil" = 0, "CleanupAt" = 0
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {scope.Tenant + "_" + quietKey}
                     """, token);
             await UntilAsync(async () =>
             {
                 await using var db = open();
                 return !await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventPublications"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_publication"
                         WHERE "Tenant" = {scope.Tenant} AND "Key" = {scope.Tenant + "_" + quietKey}) AS "Value"
                     """).SingleAsync(token);
             });
@@ -274,7 +274,7 @@ internal static partial class KernelAuthoredEventChecks
             await ingress.SetStartAsync(scope, quietKey, "late", null, token);
             await using (var db = open())
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationPublicEventHorizons" SET "Through" = "Through" + 60000 WHERE "Tenant" = {scope.Tenant}
+                    UPDATE "elsa_engine_event_horizon" SET "Through" = "Through" + 60000 WHERE "Tenant" = {scope.Tenant}
                     """, token);
             var backdated = await ingress.SendAsync(scope, quiet, "below-horizon", "ignored", "new publication", quietOptions, token);
             await ingress.SetStartAsync(scope, quietKey, "after-clock-backstep", replacement, token);
@@ -282,9 +282,9 @@ internal static partial class KernelAuthoredEventChecks
             {
                 var barred = await db.Database.SqlQuery<bool>($"""
                     SELECT r."CatchThrough" = p."Ordinal" AND p."KeepUntil" < r."RetainFrom"
-                        AND NOT EXISTS (SELECT 1 FROM "FoundationPublicEventTargets" t WHERE t."Publication" = p."Occurrence"
+                        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" t WHERE t."Publication" = p."Occurrence"
                             AND t."Registration" = r."Incarnation") AS "Value"
-                    FROM "FoundationPublicEventStarts" r JOIN "FoundationPublicEventPublications" p
+                    FROM "elsa_engine_event_start_wait" r JOIN "elsa_engine_event_publication" p
                         ON p."Tenant" = r."Tenant" AND p."Key" = r."Key"
                     WHERE r."Tenant" = {scope.Tenant} AND r."Key" = {scope.Tenant + "_" + quietKey} AND r."Wait" = 'after-clock-backstep'
                     """).SingleAsync(token);
@@ -314,7 +314,7 @@ internal static partial class KernelAuthoredEventChecks
             async Task<RootPublicEventStarts.CatchUpKey> ReadStartCatchUpAsync(KernelDb db, string tenant, string key, string wait)
             {
                 var registration = await db.Database.SqlQuery<string>($"""
-                    SELECT "Incarnation" AS "Value" FROM "FoundationPublicEventStarts"
+                    SELECT "Incarnation" AS "Value" FROM "elsa_engine_event_start_wait"
                     WHERE "Tenant" = {tenant} AND "Key" = {key} AND "Wait" = {wait}
                     """).SingleAsync(token);
                 return new(tenant, key, wait, registration);
@@ -325,7 +325,7 @@ internal static partial class KernelAuthoredEventChecks
             {
                 var stored = await db.Database.SqlQuery<PendingPublication>($"""
                     SELECT "Occurrence", "Tenant", "EventId", "Payload", "PayloadEscaped", "KeepUntil"
-                    FROM "FoundationPublicEventPublications" WHERE "Key" = {qualified}
+                    FROM "elsa_engine_event_publication" WHERE "Key" = {qualified}
                     """).SingleAsync(token);
                 var page = await RootPublicEventStarts.MatchPageAsync(db, new(stored.Occurrence, stored.Tenant, qualified,
                     DurableKeyJson.Read<string>(stored.EventId), (stored.Payload, stored.PayloadEscaped), stored.KeepUntil,
@@ -368,13 +368,13 @@ internal static partial class KernelAuthoredEventChecks
                     var captured = await db.Database.SqlQuery<PublicationEncoding>($"""
                         SELECT p."Payload" AS "Ledger", p."PayloadEscaped" AS "LedgerEscaped",
                             t."Payload" AS "Target", t."PayloadEscaped" AS "TargetEscaped", t."Reference"
-                        FROM "FoundationPublicEventPublications" p JOIN "FoundationPublicEventTargets" t
+                        FROM "elsa_engine_event_publication" p JOIN "elsa_engine_event_target" t
                             ON t."Tenant" = p."Tenant" AND t."Publication" = p."Occurrence"
                         WHERE p."Tenant" = {encodingScope.Tenant} AND p."Key" = {Qualify(key)}
                         """).SingleAsync(token);
                     var expected = escaped ? DurableKeyJson.Write(original) : original;
                     var row = await db.Messages.FromSqlInterpolated($"""
-                        SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b
+                        SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
                             ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
                         WHERE b."Reference" = {captured.Reference} AND m."Kind" = {Contract.Kinds.Event}
                         """).AsNoTracking().SingleAsync(token);
@@ -400,14 +400,14 @@ internal static partial class KernelAuthoredEventChecks
                     WITH RECURSIVE receipt(n) AS (
                         SELECT 1 UNION ALL SELECT n + 1 FROM receipt WHERE n < {emptyRows}
                     )
-                    INSERT INTO "FoundationPublicEventPublications"
+                    INSERT INTO "elsa_engine_event_publication"
                         ("Tenant","Key","Operation","Incarnation","Occurrence","EventId","PayloadEscaped","ReceiptUntil","CleanupAt")
                     SELECT {tenant}, {qualified}, 'receipt-' || n, 'receipt-' || n, 'receipt-' || n, 'receipt-' || n,
                         false, {now + 60000}, {now} FROM receipt
                     """, token);
                 var pageEnd = await db.Database.SqlQuery<long>($"""
                     SELECT max(page."Ordinal") AS "Value" FROM (
-                        SELECT "Ordinal" FROM "FoundationPublicEventPublications" WHERE "Tenant" = {tenant} AND "Key" = {qualified}
+                        SELECT "Ordinal" FROM "elsa_engine_event_publication" WHERE "Tenant" = {tenant} AND "Key" = {qualified}
                         ORDER BY "Ordinal" LIMIT {InMemoryStore.ParkPageLimit}) page
                     """).SingleAsync(token);
                 var newOccurrence = FoundationRootCreator.OperationDigest("bounded-page-proof");
@@ -418,16 +418,16 @@ internal static partial class KernelAuthoredEventChecks
                 Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token), "a receipt-only page still advances the start cursor");
                 var bounded = await db.Database.SqlQuery<bool>($"""
                     SELECT "CatchAfter" = {pageEnd} AND "CatchAfter" < "CatchThrough" AND NOT EXISTS (
-                        SELECT 1 FROM "FoundationPublicEventTargets" WHERE "Tenant" = {tenant} AND "Key" = {qualified}) AS "Value"
-                    FROM "FoundationPublicEventStarts" WHERE "Tenant" = {tenant} AND "Key" = {qualified} AND "Wait" = {wait}
+                        SELECT 1 FROM "elsa_engine_event_target" WHERE "Tenant" = {tenant} AND "Key" = {qualified}) AS "Value"
+                    FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {tenant} AND "Key" = {qualified} AND "Wait" = {wait}
                     """).SingleAsync(token);
                 Check(bounded, "one start-catch-up step examines only a bounded page and leaves the later eligible Event pending");
                 Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token), "the next start page reaches the eligible Event");
                 var later = await db.Database.SqlQuery<bool>($"""
                     SELECT "CatchAfter" = "CatchThrough" AND EXISTS (
-                        SELECT 1 FROM "FoundationPublicEventTargets" WHERE "Tenant" = {tenant} AND "Key" = {qualified}
+                        SELECT 1 FROM "elsa_engine_event_target" WHERE "Tenant" = {tenant} AND "Key" = {qualified}
                             AND "Publication" = {newOccurrence} AND "Reference" IS NOT NULL) AS "Value"
-                    FROM "FoundationPublicEventStarts" WHERE "Tenant" = {tenant} AND "Key" = {qualified} AND "Wait" = {wait}
+                    FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {tenant} AND "Key" = {qualified} AND "Wait" = {wait}
                     """).SingleAsync(token);
                 Check(later, "the successor page delivers the exact retained Event and settles the start cursor");
                 await transaction.RollbackAsync(token);
@@ -464,17 +464,17 @@ internal static partial class KernelAuthoredEventChecks
                 Check(previous?.Incarnation == recreated.Publication!.Incarnation, "a clock backstep after id reuse returns the newest receipt");
                 var olderPayload = await db.Database.SqlQuery<bool>($"""
                     SELECT "ReceiptUntil" IS NULL AND "KeepUntil" IS NOT NULL AND "Payload" = {"outside payload"} AS "Value"
-                    FROM "FoundationPublicEventPublications" WHERE "Incarnation" = {outside.Publication!.Incarnation.ToString("N")}
+                    FROM "elsa_engine_event_publication" WHERE "Incarnation" = {outside.Publication!.Incarnation.ToString("N")}
                     """).SingleAsync(token);
                 Check(olderPayload, "superseding a receipt leaves its independent retained payload intact");
                 var heldOnly = await db.Database.SqlQuery<bool>($"""
                     SELECT "KeepUntil" IS NULL AND "Payload" IS NULL AND "ReceiptUntil" > {anchor} AS "Value"
-                    FROM "FoundationPublicEventPublications" WHERE "Tenant" = {scope.Tenant} AND "Key" = {qualifiedHeldKey}
+                    FROM "elsa_engine_event_publication" WHERE "Tenant" = {scope.Tenant} AND "Key" = {qualifiedHeldKey}
                     """).SingleAsync(token);
                 Check(heldOnly, "held KeepFor zero preserves the ordinary replay window and never retains Event material");
 
                 var zeroAt = await db.Database.SqlQuery<long?>($"""
-                    SELECT "KeepUntil" AS "Value" FROM "FoundationPublicEventPublications"
+                    SELECT "KeepUntil" AS "Value" FROM "elsa_engine_event_publication"
                     WHERE "Tenant" = {zeroScope.Tenant} AND "Key" = {zeroOutsideKey}
                     """).SingleAsync(token) ?? throw new InvalidOperationException("An ordinary zero-window Event has a keep deadline.");
                 await RootPublicEventStarts.SetAsync(db, zeroScope.Tenant, zeroAuthoredKey, "initial", replacement, zeroAt, token);
@@ -485,7 +485,7 @@ internal static partial class KernelAuthoredEventChecks
                 await MatchStartsAsync(db, zeroAuthoredKey);
                 var recorded = await db.Database.SqlQuery<bool>($"""
                     SELECT count(*) = 2 AS "Value"
-                    FROM "FoundationPublicEventPublications" p JOIN "FoundationPublicEventLiveReceipts" r ON r."Occurrence" = p."Occurrence"
+                    FROM "elsa_engine_event_publication" p JOIN "elsa_engine_event_live_receipt" r ON r."Occurrence" = p."Occurrence"
                     WHERE p."Tenant" = {zeroScope.Tenant} AND p."KeepUntil" = {zeroAt}
                         AND ((p."Key" = {zeroOutsideKey} AND p."Payload" = {"outside zero payload"})
                             OR (p."Key" = {zeroAuthoredKey} AND p."Payload" = {"authored zero payload"}))
@@ -496,35 +496,35 @@ internal static partial class KernelAuthoredEventChecks
                 await VerifyZeroCatchUpAsync(zeroAuthoredKey, zeroAt, "authored zero payload");
                 // Exercise the held row at the same low horizon without the earlier fixture's swept events.
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationPublicEventHorizons" SET "Through" = 0 WHERE "Tenant" = {scope.Tenant}
+                    UPDATE "elsa_engine_event_horizon" SET "Through" = 0 WHERE "Tenant" = {scope.Tenant}
                     """, token);
                 await RootPublicEventStarts.SetAsync(db, scope.Tenant, qualifiedHeldKey, "after-held-zero", replacement, zeroAt - 1000, token);
                 var heldCandidate = await ReadStartCatchUpAsync(db, scope.Tenant, qualifiedHeldKey, "after-held-zero");
                 await RootPublicEventStarts.CatchUpAsync(db, heldCandidate, token);
                 var heldExcluded = await db.Database.SqlQuery<bool>($"""
                     SELECT "CatchAfter" = "CatchThrough" AND NOT EXISTS (
-                        SELECT 1 FROM "FoundationPublicEventTargets" WHERE "Registration" = {heldCandidate.Registration}
+                        SELECT 1 FROM "elsa_engine_event_target" WHERE "Registration" = {heldCandidate.Registration}
                             AND "Tenant" = {scope.Tenant} AND "Key" = {qualifiedHeldKey}) AS "Value"
-                    FROM "FoundationPublicEventStarts"
+                    FROM "elsa_engine_event_start_wait"
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {qualifiedHeldKey} AND "Wait" = 'after-held-zero'
                     """).SingleAsync(token);
                 Check(heldExcluded, "a held zero-window Event remains receipt-only even on a clock backstep");
 
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationPublicEventPublications"
+                    UPDATE "elsa_engine_event_publication"
                     SET "KeepUntil" = CASE WHEN "Key" = {Qualify("swept")} THEN {sweptUntil} ELSE {retainedUntil} END,
                         "CleanupAt" = CASE WHEN "Key" = {Qualify("swept")} THEN {sweptUntil} ELSE {retainedUntil} END
                     WHERE "Tenant" = {clockScope.Tenant} AND "Key" IN ({Qualify("swept")}, {Qualify("retained")})
                     """, token);
                 var swept = await db.Database.SqlQuery<long>($"""
-                    SELECT "Ordinal" AS "Value" FROM "FoundationPublicEventPublications" WHERE "Tenant" = {clockScope.Tenant}
+                    SELECT "Ordinal" AS "Value" FROM "elsa_engine_event_publication" WHERE "Tenant" = {clockScope.Tenant}
                         AND "Key" = {Qualify("swept")}
                     """).SingleAsync(token);
                 Check(!await RootPublicEventPublications.CleanupAsync(db, new(clockScope.Tenant, Qualify("swept"), swept),
                     anchor + 500, token), "the sweep keeps an expired publication that is still waiting for its match step");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationPublicEventDispatch" SET "Status" = 1 WHERE "Occurrence" IN (
-                        SELECT "Occurrence" FROM "FoundationPublicEventPublications" WHERE "Tenant" = {clockScope.Tenant})
+                    UPDATE "elsa_engine_event_dispatch" SET "Status" = 1 WHERE "Occurrence" IN (
+                        SELECT "Occurrence" FROM "elsa_engine_event_publication" WHERE "Tenant" = {clockScope.Tenant})
                     """, token);
                 Check(await RootPublicEventPublications.CleanupAsync(db, new(clockScope.Tenant, Qualify("swept"), swept),
                     anchor + 500, token), "the bounded sweep closes only the selected retained publication");
@@ -534,15 +534,15 @@ internal static partial class KernelAuthoredEventChecks
                 var sweptCandidate = await ReadStartCatchUpAsync(db, clockScope.Tenant, Qualify("swept"), "after-backstep");
                 await RootPublicEventStarts.CatchUpAsync(db, sweptCandidate, token);
                 var keepsExactSelection = await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventHorizons" WHERE "Tenant" = {clockScope.Tenant}
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_horizon" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Through" = {sweptUntil})
-                        AND (SELECT count(*) FROM "FoundationPublicEventStarts" WHERE "Tenant" = {clockScope.Tenant}
+                        AND (SELECT count(*) FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Wait" = 'after-backstep' AND "RetainFrom" = {retainedUntil}) = 2
-                        AND EXISTS (SELECT 1 FROM "FoundationPublicEventStarts" WHERE "Tenant" = {clockScope.Tenant}
+                        AND EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Key" = {Qualify("retained")} AND "CatchThrough" > 0)
-                        AND NOT EXISTS (SELECT 1 FROM "FoundationPublicEventStarts" WHERE "Tenant" = {clockScope.Tenant}
+                        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Key" = {Qualify("swept")} AND "CatchAfter" <> "CatchThrough")
-                        AND NOT EXISTS (SELECT 1 FROM "FoundationPublicEventTargets" WHERE "Tenant" = {clockScope.Tenant}
+                        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Key" = {Qualify("swept")} AND "Registration" = {sweptCandidate.Registration}) AS "Value"
                     """).SingleAsync(token);
                 Check(keepsExactSelection, "sweep advances only to the actual retention deadline, including equal eligible material after a backstep");
@@ -558,7 +558,7 @@ internal static partial class KernelAuthoredEventChecks
                     Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token),
                         "an eligible zero-window Event has durable catch-up work");
                     var matched = await db.Database.SqlQuery<bool>($"""
-                        SELECT count(*) = 1 AS "Value" FROM "FoundationPublicEventTargets"
+                        SELECT count(*) = 1 AS "Value" FROM "elsa_engine_event_target"
                         WHERE "Tenant" = {zeroScope.Tenant} AND "Key" = {qualified} AND "Registration" = {candidate.Registration}
                             AND "Payload" = {payload} AND NOT "PayloadEscaped" AND "Reference" IS NOT NULL
                         """).SingleAsync(token);
@@ -630,7 +630,7 @@ internal static partial class KernelAuthoredEventChecks
                 await using var db = open();
                 return await db.Database.SqlQuery<CapturedPublicStart>($"""
                     SELECT "Wait", "Registration", "Start", "Payload" AS "StoredPayload", "PayloadEscaped", "Reference", "EventId" AS "PackedEventId"
-                    FROM "FoundationPublicEventTargets" WHERE "Tenant" = {scope.Tenant} OR "Tenant" = {other.Tenant}
+                    FROM "elsa_engine_event_target" WHERE "Tenant" = {scope.Tenant} OR "Tenant" = {other.Tenant}
                     """).ToListAsync(token);
             }
 

@@ -1,7 +1,7 @@
 namespace Kernel.Foundation.Hosting;
 
 /// <summary>The secret and the partition count from which a store derives the references of its generated roots.</summary>
-internal sealed record RootIssuer(byte[] Key, int Partitions);
+internal sealed record RootIssuer(byte[] Key, int PartitionCount);
 
 /// <summary>A schedule root as stored, with the birth its reference names.</summary>
 internal sealed record StoredScheduleRoot(string Key, string Definition, string Reference, string ActorType,

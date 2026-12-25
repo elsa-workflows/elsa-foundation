@@ -35,7 +35,7 @@ internal abstract class RootCohortStatements
 
 /// <summary>
 /// The PostgreSQL root cohort statements: fences from <c>unnest</c> arrays, the statement clock, lateral row ranges over
-/// <c>"Messages"</c>, the PostgreSQL root poll filter, and decisions as actor and revision arrays.
+/// <c>"elsa_engine_message"</c>, the PostgreSQL root poll filter, and decisions as actor and revision arrays.
 /// </summary>
 internal sealed class PostgresRootCohortStatements : RootCohortStatements
 {
@@ -49,15 +49,15 @@ internal sealed class PostgresRootCohortStatements : RootCohortStatements
             SELECT * FROM unnest({"{0}"}::integer[], {"{1}"}::bigint[], {"{2}"}::bigint[], {"{3}"}::bigint[],
                 {"{4}"}::bigint[], {"{5}"}::bigint[], {"{6}"}::bigint[], {"{7}"}::bigint[], {"{8}"}::boolean[])
                 AS f("Partition", "Epoch", "Through", "ReadyThrough", "Seen", "Due", "Seq", "ScanSeq", "ScanFirst")
-        ), {CohortGroupBounds("\"Messages\"", CohortWaitingWork, "floor(extract(epoch from statement_timestamp()) * 1000)::bigint")},
+        ), {CohortGroupBounds("\"elsa_engine_message\"", CohortWaitingWork, "floor(extract(epoch from statement_timestamp()) * 1000)::bigint")},
         picked AS MATERIALIZED (
             SELECT d."Partition", p."Target", p."Seq" FROM by_due d CROSS JOIN LATERAL (
-                {CohortSequenceRange("\"Messages\"", CohortWaitingWork)} LIMIT ({"{9}"} + 1)
+                {CohortSequenceRange("\"elsa_engine_message\"", CohortWaitingWork)} LIMIT ({"{9}"} + 1)
             ) p
         ), {CohortPage("{9}")}, scanned AS MATERIALIZED (
             SELECT s."Partition", s."Spare", s."Epoch", s."ScanReadyAt", p."Target", p."Seq", p."Due", p."Seen", p."Waiting"
             FROM spare s CROSS JOIN LATERAL (
-                {CohortSpareRange("\"Messages\"", CohortWaitingWork)} LIMIT ({"{9}"} + {CohortSpareReadAhead})
+                {CohortSpareRange("\"elsa_engine_message\"", CohortWaitingWork)} LIMIT ({"{9}"} + {CohortSpareReadAhead})
             ) p
         ), {CohortOutput("{9}")}
         /* root-cohort-waiting */
@@ -74,13 +74,13 @@ internal sealed class PostgresRootCohortStatements : RootCohortStatements
              {store.PostgresOperatorPollFilter()}
              {(roots.Discover ? RootChildCascadePollFilter : "")}
              AND (m."InboxScope" = 0 OR (m."InboxScope" IN ({store.RootInputScopes}) AND EXISTS (
-                 SELECT 1 FROM "Instances" i JOIN "FoundationRootBirths" life
+                 SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_root" life
                      ON life."Actor" = i."Id" AND life."Partition" = i."Partition" AND life."Creation" = 1
-                     AND life."Tenant" = i."FoundationTenant" AND life."Reference" = i."FoundationReference"
+                     AND life."Tenant" = i."Tenant" AND life."Reference" = i."Reference"
                  WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" AND NOT i."Retired"
                    {RootClearingInputFilter}
                    {$"""
-                     AND (i."FoundationParkAt" IS NULL OR m."InboxScope" IN ({ParkInputScopes()}) AND (m."ReplyTo" IS NULL OR m."Id" LIKE 'operator/%'))
+                     AND (i."ParkAt" IS NULL OR m."InboxScope" IN ({ParkInputScopes()}) AND (m."ReplyTo" IS NULL OR m."Id" LIKE 'operator/%'))
                      """}
                    {("AND " + RootChildParkInputs("m", "i"))}
                    {store.RootPollCohortFilter(db)})))

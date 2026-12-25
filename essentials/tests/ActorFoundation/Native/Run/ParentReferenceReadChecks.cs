@@ -10,16 +10,16 @@ namespace Kernel.Native.Run;
 
 /// <summary>
 /// The actor point and list reads project each listed actor's parent reference (#6906). These checks hold that projection
-/// to the earlier lookup by FoundationReference for every listed actor, and require the reads' actual statements to reach
+/// to the earlier lookup by Reference for every listed actor, and require the reads' actual statements to reach
 /// the actor's Instances row by primary key: Instances keeps every retired run, so a scan grows with retained history.
 /// </summary>
 internal static class ParentReferenceReadChecks
 {
-    // The projection before #6906. It matched Instances by FoundationReference, which has no index.
+    // The projection before #6906. It matched Instances by Reference, which has no index.
     private const string ScanningProjection = """
-        (SELECT p."Reference" FROM "Instances" child JOIN "FoundationRootBirths" p
-            ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
-            WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
+        (SELECT p."Reference" FROM "elsa_engine_actor" child JOIN "elsa_engine_root" p
+            ON p."Actor" = child."Parent" AND p."Tenant" = child."Tenant" AND p."Creation" = 1
+            WHERE child."Reference" = l."Reference" AND child."Tenant" = l."Tenant")
         """;
 
     internal sealed record Equivalence(long Rows, long WithParent, long Differing);
@@ -53,15 +53,15 @@ internal static class ParentReferenceReadChecks
             SELECT CAST(count(*) AS bigint) AS "Rows",
                 CAST(coalesce(sum(CASE WHEN x.scanned IS NOT NULL THEN 1 ELSE 0 END), 0) AS bigint) AS "WithParent",
                 CAST(coalesce(sum(CASE WHEN x.scanned IS NULL AND x.seeked IS NULL OR x.scanned = x.seeked THEN 0 ELSE 1 END), 0) AS bigint) AS "Differing"
-            FROM (SELECT {ScanningProjection} AS scanned, /*parent*/ AS seeked FROM "FoundationActorList" l) x
+            FROM (SELECT {ScanningProjection} AS scanned, /*parent*/ AS seeked FROM "elsa_engine_actor_list" l) x
             """), postgres)).SingleAsync(token);
         check(compared is { Rows: > 1, WithParent: > 0, Differing: 0 },
-            $"the primary-key parent lookup matches the FoundationReference lookup for every listed actor ({compared})");
+            $"the primary-key parent lookup matches the Reference lookup for every listed actor ({compared})");
     }
 
     private static bool SeeksInstancesByKey(bool postgres, IReadOnlyList<string> plan) => postgres
-        ? plan.Any(line => line.Contains("Scan using \"PK_Instances\" on \"Instances\" child", StringComparison.Ordinal)) &&
-          !plan.Any(line => line.Contains("Seq Scan on \"Instances\"", StringComparison.Ordinal))
+        ? plan.Any(line => line.Contains("Scan using \"PK_elsa_engine_actor\" on elsa_engine_actor child", StringComparison.Ordinal)) &&
+          !plan.Any(line => line.Contains("Seq Scan on elsa_engine_actor", StringComparison.Ordinal))
         : plan.Any(line => line.StartsWith("SEARCH child USING", StringComparison.Ordinal) && line.Contains("(Id=?)", StringComparison.Ordinal)) &&
           !plan.Any(line => line.StartsWith("SCAN child", StringComparison.Ordinal));
 

@@ -121,8 +121,8 @@ internal static partial class PlaybackChecks
 
         await using var write = Open();
         var invalid = await write.Database.SqlQuery<long>($"""
-            SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlaybackInvalid" invalid
-            JOIN "FoundationRootBirths" birth ON birth."Partition" = invalid."Partition" AND birth."Actor" = invalid."Actor"
+            SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "elsa_engine_playback_gap" invalid
+            JOIN "elsa_engine_root" birth ON birth."Partition" = invalid."Partition" AND birth."Actor" = invalid."Actor"
             WHERE birth."Tenant" = {scope.Tenant} AND birth."Reference" = {exact.Id} AND birth."Creation" = 1
             """).SingleAsync(token);
         Require(invalid == malformed.Length, "every malformed marked observation gets a retained refusal receipt");
@@ -141,7 +141,7 @@ internal static partial class PlaybackChecks
             ActorView? ended;
             while ((ended = await actors.GetAsync(scope, exact, token)) is not { Header.Status: ActorStatus.Finished }) await Task.Delay(25, token);
             var key = await write.Database.SqlQuery<PlaybackActorKey>($"""
-                SELECT "Partition", "Actor" FROM "FoundationRootBirths"
+                SELECT "Partition", "Actor" FROM "elsa_engine_root"
                 WHERE "Tenant" = {scope.Tenant} AND "Reference" = {exact.Id} AND "Creation" = 1
                 """).SingleAsync(token);
             Require(await ScopesAsync() > 0, "the run has committed descendant membership before Delete");
@@ -155,7 +155,7 @@ internal static partial class PlaybackChecks
             Require(await ScopesAsync() == 0, "retirement removes the run's Playback scope index");
 
             Task<long> ScopesAsync() => write.Database.SqlQuery<long>($"""
-                SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlaybackScopes"
+                SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "elsa_engine_playback_scope"
                 WHERE "Partition" = {key.Partition} AND "Actor" = {key.Actor}
                 """).SingleAsync(token);
         }

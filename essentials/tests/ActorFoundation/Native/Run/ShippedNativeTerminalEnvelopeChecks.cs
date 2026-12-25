@@ -166,12 +166,12 @@ internal static class ShippedNativeTerminalEnvelopeChecks
 
             Task<int> ReadPhysicalContentAsync(string actor) => postgres
                 ? database.Database.SqlQuery<int>($"""
-                    SELECT octet_length("State") + octet_length("FoundationHeader") + coalesce(octet_length("FoundationStateWire"), 0) AS "Value"
-                    FROM "Instances" WHERE "Id" = {actor}
+                    SELECT octet_length("State") + octet_length("Header") + coalesce(octet_length("StateWire"), 0) AS "Value"
+                    FROM "elsa_engine_actor" WHERE "Id" = {actor}
                     """).SingleAsync(token)
                 : database.Database.SqlQuery<int>($"""
-                    SELECT length(CAST("State" AS BLOB)) + length(CAST("FoundationHeader" AS BLOB)) + coalesce(length("FoundationStateWire"), 0) AS "Value"
-                    FROM "Instances" WHERE "Id" = {actor}
+                    SELECT length(CAST("State" AS BLOB)) + length(CAST("Header" AS BLOB)) + coalesce(length("StateWire"), 0) AS "Value"
+                    FROM "elsa_engine_actor" WHERE "Id" = {actor}
                     """).SingleAsync(token);
         }
         finally { directory?.Delete(recursive: true); }

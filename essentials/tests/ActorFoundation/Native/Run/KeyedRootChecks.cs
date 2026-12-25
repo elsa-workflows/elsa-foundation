@@ -65,7 +65,7 @@ internal static class KeyedRootChecks
                 stored.KeyBytes.AsSpan().SequenceEqual(DurableKeyJson.CodeUnits("Invoice")) && stored.Creator == "root:" + stored.Actor,
                 "a retained binary binding uses stable tenant/key placement and the existing creation-one wire");
             var operations = await db.Database.SqlQuery<string>($"""
-                SELECT "Operation" AS "Value" FROM "FoundationKeyReceipts" WHERE "Actor" = {stored.Actor}
+                SELECT "Operation" AS "Value" FROM "elsa_engine_key_receipt" WHERE "Actor" = {stored.Actor}
                 """).ToListAsync(token);
             Require(operations.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { "start", exactOperation, "OPAQUE\0\uD800" }
                 .Select(FoundationRootCreator.OperationDigest)),
@@ -96,7 +96,7 @@ internal static class KeyedRootChecks
             Task<KeyedImage> ReadBindingAsync(Contract.ActorRef actor) => db.Database.SqlQuery<KeyedImage>($"""
                 SELECT b."Creation", k."Generation", k."Actor" AS "KeyActor", b."Actor", b."Partition", b."Creator",
                     k."KeyBytes", k."ReuseAfter"
-                FROM "FoundationRootBirths" b JOIN "FoundationKeyBindings" k
+                FROM "elsa_engine_root" b JOIN "elsa_engine_key_binding" k
                     ON k."Tenant" = b."Tenant" AND k."Reference" = b."Reference"
                 WHERE b."Reference" = {actor.Id}
                 """).SingleAsync(token);
@@ -115,8 +115,8 @@ internal static class KeyedRootChecks
                 // Stage an outstanding ledger against the exact retired life, without scheduling its continuation.
                 var children = JsonSerializer.Serialize(new[] { new CreationAddress("0/child-a", 1), new CreationAddress("0/child-b", 1) });
                 FormattableString mark = postgres
-                    ? (FormattableString)$"""INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, CAST({children} AS jsonb))"""
-                    : $"""INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, {children})""";
+                    ? (FormattableString)$"""INSERT INTO "elsa_engine_child_cascade" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, CAST({children} AS jsonb))"""
+                    : $"""INSERT INTO "elsa_engine_child_cascade" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, {children})""";
                 await db.Database.ExecuteSqlInterpolatedAsync(mark, token);
                 var outstanding = await SendAsync(scope, key, "after-delete", Contract.Kinds.Start);
                 var waiting = await RequestAsync(scope, key, "after-delete", Contract.Kinds.Start);
@@ -124,7 +124,7 @@ internal static class KeyedRootChecks
                     { Error: "in progress", RefusalReason: Contract.RefusalReason.ObligationOutstanding, RetryAfter: not null },
                     "a predecessor with an outstanding cascade refuses both keyed start forms");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "FoundationRootChildCascades" WHERE "Reference" = {reference.Id}
+                    DELETE FROM "elsa_engine_child_cascade" WHERE "Reference" = {reference.Id}
                     """, token);
 
                 var starts = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => SendAsync(scope, key, "after-delete",
@@ -158,7 +158,7 @@ internal static class KeyedRootChecks
                     "fresh keyed input reaches only the new life with a new journal and no predecessor inputs");
 
                 Task<int> SetReuseDeadlineAsync(long at) => db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationKeyBindings" SET "ReuseAfter" = {at} WHERE "Reference" = {reference.Id}
+                    UPDATE "elsa_engine_key_binding" SET "ReuseAfter" = {at} WHERE "Reference" = {reference.Id}
                     """, token);
             }
 

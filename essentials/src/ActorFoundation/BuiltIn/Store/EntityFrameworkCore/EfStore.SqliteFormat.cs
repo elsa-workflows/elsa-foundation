@@ -17,11 +17,11 @@ public sealed partial class EfStore
         await RootAuthoredStandaloneEvents.InstallAsync(db, create, token);
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT
-                (SELECT count(*) FROM "Partitions") = {partitions}
-                AND (SELECT min("Id") FROM "Partitions") = 0
-                AND (SELECT max("Id") FROM "Partitions") = {partitions - 1}
-                AND EXISTS (SELECT 1 FROM "FoundationRootIssuer"
-                    WHERE "Singleton" = 1 AND typeof("Key") = 'blob' AND length("Key") = 32 AND "Partitions" = {partitions}) AS "Value"
+                (SELECT count(*) FROM "elsa_engine_partition") = {partitions}
+                AND (SELECT min("Id") FROM "elsa_engine_partition") = 0
+                AND (SELECT max("Id") FROM "elsa_engine_partition") = {partitions - 1}
+                AND EXISTS (SELECT 1 FROM "elsa_engine_reference_issuer"
+                    WHERE "Singleton" = 1 AND typeof("Key") = 'blob' AND length("Key") = 32 AND "PartitionCount" = {partitions}) AS "Value"
             """).SingleAsync(token))
             throw new StoreFormatException("The SQLite root issuer and partition count differ from this install. Recreate or migrate the database.");
     }

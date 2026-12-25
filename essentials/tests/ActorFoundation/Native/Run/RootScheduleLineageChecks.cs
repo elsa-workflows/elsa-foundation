@@ -108,7 +108,7 @@ internal static class RootScheduleLineageChecks
 
             var pressure = RootAdmissionPressure.CreateDefault().Backlog.HighWater + 1;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Partitions" SET "Backlog" = "Backlog" + {pressure}
+                UPDATE "elsa_engine_partition" SET "Backlog" = "Backlog" + {pressure}
                 """, token);
             try
             {
@@ -121,7 +121,7 @@ internal static class RootScheduleLineageChecks
             finally
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Partitions" SET "Backlog" = "Backlog" - {pressure}
+                    UPDATE "elsa_engine_partition" SET "Backlog" = "Backlog" - {pressure}
                     """, token);
             }
         }
@@ -143,7 +143,7 @@ internal static class RootScheduleLineageChecks
         Require(first.Actor is not null && contenders.Count(item => item.Outcome == Contract.AdmissionOutcome.Duplicate && item.Actor == first.Actor) == 3 &&
             await db.Messages.CountAsync(token) == before + 1, "a repeated relay acceptance writes one workflow birth and queues one creator");
         Require((await AdmitAsync(occurrence, pinned)) is { Outcome: Contract.AdmissionOutcome.Duplicate } replay && replay.Actor == first.Actor &&
-            !await db.Database.SqlQueryRaw<bool>("""SELECT EXISTS (SELECT 1 FROM "FoundationRootReceipts") AS "Value" """).SingleAsync(token),
+            !await db.Database.SqlQueryRaw<bool>("""SELECT EXISTS (SELECT 1 FROM "elsa_engine_start_receipt") AS "Value" """).SingleAsync(token),
             "replay uses the durable birth even with no generic operation receipt");
 
         await MustRefuseAsync(occurrence, pinned with { Definition = """{"Workflow":"version-b"}""" });
@@ -155,7 +155,7 @@ internal static class RootScheduleLineageChecks
         Require(!await RetiredAsync(occurrence, first.Actor!.Value.Id),
             "a committed birth awaiting its first checkpoint is not retired");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "Target" = (SELECT "Actor" FROM "FoundationRootBirths" WHERE "Reference" = {first.Actor?.Id})
+            DELETE FROM "elsa_engine_message" WHERE "Target" = (SELECT "Actor" FROM "elsa_engine_root" WHERE "Reference" = {first.Actor?.Id})
             """, token);
         Require((await AdmitAsync(occurrence, pinned)).Actor == first.Actor &&
             await db.Messages.CountAsync(token) == before + 1, "replay does not require or recreate the original inbox row");
@@ -166,11 +166,11 @@ internal static class RootScheduleLineageChecks
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE FUNCTION schedule_reject_creator() RETURNS trigger LANGUAGE plpgsql AS $body$
                 BEGIN RETURN NULL; END; $body$;
-                CREATE TRIGGER schedule_reject_creator BEFORE INSERT ON "Messages"
+                CREATE TRIGGER schedule_reject_creator BEFORE INSERT ON "elsa_engine_message"
                 FOR EACH ROW EXECUTE FUNCTION schedule_reject_creator();
                 """, token);
             try { await MustRefuseAsync(blocked, pinned); }
-            finally { await db.Database.ExecuteSqlRawAsync("""DROP TRIGGER schedule_reject_creator ON "Messages"; DROP FUNCTION schedule_reject_creator();""", token); }
+            finally { await db.Database.ExecuteSqlRawAsync("""DROP TRIGGER schedule_reject_creator ON "elsa_engine_message"; DROP FUNCTION schedule_reject_creator();""", token); }
             Require((await AdmitAsync(blocked, pinned)).Outcome == Contract.AdmissionOutcome.Accepted &&
                 await db.Messages.CountAsync(token) == before + 2, "a suppressed PostgreSQL creator rolls back its birth and the exact retry can enqueue it");
         }
@@ -178,9 +178,9 @@ internal static class RootScheduleLineageChecks
         // The inventory fixture leaves schedule creators pending. Keep them out of this workflow-only owner's
         // horizon while preserving the genuine schedule births and the occurrence's ordinary workflow creator.
         var deferred = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" AS pending SET "Due" = {long.MaxValue - 1}
+            UPDATE "elsa_engine_message" AS pending SET "Due" = {long.MaxValue - 1}
             WHERE pending."InboxScope" = 0 AND pending."Due" = 0 AND EXISTS (
-                SELECT 1 FROM "FoundationScheduleRoots" schedule JOIN "FoundationRootBirths" birth
+                SELECT 1 FROM "elsa_engine_schedule" schedule JOIN "elsa_engine_root" birth
                     ON birth."Reference" = schedule."Reference" AND birth."Tenant" = schedule."Tenant"
                 WHERE birth."Creator" = pending."Id" AND birth."Actor" = pending."Target"
                     AND birth."Partition" = pending."Partition" AND birth."Creation" = 1)
@@ -212,7 +212,7 @@ internal static class RootScheduleLineageChecks
             var workflow = new Contract.StartSpec(pinned.Model, pinned.Definition, pinned.Input);
             var accepted = await hinted.AdmitAsync(due, workflow, token);
             var partition = await db.Database.SqlQuery<int>($"""
-                SELECT "Partition" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {accepted.Actor!.Value.Id}
+                SELECT "Partition" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {accepted.Actor!.Value.Id}
                 """).SingleAsync(token);
             Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted && woken.SequenceEqual([partition]),
                 "an accepted occurrence tells its partition's owner once");
@@ -290,7 +290,7 @@ internal static class RootScheduleLineageChecks
         await WaitForAsync(child, Contract.ActorStatus.Running);
         if (postgres)
             await db.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "FoundationScheduleLineage" ALTER COLUMN "Retired" SET DEFAULT true
+                ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" SET DEFAULT true
                 """, token);
         Require((await ingress.SendAsync(scope, new Contract.Target.Ref(child), "dispatch-nested", LifecycleActor.DispatchNested,
             cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "a detached child accepts a new turn after root retirement");
@@ -299,7 +299,7 @@ internal static class RootScheduleLineageChecks
         Require(await IsActiveMemberAsync(grandchild), "a nested detached child inherits the original retired root's cohort");
         if (postgres)
             await db.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "FoundationScheduleLineage" ALTER COLUMN "Retired" DROP DEFAULT
+                ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" DROP DEFAULT
                 """, token);
         await RetireAsync(child, completedChild);
         Require(!await isRetired() && await IsActiveMemberAsync(grandchild),
@@ -331,15 +331,15 @@ internal static class RootScheduleLineageChecks
         }
 
         Task<int> ChangeChildDueAsync(Contract.ActorRef target, long due) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" AS pending SET "Due" = {due}
+            UPDATE "elsa_engine_message" AS pending SET "Due" = {due}
             WHERE pending."InboxScope" = 0 AND EXISTS (
-                SELECT 1 FROM "FoundationRootBirths" birth
+                SELECT 1 FROM "elsa_engine_root" birth
                 WHERE birth."Reference" = {target.Id} AND birth."Tenant" = {tenant}
                     AND birth."Creator" = pending."Id" AND birth."Actor" = pending."Target" AND birth."Partition" = pending."Partition")
             """, token);
 
         Task<bool> IsActiveMemberAsync(Contract.ActorRef target) => db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationScheduleLineage" WHERE "Tenant" = {tenant}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" WHERE "Tenant" = {tenant}
                 AND "Reference" = {target.Id} AND "RootReference" = {reference.Id} AND NOT "Retired") AS "Value"
             """).SingleAsync(token);
 

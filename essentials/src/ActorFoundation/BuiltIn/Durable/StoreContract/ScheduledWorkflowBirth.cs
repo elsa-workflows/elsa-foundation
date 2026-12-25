@@ -54,7 +54,7 @@ internal sealed record RootCreation(string Reference, Message Creator, string Fi
 
     private static RootCreation Create(string tenant, string name, string operation, StartSpec specification, RootIssuer issuer)
     {
-        var actor = InstanceRef.In(InstanceRef.Spread(name, issuer.Partitions), name);
+        var actor = InstanceRef.In(InstanceRef.Spread(name, issuer.PartitionCount), name);
         var reference = FoundationRootCreator.ReferenceFor(issuer.Key, tenant, new(actor.Id, 1));
         var creator = FoundationRootCreator.Create(actor, operation, FoundationRootCreator.OperationDigest(operation), specification, null, null);
         return new(reference, creator, CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!);

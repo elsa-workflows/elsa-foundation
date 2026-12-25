@@ -107,7 +107,7 @@ internal static class ParkRetryChecks
         foreach (var correlation in correlations)
         {
             var publication = new EventRow(scope.Tenant + "_" + correlation, "legacy-id", correlation, fixture.Now + 60_000)
-                { FoundationTenant = scope.Tenant };
+                { Tenant = scope.Tenant };
             store.RecordFoundationPublication(publication);
             var delivery = (await store.PublishedMatchesAsync(publication)).Single().Delivery();
             keys.Add(delivery.Message.InboxKey);

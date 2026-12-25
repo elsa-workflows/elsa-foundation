@@ -13,19 +13,19 @@ internal sealed partial class PostgresRootCheckpointStatements
         var cascadeOnly = expected.Any(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(reference), StringComparison.Ordinal))
             ? "AND " + EfStore.RootChildCascadeRow : "";
         var operatorOnly = !suspended ? "" : !parked ? $"""
-            AND (m."Id" LIKE 'operator/%' OR EXISTS (SELECT 1 FROM "Instances" i
+            AND (m."Id" LIKE 'operator/%' OR EXISTS (SELECT 1 FROM "elsa_engine_actor" i
                 WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" AND {EfStore.RootChildTerminatePredicate("m", "i")}))
             """ : """AND "Id" LIKE 'operator/%'""";
         var parkArrivals = parked ? """AND ("ReplyTo" IS NULL OR "Id" LIKE 'operator/%')""" : "";
         var childPark = parked ? $"""
-            AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
+            AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
                 AND {EfStore.RootChildParkInputs("m", "i")})
             """ : "";
         // The settled prefix follows the poll's order, which puts a pending released cohort first.
         var cohort = !(parked || suspended)
-            ? $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {EfStore.RootReleasedCohortFilter()})""" : "";
+            ? $"""AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {EfStore.RootReleasedCohortFilter()})""" : "";
         return await db.Messages.FromSqlRaw($$"""
-            SELECT * FROM "Messages" m WHERE "Target" = {0} AND "Partition" = {1}
+            SELECT * FROM "elsa_engine_message" m WHERE "Target" = {0} AND "Partition" = {1}
                 AND ("InboxScope" = {2} OR {5} AND "InboxScope" = {3}) AND "EventMatch" IS NULL
                 AND NOT "Done" AND "Due" <= {{EfStore.RootClockMilliseconds}} {{operatorOnly}} {{parkArrivals}} {{childPark}} {{cohort}} {{cascadeOnly}}
             ORDER BY "Seq" LIMIT {4} FOR UPDATE OF m
@@ -35,21 +35,21 @@ internal sealed partial class PostgresRootCheckpointStatements
     // Deletes the consumed private self rows. The caller compares the count.
     internal static Task<int> DeleteSettledSelfRowsAsync(KernelDb db, string[] consumed, CreationAddress actor, int home,
         CancellationToken cancellationToken) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {EfStore.RootSelfScope} AND "Id" = ANY({consumed})
+            DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {EfStore.RootSelfScope} AND "Id" = ANY({consumed})
                  AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done" AND "EventMatch" IS NULL AND "KeepUntil" IS NULL
             """, cancellationToken);
 
     // Deletes the settled child notices, child inputs and cascades. The caller compares the count.
     internal static Task<int> DeleteSettledNoticesAsync(KernelDb db, string[] notices, CreationAddress actor, int home,
         CancellationToken cancellationToken) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" = ANY({notices})
+            DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" = ANY({notices})
                 AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done" AND "EventMatch" IS NULL AND "KeepUntil" IS NULL
             """, cancellationToken);
 
     // Marks the settled retained occurrences done. The caller compares the count.
     internal static Task<int> SettleOccurrencesAsync(KernelDb db, string[] ids, CreationAddress actor, int home,
         CancellationToken cancellationToken) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
+            UPDATE "elsa_engine_message" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
             WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" = ANY({ids}) AND "EventMatch" IS NULL
                 AND NOT "Done" AND "Target" = {actor.Id} AND "Partition" = {home} AND "KeepUntil" IS NOT NULL
             """, cancellationToken);

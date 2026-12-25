@@ -326,16 +326,16 @@ internal static class QualifiedParkedWorkerResultChecks
                 await using var db = Open();
                 var rows = await db.Database.SqlQuery<Timed>($"""
                     SELECT "Id", "Kind", "Seq", "JobGeneration" AS "Generation", "Due", "Payload"
-                    FROM "Messages"
+                    FROM "elsa_engine_message"
                     WHERE "Target" = {a.Job.Actor} AND "Partition" = {a.Job.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done"
                     ORDER BY "Seq"
                     """).ToArrayAsync(token);
                 var references = await db.Database.SqlQuery<string>($"""
-                    SELECT "Id" AS "Value" FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {a.Job.Actor}
+                    SELECT "Id" AS "Value" FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {a.Job.Actor}
                     """).ToArrayAsync(token);
                 var assignments = await db.Database.SqlQuery<AssignmentRead>($"""
                     SELECT "Generation", "Slot", "Worker", "Attempt", "AttemptNumber", "LeaseUntil", "EnteredAt", "Deadline", "ReceiptUntil", "ReceiptResult"
-                    FROM "FoundationWorkerAssignments"
+                    FROM "elsa_engine_worker_assignment"
                     WHERE "Tenant" = {Tenant} AND "Actor" = {a.Job.Actor} AND "Partition" = {a.Job.Partition} AND "Creation" = {a.Job.Creation}
                     """).ToArrayAsync(token);
                 return new(image, rows, references.Order(StringComparer.Ordinal).ToArray(),
@@ -407,7 +407,7 @@ internal static class QualifiedParkedWorkerResultChecks
         public void OnNext(KeyValuePair<string, object?> entry)
         {
             if (entry.Value is CommandEventData { Context: KernelDb { HoldsRoots: true } db } command &&
-                command.Command.CommandText.Contains("""UPDATE "FoundationWorkerAssignments" SET "Slot" = NULL""", StringComparison.Ordinal) &&
+                command.Command.CommandText.Contains("""UPDATE "elsa_engine_worker_assignment" SET "Slot" = NULL""", StringComparison.Ordinal) &&
                 command.Command.CommandText.Contains("ReceiptResult", StringComparison.Ordinal))
                 _transaction = db.Database.CurrentTransaction?.TransactionId;
 

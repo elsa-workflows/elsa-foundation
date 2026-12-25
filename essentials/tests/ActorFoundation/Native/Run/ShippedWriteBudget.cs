@@ -255,13 +255,13 @@ internal static class ShippedWriteBudget
                     token.ThrowIfCancellationRequested();
                     Check(next is not null, "The ForEach worker lost the partition.");
                     checkpoint = await db.Database.SqlQuery<CheckpointBytes>($"""
-                        SELECT i."Id", i."Revision", i."Status", i."FoundationTerminalRevision" AS "TerminalRevision",
-                            CAST(octet_length(i."State") AS bigint) + coalesce(octet_length(i."FoundationStateWire"), 0)
-                                + coalesce(octet_length(i."FoundationHeader"), 0) + coalesce(octet_length(i."Jobs"), 0) AS "Bytes",
-                            (SELECT max(m."Id") FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
+                        SELECT i."Id", i."Revision", i."Status", i."TerminalRevision",
+                            CAST(octet_length(i."State") AS bigint) + coalesce(octet_length(i."StateWire"), 0)
+                                + coalesce(octet_length(i."Header"), 0) + coalesce(octet_length(i."Jobs"), 0) AS "Bytes",
+                            (SELECT max(m."Id") FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
                                 AND m."InboxScope" = {EfStore.RootSelfScope} AND m."Due" > 0 AND NOT m."Done") AS "Timer"
-                        FROM "Instances" i
-                        WHERE i."FoundationTenant" = {scope.Tenant} AND i."FoundationReference" = {reference.Id} AND NOT i."Retired"
+                        FROM "elsa_engine_actor" i
+                        WHERE i."Tenant" = {scope.Tenant} AND i."Reference" = {reference.Id} AND NOT i."Retired"
                         """).SingleOrDefaultAsync(token);
                     if (checkpoint is null || checkpoint.Revision == observed)
                     {
@@ -285,7 +285,7 @@ internal static class ShippedWriteBudget
                 else Check(total.Begun > 0 && total.Ended == total.Begun && total.Statements >= total.ProviderCalls,
                     "The ForEach SQLite trace must cover the measured provider calls and all transaction boundaries.");
                 var journal = await db.Database.SqlQueryRaw<long>(
-                    """SELECT CAST(coalesce(sum(octet_length("Entries")), 0) AS bigint) AS "Value" FROM "Journal" WHERE "Instance" = {0}""",
+                    """SELECT CAST(coalesce(sum(octet_length("Entries")), 0) AS bigint) AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {0}""",
                     checkpoint.Id).SingleAsync(token);
                 var first = active[0];
                 active.Sort();

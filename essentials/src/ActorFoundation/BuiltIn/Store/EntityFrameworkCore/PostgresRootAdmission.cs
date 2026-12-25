@@ -107,8 +107,8 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await transaction.RollbackAsync(cancellationToken);
             return null;
         }
-        var preferred = InstanceRef.Spread(name, issuer.Partitions);
-        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.Partitions) ?? preferred, name);
+        var preferred = InstanceRef.Spread(name, issuer.PartitionCount);
+        var actor = InstanceRef.In(attempt?.Place(preferred, issuer.PartitionCount) ?? preferred, name);
         try { attempt?.Require(actor.Partition); }
         catch (RootAdmissionRefused)
         {

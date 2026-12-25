@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal const string PlaybackScopesName = "FoundationJournalPlaybackScopes";
+    internal const string PlaybackScopesName = "elsa_engine_playback_scope";
 
     internal const string ExactPlaybackObservation = """
         p."Partition" = member."Partition" AND p."Actor" = member."Actor"
@@ -23,13 +23,13 @@ public sealed partial class EfStore
         var direction = last ? "DESC" : "ASC";
         return scope is null
             ? FormattableStringFactory.Create($$"""
-                SELECT "Ordinal" FROM "FoundationJournalPlayback"
+                SELECT "Ordinal" FROM "elsa_engine_playback_activity"
                 WHERE "Partition" = {0} AND "Actor" = {1} AND "Sequence" > {2} AND "Sequence" <= {3}
                 ORDER BY "Sequence" {{direction}} LIMIT 1
                 """, root.Partition, root.Actor, root.RetainedAfter, upper)
             : FormattableStringFactory.Create($$"""
                 /* playback scoped retained bound */
-                SELECT "Ordinal" FROM "FoundationJournalPlaybackScopes"
+                SELECT "Ordinal" FROM "elsa_engine_playback_scope"
                 WHERE "Partition" = {0} AND "Actor" = {1} AND "Scope" = {2} AND "Sequence" > {3} AND "Sequence" <= {4}
                 ORDER BY "Sequence" {{direction}} LIMIT 1
                 """, root.Partition, root.Actor, scope, root.RetainedAfter, upper);
