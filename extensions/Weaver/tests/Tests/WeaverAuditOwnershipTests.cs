@@ -1,6 +1,9 @@
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Audit;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Contributions;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Sessions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Weaver.Tests;

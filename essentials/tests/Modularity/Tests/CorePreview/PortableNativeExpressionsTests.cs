@@ -114,10 +114,10 @@ public sealed class PortableNativeExpressionsTests
     {
         // Spec 1222 FR-017 and FR-017a: a computed read that reaches a variable the script may not have faults the
         // step, and the fault is kept on the host side, so a script that catches the error still fails. On this host
-        // that is a variable the mapper does not map, such as a container's own.
+        // that is a variable the mapper does not map, such as that of a container elsewhere.
         var warnings = new Warnings();
         await using var session = Open(out _, warnings);
-        const string unmapped = "Variable 'scratch' is declared on container 'body', and this host maps workflow variables only. Declare the variable on the workflow.";
+        const string unmapped = "Variable 'scratch' is not a variable of a container around this activity.";
         var reads = new HostVariableRead[] { new("count", "count"), new("scratch", null, unmapped) };
         var visible = new Dictionary<string, JsonNode?> { ["count"] = 5, ["scratch"] = "kept in memory" };
         JsonNode? Read(string text, string key) =>
@@ -128,7 +128,7 @@ public sealed class PortableNativeExpressionsTests
         {
             var refused = Assert.ThrowsAny<Exception>(() => Read(text, "scratch"));
             Assert.Contains("'scratch'", refused.ToString(), StringComparison.Ordinal);
-            Assert.Contains("declared on container 'body'", refused.ToString(), StringComparison.Ordinal);
+            Assert.Contains("not a variable of a container around this activity", refused.ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain("kept in memory", refused.ToString(), StringComparison.Ordinal);
         }
         // A failed evaluation reports no warning for the names it missed, also when the script caught the refused read

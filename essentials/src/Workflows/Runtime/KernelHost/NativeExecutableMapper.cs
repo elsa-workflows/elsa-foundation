@@ -224,8 +224,7 @@ public static partial class NativeExecutableMapper
 
     private static bool SupportsStructure(Registration registration, ExecutableActivityStructure structure) =>
         registration.Descriptor.Structure is { } current && current.Kind == structure.Kind &&
-        (current.SchemaVersion == structure.SchemaVersion ||
-            CompositeCompatibility.ForRegistration(registration)?.ReadsVersion(structure.SchemaVersion) == true);
+        current.SchemaVersion == structure.SchemaVersion;
 
     private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
     {
@@ -403,9 +402,7 @@ public static partial class NativeExecutableMapper
             .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
 
         private readonly Dictionary<string, string> _mappedContainerLabels = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, PublishedIterationValues> _registeredIterations = new(StringComparer.Ordinal);
-
-        private sealed record PublishedIterationValues(IReadOnlyList<string> Names, IReadOnlySet<string> Hidden);
+        private readonly Dictionary<string, IReadOnlyList<string>> _registeredIterations = new(StringComparer.Ordinal);
 
         /// <summary>Author-facing names for variables whose engine names encode their scope.</summary>
         public IReadOnlyDictionary<string, string> VariableLabels() => executable.WorkflowVariables
@@ -914,11 +911,7 @@ public static partial class NativeExecutableMapper
             if (registration.Descriptor.Structure?.SupportsScopedVariables != true) return null;
             try
             {
-                if (source.Structure?.ScopeDeclarations is { } declared)
-                    return DeclarationProjector.ProjectDeclarations(declared);
-                return CompositeCompatibility.ForRegistration(registration)?.ReadsPayloadDeclarations == true
-                    ? DeclarationProjector.ProjectDeclarations(source)
-                    : null;
+                return source.Structure?.ScopeDeclarations is { } declared ? DeclarationProjector.ProjectDeclarations(declared) : null;
             }
             catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
             {
@@ -1376,7 +1369,7 @@ public static partial class NativeExecutableMapper
             ? contract.Inputs.GetValueOrDefault(input) is { IsRequired: false, IsNullable: true }
             : registrations?.GetValueOrDefault(node)?.Descriptor.Inputs.Any(declared => declared.Key == input && declared is { Required: false, IsNullable: true }) == true;
 
-        /// <summary>A variable's Native name. Only workflow variables, and inside a GraphActivity's body its own, are mapped.</summary>
+        /// <summary>A variable's Native name. Workflow variables, those of enclosing containers and loops, and inside a GraphActivity's body its own are mapped.</summary>
         private string VariableName(string key, string declaringScope, string node, string input, Scope scope) =>
             ResolveVariable(key, declaringScope, scope, out var refusal) ?? throw NativeMappingRefusedException.Binding(node, input, refusal!);
 
@@ -1389,18 +1382,20 @@ public static partial class NativeExecutableMapper
             // A loop body reads its loop's item or index as a variable the loop declares, and Native's loops declare them under
             // the same names. Native resolves a name innermost first, so the read maps only when its loop is the nearest
             // enclosing one that declares the name.
-            if (_types.TryGetValue(declaringScope, out var loop) && IterationNames(declaringScope, loop).Contains(key, StringComparer.Ordinal))
+            var inside = scope.Loops.Any(enclosing => enclosing.Node == declaringScope);
+            if (_types.TryGetValue(declaringScope, out var loop) &&
+                (inside || IterationNames(declaringScope, loop).Contains(key, StringComparer.Ordinal)))
             {
                 // While and Do declare no iteration variables, so a read looks through them.
                 var nearest = scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, key));
                 if (nearest.Node == declaringScope) return IterationVariable(loop, declaringScope, key);
-                var inside = scope.Loops.Any(enclosing => enclosing.Node == declaringScope);
                 // An installed loop keeps its values under its own node's name, so a loop inside it does not hide them.
                 if (inside && loop == typeof(Native.HostedComposite) && Declares(declaringScope, loop, key)) return IterationVariable(loop, declaringScope, key);
                 if (inside && !Declares(declaringScope, loop, key))
                 {
-                    // A false written in Object syntax: publication declares the index, Native's loop hides it (spec 1256).
-                    refusal = $"Variable '{key}' of loop '{declaringScope}' is read, but that loop hides its index. Turn on its Expose index, or do not read '{key}'.";
+                    refusal = key == "currentIndex"
+                        ? $"Variable '{key}' of loop '{declaringScope}' is read, but that loop hides its index. Turn on its Expose index, or do not read '{key}'."
+                        : $"Variable '{key}' is not a variable of loop '{declaringScope}'. Read one that the loop declares.";
                     return null;
                 }
                 refusal = !inside
@@ -1423,10 +1418,8 @@ public static partial class NativeExecutableMapper
                 refusal = $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of the reusable activity '{graph.Node}', whose body sees only its own. Read one of its inputs or variables.";
                 return null;
             }
-            // Container-scoped variables (a Sequence's or a Flowchart's own) are refused until their Native form is settled
-            // (definitions-on-the-kernel.md, "Outside this path").
             if (declaringScope != WorkflowScopeId)
-                refusal = $"Variable '{VariableLabel(key, declaringScope)}' is declared on container '{declaringScope}', and this host maps workflow variables only. Declare the variable on the workflow.";
+                refusal = $"Variable '{VariableLabel(key, declaringScope)}' is not a variable of a container around this activity: '{declaringScope}' does not enclose it, or declares no such variable. Read a variable of the workflow or of an enclosing container.";
             else if (!_variables.TryGetValue(key, out var declaration))
                 refusal = $"Variable '{key}' is not a workflow variable. Declare it on the workflow, or read another variable.";
             else if (declaration.Policy.Lifecycle == DurableValueLifecycle.None)
@@ -1448,18 +1441,16 @@ public static partial class NativeExecutableMapper
             if (type != typeof(Native.HostedComposite))
                 return Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Any(value => value.Name == name &&
                     (value.HideWhenFalse is not { } input || !HasFalseLiteral(loop, input))) == true;
-            var published = ReadIterationValues(loop);
-            return published.Names.Contains(name, StringComparer.Ordinal) && !published.Hidden.Contains(name);
+            return ReadIterationValues(loop).Contains(name, StringComparer.Ordinal);
         }
 
         private IReadOnlyList<string> IterationNames(string node, Type type) => type == typeof(Native.HostedComposite)
-            ? ReadIterationValues(node).Names
+            ? ReadIterationValues(node)
             : Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Select(value => value.Name).ToArray() ?? [];
 
-        private PublishedIterationValues ReadIterationValues(string node)
+        private IReadOnlyList<string> ReadIterationValues(string node)
         {
-            if (_registeredIterations.TryGetValue(node, out var published)) return published;
-            IReadOnlyList<string> names;
+            if (_registeredIterations.TryGetValue(node, out var names)) return names;
             try
             {
                 names = DeclarationProjector.ProjectIterationValues(executable.NodesById[node]);
@@ -1469,13 +1460,8 @@ public static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(node,
                     "The composite's published iteration declarations cannot be read. Republish the workflow.");
             }
-            var visibility = CompositeCompatibility.ForRegistration(registrations![node])?.IterationVisibilityRules(names) ?? [];
-            var hidden = visibility
-                .Where(rule => HasFalseLiteral(node, rule.Input))
-                .Select(rule => rule.Name).ToHashSet(StringComparer.Ordinal);
-            published = new(names, hidden);
-            _registeredIterations.Add(node, published);
-            return published;
+            _registeredIterations.Add(node, names);
+            return names;
         }
 
         private static string HiddenBodyVariable(string name, string graph, string loop) =>
@@ -1483,8 +1469,8 @@ public static partial class NativeExecutableMapper
 
         /// <summary>
         /// What an expression may read by a computed name (spec 1222 FR-008): each candidate publication reported, with the
-        /// Native variable that serves it. A candidate this host does not map (a transient variable, FR-017, or a
-        /// container's own) keeps its refusal instead, and faults the node only if the script reads it: a workflow whose
+        /// Native variable that serves it. A candidate this host does not map (a transient variable, FR-017, or
+        /// that of a container elsewhere) keeps its refusal instead, and faults the node only if the script reads it: a workflow whose
         /// script never reads it runs. Null for an expression without the marker, which pays nothing for the lookup (FR-013).
         /// <para>
         /// A marker without candidates is what placement gives a script in a reusable activity's body, whose reads

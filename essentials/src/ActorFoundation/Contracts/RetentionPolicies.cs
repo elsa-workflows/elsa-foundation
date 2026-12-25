@@ -16,6 +16,14 @@ public enum ActorRetentionPolicyChangeOutcome
 public sealed record ActorRetentionPolicyChange(ActorRetentionPolicyChangeOutcome Outcome, ActorRetentionPolicy Current,
     ActorRetentionQuote Quote, string? Confirmation = null);
 
+/// <summary>Where a retention sweep goes on: after this ended actor.</summary>
+public sealed record ActorRetentionCursor(long EndedAt, string Reference);
+
+/// <summary>One page of a retention sweep.</summary>
+/// <param name="Unreadable">Expired actors that were kept because their actor type could not say whether to protect them.</param>
+/// <param name="Next">Null after the last page.</param>
+public sealed record ActorRetentionPage(int Deleted, int Unreadable, ActorRetentionCursor? Next);
+
 /// <summary>Trusted host access to the tenant default for this Foundation's configured actor type.</summary>
 public interface IActorRetentionPolicies
 {
@@ -28,4 +36,11 @@ public interface IActorRetentionPolicies
     /// </summary>
     ValueTask<ActorRetentionPolicyChange> TryApplyRetentionPolicyAsync(BoundScope scope, long expectedRevision,
         ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Looks at up to <paramref name="limit"/> ended actors whose window has passed, oldest first, and deletes those that have
+    /// nothing left to do and that <paramref name="actor"/> does not protect. Hosts may sweep at the same time.
+    /// </summary>
+    ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, IActorType actor, int limit, ActorRetentionCursor? from = null,
+        CancellationToken cancellationToken = default);
 }

@@ -23,7 +23,6 @@ namespace Elsa.Activities.ParallelForEach.Activities;
 [ActivityStructure(StructureKind, StructureSchemaVersion)]
 [ActivityChildSlot(BodySlotName, "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[LegacyIterationVisibility(LoopItems.IndexVariableName, nameof(ExposeIndex))]
 public sealed class ParallelForEach : CompositeActivity, ICompositePublicationValidation
 {
     public const string BodySlotName = "ParallelForEach.Body";

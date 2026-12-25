@@ -24,13 +24,6 @@ internal abstract class RootScheduleStatements
     internal abstract Task<int> InsertLineageChildrenAsync(KernelDb db, string tenant, string rootReference, string[] childReferences,
         CancellationToken token);
 
-    /// <summary>
-    /// Marks the lineage member retired once the actor's delete entry is journaled at <paramref name="position"/>. Returns the number
-    /// of rows updated.
-    /// </summary>
-    internal abstract Task<int> RetireLineageMemberAsync(KernelDb db, string tenant, string reference, string actor, int partition,
-        long position, CancellationToken token);
-
     /// <summary>Binds an unbound owner mode to <paramref name="expected"/>. A bound mode is left as it is.</summary>
     internal abstract Task BindOwnerModeAsync(KernelDb db, string expected, CancellationToken token);
 

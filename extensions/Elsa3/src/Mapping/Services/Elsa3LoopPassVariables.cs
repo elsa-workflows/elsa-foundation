@@ -109,14 +109,6 @@ internal static class Elsa3LoopPassVariables
         // block further up, which the pass then overwrites in place.
         var top = declaring[^1];
         var (topContainer, topFresh) = Location(plan, top);
-        if (declaring.FirstOrDefault(loop => loop.Type == "Elsa.ParallelForEach" && !ReferenceEquals(Body(plan, loop), read) && !(topFresh && ReferenceEquals(loop, top))) is { } parallel)
-            return Ambiguous(name, $"every pass of loop '{NodeId(parallel)}' wrote one Elsa 3 variable before the first pass went on") with
-            {
-                Guidance = ReferenceEquals(parallel, top)
-                    ? $"In Elsa 3, put the body of loop '{NodeId(parallel)}' in a Sequence, which gives each pass a variable of its own, and run the migration again."
-                    : $"In Elsa 3, move loop '{NodeId(parallel)}' into a workflow of its own, start that with an Execute Workflow that passes the items as an input, and run the migration again."
-            };
-
         var locations = new List<(Elsa3Activity? Container, bool Fresh, Elsa3Activity? Writer)> { (topContainer, topFresh, null) };
         foreach (var earlier in others.Where(node => !IsDescendant(plan, node, top)))
         {
@@ -124,14 +116,6 @@ internal static class Elsa3LoopPassVariables
             if (!fresh && IsStrictAncestor(plan, container, topContainer))
                 locations.Add((container, false, earlier));
         }
-
-        // Such a leftover is one variable for every pass of a ParallelForEach, also when its body is a container.
-        if (top.Type == "Elsa.ParallelForEach" && !ReferenceEquals(Body(plan, top), read) &&
-            locations.FirstOrDefault(location => location.Writer is { } writer && !RunsBefore(plan, top, writer, owner: null)).Writer is { } leftover)
-            return Ambiguous(name, $"loop '{NodeId(leftover)}' may run first and leave its '{name}' behind, and every pass of loop '{NodeId(top)}' then wrote that one Elsa 3 variable before the first pass went on") with
-            {
-                Guidance = $"In Elsa 3, put the body of loop '{NodeId(leftover)}' in a Sequence, which gives each pass a variable of its own, and run the migration again."
-            };
 
         // A reusable workflow runs inline in its caller: a calling loop's block above it is overwritten in place, behind
         // the reusable's own variables and inputs.
@@ -149,6 +133,22 @@ internal static class Elsa3LoopPassVariables
                 ? Elsa3PassRead.None(name)
                 : Ambiguous(name, $"a variable named '{name}' hides it from a JavaScript lookup until the workflow suspends, while Liquid and a JavaScript read after a resume read loop '{NodeId(owner)}''s pass value");
         }
+
+        if (declaring.FirstOrDefault(loop => loop.Type == "Elsa.ParallelForEach" && !ReferenceEquals(Body(plan, loop), read) && !(topFresh && ReferenceEquals(loop, top))) is { } parallel)
+            return Ambiguous(name, $"every pass of loop '{NodeId(parallel)}' wrote one Elsa 3 variable before the first pass went on") with
+            {
+                Guidance = ReferenceEquals(parallel, top)
+                    ? $"In Elsa 3, put the body of loop '{NodeId(parallel)}' in a Sequence, which gives each pass a variable of its own, and run the migration again."
+                    : $"In Elsa 3, move loop '{NodeId(parallel)}' into a workflow of its own, start that with an Execute Workflow that passes the items as an input, and run the migration again."
+            };
+
+        // Such a leftover is one variable for every pass of a ParallelForEach, also when its body is a container.
+        if (top.Type == "Elsa.ParallelForEach" && !ReferenceEquals(Body(plan, top), read) &&
+            locations.FirstOrDefault(location => location.Writer is { } writer && !RunsBefore(plan, top, writer, owner: null)).Writer is { } leftover)
+            return Ambiguous(name, $"loop '{NodeId(leftover)}' may run first and leave its '{name}' behind, and every pass of loop '{NodeId(top)}' then wrote that one Elsa 3 variable before the first pass went on") with
+            {
+                Guidance = $"In Elsa 3, put the body of loop '{NodeId(leftover)}' in a Sequence, which gives each pass a variable of its own, and run the migration again."
+            };
 
         // The block the read finds is written by every loop that reaches it: one in the owner's body, or one that may run
         // alongside the read, changes the value under it. A reusable workflow runs inline, and a loop inside it is one too.

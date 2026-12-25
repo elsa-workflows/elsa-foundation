@@ -39,6 +39,8 @@ internal interface IRootReadStore
     Task<Contract.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, CancellationToken token);
     Task<Contract.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, long expectedRevision,
         Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);
+    Task<Contract.ActorRetentionPage> DeleteExpiredRootsAsync(Contract.BoundScope scope, string actorType, Contract.IActorType actor, int limit,
+        Contract.ActorRetentionCursor? from, CancellationToken token);
 
     /// <summary>The values one activity execution recorded, in the order the actor wrote them.</summary>
     Task<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(string tenant, string reference, string activityExecution,

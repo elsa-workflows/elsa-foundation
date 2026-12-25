@@ -28,7 +28,6 @@ namespace Elsa.Activities.ForEach.Activities;
 [ActivityStructure("elsa.foreach.structure", "1.0.0")]
 [ActivityChildSlot("ForEach.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[LegacyIterationVisibility("currentIndex", nameof(ExposeIndex))]
 public sealed class ForEach : CompositeActivity, ICompositePublicationValidation
 {
     public const string BodySlotName = "ForEach.Body";

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
-using Elsa.Diagnostics.StructuredLogs.Core.Options;
-using Elsa.Diagnostics.StructuredLogs.Endpoints;
+using Elsa.Diagnostics.StructuredLogs.Api;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Live;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Elsa.Diagnostics.StructuredLogs.Live;
 using Elsa.Diagnostics.StructuredLogs.Storage;
 using Microsoft.AspNetCore.Http;
@@ -230,9 +230,6 @@ public sealed class StreamEndpointTests
 
     private static StructuredLogReplayCursor Cursor(long sequence) => new($"slrc1.test.{sequence}");
 
-    private static StructuredLogEntry Committed(long sequence, string message) =>
-        TestEntries.Create(sequence: sequence, message: message) with { ReplayCursor = Cursor(sequence) };
-
     private static IOptions<StructuredLogsOptions> TailOptions(int pageSize)
     {
         var options = TestOptions.Create().Value;
@@ -353,7 +350,7 @@ public sealed class StreamEndpointTests
             {
                 start = Array.FindIndex(snapshot, x => x.ReplayCursor == cursor) + 1;
                 if (start == 0)
-                    throw new Elsa.Diagnostics.StructuredLogs.Core.Exceptions.StructuredLogReplayCursorUnavailableException();
+                    throw new Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursorUnavailableException();
             }
 
             var scanned = snapshot.Skip(start).Take(maxCount).ToArray();

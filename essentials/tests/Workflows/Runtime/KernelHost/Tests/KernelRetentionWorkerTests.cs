@@ -1,10 +1,11 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using Elsa.ActorFoundation.Hosting;
+using Elsa.Testing;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Foundation.Contracts;
 using Kernel.WorkflowActor;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -14,83 +15,123 @@ public sealed class KernelRetentionWorkerTests
     private static readonly BoundScope Tenant = EmbeddedTenant.Bind("default");
 
     [Fact]
-    public async Task Deletes_cancelled_and_faulted_runs_while_finished_runs_keep_coming()
+    public async Task Goes_page_after_page_until_none_is_left()
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var offered = new ConcurrentDictionary<ActorRef, bool>();
-        var pass = new RetentionPass(new EndlessFinishedRuns(), "workflow", _ => TimeSpan.Zero, (_, run, _, _) =>
-        {
-            offered[run] = true;
-            if (offered.ContainsKey(new("Cancelled")) && offered.ContainsKey(new("Faulted"))) stop.Cancel();
-            return new(new Admission(AdmissionOutcome.Accepted, run));
-        }, async (_, _, _) => await Task.Yield());
-        var worker = new KernelRetentionWorker(pass, Tenant, _ => new(true), _ => new(true), () => { }, NullLogger<KernelRetentionWorker>.Instance);
+        var policies = new Pages(3);
 
-        await worker.RunAsync(stop.Token);
+        await SweepAsync(policies, _ => new(true));
 
-        Assert.Contains(new ActorRef("Cancelled"), offered.Keys);
-        Assert.Contains(new ActorRef("Faulted"), offered.Keys);
+        Assert.Equal([null, "run-1", "run-2"], policies.Cursors);
     }
 
     [Fact]
-    public async Task Waits_for_every_run_of_a_group()
+    public async Task Stops_when_a_manager_turns_retention_off_during_a_sweep()
     {
-        var reads = new RunsDeletedAfter(new() { [new("slow")] = 3, [new("fast")] = 0 });
+        var policies = new Pages(3);
 
-        await KernelRetentionWorker.WaitUntilDeletedAsync(reads, Tenant, [new("slow"), new("fast")], CancellationToken.None);
+        await SweepAsync(policies, _ => new(policies.Cursors.Count < 2));
 
-        Assert.Equal(0, reads.Left(new("slow")));
+        Assert.Equal([null, "run-1"], policies.Cursors);
     }
 
     [Fact]
-    public async Task Stops_waiting_for_runs_that_stay()
+    public async Task Reports_the_runs_it_could_not_judge_once_per_sweep()
     {
-        ActorRef[] runs = [.. Enumerable.Range(0, 10).Select(number => new ActorRef($"run-{number}"))];
-        var reads = new RunsDeletedAfter(runs.ToDictionary(run => run, _ => int.MaxValue));
+        var logs = new RecordingLogger<KernelRetentionWorker>();
 
-        var started = Stopwatch.GetTimestamp();
-        await KernelRetentionWorker.WaitUntilDeletedAsync(reads, Tenant, runs, CancellationToken.None);
+        await SweepAsync(new Pages(3) { Unreadable = 2 }, _ => new(true), logs);
 
-        // One second for all runs together. One second for each would take ten.
-        Assert.InRange(Stopwatch.GetElapsedTime(started), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(8));
+        var warning = Assert.Single(logs.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Contains("6 expired runs", warning.Message, StringComparison.Ordinal);
     }
 
-    private static ActorView Ended(string id, ActorStatus status) =>
-        new(new(new(id), "workflow", Tenant.Tenant, status, null, null, 1, "{}", new Dictionary<string, string>()), "selection", null, 2);
-
-    private abstract class Reads : IActorReads
+    [Fact]
+    public async Task Waits_between_pages()
     {
-        public virtual ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        var clock = new FakeTimeProvider();
+        var policies = new Pages(2);
+        using var stop = new CancellationTokenSource();
+        var run = Worker(policies, _ => new(true), clock).RunAsync(stop.Token);
+        Assert.Equal([null], policies.Cursors);
 
-        public virtual ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        clock.Advance(TimeSpan.FromMilliseconds(99));
+        Assert.Equal([null], policies.Cursors);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal([null, "run-1"], policies.Cursors);
 
-        public ValueTask<Page<JournalEntry>> TailAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<Page<DeliveryView>> InboxAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        await stop.CancelAsync();
+        await run;
     }
 
-    // One cancelled run, one faulted run, and one more finished run on every page.
-    private sealed class EndlessFinishedRuns : Reads
+    [Fact]
+    public async Task Sweeps_again_after_a_storage_failure_that_the_provider_wrapped()
     {
-        private int _page;
+        var clock = new FakeTimeProvider();
+        var policies = new Pages(1) { Failure = new InvalidOperationException("Likely a transient failure.", new TimeoutException()) };
+        using var stop = new CancellationTokenSource();
+        var run = Worker(policies, _ => new(true), clock).RunAsync(stop.Token);
+        Assert.Empty(policies.Cursors);
 
-        public override ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null, CancellationToken cancellationToken = default)
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal([null], policies.Cursors);
+
+        await stop.CancelAsync();
+        await run;
+    }
+
+    [Fact]
+    public async Task Stops_and_says_so_after_any_other_failure()
+    {
+        var unavailable = false;
+
+        await Worker(new Pages(1) { Failure = new InvalidOperationException("Broken.") }, _ => new(true), new FakeTimeProvider(),
+            unavailable: () => unavailable = true).RunAsync(CancellationToken.None);
+
+        Assert.True(unavailable);
+    }
+
+    // Everything but a wait on the clock completes at once here, so each advance of the clock runs one page.
+    private static async Task SweepAsync(Pages policies, Func<CancellationToken, ValueTask<bool>> refresh,
+        ILogger<KernelRetentionWorker>? logger = null)
+    {
+        var clock = new FakeTimeProvider();
+        using var stop = new CancellationTokenSource();
+        var run = Worker(policies, refresh, clock, logger).RunAsync(stop.Token);
+        for (var page = 0; page < 5; page++) clock.Advance(TimeSpan.FromSeconds(1));
+        await stop.CancelAsync();
+        await run;
+    }
+
+    private static KernelRetentionWorker Worker(Pages policies, Func<CancellationToken, ValueTask<bool>> refresh, TimeProvider clock,
+        ILogger<KernelRetentionWorker>? logger = null, Action? unavailable = null) =>
+        new(policies, new WorkflowActor([]), Tenant, _ => new(true), refresh, unavailable ?? (() => { }), clock,
+            logger ?? NullLogger<KernelRetentionWorker>.Instance);
+
+    private sealed class Pages(int count) : IActorRetentionPolicies
+    {
+        internal List<string?> Cursors { get; } = [];
+        internal int Unreadable { get; init; }
+        internal Exception? Failure { get; set; }
+
+        public ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, IActorType actor, int limit, ActorRetentionCursor? from = null,
+            CancellationToken cancellationToken = default)
         {
-            var status = query.Status!.Value;
-            var next = status is ActorStatus.Finished ? new PageToken($"{++_page}") : (PageToken?)null;
-            return new(new Page<ActorView>([Ended($"{status}{next?.Value}", status)], next, 2));
+            if (Failure is { } failure)
+            {
+                Failure = null;
+                return ValueTask.FromException<ActorRetentionPage>(failure);
+            }
+
+            Cursors.Add(from?.Reference);
+            return new(new ActorRetentionPage(limit, Unreadable, Cursors.Count == count ? null : new(Cursors.Count, $"run-{Cursors.Count}")));
         }
-    }
 
-    private sealed class RunsDeletedAfter(Dictionary<ActorRef, int> looks) : Reads
-    {
-        internal int Left(ActorRef run) => looks[run];
+        public ValueTask<ActorRetentionPolicy> ReadRetentionPolicyAsync(BoundScope scope, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
-        public override ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>
-            new(looks[actor] == 0 ? null : Ended($"{actor.Id}{looks[actor]--}", ActorStatus.Finished));
+        public ValueTask<ActorRetentionPolicyChange> TryApplyRetentionPolicyAsync(BoundScope scope, long expectedRevision,
+            ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

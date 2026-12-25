@@ -1,10 +1,12 @@
 using System.Runtime.CompilerServices;
-using Elsa.Weaver.Anthropic.Options;
-using Elsa.Weaver.Anthropic.Services;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.GitHubCopilot.Options;
-using Elsa.Weaver.GitHubCopilot.Services;
+using Elsa.Weaver.Anthropic;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Providers;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Core.Turns;
+using Elsa.Weaver.GitHubCopilot;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -228,7 +230,7 @@ public sealed class WeaverProviderInterruptionTests
         public async IAsyncEnumerable<WeaverStreamEvent> ContinueTurnAsync(WeaverTurnContext context, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             const string label = "The provider conversation was replaced.";
-            yield return new(Core.Services.WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.Progress, label, null, null, DateTimeOffset.UtcNow, null,
+            yield return new(WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.Progress, label, null, null, DateTimeOffset.UtcNow, null,
                 new WeaverProviderNotice(WeaverGitHubCopilotProvider.ConversationResetCode, label));
             await foreach (var item in _inner.ContinueTurnAsync(context, cancellationToken))
                 yield return item;

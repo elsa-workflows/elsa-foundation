@@ -9,10 +9,10 @@ internal sealed partial class SqliteRootAdmission
         // An empty maintenance pass takes a read snapshot. Only a candidate needs the SQLite writer.
         if (work == RootPublicEventStarts.MaintenanceWork.Cleanup)
         {
-            var candidate = await InAdmissionTransactionAsync(async (db, ct) =>
+            var candidates = await InAdmissionTransactionAsync(async (db, ct) =>
                 await RootPublicEventPublications.FindCleanupAsync(db, await ReadClockAsync(db, ct), ct), token, readOnly: true);
-            return candidate is not null &&
-                await WriteAsync((db, now, ct) => RootPublicEventPublications.CleanupAsync(db, candidate, now, ct), token);
+            return candidates.Count > 0 &&
+                await WriteAsync((db, now, ct) => RootPublicEventPublications.CleanupAsync(db, candidates, now, ct), token);
         }
 
         if (work == RootPublicEventStarts.MaintenanceWork.Live)

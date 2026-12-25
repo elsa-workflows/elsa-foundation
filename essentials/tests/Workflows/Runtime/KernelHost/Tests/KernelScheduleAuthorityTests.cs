@@ -243,8 +243,7 @@ public sealed class KernelScheduleAuthorityTests
             structure: Structure("elsa.flowchart.structure", new
             {
                 startNodeId = "trigger",
-                connections = new[] { new { source = new { nodeId = "trigger", port = "Done" }, target = new { nodeId = "after" } } },
-                variables = Array.Empty<object>()
+                connections = new[] { new { source = new { nodeId = "trigger", port = "Done" }, target = new { nodeId = "after" } } }
             }),
             slots: [Slot("Flowchart.Activities",
                 WriteLine("after", Literal("text", "scheduled flowchart")),

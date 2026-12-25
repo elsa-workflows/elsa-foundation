@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowExecutablesPage, WorkflowManagementPage } from "../../pages";
+import { WorkflowManagementPage } from "../../pages";
 import { WorkflowExecutableInspectorPage } from "../executableInspectorPage";
 
 vi.mock("../WorkflowExecutableInspector", () => ({
@@ -11,16 +11,12 @@ vi.mock("../WorkflowExecutableInspector", () => ({
     <>
       <header className="wf-editor-toolbar wf-executable-toolbar"><h2>Executable artifact-1</h2><button>Refresh</button></header>
       <div className="studio-result-state" data-tone="danger" role="alert">The executable could not be run</div>
-      <div className="wf-status-line">Started artifact-1</div>
+      <div className="studio-alert">Started artifact-1</div>
       <div className="graph-authoring-workspace wf-editor-body palette-absent wf-executable-workbench">
         inspector workbench
       </div>
     </>
   )
-}));
-
-vi.mock("../WorkflowExecutables", () => ({
-  WorkflowExecutables: () => <div>Executables list</div>
 }));
 
 let container: HTMLDivElement;
@@ -79,7 +75,7 @@ describe("Executable Inspector page layout", () => {
     await vi.waitFor(() => expect(container.textContent).toContain("inspector workbench"));
     const page = container.querySelector(".wf-page.wf-page--run-workbench");
     const workbench = page?.querySelector(":scope > .wf-executable-workbench");
-    const status = page?.querySelector(":scope > .wf-status-line");
+    const status = page?.querySelector(":scope > .studio-alert");
     const runError = page?.querySelector(":scope > .studio-result-state[data-tone='danger']");
     const children = [...(page?.children ?? [])];
 
@@ -105,21 +101,6 @@ describe("Executable Inspector page layout", () => {
     expect(container.querySelector(".wf-executable-toolbar h2")?.textContent).toBe("Executable artifact-1");
     expect(container.querySelector(".studio-page-header")).toBeNull();
     expect(container.querySelector(".studio-page-eyebrow")).toBeNull();
-  });
-
-  it("does not put the executables list on the workbench grid", async () => {
-    window.history.replaceState({}, "", "/workflows/executables");
-    flushSync(() => root.render(
-      <WorkflowExecutablesPage
-        context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
-        runInputEditors={[]}
-      />
-    ));
-
-    await vi.waitFor(() => expect(container.textContent).toContain("Executables list"));
-    expect(container.querySelector(".wf-page--run-workbench")).toBeNull();
-    expect(container.querySelector(".wf-page")).toBeTruthy();
   });
 
   it("opts the full-bleed editor fallback out before its lazy designer loads", () => {

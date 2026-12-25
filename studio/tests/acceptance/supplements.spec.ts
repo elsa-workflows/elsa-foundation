@@ -221,8 +221,8 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   await expect(link("Executables")).toHaveAttribute("aria-current", "page");
   await expect(link("Workflows")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
   await expect(page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Workflow executables", exact: true })
-    .or(page.getByRole("heading", { name: "No workflow executables", exact: true }))).toBeVisible();
+  await expect(page.getByRole("table", { name: "Executables", exact: true })
+    .or(page.getByRole("heading", { name: "No executables yet", exact: true }))).toBeVisible();
   await capture(page, info, "touch-local-views");
 
   await tap(link("Settings"), "Settings entry");
@@ -560,8 +560,8 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
   await expect(screens.getByRole("tab", { name: available.view, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(sidebar.getByRole("link", { name: absent.view, exact: true })).toHaveCount(0);
   await expect(available.heading).toBeVisible();
-  if (!design) await expect(page.getByRole("table", { name: "Workflow executables", exact: true })
-    .or(page.getByRole("heading", { name: "No workflow executables", exact: true }))).toBeVisible();
+  if (!design) await expect(page.getByRole("table", { name: "Executables", exact: true })
+    .or(page.getByRole("heading", { name: "No executables yet", exact: true }))).toBeVisible();
   await capture(page, info, `${plane}-workflows-default`);
 
   // A bookmark into the absent plane explains the composition instead of failing.

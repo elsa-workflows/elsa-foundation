@@ -467,69 +467,6 @@ public sealed class PublishingHttpContractTests
             publishedAt);
     }
 
-    private static PublishActivityDefinitionResult PublishResult()
-    {
-        var publishedAt = new DateTimeOffset(2026, 7, 15, 12, 20, 0, TimeSpan.Zero);
-        var root = new ExecutableNode(
-            "root",
-            "root",
-            "test.consumer",
-            "1",
-            new("test.consumer", "1", JsonSerializer.SerializeToElement(new { })),
-            new Dictionary<string, RuntimeInputBinding>(),
-            new Dictionary<string, RuntimeOutputCapture>(),
-            new Dictionary<string, string>());
-        var template = new ExecutableActivityTemplate(
-            "template-1",
-            "sha256:template-1",
-            root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
-            [],
-            [],
-            [new("test.consumer", "1")],
-            "test.provider/compiler/1",
-            new Dictionary<string, string>(),
-            publishedAt);
-        var reference = new WorkflowExecutableSourceReference(
-            "source-ref-1",
-            template.TemplateId,
-            "ActivityDefinitionVersion",
-            "version-1",
-            "1.0.0",
-            "definition-1",
-            "version-1",
-            "1.0.0",
-            publishedAt,
-            publishedAt,
-            WorkflowExecutableReferenceScope.Published);
-        var publication = new ActivityDefinitionVersionPublication
-        {
-            Id = "version-1",
-            DefinitionId = "definition-1",
-            DefinitionVersionId = "version-1",
-            Version = "1.0.0",
-            ActivityTypeKey = "test.activity",
-            Contract = new("1", [], [], []),
-            Provider = new("test.provider", "1", JsonSerializer.SerializeToElement(new { })),
-            TemplateId = template.TemplateId,
-            TemplateHash = template.TemplateHash,
-            SourceReferenceId = reference.SourceReferenceId,
-            ProviderFingerprint = template.ProviderFingerprint,
-            DirectDependencyCount = 0,
-            ClosedTemplateCount = 0,
-            RuntimeRequirements = [new("test.consumer", "1")],
-            PublishedAt = publishedAt
-        };
-        return new(
-            new ActivityPublicationResult("definition-1", "version-1", "draft-1", template.TemplateId, reference.SourceReferenceId, publishedAt),
-            publication,
-            template,
-            reference,
-            new(1, 1, 0, 1, 1, 0, 0),
-            null,
-            []);
-    }
-
     private sealed class RecordingPublisher(ActivityPublicationReceipt receipt) : IActivityDefinitionPublisher
     {
         public PublishActivityDefinitionRequest? Request { get; private set; }

@@ -54,7 +54,7 @@ public sealed class FlowchartScopedVariableTests
     }
 
     [Fact]
-    public void Flowchart_materializes_declared_variables_into_executable_structure()
+    public void Declared_variables_stay_out_of_the_compiled_module_payload()
     {
         var service = StructureService();
         var flowchart = FlowchartNode("flow", [Counter()]);
@@ -62,10 +62,7 @@ public sealed class FlowchartScopedVariableTests
         var executable = service.CompileExecutableStructure(flowchart);
 
         Assert.NotNull(executable);
-        var structure = executable!.Payload.Deserialize<FlowchartStructure>(SerializerOptions);
-        Assert.NotNull(structure);
-        var materialized = Assert.Single(structure!.Variables);
-        Assert.Equal("var-counter", materialized.ReferenceKey);
+        Assert.False(executable.Payload.TryGetProperty("variables", out _));
     }
 
     [Fact]

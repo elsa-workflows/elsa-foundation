@@ -59,7 +59,7 @@ public sealed class ManagementApiOperationInventoryTests
 
     private static HashSet<string> LoadCanonicalOperationIds()
     {
-        var contractPath = Path.Join(RepoRoot, "specs", "220-domain-owned-apis", "contracts", "management-api.openapi.yaml");
+        var contractPath = Path.Join(RepoRoot, "essentials", "tests", "Architecture", "Tests", "Baselines", "management-api.openapi.yaml");
         using var reader = File.OpenText(contractPath);
         var yaml = new YamlStream();
         yaml.Load(reader);

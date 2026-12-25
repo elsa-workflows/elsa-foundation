@@ -4,11 +4,10 @@ import { bpmnActivity, collectionActivity, flowchartActivity, flowchartNode, lea
 import { reconcileSwitchOutcomeConnections } from "../switchOutcomePorts";
 import type { ActivityNode } from "../workflowTypes";
 
-function subject(labels = ["Approved", "Rejected"], schema = "2.0.0") {
+function subject(labels = ["Approved", "Rejected"]) {
   const node = createActivityNode(collectionActivity("switch"), "switch");
-  node.structure!.schemaVersion = schema;
   node.structure!.payload.cases = labels.map((match, i) => ({ match, activity: null,
-    ...(schema === "2.0.0" ? { caseId: `case-${i}`, condition: { value: { expressionType: "Literal", value: true } } } : {}) }));
+    caseId: `case-${i}`, condition: { value: { expressionType: "Literal", value: true } } }));
   return node;
 }
 function graph(node: ActivityNode, port = "Approved") {
@@ -28,8 +27,8 @@ function items(node: ActivityNode) { return node.structure!.payload.cases as Rec
 function wires(root: ActivityNode) { return root.structure!.payload.connections as { id: string; source: { nodeId: string; port: string }; target: { nodeId: string } }[]; }
 
 describe("structured Switch outcome ports", () => {
-  it.each(["1.0.0", "2.0.0"])("projects human-readable case ports from schema %s", schema => {
-    expect(getActivitySourcePorts(subject(undefined, schema)).map(port => port.displayName)).toEqual(["Approved", "Rejected", "Default", "Break"]);
+  it("projects human-readable case ports", () => {
+    expect(getActivitySourcePorts(subject()).map(port => port.displayName)).toEqual(["Approved", "Rejected", "Default", "Break"]);
   });
   it("uses the runtime's normalization and shares reserved outcomes", () => {
     expect(getActivitySourcePorts(subject([" Approved ", "Approved", "", " ", "Done", "Default", "Break"]))).toEqual([
@@ -65,24 +64,6 @@ describe("structured Switch outcome ports", () => {
     expect(wires(next).filter(wire => wire.source.port === "Default").map(wire => wire.id)).toEqual(["case-wire", "default-wire"]);
     expect(wires(next).every(wire => wire.target.nodeId === "target")).toBe(true);
     expect(new Set(wires(next).map(wire => wire.id)).size).toBe(4);
-  });
-  it("keeps legacy label connections through rename and condition upgrade", () => {
-    const node = subject(undefined, "1.0.0"), root = graph(node);
-    const renamed = change(root, items(node).map((item, i) => i === 0 ? { ...item, match: "Accepted" } : item));
-    expect(wires(renamed)[0].source.port).toBe("Accepted");
-    const upgraded = updateActivity(root, "switch", () => subject(), [flowchartActivity, collectionActivity("switch")]);
-    expect(wires(upgraded)).toEqual(wires(root));
-  });
-  it("does not interpret unknown legacy caseId metadata as a condition-case identity", () => {
-    const node = subject(undefined, "1.0.0");
-    node.structure!.payload.cases = items(node).map(item => ({ ...item, caseId: "opaque-metadata" }));
-    const root = graph(node);
-    const next = change(root, items(node).map((item, i) => i === 0 ? { ...item, match: "Accepted" } : item));
-    expect(wires(next)[0].source.port).toBe("Accepted");
-    expect((next.structure!.payload.activities as ActivityNode[])[0].structure!.payload.cases).toEqual([
-      { match: "Accepted", activity: null, caseId: "opaque-metadata" },
-      { match: "Rejected", activity: null, caseId: "opaque-metadata" }
-    ]);
   });
   it("keeps invalid or unsupported documents diagnosable without pruning wires", () => {
     const node = subject(), root = graph(node);

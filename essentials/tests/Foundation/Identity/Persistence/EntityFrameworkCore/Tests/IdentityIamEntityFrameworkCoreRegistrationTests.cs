@@ -470,50 +470,6 @@ public sealed class IdentityIamEntityFrameworkCoreRegistrationTests
         ConnectionString = "Data Source=:memory:"
     };
 
-    private static void AssertIamBackend(
-        IServiceCollection services,
-        Type expectedApplicationStore,
-        Type expectedCredentialStore)
-    {
-        Assert.Single(services, descriptor =>
-            descriptor.ServiceType == typeof(IApplicationStore) &&
-            descriptor.ImplementationFactory is not null);
-        Assert.Single(services, descriptor =>
-            descriptor.ServiceType == typeof(IRevisionAwareApplicationStore) &&
-            descriptor.ImplementationFactory is not null);
-        Assert.Single(services, descriptor =>
-            descriptor.ServiceType == typeof(ICredentialStore) &&
-            descriptor.ImplementationFactory is not null);
-        Assert.Single(services, descriptor =>
-            descriptor.ServiceType == typeof(IRevisionAwareCredentialStore) &&
-            descriptor.ImplementationFactory is not null);
-        Assert.Contains(services, descriptor => descriptor.ServiceType == expectedApplicationStore);
-        Assert.Contains(services, descriptor => descriptor.ServiceType == expectedCredentialStore);
-        Assert.Equal(
-            IdentityIamEntityFrameworkCoreRegistration.StoreBackendName,
-            Assert.Single(services
-                .Where(descriptor => descriptor.ServiceType == typeof(IdentityApplicationCredentialStoreBackend))
-                .Select(descriptor => Assert.IsType<IdentityApplicationCredentialStoreBackend>(descriptor.ImplementationInstance)))
-                .Name);
-    }
-
-    private static void AssertIamApplicationCredentialBackend(IServiceCollection services)
-    {
-        foreach (var contract in ApplicationCredentialContracts)
-        {
-            var descriptor = Assert.Single(services, candidate => candidate.ServiceType == contract);
-            Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
-            Assert.NotNull(descriptor.ImplementationFactory);
-        }
-
-        Assert.Equal(
-            IdentityIamEntityFrameworkCoreRegistration.StoreBackendName,
-            Assert.Single(services
-                .Where(descriptor => descriptor.ServiceType == typeof(IdentityApplicationCredentialStoreBackend))
-                .Select(descriptor => Assert.IsType<IdentityApplicationCredentialStoreBackend>(descriptor.ImplementationInstance)))
-                .Name);
-    }
-
     private static void AssertIamAuthorityBackend(IServiceCollection services)
     {
         foreach (var contract in AuthorityContracts)

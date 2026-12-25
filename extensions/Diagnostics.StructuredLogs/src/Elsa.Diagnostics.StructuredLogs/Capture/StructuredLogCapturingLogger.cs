@@ -1,5 +1,5 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Options;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Diagnostics.StructuredLogs.Capture;

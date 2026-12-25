@@ -36,14 +36,14 @@ Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.CanEdit.get -> bo
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.CanEdit.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.CanSave.get -> bool
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.CanSave.init -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.DashboardAuthoringContext(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft! Draft, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration!>! Datasets, bool CanEdit, bool CanSave, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem!>! Problems) -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Datasets.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration!>!
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.DashboardAuthoringContext(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft! Draft, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>! Datasets, bool CanEdit, bool CanSave, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!>! Problems) -> void
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Datasets.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Datasets.init -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Deconstruct(out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft! Draft, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration!>! Datasets, out bool CanEdit, out bool CanSave, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem!>! Problems) -> void
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Deconstruct(out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft! Draft, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>! Datasets, out bool CanEdit, out bool CanSave, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!>! Problems) -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Draft.get -> Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Draft.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Equals(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext? other) -> bool
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Problems.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem!>!
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Problems.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!>!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext.Problems.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.<Clone>$() -> Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft!
@@ -51,9 +51,9 @@ Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Client.get -> Elsa.
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Client.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.ConfirmedInterpretation.get -> string?
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.ConfirmedInterpretation.init -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.DashboardAuthoringDraft(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, string! WorkingRevision, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? Definition, string? Name = null, bool Dirty = true, string? ConfirmedInterpretation = null) -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Deconstruct(out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, out string! WorkingRevision, out Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? Definition, out string? Name, out bool Dirty, out string? ConfirmedInterpretation) -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Definition.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest?
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.DashboardAuthoringDraft(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, string! WorkingRevision, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? Definition, string? Name = null, bool Dirty = true, string? ConfirmedInterpretation = null) -> void
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Deconstruct(out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, out string! WorkingRevision, out Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? Definition, out string? Name, out bool Dirty, out string? ConfirmedInterpretation) -> void
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Definition.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest?
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Definition.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Dirty.get -> bool
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft.Dirty.init -> void
@@ -85,16 +85,16 @@ Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.<Clone>$() -> Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Client.get -> Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Client.init -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.DashboardAuthoringProposal(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, string! WorkingRevision, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! Definition, string! DefinitionFingerprint, Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult? Preview, string! Interpretation) -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Deconstruct(out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, out string! WorkingRevision, out Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! Definition, out string! DefinitionFingerprint, out Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult? Preview, out string! Interpretation) -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Definition.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest!
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.DashboardAuthoringProposal(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, string! WorkingRevision, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! Definition, string! DefinitionFingerprint, Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? Preview, string! Interpretation) -> void
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Deconstruct(out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget! Target, out Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringClient! Client, out string! WorkingRevision, out Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! Definition, out string! DefinitionFingerprint, out Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? Preview, out string! Interpretation) -> void
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Definition.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Definition.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.DefinitionFingerprint.get -> string!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.DefinitionFingerprint.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Equals(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal? other) -> bool
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Interpretation.get -> string!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Interpretation.init -> void
-Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Preview.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult?
+Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Preview.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult?
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Preview.init -> void
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Target.get -> Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringProposal.Target.init -> void
@@ -129,511 +129,511 @@ Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.Revision.init -> v
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService.AuthorAsync(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringEvent!>!
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService.PrepareAsync(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft! draft, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext!>
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardDatasetExtension
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardDatasetExtension.CollectAsync(Elsa.Studio.Dashboard.Core.Events.DashboardDatasetsCollecting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardDatasetExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryDrillExtension
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryDrillExtension.DrillAsync(Elsa.Studio.Dashboard.Core.Events.DashboardQueryDrilling! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryDrillExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryExecutionExtension
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryExecutionExtension.ExecuteAsync(Elsa.Studio.Dashboard.Core.Events.DashboardQueryExecuting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryExecutionExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryService
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryService.DiscoverAsync(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration!>!>
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryService.DrillAsync(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult!>
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryService.ExecuteAsync(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult!>
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryService.ValidateAsync(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation!>
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryValidationExtension
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryValidationExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Contracts.IDashboardQueryValidationExtension.ValidateAsync(Elsa.Studio.Dashboard.Core.Events.DashboardQueryValidating! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Events.DashboardDatasetsCollecting
-Elsa.Studio.Dashboard.Core.Events.DashboardDatasetsCollecting.DashboardDatasetsCollecting(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope! scope) -> void
-Elsa.Studio.Dashboard.Core.Events.DashboardDatasetsCollecting.Datasets.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration!>!
-Elsa.Studio.Dashboard.Core.Events.DashboardDatasetsCollecting.Scope.get -> Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryDrilling
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryDrilling.DashboardQueryDrilling(Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest! request, Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits! limits) -> void
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryDrilling.Limits.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryDrilling.Query.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryDrilling.Request.get -> Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryDrilling.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult!>!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryExecuting
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryExecuting.DashboardQueryExecuting(Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits! limits) -> void
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryExecuting.Limits.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryExecuting.Query.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryExecuting.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult!>!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryValidating
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryValidating.DashboardQueryValidating(Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext! query) -> void
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryValidating.Query.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext!
-Elsa.Studio.Dashboard.Core.Events.DashboardQueryValidating.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation!>!
-Elsa.Studio.Dashboard.Core.Exceptions.DashboardQueryException
-Elsa.Studio.Dashboard.Core.Exceptions.DashboardQueryException.Code.get -> string!
-Elsa.Studio.Dashboard.Core.Exceptions.DashboardQueryException.DashboardQueryException(string! code, string! message, System.Exception? innerException = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardComparison!
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.DashboardComparison(string! Mode, System.DateTimeOffset? From = null, System.DateTimeOffset? To = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.Deconstruct(out string! Mode, out System.DateTimeOffset? From, out System.DateTimeOffset? To) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardComparison? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.From.get -> System.DateTimeOffset?
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.From.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.Mode.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.Mode.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.To.get -> System.DateTimeOffset?
-Elsa.Studio.Dashboard.Core.Models.DashboardComparison.To.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardCoverage!
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.DashboardCoverage(string! Status, string! Description, System.DateTimeOffset? From = null, System.DateTimeOffset? To = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.Deconstruct(out string! Status, out string! Description, out System.DateTimeOffset? From, out System.DateTimeOffset? To) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.Description.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.Description.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardCoverage? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.From.get -> System.DateTimeOffset?
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.From.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.Status.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.Status.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.To.get -> System.DateTimeOffset?
-Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.To.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Availability.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Availability.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.CoverageDescription.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.CoverageDescription.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.DashboardDatasetDeclaration() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Description.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Description.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Fields.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Fields.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Forms.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Forms.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Id.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Id.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Metrics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Metrics.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.OwnerModuleId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.OwnerModuleId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Relationships.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Relationships.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.SchemaRevision.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.SchemaRevision.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.SupportsDrill.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.SupportsDrill.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.SupportsExport.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.SupportsExport.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Time.get -> Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport?
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Time.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Title.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Title.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.UnavailableReason.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.UnavailableReason.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.DashboardDatasetOwner(string! DatasetId, string! OwnerModuleId) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.DatasetId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.DatasetId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.Deconstruct(out string! DatasetId, out string! OwnerModuleId) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.OwnerModuleId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.OwnerModuleId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.DashboardDatasetReference(string! Id, string! SchemaRevision) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.Deconstruct(out string! Id, out string! SchemaRevision) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.Id.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.Id.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.SchemaRevision.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.SchemaRevision.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Buckets.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Buckets.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.ComparisonModes.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.ComparisonModes.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.DashboardDatasetTimeSupport(System.Collections.Generic.IReadOnlyList<string!>! Fields, System.Collections.Generic.IReadOnlyList<string!>! Windows, System.Collections.Generic.IReadOnlyList<string!>! Buckets, System.Collections.Generic.IReadOnlyList<string!>! ComparisonModes) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Fields, out System.Collections.Generic.IReadOnlyList<string!>! Windows, out System.Collections.Generic.IReadOnlyList<string!>! Buckets, out System.Collections.Generic.IReadOnlyList<string!>! ComparisonModes) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Fields.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Fields.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Windows.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Windows.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.DashboardDrillDescriptor(string! DatasetId, string! SchemaRevision, string! QueryFingerprint, string! Period, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>! GroupValues, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!>? Periods = null, System.DateTimeOffset? ObservedAt = null, string? Token = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.DatasetId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.DatasetId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Deconstruct(out string! DatasetId, out string! SchemaRevision, out string! QueryFingerprint, out string! Period, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>! GroupValues, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!>? Periods, out System.DateTimeOffset? ObservedAt, out string? Token) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.GroupValues.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.GroupValues.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.ObservedAt.get -> System.DateTimeOffset?
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.ObservedAt.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Period.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Period.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Periods.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!>?
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Periods.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.QueryFingerprint.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.QueryFingerprint.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.SchemaRevision.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.SchemaRevision.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Token.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Token.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Cursor.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Cursor.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.DashboardDrillRequest(Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! Question, Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor! Descriptor, int PageSize = 25, string? Cursor = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Deconstruct(out Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! Question, out Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor! Descriptor, out int PageSize, out string? Cursor) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Descriptor.get -> Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Descriptor.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.PageSize.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.PageSize.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Question.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest!
-Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Question.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.DashboardEffectivePeriod(string! Role, System.DateTimeOffset From, System.DateTimeOffset To, string! TimeZone) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.Deconstruct(out string! Role, out System.DateTimeOffset From, out System.DateTimeOffset To, out string! TimeZone) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.From.get -> System.DateTimeOffset
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.From.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.Role.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.Role.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.TimeZone.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.TimeZone.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.To.get -> System.DateTimeOffset
-Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.To.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition!
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Aggregates.get -> System.Collections.Generic.IReadOnlyList<string!>?
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Aggregates.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.BusinessDimension.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.BusinessDimension.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.DashboardFieldDefinition(string! Id, string! Label, string! Type, System.Collections.Generic.IReadOnlyList<string!>! FilterOperators, bool Nullable = false, bool Groupable = false, bool Sortable = false, bool Projectable = true, string? Unit = null, string? Description = null, System.Collections.Generic.IReadOnlyList<string!>? Aggregates = null, bool BusinessDimension = false) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Deconstruct(out string! Id, out string! Label, out string! Type, out System.Collections.Generic.IReadOnlyList<string!>! FilterOperators, out bool Nullable, out bool Groupable, out bool Sortable, out bool Projectable, out string? Unit, out string? Description, out System.Collections.Generic.IReadOnlyList<string!>? Aggregates, out bool BusinessDimension) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Description.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Description.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.FilterOperators.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.FilterOperators.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Groupable.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Groupable.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Id.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Id.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Label.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Label.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Nullable.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Nullable.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Projectable.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Projectable.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Sortable.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Sortable.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Type.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Type.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Unit.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Unit.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Comparable.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Comparable.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.DashboardMetricDefinition(string! Id, string! Revision, string! Label, string! Unit, string! Description, bool Comparable = false, System.Collections.Generic.IReadOnlyList<string!>? RequiredFields = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Deconstruct(out string! Id, out string! Revision, out string! Label, out string! Unit, out string! Description, out bool Comparable, out System.Collections.Generic.IReadOnlyList<string!>? RequiredFields) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Description.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Description.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Id.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Id.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Label.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Label.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.RequiredFields.get -> System.Collections.Generic.IReadOnlyList<string!>?
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.RequiredFields.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Revision.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Revision.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Unit.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Unit.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Aggregate.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Aggregate.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Alias.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Alias.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.DashboardMetricSelection(string! Alias, string? Metric = null, string? Revision = null, string? Aggregate = null, string? Field = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Deconstruct(out string! Alias, out string? Metric, out string? Revision, out string? Aggregate, out string? Field) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Field.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Field.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Metric.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Metric.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Revision.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Revision.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition!
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.DashboardParameterDefinition(string! Name, string! Type, bool Required = false, bool Nullable = false, Elsa.Studio.Dashboard.Core.Models.DashboardValue? Default = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Deconstruct(out string! Name, out string! Type, out bool Required, out bool Nullable, out Elsa.Studio.Dashboard.Core.Models.DashboardValue? Default) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Default.get -> Elsa.Studio.Dashboard.Core.Models.DashboardValue?
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Default.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Name.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Name.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Nullable.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Nullable.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Required.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Required.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Type.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Type.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardPredicate!
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.All.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardPredicate!>?
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.All.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Any.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardPredicate!>?
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Any.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.DashboardPredicate() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardPredicate? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Field.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Field.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Metric.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Metric.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Operator.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Operator.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Value.get -> Elsa.Studio.Dashboard.Core.Models.DashboardValue?
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Value.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Values.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardValue!>?
-Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Values.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.DashboardQueryContext(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope! Scope, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! Request, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration! Dataset, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>! Parameters, string! QueryFingerprint, System.DateTimeOffset EvaluatedAt, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!>! Periods) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Dataset.get -> Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Dataset.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Deconstruct(out Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope! Scope, out Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! Request, out Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration! Dataset, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>! Parameters, out string! QueryFingerprint, out System.DateTimeOffset EvaluatedAt, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!>! Periods) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.EvaluatedAt.get -> System.DateTimeOffset
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.EvaluatedAt.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Parameters.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Periods.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Periods.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.QueryFingerprint.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.QueryFingerprint.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Request.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Request.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Scope.get -> Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Scope.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Comparison.get -> Elsa.Studio.Dashboard.Core.Models.DashboardComparison?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Comparison.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.DashboardQueryDefinition() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Dataset.get -> Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Dataset.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Fields.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Fields.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Filters.get -> Elsa.Studio.Dashboard.Core.Models.DashboardPredicate?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Filters.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Form.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Form.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.GroupBy.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.GroupBy.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Having.get -> Elsa.Studio.Dashboard.Core.Models.DashboardPredicate?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Having.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Limit.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Limit.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Metrics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Metrics.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Parameters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Parameters.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.SchemaVersion.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.SchemaVersion.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Sort.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardSort!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Sort.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Time.get -> Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Time.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.DashboardQueryLimits() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.ExecutionTimeout.get -> System.TimeSpan
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.ExecutionTimeout.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumConcurrentReads.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumConcurrentReads.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumDefinitionBytes.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumDefinitionBytes.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumGroups.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumGroups.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumResultRows.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumResultRows.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumSourceRows.get -> int
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryLimits.MaximumSourceRows.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Code.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Code.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.DashboardQueryProblem(string! Code, string! Path, string! Message) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Deconstruct(out string! Code, out string! Path, out string! Message) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Message.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Message.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Path.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Path.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.DashboardQueryRequest() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.ParameterValues.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.ParameterValues.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.Query.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.Query.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.Visualization.get -> Elsa.Studio.Dashboard.Core.Models.DashboardVisualization!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.Visualization.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Columns.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Columns.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Coverage.get -> Elsa.Studio.Dashboard.Core.Models.DashboardCoverage!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Coverage.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.DashboardQueryResult() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.DatasetId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.DatasetId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.ErrorCode.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.ErrorCode.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.GeneratedAt.get -> System.DateTimeOffset
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.GeneratedAt.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Interpretation.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Interpretation.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Message.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Message.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.NextCursor.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.NextCursor.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Outcome.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Outcome.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Periods.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Periods.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.QueryFingerprint.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.QueryFingerprint.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Rows.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardResultRow!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Rows.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.SchemaRevision.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.SchemaRevision.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.DashboardQueryValidation(bool IsValid, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem!>! Problems, string? Interpretation = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.Deconstruct(out bool IsValid, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem!>! Problems, out string? Interpretation) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.Interpretation.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.Interpretation.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.IsValid.get -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.IsValid.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.Problems.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.Problems.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition!
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Cardinality.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Cardinality.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.DashboardRelationshipDefinition(string! Id, string! Description, string! Cardinality) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Deconstruct(out string! Id, out string! Description, out string! Cardinality) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Description.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Description.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Id.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Id.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope!
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.DashboardRequestScope(string! TenantId, string! SubjectId, string! HostId) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.Deconstruct(out string! TenantId, out string! SubjectId, out string! HostId) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.HostId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.HostId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.SubjectId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.SubjectId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.TenantId.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.TenantId.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardResultCell!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.DashboardResultCell(string! Type, string? Value, string? NullReason = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.Deconstruct(out string! Type, out string? Value, out string? NullReason) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardResultCell? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.NullReason.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.NullReason.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.Type.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.Type.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.Value.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.Value.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.DashboardResultColumn(string! Id, string! Label, string! Type, string? Unit = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Deconstruct(out string! Id, out string! Label, out string! Type, out string? Unit) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Id.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Id.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Label.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Label.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Type.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Type.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Unit.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Unit.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardResultRow!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.DashboardResultRow(string! Key, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardResultCell!>! Values, Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor? Drill = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Deconstruct(out string! Key, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardResultCell!>! Values, out Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor? Drill) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Drill.get -> Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor?
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Drill.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardResultRow? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Key.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Key.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardResultCell!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Values.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardSort
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardSort!
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.DashboardSort(string! Reference, string! Direction = "ascending", string! Nulls = "last") -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Deconstruct(out string! Reference, out string! Direction, out string! Nulls) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Direction.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Direction.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardSort? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Nulls.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Nulls.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Reference.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardSort.Reference.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange!
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Bucket.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Bucket.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.DashboardTimeRange() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Field.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Field.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.From.get -> System.DateTimeOffset?
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.From.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.TimeZone.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.TimeZone.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.To.get -> System.DateTimeOffset?
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.To.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.WeekStart.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.WeekStart.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Window.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Window.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardValue
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardValue!
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.DashboardValue(string! Type, string? Literal = null, string? Parameter = null) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Deconstruct(out string! Type, out string? Literal, out string? Parameter) -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardValue? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Literal.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Literal.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Parameter.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Parameter.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Type.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardValue.Type.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.<Clone>$() -> Elsa.Studio.Dashboard.Core.Models.DashboardVisualization!
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.DashboardVisualization() -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Equals(Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? other) -> bool
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Kind.get -> string!
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Kind.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Label.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Label.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.X.get -> string?
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.X.init -> void
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Y.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Y.init -> void
+Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension.CollectAsync(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension.DrillAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension.ExecuteAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.DiscoverAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.DrillAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.ExecuteAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.ValidateAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension.ValidateAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.DashboardDatasetsCollecting(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.Datasets.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.Scope.get -> Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.DashboardQueryDrilling(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest! request, Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits! limits) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Limits.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Request.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.DashboardQueryExecuting(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits! limits) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Limits.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.DashboardQueryValidating(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryException
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryException.Code.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryException.DashboardQueryException(string! code, string! message, System.Exception? innerException = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardComparison!
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.DashboardComparison(string! Mode, System.DateTimeOffset? From = null, System.DateTimeOffset? To = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.Deconstruct(out string! Mode, out System.DateTimeOffset? From, out System.DateTimeOffset? To) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardComparison? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.From.get -> System.DateTimeOffset?
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.From.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.Mode.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.Mode.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.To.get -> System.DateTimeOffset?
+Elsa.Studio.Dashboard.Core.Query.DashboardComparison.To.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardCoverage!
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.DashboardCoverage(string! Status, string! Description, System.DateTimeOffset? From = null, System.DateTimeOffset? To = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.Deconstruct(out string! Status, out string! Description, out System.DateTimeOffset? From, out System.DateTimeOffset? To) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.Description.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.Description.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardCoverage? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.From.get -> System.DateTimeOffset?
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.From.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.Status.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.Status.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.To.get -> System.DateTimeOffset?
+Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.To.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Availability.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Availability.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.CoverageDescription.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.CoverageDescription.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.DashboardDatasetDeclaration() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Description.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Description.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Fields.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Fields.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Forms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Forms.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Id.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Id.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Metrics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Metrics.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.OwnerModuleId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.OwnerModuleId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Relationships.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Relationships.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.SchemaRevision.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.SchemaRevision.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.SupportsDrill.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.SupportsDrill.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.SupportsExport.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.SupportsExport.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Time.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport?
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Time.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Title.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Title.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.UnavailableReason.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.UnavailableReason.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.DashboardDatasetOwner(string! DatasetId, string! OwnerModuleId) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.DatasetId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.DatasetId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.Deconstruct(out string! DatasetId, out string! OwnerModuleId) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.OwnerModuleId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.OwnerModuleId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.DashboardDatasetReference(string! Id, string! SchemaRevision) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.Deconstruct(out string! Id, out string! SchemaRevision) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.Id.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.Id.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.SchemaRevision.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.SchemaRevision.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Buckets.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Buckets.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.ComparisonModes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.ComparisonModes.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.DashboardDatasetTimeSupport(System.Collections.Generic.IReadOnlyList<string!>! Fields, System.Collections.Generic.IReadOnlyList<string!>! Windows, System.Collections.Generic.IReadOnlyList<string!>! Buckets, System.Collections.Generic.IReadOnlyList<string!>! ComparisonModes) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Fields, out System.Collections.Generic.IReadOnlyList<string!>! Windows, out System.Collections.Generic.IReadOnlyList<string!>! Buckets, out System.Collections.Generic.IReadOnlyList<string!>! ComparisonModes) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Fields.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Fields.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Windows.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Windows.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.DashboardDrillDescriptor(string! DatasetId, string! SchemaRevision, string! QueryFingerprint, string! Period, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>! GroupValues, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>? Periods = null, System.DateTimeOffset? ObservedAt = null, string? Token = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.DatasetId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.DatasetId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Deconstruct(out string! DatasetId, out string! SchemaRevision, out string! QueryFingerprint, out string! Period, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>! GroupValues, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>? Periods, out System.DateTimeOffset? ObservedAt, out string? Token) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.GroupValues.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.GroupValues.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.ObservedAt.get -> System.DateTimeOffset?
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.ObservedAt.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Period.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Period.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Periods.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>?
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Periods.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.QueryFingerprint.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.QueryFingerprint.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.SchemaRevision.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.SchemaRevision.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Token.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Token.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Cursor.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Cursor.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.DashboardDrillRequest(Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! Question, Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor! Descriptor, int PageSize = 25, string? Cursor = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Deconstruct(out Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! Question, out Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor! Descriptor, out int PageSize, out string? Cursor) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Descriptor.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Descriptor.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.PageSize.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.PageSize.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Question.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest!
+Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Question.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.DashboardEffectivePeriod(string! Role, System.DateTimeOffset From, System.DateTimeOffset To, string! TimeZone) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.Deconstruct(out string! Role, out System.DateTimeOffset From, out System.DateTimeOffset To, out string! TimeZone) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.From.get -> System.DateTimeOffset
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.From.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.Role.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.Role.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.TimeZone.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.TimeZone.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.To.get -> System.DateTimeOffset
+Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.To.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition!
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Aggregates.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Aggregates.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.BusinessDimension.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.BusinessDimension.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.DashboardFieldDefinition(string! Id, string! Label, string! Type, System.Collections.Generic.IReadOnlyList<string!>! FilterOperators, bool Nullable = false, bool Groupable = false, bool Sortable = false, bool Projectable = true, string? Unit = null, string? Description = null, System.Collections.Generic.IReadOnlyList<string!>? Aggregates = null, bool BusinessDimension = false) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Deconstruct(out string! Id, out string! Label, out string! Type, out System.Collections.Generic.IReadOnlyList<string!>! FilterOperators, out bool Nullable, out bool Groupable, out bool Sortable, out bool Projectable, out string? Unit, out string? Description, out System.Collections.Generic.IReadOnlyList<string!>? Aggregates, out bool BusinessDimension) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Description.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Description.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.FilterOperators.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.FilterOperators.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Groupable.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Groupable.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Id.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Id.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Label.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Label.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Nullable.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Nullable.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Projectable.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Projectable.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Sortable.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Sortable.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Type.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Type.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Unit.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Unit.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Comparable.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Comparable.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.DashboardMetricDefinition(string! Id, string! Revision, string! Label, string! Unit, string! Description, bool Comparable = false, System.Collections.Generic.IReadOnlyList<string!>? RequiredFields = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Deconstruct(out string! Id, out string! Revision, out string! Label, out string! Unit, out string! Description, out bool Comparable, out System.Collections.Generic.IReadOnlyList<string!>? RequiredFields) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Description.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Description.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Id.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Id.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Label.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Label.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.RequiredFields.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.RequiredFields.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Revision.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Revision.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Unit.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Unit.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Aggregate.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Aggregate.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Alias.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Alias.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.DashboardMetricSelection(string! Alias, string? Metric = null, string? Revision = null, string? Aggregate = null, string? Field = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Deconstruct(out string! Alias, out string? Metric, out string? Revision, out string? Aggregate, out string? Field) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Field.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Field.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Metric.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Metric.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Revision.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Revision.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition!
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.DashboardParameterDefinition(string! Name, string! Type, bool Required = false, bool Nullable = false, Elsa.Studio.Dashboard.Core.Query.DashboardValue? Default = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Deconstruct(out string! Name, out string! Type, out bool Required, out bool Nullable, out Elsa.Studio.Dashboard.Core.Query.DashboardValue? Default) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Default.get -> Elsa.Studio.Dashboard.Core.Query.DashboardValue?
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Default.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Name.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Name.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Nullable.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Nullable.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Required.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Required.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Type.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Type.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardPredicate!
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.All.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardPredicate!>?
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.All.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Any.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardPredicate!>?
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Any.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.DashboardPredicate() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardPredicate? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Field.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Field.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Metric.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Metric.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Operator.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Operator.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Value.get -> Elsa.Studio.Dashboard.Core.Query.DashboardValue?
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Value.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Values.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardValue!>?
+Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Values.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.DashboardQueryContext(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! Scope, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! Request, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration! Dataset, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>! Parameters, string! QueryFingerprint, System.DateTimeOffset EvaluatedAt, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>! Periods) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Dataset.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Dataset.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Deconstruct(out Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! Scope, out Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! Request, out Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration! Dataset, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>! Parameters, out string! QueryFingerprint, out System.DateTimeOffset EvaluatedAt, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>! Periods) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.EvaluatedAt.get -> System.DateTimeOffset
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.EvaluatedAt.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Parameters.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Periods.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Periods.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.QueryFingerprint.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.QueryFingerprint.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Request.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Request.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Scope.get -> Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Scope.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Comparison.get -> Elsa.Studio.Dashboard.Core.Query.DashboardComparison?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Comparison.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.DashboardQueryDefinition() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Dataset.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Dataset.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Fields.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Fields.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Filters.get -> Elsa.Studio.Dashboard.Core.Query.DashboardPredicate?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Filters.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Form.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Form.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.GroupBy.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.GroupBy.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Having.get -> Elsa.Studio.Dashboard.Core.Query.DashboardPredicate?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Having.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Limit.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Limit.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Metrics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Metrics.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Parameters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Parameters.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.SchemaVersion.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.SchemaVersion.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Sort.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardSort!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Sort.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Time.get -> Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Time.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.DashboardQueryLimits() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.ExecutionTimeout.get -> System.TimeSpan
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.ExecutionTimeout.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumConcurrentReads.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumConcurrentReads.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumDefinitionBytes.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumDefinitionBytes.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumGroups.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumGroups.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumResultRows.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumResultRows.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumSourceRows.get -> int
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.MaximumSourceRows.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Code.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Code.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.DashboardQueryProblem(string! Code, string! Path, string! Message) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Deconstruct(out string! Code, out string! Path, out string! Message) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Message.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Message.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Path.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Path.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.DashboardQueryRequest() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.ParameterValues.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.ParameterValues.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.Query.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.Visualization.get -> Elsa.Studio.Dashboard.Core.Query.DashboardVisualization!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.Visualization.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Columns.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Columns.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Coverage.get -> Elsa.Studio.Dashboard.Core.Query.DashboardCoverage!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Coverage.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.DashboardQueryResult() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.DatasetId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.DatasetId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.ErrorCode.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.ErrorCode.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.GeneratedAt.get -> System.DateTimeOffset
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.GeneratedAt.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Interpretation.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Interpretation.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Message.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Message.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.NextCursor.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.NextCursor.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Outcome.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Outcome.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Periods.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Periods.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.QueryFingerprint.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.QueryFingerprint.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Rows.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardResultRow!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Rows.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.SchemaRevision.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.SchemaRevision.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.DashboardQueryValidation(bool IsValid, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!>! Problems, string? Interpretation = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.Deconstruct(out bool IsValid, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!>! Problems, out string? Interpretation) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.Interpretation.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.Interpretation.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.IsValid.get -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.IsValid.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.Problems.get -> System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.Problems.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition!
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Cardinality.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Cardinality.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.DashboardRelationshipDefinition(string! Id, string! Description, string! Cardinality) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Deconstruct(out string! Id, out string! Description, out string! Cardinality) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Description.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Description.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Id.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Id.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope!
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.DashboardRequestScope(string! TenantId, string! SubjectId, string! HostId) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.Deconstruct(out string! TenantId, out string! SubjectId, out string! HostId) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.HostId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.HostId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.SubjectId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.SubjectId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.TenantId.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.TenantId.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardResultCell!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.DashboardResultCell(string! Type, string? Value, string? NullReason = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.Deconstruct(out string! Type, out string? Value, out string? NullReason) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardResultCell? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.NullReason.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.NullReason.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.Type.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.Type.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.Value.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.Value.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.DashboardResultColumn(string! Id, string! Label, string! Type, string? Unit = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Deconstruct(out string! Id, out string! Label, out string! Type, out string? Unit) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Id.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Id.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Label.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Label.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Type.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Type.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Unit.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Unit.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardResultRow!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.DashboardResultRow(string! Key, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardResultCell!>! Values, Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor? Drill = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Deconstruct(out string! Key, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardResultCell!>! Values, out Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor? Drill) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Drill.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor?
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Drill.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardResultRow? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Key.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Key.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Values.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardResultCell!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Values.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardSort
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardSort!
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.DashboardSort(string! Reference, string! Direction = "ascending", string! Nulls = "last") -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Deconstruct(out string! Reference, out string! Direction, out string! Nulls) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Direction.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Direction.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardSort? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Nulls.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Nulls.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Reference.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardSort.Reference.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange!
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Bucket.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Bucket.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.DashboardTimeRange() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Field.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Field.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.From.get -> System.DateTimeOffset?
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.From.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.TimeZone.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.TimeZone.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.To.get -> System.DateTimeOffset?
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.To.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.WeekStart.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.WeekStart.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Window.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Window.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardValue
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardValue!
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.DashboardValue(string! Type, string? Literal = null, string? Parameter = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Deconstruct(out string! Type, out string? Literal, out string? Parameter) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardValue? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Literal.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Literal.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Parameter.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Parameter.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Type.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardValue.Type.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardVisualization!
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.DashboardVisualization() -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Equals(Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? other) -> bool
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Kind.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Kind.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Label.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Label.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.X.get -> string?
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.X.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Y.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Y.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardActor
 Elsa.Studio.Dashboard.Core.Resources.DashboardActor.<Clone>$() -> Elsa.Studio.Dashboard.Core.Resources.DashboardActor!
 Elsa.Studio.Dashboard.Core.Resources.DashboardActor.AuthenticationSubjectId.get -> string?
@@ -748,9 +748,9 @@ Elsa.Studio.Dashboard.Core.Resources.DashboardResourceCapabilities.Deconstruct(o
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceCapabilities.Equals(Elsa.Studio.Dashboard.Core.Resources.DashboardResourceCapabilities? other) -> bool
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.<Clone>$() -> Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent!
-Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.DashboardResourceContent(string! Name, string? Description, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? Definition, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTile!>! Tiles) -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.Deconstruct(out string! Name, out string? Description, out Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? Definition, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTile!>! Tiles) -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.Definition.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest?
+Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.DashboardResourceContent(string! Name, string? Description, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? Definition, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTile!>! Tiles) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.Deconstruct(out string! Name, out string? Description, out Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? Definition, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTile!>! Tiles) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.Definition.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest?
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.Definition.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.Description.get -> string?
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceContent.Description.init -> void
@@ -792,7 +792,7 @@ Elsa.Studio.Dashboard.Core.Resources.DashboardResourceException.DashboardResourc
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput.<Clone>$() -> Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput!
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput.DashboardResourceInput() -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput.Definition.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest?
+Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput.Definition.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest?
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput.Definition.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput.Description.get -> string?
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput.Description.init -> void
@@ -834,9 +834,9 @@ Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.Capabilities.get -> E
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.Capabilities.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.CreatedAt.get -> System.DateTimeOffset
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.CreatedAt.init -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.DashboardResourceView(string! Id, string! Kind, string! OwnerId, string! Revision, string! Name, string? Description, Elsa.Studio.Dashboard.Core.Resources.DashboardResourceCapabilities! Capabilities, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? Definition, string! DefinitionState, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTileView!>! Tiles, System.DateTimeOffset CreatedAt, System.DateTimeOffset UpdatedAt) -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.Deconstruct(out string! Id, out string! Kind, out string! OwnerId, out string! Revision, out string! Name, out string? Description, out Elsa.Studio.Dashboard.Core.Resources.DashboardResourceCapabilities! Capabilities, out Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? Definition, out string! DefinitionState, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTileView!>! Tiles, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset UpdatedAt) -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.Definition.get -> Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest?
+Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.DashboardResourceView(string! Id, string! Kind, string! OwnerId, string! Revision, string! Name, string? Description, Elsa.Studio.Dashboard.Core.Resources.DashboardResourceCapabilities! Capabilities, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? Definition, string! DefinitionState, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTileView!>! Tiles, System.DateTimeOffset CreatedAt, System.DateTimeOffset UpdatedAt) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.Deconstruct(out string! Id, out string! Kind, out string! OwnerId, out string! Revision, out string! Name, out string? Description, out Elsa.Studio.Dashboard.Core.Resources.DashboardResourceCapabilities! Capabilities, out Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? Definition, out string! DefinitionState, out System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardTileView!>! Tiles, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset UpdatedAt) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.Definition.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest?
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.Definition.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.DefinitionState.get -> string!
 Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView.DefinitionState.init -> void
@@ -892,14 +892,14 @@ Elsa.Studio.Dashboard.Core.Resources.DashboardRestoreInput.Revision.get -> strin
 Elsa.Studio.Dashboard.Core.Resources.DashboardRestoreInput.Revision.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.<Clone>$() -> Elsa.Studio.Dashboard.Core.Resources.DashboardTile!
-Elsa.Studio.Dashboard.Core.Resources.DashboardTile.DashboardTile(string! Id, string! QuestionId, string! Size, Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? Presentation = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>? Parameters = null) -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Deconstruct(out string! Id, out string! QuestionId, out string! Size, out Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? Presentation, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>? Parameters) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardTile.DashboardTile(string! Id, string! QuestionId, string! Size, Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? Presentation = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>? Parameters = null) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Deconstruct(out string! Id, out string! QuestionId, out string! Size, out Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? Presentation, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>? Parameters) -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Equals(Elsa.Studio.Dashboard.Core.Resources.DashboardTile? other) -> bool
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Id.get -> string!
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Id.init -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>?
+Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>?
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Parameters.init -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Presentation.get -> Elsa.Studio.Dashboard.Core.Models.DashboardVisualization?
+Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Presentation.get -> Elsa.Studio.Dashboard.Core.Query.DashboardVisualization?
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.Presentation.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.QuestionId.get -> string!
 Elsa.Studio.Dashboard.Core.Resources.DashboardTile.QuestionId.init -> void
@@ -911,9 +911,9 @@ Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.DashboardTileInput() -> 
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Equals(Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput? other) -> bool
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Id.get -> string!
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Id.init -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>?
+Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>?
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Parameters.init -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Presentation.get -> Elsa.Studio.Dashboard.Core.Models.DashboardVisualization?
+Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Presentation.get -> Elsa.Studio.Dashboard.Core.Query.DashboardVisualization?
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Presentation.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.PreserveReference.get -> bool
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.PreserveReference.init -> void
@@ -923,14 +923,14 @@ Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Size.get -> string!
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileInput.Size.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.<Clone>$() -> Elsa.Studio.Dashboard.Core.Resources.DashboardTileView!
-Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.DashboardTileView(string! Id, string? QuestionId, string! Size, string! ReferenceState, Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? Presentation = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>? Parameters = null) -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Deconstruct(out string! Id, out string? QuestionId, out string! Size, out string! ReferenceState, out Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? Presentation, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>? Parameters) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.DashboardTileView(string! Id, string? QuestionId, string! Size, string! ReferenceState, Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? Presentation = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>? Parameters = null) -> void
+Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Deconstruct(out string! Id, out string? QuestionId, out string! Size, out string! ReferenceState, out Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? Presentation, out System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>? Parameters) -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Equals(Elsa.Studio.Dashboard.Core.Resources.DashboardTileView? other) -> bool
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Id.get -> string!
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Id.init -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Models.DashboardValue!>?
+Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>?
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Parameters.init -> void
-Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Presentation.get -> Elsa.Studio.Dashboard.Core.Models.DashboardVisualization?
+Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Presentation.get -> Elsa.Studio.Dashboard.Core.Query.DashboardVisualization?
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.Presentation.init -> void
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.QuestionId.get -> string?
 Elsa.Studio.Dashboard.Core.Resources.DashboardTileView.QuestionId.init -> void
@@ -944,8 +944,8 @@ Elsa.Studio.Dashboard.Core.Resources.IDashboardAudienceDirectory
 Elsa.Studio.Dashboard.Core.Resources.IDashboardAudienceDirectory.IsValidAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, Elsa.Studio.Dashboard.Core.Resources.DashboardAudienceGrant! grant, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Studio.Dashboard.Core.Resources.IDashboardAudienceDirectory.SearchAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, string! kind, string? search, string? continuationToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Resources.DashboardAudienceCandidatePage!>
 Elsa.Studio.Dashboard.Core.Resources.IDashboardDefinitionValidator
-Elsa.Studio.Dashboard.Core.Resources.IDashboardDefinitionValidator.CanDiscloseAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Studio.Dashboard.Core.Resources.IDashboardDefinitionValidator.ValidateAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Resources.IDashboardDefinitionValidator.CanDiscloseAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Studio.Dashboard.Core.Resources.IDashboardDefinitionValidator.ValidateAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Studio.Dashboard.Core.Resources.IDashboardResourceService
 Elsa.Studio.Dashboard.Core.Resources.IDashboardResourceService.CopyAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, string! kind, string! id, string! expectedRevision, Elsa.Studio.Dashboard.Core.Resources.DashboardCopyInput! input, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView!>
 Elsa.Studio.Dashboard.Core.Resources.IDashboardResourceService.CreateAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardActor! actor, string! kind, Elsa.Studio.Dashboard.Core.Resources.DashboardResourceInput! input, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Resources.DashboardResourceView!>
@@ -991,93 +991,93 @@ override Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest.ToString
 override Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.Equals(object? obj) -> bool
 override Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.GetHashCode() -> int
 override Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardComparison.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardComparison.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardComparison.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardSort.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardSort.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardSort.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardValue.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardValue.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardValue.ToString() -> string!
-override Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.Equals(object? obj) -> bool
-override Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.GetHashCode() -> int
-override Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardComparison.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardComparison.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardComparison.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardSort.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardSort.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardSort.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardValue.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardValue.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardValue.ToString() -> string!
+override Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Equals(object? obj) -> bool
+override Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.GetHashCode() -> int
+override Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.ToString() -> string!
 override Elsa.Studio.Dashboard.Core.Resources.DashboardActor.Equals(object? obj) -> bool
 override Elsa.Studio.Dashboard.Core.Resources.DashboardActor.GetHashCode() -> int
 override Elsa.Studio.Dashboard.Core.Resources.DashboardActor.ToString() -> string!
@@ -1162,64 +1162,64 @@ static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest.operator !
 static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest.operator ==(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest? left, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest? right) -> bool
 static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.operator !=(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? left, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? right) -> bool
 static Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.operator ==(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? left, Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardComparison.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardComparison? left, Elsa.Studio.Dashboard.Core.Models.DashboardComparison? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardComparison.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardComparison? left, Elsa.Studio.Dashboard.Core.Models.DashboardComparison? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardCoverage? left, Elsa.Studio.Dashboard.Core.Models.DashboardCoverage? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardCoverage.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardCoverage? left, Elsa.Studio.Dashboard.Core.Models.DashboardCoverage? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetDeclaration? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetOwner? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetReference? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport? left, Elsa.Studio.Dashboard.Core.Models.DashboardDatasetTimeSupport? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor? left, Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor? left, Elsa.Studio.Dashboard.Core.Models.DashboardDrillDescriptor? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest? left, Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest? left, Elsa.Studio.Dashboard.Core.Models.DashboardDrillRequest? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod? left, Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod? left, Elsa.Studio.Dashboard.Core.Models.DashboardEffectivePeriod? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardFieldDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardMetricDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection? left, Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection? left, Elsa.Studio.Dashboard.Core.Models.DashboardMetricSelection? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardParameterDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardPredicate? left, Elsa.Studio.Dashboard.Core.Models.DashboardPredicate? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardPredicate.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardPredicate? left, Elsa.Studio.Dashboard.Core.Models.DashboardPredicate? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryContext? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryProblem? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryRequest? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryResult? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation? left, Elsa.Studio.Dashboard.Core.Models.DashboardQueryValidation? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition? left, Elsa.Studio.Dashboard.Core.Models.DashboardRelationshipDefinition? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope? left, Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope? left, Elsa.Studio.Dashboard.Core.Models.DashboardRequestScope? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardResultCell? left, Elsa.Studio.Dashboard.Core.Models.DashboardResultCell? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardResultCell.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardResultCell? left, Elsa.Studio.Dashboard.Core.Models.DashboardResultCell? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn? left, Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn? left, Elsa.Studio.Dashboard.Core.Models.DashboardResultColumn? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardResultRow? left, Elsa.Studio.Dashboard.Core.Models.DashboardResultRow? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardResultRow.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardResultRow? left, Elsa.Studio.Dashboard.Core.Models.DashboardResultRow? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardSort.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardSort? left, Elsa.Studio.Dashboard.Core.Models.DashboardSort? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardSort.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardSort? left, Elsa.Studio.Dashboard.Core.Models.DashboardSort? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange? left, Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange? left, Elsa.Studio.Dashboard.Core.Models.DashboardTimeRange? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardValue.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardValue? left, Elsa.Studio.Dashboard.Core.Models.DashboardValue? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardValue.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardValue? left, Elsa.Studio.Dashboard.Core.Models.DashboardValue? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.operator !=(Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? left, Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? right) -> bool
-static Elsa.Studio.Dashboard.Core.Models.DashboardVisualization.operator ==(Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? left, Elsa.Studio.Dashboard.Core.Models.DashboardVisualization? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardComparison.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardComparison? left, Elsa.Studio.Dashboard.Core.Query.DashboardComparison? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardComparison.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardComparison? left, Elsa.Studio.Dashboard.Core.Query.DashboardComparison? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardCoverage? left, Elsa.Studio.Dashboard.Core.Query.DashboardCoverage? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardCoverage.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardCoverage? left, Elsa.Studio.Dashboard.Core.Query.DashboardCoverage? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetReference? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport? left, Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor? left, Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor? left, Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest? left, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest? left, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod? left, Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod? left, Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardFieldDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardMetricDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection? left, Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection? left, Elsa.Studio.Dashboard.Core.Query.DashboardMetricSelection? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardParameterDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardPredicate? left, Elsa.Studio.Dashboard.Core.Query.DashboardPredicate? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardPredicate.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardPredicate? left, Elsa.Studio.Dashboard.Core.Query.DashboardPredicate? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation? left, Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition? left, Elsa.Studio.Dashboard.Core.Query.DashboardRelationshipDefinition? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope? left, Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope? left, Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardResultCell? left, Elsa.Studio.Dashboard.Core.Query.DashboardResultCell? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardResultCell.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardResultCell? left, Elsa.Studio.Dashboard.Core.Query.DashboardResultCell? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn? left, Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn? left, Elsa.Studio.Dashboard.Core.Query.DashboardResultColumn? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardResultRow? left, Elsa.Studio.Dashboard.Core.Query.DashboardResultRow? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardResultRow.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardResultRow? left, Elsa.Studio.Dashboard.Core.Query.DashboardResultRow? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardSort.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardSort? left, Elsa.Studio.Dashboard.Core.Query.DashboardSort? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardSort.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardSort? left, Elsa.Studio.Dashboard.Core.Query.DashboardSort? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange? left, Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange? left, Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardValue.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardValue? left, Elsa.Studio.Dashboard.Core.Query.DashboardValue? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardValue.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardValue? left, Elsa.Studio.Dashboard.Core.Query.DashboardValue? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.operator !=(Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? left, Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? right) -> bool
+static Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.operator ==(Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? left, Elsa.Studio.Dashboard.Core.Query.DashboardVisualization? right) -> bool
 static Elsa.Studio.Dashboard.Core.Resources.DashboardActor.operator !=(Elsa.Studio.Dashboard.Core.Resources.DashboardActor? left, Elsa.Studio.Dashboard.Core.Resources.DashboardActor? right) -> bool
 static Elsa.Studio.Dashboard.Core.Resources.DashboardActor.operator ==(Elsa.Studio.Dashboard.Core.Resources.DashboardActor? left, Elsa.Studio.Dashboard.Core.Resources.DashboardActor? right) -> bool
 static Elsa.Studio.Dashboard.Core.Resources.DashboardAudienceCandidate.operator !=(Elsa.Studio.Dashboard.Core.Resources.DashboardAudienceCandidate? left, Elsa.Studio.Dashboard.Core.Resources.DashboardAudienceCandidate? right) -> bool

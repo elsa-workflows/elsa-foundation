@@ -8,6 +8,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Foundation.Identity.Extensions;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using MinimalEndpoints;
 
@@ -28,6 +29,7 @@ public class SecretsApiFeature : IWebShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaEndpoints();
+        services.TryAddKeyedSingleton<IEndpointExceptionTranslator, SecretsExceptionTranslator>(SecretsApi.OwnerId);
         services.AddApiCapability(new ApiCapabilityDeclaration(
             "elsa.api.secrets", 1,
             [new("secrets", "secrets"), new("secret-picker", "secrets/picker")],

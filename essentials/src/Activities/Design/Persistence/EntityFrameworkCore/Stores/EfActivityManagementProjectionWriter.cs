@@ -1,9 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Persistence.EntityFramework;
@@ -406,10 +404,6 @@ public sealed class EfActivityManagementProjectionWriter(ActivitiesDesignDbConte
     private static IQueryable<T> ScopedResource<T>(IQueryable<T> query, string resourceId, string? tenantId)
         where T : ActivityManagementProjectionRevision =>
         ScopedIdentity(query, nameof(ActivityManagementProjectionRevision.ResourceId), resourceId, tenantId);
-
-    private static IQueryable<T> IdentityHash<T>(IQueryable<T> query, string identityProperty, string identity)
-        where T : Elsa.Primitives.Entities.TenantEntity =>
-        query.Where(x => EF.Property<string>(x, $"{identityProperty}IdentityHash") == ActivitiesDesignDbContext.ComputeIdentityHash(identity));
 
     private static IQueryable<T> ScopedIdentity<T>(IQueryable<T> query, string identityProperty, string identity, string? tenantId)
         where T : Elsa.Primitives.Entities.TenantEntity =>

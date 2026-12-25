@@ -56,7 +56,7 @@ public sealed partial class ActivityTemplatePlacementTests
         Assert.Equal(ValuePresence.ExplicitNull, neutral["value"].Literal!.Presence);
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("count", "Count", new("Int32"), null,
             new Elsa.Expressions.Core.Models.ArgumentValue(Json("null"), "Literal"));
-        var declared = Assert.Single(port.CompileGraphVariableDeclarations("scope", [variable]));
+        var declared = Assert.Single(port.CompileGraphVariables("scope", [variable]));
         Assert.Equal(ValuePresence.ExplicitNull, declared.InitialBinding!.Literal!.Presence);
     }
 }

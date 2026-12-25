@@ -1,7 +1,7 @@
 using CShells.Features;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
-using Elsa.Studio.Dashboard.Core.Contracts;
+using Elsa.Studio.Dashboard.Core.Query;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

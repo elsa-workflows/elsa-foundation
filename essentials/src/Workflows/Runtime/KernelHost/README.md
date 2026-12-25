@@ -91,8 +91,8 @@ Each is refused with the node and input named, and the refusal says what to chan
   [definitions on the kernel](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules). An
   HttpEndpoint's ParsedContent reads alike for a JSON or text body; for a body with no content type the old core reads
   null and Native the body.
-- A Flowchart's own variables. A Sequence, or an installed composite whose structure supports scoped variables, runs the
-  ones it declares, except one whose protection policy this host cannot keep.
+- A container variable whose protection policy this host cannot keep. The other variables that a Sequence, a Flowchart or
+  another composite with scoped variables declares run.
 - A Parallel with a threshold and an empty branch.
 - A Dispatch Workflow names a definition; the Native model asks the host's `NativeExecutionOptions.ServedWorkflow` for
   the artifact that serves it when the child starts. It is read inside the turn, so a turn that runs again after a lost

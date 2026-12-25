@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 
 namespace Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores;
 

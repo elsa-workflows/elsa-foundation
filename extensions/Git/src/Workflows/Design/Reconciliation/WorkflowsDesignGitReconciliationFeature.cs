@@ -3,10 +3,8 @@ using Elsa.Git;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Tasks.Core;
 using Elsa.Workflows.Design.Reconciliation.Contracts;
-using Elsa.Workflows.Design.Reconciliation.Git.Contracts;
-using Elsa.Workflows.Design.Reconciliation.Git.Options;
-using Elsa.Workflows.Design.Reconciliation.Git.Services;
-using Elsa.Workflows.Design.Reconciliation.Git.Startup;
+using Elsa.Workflows.Design.Reconciliation.Git.Export;
+using Elsa.Workflows.Design.Reconciliation.Git.Workspace;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 

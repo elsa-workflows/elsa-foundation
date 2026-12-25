@@ -51,7 +51,7 @@ internal static class PreparedWaitChecks
             await using (var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
                 StartNode = (fault, ct) => PostgresPreviewHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, _ => null, new Kernel.WorkflowActor.ScheduleActor())
+                    fault, requests, fenceInBatch, new Kernel.WorkflowActor.ScheduleActor())
             })
                 await QualifyAsync(hosted, foundation, foundation, PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, Tenant),
                     PostgresPreviewHosting.BindPreparedRootStartQualification(Open, peer, Tenant), Open, token);
@@ -76,7 +76,7 @@ internal static class PreparedWaitChecks
                 KernelDb Open() => KernelDb.ForRoots(options);
                 await foundation.InstallAsync(token);
                 await using (var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
-                    _ => null, loop, fenceInBatch))
+                    loop, fenceInBatch))
                     await QualifyAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindPreparedRootStartQualification(Tenant), foundation.BindPreparedRootStartQualification(Tenant), Open, token);
             }

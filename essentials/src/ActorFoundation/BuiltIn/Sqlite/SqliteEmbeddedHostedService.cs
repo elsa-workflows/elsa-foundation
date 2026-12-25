@@ -38,12 +38,12 @@ public sealed class SqliteEmbeddedHostedService : IEngineOwner
     /// <summary>Runs the shipped SQLite format, with an optional local reply edge for held callers.</summary>
     internal static SqliteEmbeddedHostedService ForFoundation(string databasePath, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null,
-        SqliteEmbeddedHosting.SqliteDirectRequests? requests = null, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null) =>
-        ForShipped(node, actor, endProcess, options, fenceInBatch, logger, () => (databasePath, requests), retentionWindow);
+        SqliteEmbeddedHosting.SqliteDirectRequests? requests = null) =>
+        ForShipped(node, actor, endProcess, options, fenceInBatch, logger, () => (databasePath, requests));
 
     internal static SqliteEmbeddedHostedService ForShipped(string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options, bool fenceInBatch, ILogger<SqliteEmbeddedHostedService>? logger,
-        Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null,
+        Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind,
         Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null) =>
         new(hosted => new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
             (fault, escalate, token) =>
@@ -51,7 +51,7 @@ public sealed class SqliteEmbeddedHostedService : IEngineOwner
                 var (path, requests) = bind();
                 Volatile.Write(ref hosted._requests, requests);
                 return SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, escalate, options,
-                    fenceInBatch, token, fault, requests, retentionWindow, auxiliaryActor, protectChildBirths, inlineStarts,
+                    fenceInBatch, token, fault, requests, auxiliaryActor, protectChildBirths, inlineStarts,
                     jobWorkers: hosted.JobWorkers);
             }, logger), (options ?? new LoopOptions()).DisposeDeadline, logger);
 

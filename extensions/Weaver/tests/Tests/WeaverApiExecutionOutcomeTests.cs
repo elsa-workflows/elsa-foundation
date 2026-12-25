@@ -1,10 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Elsa.Weaver.Api;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
 using Elsa.Api.AspNetCore;
 using Elsa.Testing;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Proposals;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

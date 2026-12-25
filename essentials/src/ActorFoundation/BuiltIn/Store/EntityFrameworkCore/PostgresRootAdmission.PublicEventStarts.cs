@@ -17,11 +17,11 @@ internal sealed partial class PostgresRootAdmission
         if (work == RootPublicEventStarts.MaintenanceWork.Cleanup)
         {
             var sampled = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
-            var candidate = await RootPublicEventPublications.FindCleanupAsync(db, sampled, token);
-            if (candidate is null) return false;
-            await RootAdmissionStatements.For(db).LockKeysAsync(db, [candidate.Key!], token);
+            var candidates = await RootPublicEventPublications.FindCleanupAsync(db, sampled, token);
+            if (candidates.Count == 0) return false;
+            await RootAdmissionStatements.For(db).LockKeysAsync(db, [.. candidates.Select(candidate => candidate.Key)], token);
             var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
-            changed = await RootPublicEventPublications.CleanupAsync(db, candidate, now, token);
+            changed = await RootPublicEventPublications.CleanupAsync(db, candidates, now, token);
         }
         else if (work == RootPublicEventStarts.MaintenanceWork.Live)
         {

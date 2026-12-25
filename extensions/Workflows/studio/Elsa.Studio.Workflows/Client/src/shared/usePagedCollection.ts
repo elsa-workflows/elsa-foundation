@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { describeListError } from "./describeListError";
+import { useListError } from "./useListError";
 
 /** Reads a list that the server returns in parts, in the shape that `StudioCollectionPage` takes. */
 export function usePagedCollection<Part extends { items: { id: string }[]; next?: string | null }>(
@@ -18,7 +18,7 @@ export function usePagedCollection<Part extends { items: { id: string }[]; next?
     placeholderData: keepPreviousData,
     retry: false
   });
-  const { denied, message } = describeListError(query.error);
+  const { denied, message } = useListError(query);
   const pages = denied ? [] : query.data?.pages ?? [];
   return {
     pages,

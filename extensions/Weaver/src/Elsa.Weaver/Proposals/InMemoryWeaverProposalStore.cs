@@ -1,0 +1,65 @@
+using System.Collections.Concurrent;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Tools;
+
+namespace Elsa.Weaver.Proposals;
+
+/// <summary>Process-lifetime data only. Scoped execution services and browser callbacks are never captured.</summary>
+internal sealed class InMemoryWeaverProposalStore
+{
+    public object Mutation { get; } = new();
+    public ConcurrentDictionary<string, WeaverActionProposal> Proposals { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, string> InvocationProposals { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, string> CallProposals { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, string> CallInputs { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, string> TurnMutations { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, WeaverResult<WeaverProposalExecutionResult>> Executions { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, WeaverToolResult> Results { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, string> Acknowledgements { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, SemaphoreSlim> Gates { get; } = new(StringComparer.Ordinal);
+    /// <summary>The recorded version of each proposal record this process read or wrote (<see cref="WeaverProposalRecord.Version"/>).</summary>
+    public ConcurrentDictionary<string, long> Versions { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Dispatched operations whose outcome this process could not record, by proposal id (value: session id). Each is brought
+    /// in line with its record, and settled Uncertain when the record still says Executing, before anything acts on it again.
+    /// </summary>
+    public ConcurrentDictionary<string, string> Unsettled { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Forgets everything this process loaded for a session it no longer owns, so nothing read before the loss is acted on;
+    /// the next access hydrates the session's recorded state again. Call it under <see cref="Mutation"/>.
+    /// </summary>
+    public void Forget(string sessionId)
+    {
+        var proposals = Proposals.Values.Where(x => x.SessionId == sessionId).ToArray();
+        var ids = proposals.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var calls = CallProposals.Where(x => ids.Contains(x.Value)).Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var proposal in proposals)
+        {
+            Proposals.TryRemove(proposal.Id, out _);
+            Executions.TryRemove(proposal.Id, out _);
+            Results.TryRemove(proposal.Id, out _);
+            Versions.TryRemove(proposal.Id, out _);
+            Unsettled.TryRemove(proposal.Id, out _);
+            if (proposal.PreparedInvocation is { } prepared) Acknowledgements.TryRemove(prepared.InvocationId, out _);
+        }
+        foreach (var (invocationId, _) in InvocationProposals.Where(x => ids.Contains(x.Value)).ToArray()) InvocationProposals.TryRemove(invocationId, out _);
+        foreach (var call in calls)
+        {
+            CallProposals.TryRemove(call, out _);
+            CallInputs.TryRemove(call, out _);
+        }
+        foreach (var (turn, _) in TurnMutations.Where(x => calls.Contains(x.Value)).ToArray()) TurnMutations.TryRemove(turn, out _);
+    }
+}
+
+/// <summary>The duplicate-detection keys of one prepared tool call, recorded together with its proposal.</summary>
+internal sealed record WeaverPreparedCallKeys(string TurnKey, string CallKey, string InputDigest);
+
+/// <summary>The outcome of a proposal insertion: the inserted or original proposal, or a refused turn mutation.</summary>
+internal sealed record WeaverProposalInsertion(WeaverActionProposal? Proposal, bool Inserted)
+{
+    /// <summary>The turn already owns another call's mutation; nothing was recorded.</summary>
+    public static WeaverProposalInsertion TurnMutationRefused { get; } = new(null, false);
+}

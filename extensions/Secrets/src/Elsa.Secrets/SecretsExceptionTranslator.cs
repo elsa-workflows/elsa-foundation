@@ -1,0 +1,18 @@
+using Elsa.Secrets.Core.Management;
+using Microsoft.AspNetCore.Http;
+using MinimalEndpoints;
+
+namespace Elsa.Secrets;
+
+/// <summary>Answers what the caller can act on. Anything else stays a 500 that says nothing about the secret.</summary>
+internal sealed class SecretsExceptionTranslator : IEndpointExceptionTranslator
+{
+    public EndpointProblem? Translate(Exception exception) => exception switch
+    {
+        InvalidSecretException => EndpointProblem.General(StatusCodes.Status400BadRequest, exception.Message),
+        SecretNotFoundException => EndpointProblem.General(StatusCodes.Status404NotFound, exception.Message),
+        SecretNameInUseException or SecretChangedException or SecretVersionConflictException =>
+            EndpointProblem.General(StatusCodes.Status409Conflict, exception.Message),
+        _ => null
+    };
+}

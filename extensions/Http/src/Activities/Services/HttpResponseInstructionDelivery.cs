@@ -126,7 +126,7 @@ public sealed class HttpResponseInstructionDelivery(
     /// The text to send: a JSON string as its text, any other value as compact JSON with its keys and characters as the
     /// workflow produced them. A JSON null is no body.
     /// </summary>
-    private static string? BodyText(JsonElement? body) => body switch
+    internal static string? BodyText(JsonElement? body) => body switch
     {
         null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
         { ValueKind: JsonValueKind.String } text => text.GetString(),
@@ -142,7 +142,7 @@ public sealed class HttpResponseInstructionDelivery(
     }
 
     /// <summary>Elsa 3's inference for an unset content type: text is <c>text/plain</c>, any other value JSON.</summary>
-    private static string InferContentType(JsonElement? body) =>
+    internal static string InferContentType(JsonElement? body) =>
         body is { ValueKind: JsonValueKind.String } ? "text/plain" : "application/json";
 
     private static IHttpContentFactory? MatchContentFactory(IEnumerable<IHttpContentFactory> contentFactories, string? contentType)

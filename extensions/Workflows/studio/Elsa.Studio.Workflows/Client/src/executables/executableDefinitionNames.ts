@@ -1,4 +1,5 @@
 import type { DefinitionListRequest } from "../workflow-model/workflowDesignApi";
+import { getExecutableReferenceStatus } from "../run-workflow/executableRunHelpers";
 import type { WorkflowDefinitionsResponse, WorkflowExecutableSummary } from "../workflow-model/workflowTypes";
 
 type ListDefinitionsPage = (request: DefinitionListRequest) => Promise<WorkflowDefinitionsResponse>;
@@ -19,12 +20,13 @@ function uniqueDefinitionIds(ids: Iterable<string | null | undefined>) {
   return result;
 }
 
-/** Returns only workflow definition IDs; version and source identities remain searchable metadata. */
+/** The workflows an executable serves. A workflow whose references are all retired or expired counts only when no other is left. */
 export function getExecutableDefinitionIds(executable: WorkflowExecutableSummary) {
-  return uniqueDefinitionIds([
-    executable.definitionId,
-    ...(executable.references ?? []).map(reference => reference.definitionId)
-  ]);
+  const references = executable.references ?? [];
+  const all = uniqueDefinitionIds([executable.definitionId, ...references.map(reference => reference.definitionId)]);
+  const live = new Set(references.filter(reference => getExecutableReferenceStatus(reference) === "live").map(reference => reference.definitionId));
+  const served = all.filter(id => live.has(id) || !references.some(reference => reference.definitionId === id));
+  return served.length > 0 ? served : all;
 }
 
 /** Loads names through a bounded number of Design pages; unresolved IDs remain usable as ID labels. */

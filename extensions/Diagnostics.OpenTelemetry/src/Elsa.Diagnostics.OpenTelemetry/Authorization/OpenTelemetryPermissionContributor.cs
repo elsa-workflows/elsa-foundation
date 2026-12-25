@@ -1,4 +1,3 @@
-using Elsa.Diagnostics.OpenTelemetry.Permissions;
 using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Authorization;

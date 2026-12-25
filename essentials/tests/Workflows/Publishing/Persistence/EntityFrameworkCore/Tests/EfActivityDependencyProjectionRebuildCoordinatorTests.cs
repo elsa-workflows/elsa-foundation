@@ -345,8 +345,7 @@ public sealed class EfActivityDependencyProjectionRebuildCoordinatorTests : IAsy
             database.Activities(activitiesInterceptors ?? []),
             database.Workflows(),
             TestAccess.Scoped(Tenant),
-            new SequentialIdentities(),
-            new FrozenTimeProvider(Now));
+            new SequentialIdentities());
 
     private async Task EditWorkflowDraftOutsidePublishingAsync(string activityVersionId)
     {

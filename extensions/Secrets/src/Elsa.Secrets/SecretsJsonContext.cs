@@ -28,7 +28,6 @@ namespace Elsa.Secrets;
 [JsonSerializable(typeof(UpdateSecretApiRequest))]
 [JsonSerializable(typeof(RotateSecretApiRequest))]
 [JsonSerializable(typeof(SecretTestResult))]
-[JsonSerializable(typeof(InvalidSecretQuery))]
 internal partial class SecretsJsonContext : JsonSerializerContext
 {
     internal static SecretsJsonContext WireContext { get; } = new(CreateWireOptions());

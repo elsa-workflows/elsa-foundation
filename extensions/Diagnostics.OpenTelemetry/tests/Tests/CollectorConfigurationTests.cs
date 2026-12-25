@@ -1,5 +1,4 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
-using Elsa.Diagnostics.OpenTelemetry.Services;
+using Elsa.Diagnostics.OpenTelemetry.Core;
 using OptionsFactory = Microsoft.Extensions.Options.Options;
 
 namespace Elsa.Diagnostics.OpenTelemetry.Tests.Services;

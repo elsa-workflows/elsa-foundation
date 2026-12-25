@@ -3,17 +3,13 @@ using System.Security.Cryptography;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Design;
-using Elsa.Etl.Design.Stores;
 using Elsa.Etl.Persistence.EntityFrameworkCore;
-using Elsa.Etl.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Etl.Runtime.Bindings;
 using Elsa.Etl.Runtime.Preparation;
 using Elsa.Etl.Runtime.Output;
-using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 

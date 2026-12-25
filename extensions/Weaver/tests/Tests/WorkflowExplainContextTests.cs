@@ -4,11 +4,15 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core.Capabilities;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
 using Elsa.Weaver.Workflows;
-using Elsa.Weaver.Workflows.Services;
-using Elsa.Weaver.Workflows.Tools;
+using Elsa.Weaver.Workflows.Drafts;
+using Elsa.Weaver.Workflows.Library;
+using Elsa.Weaver.Workflows.Versions;
 using Elsa.Workflows.Design.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -216,7 +220,7 @@ public sealed partial class WorkflowExplainContextTests
         Assert.Equal("crm-signing-key", properties["signingKey"].GetProperty("secretReference").GetProperty("name").GetString());
         Assert.Equal("unavailable", properties["script"].GetProperty("interpretation").GetString());
         Assert.DoesNotContain(fixture["canary"]!.GetValue<string>(), JsonSerializer.Serialize(contribution));
-        // Studio's size guard estimates the host's measure of this admitted projection (WeaverContextServices); it is exact.
+        // Studio's size guard estimates the host's measure of this admitted projection (DefaultWeaverContextCollector); it is exact.
         Assert.Equal(fixture["admittedLength"]!.GetValue<int>(), JsonSerializer.Serialize(JsonSerializer.SerializeToElement(admitted)).Length);
     }
 

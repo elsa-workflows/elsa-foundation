@@ -338,7 +338,7 @@ public sealed class MappingBindingTests
         Assert.Equal(new Native.HostVariableRead("order", "order"), reads[0]);
         Assert.Equal(["local", "ghost"], reads.Skip(1).Select(read => read.Name));
         Assert.All(reads.Skip(1), read => Assert.Null(read.Variable));
-        Assert.Contains("declared on container 'root'", reads[1].Refusal, StringComparison.Ordinal);
+        Assert.Contains("'root' does not enclose it", reads[1].Refusal, StringComparison.Ordinal);
         Assert.Contains("'v-ghost' is not a workflow variable", reads[2].Refusal, StringComparison.Ordinal);
     }
 

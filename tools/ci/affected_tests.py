@@ -50,9 +50,6 @@ SOLUTION = "Elsa.Server.slnx"
 SHARED_PREFIXES = (".github/", "tools/ci/", "tools/maps/", "tools/architecture/", "tools/solution-filters/")
 SHARED_NAMES = ("global.json", "nuget.config", ".editorconfig", "packages.lock.json")
 SHARED_SUFFIXES = (".sln", ".slnx", ".globalconfig", ".ruleset")
-# A spec's published contracts (change_scope EXCLUDE). The one test that reads one, ManagementApiOperationInventoryTests,
-# is in Architecture guards.
-CONTRACTS = "specs/*/contracts/**"
 # The Studio tree is its own solution (studio/Elsa.Studio.slnx), built and tested by the Studio jobs, and the
 # tools/studio probes outside a project are run only by the Studio, Weaver and published-image jobs. No server project
 # imports or references them, so such a path no test claims has no server test to select. Their shared build inputs
@@ -484,11 +481,9 @@ def read_only_by_always_run_jobs(path: str) -> bool:
     - Markdown. change_scope keeps a module README or the root EXTENSION_POINTS.md out of the documentation fast path
       because the catalog link guards read them; they run in Architecture guards and in Plan
       (check-catalog-links.py), and the extension-point map in Generated maps.
-    - A spec contract (specs/*/contracts/**). change_scope keeps them out of the fast path for
-      ManagementApiOperationInventoryTests, which is in Architecture guards.
     - A committed solution filter (.slnf). PR shards derive their build from Elsa.Server.slnx, and Generated
       maps regenerates and compares every filter."""
-    return path.endswith((".md", ".slnf")) or change_scope._matches(path, CONTRACTS)
+    return path.endswith((".md", ".slnf"))
 
 
 def decide(paths: list[str], graph: Graph, always_run: set[str] = frozenset()) -> Decision:
@@ -696,7 +691,7 @@ def self_test() -> int:
     check("a path that linked-in C# reads is placed in the project that links it",
           not d.everything and d.affected == {"tests/Etl/Etl.Tests.csproj"})
     d = run("specs/9-x/contracts/api.yaml", "src/Leaf/Leaf.cs")
-    check("a spec contract selects no extra shard", not d.everything and d.affected == {
+    check("a spec file selects no extra shard", not d.everything and d.affected == {
         "src/Leaf/Leaf.csproj", "tests/Leaf/Leaf.Tests.csproj"})
     d = run("Elsa.Server.Core.slnf", "src/Leaf/Leaf.cs")
     check("a solution filter selects no extra shard", not d.everything and d.affected == {

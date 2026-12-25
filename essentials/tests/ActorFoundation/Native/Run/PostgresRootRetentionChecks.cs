@@ -1,31 +1,29 @@
-using System.Collections.Concurrent;
-using System.Globalization;
-using System.Text.Json;
+using System.Data.Common;
+using System.Diagnostics;
 using Elsa.ActorFoundation.TestSupport;
-using Elsa.Workflows.Runtime.Native.RetentionFixture;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Postgres;
 using Kernel.Native.Preview;
 using Kernel.WorkflowActor;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Kernel.Foundation.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
 
 namespace Kernel.Native.Run;
 
+/// <summary>The retention sweep on PostgreSQL: windows, protection, and runs that other connections use at the same time.</summary>
 internal static class PostgresRootRetentionChecks
 {
-    private const string Expiring = "expire";
-    private const string PolicyChange = "policy-change";
-    private const string Keep = "keep";
+    private const string Done = "done";
     private const string Wait = "wait";
 
     internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
+        var beforeLock = new BeforeLock();
+        var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(beforeLock).Options;
         KernelDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
@@ -34,363 +32,151 @@ internal static class PostgresRootRetentionChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the retention fixture uses an empty store");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = await ProductStore.OpenReadsAsync(cold, Open, stop, pageSize: 2);
+        var reads = await ProductStore.OpenReadsAsync(cold, Open, stop);
         var blue = ContractScopes.Bind("retention-blue");
         var red = ContractScopes.Bind("retention-red");
-        var extended = ContractScopes.Bind("retention-extended");
-        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
-            (scope, _) => ReferenceEquals(scope, blue), (scope, _) => ReferenceEquals(scope, blue));
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType, (_, _) => true, (_, _) => true);
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow(Expiring, TestWf.Sequence("done")))
-            .Add(Wf.Workflow(PolicyChange, TestWf.Sequence("done")))
-            .Add(Wf.Workflow(Keep, TestWf.Sequence("done")))
+            .Add(Wf.Workflow(Done, TestWf.Sequence("done")))
             .Add(Wf.Workflow(Wait, Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")));
+        Contract.ActorRef? protectedRun = null;
+        var actor = new PublicActor([new PostgresRootThenDeleteChecks.SeededReceipt(new NativeExecutionModel(registry), run => run == protectedRun)]);
+        var policies = (Contract.IActorRetentionPolicies)new PostgresPreviewFoundation(
+            new PostgresRootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
+        var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);
 
-        var expired = await Start(blue, "expired", Expiring);
-        var later = await Start(blue, "policy-later", PolicyChange);
-        var indefinite = await Start(blue, "keep", Keep);
-        var protectedActor = await Start(blue, "protected", Wait);
-        var running = await Start(blue, "running", Wait);
-        var otherTenant = await Start(red, "expired", Expiring);
-        var policyExtended = await Start(extended, "expired", Expiring);
+        await using var owner = await OwnAsync();
+        var expired = await EndAsync(blue, "expired");
+        var otherTenant = await EndAsync(red, "expired");
+        var running = await StartAsync(blue, "running", Wait);
+        await DriveAsync(blue, running, InstanceStatus.Running);
+        protectedRun = await StartAsync(blue, "protected", Wait);
+        await DriveAsync(blue, protectedRun.Value, InstanceStatus.Running);
+        Check((await runtime.TerminateAsync(blue, "cancel-protected", (await reads.GetAsync(blue, protectedRun.Value, stop))!, cancellationToken: stop))
+            .Outcome == Contract.AdmissionOutcome.Accepted, "the run with an unanswered receipt is cancelled");
+        await DriveAsync(blue, protectedRun.Value, InstanceStatus.Cancelled);
 
-        var native = new NativeExecutionModel(registry);
-        var actorType = new PublicActor([new PostgresRootThenDeleteChecks.SeededReceipt(native, reference => reference == protectedActor)]);
-        const int expiryMilliseconds = 25;
-        TimeSpan? Window(Contract.ActorHeader header) => header.Tenant == extended.Tenant ? TimeSpan.Zero
-            : header.Tenant != blue.Tenant ? null
-            : header.Labels.GetValueOrDefault("definition") switch
-            {
-                Expiring => TimeSpan.FromMilliseconds(expiryMilliseconds),
-                PolicyChange or Wait => TimeSpan.Zero,
-                _ => null
-            };
-        // The scan picks its candidates by definition. The store's own policy decides whether a candidate may go.
-        foreach (var scope in new Contract.BoundScope[] { blue, red, extended })
-            Check((await cold.TryApplyRootRetentionPolicyAsync(scope, PublicActor.ActorType, 0,
-                    new(Finished: TimeSpan.FromMilliseconds(expiryMilliseconds), Cancelled: TimeSpan.Zero), 0, confirmation: null, stop)).Outcome ==
-                Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy before any run ends");
-        var retention = new RetentionFixture(reads, Window, admission.AdmitRetentionDeleteAsync);
-        EfStore.RootImage expiredBefore;
-        EfStore.RootImage laterBefore;
-        EfStore.RootImage protectedBefore;
-        EfStore.RootImage extendedBefore;
-        long originalEpoch;
-        await using (var owner = await Own("before-retention"))
-        {
-            expiredBefore = await Drive(owner, blue, expired, InstanceStatus.Finished);
-            laterBefore = await Drive(owner, blue, later, InstanceStatus.Finished);
-            await Drive(owner, blue, indefinite, InstanceStatus.Finished);
-            await Drive(owner, blue, running, InstanceStatus.Running);
-            await Drive(owner, red, otherTenant, InstanceStatus.Finished);
-            extendedBefore = await Drive(owner, extended, policyExtended, InstanceStatus.Finished);
-            await Drive(owner, blue, protectedActor, InstanceStatus.Running);
-            var protectedSelection = (await reads.GetAsync(blue, protectedActor, stop))!;
-            Check((await runtime.TerminateAsync(blue, "cancel-protected", protectedSelection, cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "the protected Native workflow is selected for ordinary cancellation");
-            protectedBefore = await Drive(owner, blue, protectedActor, InstanceStatus.Cancelled);
-            originalEpoch = ((Worker)owner).Epoch;
-        }
+        Check(await sweeps.SweepAsync() is (0, 0, 1), "a sweep without a policy keeps every run");
+        await ApplyAsync(0, new(Finished: TimeSpan.FromHours(1), Cancelled: TimeSpan.Zero));
+        Check(await sweeps.SweepAsync() is { Deleted: 0 }, "a sweep keeps a run inside its window and a run that its model protects");
+        await ApplyAsync(1, new(Finished: TimeSpan.Zero, Cancelled: TimeSpan.Zero));
+        Check(await sweeps.SweepAsync(limit: 1) is { Deleted: 1, Pages: > 1 }, "a sweep deletes the expired run and passes the protected one");
+        await sweeps.RequireDeletedAsync(expired);
+        Check(await reads.GetAsync(blue, expired, stop) is null && await reads.GetAsync(blue, protectedRun.Value, stop) is not null &&
+            await reads.GetAsync(blue, running, stop) is not null && await reads.GetAsync(red, otherTenant, stop) is not null,
+            "the protected run, the running run and the other tenant's run stay readable");
+        Check((await ingress.SendAsync(blue, new Contract.Target.Ref(expired), "late", "signal", cancellationToken: stop)).Outcome ==
+            Contract.AdmissionOutcome.Refused, "a deleted run accepts no message");
 
-        var policyHistory = await cold.ReadJournalOfAsync(0, laterBefore.Actor.Id, 0, stop);
-        var modelHistory = await cold.ReadJournalOfAsync(0, protectedBefore.Actor.Id, 0, stop);
-        Check(policyHistory.Count > 0 && modelHistory.Count > 0,
-            "both retained checkpoints have committed history before the retention scan");
-        var chosen = (await reads.GetAsync(blue, expired, stop))!;
-        var reissued = (await reads.GetAsync(blue, expired, stop))!;
-        Check(chosen.Selection != reissued.Selection && chosen.Header.EndedAt == reissued.Header.EndedAt,
-            "a fresh read seals the same terminal mark with a new token");
-        Check((await admission.AdmitRetentionDeleteAsync(blue, later, chosen.Selection!, stop)).Outcome == Contract.AdmissionOutcome.Refused &&
-              (await admission.AdmitRetentionDeleteAsync(red, expired, chosen.Selection!, stop)).Outcome == Contract.AdmissionOutcome.Refused,
-            "retention admission binds the selection to the exact actor and tenant");
-        var due = checked(expiredBefore.TerminalAt!.Value + expiryMilliseconds);
+        await sweeps.CheckLeftoversAsync(await EndAsync(blue, "leftovers"));
+        var many = new List<Contract.ActorRef>();
+        for (var number = 0; number < 9; number++) many.Add(await EndAsync(blue, $"many-{number}"));
+        await sweeps.CheckTwoHostsAsync(many);
+
+        // An admission holds the run's row. The sweep neither waits for it nor deletes the run under it.
+        var held = await EndAsync(blue, "held");
         await using (var db = Open())
         {
-            long now;
-            do
-            {
-                now = await db.Database.SqlQueryRaw<long>("""
-                    SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value"
-                    """).SingleAsync(stop);
-                if (now < due) await Task.Delay(1, stop);
-            } while (now < due);
-            Check(now >= due && due > expiredBefore.TerminalAt, "PostgreSQL time reaches the committed root's positive retention deadline");
+            await using var admission = await db.Database.BeginTransactionAsync(stop);
+            await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "elsa_engine_actor" WHERE "Reference" = {held.Id} FOR SHARE""", stop);
+            var started = Stopwatch.GetTimestamp();
+            Check(await sweeps.SweepAsync() is { Deleted: 0 } && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(5),
+                "a sweep passes a run that another connection holds");
         }
-        await CheckProjectedCandidates(due);
-        await InterruptAfterAdmission();
-        var first = await Sweep(blue);
-        Check(first is (4, 2, 1, 4), "the real retention pass replays an interrupted admission across bounded PostgreSQL read pages");
-        var pending = (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop))!;
-        Check(pending.Operator is { RetentionDelete: true, QualifiedTerminal: not null } &&
-              pending.Id.StartsWith("~retention-", StringComparison.Ordinal) &&
-              await admission.ReadDueRootOperatorAsync(red.Tenant, otherTenant.Id, stop) is null,
-            "only the trusted pass queues the private retention command");
+
+        // A run that changed after the page was read is judged again by a later sweep.
+        beforeLock.Run = () => MoveRevisionAsync(1);
+        Check(await sweeps.SweepAsync() is { Deleted: 0 } && beforeLock.Run is null, "a sweep keeps a run that changed after it was judged");
+        await MoveRevisionAsync(-1);
+
+        // A command that commits after the page was read and before its rows are locked keeps the run.
+        beforeLock.Run = async () =>
+        {
+            var view = (await reads.GetAsync(blue, held, stop))!;
+            var admitted = await ingress.SendAsync(blue, new Contract.Target.Ref(held), "delete", Contract.Kinds.Delete,
+                Durable.Json.Write(new Contract.OperatorCommand(view.Selection)), cancellationToken: stop);
+            Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a command is admitted while the sweep looks at its run");
+        };
+        Check(await sweeps.SweepAsync() is { Deleted: 0 } && beforeLock.Run is null, "the sweep leaves the run to the command");
         await using (var db = Open())
-        {
-            var row = await db.Messages.AsNoTracking().SingleAsync(message => message.Id == pending.InboxKey.Id, stop);
-            Check(row.Start is not null && !row.Start.StartsWith("!kernel-operator/1:", StringComparison.Ordinal) &&
-                  !row.Start.StartsWith("!kernel-operator/2:", StringComparison.Ordinal),
-                "the stored retention envelope is distinguishable from either older operator framing");
-        }
-        Check((await ingress.SendAsync(blue, new Contract.Target.Ref(expired), pending.Id, Contract.Kinds.Delete,
-            JsonSerializer.Serialize(new Contract.OperatorCommand(chosen.Selection)), cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Refused, "a public Delete cannot claim the private retention operation id");
-        var replay = await Sweep(blue);
-        Check(replay is (4, 0, 3, 4) && (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop)) == pending,
-            "scanning freshly sealed pages reuses the same operations and occurrences");
-        Check(await Sweep(red) is (1, 0, 0, 3), "the other tenant uses its own retention policy");
+            while (!await sweeps.IsRetiredAsync(db, held)) await NextAsync();
+        await sweeps.RequireDeletedAsync(held);
 
-        // The policy can change between the admission of a deletion and the turn that carries it out.
-        var extendedHistory = await cold.ReadJournalOfAsync(0, extendedBefore.Actor.Id, 0, stop);
-        Check(await Sweep(extended) is (1, 1, 0, _) &&
-              await admission.ReadDueRootOperatorAsync(extended.Tenant, policyExtended.Id, stop) is not null,
-            "the third tenant's deletion is admitted under its short policy");
-        Check((await cold.TryApplyRootRetentionPolicyAsync(extended, PublicActor.ActorType, 1,
-                new(Finished: TimeSpan.FromHours(2), Cancelled: TimeSpan.Zero), 0, confirmation: null, stop)).Outcome ==
-            Contract.ActorRetentionPolicyChangeOutcome.Applied, "the third tenant then keeps finished runs longer");
-        await using (var owner = await Own("retention-successor"))
+        // A longer window waits for the page that was read under the shorter one, and holds from then on.
+        var last = await EndAsync(blue, "last");
+        var extension = Task.CompletedTask;
+        beforeLock.Run = async () =>
         {
-            Check(((Worker)owner).Epoch > originalEpoch, "a new fenced owner takes the partition with the deletions pending");
-            while (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop) is not null ||
-                   await admission.ReadDueRootOperatorAsync(extended.Tenant, policyExtended.Id, stop) is not null ||
-                   await admission.ReadDueRootOperatorAsync(blue.Tenant, later.Id, stop) is not null ||
-                   await admission.ReadDueRootOperatorAsync(blue.Tenant, protectedActor.Id, stop) is not null)
-                await Next(owner);
-        }
-
-        Check(await reads.GetAsync(blue, expired, stop) is null &&
-              (await cold.ReadJournalOfAsync(0, expiredBefore.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }],
-            "the eligible expired root uses the fenced physical retirement path");
-        Check(await reads.GetAsync(blue, later, stop) is null &&
-              (await cold.ReadJournalOfAsync(0, laterBefore.Actor.Id, 0, stop)) is [{ Revision: -1 }],
-            "the second expired root is retired too");
-        Check(await cold.ReadFirstRootAsync(extended.Tenant, policyExtended.Id, stop) is { } policyKept && SameCheckpoint(extendedBefore, policyKept) &&
-              (await cold.ReadJournalOfAsync(0, extendedBefore.Actor.Id, 0, stop)).SequenceEqual(extendedHistory),
-            "a policy extended after admission keeps the run's state and history");
-        var modelKept = (await cold.ReadFirstRootAsync(blue.Tenant, protectedActor.Id, stop))!;
-        Check(SameCheckpoint(protectedBefore, modelKept) &&
-              (await cold.ReadJournalOfAsync(0, protectedBefore.Actor.Id, 0, stop)).SequenceEqual(modelHistory),
-            "the protected Native receipt preserves its state and history");
-        Check(await reads.GetAsync(blue, indefinite, stop) is not null && await reads.GetAsync(blue, running, stop) is not null &&
-              await reads.GetAsync(red, otherTenant, stop) is not null,
-            "indefinitely retained, running and foreign-tenant roots remain available");
-        Check((await admission.AdmitRetentionDeleteAsync(blue, expired, reissued.Selection!, stop)).Outcome == Contract.AdmissionOutcome.Duplicate,
-            "the original retention operation returns its admission receipt after retirement");
+            extension = ApplyAsync(2, new(Finished: TimeSpan.FromHours(1)));
+            Check(await Task.WhenAny(extension, Task.Delay(300, stop)) != extension, "a policy change waits for the page that is being deleted");
+        };
+        Check(await sweeps.SweepAsync() is { Deleted: 1 }, "the page is deleted under the policy it was read with");
+        await extension;
+        await sweeps.RequireDeletedAsync(last);
+        await EndAsync(blue, "later");
+        Check(await sweeps.SweepAsync() is { Deleted: 0 }, "the next sweep follows the longer window");
         return 0;
 
-        async Task CheckProjectedCandidates(long endedBefore)
+        async Task MoveRevisionAsync(int by)
         {
-            try
-            {
-                // The real checkpoint reader first pins the journal's schema. Keep that prerequisite
-                // until the missing checkpoint columns have caused the real read to fail.
-                await SetOwnerReadPaths(hideCheckpoint: true, hideJournal: false, stop);
-                await RequireOwnerReadFailure(() => cold.ReadFirstRootAsync(blue.Tenant, expired.Id, stop),
-                    PostgresErrorCodes.UndefinedColumn, "the real owner checkpoint lookup fails while state and terminal columns are unavailable");
-                await SetOwnerReadPaths(hideCheckpoint: true, hideJournal: true, stop);
-                await RequireOwnerReadFailure(() => cold.ReadJournalOfAsync(0, expiredBefore.Actor.Id, 0, stop).AsTask(),
-                    PostgresErrorCodes.UndefinedTable, "the real owner journal lookup fails while the journal relation is unavailable");
-
-                var query = new Contract.ActorQuery(Status: Contract.ActorStatus.Finished, To: endedBefore - 1,
-                    Labels: new Dictionary<string, string> { ["definition"] = Expiring });
-                var list = await runtime.ListAsync(blue, query, cancellationToken: stop);
-                var point = await reads.GetAsync(blue, expired, stop);
-                var terminalAt = expiredBefore.TerminalAt!.Value;
-                var terminalRevision = expiredBefore.TerminalRevision!.Value;
-                Check(list is { Items: [var view], Next: null } && point is not null && view.Header.Ref == expired &&
-                    view.Header.Type == PublicActor.ActorType && view.Header.Labels["definition"] == Expiring &&
-                    view.Header.EndedAt == terminalAt && point.Header.EndedAt == terminalAt && view.AsOf == list.AsOf &&
-                    RootSelection.MatchesTerminal(cursor, view.Selection, blue.Tenant, expired.Id, terminalRevision, terminalAt) &&
-                    RootSelection.MatchesTerminal(cursor, point.Selection, blue.Tenant, expired.Id, terminalRevision, terminalAt),
-                    "public list and point reads return the definition, end time and exact terminal selection from the projection");
-                Check((await runtime.ListAsync(blue, query with
-                    { Labels = new Dictionary<string, string> { ["definition"] = "missing" } }, cancellationToken: stop)).Items.Count == 0 &&
-                    await reads.GetAsync(blue, otherTenant, stop) is null,
-                    "a different definition and a foreign exact reference are excluded by the public projection");
-
-                Check((await runtime.ListAsync(blue, query with { To = expiredBefore.TerminalAt - 1 }, cancellationToken: stop)).Items.Count == 0,
-                    "the time filter excludes a later end");
-
-                var runningList = await runtime.ListAsync(blue, new(Status: Contract.ActorStatus.Running,
-                    Labels: new Dictionary<string, string> { ["definition"] = Wait }), cancellationToken: stop);
-                Check(runningList.Items is [var runningView] && runningView.Header.Ref == running && runningView.Header.EndedAt is null,
-                    "the running definition filter excludes the cancelled actor with the same definition");
-                var current = runningList.Items.Single().Header;
-                using var metadata = JsonDocument.Parse(current.TypeData);
-                var workflow = metadata.RootElement;
-                Check(workflow.GetProperty("Model").GetString() == NativeExecutionModel.ModelKey &&
-                    workflow.GetProperty("Workflow").GetString() == Wait && !workflow.GetProperty("Ephemeral").GetBoolean() &&
-                    workflow.GetProperty("Version").GetInt32() == native.StateVersion && !current.Labels.ContainsKey("version"),
-                    "the projected running header carries the model, definition, state version and persistence mode used by migration selection");
-
-                var candidates = new ConcurrentDictionary<Contract.ActorRef, string>();
-                var planning = new RetentionFixture(reads, Window, (scope, actor, selection, _) =>
-                {
-                    Check(scope == blue && selection.Length > 0 && candidates.TryAdd(actor, selection),
-                        "the retention plan proposes one opaque selection per candidate");
-                    return new(new Contract.Admission(Contract.AdmissionOutcome.Accepted, Actor: actor));
-                });
-                await SweepWith(planning, blue);
-                Check(candidates.Keys.ToHashSet().SetEquals([expired, later, protectedActor]),
-                    "the retention pass derives its exact candidates from projected definitions and end times while the owner lookups are unavailable");
-            }
-            finally
-            {
-                using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await SetOwnerReadPaths(hideCheckpoint: false, hideJournal: false, restore.Token);
-            }
-        }
-
-        async Task SetOwnerReadPaths(bool hideCheckpoint, bool hideJournal, CancellationToken token)
-        {
-            // Keep Instances and its triggers visible to the projection's catalog readiness query.
-            // The list joins a parent to its children by tenant and reference, and reads each run's header, so those three names stay.
-            string[] columns = ["State", "StateWire", "StateVersion", "TerminalAt", "TerminalRevision", "Status", "Revision", "Retired"];
             await using var db = Open();
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
-            var journalHidden = await db.Database.SqlQueryRaw<bool>("""
-                SELECT to_regclass('"FixtureJournalRows"') IS NOT NULL AS "Value"
-                """).SingleAsync(token);
-            var checkpointHidden = await db.Database.SqlQueryRaw<bool>("""
-                SELECT NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
-                    WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped AND attname = 'StateWire') AS "Value"
-                """).SingleAsync(token);
-            if (checkpointHidden != hideCheckpoint)
-            {
-                // All identifiers are fixed fixture names. Commit these renames together for readers on other connections.
-                await using var ddl = db.Database.GetDbConnection().CreateCommand();
-                ddl.Transaction = transaction.GetDbTransaction();
-                var renames = columns.Select(column => hideCheckpoint
-                    ? $"ALTER TABLE \"elsa_engine_actor\" RENAME COLUMN \"{column}\" TO \"Fixture{column}\""
-                    : $"ALTER TABLE \"elsa_engine_actor\" RENAME COLUMN \"Fixture{column}\" TO \"{column}\"");
-                ddl.CommandText = string.Join(";\n", renames);
-                await ddl.ExecuteNonQueryAsync(token);
-            }
-            if (journalHidden != hideJournal)
-                await db.Database.ExecuteSqlRawAsync(hideJournal
-                    ? "ALTER TABLE \"elsa_engine_journal\" RENAME TO \"FixtureJournalRows\""
-                    : "ALTER TABLE \"FixtureJournalRows\" RENAME TO \"elsa_engine_journal\"", token);
-
-            var expectedColumns = hideCheckpoint ? 0 : columns.Length;
-            var valid = await db.Database.SqlQuery<bool>($"""
-                SELECT (to_regclass('"elsa_engine_journal"') IS NULL) = {hideJournal}
-                   AND (to_regclass('"FixtureJournalRows"') IS NOT NULL) = {hideJournal}
-                   AND (SELECT count(*) FROM pg_catalog.pg_attribute
-                        WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped
-                          AND attname::text = ANY({columns})) = {expectedColumns} AS "Value"
-                """).SingleAsync(token);
-            await transaction.CommitAsync(token);
-            Check(valid, hideCheckpoint
-                ? hideJournal ? "the canonical owner state wire, terminal and journal lookup names are absent"
-                    : "the canonical owner state wire and terminal lookup names are absent"
-                : "the canonical owner checkpoint and journal lookup names are restored");
+            await db.Database.ExecuteSqlAsync($"""
+                UPDATE "elsa_engine_actor" SET "Revision" = "Revision" + {by}, "TerminalRevision" = "TerminalRevision" + {by} WHERE "Reference" = {held.Id}
+                """, stop);
         }
 
-        static async Task RequireOwnerReadFailure(Func<Task> read, string sqlState, string description)
-        {
-            try { await read(); }
-            catch (PostgresException error) when (error.SqlState == sqlState)
-            {
-                Console.WriteLine($"ok {description}");
-                return;
-            }
-            throw new InvalidOperationException(description);
-        }
+        async Task ApplyAsync(long revision, Contract.ActorRetentionWindows windows) =>
+            Check((await policies.TryApplyRetentionPolicyAsync(blue, revision, windows, long.MaxValue, cancellationToken: stop)).Outcome ==
+                Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy");
 
-        async Task InterruptAfterAdmission()
-        {
-            using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            // The pass offers a page at once. Only the first offer goes through, so the interruption leaves the others.
-            using var first = new SemaphoreSlim(1);
-            var admissions = 0;
-            var pass = new RetentionFixture(reads, Window, async (scope, actor, selection, token) =>
-            {
-                await first.WaitAsync(token);
-                var result = await admission.AdmitRetentionDeleteAsync(scope, actor, selection, token);
-                if (result.Outcome == Contract.AdmissionOutcome.Accepted)
-                {
-                    admissions++;
-                    interrupted.Cancel();
-                }
-                return result;
-            });
-
-            Contract.PageToken? from = null;
-            try
-            {
-                do
-                {
-                    var page = await pass.RunAsync(blue, Contract.ActorStatus.Finished, from, interrupted.Token);
-                    if (interrupted.IsCancellationRequested)
-                        throw new InvalidOperationException("The cancelled page returned a continuation.");
-                    from = page.Next;
-                } while (from is not null);
-            }
-            catch (OperationCanceledException) when (interrupted.IsCancellationRequested && !stop.IsCancellationRequested)
-            {
-                Check(admissions == 1, "interruption after one committed admission returns no continuation");
-                return;
-            }
-            throw new InvalidOperationException("The interrupted retention pass returned a continuation.");
-        }
-
-        Task<(int Examined, int Accepted, int Duplicates, int Pages)> Sweep(Contract.BoundScope scope) => SweepWith(retention, scope);
-
-        async Task<(int Examined, int Accepted, int Duplicates, int Pages)> SweepWith(RetentionFixture pass, Contract.BoundScope scope)
-        {
-            var (examined, accepted, duplicates, pages) = (0, 0, 0, 0);
-            foreach (var status in new[] { Contract.ActorStatus.Finished, Contract.ActorStatus.Cancelled, Contract.ActorStatus.Faulted })
-            {
-                Contract.PageToken? from = null;
-                do
-                {
-                    var page = await pass.RunAsync(scope, status, from, stop);
-                    (examined, accepted, duplicates, pages) = (examined + page.Examined, accepted + page.Accepted, duplicates + page.Duplicates, pages + 1);
-                    from = page.Next;
-                } while (from is not null);
-            }
-            return (examined, accepted, duplicates, pages);
-        }
-
-        async Task<Contract.ActorRef> Start(Contract.BoundScope scope, string id, string definition) =>
+        async Task<Contract.ActorRef> StartAsync(Contract.BoundScope scope, string id, string definition) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        async Task<IScopeActivation> Own(string node)
+        async Task<Contract.ActorRef> EndAsync(Contract.BoundScope scope, string id)
+        {
+            var run = await StartAsync(scope, id, Done);
+            await DriveAsync(scope, run, InstanceStatus.Finished);
+            return run;
+        }
+
+        async Task<IScopeActivation> OwnAsync()
         {
             var store = Store();
-            var type = await ProductStore.BindOwnerAsync(store, actorType, stop, Window);
-            var host = new DurableHost([new Worker(node, 0, store, type, new WorkerOptions { Partitions = 1 })]);
+            var host = new DurableHost([new Worker("retention-owner", 0, store, await ProductStore.BindOwnerAsync(store, actor, stop), new WorkerOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         }
 
-        async Task Next(IScopeActivation owner)
+        async Task NextAsync()
         {
             await owner.WokenAsync(null, stop);
             await owner.RunAsync(stop);
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Contract.BoundScope scope, Contract.ActorRef target, InstanceStatus status)
+        async Task DriveAsync(Contract.BoundScope scope, Contract.ActorRef target, InstanceStatus status)
         {
-            while (true)
-            {
-                await Next(owner);
-                if (await cold.ReadFirstRootAsync(scope.Tenant, target.Id, stop) is { } image && image.Status == status) return image;
-            }
+            while (await cold.ReadFirstRootAsync(scope.Tenant, target.Id, stop) is not { } image || image.Status != status) await NextAsync();
         }
     }
 
-    private static bool SameCheckpoint(EfStore.RootImage before, EfStore.RootImage after) =>
-        (after with { AsOf = before.AsOf, Labels = before.Labels }) == before &&
-        before.Labels.Count == after.Labels.Count &&
-        before.Labels.All(pair => after.Labels.TryGetValue(pair.Key, out var value) && value == pair.Value);
-
-    private static void Check(bool pass, string description)
+    /// <summary>Runs an action once, right before the sweep locks the runs it is about to delete.</summary>
+    private sealed class BeforeLock : DbCommandInterceptor
     {
-        if (!pass) throw new InvalidOperationException(description);
-        Console.WriteLine($"ok {description}");
+        internal Func<Task>? Run { get; set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (Run is { } run && command.CommandText.Contains("SKIP LOCKED", StringComparison.Ordinal) &&
+                command.CommandText.Contains("retention", StringComparison.Ordinal))
+            {
+                Run = null;
+                await run();
+            }
+            return result;
+        }
     }
+
+    private static void Check(bool pass, string description) => RetentionSweepChecks.Require(pass, description);
 }

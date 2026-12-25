@@ -6,6 +6,7 @@ using System.Text.Json;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Connections.Management.Update;
+using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -42,7 +43,6 @@ public sealed class ConnectionsApiTests
         using var rejected = await client.SendAsync(Authed(HttpMethod.Post, "/connections", BearerBody(name, "invalid-name-secret-sentinel")));
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         var payload = await rejected.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.False(string.IsNullOrWhiteSpace(payload.GetProperty("error").GetString()));
         Assert.False(string.IsNullOrWhiteSpace(payload.GetProperty("errors").GetProperty("name")[0].GetString()));
         Assert.DoesNotContain("invalid-name-secret-sentinel", await rejected.Content.ReadAsStringAsync());
 
@@ -130,20 +130,69 @@ public sealed class ConnectionsApiTests
     }
 
     [Fact]
-    public async Task CreateNullCollectionAndCreateOrUpdateNullEntries_Return400()
+    public async Task An_update_that_leaves_out_the_tags_keeps_them_and_an_empty_list_clears_them()
     {
         await using var host = await StartHostAsync();
         using var client = host.GetTestClient();
-
-        using var nullSecretFields = await client.SendAsync(Authed(HttpMethod.Post, "/connections", new
+        using var created = await client.SendAsync(Authed(HttpMethod.Post, "/connections", new
         {
-            name = "null-secret-fields",
-            typeName = "http",
-            authScheme = "bearer",
+            name = "tagged",
             settings = new { allowedHosts = "api.example" },
-            secretFields = (object?)null
+            secretFields = new { token = new { value = "t" } },
+            tags = new[] { "keep" }
         }));
-        Assert.Equal(HttpStatusCode.BadRequest, nullSecretFields.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        Assert.Equal(["keep"], await TagsAfterUpdateAsync(new { displayName = "Renamed" }));
+        Assert.Empty(await TagsAfterUpdateAsync(new { tags = Array.Empty<string>() }));
+
+        async Task<string[]> TagsAfterUpdateAsync(object body)
+        {
+            using var updated = await client.SendAsync(Authed(HttpMethod.Put, "/connections/tagged", body));
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+            using var connection = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+            return [.. connection.RootElement.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()!)];
+        }
+    }
+
+    [Fact]
+    public async Task Deleting_ignores_a_body()
+    {
+        await using var host = await StartHostAsync();
+        using var client = host.GetTestClient();
+        using var created = await client.SendAsync(Authed(HttpMethod.Post, "/connections", BearerBody("deleted")));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var deleted = await client.SendAsync(Authed(HttpMethod.Delete, "/connections/deleted", new { }));
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("settings")]
+    [InlineData("tags")]
+    [InlineData("secretFields")]
+    public async Task Creating_with_null_for_a_collection_is_a_400(string property)
+    {
+        await using var host = await StartHostAsync();
+        using var client = host.GetTestClient();
+        var body = new Dictionary<string, object?>
+        {
+            ["name"] = "null-collection",
+            ["settings"] = new { allowedHosts = "api.example" },
+            [property] = null
+        };
+
+        using var response = await client.SendAsync(Authed(HttpMethod.Post, "/connections", body));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateOrUpdateNullEntries_Return400()
+    {
+        await using var host = await StartHostAsync();
+        using var client = host.GetTestClient();
 
         using var nullCreateField = await client.SendAsync(Authed(HttpMethod.Post, "/connections", new
         {
@@ -199,6 +248,31 @@ public sealed class ConnectionsApiTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Contains("PublicBaseUrl", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OAuthCallback_HandsTheHandlerWhatTheAuthorizationServerSent()
+    {
+        var handler = new RecordingCallbackHandler();
+        await using var host = await StartHostAsync(configure: services => services.AddSingleton<IOAuthCallbackHandler>(handler));
+        using var client = host.GetTestClient();
+
+        using var response = await client.GetAsync($"{ConnectionsApi.OAuthCallbackPath}?code=c&state=s&error=denied&error_description=No%20consent");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("""{"status":"refused","message":"No consent"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(new OAuthCallbackRequest("c", "s", "denied", "No consent"), handler.Request);
+    }
+
+    private sealed class RecordingCallbackHandler : IOAuthCallbackHandler
+    {
+        public OAuthCallbackRequest? Request { get; private set; }
+
+        public ValueTask<OAuthCallbackResponse?> TryHandleAsync(OAuthCallbackRequest request, CancellationToken cancellationToken = default)
+        {
+            Request = request;
+            return new(new OAuthCallbackResponse(StatusCodes.Status403Forbidden, "refused", request.ErrorDescription));
+        }
     }
 
     [Fact]
@@ -375,7 +449,7 @@ public sealed class ConnectionsApiTests
         }));
         Assert.Equal(HttpStatusCode.BadRequest, undeclared.StatusCode);
         var undeclaredBody = await undeclared.Content.ReadAsStringAsync();
-        Assert.Contains("'token'", JsonDocument.Parse(undeclaredBody).RootElement.GetProperty("error").GetString());
+        Assert.Contains("'token'", JsonDocument.Parse(undeclaredBody).RootElement.GetProperty("errors").GetProperty("generalErrors")[0].GetString());
         Assert.DoesNotContain("api-undeclared-secret-sentinel", undeclaredBody);
 
         using var userInfo = await client.SendAsync(Authed(HttpMethod.Post, "/connections", new
@@ -388,7 +462,7 @@ public sealed class ConnectionsApiTests
         }));
         Assert.Equal(HttpStatusCode.BadRequest, userInfo.StatusCode);
         var userInfoBody = await userInfo.Content.ReadAsStringAsync();
-        Assert.Contains("'baseUrl'", JsonDocument.Parse(userInfoBody).RootElement.GetProperty("error").GetString());
+        Assert.Contains("'baseUrl'", JsonDocument.Parse(userInfoBody).RootElement.GetProperty("errors").GetProperty("generalErrors")[0].GetString());
         Assert.DoesNotContain("api-url-secret-sentinel", userInfoBody);
 
         using var created = await client.SendAsync(Authed(HttpMethod.Post, "/connections", BearerBody("declared-only")));

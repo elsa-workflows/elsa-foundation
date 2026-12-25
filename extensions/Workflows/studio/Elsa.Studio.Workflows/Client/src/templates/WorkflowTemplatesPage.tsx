@@ -14,7 +14,7 @@ import { createTemplateDocumentAdapter } from "./templateDocumentAdapter";
 import { getDialogs } from "../shared/dialogs";
 import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind, templateListAttachment, templateListKind } from "../weaver/workflowLibraryWeaver";
 import { useWorkflowPageWeaver } from "../weaver/useWorkflowLibraryWeaver";
-import { describeListError } from "../shared/describeListError";
+import { useListError } from "../shared/useListError";
 import { StudioLink } from "../shared/StudioLink";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
@@ -48,7 +48,7 @@ export function WorkflowTemplatesPage(props: Props) {
       return { templates, catalog: activities.activities ?? [] };
     }
   });
-  const { denied, message: loadError } = describeListError(library.error);
+  const { denied, message: loadError } = useListError(library);
   const loaded = denied ? undefined : library.data;
   const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();
@@ -128,9 +128,11 @@ export function WorkflowTemplatesPage(props: Props) {
       onOpen={template => open(template.id)}
       rowActions={{ getLabel: template => template.name, getItems: template => {
         const reason = templateAvailabilityReason(template, catalog);
+        // Both copy the listed content, which is old until the refresh after an edit succeeds.
+        const outdated = library.isFetching || library.isError;
         return [
-          { id: "use", label: "New workflow from template", disabled: busy || !!reason, title: reason, onSelect: () => begin("workflow", template) },
-          { id: "copy", label: "Copy", disabled: busy, onSelect: () => begin("template", template) },
+          { id: "use", label: "New workflow from template", disabled: busy || outdated || !!reason, title: reason, onSelect: () => begin("workflow", template) },
+          { id: "copy", label: "Copy", disabled: busy || outdated, onSelect: () => begin("template", template) },
           { id: "delete", label: "Delete", destructive: true, disabled: busy, onSelect: () => void remove(template) }
         ];
       } }}

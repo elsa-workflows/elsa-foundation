@@ -1,72 +1,47 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Connections.Core;
+using Elsa.Connections.Core.Management;
 using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Persistence;
+using Elsa.Connections.Management;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MinimalEndpoints;
-using static Elsa.Connections.ConnectionsHttp;
 
 namespace Elsa.Connections.OAuth;
 
-internal static class BeginOAuthAuthorizationEndpoint
+[Post("/connections/{name}/oauth/authorize")]
+[RequirePermission(ConnectionsPermissions.Manage)]
+[RequireTenant]
+internal sealed class BeginOAuthAuthorizationEndpoint(IOptions<ConnectionsOptions> options, IConnectionRepository repository, IEnumerable<IOAuthAuthorizeBeginHandler> handlers) : ApiEndpoint<ConnectionByName, OAuthAuthorizeUrlResponse>
 {
-    public static void Map(EndpointGroup api) =>
-        api.MapUnboundOperation("POST", $"{ConnectionRoute}/oauth/authorize", "ConnectionsOAuthAuthorize",
-                typeof(OAuthAuthorizeUrlResponse), StatusCodes.Status200OK, null, HandleAsync, containFailures: false)
-            .RequireAnyPermission(PermissionKey.Wildcard, ConnectionsPermissions.Manage);
-
-    private static async Task HandleAsync(HttpContext context)
+    public override void Configure(ApiEndpointOptions options)
     {
-        var tenantId = await RequireTenantAsync(context);
-        if (tenantId is null)
-            return;
+        options.Operation = "ConnectionsOAuthAuthorize";
+        options.BodyMode = EndpointBodyMode.None;
+    }
 
-        var options = context.RequestServices.GetRequiredService<IOptions<ConnectionsOptions>>().Value;
-        if (string.IsNullOrWhiteSpace(options.PublicBaseUrl))
-        {
-            await Error("Elsa:Connections:PublicBaseUrl must be configured before authorization can begin.", StatusCodes.Status400BadRequest).ExecuteAsync(context);
-            return;
-        }
+    public override async Task<OAuthAuthorizeUrlResponse> HandleAsync(ConnectionByName request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(options.Value.PublicBaseUrl))
+            throw new OAuthAuthorizationException("Elsa:Connections:PublicBaseUrl must be configured before authorization can begin.");
 
-        var name = RouteName(context);
-        var connection = await context.RequestServices.GetRequiredService<IConnectionRepository>()
-            .FindAsync(tenantId, ConnectionName.Normalize(name), context.RequestAborted);
-        if (connection is null)
-        {
-            await Results.NotFound().ExecuteAsync(context);
-            return;
-        }
+        var tenantId = HttpContext.User.RequireTenantId();
+        if (await repository.FindAsync(tenantId, ConnectionName.Normalize(request.Name), cancellationToken) is null)
+            throw new ConnectionNotFoundException();
 
-        var request = new OAuthAuthorizeBeginRequest(tenantId, name);
         try
         {
-            foreach (var handler in context.RequestServices.GetServices<IOAuthAuthorizeBeginHandler>())
+            foreach (var handler in handlers)
             {
-                var begun = await handler.TryBeginAsync(request, context.RequestAborted);
-                if (begun is null)
-                    continue;
-
-                await Json(new OAuthAuthorizeUrlResponse { AuthorizationUrl = begun.AuthorizationUrl }).ExecuteAsync(context);
-                return;
+                if (await handler.TryBeginAsync(new OAuthAuthorizeBeginRequest(tenantId, request.Name), cancellationToken) is { } begun)
+                    return new OAuthAuthorizeUrlResponse { AuthorizationUrl = begun.AuthorizationUrl };
             }
         }
-        catch (Exception exception)
+        catch (InvalidOperationException exception) when (exception is not ConnectionConflictException)
         {
-            if (await WriteMappedErrorAsync(context, exception))
-                return;
-            if (exception is InvalidOperationException invalid)
-            {
-                await Error(invalid.Message, StatusCodes.Status400BadRequest).ExecuteAsync(context);
-                return;
-            }
-
-            throw;
+            throw new OAuthAuthorizationException(exception.Message, exception);
         }
 
-        await Error("No authentication scheme started authorization for this connection.", StatusCodes.Status400BadRequest).ExecuteAsync(context);
+        throw new OAuthAuthorizationException("No authentication scheme started authorization for this connection.");
     }
 }

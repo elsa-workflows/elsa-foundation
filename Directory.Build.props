@@ -198,9 +198,9 @@
     at all, so its (genuinely good) style consistency was held up by code review
     alone. The root .editorconfig codifies conventions the code already follows.
 
-    Everything is warnings-only on purpose: no TreatWarningsAsErrors here, so
-    turning analysis on cannot wedge the build. Promoting rules to errors is a
-    deliberate follow-up once the tree is clean under them.
+    Rules are warnings by default: no TreatWarningsAsErrors here, so turning
+    analysis on cannot wedge the build. The .editorconfig makes a rule an error
+    once the tree is clean under it.
   -->
   <PropertyGroup>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

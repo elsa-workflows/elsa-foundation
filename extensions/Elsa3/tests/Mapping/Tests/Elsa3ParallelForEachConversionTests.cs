@@ -149,6 +149,24 @@ public sealed class Elsa3ParallelForEachConversionTests
         else AssertReadsLoop(result, "loop", "currentItem");
     }
 
+    /// <summary>A container in the body that declares the name hides the shared variable from every read in it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_read_of_a_container_variable_with_the_same_name_is_not_a_read_of_the_shared_one(bool afterALoop)
+    {
+        var declaring = Sequence("declaring", Read("CurrentValue"));
+        declaring.AdditionalProperties["variables"] = JsonSerializer.SerializeToElement(new[] { new { id = "own", name = "CurrentValue", typeName = "Object" } });
+        var earlier = Activity("earlier", "Elsa.ForEach", ("items", Items));
+        earlier.AdditionalProperties["body"] = Port(Write("write"));
+        var @if = Activity("if", "Elsa.If", ("condition", Literal("true", "Boolean")));
+        @if.AdditionalProperties["then"] = Port(declaring);
+
+        var result = await ConvertAsync(afterALoop ? Sequence("both", earlier, Loop("loop", Sequence("body", declaring))) : Loop("loop", @if));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+    }
+
     [Fact]
     public async Task A_loop_that_only_runs_later_does_not_share_its_variable()
     {

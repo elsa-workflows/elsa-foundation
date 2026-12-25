@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useImperativeHandle, useRef } from "react";
 import { CircleX, Plus, RefreshCw, Search } from "lucide-react";
 import { OverflowMenu } from "../disclosure/OverflowMenu";
+import { PeerViewSwitch } from "../disclosure/PeerViewSwitch";
 import type { OverflowMenuItem } from "../disclosure/types";
 import { studioRowInteraction } from "../data-grid/rowInteraction";
 import { StudioAlert } from "../feedback/FeedbackStates";
@@ -47,6 +48,8 @@ export interface StudioCollectionPageProps<T> {
   /** Searches as the user types. */
   search?: { value: string; onChange(value: string): void; inputRef?: React.Ref<HTMLInputElement> };
   filters?: readonly StudioCollectionPageFilter[];
+  /** Named parts of the list, such as "Mine" and "All". The first is the one the page starts with. A search and filters keep their values in another view. */
+  views?: { value: string; options: { id: string; label: string }[]; onChange(id: string): void };
   onOpen?(item: T): void;
   /** A menu at the end of each row. The label names the item. */
   rowActions?: { getLabel(item: T): string; getItems(item: T): OverflowMenuItem[] };
@@ -67,14 +70,14 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
  * loading, empty, no-match and error states, and the phone layout.
  */
 export function StudioCollectionPage<T>({
-  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], onOpen, rowActions, empty, truncated, paging, notice
+  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, onOpen, rowActions, empty, truncated, paging, notice
 }: StudioCollectionPageProps<T>) {
   const titleId = useId();
   const { singular, plural } = resource;
   const createButton = create ? <StudioButton variant="primary" onClick={create.onCreate} disabled={create.disabled}>
     <Plus size={16} aria-hidden="true" />New {singular}
   </StudioButton> : null;
-  const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading || paging?.loadingMore === true);
+  const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading || paging?.loadingMore === true, items.length);
   const searchRef = useRef<HTMLInputElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const hasNotice = Boolean(notice);
@@ -98,6 +101,9 @@ export function StudioCollectionPage<T>({
   return <StudioPage aria-labelledby={titleId}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} actions={createButton}
       refresh={{ id: title, label: `Refresh ${plural}`, onRefresh, refreshing: loading, autoRefresh: true }} />
+    {views ? <div className="studio-collection-views">
+      <PeerViewSwitch ariaLabel={`${capitalize(plural)} views`} value={views.value} onChange={views.onChange} views={views.options} />
+    </div> : null}
     {search || filters.length > 0 ? <StudioCollectionToolbar role="search" aria-label={capitalize(plural)}>
       {search ? <StudioSearchInput ref={searchRef} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`}
         value={search.value} onChange={event => search.onChange(event.currentTarget.value)} /> : null}
@@ -118,6 +124,7 @@ export function StudioCollectionPage<T>({
         : filtered || search?.value.trim() ? <StudioCollectionEmptyState headingLevel={3} icon={<Search size={20} />} title={`No ${plural} match your ${filtered ? "filters" : "search"}`}
             description={filtered ? "Change or clear the filters." : "Try a different name."}
             actions={<StudioButton onClick={clear}>{filtered ? "Clear filters" : "Clear search"}</StudioButton>} />
+        : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description="Choose another view to see the rest." />
         : <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} yet`} description={empty.description} actions={createButton} />}
     </div>
     {hasItems ? <StudioCollectionFooter summary={<span role="status">{summary}</span>}
@@ -125,21 +132,22 @@ export function StudioCollectionPage<T>({
   </StudioPage>;
 }
 
-/** "Try again" and "Load more" can disappear once their load ends. Focus then goes to the first new row, the next retry or the results. */
-function useFocusAfterLoad(busy: boolean) {
+/** "Try again" and "Load more" can disappear once their load ends. Focus then goes to the first new row if rows take focus, the next retry, the button that is still there or the results. */
+function useFocusAfterLoad(busy: boolean, itemCount: number) {
   const retryRef = useRef<HTMLButtonElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-  const requested = useRef<{ row: number; button: Element | null } | null>(null);
+  const requested = useRef<{ row: number; button: HTMLElement | null } | null>(null);
   useEffect(() => {
     if (busy || !requested.current) return;
     const { row, button } = requested.current;
     requested.current = null;
     // The user moved on. A quick load can end before the browser takes the focus from its disabled button.
-    if (![null, document.body, button].includes(document.activeElement)) return;
+    if (!([null, document.body, button] as (Element | null)[]).includes(document.activeElement)) return;
     const added = row > 0 ? resultsRef.current?.querySelector<HTMLElement>(`tbody tr[tabindex]:nth-child(${row + 1})`) : null;
-    (added ?? retryRef.current ?? resultsRef.current)?.focus();
-  }, [busy]);
-  return { retryRef, resultsRef, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement }; } };
+    (added ?? retryRef.current ?? (button?.isConnected ? button : resultsRef.current))?.focus();
+    // A page that already has the next items adds them without becoming busy.
+  }, [busy, itemCount]);
+  return { retryRef, resultsRef, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement as HTMLElement | null }; } };
 }
 
 /** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */

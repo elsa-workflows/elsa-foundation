@@ -2,11 +2,16 @@ using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Storage;
+using Elsa.Weaver.Core.Turns;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Weaver.Services;
 using Elsa.Weaver.Tests;
+using Elsa.Weaver.Tools;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -58,7 +63,7 @@ public sealed class EfWeaverSessionRecordStoreTests
     public void A_restart_scenario_disposes_its_database_when_it_ends()
     {
         string path;
-        Elsa.Weaver.Core.Contracts.IWeaverSessionRecordStore store;
+        Elsa.Weaver.Core.Storage.IWeaverSessionRecordStore store;
         using (var harness = new WeaverRestartHarness())
         {
             store = harness.Store;

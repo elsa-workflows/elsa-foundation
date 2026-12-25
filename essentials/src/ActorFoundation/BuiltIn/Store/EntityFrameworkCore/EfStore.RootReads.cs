@@ -1,5 +1,6 @@
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Contracts;
+using IActorType = Kernel.Foundation.Contracts.IActorType;
 
 namespace Kernel.EntityFramework;
 
@@ -35,6 +36,8 @@ public sealed partial class EfStore : IRootReadStore
         ReadRootRetentionPolicyAsync(scope, actorType, token);
     Task<ActorRetentionPolicyChange> IRootReadStore.TryApplyRootRetentionPolicyAsync(BoundScope scope, string actorType, long expectedRevision, ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token) =>
         TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, token);
+    Task<ActorRetentionPage> IRootReadStore.DeleteExpiredRootsAsync(BoundScope scope, string actorType, IActorType actor, int limit, ActorRetentionCursor? from, CancellationToken token) =>
+        DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, token);
     Task<IReadOnlyList<ActorRecordedValue>> IRootReadStore.ListRecordedValuesAsync(string tenant, string reference, string activityExecution, CancellationToken token) =>
         ListRecordedValuesAsync(tenant, reference, activityExecution, token);
     Task<ActorRecordedValuePayload?> IRootReadStore.ReadRecordedValueAsync(string tenant, string reference, string activityExecution, long revision, int ordinal, string subject, string correlation, CancellationToken token) =>

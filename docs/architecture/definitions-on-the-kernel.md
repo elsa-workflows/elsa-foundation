@@ -225,10 +225,10 @@ the rest of slice 4), and a live instance is not moved to another version across
 
 **Variables.** A `RuntimeVariableReference` carries a reference key and a declaring scope; Native names variables. The
 mapper maps keys to names through the declarations. Workflow variables, with their initial bindings, become the
-workflow's variables. The own variables of a Sequence, or of an installed composite whose structure supports scoped
-variables, become that node's variables, named by the node and the reference key. So one may share its name with a
-workflow variable; a read resolves by its declaring scope. Publication refuses a Flowchart that declares variables, and
-a container variable whose protection policy this host cannot keep.
+workflow's variables. The own variables of a composite whose structure supports scoped variables, such as a Sequence
+or a Flowchart, become that node's variables, named by the node and the reference key. So one may share its name with a
+workflow variable; a read resolves by its declaring scope. Publication refuses a container
+variable whose protection policy this host cannot keep.
 
 Native keeps the run's input under `input`, the workflow's outputs under `output`, and a loop's iteration values
 under `currentItem`, `currentIndex` and `index`. A workflow variable may have any of these names (#6797): the mapper
@@ -389,8 +389,7 @@ section lists what is applied.
     the execution of the step that evaluated the expression, and the host's log keeps a line too (#6795).
   - A candidate this host does not map keeps the mapper's refusal. Mapping still succeeds. The node faults only when a
     script reads that variable, also when the script catches the error. No publication reaches this today: a
-    container's own variables are mapped, a Flowchart that declares variables is refused as a whole, and a compiled
-    variable cannot be transient. The rule is there for when a candidate is one this host does not map.
+    container's own variables are mapped, and a compiled variable cannot be transient. The rule is there for when a candidate is one this host does not map.
   - A marker without candidates is what placement gives a script in a reusable activity's body, whose reads
     publication does not resolve. Every read it makes, named or computed, is served from the variables visible to the
     node. The mapper lists them: the variables of the loops and containers around the node inside the body, then the body's
@@ -464,8 +463,6 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 - Secrets in bindings (refused, as above, except on an installed activity's credential input), and the conversions listed as refused under "Conversions". A connection
   reference binds as a literal (#6396).
-- A Flowchart's own variables
-  ([#6684](https://github.com/elsa-workflows/elsa-foundation/issues/6684)).
 - The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
   variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.
   Activity inputs, Sets and captures into `Boolean`, number, date, time, `TimeSpan` and `Guid` variables apply

@@ -459,7 +459,7 @@ describe("workflow adapter", () => {
   it("keeps empty, quoted and Default case labels distinct while retaining exact matches", () => {
     const values = ["", '""', " ", '" "', "Default", '"Default"', "Approved"];
     const item: ActivityCatalogItem = { ...writeLine, activityVersionId: "switch-labels", designFacets: [{
-      kind: "elsa.switch.structure", schemaVersion: "1.0.0", payload: {
+      kind: "elsa.switch.structure", schemaVersion: "2.0.0", payload: {
         mode: "generic", supportsScopedVariables: false,
         slots: [{ name: "Switch.Case", property: "cases", displayName: "Cases", cardinality: "single",
           collectionProperty: "cases", childProperty: "activity", labelProperty: "match", slotNameTemplate: "Switch.Case[{match}]" },

@@ -1,5 +1,4 @@
 using Elsa.Secrets.Core.Encryption;
-using Elsa.Weaver.Extensions;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFramework;

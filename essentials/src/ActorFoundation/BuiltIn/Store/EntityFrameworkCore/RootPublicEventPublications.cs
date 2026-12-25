@@ -55,6 +55,6 @@ internal static partial class RootPublicEventPublications
         CancellationToken token)
     {
         var rows = await PublicationStatements.For(db).AdvanceHorizonAsync(db, tenant, sweptThrough, token);
-        RequireWritten(rows == 1);
+        if (rows != 1) throw new StoreFormatException("The public event rows changed under the key lock during cleanup.");
     }
 }

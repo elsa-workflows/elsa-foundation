@@ -1,34 +1,21 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Stores;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using MinimalEndpoints;
-using static Elsa.Secrets.SecretsHttp;
 
 namespace Elsa.Secrets.Management.Test;
 
-internal static class TestSecretEndpoint
+[Post("/secrets/{name}/test")]
+[RequirePermission(SecretsPermissions.Test)]
+[RequireTenant]
+internal sealed class TestSecretEndpoint(TestSecret test) : ApiEndpoint<SecretByName, SecretTestResult>
 {
-    public static void Map(EndpointGroup api)
+    public override void Configure(ApiEndpointOptions options)
     {
-        api.MapUnboundOperation("POST", $"{SecretRoute}/test", "SecretsTest",
-                typeof(SecretTestResult), StatusCodes.Status200OK, null, HandleAsync, containFailures: false)
-            .RequireAnyPermission(PermissionKey.Wildcard, SecretsPermissions.Test)
-            .AddOpenApiOperationTransformer((operation, context, cancellationToken) =>
-                ConfigureLegacyOpenApiAsync(operation, context, typeof(TestSecretRequest), ["application/json"], cancellationToken));
+        options.Operation = "SecretsTest";
+        options.BodyMode = EndpointBodyMode.None;
     }
 
-    private static async Task HandleAsync(HttpContext context)
-    {
-        var tenantId = await RequireTenantAsync(context);
-        if (tenantId is null)
-            return;
-
-        var result = await context.RequestServices.GetRequiredService<TestSecret>().HandleAsync(tenantId, RouteName(context), context.RequestAborted);
-        await Json(result).ExecuteAsync(context);
-    }
+    public override async Task<SecretTestResult> HandleAsync(SecretByName request, CancellationToken cancellationToken) =>
+        await test.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken);
 }

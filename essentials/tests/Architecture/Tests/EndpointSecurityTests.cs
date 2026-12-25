@@ -17,7 +17,6 @@ using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.KernelApi;
 using Elsa3.Activities.Design.Import;
-using FastEndpoints;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,9 +24,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
-using MinimalEndpoints;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;
@@ -283,7 +280,7 @@ public sealed class EndpointSecurityTests
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
         foreach (var (route, permissions) in expected)
             Assert.True(
-                permissions.Select(PermissionKey.Normalize).Append(PermissionKey.Wildcard).Order(StringComparer.Ordinal).SequenceEqual(actual[route]),
+                permissions.Select(PermissionKey.Normalize).Order(StringComparer.Ordinal).SequenceEqual(actual[route]),
                 $"{route} accepts [{string.Join(", ", actual[route])}], not [{string.Join(", ", permissions)}].");
     }
 

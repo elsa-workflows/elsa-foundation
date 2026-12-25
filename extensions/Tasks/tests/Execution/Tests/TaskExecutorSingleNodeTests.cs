@@ -5,7 +5,6 @@ using Elsa.Cluster.Core.Services;
 using Elsa.Locking.Core;
 using Elsa.Tasks.Core;
 using Elsa.Tasks.Core.Attributes;
-using Elsa.Tasks.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 

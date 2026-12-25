@@ -46,7 +46,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
             var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
                 StartNode = (fault, ct) => PostgresPreviewHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, _ => TimeSpan.Zero, new Kernel.WorkflowActor.ScheduleActor())
+                    fault, requests, fenceInBatch, new Kernel.WorkflowActor.ScheduleActor())
             };
             IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => PostgresPreviewHosting.BindAuthoredStandaloneEvents(Open, scope);
             await using (hosted)
@@ -68,7 +68,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 var foundation = OpenFor(Node, publisher);
                 await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
-                    _ => TimeSpan.Zero, loop, fenceInBatch);
+                    loop, fenceInBatch);
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindAuthoredStandaloneEvents, token, relayEnabled);
