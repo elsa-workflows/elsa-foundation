@@ -5,19 +5,8 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal sealed record RootPublicationPark(Message Input, long Sequence, int Attempts)
-    {
-        internal async Task<bool> KeepAsync(KernelDb db, WorkerRoot root, CancellationToken token)
-        {
-            var row = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message =>
-                message.Id == Input.Id && message.InboxScope == RootPublicEventTicket.Scope && message.Kind == Kinds.Publish &&
-                message.Target == root.Actor && message.Partition == root.Partition && message.Seq == Sequence &&
-                message.Attempts == Attempts && !message.Done, token);
-            if (row is null || !Input.HasIssuedTicket ||
-                RootPublicEventTicket.Decode(row).ToMessage().WithoutTicketAuthority() != Input.WithoutTicketAuthority()) return false;
-            return await ParkPublicationStatements.For(db).KeepAsync(db, root, row.Id, Sequence, Attempts, token) == 1;
-        }
-    }
+    /// <summary>The event that a workflow failed to publish <paramref name="Attempts"/> times.</summary>
+    internal sealed record RootPublicationPark(Message Input, long Sequence, int Attempts);
 
     internal static async Task<bool> RequeueParkPublicationsAsync(KernelDb db, WorkerRoot root, CancellationToken token)
     {

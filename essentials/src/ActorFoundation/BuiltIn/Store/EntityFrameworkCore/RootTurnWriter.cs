@@ -27,56 +27,53 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
         return await new RootTurnWriter(db, engine, turn).TrySaveAsync(token);
     }
 
-    private IQueryable<StoredMessage> Messages => engine.Set<StoredMessage>()
-        .Where(row => row.Partition == _partition && row.Target == _actor && row.EventMatch == null);
-
     private async Task<bool> TrySaveAsync(CancellationToken token)
     {
-        if (await HoldActorAsync(token) is not { } actor || !IsWhatTheTurnRanOn(actor)) return false;
+        if (await HoldAsync(token) is not { } before || !IsWhatTheTurnRanOn(before)) return false;
         RequireFit();
-        if (!(turn.TimedJob ? await SettleJobAsync(token) : await SettleDueInputsAsync(actor, token))) return false;
-        if (turn.Recalls is { Length: > 0 }) await RecallAsync(turn.Recalls, token);
-        UpdateActor(actor);
-        UpdateListItem(actor);
-        try { await engine.SaveChangesAsync(token); }
-        catch (DbUpdateConcurrencyException error)
-        {
-            if (error.Entries.Any(entry => entry.Entity is ActorListItemEntity))
-                throw new StoreFormatException("A running workflow is missing from the list.", error);
-            return false;
-        }
+        var workflow = new HeldWorkflow(EngineDialect.For(db), engine, before.Row);
+        var inbox = new WorkflowInbox(db, engine, workflow.Row);
+        if (!(turn.TimedJob ? await SettleJobAsync(inbox, token) : await SettleDueInputsAsync(inbox, token))) return false;
+        if (turn.Recalls is { Length: > 0 }) await RecallAsync(inbox, turn.Recalls, token);
+        Update(workflow.Row);
+        if (!await workflow.TrySaveAsync(token)) return false;
 
-        if (_ends && actor.HasTimers &&
+        if (before.HasTimers &&
             !await ClearTerminalRootSelfAsync(db, _before.Actor, _partition, _before.Revision, turn.Issue, includeImmediate: false, token))
             return false;
         return turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token);
     }
 
-    private sealed record HeldActor(long Revision, InstanceStatus Status, bool Retired, bool Suspended, bool Parked, string? Jobs,
-        long? NextJobGeneration, string? Parent, string? Children, long ParkGeneration, int StateVersion, string Header, bool HasWaits, bool HasTimers);
+    private sealed record Before(StoredActor Row, bool HasWaits, bool HasTimers);
 
     /// <summary>
     /// Holds the workflow's row until the transaction ends. The host that owns the workflow is the only one that writes its waits and
-    /// timers, so these can be read without holding them.
+    /// timers, so these can be read without holding them. Only a turn that ends the workflow needs them.
     /// </summary>
-    private Task<HeldActor?> HoldActorAsync(CancellationToken token)
+    private Task<Before?> HoldAsync(CancellationToken token)
     {
         string[] settled = [.. turn.Inputs.Select(input => input.InboxKey.Id), .. turn.Recalls ?? []];
-        var timers = Messages.Where(row => row.InboxScope == RootSelfScope && row.Kind == RootSelfTimerWire && row.KeptBy == null && !settled.Contains(row.Id));
+        var timers = engine.Set<StoredMessage>().Where(row => row.Partition == _partition && row.Target == _actor && row.EventMatch == null &&
+            row.InboxScope == RootSelfScope && row.Kind == RootSelfTimerWire && row.KeptBy == null && !settled.Contains(row.Id));
         return EngineDialect.For(db).Hold<StoredActor>(engine, "\"Id\" = {0}", _actor)
-            .Where(row => row.Partition == _partition && row.Tenant == turn.Tenant && row.Reference == turn.Reference)
-            .Select(row => new HeldActor(row.Revision, (InstanceStatus)row.Status, row.Retired, row.Suspended, row.ParkAt != null, row.Jobs,
-                row.NextJobGeneration, row.Parent, row.Children, row.ParkGeneration, row.StateVersion, row.Header!,
+            .Where(row => row.Partition == _partition && row.Tenant == turn.Tenant && row.Reference == turn.Reference && !row.Retired && row.ParkAt == null)
+            .Select(row => new Before(
+                new StoredActor
+                {
+                    Id = row.Id, Partition = row.Partition, Tenant = row.Tenant, Reference = row.Reference, Revision = row.Revision, Status = row.Status,
+                    Suspended = row.Suspended, Jobs = row.Jobs, NextJobGeneration = row.NextJobGeneration, Parent = row.Parent, Children = row.Children,
+                    ParkGeneration = row.ParkGeneration, StateVersion = row.StateVersion, Header = row.Header
+                },
                 _ends && engine.Set<StoredWait>().Any(wait => wait.Actor == _actor), _ends && timers.Any()))
             .SingleOrDefaultAsync(token);
     }
 
-    private bool IsWhatTheTurnRanOn(HeldActor actor)
+    private bool IsWhatTheTurnRanOn(Before before)
     {
-        if (actor.Revision != _before.Revision || actor.Status != InstanceStatus.Running || actor.Retired || actor.Parked ||
-            actor.Suspended != _before.Suspended || actor.Jobs != _before.Jobs || actor.NextJobGeneration != _before.NextJobGeneration ||
-            actor.HasWaits) return false;
-        var header = DurableKeyJson.Read<RootHeader>(actor.Header);
+        var row = before.Row;
+        if (row.Revision != _before.Revision || row.Status != (int)InstanceStatus.Running || row.Suspended != _before.Suspended ||
+            row.Jobs != _before.Jobs || row.NextJobGeneration != _before.NextJobGeneration || before.HasWaits) return false;
+        var header = DurableKeyJson.Read<RootHeader>(row.Header!);
         return header.Model == _before.Model && header.Definition == _before.Definition;
     }
 
@@ -89,99 +86,45 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
     }
 
     /// <summary>A turn for a background job takes its result, or its deadline together with its ticket.</summary>
-    private async Task<bool> SettleJobAsync(CancellationToken token)
+    private async Task<bool> SettleJobAsync(WorkflowInbox inbox, CancellationToken token)
     {
         // The deadline can only end a job that has no result once it has passed.
         if (turn is { Inputs: [{ Due: { } deadline }, _], JobCompletion: null } && deadline > db.FencedAt) return false;
         var ids = turn.Inputs.Select(input => StoredJobId(input.InboxKey)).ToArray();
-        var rows = await Messages.Where(row => row.InboxScope == RootTimedJobScope && ids.Contains(row.Id) && !row.Done)
+        var rows = await inbox.Messages.Where(row => row.InboxScope == RootTimedJobScope && ids.Contains(row.Id) && !row.Done)
             .OrderBy(row => row.Seq).ToListAsync(token);
-        if (!rows.Select(row => DecodeRootTimedRow(ToKernel(row))).SequenceEqual(turn.Inputs)) return false;
+        if (!rows.Select(row => DecodeRootTimedRow(WorkflowInbox.ToKernel(row))).SequenceEqual(turn.Inputs)) return false;
         await engine.Set<ProtectedTimedJobEntity>()
             .Where(row => row.Actor == _actor && row.InboxScope == RootTimedJobScope && ids.Contains(row.Id)).ExecuteDeleteAsync(token);
-        rows.ForEach(Settle);
+        rows.ForEach(row => WorkflowInbox.Settle(engine, row));
         return true;
     }
 
-    /// <summary>Any other turn takes the first messages that are due, in the order in which they arrived.</summary>
-    private async Task<bool> SettleDueInputsAsync(HeldActor actor, CancellationToken token)
-    {
-        var due = Messages.Where(row => (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope) && !row.Done);
-        var released = due.Where(row => row.ReleasedBy == actor.ParkGeneration);
-        due = due.Where(row => row.Due <= db.FencedAt);
-        // A workflow that takes no messages still takes an operator's command, and its parent's request to end.
-        if (_before.Suspended || turn.WithheldInputs)
-            due = due.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) ||
-                row.Kind == Kinds.Terminate && row.Start!.StartsWith(RootChildInputPrefix) && row.Sender == actor.Parent);
-        // The messages that the last recovery released go before all others.
-        else if (actor.ParkGeneration > 0)
-            due = due.Where(row => row.ReleasedBy == actor.ParkGeneration || !released.Any());
-        if (turn.Inputs.Any(input => input.InboxKey.Id.StartsWith(ChildCascadePrefix(turn.Reference), StringComparison.Ordinal)))
-            due = due.Where(row => row.Start == RootChildCascadeWire);
-
-        var rows = await due.OrderBy(row => row.Seq).Take(turn.Inputs.Length).ToListAsync(token);
-        if (!MatchesSettledInputs(db, rows.ConvertAll(ToKernel), turn.Reference, _before.Actor,
-                turn.Inputs.Select(input => input.InboxKey).ToArray(), turn.Inputs, turn.Issue)) return false;
-        rows.ForEach(Settle);
-        return true;
-    }
-
-    /// <summary>A message from outside stays, without its content, until a repeated one can no longer arrive.</summary>
-    private void Settle(StoredMessage row)
-    {
-        if (row.KeepUntil is null) engine.Remove(row);
-        else (row.Done, row.Payload, row.Start, row.ReplyTo) = (true, null, null, null);
-    }
+    /// <summary>Any other turn takes the first messages that are due.</summary>
+    private async Task<bool> SettleDueInputsAsync(WorkflowInbox inbox, CancellationToken token) =>
+        await inbox.SettleDueAsync(turn.Reference, turn.Inputs.Select(input => input.InboxKey).ToArray(), turn.Inputs, turn.Issue,
+            commandsOnly: _before.Suspended || turn.WithheldInputs, token) is not null;
 
     /// <summary>A recalled message can be gone already.</summary>
-    private Task RecallAsync(string[] ids, CancellationToken token) =>
-        Messages.Where(row => row.InboxScope == RootSelfScope && ids.Contains(row.Id) && !row.Done).ExecuteDeleteAsync(token);
+    private static Task RecallAsync(WorkflowInbox inbox, string[] ids, CancellationToken token) =>
+        inbox.Messages.Where(row => row.InboxScope == RootSelfScope && ids.Contains(row.Id) && !row.Done).ExecuteDeleteAsync(token);
 
-    private void UpdateActor(HeldActor actor)
+    private void Update(StoredActor row)
     {
-        var row = new StoredActor
-        {
-            Id = _actor, Revision = actor.Revision, Status = (int)actor.Status, Suspended = actor.Suspended, Jobs = actor.Jobs,
-            NextJobGeneration = actor.NextJobGeneration, Children = actor.Children, StateVersion = actor.StateVersion, Header = actor.Header
-        };
-        var entry = engine.Attach(row);
         row.State = RootState.Prefix + turn.State;
         row.StateVersion = turn.StateVersion;
         row.Header = turn.Header;
         row.Status = (int)turn.Status;
         row.Revision = turn.JournalRevision;
         row.WriteRevision = turn.JournalRevision;
-        row.Suspended = turn.OperatorSuspension ?? actor.Suspended;
+        row.Suspended = turn.OperatorSuspension ?? row.Suspended;
         row.Jobs = turn.Jobs;
-        row.NextJobGeneration = turn.JobState is null ? actor.NextJobGeneration : turn.JobState.NextGeneration;
+        row.NextJobGeneration = turn.JobState is null ? row.NextJobGeneration : turn.JobState.NextGeneration;
         if (turn.ChildEffects is { } children) row.Children = children.Children;
         if (_ends) (row.TerminalRevision, row.TerminalAt) = (turn.JournalRevision, db.FencedAt);
         // The turn did not read the old state, so EF can't compare it.
-        entry.Property(x => x.StateWire).CurrentValue = turn.Wire;
-        entry.Property(x => x.StateWire).IsModified = true;
+        var wire = engine.Entry(row).Property(x => x.StateWire);
+        wire.CurrentValue = turn.Wire;
+        wire.IsModified = true;
     }
-
-    private void UpdateListItem(HeldActor actor)
-    {
-        if (!_ends && turn.Header == actor.Header) return;
-        var dialect = EngineDialect.For(db);
-        var (before, after) = (dialect.ReadListHeader(actor.Header), dialect.ReadListHeader(turn.Header));
-        var item = new ActorListItemEntity
-        {
-            Tenant = turn.Tenant, Reference = turn.Reference, Status = (int)actor.Status, Type = before.Type, Labels = before.Labels,
-            DefinitionKey = before.DefinitionKey, CorrelationKey = before.CorrelationKey
-        };
-        engine.Attach(item);
-        (item.Type, item.Labels, item.DefinitionKey, item.CorrelationKey) = (after.Type, after.Labels, after.DefinitionKey, after.CorrelationKey);
-        if (_ends)
-            (item.Status, item.EndedAt, item.SortAt, item.TerminalRevision) = ((int)turn.Status, db.FencedAt, db.FencedAt, turn.JournalRevision);
-    }
-
-    // The decoders still read the rows of KernelDb.
-    internal static MessageEntity ToKernel(StoredMessage row) => new()
-    {
-        Id = row.Id, InboxScope = row.InboxScope, JobGeneration = row.JobGeneration, EventMatch = row.EventMatch, Seq = row.Seq,
-        Partition = row.Partition, Target = row.Target, Kind = row.Kind, Payload = row.Payload, Sender = row.Sender, Start = row.Start,
-        Due = row.Due, Seen = row.Seen, Attempts = row.Attempts, Trial = row.Trial, KeepUntil = row.KeepUntil, Done = row.Done, ReplyTo = row.ReplyTo
-    };
 }

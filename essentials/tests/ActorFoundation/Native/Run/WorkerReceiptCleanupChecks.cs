@@ -499,6 +499,13 @@ internal static class WorkerReceiptCleanupChecks
             int limit, CancellationToken token) => inner.ReadExpiredWorkerGrantsAsync(tenant, partition, after, limit, token);
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => inner.TryExpireWorkerGrantAsync(grant, token);
         public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => inner.TryReleaseWorkerGrantAsync(grant, token);
+        public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token) =>
+            inner.ReadOfferedWorkerDispatchAsync(offer, scheduleType, token);
+        public Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token) =>
+            inner.TryTakeOfferedWorkerJobAsync(offer, worker, lease, token);
+
+        public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) =>
+            inner.TryReturnOfferedWorkerJobAsync(offer, token);
         public Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token) =>
             inner.TryRetryWorkerJobAsync(grant, delay, token);
     }

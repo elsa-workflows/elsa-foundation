@@ -111,9 +111,10 @@ public interface IReusableActivityImportOperationStore
 public interface IReusableActivityExportFileUpload
 {
     /// <summary>Reads multipart JSON and ZIP exports as one bounded, immutable collection.</summary>
+    /// <param name="alsoAsWorkflow">See <see cref="ReusableActivityImportCollection.AlsoAsWorkflow"/>.</param>
     ValueTask<ReusableActivityImportUploadResult> UploadExportFilesAsync(
         Stream body, string boundary, long? contentLength, ReusableActivityImportAccessScope accessScope,
-        CancellationToken cancellationToken = default);
+        IReadOnlyList<string>? alsoAsWorkflow = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Supports current workflow and activity drafts in the same transaction as the import receipt.</summary>
@@ -141,12 +142,14 @@ public interface IReusableActivityImportOperationService
     /// Reads, validates, and durably stores one bounded immutable Elsa 3 collection. The stored upload lives until
     /// its apply is decided or its lifetime runs out, whichever comes first, and is then deleted.
     /// </summary>
+    /// <param name="alsoAsWorkflow">See <see cref="ReusableActivityImportCollection.AlsoAsWorkflow"/>.</param>
     /// <exception cref="ReusableActivityImportPayloadException">The stream cannot be read or does not contain a supported bounded collection.</exception>
     /// <exception cref="ReusableActivityImportPersistenceException">The immutable collection cannot be stored.</exception>
     ValueTask<ReusableActivityImportUploadResult> UploadAsync(
         Stream json,
         long? contentLength,
         ReusableActivityImportAccessScope accessScope,
+        IReadOnlyList<string>? alsoAsWorkflow = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Returns one deterministic analysis page for a scoped immutable collection.</summary>

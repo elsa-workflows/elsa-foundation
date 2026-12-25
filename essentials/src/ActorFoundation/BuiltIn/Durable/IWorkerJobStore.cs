@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Kernel.Durable;
 
 // An optional store capability for durable jobs. Workflow state still changes on the owner loop.
@@ -12,6 +14,12 @@ internal interface IWorkerJobStore
     Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
     /// <summary>Reads what a host needs to choose the code of a waiting job. Only an actor of <paramref name="scheduleType"/> also brings its state.</summary>
     Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token);
+    /// <summary>As <see cref="ReadQueuedWorkerDispatchAsync"/>, for a job that was offered to another scheduler and not taken since.</summary>
+    Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token);
+    /// <summary>Exchanges an offer for an attempt of <paramref name="worker"/>. The offer cannot be used again.</summary>
+    Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token);
+    /// <summary>Ends an offer that nobody took, so that the job waits for a worker again.</summary>
+    Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token);
     Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token);
     ValueTask<long> ReadWorkerTimeAsync(CancellationToken token);
     FoundationSelfIssuer? WorkerIssuer { get; }
@@ -56,6 +64,23 @@ internal readonly record struct WorkerEntryResult(WorkerEntry? Entered = null, W
 internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Kernel.Runtime.InstanceRef Target, JobTicket Ticket, int FailedAttempts);
 
 internal sealed record WorkerJobIdentity(string Tenant, int Partition, string Actor, long Creation, string Key, long Generation);
+
+/// <summary>The grant that a host made for another scheduler, as the scheduler carries it.</summary>
+internal sealed record OfferedWorkerJob(WorkerJobIdentity Job, string Attempt)
+{
+    internal string ToReference() => JsonSerializer.Serialize(this);
+
+    internal static OfferedWorkerJob Read(string reference)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<OfferedWorkerJob>(reference) is { Job: { Tenant: not null, Actor: not null, Key: not null }, Attempt: not null } offer) return offer;
+        }
+        catch (JsonException) { }
+        throw new ArgumentException("This is not the reference of a background job.", nameof(reference));
+    }
+}
+
 internal sealed record WorkerJobOrigin(string Tenant, int Partition, string Actor, long Creation);
 internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Origin, string Worker, string Attempt,
     int Slot, int AttemptNumber, long LeaseUntil, long Deadline)

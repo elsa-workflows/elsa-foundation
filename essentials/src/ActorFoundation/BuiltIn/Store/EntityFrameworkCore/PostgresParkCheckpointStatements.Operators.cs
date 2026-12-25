@@ -7,69 +7,6 @@ namespace Kernel.EntityFramework;
 internal sealed partial class PostgresParkCheckpointStatements
 {
     /// <summary>
-    /// Binds a parked operator's refusal: locks the parked root, settles the command and moves the revision. A protected Delete's
-    /// last page is retried after its backoff, or its clearing stops after the last allowed refusal.
-    /// </summary>
-    internal override async Task<bool> BindParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token)
-    {
-        var locked = await db.Database.SqlQuery<LockedParkedRoot>($"""
-            SELECT i."ParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
-                sha256(convert_to(i."Header", 'UTF8')) AS "HeaderDigest", i."StateVersion",
-                i."ParkClearingKind" AS "ClearingKind"
-            FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
-                ON b."Actor" = i."Id" AND b."Partition" = i."Partition" AND b."Creation" = 1
-                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
-            WHERE i."Id" = {refusal.Root.Actor} AND i."Partition" = {refusal.Root.Partition} AND NOT i."Retired" AND i."Suspended" = {refusal.Suspended}
-                AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Revision" = {refusal.Expected} AND i."ParkAt" IS NOT NULL
-                AND i."Fault" IS NOT NULL AND i."TerminalRevision" IS NULL
-                AND i."Tenant" = {refusal.Root.Tenant} AND i."Reference" = {refusal.Root.Reference}
-                AND (NOT {refusal.Retries} OR i."ParkClearing" = {refusal.Command.Id}
-                    AND i."ParkClearingKind" = {refusal.Command.Kind}
-                    AND i."ParkAt" = {refusal.Command.Operator?.RootParkMark?.At} AND i."ParkRevision" = {refusal.Command.Operator?.RootParkMark?.Revision})
-            FOR UPDATE OF i
-            """).ToListAsync(token);
-        if (locked is not [var prior] || !await refusal.MatchesProtectionRefusalsAsync(db, token)) return false;
-        // Without Park arrivals, or while its Park is being cleared, the parked root withholds its ordinary inputs, so the
-        // settled prefix is its operator rows. The envelope comparison binds a held command's exact reply address.
-        if (!await SettleRootInputsAsync(db, refusal.Root.Reference, new(refusal.Root.Actor, 1), [refusal.Command.InboxKey], [refusal.Command], refusal.Issue,
-                suspended: prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
-        if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_actor" SET "Revision" = {refusal.JournalRevision}, "WriteRevision" = {refusal.JournalRevision},
-                "ParkClearing" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearing" END,
-                "ParkClearingKind" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearingKind" END,
-                "ParkCleared" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkCleared" END
-            WHERE "Id" = {refusal.Root.Actor} AND "Partition" = {refusal.Root.Partition} AND "Revision" = {refusal.Expected}
-            """, token) != 1) return false;
-        await WriteRootListAsync(db, refusal.Root.Actor, null, token);
-        if (refusal.ProtectionRefusals is { } refusals && !refusal.Stops)
-        {
-            // Retry the same last page after the backoff. The actor's kept rows never move on an unavailable result.
-            var (id, header) = OperatorEnvelope.ClearControl(refusal.Root.Reference, refusal.Command.Id, refusal.Command.Kind, refusal.Command.Operator!.RootParkMark!,
-                refusal.Command.Operator.RootParkWindow!.Value, refusal.Command.Operator.RootThenDelete);
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
-                VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, {refusal.Root.Partition}, {refusal.Root.Actor}, {refusal.Command.Kind}, {header},
-                    floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {ParkRetryDelay(refusals)},
-                    floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {refusal.Command.Operator.RootParkWindow.Value}, false, 0, 0, 0)
-                """, token);
-        }
-        return await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {refusal.Root.Actor} AND "Partition" = {refusal.Root.Partition}
-                    AND "Revision" = {refusal.JournalRevision} AND "WriteRevision" = {refusal.JournalRevision}
-                    AND "Status" = {(int)InstanceStatus.Faulted} AND "Suspended" = {refusal.Suspended} AND "Fault" = {prior.Fault}
-                    AND "ParkAt" = {prior.At} AND "TerminalRevision" IS NULL AND "StateVersion" = {prior.StateVersion}
-                    AND (NOT {refusal.Stops} OR "ParkClearing" IS NULL AND "ParkClearingKind" IS NULL AND "ParkCleared" IS NULL)
-                    AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
-                    AND sha256(convert_to("Header", 'UTF8')) = {prior.HeaderDigest})
-                AND EXISTS (SELECT 1 FROM "elsa_engine_actor_list"
-                    WHERE "Tenant" = {refusal.Root.Tenant} AND "Reference" = {refusal.Root.Reference} AND "Status" = {(int)InstanceStatus.Faulted}
-                        AND "ParkAt" = {prior.At} AND "ParkFault" = {prior.Fault}
-                        AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(refusal.Stops ? null : prior.ClearingKind)}::text)
-            AS "Value"
-            """).SingleAsync(token);
-    }
-
-    /// <summary>
     /// Binds a parked Terminate or Delete: locks the parked root at its Park mark, clears the next page of kept rows, and either
     /// ends the root or opens or advances its clearing with the next control.
     /// </summary>
@@ -109,13 +46,11 @@ internal sealed partial class PostgresParkCheckpointStatements
         // Nothing is kept while a clearing is open, so a page reads and locks only its rows and one more; Open reads them all.
         var kept = await ReadKeptAsync(db, terminate.Root.Actor, terminate.Root.Partition, true, token, terminate.Clearing is null ? int.MaxValue : InMemoryStore.ParkPageLimit + 1);
         var page = kept.Take(PageLength(kept)).ToArray();
-        // While a clearing is open the root receives only operator rows, so the settled prefix is its operator rows.
         // The digest refuses a row kept since the facts were read (M8): on one page the page count refuses it too, but on a
         // multi-page Open the page count stays the same, so the digest is the only check there.
         var persistedCommand = parentTerminate ? terminate.Command with { Operator = null } : terminate.Command;
         if (KeptSetDigest(kept) != terminate.KeptDigest || page.Length != terminate.Count || terminate.Ends != (page.Length == kept.Count) ||
-            !await SettleRootInputsAsync(db, terminate.Root.Reference, new(terminate.Root.Actor, 1), [terminate.Command.InboxKey], [persistedCommand], terminate.SelfIssuer,
-                suspended: prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
+            !await WorkflowInbox.SettleCommandAsync(db, terminate.Root, persistedCommand, terminate.SelfIssuer, commandsOnly: false, token)) return false;
         var window = terminate.Command.Operator!.RootParkWindow!.Value;
         if (!await ClearParkRowsAsync(db, terminate.Root, page, window, token) ||
             terminate.Ends && !await AbandonParkPublicationsAsync(db, terminate.Root, token)) return false;

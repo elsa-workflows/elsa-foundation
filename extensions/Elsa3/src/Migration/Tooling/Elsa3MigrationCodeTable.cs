@@ -189,6 +189,8 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
         // The finding names the target by its definition name and id, which the report lists anyway.
         [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = Patch,
+        // The operator's own option names a definition the export has no reusable version of.
+        [ReusableActivityImportDiagnosticCodes.AlsoAsWorkflowUnknown] = Patch,
         // An info (#6068): the activity is listed under its oldest version's category.
         [ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion] = Patch,
 

@@ -1,3 +1,4 @@
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Mapping.ActivityMap.Rewrites;
 using Elsa3.Models;
@@ -42,9 +43,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// The workflow options: every member of Elsa 3.6.3's <c>WorkflowOptions</c> converts or is reported, and none is
     /// dropped silently (#6068). <c>usableAsActivity</c> decides how the import treats the workflow, and
     /// <c>activityCategory</c> becomes the imported activity's category (<c>Elsa3ReusableActivityImportMaterializer</c>);
-    /// the rest are read here. A reusable workflow converts to an activity only (running one directly is #6325). Elsa 3
-    /// ignored its incident, activation and commit strategies when it ran as an activity, where the calling workflow's
-    /// strategies applied, so the activity has nothing to carry them to and they are not read.
+    /// the rest are read here. Elsa 3 ignored a reusable workflow's incident, activation and commit strategies when it ran
+    /// as an activity, where the calling workflow's strategies applied, so the activity has nothing to carry them to and
+    /// they are not read.
     /// </summary>
     private static void MapWorkflowOptions(Elsa3ConversionPlan plan)
     {
@@ -52,37 +53,48 @@ internal sealed partial class Elsa3ActivityNormalizer
             return;
 
         CheckConsumerUpdates(plan, options);
-        if (plan.Request.IsReusable)
+        if (plan.Request is { IsReusable: true, AlsoAsWorkflow: false })
             return;
 
-        MapIncidentStrategy(plan, options);
+        var incidentStrategy = IncidentStrategy(plan, options);
+        if (plan.Request.IsReusable)
+            plan.StartedIncidentStrategy = incidentStrategy;
+        else
+            plan.IncidentStrategy = incidentStrategy;
         CheckActivationStrategy(plan, options);
         CheckCommitStrategy(plan, options);
     }
+
+    /// <summary>A reusable workflow's strategies only count for the workflow the import was asked to create for it, so the guidance says so.</summary>
+    private static string Guidance(Elsa3ConversionPlan plan, string guidance) => plan.Request.IsReusable
+        ? $"{guidance} This workflow is usable as an activity, and the option counts only because the import was asked to also create a workflow for it; without that request, the activity imports as it is."
+        : guidance;
 
     /// <summary>
     /// A built-in incident strategy is pinned on the workflow; an omitted one leaves it to the Elsa 4 host's default, as
     /// Elsa 3 left it to its own host's default. Elsa 3 read a blank type name as no strategy.
     /// </summary>
-    private static void MapIncidentStrategy(Elsa3ConversionPlan plan, Elsa3WorkflowOptions options)
+    private static IncidentStrategyReference? IncidentStrategy(Elsa3ConversionPlan plan, Elsa3WorkflowOptions options)
     {
         if (string.IsNullOrWhiteSpace(options.IncidentStrategyType))
-            return;
+            return null;
 
         var (typeName, assembly) = TypeReference(options.IncidentStrategyType);
+        IncidentStrategyReference? strategy = null;
         if (IsElsa3Core(assembly))
         {
-            plan.IncidentStrategy = typeName switch
+            strategy = typeName switch
             {
                 "Elsa.Workflows.IncidentStrategies.FaultStrategy" => IncidentStrategyBuiltIns.FaultReference,
                 "Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy" => IncidentStrategyBuiltIns.ContinueWithIncidentsReference,
                 _ => null
             };
         }
-        if (plan.IncidentStrategy is null)
+        if (strategy is null)
             plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
                 WorkflowOptionUnsupported, "The workflow's incident strategy is not an Elsa 3 built-in, so the converter cannot carry it over.",
-                IncidentStrategyGuidance, "$.options.incidentStrategyType"));
+                Guidance(plan, IncidentStrategyGuidance), "$.options.incidentStrategyType"));
+        return strategy;
     }
 
     /// <summary>
@@ -96,7 +108,7 @@ internal sealed partial class Elsa3ActivityNormalizer
 
         plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
             WorkflowOptionUnsupported, "The workflow's activation strategy can refuse to start a run, and Elsa 4 has no per-workflow activation strategies.",
-            ActivationStrategyGuidance, "$.options.activationStrategyType"));
+            Guidance(plan, ActivationStrategyGuidance), "$.options.activationStrategyType"));
     }
 
     /// <summary>

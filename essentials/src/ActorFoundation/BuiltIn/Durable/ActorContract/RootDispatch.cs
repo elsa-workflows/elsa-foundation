@@ -13,7 +13,7 @@ internal interface IRootDispatchHeaders
     object? InlineIssuer => null;
     bool SupportsInlineStarts => ValidateInlineMaterial is not null;
     bool HoldsInlineCaller(string tenant) => false;
-    bool AllowsWriteFreeInlineCompletion(string tenant, Contract.ActorStatus status) => true;
+    bool AllowsWriteFreeInlineCompletion(string tenant) => true;
     bool SupportsChildren => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;

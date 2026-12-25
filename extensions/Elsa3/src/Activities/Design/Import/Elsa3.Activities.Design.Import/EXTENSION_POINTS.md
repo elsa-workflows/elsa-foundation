@@ -109,7 +109,7 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 
 `Elsa3ImportActivitiesFeature` exposes these permission-guarded routes:
 
-- `POST migration/elsa3/reusable-activities/collections` — upload a raw authored-definition JSON array or a multipart selection of JSON and ZIP files as one collection. Each JSON document can contain a single definition or an array.
+- `POST migration/elsa3/reusable-activities/collections` — upload a raw authored-definition JSON array or a multipart selection of JSON and ZIP files as one collection. Each JSON document can contain a single definition or an array. The repeatable query parameter `alsoAsWorkflow` names, by definition id, a reusable workflow that also imports as a workflow.
 - `GET .../collections/{collectionHandle}/analysis` — deterministic, side-effect-free, offset-paged analysis.
 - `POST .../collections/{collectionHandle}/selection` — authoritative dependency-closure expansion and readiness.
 - `POST .../collections/{collectionHandle}/apply` — exact Plan ID, selection, tenant-plus-user

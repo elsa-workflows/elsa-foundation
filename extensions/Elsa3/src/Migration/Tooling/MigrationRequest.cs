@@ -52,6 +52,12 @@ internal sealed record MigrationRequest(
     string? SourceTimeZone = null,
     TimeSpan? SourceHttpTimeout = null)
 {
+    /// <summary>
+    /// From <c>--also-as-workflow</c>: the definition ids of the reusable workflows that callers also start by that id. Each
+    /// one migrates to its activity and to a workflow of the same id that runs the activity.
+    /// </summary>
+    public IReadOnlyList<string> AlsoAsWorkflow { get; init; } = [];
+
     /// <summary>The output folder when <c>--out</c> is not given (contracts/cli.md).</summary>
     public const string DefaultOutputPath = "elsa3-migration-out";
 

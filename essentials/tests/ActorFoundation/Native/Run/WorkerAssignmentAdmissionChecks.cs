@@ -489,11 +489,52 @@ internal static class WorkerAssignmentAdmissionChecks
             if (stagedCompletion)
             {
                 await VerifyRetryAsync();
+                await VerifyOfferAsync();
                 return await VerifyCompletionStagingAsync();
             }
             if (cascadeJobs is { } count)
                 return await VerifyCascadePageAsync(count);
             var rollback = await StartAsync("atomic-birth", "waiting");
+
+            async Task VerifyOfferAsync()
+            {
+                var offerStore = Store();
+                await using var owner = await TakeAsync(offerStore, offerStore, "offer-owner");
+                var siblings = await CreateRetiredOriginAsync(owner, "offer-origin");
+                var workers = offerStore.WorkerJobs;
+                var row = siblings[0];
+                var job = new Identity(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
+                async Task<Grant> AssignAsync(int priorAttempt, TimeSpan lease) =>
+                    await offerStore.TryGrantWorkerJobAsync(job, "offering-host", 1, lease, token, priorAttempt) ?? throw new InvalidOperationException("Missing grant.");
+                Task<Grant?> TakeOfferAsync(OfferedWorkerJob offered) =>
+                    workers.TryTakeOfferedWorkerJobAsync(offered, "running-host", TimeSpan.FromSeconds(30), token);
+                static OfferedWorkerJob Carry(Grant grant) => OfferedWorkerJob.Read(new OfferedWorkerJob(grant.Job, grant.Attempt).ToReference());
+
+                var lost = await AssignAsync(0, TimeSpan.FromSeconds(1));
+                while (await offerStore.ReadRootTimedJobPublicationTimeAsync(token) <= lost.LeaseUntil) await Task.Delay(20, token);
+                Check(await workers.ReadOfferedWorkerDispatchAsync(Carry(lost), null, token) is null && await TakeOfferAsync(Carry(lost)) is null &&
+                    await workers.TryExpireWorkerGrantAsync(lost, token), "an offer that nobody used ends with its lease");
+
+                var returned = await AssignAsync(1, TimeSpan.FromMinutes(5));
+                Check(await workers.TryReturnOfferedWorkerJobAsync(Carry(returned), token) && !await workers.TryReturnOfferedWorkerJobAsync(Carry(returned), token) &&
+                    await TakeOfferAsync(Carry(returned)) is null, "a returned offer ends at once");
+
+                var second = await AssignAsync(2, TimeSpan.FromMinutes(5));
+                Check(await TakeOfferAsync(Carry(lost)) is null && await workers.ReadOfferedWorkerDispatchAsync(Carry(second), null, token) is { Queued.PriorAttempt: 3 },
+                    "only the latest offer of a job counts");
+                var takes = await Task.WhenAll(TakeOfferAsync(Carry(second)), TakeOfferAsync(Carry(second)));
+                var taken = takes.Single(take => take is not null)!;
+                Check(taken with { LeaseUntil = 0 } == second with { Worker = "running-host", Attempt = taken.Attempt, LeaseUntil = 0 } &&
+                    taken.Attempt != second.Attempt && taken.LeaseUntil < second.LeaseUntil,
+                    "one of two hosts gets the offered attempt, in the same slot and with the same deadline");
+                Check(!await workers.TryReleaseWorkerGrantAsync(second, token) && await workers.TryRenewWorkerGrantAsync(second, TimeSpan.FromMinutes(5), token) is null &&
+                    await offerStore.TryEnterWorkerJobAsync(second, token) is null && await offerStore.TryEnterWorkerJobAsync(taken, token) is not null,
+                    "the host that offered the job has no say in it any more");
+                Check(await TakeOfferAsync(Carry(second)) is null && await TakeOfferAsync(Carry(taken)) is null, "a job that runs cannot be taken");
+                Check(!await workers.TryReturnOfferedWorkerJobAsync(Carry(second), token) && !await workers.TryReturnOfferedWorkerJobAsync(Carry(taken), token),
+                    "a job that runs cannot be returned");
+                await owner.ReleaseAsync(token);
+            }
 
             async Task VerifyRetryAsync()
             {

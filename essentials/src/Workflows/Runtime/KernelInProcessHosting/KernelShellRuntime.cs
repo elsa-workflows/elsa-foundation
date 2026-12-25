@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, KernelJobs jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, KernelEventPublicationRelay? events = null,
+    BoundScope testTenant, KernelJobs jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, Func<IJobDispatcher?> findJobDispatcher, KernelEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, ValueRecordingLimits? valueRecording = null)
     : IAsyncDisposable
 {
@@ -121,14 +121,11 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
-        bool recordCompletion, storesRuntimeData;
+        bool storesRuntimeData;
         await using (var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope))
-        {
-            recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
             storesRuntimeData = runtime.ServiceProvider.GetService<IUnusedRuntimeData>() is not null;
-        }
         InlineRootRequests inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection.ProtectHeldStartAsync,
-            testTenant, status => !recordCompletion && status == ActorStatus.Finished)
+            testTenant)
         {
             AtomicPrimaryProtection = storage.AtomicFirstTurn ? protection.ProtectInlineCommitAsync : null,
             CommitOwners = storage.AtomicFirstTurnOwners,
@@ -145,8 +142,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             (request, timeout) => jobs.ReportFailure(request.Work.Name, request.RunId, timeout))]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new KernelJobHandlers(jobs, persistenceScope, tenant, serving, model, actor, auxiliary);
+        var jobDispatcher = findJobDispatcher();
         _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
-            new(handlers, [tenant, testTenant], jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed)));
+            new(handlers, [tenant, testTenant], jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed,
+                jobDispatcher is null ? null : (offer, stopping) => jobDispatcher.DispatchAsync(new(offer.Reference, offer.Name), stopping))));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));
@@ -185,6 +184,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
         _maintenance = Task.WhenAll(maintenance);
     }
+
+    internal Task RunJobAsync(string reference, CancellationToken token) =>
+        (_owner ?? throw new InvalidOperationException("This host has not started yet.")).RunJobAsync(reference, token);
 
     public async Task StopAsync(CancellationToken token)
     {
@@ -334,8 +336,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     {
         var settlement = outcome switch
         {
-            { Disposition: InlineStartDisposition.Volatile, Status: ActorStatus.Finished } => WorkflowTestRunInlineState.CompletedWithoutRecord,
-            { Disposition: InlineStartDisposition.Volatile } => throw new InvalidOperationException("An inline Test Run without a record must have completed."),
+            { Disposition: InlineStartDisposition.Volatile } => throw new InvalidOperationException("An inline Test Run must leave a record."),
             { Disposition: InlineStartDisposition.Refused } => WorkflowTestRunInlineState.Refused,
             { Disposition: InlineStartDisposition.Unavailable, RefusalReason: RefusalReason.RateLimited } => WorkflowTestRunInlineState.RateLimited,
             { Disposition: InlineStartDisposition.Unavailable } => WorkflowTestRunInlineState.Unavailable,

@@ -56,16 +56,6 @@ internal abstract class CommonLiveJobStatements : RootLiveJobStatements
                 AND "KeptBy" = {(short)ParkKeepReason.Consumed}
             """, token);
 
-    internal override FormattableString WithParkJobResult(FormattableString update, string consumedId) =>
-        FormattableStringFactory.Create(
-            update.Format.Replace("/*park-job-result*/", $$""", "ParkJobResult" = {{{update.ArgumentCount}}}""", StringComparison.Ordinal),
-            [.. update.GetArguments(), consumedId]);
-
-    internal override FormattableString WithLiveParkJob(FormattableString update, string proof) =>
-        FormattableStringFactory.Create(
-            update.Format.Replace("/*park-live-job*/", $$""", "ParkLiveJob" = {{{update.ArgumentCount}}}""", StringComparison.Ordinal),
-            [.. update.GetArguments(), proof]);
-
     internal override FormattableString ClearParkJobPins(FormattableString update) =>
         FormattableStringFactory.Create(
             update.Format.Replace("/*park-job-result*/", """, "ParkJobResult" = NULL, "ParkLiveJob" = NULL""",

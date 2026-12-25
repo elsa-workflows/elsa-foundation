@@ -51,11 +51,17 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
     }
 
     public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token) =>
+        ReadDispatchAsync(candidate.Job, (stored, now) => Waits(stored, candidate.PriorAttempt) && IsDue(stored, now), scheduleType, token);
+
+    public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token) =>
+        ReadDispatchAsync(offer.Job, (stored, now) => IsOffered(stored, offer, now), scheduleType, token);
+
+    private Task<QueuedWorkerDispatch?> ReadDispatchAsync(WorkerJobIdentity job, Func<StoredWorkerJob, long, bool> isAvailable, string? scheduleType,
+        CancellationToken token) =>
         store.ReadAsync<QueuedWorkerDispatch?>(async (jobs, ct) =>
         {
-            var job = candidate.Job;
             if (job.Creation != 1 || await jobs.ReadJobAsync(job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
-                !Waits(stored, candidate.PriorAttempt) || !IsDue(stored, await jobs.ReadTimeAsync(ct))) return null;
+                !isAvailable(stored, await jobs.ReadTimeAsync(ct))) return null;
 
             // A workflow created this actor from its own checkpoint. Its birth, and its parent while attached, must still be the same at entry.
             var generatedBirth = actor.Generated && new InstanceRef(job.Actor).ChildAddress && CreationProtocol.IsPhysicalAddress(job.Actor);
@@ -78,7 +84,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
                 RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket ||
                 ticket.Key != job.Key || ticket.Deadline != stored.Deadline) return null;
             var state = actor.Model == scheduleType ? await jobs.ReadActorStateAsync(job, ct) : null;
-            return new(candidate, actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom);
+            return new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom);
         }, token);
 
     public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease,
@@ -105,6 +111,23 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             if (!IsDue(stored, now)) return null;
             var grant = new WorkerJobGrant(job, stored.Origin, worker, Guid.NewGuid().ToString("N"), FirstFreeSlot(taken),
                 stored.AttemptNumber + 1, Math.Min(checked(now + leaseMs), stored.Deadline), stored.Deadline);
+            return await jobs.TryAssignAsync(grant, ct) ? grant : null;
+        }, token);
+    }
+
+    // The attempt gets a new identity, so a scheduler that repeats the offer finds nothing to run. It keeps its slot and its number.
+    public Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token)
+    {
+        var leaseMs = Milliseconds(lease, nameof(lease));
+        return store.WriteAsync<WorkerJobGrant?>(async (jobs, ct) =>
+        {
+            var job = offer.Job;
+            if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
+                await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return null;
+            var now = await jobs.ReadTimeAsync(ct);
+            if (!IsOffered(stored, offer, now)) return null;
+            var grant = new WorkerJobGrant(job, stored.Origin, worker, Guid.NewGuid().ToString("N"), stored.Slot!.Value,
+                stored.AttemptNumber, Math.Min(checked(now + leaseMs), stored.Deadline), stored.Deadline);
             return await jobs.TryAssignAsync(grant, ct) ? grant : null;
         }, token);
     }
@@ -155,19 +178,23 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
     }
 
     public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
-        ReleaseAsync(grant, (now, stored) => WorkerJobGrant.MayRelease(now, stored.Deadline, stored.LeaseUntil, stored.HasPendingResult), token);
+        ReleaseAsync(grant.Job, (now, stored) => Matches(stored, grant) &&
+            WorkerJobGrant.MayRelease(now, stored.Deadline, stored.LeaseUntil, stored.HasPendingResult), token);
 
     public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
-        ReleaseAsync(grant, (now, stored) => now < stored.LeaseUntil && !stored.HasPendingResult, token);
+        ReleaseAsync(grant.Job, (now, stored) => Matches(stored, grant) && now < stored.LeaseUntil && !stored.HasPendingResult, token);
+
+    public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) =>
+        ReleaseAsync(offer.Job, (now, stored) => IsOffered(stored, offer, now), token);
 
     // The job keeps its deadline, and the next attempt competes for a slot again. The old attempt can't be used any more.
-    private Task<bool> ReleaseAsync(WorkerJobGrant grant, Func<long, StoredWorkerJob, bool> mayRelease, CancellationToken token) =>
+    private Task<bool> ReleaseAsync(WorkerJobIdentity job, Func<long, StoredWorkerJob, bool> mayRelease, CancellationToken token) =>
         store.WriteAsync(async (jobs, ct) =>
         {
-            if (await HoldAsync(jobs, grant.Job, ct) is not var (actor, stored) || !actor.State.KeepsJobs || !Matches(stored, grant) ||
+            if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.KeepsJobs ||
                 !mayRelease(await jobs.ReadTimeAsync(ct), stored) ||
-                actor.State.Parked && await jobs.HoldTicketAsync(grant.Job, actor, stored.Deadline, ct) is null) return false;
-            await jobs.ReleaseAsync(grant.Job, stored.FailedAttempts, availableAt: null, ct);
+                actor.State.Parked && await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return false;
+            await jobs.ReleaseAsync(job, stored.FailedAttempts, availableAt: null, ct);
             return true;
         }, token);
 
@@ -319,6 +346,9 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         stored is { Slot: null, Receipt: null } && stored.AttemptNumber == priorAttempt;
 
     private static bool IsDue(StoredWorkerJob stored, long now) => now < stored.Deadline && !(stored.AvailableAt > now);
+
+    private static bool IsOffered(StoredWorkerJob stored, OfferedWorkerJob offer, long now) =>
+        stored.Slot is not null && stored.Attempt == offer.Attempt && stored.EnteredAt is null && now < stored.LeaseUntil;
 
     private static bool Matches(StoredWorkerJob stored, WorkerJobGrant grant) =>
         stored.Slot == grant.Slot && MatchesAttempt(stored, grant);

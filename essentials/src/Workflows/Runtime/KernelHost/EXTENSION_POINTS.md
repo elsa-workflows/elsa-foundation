@@ -49,6 +49,15 @@ module's availability reason for the pinned activity version.
 - **Extend:** `services.AddSingleton<IRuntimeDurableValueStorageDriver, MyDriver>()` on every host. Two drivers under one
   key fail the start. The [migration guide](../../../../../docs/migration/elsa3-storage-drivers.md#port-a-custom-driver) has an example.
 
+## Consumed replacement contracts
+
+### `IJobDispatcher` *(Core contract — `Elsa.Workflows.Runtime.Core`; no default)*
+- **Kind:** Replacement, optional. Without one, `WorkflowsRuntimeKernelInProcessHosting` runs the background jobs that it takes.
+- **Signature:** `DispatchAsync(delivery, cancellationToken)`. The scheduler passes `delivery.Reference` to `IJobRunner.RunAsync`,
+  which the same feature registers.
+- **Extend:** `services.AddSingleton<IJobDispatcher, MyDispatcher>()`. A second registration fails the start. See
+  [another scheduler](../../../../../docs/architecture/job-workers.md#another-scheduler).
+
 ## Registered replacement contracts
 
 ### `IRuntimeSecretMask` *(Core contract — `Elsa.Workflows.Runtime.Core`; default in `Elsa.Workflows.Runtime.Publications`)*

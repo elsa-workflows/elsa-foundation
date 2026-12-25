@@ -68,6 +68,16 @@ public sealed class ReusableActivityCollectionAnalyzer(
             .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.OrderBy(y => y.Version).ThenBy(y => y.Id, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
+        var alsoAsWorkflow = collection.AlsoAsWorkflow.ToHashSet(StringComparer.Ordinal);
+        foreach (var definitionId in collection.AlsoAsWorkflow.Where(id => !reusableByDefinition.ContainsKey(id)))
+        {
+            diagnostics.Add(Diagnostic(
+                ReusableActivityImportDiagnosticCodes.AlsoAsWorkflowUnknown,
+                $"The import was asked to also create a workflow for reusable workflow '{definitionId}', and none of the versions to import of that definition is usable as an activity.",
+                definitionId,
+                guidance: "Give the definition id as the export holds it (its 'definitionId', not its name), or leave it out. A workflow that is not usable as an activity imports as a workflow already."));
+        }
+
         var items = new List<ReusableActivityImportItem>(sources.Length);
         var triggerCache = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var source in sources)
@@ -195,22 +205,22 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 rewrites.Add(new(source.Id, activity.NodeId, target.Id, targetVersionId));
             }
 
-            // A reusable imports as its activity only, so a dispatch of one has no workflow to start (#6325). The whole
-            // tree is read, slot children (a ForEach body, an If branch) included.
+            // A reusable that imports as its activity only leaves a dispatch of it no workflow to start. The whole tree is
+            // read, slot children (a ForEach body, an If branch) included.
             if (source.Root is not null)
             {
                 foreach (var dispatch in DispatchNodes(JsonSerializer.SerializeToElement(source.Root, Elsa.Serialization.Core.JsonBaseline.Options), "/root"))
                 {
-                    if (DispatchTargetIsActivity(dispatch.TargetId, allByDefinition) is not { } activityTarget)
+                    if (alsoAsWorkflow.Contains(dispatch.TargetId) || DispatchTargetIsActivity(dispatch.TargetId, allByDefinition) is not { } activityTarget)
                         continue;
                     var targetName = string.IsNullOrWhiteSpace(activityTarget.Name) ? activityTarget.DefinitionId : activityTarget.Name;
                     itemDiagnostics.Add(Diagnostic(
                         ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity,
                         $"'{dispatch.NodeId}' ({dispatch.Type}) starts workflow '{targetName}' (definition id '{activityTarget.DefinitionId}'), which is usable as an activity. " +
-                        "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, so there is no workflow to start.",
+                        "Elsa 3 could start such a workflow as well as use it as an activity. In Elsa 4 it converts to an activity only, unless the import is asked to create a workflow for it too.",
                         source.Id,
                         dispatch.Path,
-                        guidance: DispatchTargetIsActivityGuidance(targetName),
+                        guidance: DispatchTargetIsActivityGuidance(targetName, activityTarget.DefinitionId),
                         metadata: new Dictionary<string, string>
                         {
                             ["nodeId"] = dispatch.NodeId,
@@ -222,6 +232,7 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 }
             }
 
+            var importsAsWorkflow = !isReusable || alsoAsWorkflow.Contains(source.DefinitionId);
             var canCreateReusableIdentity = isReusable && !string.IsNullOrWhiteSpace(source.DefinitionId);
             var item = new ReusableActivityImportItem(
                 source.DefinitionId,
@@ -229,9 +240,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
                 source.Version,
                 SourceFingerprint(source),
                 isReusable,
-                // A reusable imports as its activity only: Elsa 4 builds no workflow for it (running an activity directly is #6325).
-                isReusable ? null : source.DefinitionId,
-                isReusable ? null : ReusableActivityImportIdentity.WorkflowVersion(source.Id, _converterRevision),
+                importsAsWorkflow ? source.DefinitionId : null,
+                importsAsWorkflow ? ReusableActivityImportIdentity.WorkflowVersion(source.Id, _converterRevision) : null,
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.Create("activity-definition", source.DefinitionId) : null,
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.ActivityVersion(source.DefinitionId, source.Version, _converterRevision) : null,
                 canCreateReusableIdentity ? ReusableActivityImportIdentity.ActivityTypeKey(source.DefinitionId) : null,
@@ -312,9 +322,9 @@ public sealed class ReusableActivityCollectionAnalyzer(
 
     /// <summary>
     /// The workflow whose literal definition id a dispatch, execute or bulk dispatch starts, when its newest version in
-    /// the collection is usable as an activity. That version imports as an activity only, so Elsa 4 has no workflow of it
-    /// to start: Elsa 3 started the newest, and an older regular version's workflow would run another body. A target
-    /// outside the collection is left to the conversion.
+    /// the collection is usable as an activity. That version has no workflow to start unless the import also creates one:
+    /// Elsa 3 started the newest, and an older regular version's workflow would run another body. A target outside the
+    /// collection is left to the conversion.
     /// </summary>
     private static Elsa3WorkflowDefinition? DispatchTargetIsActivity(
         string targetId,
@@ -394,20 +404,23 @@ public sealed class ReusableActivityCollectionAnalyzer(
     }
 
     /// <summary>
-    /// The two changes that resolve a dispatch of a workflow that is usable as an activity, with what each costs. The
-    /// second one makes the target a regular workflow, which converts under other rules: the guidance says so, because
-    /// the next run can then report findings the target did not have.
+    /// The three ways to resolve a dispatch of a workflow that is usable as an activity, with what each costs. The last
+    /// one makes the target a regular workflow, which converts under other rules: the guidance says so, because the next
+    /// run can then report findings the target did not have.
     /// </summary>
-    internal static string DispatchTargetIsActivityGuidance(string target) =>
-        $"In Elsa 3, choose one of two changes and run the migration again. " +
-        $"(1) Keep '{target}' an activity: replace this activity with '{target}' used as an activity step, with the same inputs. It then runs inside this workflow instead of as a workflow instance of its own, " +
+    internal static string DispatchTargetIsActivityGuidance(string target, string definitionId) =>
+        "Choose one and run the migration again. " +
+        $"(1) Keep both uses, as Elsa 3 had them: ask the import to also create a workflow for '{target}'. Give its definition id '{definitionId}' as '--also-as-workflow {definitionId}' to the migration tool, " +
+        "in 'AlsoAsWorkflow' for the import at engine start, or as the query parameter 'alsoAsWorkflow' of an upload. " +
+        $"The new workflow has the id '{definitionId}' and runs the activity '{target}'. It is a workflow of its own in Elsa 4: you can see, change and publish it, and a started run has its own instance, name and correlation id. Nothing changes in Elsa 3. " +
+        $"(2) Keep '{target}' an activity only: in Elsa 3, replace this activity with '{target}' used as an activity step, with the same inputs. It then runs inside this workflow instead of as a workflow instance of its own, " +
         "so this workflow waits for it and nothing runs in the background; for Bulk Dispatch Workflows use a For Each over the items with the activity in its body, which runs the items one after another. " +
-        $"(2) Make '{target}' a regular workflow: clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
+        $"(3) Make '{target}' a regular workflow: in Elsa 3, clear 'Usable as activity' in its settings (in its JSON: 'options.usableAsActivity' set to false) and publish it. Do this only when no workflow uses '{target}' as an activity step; each such use is refused afterwards. " +
         $"'{target}' is then converted under the rules for a workflow, not those for a reusable one, so the next run can report new findings on it: " +
         "a Complete with several outcomes is refused (a workflow finishes with one outcome), and a caller reads its outputs from the result of the Dispatch Workflow that waits for it. " +
         "Before: Dispatch Workflow 'AcmeStartEnrich' starts 'AcmeEnrichOrder', which is usable as an activity. " +
-        "After (1): an 'AcmeEnrichOrder' activity step in its place. After (2): the same Dispatch Workflow, and 'AcmeEnrichOrder' with 'Usable as activity' cleared. " +
-        "Check: with (1) the work runs inside the caller's instance and in its order; with (2) nothing changes in Elsa 3.";
+        "After (1) and (3): the same Dispatch Workflow, which starts the workflow 'AcmeEnrichOrder'. After (2): an 'AcmeEnrichOrder' activity step in its place. " +
+        "Check: with (2) the work runs inside the caller's instance and in its order; with (1) and (3) it does not.";
 
     /// <summary>
     /// A use of a reusable workflow whose pinned version is not in the collection: the pinned version, the versions of
@@ -603,6 +616,8 @@ public sealed class ReusableActivityCollectionAnalyzer(
         foreach (var item in items)
         {
             fields.AddRange([item.SourceDefinitionId, item.SourceVersionId, item.SourceVersion.ToString(), item.SourceFingerprint, item.IsReusable.ToString(), item.ActivityDefinitionId ?? "", item.ActivityDefinitionVersionId ?? ""]);
+            if (item is { IsReusable: true, WorkflowVersionId: { } alsoAsWorkflow })
+                fields.AddRange(["also-as-workflow", alsoAsWorkflow]);
             foreach (var rewrite in item.Rewrites)
                 fields.AddRange([rewrite.NodeId, rewrite.TargetSourceVersionId, rewrite.TargetActivityDefinitionVersionId]);
         }

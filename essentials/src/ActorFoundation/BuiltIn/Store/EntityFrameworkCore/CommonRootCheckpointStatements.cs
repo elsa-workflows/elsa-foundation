@@ -89,12 +89,6 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
     internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
         RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 
-    internal override Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
-        Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
-        bool parked) =>
-        EfStore.SettlePostgresRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended, token,
-            includePrivateInputs, parked);
-
     internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) => ReplacePhysicalRootColumns(query,
         """i."ParkAt" """,
         "floor(extract(epoch from statement_timestamp()) * 1000)::bigint");
@@ -116,11 +110,6 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     internal override Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token) =>
         throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
-    internal override Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
-        Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
-        bool parked) =>
-        EfStore.SettleSqliteRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, suspended, token, parked,
-            includePrivateInputs ? issue : null);
 
     internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
         ReplacePhysicalRootColumns(query, """i."ParkAt" """, SqliteCommitDialect.MillisecondClock);

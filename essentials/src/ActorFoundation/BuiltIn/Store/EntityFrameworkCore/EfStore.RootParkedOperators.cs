@@ -75,26 +75,11 @@ public sealed partial class EfStore
                 AuthoredWithholding(root, current), RootSelfIssuer));
     }
 
-    private sealed record RecoveredParkRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended,
-        bool WithheldInputs, FoundationSelfIssuer? Issue)
-        : QualifiedRootCheckpoint(checked(Expected + 1))
+    /// <summary>Refuses a command that names a park which a recovery has ended since. Only the revision changes.</summary>
+    internal sealed record RecoveredParkRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended, bool WithheldInputs,
+        FoundationSelfIssuer? Issue) : QualifiedRootCheckpoint(checked(Expected + 1))
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
-        {
-            var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "elsa_engine_actor" SET "Revision" = {JournalRevision}, "WriteRevision" = {JournalRevision}
-                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
-                    AND "Status" = {(int)InstanceStatus.Running} AND NOT "Retired" AND "Suspended" = {Suspended}
-                    AND "ParkAt" IS NULL AND "ParkRevision" IS NULL
-                    AND "TerminalAt" IS NULL AND "TerminalRevision" IS NULL
-                    AND "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
-                    AND EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Tenant" = {Root.Tenant}
-                        AND "Reference" = {Root.Reference} AND "Actor" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Creation" = 1)
-                """, token);
-            if (updated == 1) await WriteRootListAsync(db, Root.Actor, null, token);
-            return updated == 1 && await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), [Command.InboxKey], [Command],
-                Issue, Suspended || WithheldInputs, token);
-        }
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
 
     // S5b-3b: the backoff before a Delete's last page runs again after its protection could not be read: one second,
@@ -233,11 +218,9 @@ public sealed partial class EfStore
         internal async Task<bool> MatchesProtectionRefusalsAsync(KernelDb db, CancellationToken token) =>
             !Retries || await ReadParkProtectionRefusalsAsync(db, Root.Actor, Root.Partition, Command.Id, JournalRevision, token) == ProtectionRefusals;
 
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
-        {
-            return await ParkCheckpointStatements.For(db).BindParkedRefusalAsync(db, this, token);
-        }
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
     }
+
     // One fenced commit: the next page of kept rows (all of them when they fit) is cleared as format 22 clears its fault input
     // (settled, no kept reason, no content, the ordinary window from now). The commit that leaves nothing kept ends the root
     // Cancelled and unsuspended with its terminal mark and without its Park mark; any other opens or advances the clearing

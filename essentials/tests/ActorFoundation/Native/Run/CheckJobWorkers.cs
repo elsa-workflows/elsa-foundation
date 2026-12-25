@@ -12,13 +12,13 @@ namespace Kernel.Native.Run;
 internal static class CheckJobWorkers
 {
     internal static JobWorkers For(string tenant, params Contract.IActorType[] actors) =>
-        new([tenant], scheduleType: null, (dispatch, _) => ValueTask.FromResult(actors.SingleOrDefault(actor => actor.Type == dispatch.Model)),
+        new([tenant], scheduleType: null, (dispatch, _) => ValueTask.FromResult(actors.SingleOrDefault(actor => actor.Type == dispatch.Model) is { } actor ? new JobHandler(actor) : null),
             jobsPerHost: 2, jobsPerWorkflow: 2);
 
     /// <summary>Asks <paramref name="eligible"/> before each job whether the actor may run it.</summary>
     internal static JobWorkers For(string tenant, Contract.IActorType actor, Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> eligible,
         TimeSpan? workerLease = null, int jobsPerHost = 2, int jobsPerWorkflow = 2, int? firstPartition = null) =>
-        new([tenant], scheduleType: null, async (dispatch, token) => await eligible(dispatch, token) ? actor : null,
+        new([tenant], scheduleType: null, async (dispatch, token) => await eligible(dispatch, token) ? new JobHandler(actor) : null,
             jobsPerHost, jobsPerWorkflow, workerLease) { FirstPartition = firstPartition };
 
     internal static SqliteEmbeddedHostedService WithJobs(this SqliteEmbeddedHostedService host, string tenant, params Contract.IActorType[] actors)

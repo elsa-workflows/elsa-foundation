@@ -62,7 +62,7 @@ A component diagnostic names its component as data, in the `ComponentName` metad
 (`Elsa3.Models.Elsa3MigrationDiagnosticMetadataKeys.ComponentName`), so migration tooling never parses a message (spec
 1237 FR-016a): the Elsa 3 activity type of `ELS3-ACTIVITY-UNMAPPED-TYPE`, the type name of
 `ELS3-VARIABLE-TYPE-UNREGISTERED` (the innermost unregistered element type of a collection), the function name of
-`ELS3-JS-HOST-FUNCTION-MISSING`, and the trimmed driver type of the two storage-driver errors. Messages and guidance
+`ELS3-JS-HOST-FUNCTION-MISSING`, and the key to register of `ELS3-STORAGE-DRIVER-REQUIRED`. Messages and guidance
 name causes and identities (definition, type, function and member names), never input text: no literal value, script
 body, variable default or setting value (spec 1237 FR-019).
 
@@ -102,7 +102,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     keeps a published workflow on the activity version it was published with.
   - `usableAsActivity` decides whether the workflow imports as a reusable activity (spec 246). A reusable workflow
     imports as an activity only, and its incident, activation and commit strategies are not read: Elsa 3 ignored them
-    when the workflow ran as an activity, and the calling workflow's strategies apply in Elsa 4 too.
+    when the workflow ran as an activity, and the calling workflow's strategies apply in Elsa 4 too. The import can be
+    asked to [create a workflow for it too](#a-reusable-workflow-that-is-also-started-by-its-id).
 - **Variable expressions** (#3201). An Elsa 3 `Variable` expression reads the variable's declared id, using the
   nearest enclosing container's scope or workflow scope. Its embedded name and storage-driver metadata do not
   select another variable. Missing, ambiguous, malformed and out-of-scope references are refused during import;
@@ -497,6 +498,41 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     that returns something else than a list converts; Elsa 3 ran no pass for it, Elsa 4 faults, as ForEach does.
   - A Break in the body ends its own pass, where Elsa 3 also left the loop around the ParallelForEach
     (`ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL`).
+
+## A reusable workflow that is also started by its id
+
+Elsa 3 could start a workflow that is usable as an activity: Dispatch Workflow, Execute Workflow and Bulk Dispatch
+Workflows took its definition id. In Elsa 4 those activities start workflows only, and a reusable workflow imports as an
+activity, so a caller that names one by a literal id is refused with `ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY`. A
+caller that computes the id converts, and fails at run time when no workflow has that id; it never starts an activity.
+
+To keep both uses, name the reusable's Elsa 3 definition id when you import (#6850). Nothing is created without being asked for:
+
+| Import | Setting |
+|---|---|
+| Migration tool | `--also-as-workflow <id>`, repeated per id |
+| At engine start (`Elsa3JsonReconciliation`) | `"AlsoAsWorkflow": ["<id>"]` |
+| Upload | query parameter `alsoAsWorkflow=<id>`, repeated per id |
+
+An id the export has no reusable workflow for refuses the import (`ELS3-REUSABLE-ALSO-AS-WORKFLOW-UNKNOWN`); at engine
+start it is a warning in the log, so that a file can be taken away after its import.
+
+The named reusable then imports twice: as its activity, as always, and as an ordinary workflow whose definition id is the
+old Elsa 3 one, so callers find it unchanged. You can see, change and publish that workflow like any other:
+
+- **Steps.** One step runs the activity, then a Set Output per output.
+- **Inputs and outputs.** The workflow has the reusable's inputs and outputs, by name. An output the reusable did not
+  set is null for the caller; Elsa 3 left it out.
+- **Outcome.** The workflow completes whatever outcome the activity ends with, and a caller that waits follows Done.
+- **Identity.** A started run has its own instance, name and correlation id. What the activity sets on them stays on
+  that run, not on the caller.
+- **Strategies.** The reusable's incident, activation and commit strategies convert onto the workflow, because Elsa 3
+  applied them to a started run. The activity still ignores them. A strategy that does not convert, such as Singleton
+  activation, refuses the reusable as it does any workflow; without the request, its activity imports.
+- **Version.** Each imported Elsa 3 version gives a workflow version that runs exactly that version of the activity.
+  Importing the same export again reuses it. A newer Elsa 3 version becomes the workflow's next version; publishing a
+  newer activity version alone does not change the workflow. When the newest version is refused, an older version that
+  was a regular workflow does not take its place.
 
 ## Migrating Elsa 3 JavaScript
 

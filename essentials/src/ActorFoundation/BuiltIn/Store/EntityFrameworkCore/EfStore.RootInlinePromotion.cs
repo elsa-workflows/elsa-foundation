@@ -8,16 +8,15 @@ public sealed partial class EfStore : IInlineRootStore
 {
     private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
-        Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional, ProtectInlineWriteAsync? AtomicPrimary,
+        Contract.BoundScope? AdditionalScope, ProtectInlineWriteAsync? AtomicPrimary,
         CommitGroup? CommitGroup)
     {
         internal Contract.BoundScope? ScopeFor(string tenant) => tenant == Scope.Tenant ? Scope :
             tenant == AdditionalScope?.Tenant ? AdditionalScope : null;
 
-        internal bool AllowsWriteFreeCompletion(string tenant, Contract.ActorStatus status) =>
-            tenant != AdditionalScope?.Tenant || AllowsAdditionalWriteFreeCompletion!(status);
+        internal bool AllowsWriteFreeCompletion(string tenant) => tenant != AdditionalScope?.Tenant;
 
-        internal bool Holds(Contract.BoundScope scope) => HoldsAdditional && ReferenceEquals(AdditionalScope, scope);
+        internal bool Holds(Contract.BoundScope scope) => ReferenceEquals(AdditionalScope, scope);
     }
     private InlineStarts? _inlineStarts;
 
@@ -25,9 +24,8 @@ public sealed partial class EfStore : IInlineRootStore
 
     Task IInlineRootStore.EnableInlineRootsAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
         TimeSpan receiptWindow, CancellationToken token, Contract.BoundScope? additionalScope,
-        Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion, ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
-        EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, allowsAdditionalWriteFreeCompletion,
-            SharedTransactions.Opened(atomicPrimary), commitGroup);
+        ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
+        EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, SharedTransactions.Opened(atomicPrimary), commitGroup);
 
     (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
         object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held) =>
@@ -35,15 +33,14 @@ public sealed partial class EfStore : IInlineRootStore
 
     internal async Task EnableInlinePromotionAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate,
         ProtectRootStartAsync protect, TimeSpan receiptWindow, CancellationToken token,
-        Contract.BoundScope? additionalScope = null, Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion = null,
-        ProtectInlineWriteAsync? atomicPrimary = null, CommitGroup? commitGroup = null)
+        Contract.BoundScope? additionalScope = null, ProtectInlineWriteAsync? atomicPrimary = null, CommitGroup? commitGroup = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(validate);
         ArgumentNullException.ThrowIfNull(protect);
         ArgumentOutOfRangeException.ThrowIfLessThan(receiptWindow, TimeSpan.FromMilliseconds(1));
-        if ((additionalScope is null) != (allowsAdditionalWriteFreeCompletion is null) || additionalScope?.Tenant == scope.Tenant)
-            throw new ArgumentException("An additional inline tenant requires its own completion policy.", nameof(additionalScope));
+        if (additionalScope?.Tenant == scope.Tenant)
+            throw new ArgumentException("The additional inline scope must name a tenant of its own.", nameof(additionalScope));
         await using var db = create();
         var supportsAtomic = postgres && db.Database.IsNpgsql();
         if (!OwnedCommit ||
@@ -57,8 +54,7 @@ public sealed partial class EfStore : IInlineRootStore
             if (_ordinaryRoots is not null || _inlineStarts is not null)
                 throw new InvalidOperationException("Configure inline starts once before binding the worker.");
             _inlineStarts = new(scope, issuer, validate, protect, receiptWindow,
-                additionalScope, allowsAdditionalWriteFreeCompletion,
-                additionalScope is not null, atomicPrimary,
+                additionalScope, atomicPrimary,
                 atomicPrimary is null ? null : commitGroup);
         }
     }

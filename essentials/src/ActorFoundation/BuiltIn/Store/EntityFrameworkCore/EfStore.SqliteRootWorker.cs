@@ -26,14 +26,11 @@ public sealed partial class EfStore
     }
 
     // The discovered birth join already limits creators to their exact tenant/reference envelope.
-    private static string SqliteRootPollScope(bool recovery, bool authoredCohort)
+    private static string SqliteRootPollScope(bool authoredCohort)
     {
         var withheld = authoredCohort ? $"""
             OR (m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0' AND {SqliteCohortDecision})
             """ : "";
-        var cohort = recovery
-            ? $"""AND (i."ParkAt" IS NOT NULL {withheld} OR {NoEarlierReleasedCohort})"""
-            : "";
         return $"""
         AND m."EventMatch" IS NULL AND (m."InboxScope" = 0 OR (
             m."InboxScope" IN ({RootTimedJobScope}, {InboxKey.FoundationOccurrenceScope}/*root-self-scope*/) AND EXISTS (
@@ -43,43 +40,17 @@ public sealed partial class EfStore
                     AND NOT i."Retired" AND (i."ParkAt" IS NULL OR
                         m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0'
                         OR (m."InboxScope" IN (/*park-input-scopes*/) AND i."ParkClearing" IS NULL AND m."ReplyTo" IS NULL))
-                    {cohort} /*root-child-visible*/)
-            AND (NOT (m."Id" >= 'operator/' AND m."Id" < 'operator0') OR ({SqliteSupportedOperator("m.", recovery)}))))
+                    AND (i."ParkAt" IS NOT NULL {withheld} OR {NoEarlierReleasedCohort}) /*root-child-visible*/)))
         /*root-child-ledger*/
         """;
     }
 
-    // Unsupported stored operator kinds stay pending and do not block the current operator FIFO.
-    private static string SqliteSupportedOperator(string columnPrefix, bool recovery = false)
-    {
-        var address = $"""{columnPrefix}"ReplyTo" """;
-        var header = $"""{columnPrefix}"Start" """;
-        var wire = $"(CASE WHEN {address} IS NULL THEN {header} ELSE substr({header}, {OperatorEnvelope.HeldPrefix.Length + 1}) END)";
-        var payload = $"substr({wire}, {OperatorEnvelope.Prefix.Length + 1})";
-        var recover = recovery ? $"""
-            OR ({columnPrefix}"Kind" = '{Kinds.Recover}' AND {address} IS NULL AND {wire} GLOB '{OperatorEnvelope.Prefix}*')
-            """ : "";
-        return $"""
-        {columnPrefix}"Id" >= 'operator/' AND {columnPrefix}"Id" < 'operator0'
-        AND ({address} IS NULL OR {header} GLOB '{OperatorEnvelope.HeldPrefix}*')
-        AND (({columnPrefix}"Kind" = '{Kinds.Terminate}' AND
-                ({wire} GLOB '{OperatorEnvelope.Prefix}*' OR {wire} GLOB '{OperatorEnvelope.TerminateThenDeletePrefix}*'))
-            OR ({columnPrefix}"Kind" = '{Kinds.Delete}' AND
-                {wire} GLOB '{OperatorEnvelope.Prefix}*'){recover})
-        AND json_valid({payload})
-        """;
-    }
-
     internal static Task<bool> SqliteHeldOperatorCapacityReachedAsync(KernelDb db, string actor, int partition, int limit, CancellationToken token) =>
-        db.Database.SqlQuery<bool>(WithSqliteOperatorPredicate($"""
+        db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                AND (/*supported-operator*/) LIMIT 1 OFFSET {limit - 1}) AS "Value"
-            """)).SingleAsync(token);
-
-    private static FormattableString WithSqliteOperatorPredicate(FormattableString sql) =>
-        FormattableStringFactory.Create(
-            sql.Format.Replace("/*supported-operator*/", SqliteSupportedOperator("", true), StringComparison.Ordinal), sql.GetArguments());
+                AND "Id" >= 'operator/' AND "Id" < 'operator0' LIMIT 1 OFFSET {limit - 1}) AS "Value"
+            """).SingleAsync(token);
 
     private async Task<IReadOnlyList<InstanceRow>> LoadSqliteWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         IReadOnlyCollection<string> ids, CancellationToken token)
@@ -133,70 +104,6 @@ public sealed partial class EfStore
             throw new StoreException(Failure.Definite, "Invalid SQLite held creator reply route.");
         return PostgresRootAdmission.DecodeCreator(row, children);
     }
-
-    internal static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
-        IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, bool suspended, CancellationToken token, bool parked = false,
-        FoundationSelfIssuer? issue = null, WorkerRoot? ended = null)
-    {
-        if (expected.Any(key => key.Match is not null ||
-            key.Scope != InboxKey.FoundationOccurrenceScope && (issue is null || SelfActor(key) != actor.Id))) return false;
-        if (expected.Count == 0) return true;
-        var home = new InstanceRef(actor.Id).Partition;
-        var includePrivate = issue is not null || parked && !suspended;
-        FormattableString ready = $"""
-            SELECT m.* FROM "elsa_engine_message" m WHERE "Target" = {actor.Id} AND "Partition" = {home}
-                AND ("InboxScope" = {InboxKey.FoundationOccurrenceScope} OR {includePrivate} AND "InboxScope" = {RootSelfScope})
-                AND "EventMatch" IS NULL AND NOT "Done"
-                AND "Due" <= /*sqlite-root-clock*/ AND (NOT {suspended} OR "Id" >= 'operator/' AND "Id" < 'operator0' /*root-child-terminate*/)
-                AND (NOT {parked} OR "ReplyTo" IS NULL OR "Id" >= 'operator/' AND "Id" < 'operator0')
-                AND (NOT ("Id" >= 'operator/' AND "Id" < 'operator0') OR (/*supported-operator*/)) /*released-cohort*/ /*root-child-selection*/
-            ORDER BY "Seq" LIMIT {expected.Count}
-            """;
-        var cohort = !parked && !suspended
-            ? $"""AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {RootReleasedCohortFilter()})"""
-            : "";
-        var childTerminate = suspended ? $"""
-            OR EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
-                AND {RootChildTerminatePredicate("m", "i")})
-            """ : "";
-        var childSelection = expected.Any(key => key.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal)) ? $"AND {RootChildCascadeRow}"
-            : parked ? $"""
-                AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
-                    AND {RootChildParkInputs("m", "i")})
-                """ : "";
-        var selection = ready.Format.Replace("/*released-cohort*/", cohort, StringComparison.Ordinal)
-            .Replace("/*root-child-terminate*/", childTerminate, StringComparison.Ordinal)
-            .Replace("/*root-child-selection*/", childSelection, StringComparison.Ordinal);
-        var eligible = WithSqliteOperatorPredicate(UseSqliteRootClock(FormattableStringFactory.Create(selection, ready.GetArguments())));
-        var rows = await db.Messages.FromSqlInterpolated(eligible).AsNoTracking().ToListAsync(token);
-        if (issue is null && rows.Any(row => row.InboxScope == RootSelfScope))
-            return false;
-        var messages = rows.Select(row => DecodeRootInput(db, row, reference, issue)).ToArray();
-        if (!SameInputs(messages, expected) || messages.Any(message => message.TargetCreation != actor.Creation) ||
-            expectedEnvelopes is not null && !messages.SequenceEqual(expectedEnvelopes)) return false;
-        if (ended is not null && !await CloseSqliteEndedChildRegistryAsync(db, ended, messages, token)) return false;
-        var self = expected.Where(key => key.Scope == -1).Select(key => key.Id).ToArray();
-        if (self.Length > 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {RootSelfScope}
-                AND "Id" IN (SELECT value FROM json_each({Json.Write(self)})) AND "Target" = {actor.Id}
-                AND "Partition" = {home} AND "EventMatch" IS NULL AND "KeepUntil" IS NULL AND NOT "Done"
-            """, token) != self.Length) return false;
-        var children = messages.Where(IsSqliteInternalChildInput).Select(message => message.InboxKey.Id).ToArray();
-        if (children.Length > 0 && !await DeleteSqliteRootChildInputsAsync(db, actor, home, children, token)) return false;
-        var outside = messages.Where(message => message.InboxScope == InboxKey.FoundationOccurrenceScope &&
-            !IsSqliteInternalChildInput(message)).Select(message => message.InboxKey.Id).ToArray();
-        if (outside.Length == 0) return true;
-        var ids = Json.Write(outside);
-        return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_message" SET "Done" = 1, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
-            WHERE "Target" = {actor.Id} AND "Partition" = {home} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                AND "Id" IN (SELECT value FROM json_each({ids})) AND "EventMatch" IS NULL AND "KeepUntil" IS NOT NULL
-                AND NOT "Done"
-            """, token) == outside.Length;
-    }
-
-    private static bool IsSqliteInternalChildInput(Message input) =>
-        input.FoundationRootChildNotice || input.FoundationRootChildInput || input.Kind == Kinds.Cascade;
 
     internal static FormattableString UseSqliteRootClock(FormattableString sql) =>
         FormattableStringFactory.Create(
