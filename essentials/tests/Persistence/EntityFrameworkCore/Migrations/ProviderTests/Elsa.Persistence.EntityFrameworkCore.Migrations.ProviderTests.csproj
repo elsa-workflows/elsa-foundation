@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\..\src\ActorFoundation\BuiltIn\Store\Schema\EntityFrameworkCore\Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />

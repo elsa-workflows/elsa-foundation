@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
     <Description>
       A host carrying one third-party module and exactly one provider engine. Two things need a host that
       small: a fast script/script-check cycle, and a host that genuinely pins no engine for three of the

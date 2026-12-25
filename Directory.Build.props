@@ -176,6 +176,8 @@
     <_ElsaNamingAnalyzerProject>$(MSBuildThisFileDirectory)essentials/build/Analyzers/Elsa.Architecture.Analyzers.csproj</_ElsaNamingAnalyzerProject>
     <_ElsaProjectDirectoryFromRoot>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)/'))</_ElsaProjectDirectoryFromRoot>
     <_ElsaProjectDirectoryFromRoot>$(_ElsaProjectDirectoryFromRoot.Replace('\', '/'))</_ElsaProjectDirectoryFromRoot>
+    <!-- Nothing in a tests/ folder is published. IsTestProject has no default: test support libraries are there too. -->
+    <IsPackable Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '(^|/)tests/'))">false</IsPackable>
     <ElsaIsProductionProject>false</ElsaIsProductionProject>
     <ElsaIsProductionProject Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^(essentials/src|server/apps|extensions/[^/]+/src)/'))">true</ElsaIsProductionProject>
   </PropertyGroup>
