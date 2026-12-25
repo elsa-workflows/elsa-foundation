@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// variables it could read, nearest scope first (FR-009). Each actual read is looked up, checked and recorded at run
 /// time.</item>
 /// <item><c>VF-WRITE-002</c>, <c>VF-WRITE-004</c> (error): a script body writes, by a literal name, an undeclared variable,
-/// or a loop item or index (spec 1231 FR-020). Publication refuses them too, and a transient target (<c>VF-WRITE-003</c>).</item>
+/// or a loop item or index (spec 1231 FR-020). Publication refuses them too.</item>
 /// <item><c>VF-WRITE-005</c> (warning): a script body writes by a computed or opaque name, so it may write every visible
 /// variable (spec 1231 FR-020a).</item>
 /// </list>

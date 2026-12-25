@@ -34,7 +34,11 @@ internal static class StructuredMigration
             return StructuredMigrationFinding.UnsupportedCheckpoint;
 
         // This slice compares the declaration set. Adding defaults to an existing scope belongs to the apply step.
-        if (!SameEntries(source.Variables, target.Variables, SameJson))
+        // A value is where the source put it, so the target has to look for it there.
+        if (!SameEntries(source.Variables, target.Variables, SameJson) ||
+            !SameEntries(source.VariableStorage, target.VariableStorage, (before, after) => before == after) ||
+            !SameEntries(source.OutputStorage, target.OutputStorage, (before, after) => before == after) ||
+            !SameEntries(source.StoredInputs, target.StoredInputs, (before, after) => before.Storage == after.Storage && SameJson(before.Default, after.Default)))
             return StructuredMigrationFinding.VariableDeclarations;
 
         // A live node keeps its bindings, and the policy would change what its unchanged JavaScript bindings and programs
@@ -110,6 +114,7 @@ internal static class StructuredMigration
         SameEntries(before.Inputs, after.Inputs, SameBinding) &&
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
         SameEntries(before.CaptureConversions, after.CaptureConversions, (left, right) => left == right) &&
+        SameEntries(before.ResultStorage, after.ResultStorage, (left, right) => left == right) &&
         before.Connections.SequenceEqual(after.Connections) &&
         SameEntries(before.Gateways, after.Gateways, (left, right) => left == right) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeCases(before), NativeRecoveryMaterial.DescribeCases(after)) &&

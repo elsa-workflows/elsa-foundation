@@ -795,7 +795,7 @@ public sealed class ActivityTemplateCompiler(
                 var original = sourceInputs.GetValueOrDefault(input.ReferenceKey)
                     ?? throw new InvalidOperationException("An occurrence structure input has no source declaration.");
                 var policy = input.State is null ? original.Policy : ValuePolicyCombiner.CombineAuthoredInput(original.Policy,
-                    input.State.StorageDriverType, input.State.IsSensitive, $"Occurrence '{occurrence.OccurrenceId}' input '{input.ReferenceKey}'");
+                    input.State.IsSensitive, $"Occurrence '{occurrence.OccurrenceId}' input '{input.ReferenceKey}'");
                 contract = new(original.Key, original.Name, original.Type, original.IsRequired, original.IsNullable, original.HasDefault,
                     original.DefaultValue, policy, original.EditorMetadata, original.IsCredential, original.ConnectionType) { IsStructureInput = true };
             }

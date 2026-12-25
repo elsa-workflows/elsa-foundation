@@ -152,6 +152,9 @@ internal static class StructuredMigrationChecks
             StructuredMigrationFinding.LiveParent, "the live wait must keep its parent");
         Check(Wf.Workflow("add-declaration", TestWf.Sequence("sequence", Prefix(), Wait()), ("output", null), ("new", 1)),
             StructuredMigrationFinding.VariableDeclarations, "declared defaults are not mapped by this validation slice");
+        Check(new Workflow("move-storage", TestWf.Sequence("sequence", Prefix(), Wait()), new Dictionary<string, JsonNode?> { ["output"] = null })
+                { VariableStorage = new Dictionary<string, NativeValueStorage> { ["output"] = NativeValueStorage.In("blob") } },
+            StructuredMigrationFinding.VariableDeclarations, "a value cannot move to a driver that never stored it");
         check(actor.Checkpoint() == before && Json.Write(state) == Json.Write(Json.Read<NativeState>(before)),
             "validating multiple candidates leaves both the loaded and persisted checkpoint intact");
 

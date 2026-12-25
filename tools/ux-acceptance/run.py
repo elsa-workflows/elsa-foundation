@@ -95,6 +95,7 @@ CAPTURES = {
     'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
     'run error names the step as authored': ['reference', 'published-run-incident', 'published-run-issues', 'published-run-incident-details', 'test-run-inputs', 'test-run-incident'],
     'Log step authored in Studio writes to the host log': ['reference', 'log-step-authored', 'log-step-run', 'log-step-entry'],
+    'choose memory-only storage': ['reference', 'memory-only-variable', 'memory-only-output', 'memory-only-run-output', 'memory-only-run-variable'],
     'Home counts workflow runs': ['reference', 'home-run-health', 'home-run-health-failures', 'home-run-health-buckets'],
     'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
@@ -177,6 +178,7 @@ ADDITIONAL_ARTIFACTS = {
     'nullability defaults and execution diagnostics': {'null-policies-proof.json'},
     'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
     'Log step authored in Studio writes to the host log': {'log-step.json'},
+    'choose memory-only storage': {'memory-only-storage.json'},
     'Home counts workflow runs': {'home-run-health.json'},
     'run error names the step as authored': {'run-error-step-names.json'},
     'Double activity output binds to text': {'numeric-binding-proof.json'},

@@ -26,6 +26,33 @@ export function activatedStorageDrivers(
   return type.compatibleStorageDriverKeys.filter(driver => activated.has(driver));
 }
 
+/** The driver key of the workflow's own state, which every host has. */
+export const workflowStateStorage = "elsa.json";
+
+/** The storage of a new member: the workflow's own state, unless the host cannot keep the type there. */
+export function defaultStorageDriver(
+  type: ActivityContractTypeCapability | undefined,
+  capabilities: ActivityAuthoringCapabilities | undefined
+) {
+  const drivers = activatedStorageDrivers(type, capabilities);
+  return drivers.includes(workflowStateStorage) ? workflowStateStorage : drivers[0] ?? "";
+}
+
+const memoryOnlyStorage = "elsa.memory";
+
+/** How a storage choice reads: Elsa's own two in words, a host's driver by its key. */
+export function storageDriverLabel(driver: string) {
+  return driver === workflowStateStorage ? "Saved with the workflow" : driver === memoryOnlyStorage ? "Memory only" : driver;
+}
+
+/** What an author must know about a memory-only value, or null for other storage. A variable reads as an input; an output has no default to return to. */
+export function memoryOnlyNote(driver: string, member: "input" | "output") {
+  if (driver !== memoryOnlyStorage) return null;
+  return member === "output"
+    ? "Not saved. The value is lost when the workflow waits."
+    : "Not saved. After the workflow waits, the value starts from its default again.";
+}
+
 export function findContractType(
   capabilities: ActivityAuthoringCapabilities | undefined,
   alias: string
@@ -150,7 +177,7 @@ export function selectTypeForMember<T extends ActivityInputContract | ActivityOu
     : type.supportedCollectionKinds[0] ?? "Single";
   const storageDriverKey = drivers.includes(member.storageDriverKey)
     ? member.storageDriverKey
-    : drivers[0] ?? "";
+    : defaultStorageDriver(type, capabilities);
   return {
     ...member,
     type: { ...member.type, alias: type.alias, collectionKind, supportsNull: undefined },
@@ -164,13 +191,12 @@ function initialTypeSelection(capabilities: ActivityAuthoringCapabilities) {
   // default new members to Boolean); fall back to the first authorable type when String is unavailable.
   const type = authorable.find(candidate => candidate.alias.toLowerCase() === "string") ?? authorable[0];
   if (!type) return null;
-  const drivers = activatedStorageDrivers(type, capabilities);
   return {
     type,
     // Prefer a Single (scalar) collection kind over the first advertised kind (which would otherwise
     // default new members to Array).
     collectionKind: type.supportedCollectionKinds.includes("Single") ? "Single" : type.supportedCollectionKinds[0],
-    storageDriverKey: drivers[0]
+    storageDriverKey: defaultStorageDriver(type, capabilities)
   };
 }
 

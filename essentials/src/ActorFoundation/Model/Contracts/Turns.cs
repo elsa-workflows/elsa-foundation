@@ -11,6 +11,12 @@ public interface ITurn
     long Now { get; }
     IReadOnlyList<Message> Inbox { get; }
     object State { get; set; }
+
+    /// <summary>
+    /// What this process keeps of the instance beside <see cref="State"/> until its next turn, and never stores. It is null after a
+    /// restart, on another host, and after an operator's command such as suspend or migrate.
+    /// </summary>
+    object? Memory { get; set; }
     object? Ambient { get; }
 
     void Emit(string channel, object? item);
@@ -53,4 +59,6 @@ public interface ITurn
     void SetStatus(ActorStatus status, string? subStatus = null, object? output = null);
     /// <summary>Supplies opaque metadata for this workflow's committed child terminal notice.</summary>
     void SetChildNoticeMetadata(string metadata) { }
+    /// <summary>Replaces the output that this workflow's own record keeps, without the values that must not be stored there.</summary>
+    void RecordOutput(object output);
 }

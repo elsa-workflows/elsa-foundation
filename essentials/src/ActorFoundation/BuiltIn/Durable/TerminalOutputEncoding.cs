@@ -8,7 +8,8 @@ namespace Kernel.Durable;
 
 internal static class TerminalOutputEncoding
 {
-    internal static TerminalOutput? Capture(JsonObject output, int limit)
+    /// <summary>Records the names of <paramref name="output"/>, and its values or those of <paramref name="recorded"/>, which leaves some out.</summary>
+    internal static TerminalOutput? Capture(JsonObject output, int limit, JsonObject? recorded = null)
     {
         var names = Encode(limit, (writer, _) =>
         {
@@ -18,7 +19,7 @@ internal static class TerminalOutputEncoding
             writer.WriteEndArray();
         });
         if (names is null || names.AsSpan().SequenceEqual("[]"u8)) return null;
-        return new(Encoding.UTF8.GetString(names), Encode(limit, (writer, buffer) => WriteValue(writer, buffer, output)));
+        return new(Encoding.UTF8.GetString(names), Encode(limit, (writer, buffer) => WriteValue(writer, buffer, recorded ?? output)));
     }
 
     private static byte[]? Encode(int limit, Action<Utf8JsonWriter, BoundedBuffer> write)
