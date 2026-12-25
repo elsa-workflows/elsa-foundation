@@ -13,7 +13,7 @@ import { canonicalizeStateForWire } from "../workflow-model/activityInputWire";
 import { WorkflowRootRadioCards } from "../definitions/create/WorkflowRootCards";
 import { getCreateRootActivity } from "../editor/editorHelpers";
 import { defaultActivityGraphOutcomeChoice, getActivityGraphOutcomeMappingOptions } from "./graph/activityGraphOutcomeMappingOptions";
-import { activityTypeKeyPrefix, generateActivityTypeKey, validateActivityTypeKey } from "./activityTypeKeyRules";
+import { activityTypeKeyPrefix, generateActivityTypeKey, namesActivityTypeKey, validateActivityTypeKey } from "./activityTypeKeyRules";
 
 export interface ProviderChoice {
   capability: ActivityProviderAuthoringCapability;
@@ -40,10 +40,13 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
   const [category, setCategory] = useState("Custom");
   const [rootActivityVersionId, setRootActivityVersionId] = useState<string | null>(null);
   const [description, setDescription] = useState("");
-  const [typedActivityTypeKey, setTypedActivityTypeKey] = useState("");
+  /** What the author typed as the key. Null while the key follows the display name. */
+  const [typedActivityTypeKey, setTypedActivityTypeKey] = useState<string | null>(null);
+  const [refusedKeyError, setRefusedKeyError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const displayNameRef = useRef<HTMLInputElement>(null);
+  const activityTypeKeyRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const defaultChoice = defaultProviderChoice(choices);
@@ -63,7 +66,7 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
   }, [catalog, isGraphCreation]);
   const rules = capabilitiesQuery.data?.activityTypeKeyRules;
   const keyRules = rules?.allowsPreCreationOverride ? rules : null;
-  const activityTypeKey = keyRules ? typedActivityTypeKey || generateActivityTypeKey(displayName, keyRules) : "";
+  const activityTypeKey = keyRules ? typedActivityTypeKey ?? generateActivityTypeKey(displayName, keyRules) : "";
   const activityTypeKeyError = keyRules ? validateActivityTypeKey(activityTypeKey, keyRules) : null;
   const canSubmit = Boolean(choice?.contribution && displayName.trim() && category.trim() && !submitting && !activityTypeKeyError && (!isGraphCreation || (rootActivityVersionId && getCreateRootActivity(rootActivityVersionId, catalog))));
 
@@ -71,6 +74,7 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
     if (!choice?.contribution || !capabilitiesQuery.data || !canSubmit) return;
     setSubmitting(true);
     setError(null);
+    setRefusedKeyError(null);
     observeActivityDefinitions({ event: "create-start", surface: "creation", providerKey: choice.providerKey, providerSchemaVersion: choice.schemaVersion });
     try {
       const baseImplementation = choice.contribution.createInitialImplementation();
@@ -104,7 +108,11 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
       onCreated(response);
     } catch (cause) {
       observeActivityDefinitions({ event: "create-failure", surface: "creation", outcome: "failed", providerKey: choice.providerKey, providerSchemaVersion: choice.schemaVersion });
-      setError(createErrorCopy(cause));
+      const keyError = refusedKeyCopy(cause);
+      if (keyError && activityTypeKeyRef.current) {
+        setRefusedKeyError(keyError);
+        activityTypeKeyRef.current.focus();
+      } else setError(keyError ?? createErrorCopy(cause));
     } finally {
       setSubmitting(false);
     }
@@ -123,11 +131,13 @@ export function ActivityDefinitionCreateDialog({ context, activityEditors, onClo
       {choices.length ? <div className="ad-form-grid">
         {!hasSingleUsableProvider ? <StudioField label={<><span>Implementation type</span></>}><select name="provider" value={selected} onChange={event => setSelected(event.target.value)}><option value="" disabled>Select an implementation type</option>{choices.map(item => <option key={choiceValue(item)} value={choiceValue(item)}>{item.label}</option>)}</select></StudioField> : null}
         {choice && !choice.contribution ? <div className="ad-inline-error" role="alert"><AlertTriangle size={17} aria-hidden /> The backend advertises this provider, but its exact Studio editor contribution is unavailable. Creation is disabled.</div> : null}
-        <StudioField label={<><span>Display name</span></>}><input ref={displayNameRef} name="displayName" value={displayName} onChange={event => setDisplayName(event.target.value)} aria-label="Display name" placeholder="e.g. Send invoice reminder" /></StudioField>
+        <StudioField label={<><span>Display name</span></>}><input ref={displayNameRef} name="displayName" value={displayName} onChange={event => { setDisplayName(event.target.value); setRefusedKeyError(null); }} aria-label="Display name" placeholder="e.g. Send invoice reminder" /></StudioField>
         <ActivityCategoryCombobox value={category} suggestions={categorySuggestions} onChange={setCategory} />
-        {keyRules ? <StudioField className="ad-form-wide" label="Activity type key" error={activityTypeKeyError} errorRole="alert"
-          description="Workflow files name the activity by this key. It cannot change after creation, even when you rename the activity.">
-          <input name="activityTypeKey" value={activityTypeKey} onChange={event => setTypedActivityTypeKey(event.target.value)} placeholder={`${activityTypeKeyPrefix(keyRules)}send-invoice-reminder`} spellCheck={false} />
+        {keyRules ? <StudioField className="ad-form-wide" label="Activity type key" error={activityTypeKeyError ?? refusedKeyError} errorRole="alert"
+          description={<>{typedActivityTypeKey === null && displayName.trim() && !namesActivityTypeKey(displayName) ? "Type a key that describes the activity: this name has no letters a to z or digits to make one from. " : null}Workflow files name the activity by this key. It cannot change after creation, even when you rename the activity.</>}>
+          <input ref={activityTypeKeyRef} name="activityTypeKey" value={activityTypeKey}
+            onChange={event => { setTypedActivityTypeKey(event.target.value); setRefusedKeyError(null); }}
+            onBlur={() => setTypedActivityTypeKey(typed => typed?.trim().toLowerCase() || null)} placeholder={`${activityTypeKeyPrefix(keyRules)}send-invoice-reminder`} spellCheck={false} />
         </StudioField> : null}
         {isGraphCreation ? <fieldset className="ad-form-wide ad-composition-picker wf-tokens"><legend>Graph composition</legend>{catalogQuery.isPending ? <StudioLoadingStatus>Loading the authorized graph composition catalog…</StudioLoadingStatus> : catalogQuery.isError ? <p className="ad-inline-error" role="alert">Graph compositions could not be loaded. Creation is disabled until the authorized catalog is available.</p> : <WorkflowRootRadioCards catalog={catalog} value={rootActivityVersionId} onChange={setRootActivityVersionId} />}</fieldset> : null}
         <StudioField className="ad-form-wide" label="Description"><textarea name="description" value={description} onChange={event => setDescription(event.target.value)} rows={3} placeholder="Summarize what this activity does" /></StudioField>
@@ -251,12 +261,14 @@ export function ActivityCategoryCombobox({ value, suggestions, onChange }: {
   />;
 }
 
+function refusedKeyCopy(error: unknown) {
+  const errorCode = error instanceof StudioHttpError ? (error.payload as { errorCode?: string } | null)?.errorCode : null;
+  if (errorCode === "activity.definition.key-conflict") return "Another activity already has this type key. Choose another display name or type key.";
+  if (errorCode === "activity.definition.key-invalid") return "The server refused this activity type key. Choose another one.";
+  return null;
+}
+
 function createErrorCopy(error: unknown) {
-  if (error instanceof StudioHttpError) {
-    const payload = error.payload as { errorCode?: string } | null;
-    if (payload?.errorCode === "activity.definition.key-conflict") return "Another activity already has this type key. Choose another display name or type key.";
-    if (payload?.errorCode === "activity.definition.key-invalid") return "The server refused this activity type key. Choose another one.";
-    if (error.status === 403) return "This account is not authorized to create with the selected provider.";
-  }
+  if (error instanceof StudioHttpError && error.status === 403) return "This account is not authorized to create with the selected provider.";
   return "The Activity Definition was not created. No partial identity is shown; review the fields and try again.";
 }

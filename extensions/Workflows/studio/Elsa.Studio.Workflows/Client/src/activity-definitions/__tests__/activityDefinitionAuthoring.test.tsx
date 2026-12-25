@@ -603,28 +603,68 @@ describe("Activity Definition authoring", () => {
   });
 
   it("blocks an invalid activity type key", async () => {
-    const rendered = renderPage({
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return capabilities();
-        if (url.startsWith("/design/activities/definitions?")) return page([]);
-        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-
-    await waitForText(rendered.container, "No designed activities yet");
-    click(buttonByText(rendered.container, "New activity definition"));
-    await waitForText(rendered.container, "Graph composition");
+    const { rendered, key: keyInput } = await openCreateDialog();
     change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Greeter");
 
-    const keyInput = rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!;
     change(keyInput, "elsa.custom.greeter");
 
     expect(keyInput.getAttribute("aria-invalid")).toBe("true");
     const message = document.getElementById(keyInput.getAttribute("aria-describedby")!)!;
-    expect(message.textContent).toBe("Must start with elsa.user.");
+    expect(message.textContent).toBe("Start with elsa.user. and match ^elsa\\.user\\..+$");
     expect(message.getAttribute("role")).toBe("alert");
     expect(buttonByText(rendered.container, "Create").hasAttribute("disabled")).toBe(true);
+    await rendered.unmount();
+  });
+
+  it("lets the activity type key stay empty while it is edited", async () => {
+    const { rendered, key } = await openCreateDialog();
+    change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Greeter");
+    expect(key.value).toBe("elsa.user.greeter");
+
+    key.focus();
+    change(key, "");
+    expect(key.value).toBe("");
+    change(key, "elsa.user.Welcome");
+    flushSync(() => key.blur());
+    expect(key.value).toBe("elsa.user.welcome");
+
+    key.focus();
+    change(key, "");
+    flushSync(() => key.blur());
+    expect(key.value).toBe("elsa.user.greeter");
+    await rendered.unmount();
+  });
+
+  it("asks for a key when the display name has nothing to make one from", async () => {
+    const { rendered, key } = await openCreateDialog();
+    const help = () => document.getElementById(key.getAttribute("aria-describedby")!)!.textContent;
+
+    change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "計算");
+    expect(help()).toContain("Type a key that describes the activity");
+
+    change(key, "elsa.user.calculate");
+    expect(help()).not.toContain("Type a key that describes the activity");
+    await rendered.unmount();
+  });
+
+  it("shows a taken key on its field until the name or key changes", async () => {
+    const { rendered, key } = await openCreateDialog(async () => {
+      throw new StudioHttpError(409, "Conflict", null, { errorCode: "activity.definition.key-conflict" });
+    });
+    const displayName = rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!;
+    change(displayName, "Greeter");
+    const create = buttonByText(rendered.container, "Create") as HTMLButtonElement;
+    await waitFor(() => expect(create.disabled).toBe(false));
+    click(create);
+
+    await waitFor(() => expect(key.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById(key.getAttribute("aria-describedby")!)!.textContent)
+      .toBe("Another activity already has this type key. Choose another display name or type key.");
+    expect(document.activeElement).toBe(key);
+    expect(rendered.container.querySelector(".ad-inline-error")).toBeNull();
+
+    change(displayName, "Greeter two");
+    expect(key.getAttribute("aria-invalid")).toBeNull();
     await rendered.unmount();
   });
 
@@ -696,7 +736,7 @@ describe("Activity Definition authoring", () => {
     await rendered.unmount();
   });
 
-  it("shows the key the display name gives, creates with it, and returns to it when a typed key is cleared", async () => {
+  it("shows the key the display name gives and creates with it", async () => {
     const postJson = vi.fn(async (_url: string, _body: unknown) => ({ definition: definitionIdentity(), draft: draftSummary() }));
     const rendered = renderPage({
       postJson,
@@ -715,10 +755,6 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(rendered.container.querySelector<HTMLInputElement>("input[name='wf-root-kind'][value='flowchart-v1']")?.checked).toBe(true));
     change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Generated identity");
     const key = rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!;
-    expect(key.value).toBe("elsa.user.generated-identity");
-    change(key, "elsa.user.typed");
-    expect(key.value).toBe("elsa.user.typed");
-    change(key, "");
     expect(key.value).toBe("elsa.user.generated-identity");
     click(buttonByText(rendered.container, "Create"));
 
@@ -3624,6 +3660,22 @@ function activityDefinitionBackLink(container: HTMLElement) {
     .find(candidate => candidate.textContent?.trim().startsWith("Activity Definition"));
   if (!link) throw new Error("Activity Definition breadcrumb link not found.");
   return link;
+}
+
+async function openCreateDialog(postJson?: (url: string, body: unknown) => Promise<unknown>) {
+  const rendered = renderPage({
+    postJson,
+    getJson: async (url: string) => {
+      if (url === "/capabilities") return capabilities();
+      if (url.startsWith("/design/activities/definitions?")) return page([]);
+      if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+      throw new Error(`Unexpected GET ${url}`);
+    }
+  });
+  await waitForText(rendered.container, "No designed activities yet");
+  click(buttonByText(rendered.container, "New activity definition"));
+  await waitForText(rendered.container, "Graph composition");
+  return { rendered, key: rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")! };
 }
 
 function click(element: Element) {

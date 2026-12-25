@@ -30,7 +30,7 @@ describe("Activity Type Key rules", () => {
   });
 
   it("reports a prefix mismatch", () => {
-    expect(validateActivityTypeKey("elsa.custom.greeter", keyRules())).toBe("Must start with elsa.user.");
+    expect(validateActivityTypeKey("elsa.custom.greeter", keyRules())).toBe("Start with elsa.user. and use lowercase letters, digits and single hyphens, with dots between segments.");
   });
 
   it("checks maximum length before the prefix and pattern", () => {
@@ -40,12 +40,12 @@ describe("Activity Type Key rules", () => {
   it("rejects invalid segment characters after normalization", () => {
     const rules = keyRules();
 
-    expect(validateActivityTypeKey("ELSA.USER.Team_Name.Greeter", rules)).toBe("Use lowercase letters, digits and single hyphens, with dots between segments.");
+    expect(validateActivityTypeKey("ELSA.USER.Team_Name.Greeter", rules)).toBe("Start with elsa.user. and use lowercase letters, digits and single hyphens, with dots between segments.");
     expect(validateActivityTypeKey("ELSA.USER.Team-Name.Greeter", rules)).toBeNull();
   });
 
   it("names a custom pattern and fails open when a pattern cannot be parsed", () => {
-    expect(validateActivityTypeKey("elsa.user.greeter", keyRules({ pattern: "^elsa\\.user\\.acme-" }))).toBe("Must match ^elsa\\.user\\.acme-");
+    expect(validateActivityTypeKey("elsa.user.greeter", keyRules({ pattern: "^elsa\\.user\\.acme-" }))).toBe("Start with elsa.user. and match ^elsa\\.user\\.acme-");
     expect(validateActivityTypeKey("elsa.user.greeter", keyRules({ pattern: "[" }))).toBeNull();
   });
 });

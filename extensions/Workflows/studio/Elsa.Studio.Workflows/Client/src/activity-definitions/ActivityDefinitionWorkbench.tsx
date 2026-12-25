@@ -416,7 +416,7 @@ function SelectedVersion({ context, item, compact, standalone = false, actionLab
     (action.action !== "recommend" || !item.isRecommended)
   );
   const downloadable = item.providerKey !== "elsa.clr-activity" && !isActivityDefinitionEnumValue(item.version.lifecycle, "Revoked");
-  const actions = actionAllowed || available.length || downloadable ? <div className="ad-header-actions">{actionAllowed ? <button type="button" onClick={onCreate}>{actionLabel}</button> : null}{available.map(action => <button key={action.action} type="button" className={action.action === "revoke" ? "ad-danger-action" : ""} onClick={() => onManage(action.action)}>{action.label}</button>)}{downloadable ? <ActivityVersionDownload context={context} versionId={item.version.versionId} /> : null}</div> : null;
+  const actions = actionAllowed || available.length || downloadable ? <div className="ad-header-actions">{actionAllowed ? <button type="button" onClick={onCreate}>{actionLabel}</button> : null}{available.map(action => <button key={action.action} type="button" className={action.action === "revoke" ? "ad-danger-action" : ""} onClick={() => onManage(action.action)}>{action.label}</button>)}{downloadable ? <ActivityVersionDownload key={item.version.versionId} context={context} versionId={item.version.versionId} /> : null}</div> : null;
   return <section className="ad-version-detail" aria-label="Selected exact version">
     {standalone ? <header className="ad-version-detail-heading"><strong>Version {compact ? displayActivityDefinitionVersion(item.version.version) : item.version.version}{item.isRecommended ? " · Recommended" : ""}</strong><span>{item.version.lifecycle} · {formatDate(item.version.publishedAt)}</span></header> : null}
     {!compact ? actions : null}

@@ -32,6 +32,10 @@
   list-style: none;
 }
 
+.wf-editable-combobox [role="listbox"][hidden] {
+  display: none;
+}
+
 .wf-editable-combobox [role="option"] {
   display: block;
   width: 100%;

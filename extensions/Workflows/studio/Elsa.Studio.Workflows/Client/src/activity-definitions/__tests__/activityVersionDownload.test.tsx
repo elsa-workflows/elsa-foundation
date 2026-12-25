@@ -5,6 +5,7 @@ import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/stu
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityVersionDownload } from "../ActivityVersionDownload";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
+import { setNotifications } from "../../shared/notifications";
 
 const versionId = "elsa.user.greet@1.0.0";
 const entries = [{ activityTypeKey: "elsa.user.greet", version: "1.0.0" }];
@@ -32,10 +33,13 @@ afterEach(() => {
   delete objectUrlApi.createObjectURL;
   delete objectUrlApi.revokeObjectURL;
   clearApiCapabilityCache();
+  setNotifications(undefined);
 });
 
 describe("ActivityVersionDownload", () => {
-  it("saves what the server exports under the version's name", async () => {
+  it("saves what the server exports under the version's name and says so", async () => {
+    const notify = vi.fn();
+    setNotifications({ notify, track: work => work });
     render(async () => entries);
 
     await clickDownload();
@@ -43,6 +47,24 @@ describe("ActivityVersionDownload", () => {
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].name).toBe("elsa.user.greet-1.0.0.json");
     expect(JSON.parse(await readText(saved[0].blob))).toEqual(entries);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({ level: "success", title: "Downloaded elsa.user.greet-1.0.0.json" }));
+  });
+
+  it("keeps focus on the button and starts one download at a time", async () => {
+    let finish = (_: unknown) => {};
+    const getJson = render(() => new Promise(resolve => { finish = resolve; }));
+
+    const button = await downloadButton();
+    button.focus();
+    flushSync(() => button.click());
+    await vi.waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
+    flushSync(() => button.click());
+
+    expect(document.activeElement).toBe(button);
+    expect(button.disabled).toBe(false);
+    finish(entries);
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(getJson.mock.calls.filter(([url]) => url.endsWith("/export"))).toHaveLength(1);
   });
 
   it("shows why the server refused and saves nothing", async () => {
@@ -52,6 +74,15 @@ describe("ActivityVersionDownload", () => {
 
     await vi.waitFor(() => expect(container.querySelector("[role='alert']")?.textContent).toContain("is revoked"));
     expect(saved).toHaveLength(0);
+  });
+
+  it("explains a failure that has no reason of its own", async () => {
+    render(async () => { throw new TypeError("Failed to fetch"); });
+
+    await clickDownload();
+
+    await vi.waitFor(() => expect(container.querySelector("[role='alert']")?.textContent)
+      .toBe("Nothing was downloaded. The server did not answer as expected. Try again."));
   });
 
   it("offers nothing on a host without the export", async () => {
@@ -79,12 +110,16 @@ function render(
   return getJson;
 }
 
-async function clickDownload() {
-  const button = await vi.waitFor(() => {
+function downloadButton() {
+  return vi.waitFor(() => {
     const found = container.querySelector("button");
     expect(found?.textContent).toBe("Download for another host");
     return found!;
   });
+}
+
+async function clickDownload() {
+  const button = await downloadButton();
   flushSync(() => button.click());
 }
 

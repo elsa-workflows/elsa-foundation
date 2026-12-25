@@ -5,8 +5,17 @@ const defaultPattern = "^elsa\\.user(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)+$";
 /** The key the server gives an activity with this display name (`DefaultActivityTypeKeyPolicy.Generate`). */
 export function generateActivityTypeKey(displayName: string, rules: ActivityTypeKeyRules): string {
   if (!displayName.trim()) return "";
-  const words = displayName.normalize("NFD").replace(/\p{Mn}/gu, "").match(/[a-z0-9]+/gi) ?? ["activity"];
+  const words = keyWords(displayName) ?? ["activity"];
   return `${activityTypeKeyPrefix(rules)}${words.join("-").toLowerCase()}`.slice(0, rules.maximumLength).replace(/-+$/, "");
+}
+
+/** Whether the name has letters or digits a key can use. Every name without them gives the same key. */
+export function namesActivityTypeKey(displayName: string): boolean {
+  return keyWords(displayName) !== null;
+}
+
+function keyWords(displayName: string) {
+  return displayName.normalize("NFD").replace(/\p{Mn}/gu, "").match(/[a-z0-9]+/gi);
 }
 
 export function validateActivityTypeKey(key: string, rules: ActivityTypeKeyRules): string | null {
@@ -15,17 +24,20 @@ export function validateActivityTypeKey(key: string, rules: ActivityTypeKeyRules
   if (normalizedKey.length > rules.maximumLength) return `Use at most ${rules.maximumLength} characters.`;
 
   const prefix = activityTypeKeyPrefix(rules);
-  if (!normalizedKey.startsWith(prefix)) return `Must start with ${prefix}`;
-
-  try {
-    if (new RegExp(rules.pattern).test(normalizedKey)) return null;
-  } catch {
-    return null;
-  }
+  if (normalizedKey.startsWith(prefix) && matchesPattern(normalizedKey, rules.pattern)) return null;
 
   return rules.pattern === defaultPattern
-    ? "Use lowercase letters, digits and single hyphens, with dots between segments."
-    : `Must match ${rules.pattern}`;
+    ? `Start with ${prefix} and use lowercase letters, digits and single hyphens, with dots between segments.`
+    : `Start with ${prefix} and match ${rules.pattern}`;
+}
+
+/** The server checks again, so a pattern this browser cannot read refuses nothing here. */
+function matchesPattern(key: string, pattern: string): boolean {
+  try {
+    return new RegExp(pattern).test(key);
+  } catch {
+    return true;
+  }
 }
 
 export function activityTypeKeyPrefix(rules: ActivityTypeKeyRules): string {

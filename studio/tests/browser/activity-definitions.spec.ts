@@ -2062,7 +2062,12 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   await expect(page.getByText("Implementation type")).toHaveCount(0);
   await page.getByRole("textbox", { name: "Display name" }).fill("Browser graph activity");
   await expect(page.getByRole("textbox", { name: "Activity type key" })).toHaveValue("elsa.user.browser-graph-activity");
-  await page.getByRole("combobox", { name: "Category" }).fill("Browser tests");
+  const category = page.getByRole("combobox", { name: "Category" });
+  await category.focus();
+  await expect(page.getByRole("listbox", { name: "Category suggestions" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("textbox", { name: "Activity type key" })).toBeFocused();
+  await category.fill("Browser tests");
   await selectSequenceComposition(page);
   await page.getByRole("button", { name: "Create" }).click();
 
