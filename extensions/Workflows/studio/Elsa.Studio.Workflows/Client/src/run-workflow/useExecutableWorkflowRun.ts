@@ -113,11 +113,11 @@ interface PendingExecutableRun {
   opener: HTMLElement | null;
 }
 
-export function createExecutableWorkflowRunFeedback({ setStatus, setLastRun, setError, nameOf = artifactId => artifactId }: {
+export function createExecutableWorkflowRunFeedback({ setStatus, setLastRun, setError, nameOf }: {
   setStatus(value: string): void;
   setLastRun(value: ExecutableRunState | null): void;
   setError(value: string, artifactId?: string): void;
-  nameOf?(artifactId: string): string;
+  nameOf(artifactId: string): string;
 }) {
   return {
     onDispatchStart: () => {

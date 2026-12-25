@@ -18,11 +18,12 @@ import { ExecutableRunButton } from "./ExecutableRunButton";
 import { CopyValueButton, ExecutableRunNotice, openExecutableInspector } from "./executableShared";
 import { useExecutableArtifactDownload } from "./useExecutableArtifactExport";
 
-export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitionId, publishedArtifactId, onPublicationChanged }: {
+export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitionId, definitionName, publishedArtifactId, onPublicationChanged }: {
   context: StudioEndpointContext;
   ai: StudioWeaverRegistry;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   definitionId: string;
+  definitionName: string;
   publishedArtifactId: string | null;
   onPublicationChanged(): Promise<void>;
 }) {
@@ -38,7 +39,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
   const explainExecutableAction = findAiAction(ai, "weaver.workflows.explain-executable");
   const executableRun = useExecutableWorkflowRun({
     context,
-    ...createExecutableWorkflowRunFeedback({ setStatus, setLastRun, setError })
+    ...createExecutableWorkflowRunFeedback({ setStatus, setLastRun, setError, nameOf: () => definitionName })
   });
   const artifactExport = useExecutableArtifactDownload({
     context,

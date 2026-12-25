@@ -113,7 +113,7 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
     <StudioCollectionPage title="Executables" description="Published versions of workflows, as the engine runs them."
       resource={{ singular: "executable", plural: "executables" }} items={matches.slice(0, shown)} getKey={executable => executable.artifactId}
       loading={list.isFetching || (term !== "" && matches.length === 0 && definitionNames.isFetching)} error={loadError}
-      onRefresh={async () => { await list.refetch(); }}
+      onRefresh={async () => { await Promise.all([list.refetch(), definitionIds.length > 0 ? definitionNames.refetch() : undefined]); }}
       views={{ value: browse.view, options: views, onChange: id => { onBrowseChange({ ...browse, view: id as WorkflowExecutableListScope }); setShown(partSize); } }}
       search={{ value: browse.search, onChange: search => { onBrowseChange({ ...browse, search }); setShown(partSize); } }}
       paging={{ totalCount: matches.length, onLoadMore: shown < matches.length ? () => setShown(shown + partSize) : undefined }}

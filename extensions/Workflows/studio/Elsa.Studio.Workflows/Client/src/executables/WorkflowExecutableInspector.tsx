@@ -201,7 +201,12 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     : null;
   const executableRun = useExecutableWorkflowRun({
     context,
-    ...createExecutableWorkflowRunFeedback({ setStatus: setRunStatus, setLastRun, setError: setRunError })
+    ...createExecutableWorkflowRunFeedback({
+      setStatus: setRunStatus,
+      setLastRun,
+      setError: setRunError,
+      nameOf: artifactId => currentDefinitionName ?? artifactId
+    })
   });
 
   // The source definition is looked up for the drift caption and the Open-source-definition gate.

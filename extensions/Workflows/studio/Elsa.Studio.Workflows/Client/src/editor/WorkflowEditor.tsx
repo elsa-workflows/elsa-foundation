@@ -1557,6 +1557,7 @@ export function WorkflowEditor({
           ai={ai}
           runInputEditors={runInputEditors}
           definitionId={details.definition.id}
+          definitionName={details.definition.name}
           publishedArtifactId={publishedArtifactId}
           onPublicationChanged={reloadPublicationStatus}
         />
