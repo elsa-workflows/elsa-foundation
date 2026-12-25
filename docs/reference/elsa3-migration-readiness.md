@@ -58,10 +58,11 @@ refused: a custom driver with `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED`, and Memo
 
 A run's saved state is limited to 16 MiB, whatever the database. Elsa 3 had no limit of its own. The state holds the
 run's inputs, variables, outputs and the step results it still needs, and a value that is copied from one variable to
-another counts twice. A run that grows past the limit faults with *The state is too large to store*, which Studio
-shows under Park details. The converter cannot see this, because the size depends on the data, so look for workflows
-that pass whole documents or large API responses from step to step. Keep such a value outside the run and store a
-reference to it, or use a [storage driver](../migration/elsa3-storage-drivers.md#3-goal-b-bulky-or-short-lived-data).
+another counts twice. The engine's own bookkeeping counts as well, so the data itself has to stay below the 16 MiB. A
+run that grows past the limit faults with *The state is too large to store*, which Studio shows under Park details.
+The converter cannot see this, because the size depends on the data, so look for workflows that pass whole documents
+or large API responses from step to step. Keep such a value outside the run and store a reference to it, or use a
+[storage driver](../migration/elsa3-storage-drivers.md#3-goal-b-bulky-or-short-lived-data).
 
 Built-in null audit: WriteLine Text and SendHttpRequest Method now declare the null their implementations already
 handle (blank line and GET). URL/path, event name and workflow-definition identifiers still need real values; the
