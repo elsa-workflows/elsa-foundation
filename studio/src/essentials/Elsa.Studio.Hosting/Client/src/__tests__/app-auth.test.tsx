@@ -26,17 +26,17 @@ describe("studio auth mounting", () => {
     const view = await renderApp();
     try {
       await vi.waitFor(() => expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/capabilities"))).toBe(true));
-      expect(document.querySelector(".backend-create-fields")).toBeNull();
+      expect(document.querySelector("[role=dialog] input")).toBeNull();
       expect(view.container.querySelector('[aria-label="Connecting to backend"]')).not.toBeNull();
       release(new Response(JSON.stringify(failure ? { message: "Unavailable" } : { capabilities: [] }), { status: failure ? 503 : 200, headers: { "content-type": "application/json" } }));
-      await vi.waitFor(() => expect(document.querySelector(".backend-create-fields")).not.toBeNull());
-      const name = document.querySelector<HTMLInputElement>(".backend-create-fields input")!;
+      await vi.waitFor(() => expect(document.querySelector("[role=dialog] input")).not.toBeNull());
+      const name = document.querySelector<HTMLInputElement>("[role=dialog] input")!;
       flushSync(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Retained profile draft");
         name.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await flushPromises(); await flushPromises();
-      expect(document.querySelector<HTMLInputElement>(".backend-create-fields input")?.value).toBe("Retained profile draft");
+      expect(document.querySelector<HTMLInputElement>("[role=dialog] input")?.value).toBe("Retained profile draft");
     } finally {
       release(new Response(JSON.stringify({ capabilities: [] }), { status: 200 }));
       await flushPromises(); await view.unmount(); init.mockRestore(); window.history.replaceState({}, "", initialPath);

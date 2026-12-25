@@ -44,7 +44,7 @@ export function BackendConnectionNotice({connections}:{connections:BackendConnec
   const snapshot = useSyncExternalStore(connections.subscribe,connections.getSnapshot);
   const notice = useRef<HTMLDivElement>(null);
   // Connect sits further down the page than this notice, which a phone then doesn't show.
-  useEffect(() => { if (snapshot.error) notice.current?.scrollIntoView({ block: "nearest" }); }, [snapshot.error]);
+  useEffect(() => { if (snapshot.error) notice.current?.scrollIntoView?.({ block: "nearest" }); }, [snapshot.error]);
   if (!snapshot.error && !snapshot.busy && !snapshot.signInProfile) return null;
   return <div ref={notice} className="backend-connection-notice" role="status" aria-live="polite">
     {snapshot.error ? <StudioAlert tone="warning">{snapshot.error}</StudioAlert> : null}
