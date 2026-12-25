@@ -204,6 +204,9 @@ describe("AddOption", () => {
     expect(document.activeElement).toBe(items()[1]);
     flushSync(() => openMenu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(added).toEqual(["proxy"]);
+
+    flushSync(() => trigger.click());
+    flushSync(() => document.querySelector("[role='menu']")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })));
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
   });

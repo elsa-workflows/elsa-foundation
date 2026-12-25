@@ -149,8 +149,8 @@ export function AddOption({
                   setActiveIndex(index);
                   focusIndexedItem(listId, index);
                 };
-                if (event.key === "Escape") {
-                  event.preventDefault();
+                if (event.key === "Escape" || event.key === "Tab") {
+                  if (event.key === "Escape") event.preventDefault();
                   closePicker();
                 } else if (event.key === "ArrowDown") {
                   event.preventDefault();
