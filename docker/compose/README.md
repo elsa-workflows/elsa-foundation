@@ -23,15 +23,12 @@ Three ways to run, fastest first:
 
 ## Quick start — published images (no clone or build)
 
-CI publishes two images to Docker Hub — **`elsaworkflows/elsa-workbench`** and
-**`elsaworkflows/elsa-studio`**. Every push to `main` publishes three tags: `latest`,
-`4.0.0-preview.<n>` (`<n>` is the CI run number, so it increments but is not contiguous), and
-`sha-<short-commit>`. There are no `4` / `4.0` / `4.0.0` release tags yet — Elsa 4 is pre-release.
-Run the whole stack straight from these images.
+This stack runs the `latest` tags of **`elsaworkflows/elsa-workbench`** and **`elsaworkflows/elsa-studio`** on
+Docker Hub. The Workbench image is no longer published, so its `latest` tag stays at the build of 17 December 2026.
+For a current version, [try a preview](../../docs/try-a-preview.md).
 
 > `elsaworkflows/elsa-studio` runs the Studio Essentials profile, which pairs with `elsaworkflows/elsa-essentials-host`.
-> Against Workbench it shows the screens of the curated modules. The Studio app with every module compiled in publishes as
-> `elsaworkflows/elsa-studio-workbench`, and the bare shell publishes as `elsaworkflows/elsa-studio-foundation`.
+> Against Workbench it shows the screens of the curated modules. The bare shell publishes as `elsaworkflows/elsa-studio-foundation`.
 > See [Studio Docker](../../studio/docs/docker.md).
 
 For a pinned, isolated check that Studio can create and run a workflow against Workbench, see
@@ -83,8 +80,8 @@ Use the [optional Elsa 3 import override](docker-compose.elsa3-import.yml) with 
 Compose file. It selects the Studio Workbench image and enables the import modules on the Workbench
 server. The Workbench release must include the import modules, and Studio must support saving the
 import as drafts. Use the image digests from the [verified candidate manifest](https://github.com/elsa-workflows/elsa-foundation/issues/2085#issuecomment-7241857355).
-The default `:latest` tags can
-resolve to an earlier pair.
+Neither Workbench
+image is published anymore, so the default `:latest` tags stay at an earlier pair.
 
 Download both files:
 
@@ -107,7 +104,7 @@ modules use the same Workbench database. Keep its named data volume when replaci
 Existing Elsa 3 instances continue on Elsa 3. This process imports definitions and the supported
 dependencies they need.
 
-Use both Compose files for `down` as well. The standalone [Elsa 3 import image](../profiles/README.md#use-a-released-profile)
+Use both Compose files for `down` as well. The standalone [Elsa 3 import image](../profiles/elsa3-import/migrated-files.md#get-the-image)
 serves the import API. Use the Workbench override for the authenticated Studio journey.
 
 ### With the Docker CLI
@@ -178,10 +175,8 @@ Four environment variables wire the two containers together (double-underscore =
 | `Elsa__ModuleManagement__ApiKey` | Server | `elsa-docker-demo-key` | The Elsa host management key the server accepts. |
 | `Cors__AllowedOrigins__0` | Server | `http://localhost:14000` | Lets the browser (served from Studio's origin) call the server cross-origin. |
 
-To pin instead of tracking `latest`, use a preview or commit tag —
-`elsaworkflows/elsa-workbench:4.0.0-preview.471` or `:sha-2e7dbf0`. The two images are versioned
-independently (they are built by separate pipelines), so their run numbers do not line up; pick each
-one from its own [Docker Hub tag list](https://hub.docker.com/r/elsaworkflows/elsa-workbench/tags).
+To pin instead of using `latest`, use a preview tag such as `elsaworkflows/elsa-workbench:4.0.0-preview.471`.
+The preview numbers of the two images do not line up; pick each one from its own [Docker Hub tag list](https://hub.docker.com/r/elsaworkflows/elsa-workbench/tags).
 Demo credentials and the demo-only warning are the same as the [table in section 4](#4-services-ports-and-demo-credentials).
 
 > ⚠️ `elsa-docker-demo-key`, the `admin` password, the signing keys committed in the compose files, and

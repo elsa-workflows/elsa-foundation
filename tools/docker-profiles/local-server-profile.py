@@ -4,7 +4,6 @@
 import argparse
 import base64
 import gzip
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -16,11 +15,10 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-import plan_core_pair
+from server_recipe import LOCKS, SERVER as PROFILE_ROOT, load_assembler, use_package_feed
 
 
 FOUNDATION = Path("server/apps/Elsa.Foundation.Host")
-PROFILE_ROOT = Path("docker/profiles")
 
 
 def run(*command, cwd=None, echo=True, env=None):
@@ -74,9 +72,7 @@ def prepare_profile(source, lab, profile, versions):
     by_path = {node["path"]: node for node in nodes}
     by_package = {node["package_id"].casefold(): node for node in nodes if node["packable"]}
 
-    spec = importlib.util.spec_from_file_location("profile_assembler", source / PROFILE_ROOT / "prepare.py")
-    assembler = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(assembler)
+    assembler = load_assembler(source / PROFILE_ROOT / "prepare.py")
     profile_source = source / PROFILE_ROOT / profile
     roots = assembler.read_roots(profile_source / "packages.txt", assembler.read_versions(versions),
                                  source / PROFILE_ROOT / "packs")
@@ -116,7 +112,7 @@ def prepare_profile(source, lab, profile, versions):
 
     context = lab / "server-profile"
     shutil.copytree(profile_source, context)
-    plan_core_pair.use_package_feed(context / "Dockerfile")
+    use_package_feed(context / "Dockerfile")
     return solution_filter, feed, context, package_paths
 
 
@@ -179,7 +175,7 @@ def build(repo, profile, platform, output_root, env):
                     f"PROFILE_BUILDER_IMAGE={builder}", "--build-context", f"packagefeed={feed}")
     locks = lab / "locks"
     run(*docker, *context_args, "--target", "locks", "--output", f"type=local,dest={locks}", context, cwd=source, env=env)
-    for lock in ("packages.lock.json", "nuplane.lock.json"):
+    for lock in LOCKS:
         shutil.copy2(locks / lock, context / lock)
     run(*docker, *context_args, "-t", image, context, cwd=source, env=env)
 

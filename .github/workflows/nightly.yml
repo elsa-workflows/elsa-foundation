@@ -352,8 +352,8 @@ jobs:
             ${{ runner.temp }}/studio-consumer-qualification/evidence/**
 
       - name: Build the Studio host images without publishing
-        # Each host Dockerfile copies its project closure. The Essentials profile is qualified as a derived image
-        # by the Studio Docker workflow.
+        # Each host Dockerfile copies its project closure. Release images checks the Essentials profile, which
+        # derives from the Foundation image.
         run: |
           set -euo pipefail
           for app in Workbench Foundation; do

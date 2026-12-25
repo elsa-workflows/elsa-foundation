@@ -19,9 +19,8 @@ import subprocess
 import sys
 import tempfile
 
-import core_package_run
 import oci_layout
-from plan_core_pair import ROOT, SERVER, STUDIO, use_package_feed
+from server_recipe import LOCKS, ROOT, SERVER, load_assembler, package_source_config, use_package_feed
 
 
 # Each image and the one it is built on. A base comes first, so that promotion publishes it first.
@@ -47,12 +46,12 @@ def prepare(packages, studio, inputs):
     (inputs / "versions").mkdir()
     shutil.copy(packages / "package-versions.props", inputs / "versions")
     feed = shutil.copytree(packages / "nuget", inputs / "feed")
-    assembler = core_package_run.load_assembler(ROOT / SERVER / "prepare.py")
+    assembler = load_assembler(ROOT / SERVER / "prepare.py")
     assembler.TOOL_DIRECTORY = ROOT
-    core_package_run.package_source_config(assembler, feed / "NuGet.config", "/package-feed", {
+    package_source_config(assembler, feed / "NuGet.config", "/package-feed", {
         row["id"].casefold() for row in read(packages / "sboms/subjects.json")})
     use_package_feed(shutil.copytree(ROOT / SERVER / "essentials", inputs / "server") / "Dockerfile")
-    subprocess.run([sys.executable, ROOT / STUDIO / "essentials/prepare.py", studio / "nuget",
+    subprocess.run([sys.executable, ROOT / "studio/docker/profiles/essentials/prepare.py", studio / "nuget",
                     "--version", source["version"], "--output", inputs / "studio"], check=True)
     return source["version"], commit
 
@@ -72,7 +71,7 @@ def build(args):
                         "--allow", f"fs={args.output.resolve()}", "--progress", "plain", *args.bake_argument, target],
                        cwd=ROOT, env=environment, check=True)
     (args.output / RECORD).write_text(json.dumps({"version": version, "commit": commit, "locks": {
-        name: read(inputs / "server" / name) for name in core_package_run.LOCKS}}), encoding="utf-8")
+        name: read(inputs / "server" / name) for name in LOCKS}}), encoding="utf-8")
 
 
 def join(args):

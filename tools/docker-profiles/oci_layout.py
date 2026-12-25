@@ -6,11 +6,7 @@ platform into a layout whose index pins every child manifest by digest, and
 `archive` writes that layout as a deterministic tar. Every blob is checked
 against its content address before it is used.
 
-  oci_layout.py describe IMAGE.oci.tar
-  oci_layout.py merge --output DIR AMD64.oci.tar ARM64.oci.tar
-  oci_layout.py verify DIR sha256:INDEX
-  oci_layout.py archive DIR OUTPUT.oci.tar
-  oci_layout.py loadable [--tag TAG] IMAGE.oci.tar OUTPUT.tar
+  oci_layout.py loadable --tag TAG IMAGE.oci.tar OUTPUT.tar
 
 `loadable` copies a single-platform archive and adds the Docker manifest.json
 that `docker save` writes beside the OCI layout. The classic image store's
@@ -23,7 +19,6 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
-import sys
 import tarfile
 import tempfile
 
@@ -123,7 +118,6 @@ def image_record(layout, descriptor):
         "config": manifest["config"]["digest"],
         "platform": platform,
         "layers": layers,
-        "labels": dict(sorted(((config.get("config") or {}).get("Labels") or {}).items())),
     }
     if config.get("variant"):
         record["variant"] = config["variant"]
@@ -163,14 +157,7 @@ def single_image(layout):
     return record
 
 
-def describe(archive):
-    with tempfile.TemporaryDirectory(prefix="oci-describe-") as temporary:
-        record = single_image(unpack(archive, Path(temporary)))
-    record["archiveSha256"] = sha256_file(archive)
-    return record
-
-
-def merge(archives, output, platforms=PLATFORMS, ref_name=None):
+def merge(archives, output):
     """Join single-platform archives into one layout whose index lists each platform once."""
     if output.exists():
         raise ValueError(f"Output already exists: {output}")
@@ -189,8 +176,8 @@ def merge(archives, output, platforms=PLATFORMS, ref_name=None):
                 target = blobs / blob.name
                 if not target.exists():
                     shutil.copyfile(blob, target)
-        if sorted(children) != sorted(platforms):
-            raise ValueError(f"Expected platforms {sorted(platforms)}, found {sorted(children)}")
+        if sorted(children) != sorted(PLATFORMS):
+            raise ValueError(f"Expected platforms {sorted(PLATFORMS)}, found {sorted(children)}")
         if len({record["manifest"] for record in children.values()}) != len(children):
             raise ValueError("Each platform must have its own image manifest")
         entries = []
@@ -208,8 +195,6 @@ def merge(archives, output, platforms=PLATFORMS, ref_name=None):
         index_digest = "sha256:" + hashlib.sha256(index).hexdigest()
         blob_path(stage, index_digest).write_bytes(index)
         top = {"mediaType": INDEX_TYPE, "digest": index_digest, "size": len(index)}
-        if ref_name:
-            top["annotations"] = {"org.opencontainers.image.ref.name": ref_name}
         (stage / "index.json").write_bytes(canonical({"schemaVersion": 2, "mediaType": INDEX_TYPE,
                                                        "manifests": [top]}))
         (stage / "oci-layout").write_bytes(canonical(LAYOUT_VERSION))
@@ -217,7 +202,7 @@ def merge(archives, output, platforms=PLATFORMS, ref_name=None):
     return {"index": index_digest, "children": children}
 
 
-def place(stage, output, move=None):
+def place(stage, output):
     """Move the finished STAGE to OUTPUT whole.
 
     The move lands beside OUTPUT first, so a copy across devices that fails leaves no OUTPUT behind.
@@ -225,37 +210,8 @@ def place(stage, output, move=None):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".place-", dir=output.parent) as temporary:
         beside = Path(temporary) / output.name
-        (move or shutil.move)(str(stage), str(beside))
+        shutil.move(str(stage), str(beside))
         beside.rename(output)
-
-
-def verify(layout, index_digest, platforms=PLATFORMS):
-    """Check that a layout holds the pinned index and every child it names, and return the children."""
-    check_layout(layout)
-    path = blob_path(layout, index_digest)
-    if not path.is_file():
-        raise ValueError(f"Layout does not hold the pinned index {index_digest}")
-    index = json.loads(path.read_bytes())
-    if index.get("mediaType") != INDEX_TYPE or index.get("schemaVersion") != 2:
-        raise ValueError(f"{index_digest} is not an OCI image index")
-    manifests = index.get("manifests", [])
-    children = {}
-    for descriptor in manifests:
-        if is_attestation(descriptor):
-            continue
-        record = image_record(layout, descriptor)
-        if record["platform"] in children:
-            raise ValueError(f"{index_digest} lists {record['platform']} twice")
-        children[record["platform"]] = record
-    if sorted(children) != sorted(platforms):
-        raise ValueError(f"{index_digest} covers {sorted(children)}, expected {sorted(platforms)}")
-    images = {record["manifest"] for record in children.values()}
-    for descriptor in filter(is_attestation, manifests):
-        image = descriptor["annotations"].get("vnd.docker.reference.digest")
-        if image not in images:
-            raise ValueError(f"Attestation {descriptor.get('digest')} describes no image in {index_digest}")
-        attestation_predicates(layout, descriptor, image)
-    return children
 
 
 def archive(layout, output):
@@ -273,14 +229,13 @@ def archive(layout, output):
             entry.size, entry.mode, entry.mtime = path.stat().st_size, 0o644, 0
             with path.open("rb") as stream:
                 target.addfile(entry, stream)
-    return sha256_file(output)
 
 
-def loadable(source, output, tag=None):
+def loadable(source, output, tag):
     """Write SOURCE, a single-platform OCI archive, as a new tar that `docker load` reads on every image store.
 
     The new tar holds the same oci-layout, index.json and blobs plus a Docker manifest.json naming the image's config
-    and layers, as `docker save` writes it. SOURCE is only read. Returns the image record and the new tar's SHA-256.
+    and layers, as `docker save` writes it. SOURCE is only read.
     """
     if output.exists():
         raise ValueError(f"Output already exists: {output}")
@@ -291,49 +246,26 @@ def loadable(source, output, tag=None):
         record = single_image(layout)
         (layout / "manifest.json").write_bytes(canonical([{
             "Config": blob_path(Path(), record["config"]).as_posix(),
-            "RepoTags": [tag] if tag else [],
+            "RepoTags": [tag],
             "Layers": [blob_path(Path(), layer).as_posix() for layer in record["layers"]],
         }]))
         stage = Path(temporary) / "loadable.tar"
-        digest = archive(layout, stage)
+        archive(layout, stage)
         place(stage, output)
-    return {"image": record, "loadableSha256": digest}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    command = commands.add_parser("describe", help="describe the one image in a single-platform OCI archive")
-    command.add_argument("archive", type=Path)
-    command = commands.add_parser("merge", help="join one single-platform OCI archive per platform")
-    command.add_argument("--output", type=Path, required=True, help="new OCI layout directory")
-    command.add_argument("--ref-name", help="org.opencontainers.image.ref.name for the joined index")
-    command.add_argument("archives", type=Path, nargs="+")
-    command = commands.add_parser("verify", help="check a layout's pinned index and its children")
-    command.add_argument("layout", type=Path)
-    command.add_argument("index")
-    command = commands.add_parser("archive", help="write a layout as a deterministic tar")
-    command.add_argument("layout", type=Path)
-    command.add_argument("output", type=Path)
     command = commands.add_parser("loadable", help="copy a single-platform archive with a Docker manifest.json")
-    command.add_argument("--tag", help="repository tag the loaded image gets")
+    command.add_argument("--tag", required=True, help="repository tag the loaded image gets")
     command.add_argument("archive", type=Path)
     command.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
-        if args.command == "describe":
-            result = describe(args.archive)
-        elif args.command == "merge":
-            result = merge(args.archives, args.output, ref_name=args.ref_name)
-        elif args.command == "verify":
-            result = {"index": args.index, "children": verify(args.layout, args.index)}
-        elif args.command == "loadable":
-            result = loadable(args.archive, args.output, args.tag)
-        else:
-            result = {"archiveSha256": archive(args.layout, args.output)}
-    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError, json.JSONDecodeError) as error:
+        loadable(args.archive, args.output, args.tag)
+    except (OSError, ValueError, KeyError, TypeError, tarfile.TarError) as error:
         parser.exit(1, f"OCI layout {args.command} failed: {error}\n")
-    print(json.dumps(result, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
