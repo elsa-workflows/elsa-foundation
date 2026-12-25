@@ -24,7 +24,7 @@ MIN_COPIED_CHARACTERS = 200
 PRODUCTION = re.compile(r"^(?!(tools|samples|specs|prototypes|e2e-tests)/)([^/]+/)*?(src|studio|apps)/")
 NOT_PRODUCTION = re.compile(r"/(tests?|Migrations|[Tt]emplates|Testing)/|\.Testing/|\.Designer\.cs$|\.g\.cs$")
 MENTIONS = re.compile(r"\.(csproj|props|targets|json|razor)$|/EXTENSION_POINTS\.md$")
-NOT_MENTIONS = re.compile(r"/tests?/|/packages\.lock\.json$|^(docs|specs|prototypes)/")
+NOT_MENTIONS = re.compile(r"/tests?/|/packages\.lock\.json$|^(docs|specs|prototypes|tools)/")
 
 COMMENT = r'//[^\n]*|/\*[\s\S]*?\*/'
 LITERAL = r'"""[\s\S]*?"""|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''
@@ -40,6 +40,7 @@ METHOD = re.compile(
 EXTENSION_METHOD = re.compile(r"\(\s*this\s")
 # Found by reflection, so nothing in production names them.
 DISCOVERED = re.compile(r"\b\w*(Feature|FeatureBase|Endpoint\w*|Activity|ActivityBase|DbContext\w*|Module|Upcaster)\b"
+                        r"|\bI(Command|Event|Request)Handler\b"
                         r"|\bIEntityTypeConfiguration\b|\bIDesignTimeDbContextFactory\b|\bJsonSerializerContext\b")
 
 

@@ -36,14 +36,20 @@ class UnusedTypeTests(unittest.TestCase):
                        "essentials/tests/Sample/LonelyTests.cs": "new Lonely();\n"})
         self.assertEqual(1, len(problems(tree(), head)))
 
+    def test_a_list_of_file_names_in_a_tool_does_not_count(self):
+        lonely = "internal sealed class Lonely;\n"
+        path_map = {"tools/moves/path-map.json": '["src/Sample/Lonely.cs"]\n'}
+        self.assertEqual(1, len(problems(tree(), tree(Lonely=lonely, **path_map))))
+        self.assertEqual([], problems(tree(Lonely=lonely, **path_map), tree(Lonely=lonely)))
+
     def test_types_found_by_reflection_or_listed_as_extension_points_pass(self):
         head = tree(**{
             "SampleFeature": "public sealed class SampleFeature : FeatureBase;\n",
+            "GetOrderHandler": "internal sealed class GetOrderHandler : IRequestHandler<GetOrder, Order>;\n",
             "Orders": "[Table]\ninternal sealed class Orders;\n",
             "IHook": "public interface IHook\n{\n}\n",
             f"{ROOT}EXTENSION_POINTS.md": "Implement `IHook`.\n"})
         self.assertEqual([], problems(tree(), head))
-
 
     def test_a_type_declared_inside_a_string_passes(self):
         head = tree(Template='[Used]\nclass Template { string s = """\nclass Example\n{\n}\n"""; }\n')
