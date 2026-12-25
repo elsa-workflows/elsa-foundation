@@ -26,6 +26,7 @@
     "dispatchOutputName": "Result",
     "workflowOutputValue": "",
     "bigDataFilePath": "test-files/big-mock-data.json",
+    "recordedRequestHeader": "",
     "storedCorrelationHeader": "['Correlation-ID'][0]",
     "aliasChangedArrayLength": 3,
     "aliasChangeWarningCount": 0
