@@ -694,7 +694,8 @@ jobs:
         run: |
           dotnet pack essentials/src/Cli/Elsa.Cli -c Release -p:RestoreLockedMode=true -o "$RUNNER_TEMP/cli-package"
           cd "$RUNNER_TEMP" # The repository's NuGet.config allows no extra source.
-          dotnet tool install dotnet-elsa --tool-path elsa-cli --prerelease --add-source cli-package
+          package=$(basename cli-package/dotnet-elsa.*.nupkg .nupkg)
+          dotnet tool install dotnet-elsa --tool-path elsa-cli --version "${package#dotnet-elsa.}" --add-source cli-package
 
       - name: Migrate PostgreSQL with the tool and start each database preset
         run: |
