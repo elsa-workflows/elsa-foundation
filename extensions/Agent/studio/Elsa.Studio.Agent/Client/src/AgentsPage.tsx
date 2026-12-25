@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Bot } from "lucide-react";
-import { StudioHttpError, useOptionalAuthContext, useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, hasEffectivePermission, useOptionalAuthContext, useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioDialog, StudioDialogFooter, StudioField, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import {
   createAgent, getAgentAuthoring, listAgents, agentProviderKey, type AgentRow, type AgentAuthoring
@@ -15,7 +15,7 @@ const pageSize = 25;
 const isEnumValue = (value: string | null | undefined, expected: string) => value?.toLowerCase() === expected.toLowerCase();
 
 // Creating a definition needs the Activities Design manage permission; the server stays authoritative.
-const createPermissions = ["*", "activities/design:manage"];
+const createPermission = "activities/design:manage";
 
 /** The server answers an expired list with 410, and a cursor from another authorization with 400. */
 function loadProblem(error: unknown) {
@@ -34,7 +34,7 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
   const [authoring, setAuthoring] = useState<AgentAuthoring | null>(null);
   const [creating, setCreating] = useState(false);
   const session = useOptionalAuthContext()?.session;
-  const mayCreate = session?.status !== "authenticated" || createPermissions.some(permission => session.permissions.includes(permission));
+  const mayCreate = session?.status !== "authenticated" || hasEffectivePermission(session.permissions, createPermission);
 
   useEffect(() => {
     const handle = window.setTimeout(() => setQuery(search.trim()), 250);

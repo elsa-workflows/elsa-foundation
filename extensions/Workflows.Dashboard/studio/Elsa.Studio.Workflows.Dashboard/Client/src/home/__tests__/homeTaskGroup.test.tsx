@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { AnonymousAuthProvider, AuthProvider, useAuthContext, type AuthProviderManager, type AuthSession } from "@elsa-workflows/studio-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasEffectivePermission, HomeTaskGroup } from "../HomeTaskGroup";
+import { HomeTaskGroup } from "../HomeTaskGroup";
 import { stubApi, waitUntil } from "./testSupport";
 
 const definitionsPath = "/design/workflows/definitions?take=8";
@@ -17,21 +17,6 @@ afterEach(() => {
 });
 
 describe("Home workflow task group", () => {
-  it("mirrors the server permission wildcard, subtree, normalization, and manage-to-read rules", () => {
-    const allowsRead = (grant: string) => hasEffectivePermission([grant], "workflows/design:read");
-    expect(allowsRead("*")).toBe(true);
-    expect(allowsRead("*:read")).toBe(true);
-    expect(allowsRead("workflows/*:manage")).toBe(true);
-    expect(allowsRead("WORKFLOWS/DESIGN:MANAGE")).toBe(true);
-    expect(allowsRead("workflows/design:*")).toBe(true);
-    expect(allowsRead("workflows/design:read")).toBe(true);
-    expect(allowsRead("workflows/design:manage:create")).toBe(false);
-    expect(allowsRead(" workflows/design:read")).toBe(false);
-    expect(allowsRead("workflows//design:read")).toBe(false);
-    expect(allowsRead("workflows/design/*/read:manage")).toBe(false);
-    expect(allowsRead("workflows/design:re*ad")).toBe(false);
-  });
-
   it("opens the sole current draft by exact definition id, including beyond the eight-item preview", async () => {
     const api = stubApi();
     const records = Array.from({ length: 9 }, (_, index) => ({ id: `definition-${index + 1}`, name: `Workflow ${index + 1}` }));

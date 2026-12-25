@@ -118,7 +118,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   };
   const editPath = (name: string) => secretPath(browse, { edit: name, locationHref: location.href });
   const openEditor = (name = "") => {
-    if (tab?.isActive() !== false) window.history.replaceState(window.history.state, "", secretPath(browse, { focus: name, locationHref: location.href }));
+    if (tab?.isActive() !== false) window.history.replaceState(window.history.state, "", secretPath(browse, { locationHref: location.href }));
     if (navigate) navigate(editPath(name)); else window.location.assign(editPath(name));
   };
   const focused = useRef<string | null>(null);

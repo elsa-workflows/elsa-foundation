@@ -38,7 +38,7 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     await expect(detail.getByRole("textbox", { name: "Note" })).toHaveValue("Reviewed with keyboard");
     page.once("dialog", dialog => dialog.accept());
     await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "User tasks", exact: true }).press("Enter");
-    await expect(detail).toHaveCount(0); await expect(link).toBeFocused();
+    await expect(detail).toHaveCount(0); await expect(page.getByRole("row").filter({ has: link })).toBeFocused();
   });
 }
 

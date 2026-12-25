@@ -25,7 +25,8 @@ export function ActivityAvailabilityList({ diagnostics, catalog, draft, onChange
   /** Adds icons, descriptions and versions, and may fail to load. */
   catalog: ActivityCatalogItem[] | undefined;
   draft: AvailabilityDraft;
-  onChange(draft: AvailabilityDraft): void;
+  /** Left out for a user who may only view the settings. */
+  onChange?(draft: AvailabilityDraft): void;
 }) {
   const [search, setSearch] = useState("");
   const [offOnly, setOffOnly] = useState(false);
@@ -39,7 +40,7 @@ export function ActivityAvailabilityList({ diagnostics, catalog, draft, onChange
     && [getAvailabilityActivityName(entry), catalogByKey.get(entry.activityTypeKey ?? "")?.description, entry.activityTypeKey, entry.category].some(value => value?.toLowerCase().includes(term)));
   const available = entries.filter(entry => effective(entry).enabled).length;
   const setEnabled = (targets: ActivityAvailabilityDiagnosticEntry[], enabled: boolean) =>
-    onChange(targets.reduce((next, entry) => setRuleTargetEnabled(next, "activityTypes", getAvailabilityRuleKey(entry), enabled), draft));
+    onChange?.(targets.reduce((next, entry) => setRuleTargetEnabled(next, "activityTypes", getAvailabilityRuleKey(entry), enabled), draft));
 
   return <StudioPageSection title="Activities" description={`${available} of ${entries.length} available`}>
     <div className="activity-availability-filters">
@@ -49,7 +50,7 @@ export function ActivityAvailabilityList({ diagnostics, catalog, draft, onChange
     </div>
     {shown.length === 0 ? <p role="status">{entries.length === 0 ? "No activities are installed." : "No activities match."}</p> : null}
     {groupAvailabilityEntriesByCategory(shown).map(group => {
-      const changeable = group.entries.filter(entry => !effective(entry).lockedBy);
+      const changeable = group.entries.filter(entry => onChange && !effective(entry).lockedBy);
       const on = changeable.filter(entry => effective(entry).enabled).length;
       const title = `${group.category} (${group.entries.length})`;
       return <section key={group.category} className="activity-availability-group" aria-label={group.category}>
@@ -58,16 +59,17 @@ export function ActivityAvailabilityList({ diagnostics, catalog, draft, onChange
             onChange={() => setEnabled(changeable, on < changeable.length)} />
           : title}</header>
         {group.entries.map(entry => <ActivityRow key={`${entry.activityTypeKey}|${entry.activityDefinitionId}`} entry={entry}
-          availability={effective(entry)} catalogItem={catalogByKey.get(entry.activityTypeKey ?? "")} onChange={enabled => setEnabled([entry], enabled)} />)}
+          availability={effective(entry)} catalogItem={catalogByKey.get(entry.activityTypeKey ?? "")} readOnly={!onChange} onChange={enabled => setEnabled([entry], enabled)} />)}
       </section>;
     })}
   </StudioPageSection>;
 }
 
-function ActivityRow({ entry, availability, catalogItem, onChange }: {
+function ActivityRow({ entry, availability, catalogItem, readOnly, onChange }: {
   entry: ActivityAvailabilityDiagnosticEntry;
   availability: EffectiveActivityAvailability;
   catalogItem: ActivityCatalogItem | undefined;
+  readOnly: boolean;
   onChange(enabled: boolean): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -77,7 +79,7 @@ function ActivityRow({ entry, availability, catalogItem, onChange }: {
   const inputs = getArgumentNames(catalogItem?.inputs);
   const outputs = getArgumentNames(catalogItem?.outputs);
   return <div className="activity-availability-row">
-    <StudioCheckboxField checked={availability.enabled} disabled={availability.lockedBy !== null} onChange={onChange} label={<>
+    <StudioCheckboxField checked={availability.enabled} disabled={readOnly || availability.lockedBy !== null} onChange={onChange} label={<>
       <span className="wf-activity-icon" data-icon={icon} aria-hidden="true">{renderActivityIcon(icon, "activity")}</span>{name}
     </>} />
     {availability.lockedBy === "host-baseline" ? <StatusChip>Blocked by the server</StatusChip> : null}
