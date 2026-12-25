@@ -92,7 +92,6 @@ public sealed class DependencyMapTests
     [InlineData("essentials/src/Workflows/Runtime/Publications/Services/Foo.cs", "Elsa.Workflows.Runtime.Publications")]
     [InlineData("essentials/src/Workflows/Runtime/Elsa.Workflows.RuntimeExtras/Foo.cs", null)]
     [InlineData("essentials/src/Workflows/Foo.cs", null)]
-    [InlineData("essentials/tests/Directory.Build.props", null)]
     public void A_path_is_owned_by_the_longest_matching_project_directory(string path, string? expected) =>
         Assert.Equal(expected, OwningProject(path)?.Name);
 

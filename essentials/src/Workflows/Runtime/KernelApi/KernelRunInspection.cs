@@ -138,7 +138,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         if (executable.WorkflowVariables.Count == 0 && executable.InputContract is not { Inputs.Count: > 0 }) return NothingToProtect;
         try
         {
-            return NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All with { StorageDrivers = drivers.DriverKeys.ToHashSet() }, definition: null, activities).Recordable?.Value;
+            return NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All with { HasStorageDriver = drivers.Contains }, definition: null, activities).Recordable?.Value;
         }
         catch (NativeMappingRefusedException)
         {

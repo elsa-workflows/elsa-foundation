@@ -14,7 +14,9 @@ internal sealed class RuntimeKernelExecutablePinEntityConfiguration : IEntityTyp
         builder.Property(row => row.ScopeKey).IsRequired();
         builder.Property(row => row.ScopeKeyHash).HasMaxLength(64).IsRequired();
         builder.Property(row => row.Fingerprint).HasMaxLength(64).IsRequired();
+        builder.Property(row => row.ArtifactIdHash).HasMaxLength(64).IsRequired();
         builder.Property(row => row.SchemaVersion).HasMaxLength(32).IsRequired();
+        builder.HasIndex(row => new { row.ScopeKeyHash, row.ArtifactIdHash }).HasDatabaseName("IX_KernelExecutablePin_Artifact");
         builder.HasIndex(row => new { row.ScopeKeyHash, row.Id }).HasDatabaseName("IX_KernelExecutablePin_Open");
         builder.HasIndex(row => new { row.ScopeKeyHash, row.InsertionOrdinal }).HasDatabaseName("IX_KernelExecutablePin_Scan");
     }

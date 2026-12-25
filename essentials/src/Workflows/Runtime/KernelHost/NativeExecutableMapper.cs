@@ -183,7 +183,7 @@ public static partial class NativeExecutableMapper
     {
         var missing = executable.StorageDriverRequirements.Select(requirement => requirement.DriverKey).FirstOrDefault(driver =>
             driver is not (WellKnownRuntimeDurableValueStorageDrivers.Json or WellKnownRuntimeDurableValueStorageDrivers.Memory) &&
-            !capabilities.StorageDrivers.Contains(driver));
+            !capabilities.HasStorageDriver(driver));
         if (missing is not null)
             throw NativeMappingRefusedException.Registration(executable.RootActivity.ExecutableNodeId,
                 $"This host has no storage driver '{missing}', which the workflow stores values with. Register one under that key, or republish the workflow with another.");

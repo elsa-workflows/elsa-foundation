@@ -19,6 +19,8 @@ public sealed class WorkflowActivationSlotEntity
     public string? ActiveActivationIdHash { get; set; }
     public string? ActiveActivationIdOrderKey { get; set; }
     public string ActiveActivationUniquenessKey { get; set; } = null!;
+    /// <summary>The executable that was last unpublished from this slot; restoring the slot needs it.</summary>
+    public string? UnpublishedArtifactIdHash { get; set; }
     public string? SourceKind { get; set; }
     public string? SourceId { get; set; }
     public long UpdatedAtUtcTicks { get; set; }

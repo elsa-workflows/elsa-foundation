@@ -18,7 +18,7 @@ export function initialize(host: StudioModuleHostContext): StudioModuleInstance 
   ],
   register(api) {
    api.navigation.add(backendNavigation);
-   api.routes.add({id:"backends",path:"/settings/backends",label:"Backends",component:({navigate})=><BackendsPage connections={connections} navigate={navigate} featureManagementAvailable={api.routes.list({includeUnavailable:true}).some(route=>route.id==="feature-management")} />});
+   api.routes.add({id:"backends",path:"/settings/backends",label:"Backends",component:({navigate})=><BackendsPage connections={connections} navigate={navigate} notifications={api.notifications} featureManagementAvailable={api.routes.list({includeUnavailable:true}).some(route=>route.id==="feature-management")} />});
   }
  };
 }

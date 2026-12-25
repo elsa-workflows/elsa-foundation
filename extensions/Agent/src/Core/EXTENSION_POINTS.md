@@ -6,8 +6,8 @@ no caller until a runtime exists.
 
 ## Model providers
 
-[`IAgentModelCapabilitiesSource`](Contracts/IAgentModelCapabilitiesSource.cs) owns authoring
-metadata; [`IAgentModelClientFactory`](Contracts/IAgentModelClientFactory.cs) owns runtime
+[`IAgentModelCapabilitiesSource`](IAgentModelCapabilitiesSource.cs) owns authoring
+metadata; [`IAgentModelClientFactory`](IAgentModelClientFactory.cs) owns runtime
 client creation. Register scoped implementations through DI, keyed by their exact `ProviderKey`. Each
 operation requires exactly one matching owner of its own port; duplicates and missing owners are refusals.
 A provider can implement both ports, while authoring-only and runtime-only hosts register only what they consume.

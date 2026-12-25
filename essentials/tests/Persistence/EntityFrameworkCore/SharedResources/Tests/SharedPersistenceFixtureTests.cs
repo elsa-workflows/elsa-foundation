@@ -268,7 +268,7 @@ public sealed class SharedPersistenceFixtureTests(PostgreSqlTargetFixture target
                 (SELECT count(*) > 0 FROM "__EFMigrationsHistory_ElsaRuntime"),
                 to_regclass('public.elsa_runtime_workflow_executable') IS NOT NULL,
                 to_regclass('public.elsa_runtime_workflow_test_scope') IS NOT NULL,
-                to_regclass('public.elsa_runtime_standalone_triggers') IS NOT NULL
+                to_regclass('public.elsa_runtime_standalone_trigger') IS NOT NULL
             """;
         await using var reader = await command.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());

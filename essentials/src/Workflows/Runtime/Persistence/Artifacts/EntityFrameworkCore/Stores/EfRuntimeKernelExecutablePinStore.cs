@@ -451,7 +451,8 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
     private RuntimeKernelExecutablePinEntity Create(RuntimeKernelExecutablePin pin) => new()
     {
         Id = Identity(pin), ScopeKey = Encode(pin.Scope.Value), ScopeKeyHash = Hash(pin.Scope.Value),
-        Fingerprint = Fingerprint(pin), ArtifactId = Encode(pin.Executable.ArtifactId), ContentJson = RuntimeArtifactJson.Serialize(pin),
+        Fingerprint = Fingerprint(pin), ArtifactId = Encode(pin.Executable.ArtifactId),
+        ArtifactIdHash = Hash(pin.Executable.ArtifactId), ContentJson = RuntimeArtifactJson.Serialize(pin),
         SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeKernelExecutablePinEfModule.SchemaFamily,
             RuntimeKernelExecutablePinEfModule.SchemaVersion)
     };
@@ -469,7 +470,8 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         CheckEnvelope(row, scope);
         var pin = RuntimeArtifactJson.Deserialize<RuntimeKernelExecutablePin>(row.ContentJson);
         Validate(pin, scope);
-        if (row.Id != Identity(pin) || row.Fingerprint != Fingerprint(pin) || row.ArtifactId != Encode(pin.Executable.ArtifactId)) throw InvalidPin();
+        if (row.Id != Identity(pin) || row.Fingerprint != Fingerprint(pin) || row.ArtifactId != Encode(pin.Executable.ArtifactId) ||
+            row.ArtifactIdHash != Hash(pin.Executable.ArtifactId)) throw InvalidPin();
         return pin;
     }
 

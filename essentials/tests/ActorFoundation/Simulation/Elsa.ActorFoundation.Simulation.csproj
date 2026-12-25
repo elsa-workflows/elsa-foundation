@@ -4,7 +4,6 @@
     <RootNamespace>Kernel.Sim</RootNamespace>
     <AssemblyName>Kernel.Sim</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <IsPackable>false</IsPackable>
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>

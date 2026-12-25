@@ -422,7 +422,7 @@ public sealed partial class StandaloneTriggerStoreTests
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("elsa_runtime_trigger_mutations", StringComparison.Ordinal) &&
+            if (command.CommandText.Contains("elsa_runtime_trigger_mutation", StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref _held, 1) == 0)
             {
                 Entered.TrySetResult();

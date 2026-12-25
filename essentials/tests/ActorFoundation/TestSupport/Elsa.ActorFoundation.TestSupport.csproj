@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <IsPackable>false</IsPackable>
-  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/ActorFoundation/Contracts/Elsa.ActorFoundation.Contracts.csproj" />
   </ItemGroup>

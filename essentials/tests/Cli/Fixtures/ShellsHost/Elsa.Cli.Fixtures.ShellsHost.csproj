@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
     <Description>
       A host that carries shell configuration beside its build output, which is what the per-feature
       provider-agreement check reads (spec 171 FR-035). It references the module projects whose features

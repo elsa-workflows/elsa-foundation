@@ -8,7 +8,7 @@ internal sealed class StandaloneTriggerConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<StandaloneTriggerEntity> b)
     {
-        b.ToTable("elsa_runtime_standalone_triggers");
+        b.ToTable("elsa_runtime_standalone_trigger");
         b.HasKey(row => row.Id);
         b.Property(row => row.Id).HasMaxLength(64);
         b.Property(row => row.ScopeKey).IsRequired();
@@ -31,7 +31,7 @@ internal sealed class TriggerSubscriptionConfiguration : IEntityTypeConfiguratio
 {
     public void Configure(EntityTypeBuilder<TriggerSubscriptionEntity> b)
     {
-        b.ToTable("elsa_runtime_trigger_subscriptions");
+        b.ToTable("elsa_runtime_trigger_subscription");
         b.HasKey(row => row.Id);
         b.Property(row => row.Id).HasMaxLength(64);
         b.Property(row => row.ScopeKey).IsRequired();
@@ -57,7 +57,7 @@ internal sealed class TriggerMutationConfiguration : IEntityTypeConfiguration<Tr
 {
     public void Configure(EntityTypeBuilder<TriggerMutationEntity> b)
     {
-        b.ToTable("elsa_runtime_trigger_mutations");
+        b.ToTable("elsa_runtime_trigger_mutation");
         b.HasKey(row => row.Id);
         b.Property(row => row.Id).HasMaxLength(64);
         b.Property(row => row.ScopeKey).IsRequired();

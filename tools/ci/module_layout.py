@@ -18,7 +18,7 @@ from new_mess import COMMENT_OR_LITERAL, blank, blobs, is_production, moves, rea
 TYPE_FOLDERS = {"Models", "Services", "Contracts", "Helpers", "Extensions", "Requests", "Endpoints"}
 # Puts the modules together into one package for apps, so it may reference them. It moves next to hosts/ in the freeze.
 COMPOSITION = "extensions/Hosting/"
-MODULE = re.compile(r"^(?:essentials/src|extensions)/[^/]+/")
+MODULE = re.compile(r"^(?!server/|studio/)(?:[^/]+/src|[^/]+)/[^/]+/")
 NAMESPACE = re.compile(r"^namespace\s+([\w.]+)", re.MULTILINE)
 USING = re.compile(r"^using\s+(?:static\s+)?([\w.]+);", re.MULTILINE)
 ROOT_NAMESPACE = re.compile(r"<RootNamespace>\s*([\w.]+)\s*</RootNamespace>")
@@ -43,7 +43,6 @@ class Layout:
         self.projects = {path: text for path, text in texts.items() if path.endswith(".csproj")}
         self.catalogs = "\n".join(text for path, text in texts.items() if path.endswith("EXTENSION_POINTS.md"))
         self.project_folders = {str(PurePosixPath(path).parent): path for path in self.projects}
-        self.old_modules = {module_of(path) for path in self.sources if type_folder(path)}
         self.subtypes = subtypes(self.sources)
         self.slices = {str(PurePosixPath(path).parent) for path in self.sources if path.endswith("Endpoint.cs")}
 
@@ -119,9 +118,11 @@ def type_folder(path: str) -> str | None:
 
 def find_problems(base: Layout, head: Layout, moved: dict[str, str]) -> list[tuple[str, str]]:
     problems = []
+    old_modules = {module_of(path) for path in head.sources if type_folder(path) and type_folder(moved.get(path, path))
+                   and moved.get(path, path) in base.sources}
     for path in sorted(head.sources):
         module = module_of(path)
-        if module is None or module in base.old_modules & head.old_modules:
+        if module is None or module in old_modules:
             continue
         if folder := type_folder(path):
             problems.append((path, f"{folder}/ is named after a kind of type. Name the folder after what the code does."))
@@ -141,7 +142,8 @@ def find_problems(base: Layout, head: Layout, moved: dict[str, str]) -> list[tup
 def check_source(base: Layout, head: Layout, before: str, path: str, problems: list[tuple[str, str]]) -> None:
     folder = PurePosixPath(path).parent
     expected, actual = head.expected_namespace(folder), head.namespace(path)
-    unchanged = before == path and path in base.sources and base.namespace(path) == actual
+    unchanged = (before in base.sources and base.namespace(before) == actual
+                 and base.expected_namespace(PurePosixPath(before).parent) == expected)
     if expected and actual and actual != expected and not unchanged:
         problems.append((path, f"The namespace is {actual}, but the folder says {expected}."))
     if str(folder) not in head.slices:

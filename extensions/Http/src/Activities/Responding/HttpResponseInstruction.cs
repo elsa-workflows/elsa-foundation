@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Elsa.Activities.Http.Responding;
 
 /// <summary>
-/// The atomic HTTP response instruction returned by <see cref="Activities.WriteHttpResponse"/>.
+/// The atomic HTTP response instruction returned by <see cref="WriteHttpResponse"/>.
 /// </summary>
 /// <remarks>The runtime persists this value as the activity completion result. Live HTTP delivery, when present,
 /// uses this same value and does not create a second workflow-data channel.</remarks>

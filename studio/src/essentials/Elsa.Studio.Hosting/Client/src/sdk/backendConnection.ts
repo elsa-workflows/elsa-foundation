@@ -96,8 +96,16 @@ export class StudioBackendConnection implements StudioManagedBackendSession {
   }
 }
 
+/** Why a backend could not be reached, in words for the user. Never repeats what the server sent, which can be anything. */
 export function studioConnectionError(error: unknown): string {
-  if (error instanceof StudioHttpError && error.status === 401) return "Sign in to this backend to discover its capabilities.";
-  if (error instanceof StudioHttpError && error.status === 403) return "You do not have permission to discover this backend's capabilities.";
+  if (error instanceof StudioHttpError) {
+    if (error.status === 401) return "Sign in to use this backend.";
+    if (error.status === 403) return "You don't have permission to use this backend.";
+    if (error.status >= 500) return "The server answered with an error. Try again later, or look in its log.";
+    // A web server without Elsa answers 404, or 200 with a page of its own.
+    return "There is no Elsa server at this address.";
+  }
+  // What fetch throws without an answer; its own text differs per browser.
+  if (error instanceof TypeError) return "The server did not answer. Check that it is running and that you are connected.";
   return error instanceof Error ? error.message : "The backend could not be reached.";
 }

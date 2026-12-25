@@ -2,7 +2,6 @@
   <PropertyGroup>
     <RootNamespace>Kernel.Store.Conformance</RootNamespace>
     <AssemblyName>Kernel.Store.Conformance</AssemblyName>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../TestSupport/Elsa.ActorFoundation.TestSupport.csproj" />

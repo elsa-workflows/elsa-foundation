@@ -3,7 +3,6 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Kernel.Ef.Conformance</RootNamespace>
     <AssemblyName>Kernel.Ef.Conformance</AssemblyName>
-    <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);EF1002</NoWarn>
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <!-- ENGINES.md E2: Microsoft.Data.SqlClient refuses to open a connection in invariant-globalization mode. -->

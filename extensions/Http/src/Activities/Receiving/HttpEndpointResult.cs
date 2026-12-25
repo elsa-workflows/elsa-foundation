@@ -3,7 +3,7 @@ using Elsa.Primitives.Models;
 
 namespace Elsa.Activities.Http.Receiving;
 
-/// <summary>The atomic, persistable value returned by <see cref="Activities.HttpEndpoint"/>.</summary>
+/// <summary>The atomic, persistable value returned by <see cref="HttpEndpoint"/>.</summary>
 public sealed record HttpEndpointResult(
     [property: Output(Key = "Request", Path = "request")] HttpRequestModel Request,
     [property: Output(Key = "RouteData", Path = "routeData")] IReadOnlyDictionary<string, string> RouteData,

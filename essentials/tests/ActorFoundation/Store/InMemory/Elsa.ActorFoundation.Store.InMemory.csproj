@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <IsPackable>false</IsPackable>
     <AssemblyName>Kernel.Foundation.InMemory</AssemblyName>
     <RootNamespace>Kernel.Foundation.InMemory</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>

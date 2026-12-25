@@ -48,8 +48,6 @@ public sealed class VersionLineOwnershipGuardTests
 
         var scannedSet = scanned.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Assert.Contains(Path.GetFullPath(Path.Join(RepoRoot, "essentials", "tests", "Directory.Build.props")), scannedSet);
-
         var missingProjects = ProjectGraph.ElsaProjectPaths(RepoRoot)
             .Select(Path.GetFullPath)
             .Where(path => !scannedSet.Contains(path))

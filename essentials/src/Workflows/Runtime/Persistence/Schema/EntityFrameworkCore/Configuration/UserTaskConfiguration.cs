@@ -8,7 +8,7 @@ internal sealed class UserTaskConfiguration : IEntityTypeConfiguration<UserTaskE
 {
     public void Configure(EntityTypeBuilder<UserTaskEntity> b)
     {
-        b.ToTable("UserTasks"); b.HasKey(x => x.Id);
+        b.ToTable("elsa_runtime_user_task"); b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasMaxLength(64);
         b.Property(x => x.ScopeHash).HasMaxLength(64);
         b.Property(x => x.ScopeKey).HasMaxLength(2048);
@@ -38,7 +38,7 @@ internal sealed class UserTaskFormConfiguration : IEntityTypeConfiguration<UserT
 {
     public void Configure(EntityTypeBuilder<UserTaskFormEntity> b)
     {
-        b.ToTable("UserTaskForms"); b.HasKey(x => x.Id);
+        b.ToTable("elsa_runtime_user_task_form"); b.HasKey(x => x.Id);
         b.Property(x => x.Id).HasMaxLength(64);
         b.Property(x => x.ScopeHash).HasMaxLength(64);
         b.Property(x => x.ScopeKey).HasMaxLength(2048);

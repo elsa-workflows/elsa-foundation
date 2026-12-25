@@ -35,7 +35,7 @@ The separate `Acme.Home.Weaver` package contributes `WidgetContextSource`, `Widg
 
 `Acme.Home.Studio` uses the public SDK for the Home widget, settings route, context, prompt/tool declarations and review/result rendering. `Acme.Weaver.ProtocolFixtures` separately implements the public Copilot and Anthropic client factories. Both adapter artifacts are installed in the common baseline, and exactly one provider feature/profile is enabled at a time. The protocol fixture neither references the resource package nor interprets its payload; the real provider adapters and generic engine execute the journeys.
 
-These external packages are qualification fixtures, not shipped product modules. The M1 baseline's packed external tests comprised 78 resource and 21 protocol cases. The #3440 size extension preserves those 78 and adds 45 resource cases: compiled discovery and packed execution match all 123 in component qualification, with the separate Studio author typechecked/built/packed against the retained SDK. Its probe has 166 passing component checks, including distinct automatic SSE and reviewed HTTP receipt paths and exact preflight request provenance. This component evidence reuses source-bound product archives; final #3440 qualification is the complete package witness described below, and `qualify_autonomy.py` remains diagnostic. The [Weaver catalog](../../../Extensions/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md) indexes their public seams; the [canonical M1 contract and preview migration](../../../specs/1018-weaver-module-contributions/contracts/contributions.md) own generic API meanings, removed surfaces and the supported workflow subset.
+These external packages are qualification fixtures, not shipped product modules. The M1 baseline's packed external tests comprised 78 resource and 21 protocol cases. The #3440 size extension preserves those 78 and adds 45 resource cases: compiled discovery and packed execution match all 123 in component qualification, with the separate Studio author typechecked/built/packed against the retained SDK. Its probe has 166 passing component checks, including distinct automatic SSE and reviewed HTTP receipt paths and exact preflight request provenance. This component evidence reuses source-bound product archives; final #3440 qualification is the complete package witness described below, and `qualify_autonomy.py` remains diagnostic. The [Weaver catalog](../../../extensions/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md) indexes their public seams; the [canonical M1 contract and preview migration](../../../specs/1018-weaver-module-contributions/contracts/contributions.md) own generic API meanings, removed surfaces and the supported workflow subset.
 
 ## Evidence and control boundaries
 
@@ -59,7 +59,7 @@ never retried automatically. The original M1 cases and their recognized Failed c
 mandatory. This evidence is deterministic provider-protocol qualification, not a live-provider claim.
 
 Modules link tools to their exact disclosure source and own `AdmitDisclosureAsync`; see the
-[Weaver catalog](../../../Extensions/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md#context-and-result-disclosure-3439-under-qualification).
+[Weaver catalog](../../../extensions/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md#context-and-result-disclosure-3439-under-qualification).
 Session stores must preserve complete journal provenance before a result can be sent to a provider.
 
 ## Established-session autonomy (#3440)

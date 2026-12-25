@@ -44,8 +44,8 @@ Nothing throws for input or catalog content. Every cause is a diagnostic:
 - `ELS3-BEHAVIOUR-*` warnings mean it converts, but Elsa 4 behaves differently at run time;
 - `VF-IMP-*` are value-flow errors;
 - `ELS3-VARIABLE-TYPE-UNREGISTERED` (an info) names a variable's custom type that Elsa 4 does not register (#5666);
-- `ELS3-MEMORY-STORAGE-UNSUPPORTED` (an error) names a variable, input or output on Elsa 3's Memory storage driver, and
-  `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` (an error) one on a custom driver;
+- `ELS3-STORAGE-DRIVER-REQUIRED` (an info) names a variable, input or output on a custom Elsa 3 storage driver, which the
+  Elsa 4 host must register;
 - `ELS3-BEHAVIOUR-OBJECT-AS-TEXT` (a warning) is a script that turns a value into text when the value can be a JSON
   object (#6676). `ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER` (a warning) is a Liquid template that reads a member of an uploaded
   file, which was nothing in Elsa 3's Liquid;
@@ -211,15 +211,13 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   `ObjectDictionary[]`) gets none, and neither do Elsa 3's JSON types (`JsonElement`, `JsonNode`, `JsonObject`,
   `JsonArray`, `ExpandoObject`), which Any holds faithfully.
 
-  Elsa 4 keeps workflow and container variables, inputs and outputs with the workflow instance (`elsa.json`), reusable
-  workflow or not. The default `WorkflowInstanceStorageDriver` and the
-  obsolete `WorkflowStorageDriver` kept the value with the instance too, so they convert silently. The Memory driver
-  never persisted the value and Elsa 4 persists every one, so it is refused with `ELS3-MEMORY-STORAGE-UNSUPPORTED`. Any
-  other driver kept the value outside the instance and is refused with `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED`. Both
-  carry `VariableName`, `InputName` or `OutputName` and `StorageDriverType` (the trimmed Elsa 3 driver type) as
-  metadata, plus `ComponentKind` (`storage-driver`) and `ComponentName` (the same type) for the migration report's
-  component inventory. What to do instead is the migrator's choice:
-  [Elsa 3 storage drivers](../../../../docs/migration/elsa3-storage-drivers.md) walks through it.
+  Workflow and container variables, inputs and outputs keep their storage, reusable workflow or not. The default
+  `WorkflowInstanceStorageDriver` and the obsolete `WorkflowStorageDriver` become the default storage, with the workflow
+  instance. The Memory driver becomes `elsa.memory`: both lose the value when the workflow waits, and start again from the
+  declared default. Any other driver keeps its type name, without the assembly, as the key of the driver that the Elsa 4
+  host must register, reported as `ELS3-STORAGE-DRIVER-REQUIRED`. The finding carries `VariableName`, `InputName` or
+  `OutputName`, `StorageDriverType` (the trimmed Elsa 3 driver type) and `ComponentName` (the key) as metadata.
+  [Elsa 3 storage drivers](../../../../docs/migration/elsa3-storage-drivers.md) shows how to port one.
 
   An uploaded-file type (`FormFile`, `IFormFile`, any namespace) converts to Elsa 4's `File` kind, and a list or array
   of one (`FormFile[]`, `List<IFormFile>`, the array flag, a CLR `List`1[[…IFormFile…]]`) to a `File` list or array

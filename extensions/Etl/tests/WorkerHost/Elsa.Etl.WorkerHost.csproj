@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <!-- The fixture host selects the existing SQLite provider; the persistence module is provider-neutral. -->
