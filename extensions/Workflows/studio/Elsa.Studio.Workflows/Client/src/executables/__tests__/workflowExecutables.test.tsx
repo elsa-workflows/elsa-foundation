@@ -76,12 +76,12 @@ describe("WorkflowExecutables", () => {
 
     expect(listExecutables).toHaveBeenCalledTimes(3);
     expect(listExecutables).toHaveBeenLastCalledWith(expect.anything(), { scope: "all", includeRetired: false });
-    expect(refresh.disabled).toBe(true);
+    expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(container.querySelector('[role="table"]')).toBe(table);
     expect(container.textContent).toContain("Page 2 of");
     resolveRefresh(items);
     await flushAsyncUpdates();
-    expect(refresh.disabled).toBe(false);
+    expect(refresh.getAttribute("aria-disabled")).toBeNull();
     expect(scope.value).toBe("all");
     expect(container.textContent).toContain("Page 2 of");
     expect(onFilterChange).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe("WorkflowExecutables", () => {
     await flushAsyncUpdates();
     expect(container.textContent).toContain("Access denied");
     expect(container.querySelector('[role="table"]')).toBeNull();
-    expect(refresh.disabled).toBe(false);
+    expect(refresh.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("shows a name-loading state before name filters can match, then exposes source metadata", async () => {
