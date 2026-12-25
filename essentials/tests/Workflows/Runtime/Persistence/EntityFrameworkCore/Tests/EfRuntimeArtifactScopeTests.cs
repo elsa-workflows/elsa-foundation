@@ -1042,7 +1042,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var database = await Database.CreateFileAsync();
         await using var winner = database.Open("tenant-a");
         var candidate = Executable("coordination-read-race-artifact");
-        var interleaving = new BeforeExecutableCoordinationRead(
+        var interleaving = new BeforeTableRead(RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName,
             () => winner.Executable.SaveAsync(candidate).AsTask());
         await using var contender = database.Open("tenant-a", interleaving);
 
@@ -1083,7 +1083,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await current.Executable.SaveAsync(candidate);
         var originalIncarnation = await current.Context.WorkflowExecutables
             .AsNoTracking().Select(row => row.IncarnationId).SingleAsync();
-        var interleaving = new BeforeExecutableCoordinationRead(async () =>
+        var interleaving = new BeforeTableRead(RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName, async () =>
         {
             Assert.True(await current.Executable.DeleteAsync(candidate.Identity.ArtifactId));
             await current.Executable.SaveAsync(candidate);

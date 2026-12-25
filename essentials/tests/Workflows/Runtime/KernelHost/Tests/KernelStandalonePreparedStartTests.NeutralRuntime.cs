@@ -18,6 +18,7 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.Persistence;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
@@ -102,6 +103,9 @@ public sealed partial class KernelStandalonePreparedStartTests
                 Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, SourceId(waitsSignal), token));
                 var replacement = await PublishAsync(services, current, activation.Revision, clock.GetUtcNow(), token);
                 Assert.NotEqual(activation.ActiveActivationId, replacement.ActiveActivationId);
+                // No published version needs the first executable any more. The accepted delivery does: it starts in the next host.
+                clock.Advance(TimeSpan.FromMinutes(6));
+                Assert.Equal((0, null), await services.GetRequiredService<IUnusedRuntimeData>().DeleteExecutablesAsync(null, 100, token));
             }
 
             await using (var host = OpenHost())

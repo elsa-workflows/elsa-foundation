@@ -39,6 +39,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
     private readonly RuntimeDbContext _context;
     private readonly IPersistenceAccessContextAccessor _accessContextAccessor;
     private readonly TimeProvider _timeProvider;
+    private readonly EfWorkflowExecutableStore _executables;
     private readonly EfWorkflowActivationAuthority _authority;
     private readonly EfWorkflowTriggerBindingStore _bindings;
     private readonly EfRecurringTriggerScheduleStore? _schedules;
@@ -81,6 +82,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
         _schedules = recurringScheduleStore is null ? null : Shared(recurringScheduleStore as EfRecurringTriggerScheduleStore, recurringScheduleStore, store => store.Context);
         _accessContextAccessor = accessContextAccessor ?? throw new ArgumentNullException(nameof(accessContextAccessor));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _executables = new(_context, _accessContextAccessor, _timeProvider);
     }
 
     private readonly IWorkflowActivationRouteGuard? _routeGuard;
@@ -104,6 +106,9 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 if (replaced is not null)
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(replaced), current => RetireReplaced(current, request.UpdatedAt), cancellationToken);
                 var protectedArtifact = await StageProtectAsync(scope, request.ActivationId, cancellationToken);
+                // The caller's lease can have run out, and then the cleanup may have deleted the executable.
+                if (protectedArtifact is not null && !await _executables.StageNeededAsync(protectedArtifact, cancellationToken))
+                    throw new InvalidOperationException($"Executable '{protectedArtifact}' of activation '{request.ActivationId}' is no longer stored.");
                 if (replaced is not null)
                     await StageSupersedeAsync(scope, replaced, transition.Slot.SlotId, protectedArtifact, cancellationToken);
                 var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);

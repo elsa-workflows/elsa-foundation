@@ -587,16 +587,20 @@ internal static partial class WorkflowActivationCrashRepairContract
         public WorkflowActivationCoordinator Coordinator { get; }
         public RecordingLogger<WorkflowActivationCoordinator> Log { get; } = new();
 
-        public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default) =>
-            await Coordinator.ActivateAsync(
+        public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default)
+        {
+            var executable = Executable(artifactId);
+            await Stores.Executables.SaveAsync(executable, CancellationToken.None);
+            return await Coordinator.ActivateAsync(
                 new WorkflowActivationCommand(
-                    Executable(artifactId),
+                    executable,
                     Reference(artifactId),
                     SlotName,
                     activationId,
                     WorkflowActivationSource.Publishing,
                     await RevisionAsync()),
                 cancellationToken);
+        }
 
         public async Task<WorkflowActivationResult> DeactivateAsync(string artifactId) =>
             await Coordinator.DeactivateAsync(new WorkflowDeactivationCommand(
@@ -614,6 +618,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         /// <summary>What an activation has written before it reaches its switch.</summary>
         public async Task PrepareCandidateAsync(string activationId, string artifactId)
         {
+            await Stores.Executables.SaveAsync(Executable(artifactId));
             await Stores.References.SaveAsync(Reference(artifactId) with
             {
                 SourceReferenceId = WorkflowActivationReferenceIdentity.Create(activationId),

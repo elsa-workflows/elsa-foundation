@@ -121,9 +121,12 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync
         });
-        bool recordCompletion;
+        bool recordCompletion, storesRuntimeData;
         await using (var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope))
+        {
             recordCompletion = runtime.ServiceProvider.GetRequiredService<PersistenceModeOptions>().RecordCompletion;
+            storesRuntimeData = runtime.ServiceProvider.GetService<IUnusedRuntimeData>() is not null;
+        }
         InlineRootRequests inline = new(tenant, WorkflowActor.ActorType, MatchesInlineMaterial, protection.ProtectHeldStartAsync,
             testTenant, status => !recordCompletion && status == ActorStatus.Finished)
         {
@@ -159,6 +162,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         if (Foundation.Reads is IActorCommittedRetirementReads retirements)
             maintenance.Add(Task.Run(() => new RegisteredWaitAcknowledgmentCleanup(scopes, persistenceScope, tenant, retirements,
                 logs.CreateLogger<RegisteredWaitAcknowledgmentCleanup>()).RunAsync(maintenanceToken)));
+        if (storesRuntimeData)
+            maintenance.Add(Task.Run(() => new UnusedRuntimeDataCleanup(scopes, persistenceScope, clock,
+                logs.CreateLogger<UnusedRuntimeDataCleanup>()).RunAsync(maintenanceToken)));
         if (Foundation.Reads is IActorRecordedValues recordedValues)
             maintenance.Add(Task.Run(() => ExpireRecordedValuesAsync(recordedValues, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)

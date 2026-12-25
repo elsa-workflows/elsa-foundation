@@ -173,9 +173,12 @@ public sealed class RestorePublicationSlotRequestHandler(
         if (slot.ActiveActivationId is not null)
             return slot;
 
+        // An active record of an empty slot is the version that an interrupted unpublish withdrew last. The executable of
+        // an earlier version may be deleted already.
         var prior = (await publicationStore.ListBySlotAsync(slot.SlotId, cancellationToken))
-            .Where(publication => publication.Status == PublicationStatus.Retired)
-            .OrderByDescending(publication => publication.RetiredAt ?? publication.CreatedAt)
+            .Where(publication => publication.Status is PublicationStatus.Retired or PublicationStatus.Active)
+            .OrderByDescending(publication => publication.Status == PublicationStatus.Active)
+            .ThenByDescending(publication => publication.RetiredAt ?? publication.ActivatedAt ?? publication.CreatedAt)
             .ThenByDescending(publication => publication.PublicationId, StringComparer.Ordinal)
             .FirstOrDefault()
             ?? throw new PublicationSlotNotFoundException($"Publication slot '{request.SlotName}' has no retired publication to restore.");
@@ -240,6 +243,13 @@ public sealed class RestorePublicationSlotRequestHandler(
             throw new PublicationActivationException(activation.Failure);
         }
 
+        // The slot was still empty when this activation took it, so the interrupted unpublish can be finished now.
+        if (prior.Status == PublicationStatus.Active)
+        {
+            await PublicationRecordRetirement.RetireAsync(publicationStore, prior, now, cancellationToken);
+            if (priorReference is not null)
+                await sourceReferenceStore.RetireAsync(priorReference.SourceReferenceId, now, "publication-unpublished", cancellationToken);
+        }
         return activation.Slot;
     }
 }
