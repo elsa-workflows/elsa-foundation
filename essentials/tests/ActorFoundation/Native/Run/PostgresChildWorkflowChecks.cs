@@ -256,7 +256,7 @@ internal static class PostgresChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
-            await ParentReferenceReadChecks.VerifyEquivalenceAsync(postgres: true, db, Check, token);
+            await ParentReferenceReadChecks.VerifyEquivalenceAsync(db, Check, token);
             await successor.StopAsync(token);
             Check(service.LastError is null && successor.LastError is null, "both owners stopped and ran without fault");
         }
@@ -299,7 +299,7 @@ internal static class PostgresChildWorkflowChecks
             var refusedRecovery = Json.Write(new { Outcome = "refused", Operation = "recover-creator", Reason = "plan" });
             Check(afterRecovery is { Status: InstanceStatus.Faulted, ParkAt: not null } &&
                 await db.Messages.AnyAsync(row => row.InboxScope == 0 && row.Id == creatorId && row.Done, token) &&
-                await db.Journal.AnyAsync(row => row.Instance == afterRecovery.Actor.Id && row.Revision == 2 &&
+                await db.Journal.AnyAsync(row => row.Actor == afterRecovery.Actor.Id && row.Revision == 2 &&
                     row.Entries == refusedRecovery, token),
                 "Recover records a plan refusal and retains the creator when Native has no committed state");
             Check(await foundation.SendAsync(scope, new Contract.Target.Ref(parent), "terminate-recovery-refused-child",

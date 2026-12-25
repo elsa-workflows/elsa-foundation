@@ -5,8 +5,6 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresParkCheckpointStatements
 {
-    internal override string WithOutcomePrefixes(string query) => query;
-
     /// <summary>
     /// Binds a parked operator's refusal: locks the parked root, settles the command and moves the revision. A protected Delete's
     /// last page is retried after its backoff, or its clearing stops after the last allowed refusal.
@@ -157,7 +155,7 @@ internal sealed partial class PostgresParkCheckpointStatements
                 WHERE "Target" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
                     AND "EventMatch" IS NULL AND NOT "Done"
                     AND ("InboxScope" IN ({RootSelfScope}, {RootJobScope}, {RootTimedJobScope})
-                        OR "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" NOT LIKE 'operator/%')
+                        OR "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0'))
                 """, token);
         if (!terminate.Ends)
         {

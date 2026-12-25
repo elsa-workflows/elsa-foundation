@@ -198,7 +198,7 @@ internal static class PostgresRootRetentionChecks
                 // until the missing checkpoint columns have caused the real read to fail.
                 await SetOwnerReadPaths(hideCheckpoint: true, hideJournal: false, stop);
                 await RequireOwnerReadFailure(() => cold.ReadFirstRootAsync(blue.Tenant, expired.Id, stop),
-                    PostgresErrorCodes.UndefinedColumn, "the real owner checkpoint lookup fails while state, header and terminal columns are unavailable");
+                    PostgresErrorCodes.UndefinedColumn, "the real owner checkpoint lookup fails while state and terminal columns are unavailable");
                 await SetOwnerReadPaths(hideCheckpoint: true, hideJournal: true, stop);
                 await RequireOwnerReadFailure(() => cold.ReadJournalOfAsync(0, expiredBefore.Actor.Id, 0, stop).AsTask(),
                     PostgresErrorCodes.UndefinedTable, "the real owner journal lookup fails while the journal relation is unavailable");
@@ -256,9 +256,8 @@ internal static class PostgresRootRetentionChecks
         async Task SetOwnerReadPaths(bool hideCheckpoint, bool hideJournal, CancellationToken token)
         {
             // Keep Instances and its triggers visible to the projection's catalog readiness query.
-            // The list joins a parent to its children by tenant and reference, so those two names stay.
-            string[] columns = ["State", "StateWire", "StateVersion", "Header",
-                "TerminalAt", "TerminalRevision", "Status", "Revision", "Retired"];
+            // The list joins a parent to its children by tenant and reference, and reads each run's header, so those three names stay.
+            string[] columns = ["State", "StateWire", "StateVersion", "TerminalAt", "TerminalRevision", "Status", "Revision", "Retired"];
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(token);
             var journalHidden = await db.Database.SqlQueryRaw<bool>("""
@@ -294,8 +293,8 @@ internal static class PostgresRootRetentionChecks
                 """).SingleAsync(token);
             await transaction.CommitAsync(token);
             Check(valid, hideCheckpoint
-                ? hideJournal ? "the canonical owner state wire, header, terminal and journal lookup names are absent"
-                    : "the canonical owner state wire, header and terminal lookup names are absent"
+                ? hideJournal ? "the canonical owner state wire, terminal and journal lookup names are absent"
+                    : "the canonical owner state wire and terminal lookup names are absent"
                 : "the canonical owner checkpoint and journal lookup names are restored");
         }
 

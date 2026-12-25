@@ -14,7 +14,7 @@ internal abstract class CommonPublicationStatements : PublicationStatements
         AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" r
             WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
                 AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
-        AND NOT EXISTS (SELECT 1 FROM "FoundationPublicEventLiveWaits" r
+        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" r
             WHERE r."Tenant" = p."Tenant" AND r."Key" = p."Key" AND p."KeepUntil" >= r."RetainFrom"
                 AND p."CleanupAt" = p."KeepUntil" AND p."Ordinal" > r."CatchAfter" AND p."Ordinal" <= r."CatchThrough")
         AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" t
@@ -126,11 +126,12 @@ internal abstract class CommonPublicationStatements : PublicationStatements
             WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key} AND "Ordinal" = {target.Ordinal}
             """, token);
 
-    internal override Task<int> DeleteAsync(KernelDb db, CleanupKey target,
+    internal override Task<int> DeleteAsync(KernelDb db, CleanupKey target, string occurrence,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "elsa_engine_event_publication"
-            WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key} AND "Ordinal" = {target.Ordinal}
+            DELETE FROM "elsa_engine_event_dispatch" WHERE "Occurrence" = {occurrence};
+            DELETE FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {occurrence};
+            DELETE FROM "elsa_engine_event_publication" WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key} AND "Ordinal" = {target.Ordinal};
             """, token);
 
     private static FormattableString CleanupSql(FormattableString query, long now) =>

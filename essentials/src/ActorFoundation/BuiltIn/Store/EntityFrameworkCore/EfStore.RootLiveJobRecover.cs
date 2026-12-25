@@ -49,8 +49,7 @@ public sealed partial class EfStore
         AND {prefix}"Sender" = {prefix}"Target" AND {prefix}"ReplyTo" IS NULL AND {prefix}"KeepUntil" IS NULL
         """;
 
-    // The protected membership survives Recover. A later running job transition may remove
-    // the timed rows, but committing an isolated deletion leaves an outstanding reference.
+    // The protected membership survives Recover. The job transition that removes a timed row also releases its membership.
     internal static string ReferencesLiveJob(string row) => $"""
         EXISTS (SELECT 1 FROM "elsa_engine_protected_timed_job" p
             WHERE p."Id" = {row}."Id" AND p."InboxScope" = {row}."InboxScope"

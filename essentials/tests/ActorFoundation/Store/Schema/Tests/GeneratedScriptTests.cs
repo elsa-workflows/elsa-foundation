@@ -67,7 +67,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
 
         Assert.Equal((0, ""), await server.RunAsync(database, script));
         Assert.Equal((0, ""), await server.RunAsync(database, script));
-        Assert.Contains("CREATE TABLE \"Engine\".\"elsa_engine_store_version\"", await server.DumpAsync(database), StringComparison.Ordinal);
+        Assert.Contains("CREATE TABLE \"Engine\".elsa_engine_store_version", await server.DumpAsync(database), StringComparison.Ordinal);
 
         Assert.Equal((0, ""), await server.RunAsync(database, "DELETE FROM \"Engine\".\"elsa_engine_store_version\";"));
         var (exitCode, error) = await server.RunAsync(database, script);

@@ -25,8 +25,8 @@ internal abstract class CommonEventStartStatements : EventStartStatements
             INSERT INTO "elsa_engine_event_start_wait"
                 ("Tenant", "Key", "Wait", "Incarnation", "Start", "RetainFrom", "CatchAfter", "CatchThrough")
             VALUES ({tenant}, {key}, {wait}, {Guid.NewGuid().ToString("N")}, {start}, {retainedFrom}, 0,
-                coalesce((SELECT p."Ordinal" FROM "elsa_engine_event_publication" p
-                    WHERE p."Tenant" = {tenant} AND p."Key" = {key} ORDER BY p."Ordinal" DESC LIMIT 1), 0))
+                (SELECT p."Ordinal" FROM "elsa_engine_event_publication" p
+                    WHERE p."Tenant" = {tenant} AND p."Key" = {key} ORDER BY p."Ordinal" DESC LIMIT 1))
             ON CONFLICT ("Tenant", "Key", "Wait") DO UPDATE
                 SET "Incarnation" = excluded."Incarnation", "Start" = excluded."Start", "RetainFrom" = excluded."RetainFrom",
                     "CatchAfter" = excluded."CatchAfter", "CatchThrough" = excluded."CatchThrough"
@@ -124,7 +124,7 @@ internal abstract class CommonEventStartStatements : EventStartStatements
     internal override Task<CatchUpKey?> FindCatchUpAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQuery<CatchUpKey>($"""
             SELECT "Tenant", "Key", "Wait", "Incarnation" AS "Registration"
-            FROM "elsa_engine_event_start_wait" WHERE "CatchAfter" < "CatchThrough"
+            FROM "elsa_engine_event_start_wait" WHERE "CatchThrough" IS NOT NULL
             ORDER BY "Tenant", "Key", "Wait" LIMIT 1
             """).SingleOrDefaultAsync(token);
 
@@ -135,7 +135,7 @@ internal abstract class CommonEventStartStatements : EventStartStatements
                 SELECT "Incarnation" AS "Registration", "CatchAfter" AS "After", "CatchThrough" AS "Through", "RetainFrom"
                 FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key}
                     AND "Wait" = {target.Wait} AND "Incarnation" = {target.Registration}
-                    AND "CatchAfter" < "CatchThrough"
+                    AND "CatchThrough" IS NOT NULL
             ), page AS MATERIALIZED (
                 SELECT p."Ordinal", p."KeepUntil", p."CleanupAt", p."Occurrence"
                 FROM "elsa_engine_event_publication" p, registration r
@@ -165,7 +165,8 @@ internal abstract class CommonEventStartStatements : EventStartStatements
 
     internal override Task<int> AdvanceCatchUpAsync(KernelDb db, CatchUpKey target, string registration, long? after, long? through, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_event_start_wait" SET "CatchAfter" = {through}
+            UPDATE "elsa_engine_event_start_wait" SET "CatchAfter" = {through},
+                "CatchThrough" = CASE WHEN "CatchThrough" > {through} THEN "CatchThrough" END
             WHERE "Tenant" = {target.Tenant} AND "Key" = {target.Key} AND "Wait" = {target.Wait} AND "Incarnation" = {registration}
                 AND "CatchAfter" = {after}
             """, token);

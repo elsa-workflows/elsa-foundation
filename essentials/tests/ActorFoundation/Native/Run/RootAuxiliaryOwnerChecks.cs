@@ -50,7 +50,7 @@ internal static class RootAuxiliaryOwnerChecks
         }
         else
         {
-            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ConnectionString);
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ConnectionString);
             await sqlite!.InstallAsync(token);
         }
 

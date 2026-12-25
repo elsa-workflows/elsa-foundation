@@ -31,8 +31,8 @@ internal sealed partial class PostgresRootCheckpointStatements
             AS w(tenant, reference, actor, partition, operation, fingerprint, deadline, receipt_window, epoch, position, executable)
             """;
         const string journal = """
-            SELECT * FROM unnest($1::integer[], $2::bigint[], $3::text[], $4::text[], $5::text[])
-            AS w(partition, position, actor, reference, journal)
+            SELECT * FROM unnest($1::integer[], $2::bigint[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::bigint[])
+            AS w(partition, position, actor, reference, journal, count, bytes)
             """;
         const string checkpoint = """
             SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[], $6::bigint[],
@@ -62,8 +62,9 @@ internal sealed partial class PostgresRootCheckpointStatements
             """,
             $$"""
             WITH wanted AS MATERIALIZED ({{journal}})
-            INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries")
-            SELECT w.partition, w.position, w.actor, 1, w.journal FROM wanted w
+            INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries",
+                "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
+            SELECT w.partition, w.position, w.actor, 1, w.journal, 1, w.count, w.bytes, {{EfStore.PostgresJournalClock}} FROM wanted w
             JOIN "elsa_engine_root" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
             ORDER BY w.partition, w.position
             """,
@@ -112,7 +113,9 @@ internal sealed partial class PostgresRootCheckpointStatements
             Column(NpgsqlDbType.Bigint, item => item.Position),
             Column(NpgsqlDbType.Text, item => item.Stage.Actor),
             Column(NpgsqlDbType.Text, item => item.Stage.Reference),
-            Column(NpgsqlDbType.Text, item => item.Journal)
+            Column(NpgsqlDbType.Text, item => item.Journal),
+            Column(NpgsqlDbType.Bigint, item => EfStore.SequencedJournalEntryCount(item.Journal)),
+            Column(NpgsqlDbType.Bigint, item => EfStore.JournalBytes(item.Journal))
         ]);
         batch.BatchCommands.Add(append);
 
@@ -133,7 +136,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         ]);
         batch.BatchCommands.Add(bind);
 
-        // The bound roots' list and history rows, with what the list keeps of the headers read here.
+        // The bound roots' list rows, with what the list keeps of the headers read here.
         var headers = cohort.Select(item => EfStore.ReadRootListHeader(item.First.Header)).ToArray();
         var list = new NpgsqlBatchCommand(PostgresRootListStatements.RootListRows("""
             (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::bytea[], $5::bytea[])
@@ -143,17 +146,6 @@ internal sealed partial class PostgresRootCheckpointStatements
             Array(NpgsqlDbType.Text, headers.Select(header => header.Type)), Array(NpgsqlDbType.Text, headers.Select(header => header.Labels)),
             Array(NpgsqlDbType.Bytea, headers.Select(header => header.DefinitionKey)), Array(NpgsqlDbType.Bytea, headers.Select(header => header.CorrelationKey))]);
         batch.BatchCommands.Add(list);
-
-        // The appended rows' sequenced journal ranges, from the entry counts counted here.
-        var ranges = new NpgsqlBatchCommand(EfStore.SequencedJournalRanges("""
-            (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS r("vPartition", "vPosition", "vCount")) r
-            """, EfStore.PostgresJournalClock));
-        ranges.Parameters.AddRange((NpgsqlParameter[])[
-            Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
-            Column(NpgsqlDbType.Bigint, item => item.Position),
-            Column(NpgsqlDbType.Bigint, item => EfStore.SequencedJournalEntryCount(item.Journal))
-        ]);
-        batch.BatchCommands.Add(ranges);
 
         // Then the appended rows' Playback rows, classified here.
         var classified = cohort.Select(item => EfStore.ClassifyPlayback(item.Stage.Partition, item.Position, item.Journal)).ToArray();

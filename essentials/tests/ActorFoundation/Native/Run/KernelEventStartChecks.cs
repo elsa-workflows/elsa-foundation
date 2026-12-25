@@ -28,7 +28,7 @@ internal static partial class KernelAuthoredEventChecks
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = stop.Token;
-        var scope = ContractScopes.Bind("authored-events");
+        var scope = ContractScopes.Bind(ContractScopes.LongestTenant("authored-events"));
         var other = ContractScopes.Bind("other");
         const string slot = "published-orders";
         const string eventKey = "event:Order";
@@ -202,9 +202,6 @@ internal static partial class KernelAuthoredEventChecks
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_event_start_target" SET "ReceiptUntil" = 1
                     WHERE "Tenant" = {scope.Tenant} AND "Id" = {selectedOld.Id}
-                    """, token);
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "Events" WHERE "Id" = {selectedOld.EventId}
                     """, token);
                 Check(await events.Prune(other, token) == 0 && await events.Prune(scope, token) == 1 &&
                       await events.Prune(scope, token) == 0 &&

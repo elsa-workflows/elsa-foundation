@@ -748,7 +748,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 await using System.Data.Common.DbConnection db = directory is null
                     ? new Npgsql.NpgsqlConnection(foundation)
                     : new SqliteConnection(new SqliteConnectionStringBuilder
-                        { DataSource = Path.Combine(directory, "foundation.db"), ForeignKeys = true, Pooling = false }.ToString());
+                        { DataSource = Path.Combine(directory, "foundation.db"), Pooling = false }.ToString());
                 await db.OpenAsync(token);
                 await using var tx = await db.BeginTransactionAsync(token);
                 await using var command = db.CreateCommand();
@@ -756,8 +756,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 command.CommandText = """
                     INSERT INTO "elsa_engine_recorded_value" ("Tenant", "Reference", "Revision", "Ordinal", "Kind", "Key", "ActivityExecution",
                         "RecordedAt", "Status", "Size", "ExpiresAt", "Payload")
-                    SELECT "Tenant", "Reference", 1, 1, 0, 'fixture-input', 'fixture-step', "UpdatedAt", 0, 3, NULL, @payload
-                    FROM "FoundationWorkflowHistory" WHERE "Tenant" = @tenant AND "Reference" = @reference
+                    SELECT "Tenant", "Reference", 1, 1, 0, 'fixture-input', 'fixture-step', "SortAt", 0, 3, NULL, @payload
+                    FROM "elsa_engine_actor_list" WHERE "Tenant" = @tenant AND "Reference" = @reference
                     """;
                 foreach (var (name, value) in new (string, object)[]
                     { ("tenant", owner.Tenant), ("reference", actor.Id), ("payload", "110"u8.ToArray()) })

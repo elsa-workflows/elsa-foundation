@@ -28,7 +28,7 @@ internal static class InlineRootPromotionChecks
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), ForeignKeys = true, Pooling = false
+                    DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), Pooling = false
                 }.ToString());
             RootPublicEventHost host = new(WorkflowActorType.ActorType, ProtectsStarts: true);
             KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, host)
@@ -309,10 +309,7 @@ internal static class InlineRootPromotionChecks
                         playback.Items.Count > 0 && playback.Items.All(entry => entry.Revision == 3),
                         "Playback starts at the committed occurrence sequence without pseudo revisions");
                     var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, Contract.ActorStatus.Running), default, 16, token);
-                    var history = await store.ReadRootWorkflowHistoryAsync(scope.Tenant, actor.Type, workflow.Definition,
-                        (int)InstanceStatus.Running, null, null, null, null, 16, token);
-                    Check(listed.Items.Any(item => item.Reference == reference) && history.Items.Any(item => item.Reference == reference),
-                        "the normal actor list and workflow history project the exact promoted run");
+                    Check(listed.Items.Any(item => item.Reference == reference), "the normal actor list projects the exact promoted run");
 
                     await using (var db = Open())
                     {
@@ -787,7 +784,7 @@ internal static class InlineRootPromotionChecks
                     }
                     if (current?.Status != InstanceStatus.Finished)
                     {
-                        var entries = await db.Journal.AsNoTracking().Where(row => row.Instance == initial.Actor.Id)
+                        var entries = await db.Journal.AsNoTracking().Where(row => row.Actor == initial.Actor.Id)
                             .OrderByDescending(row => row.Revision).Take(4).Select(row => row.Entries).ToArrayAsync(token);
                         var inbox = await db.Database.SqlQuery<string>($"""
                             SELECT "Kind" || ':' || "InboxScope" || ':' || "Done" || ':' ||

@@ -93,7 +93,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
 
         var first = await RunAsync("apply", database);
         // The log sees the statements that create tables, so an empty one elsewhere means that none ran.
-        Assert.Contains(commands.Changes, statement => statement.Contains("CREATE TABLE \"elsa_engine_store_version\"", StringComparison.Ordinal));
+        Assert.Contains(commands.Changes, statement => statement.Contains($"CREATE TABLE {(provider == "PostgreSql" ? "elsa_engine_store_version" : "\"elsa_engine_store_version\"")}", StringComparison.Ordinal));
         var created = await database.DescribeAsync();
         var second = await RunAsync("apply", database);
 

@@ -22,8 +22,7 @@ internal sealed class EventStartRegistrationConfiguration : IEntityTypeConfigura
     {
         b.ToTable("elsa_engine_event_start_registration");
         b.HasKey(x => new { x.Tenant, x.Slot, x.Node });
-        b.HasIndex(x => new { x.Tenant, x.Key, x.Slot, x.Node }, "IX_elsa_engine_event_start_registration_Match");
-        b.HasOne<EventStartSlotEntity>().WithMany().HasForeignKey(x => new { x.Tenant, x.Slot }).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.Tenant, x.Key, x.Slot }, "IX_elsa_engine_event_start_registration_Match");
     }
 }
 
@@ -51,7 +50,6 @@ internal sealed class EventStartTargetConfiguration : IEntityTypeConfiguration<E
             .HasFilter("\"Reference\" IS NOT NULL");
         b.HasIndex(x => new { x.Tenant, x.Ordinal }, "IX_elsa_engine_event_start_target_Scan")
             .HasFilter("\"Reference\" IS NULL");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 

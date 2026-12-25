@@ -133,7 +133,7 @@ public sealed partial class EfStore
         var rows = new RowGroups(dialect, db.Model, exact)
         {
             KeepsTenantRuns = KeepsTenantRuns(db),
-            SequencedJournal = db.HoldsRoots ? WorkflowHistoryStatements.For(db) : null
+            SequencedJournal = db.HoldsRoots ? JournalStatements.For(db) : null
         };
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
@@ -180,7 +180,7 @@ public sealed partial class EfStore
                 var position = ++next[home];
                 if (root?.WritesJournal(turn.Instance) != true)
                     rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal,
-                        rows.SequencedJournal is null ? 0L : SequencedJournalEntryCount(turn.Journal));
+                        rows.SequencedJournal is null ? 0L : SequencedJournalEntryCount(turn.Journal), JournalBytes(turn.Journal));
             }
             // Merge with round 3: the set-based deletes of a terminate and a delete, written last (E1, E9: nothing before the fence held).
             if (turn.Unsubscribe) rows.Add(RowGroups.Kind.UnsubscribeAll, turn.Instance);
@@ -519,8 +519,8 @@ public sealed partial class EfStore
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
-    /// <summary>The engine's history statements for a store that holds runs, whose journal rows get their ranges (EfStore.RootSequencedJournal.cs) and Playback rows (EfStore.RootHistoryWriter.cs); null otherwise.</summary>
-    public WorkflowHistoryStatements? SequencedJournal { get; init; }
+    /// <summary>The engine's history statements for a store that holds runs, whose journal rows get sequence numbers (EfStore.RootSequencedJournal.cs) and Playback rows (EfStore.RootHistoryWriter.cs); null otherwise.</summary>
+    public JournalStatements? SequencedJournal { get; init; }
 
     /// <summary>Whether the store holds tenants' runs, which only their checkpoint writer changes (EfStore.KeepsTenantRuns).</summary>
     public bool KeepsTenantRuns { get; init; }
@@ -613,15 +613,15 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 case Kind.JournalInsert:
                 {
                     var columns = Of<JournalEntity>(["Partition", "Position", "Actor", "Revision", "Entries"]);
-                    // In send order: a journal row of an actor follows its earlier ones.
-                    dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
-                    // Then their sequenced journal ranges, from the entry counts the host counted (row value 5).
-                    if (SequencedJournal is { } statements)
+                    if (SequencedJournal is not { } statements)
                     {
-                        SetColumn[] ranges = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Revision", "Count")];
-                        dialect.Free(c, statements.JournalRanges(dialect.Set(c, "r", ranges, [.. rows.Select(row => new[] { row[0], row[1], row[5] })])));
-                        WritePlayback(c, rows);
+                        // In send order: a journal row of an actor follows its earlier ones.
+                        dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
+                        break;
                     }
+                    SetColumn[] sequenced = [.. columns, C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
+                    dialect.Checked(c, EfStore.JournalRows(dialect.Set(c, "r", sequenced, rows), statements.Clock), rows.Count);
+                    WritePlayback(c, rows);
                     break;
                 }
                 case Kind.Subscribe:

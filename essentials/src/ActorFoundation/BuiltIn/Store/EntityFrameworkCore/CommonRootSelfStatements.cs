@@ -22,9 +22,6 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
     /// <summary>The first line of <c>cut</c>.</summary>
     private protected abstract string HeaderLine { get; }
 
-    /// <summary>The ordinal collation of self identifiers.</summary>
-    private protected abstract string Collation { get; }
-
     /// <summary>The predicate that <c>k."Id"</c> is in the id list parameter 2.</summary>
     private protected abstract string IdInList { get; }
 
@@ -48,10 +45,10 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
                 FROM "elsa_engine_message" WHERE "Target" = {0} AND "Partition" = {1} AND {{UnkeptRootSelf}} AND "Sender" = {0}
                     AND "Start" IS NULL AND "KeepUntil" IS NULL AND "ReplyTo" IS NULL AND "JobGeneration" = 0
                     AND ("Kind" = {3} OR {6} AND "Kind" = {2}) AND "Payload" IS NOT NULL
-                    AND "Id" COLLATE {{Collation}} > {4} AND "Id" COLLATE {{Collation}} < {5}
-                ORDER BY "Id" COLLATE {{Collation}} LIMIT {{pageSize}} {{LockPage}}
+                    AND "Id" > {4} AND "Id" < {5}
+                ORDER BY "Id" LIMIT {{pageSize}} {{LockPage}}
             )
-            SELECT "Id", "Kind", "Due", {{HeaderLine}} AS "Header" FROM candidates ORDER BY "Id" COLLATE {{Collation}}
+            SELECT "Id", "Kind", "Due", {{HeaderLine}} AS "Header" FROM candidates ORDER BY "Id"
             """;
         return db.Database.SqlQuery<TerminalSelfRow>(FormattableStringFactory.Create(sql,
             actor, partition, RootSelfWire, RootSelfTimerWire, cursor, end, includeImmediate)).ToListAsync(token);
@@ -126,7 +123,6 @@ internal sealed class PostgresRootSelfStatements : CommonRootSelfStatements
     private protected override string LockBodies(bool lockRows) => lockRows ? "FOR UPDATE OF p" : "";
     private protected override string LockPage => "FOR UPDATE";
     private protected override string HeaderLine => """split_part(cut, chr(10), 1)""";
-    private protected override string Collation => "\"C\"";
     private protected override string IdInList => """ k."Id" = ANY({2}) """;
     private protected override object IdList(string[] ids) => ids;
 
@@ -199,7 +195,6 @@ internal sealed class SqliteRootSelfStatements : CommonRootSelfStatements
     private protected override string LockBodies(bool lockRows) => "";
     private protected override string LockPage => "";
     private protected override string HeaderLine => """substr(cut, 1, instr(cut || char(10), char(10)) - 1)""";
-    private protected override string Collation => "BINARY";
     private protected override string IdInList => """ k."Id" IN (SELECT value FROM json_each({2})) """;
     private protected override object IdList(string[] ids) => Json.Write(ids);
 

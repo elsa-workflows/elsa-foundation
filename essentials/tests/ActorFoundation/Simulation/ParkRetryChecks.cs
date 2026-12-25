@@ -263,8 +263,8 @@ internal static class ParkRetryChecks
         var keys = Enumerable.Range(0, InMemoryStore.MaxRetryHandles + 1).Select(index =>
             fixture.Seed(parked, new($"short-{index}", 0), $"short-{index}", kind: index == 0 ? "trip" : "observation")).ToArray();
         var handles = keys.Select(key => fixture.Handle(parked, key)).ToArray();
-        var wide = Enumerable.Range(0, 100).Select(index => fixture.Handle(parked,
-            fixture.Seed(parked, new(index + new string('w', 1_000), 0), $"wide-{index}"))).ToArray();
+        var wide = Enumerable.Range(0, 400).Select(index => fixture.Handle(parked,
+            fixture.Seed(parked, new(index + new string('w', 250), 0), $"wide-{index}"))).ToArray();
         var tooMany = await fixture.Retry(parked, "too-many", handles);
         var tooLarge = await fixture.Retry(parked, "too-large", wide);
         check(wide.Sum(handle => handle.Length) > InMemoryStore.MaxRetryHandleBytes &&

@@ -24,7 +24,7 @@ internal static class RootSelfTimedParkChecks
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory!.FullName, "park.db"), ForeignKeys = true
+                    DataSource = Path.Combine(directory!.FullName, "park.db")
                 }.ConnectionString);
 
             var eventHost = new RootPublicEventHost(Probe.ActorType, false);

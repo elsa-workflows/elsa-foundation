@@ -204,7 +204,7 @@ internal static partial class SqliteHostLifetimeChecks
             Id = actor, Partition = home, Status = InstanceStatus.Running, Revision = 1, StateVersion = 1,
             State = "wire", History = History.Full
         });
-        db.Journal.Add(new() { Partition = home, Position = 1, Instance = actor, Revision = 1, Entries = "[]" });
+        db.Journal.Add(new() { Partition = home, Position = 1, Actor = actor, Revision = 1, Entries = "[]" });
         await db.SaveChangesAsync(token);
         var header = DurableKeyJson.Write(new
         {

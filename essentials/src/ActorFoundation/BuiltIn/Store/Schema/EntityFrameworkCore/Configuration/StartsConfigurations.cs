@@ -33,7 +33,6 @@ internal sealed class RootBirthConfiguration : IEntityTypeConfiguration<RootBirt
         b.HasIndex(x => new { x.Actor, x.Creation }).IsUnique();
         b.HasIndex(x => new { x.Tenant, x.Executable }, "IX_elsa_engine_root_Executable")
             .HasFilter("\"Executable\" IS NOT NULL");
-        b.HasOne<PartitionEntity>().WithMany().HasForeignKey(x => x.Partition).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -44,7 +43,6 @@ internal sealed class StartReceiptConfiguration : IEntityTypeConfiguration<Start
         b.ToTable("elsa_engine_start_receipt");
         b.HasKey(x => new { x.Tenant, x.Operation });
         b.HasIndex(x => x.Until, "IX_elsa_engine_start_receipt_Until");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -55,7 +53,6 @@ internal sealed class DirectReceiptConfiguration : IEntityTypeConfiguration<Dire
         b.ToTable("elsa_engine_direct_receipt");
         b.HasKey(x => new { x.Reference, x.Operation });
         b.HasIndex(x => x.Until, "IX_elsa_engine_direct_receipt_Until");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -70,8 +67,6 @@ internal sealed class KeyBindingConfiguration : IEntityTypeConfiguration<KeyBind
         b.HasKey(x => new { x.Tenant, x.KeyDigest });
         b.HasAlternateKey(x => x.Actor);
         b.HasIndex(x => x.Reference).IsUnique();
-        b.HasOne<PartitionEntity>().WithMany().HasForeignKey(x => x.Partition).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -84,8 +79,6 @@ internal sealed class KeyReceiptConfiguration : IEntityTypeConfiguration<KeyRece
             t.HasCheckConstraint("CK_elsa_engine_key_receipt_Generation", "\"Generation\" > 0");
         });
         b.HasKey(x => new { x.Actor, x.Operation });
-        b.HasOne<KeyBindingEntity>().WithMany().HasForeignKey(x => x.Actor).HasPrincipalKey(x => x.Actor).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -103,7 +96,6 @@ internal sealed class PreparedStartConfiguration : IEntityTypeConfiguration<Prep
         });
         b.HasKey(x => x.Reference);
         b.HasIndex(x => new { x.Tenant, x.Deadline, x.Reference }, "IX_elsa_engine_prepared_start_Deadline");
-        b.HasOne<PartitionEntity>().WithMany().HasForeignKey(x => x.Partition).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -132,7 +124,6 @@ internal sealed class RootResponseConfiguration : IEntityTypeConfiguration<RootR
             t.HasCheckConstraint("CK_elsa_engine_root_response_ResponseKey", "length(\"ResponseKey\") = 64");
         });
         b.HasKey(x => x.Reference);
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -146,6 +137,5 @@ internal sealed class ChildCascadeConfiguration : IEntityTypeConfiguration<Child
             t.HasCheckConstraint("CK_elsa_engine_child_cascade_Revision", "\"Revision\" > 0");
         });
         b.HasKey(x => x.Reference);
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }

@@ -21,6 +21,20 @@ internal abstract class RootRetirementStatements
     /// </summary>
     internal abstract Task<bool> BindRetirementAsync(KernelDb db, EfStore.RootRetirement retirement, CancellationToken token);
 
+    /// <summary>Ends the root's remaining inputs and deletes its history, outputs and recorded values.</summary>
+    internal static Task<int> DeleteRootDataAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "elsa_engine_message" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
+            WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Target" = {root.Actor} AND "Partition" = {root.Partition} AND NOT "Done";
+            DELETE FROM "elsa_engine_playback_scope" WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor};
+            DELETE FROM "elsa_engine_playback_activity" WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor};
+            DELETE FROM "elsa_engine_playback_gap" WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor};
+            DELETE FROM "elsa_engine_journal" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" > 0;
+            DELETE FROM "elsa_engine_workflow_output" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference};
+            DELETE FROM "elsa_engine_recorded_value" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference};
+            DELETE FROM "elsa_engine_recorded_value_read" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference};
+            """, token);
+
     /// <summary>The clause that holds the live compound root's row until the transaction ends, on engines that lock rows.</summary>
     internal abstract string LiveRootLock { get; }
 }
@@ -99,7 +113,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         var waiting = await db.Messages.FromSqlInterpolated($"""
             SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
                 AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                AND "Id" LIKE 'operator/%' AND "Payload" IS NULL
+                AND "Id" >= 'operator/' AND "Id" < 'operator0' AND "Payload" IS NULL
             ORDER BY "Seq" FOR UPDATE
             """).AsNoTracking().ToListAsync(token);
         foreach (var row in waiting)
@@ -115,7 +129,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         var held = await db.Messages.FromSqlInterpolated($"""
             SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
                 AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                AND "Id" NOT LIKE 'operator/%'
+                AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
             ORDER BY "Seq" FOR UPDATE
             """).AsNoTracking().ToListAsync(token);
         foreach (var row in held)
@@ -126,14 +140,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                 (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_message" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
-            WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition} AND NOT "Done";
-            DELETE FROM "elsa_engine_journal" WHERE "Actor" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition} AND "Revision" > 0;
-            """, token);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
-            """, token);
+        await DeleteRootDataAsync(db, retirement.Root, token);
         await ClearSkippedParkEventsAsync(db, retirement.Root.Reference, token);
         var marked = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_engine_journal" ("Actor", "Partition", "Position", "Revision", "Entries")
@@ -145,7 +152,6 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                 AND "Header" IS NULL AND "StateWire" IS NULL
                 AND "TerminalRevision" = {terminalRevision} AND "TerminalAt" = {terminalAt})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))

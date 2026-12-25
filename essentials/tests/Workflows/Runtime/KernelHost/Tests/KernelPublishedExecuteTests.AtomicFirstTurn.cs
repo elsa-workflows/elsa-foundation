@@ -1286,7 +1286,7 @@ public sealed partial class KernelPublishedExecuteTests
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::integer[]%",
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[]%",
                 "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%",
-                "SELECT i.\"Header\" AS \"Header\"%", "WITH settled AS MATERIALIZED%"
+                "SELECT i.\"Header\", %", "WITH settled AS MATERIALIZED%"
             ];
             List<string> report = [];
             var reused = true;

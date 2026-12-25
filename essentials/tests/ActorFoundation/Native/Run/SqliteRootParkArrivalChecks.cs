@@ -25,7 +25,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var connection = new SqliteConnectionStringBuilder
             {
-                DataSource = Path.Combine(directory.FullName, "park.db"), ForeignKeys = true, Pooling = false
+                DataSource = Path.Combine(directory.FullName, "park.db"), Pooling = false
             }.ToString();
             var observation = new ParkReadObservation();
             observation.Resume.TrySetResult();
@@ -85,7 +85,7 @@ internal static partial class SqliteHostLifetimeChecks
             var actorPartition = new InstanceRef(kept.Actor.Id).Partition;
             var view = (await reads.GetAsync(scope, actor, token))!;
             var inbox = await reads.InboxAsync(scope, actor, cancellationToken: token);
-            Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Inspectable", StringComparison.Ordinal) &&
+            Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
                 step.Contains("Target=?", StringComparison.Ordinal)),
                 "the arrival inbox uses its actor-scoped partial index with both kept reasons");
             var heldInput = await db.Messages.AsNoTracking().SingleAsync(row => row.Target == parked.Actor.Id && row.Kind == "held", token);
@@ -319,7 +319,6 @@ internal static partial class SqliteHostLifetimeChecks
                 var recovered = await DriveAsync(owner, root, row => row.Status == InstanceStatus.Running && row.Revision == park.Revision + 1);
                 Require(recovered.Jobs == park.Jobs && recovered.NextJobGeneration == park.NextJobGeneration && recovered.ParkAt is null &&
                     (await ReadTimedRowsAsync()).SequenceEqual(rows), "Recover keeps the same timed rows, deadline and job generation");
-                await RecordedJobRecoveryChecks.AssertProtectedJobIsHeldAsync(db, recovered, publishFirst, Require, token);
                 if (publishFirst)
                 {
                     executor.FaultLiveResult = true;

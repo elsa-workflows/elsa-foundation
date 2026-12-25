@@ -98,13 +98,9 @@ public sealed partial class EfStore
                 FROM page a LEFT JOIN "elsa_engine_root" b ON b."Tenant" = a."Tenant"
                     AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
                 LEFT JOIN "elsa_engine_actor" i ON i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
-                    AND i."Partition" = b."Partition" AND i."Id" = b."Actor"/*instance-collation*/
+                    AND i."Partition" = b."Partition" AND i."Id" = b."Actor"
                 ORDER BY a."Actor", a."Creation", a."Generation"
                 """;
-            // PostgreSQL's instance ID primary key uses the database's deterministic default collation.
-            // Match it for this equality alone. The pending page retains the assignment key's ordinal order.
-            query = FormattableStringFactory.Create(query.Format.Replace("/*instance-collation*/",
-                db.Database.IsNpgsql() ? """ COLLATE "default" """ : "", StringComparison.Ordinal), query.GetArguments());
             var records = await db.Database.SqlQuery<StagedWorkerReference>(query).ToArrayAsync(token);
             var grants = records.Where(row => row.Eligible).Select(row => new WorkerJobGrant(ToIdentity(row),
                 new(tenant, row.OriginPartition, row.OriginActor, row.OriginCreation), row.Worker, row.Attempt,

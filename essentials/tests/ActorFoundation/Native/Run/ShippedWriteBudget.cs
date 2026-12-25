@@ -62,7 +62,7 @@ internal static class ShippedWriteBudget
         {
             var connection = new SqliteConnectionStringBuilder
             {
-                DataSource = path!, ForeignKeys = true, Mode = SqliteOpenMode.ReadWrite, DefaultTimeout = 2
+                DataSource = path!, Mode = SqliteOpenMode.ReadWrite, DefaultTimeout = 2
             }.ConnectionString;
             options.UseSqlite(connection);
             observerOptions.UseSqlite(connection);

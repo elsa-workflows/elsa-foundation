@@ -20,7 +20,8 @@ internal abstract class RootJournalStatements
 
     /// <summary>
     /// Up to <paramref name="limit"/> journal rows of the tenant's root <paramref name="reference"/> from
-    /// <paramref name="fromPosition"/> on, with the root's head and the database clock.
+    /// <paramref name="fromPosition"/> on, with the root's head and the database clock. No commit of the root needs to stand at
+    /// that position: a watcher asks from the partition's head. The page then starts from the root's last commit before it.
     /// </summary>
     internal abstract Task<RootJournalPage> ReadPageAsync(KernelDb db, string tenant, string reference, long fromPosition,
         int limit, CancellationToken token);
@@ -77,9 +78,16 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
                         AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
             ), page AS (
                 SELECT j."Position", j."Revision", j."Entries"
-                FROM root r JOIN "elsa_engine_journal" j ON j."Partition" = r."Partition" AND j."Actor" = r."Actor"
-                WHERE j."Position" >= {fromPosition} AND j."Revision" BETWEEN 1 AND r."Revision"
-                ORDER BY j."Position" LIMIT {limit}
+                FROM root r CROSS JOIN LATERAL (
+                    SELECT "Position", "Revision", "Entries" FROM "elsa_engine_journal"
+                    WHERE "Partition" = r."Partition" AND "Actor" = r."Actor"
+                        AND "LastSequence" >= coalesce((SELECT f."LastSequence" FROM "elsa_engine_journal" f
+                                WHERE f."Partition" = r."Partition" AND f."Position" = {fromPosition} AND f."Actor" = r."Actor"),
+                            CASE WHEN {fromPosition} > 0 THEN (SELECT f."LastSequence" FROM "elsa_engine_journal" f
+                                WHERE f."Partition" = r."Partition" AND f."Actor" = r."Actor" AND f."Position" < {fromPosition}
+                                ORDER BY f."LastSequence" DESC LIMIT 1) END, 0)
+                        AND "Position" >= {fromPosition} AND "Revision" BETWEEN 1 AND r."Revision"
+                    ORDER BY "LastSequence" LIMIT {limit}) j
             )
             SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
                 page."Position", page."Revision", page."Entries", root."Revision" AS "HeadRevision",
@@ -134,8 +142,13 @@ internal sealed class SqliteRootJournalStatements : RootJournalStatements
                 SELECT j."Position", j."Revision", j."Entries"
                 FROM "elsa_engine_journal" j
                 WHERE (j."Partition", j."Actor") = (SELECT "Partition", "Actor" FROM root)
+                    AND j."LastSequence" >= coalesce((SELECT f."LastSequence" FROM "elsa_engine_journal" f
+                            WHERE f."Position" = {fromPosition} AND (f."Partition", f."Actor") = (SELECT "Partition", "Actor" FROM root)),
+                        CASE WHEN {fromPosition} > 0 THEN (SELECT f."LastSequence" FROM "elsa_engine_journal" f
+                            WHERE (f."Partition", f."Actor") = (SELECT "Partition", "Actor" FROM root) AND +f."Position" < {fromPosition}
+                            ORDER BY f."LastSequence" DESC LIMIT 1) END, 0)
                     AND j."Position" >= {fromPosition} AND j."Revision" BETWEEN 1 AND (SELECT "Revision" FROM root)
-                ORDER BY j."Position" LIMIT {limit}
+                ORDER BY j."LastSequence" LIMIT {limit}
             )
             SELECT {at} AS "AsOf", page."Position", page."Revision", page."Entries", root."Revision" AS "HeadRevision",
                 root."HeadPosition", root."CancellationRevision", root."CancellationAt",

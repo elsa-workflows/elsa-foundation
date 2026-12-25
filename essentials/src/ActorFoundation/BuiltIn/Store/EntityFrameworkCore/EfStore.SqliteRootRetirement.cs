@@ -80,12 +80,7 @@ public sealed partial class EfStore
                 (db.RetiredReplies ??= []).Add(new(row.Id, new(route, root.Tenant)));
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_message" SET "Done" = 1, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
-            WHERE "InboxScope" = {scope} AND "Target" = {root.Actor} AND "Partition" = {root.Partition} AND NOT "Done";
-            DELETE FROM "elsa_engine_journal" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" > 0;
-            """, token);
-
+        await RootRetirementStatements.DeleteRootDataAsync(db, root, token);
         await ClearSkippedParkEventsAsync(db, root.Reference, token);
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_engine_journal" ("Actor", "Partition", "Position", "Revision", "Entries")
@@ -97,7 +92,6 @@ public sealed partial class EfStore
                 AND "Header" IS NULL AND "StateWire" IS NULL
                 AND "TerminalRevision" = {terminalRevision} AND "TerminalAt" = {terminalAt})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationWorkflowHistory" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))

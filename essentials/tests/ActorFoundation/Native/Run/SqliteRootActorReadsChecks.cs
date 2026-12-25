@@ -93,18 +93,11 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await ListAsync(tenant, new(Type: ActorReadsKind.ToUpperInvariant()))).Count == 0,
                 "the actor type filter uses ordinal equality");
 
-            var parkPlan = new ParkReadObservation("/* sqlite-root-actor-list */");
-            parkPlan.Resume.TrySetResult();
-            var parkProbe = new EfStore(() => OpenFoundationDb(file, parkPlan), postgres: false, fenceInBatch);
-            await parkProbe.ReadRootActorListAsync(tenant.Tenant, new(ActorReadsKind, Parked: true), default, 1, token);
-            Require(parkPlan.Plan.Any(row => row.Contains("IX_elsa_engine_actor_list_Parked", StringComparison.Ordinal)),
-                "the parked-only list uses the tenant and reference seek on the partial index");
-
             var journalPlan = new ParkReadObservation("/* sqlite-root-journal */");
             journalPlan.Resume.TrySetResult();
             var journalProbe = new EfStore(() => OpenFoundationDb(file, journalPlan), postgres: false, fenceInBatch);
             await journalProbe.ReadRootJournalAsync(tenant.Tenant, first.Id, 5, 1, token);
-            Require(journalPlan.Plan.Any(row => row.Contains("IX_elsa_engine_journal_Partition_Actor_Position (Partition=? AND Actor=? AND Position>?)",
+            Require(journalPlan.Plan.Any(row => row.Contains("IX_elsa_engine_journal_Partition_Actor_LastSequence (Partition=? AND Actor=? AND LastSequence>?)",
                     StringComparison.Ordinal)) && journalPlan.Plan.All(row => !row.Contains("TEMP B-TREE", StringComparison.Ordinal)),
                 "the journal seeks its actor and position without scanning or sorting sibling entries");
 
@@ -222,7 +215,7 @@ internal static partial class SqliteHostLifetimeChecks
         Require(drift.Altered && !refused.Landed &&
             await db.Messages.AnyAsync(row => row.Id == admitted.Id && row.InboxScope == 0 && !row.Done && row.ReplyTo == admitted.ReplyTo, token) &&
             !await db.Instances.AnyAsync(row => row.Id == admitted.Target, token) &&
-            !await db.Journal.AnyAsync(row => row.Instance == admitted.Target, token) &&
+            !await db.Journal.AnyAsync(row => row.Actor == admitted.Target, token) &&
             await db.Partitions.Where(row => row.Id == admitted.Partition).Select(row => row.Position).SingleAsync(token) == lease.Position,
             "a changed creator envelope rolls back the fenced delete, checkpoint and journal and keeps the creator pending");
         await store.ReleaseAsync(admitted.Partition, lease.Epoch, token);

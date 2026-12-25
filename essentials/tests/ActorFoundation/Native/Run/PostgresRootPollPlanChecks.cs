@@ -31,11 +31,14 @@ internal static class PostgresRootPollPlanChecks
     {
         internal bool Observe { get; set; }
         internal PollPlan? Last { get; private set; }
+        internal PollPlan? Journal { get; private set; }
         internal (string Text, NpgsqlParameter[] Parameters)? Poll { get; private set; }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
+            if (command.CommandText.Contains("p.\"Position\" AS \"HeadPosition\"", StringComparison.Ordinal))
+                Journal = await ExplainAsync((NpgsqlCommand)command, cancellationToken);
             if (!Observe || !command.CommandText.Contains("SELECT t.now AS \"Now\"", StringComparison.Ordinal))
                 return result;
             Observe = false;
@@ -168,6 +171,26 @@ internal static class PostgresRootPollPlanChecks
             Check(plan.Returned == 1 && plan.Visited == 1,
                 $"the {mode} settled read at {rows:N0} parked rows reads only its actor's input ({plan.Visited} message rows)");
             Check(plan.Buffers <= 20, $"the {mode} settled read at {rows:N0} parked rows touches a few pages ({plan.Buffers} buffers)");
+        }
+
+        // A watcher of a run asks for its journal from the partition's head, where no commit of the run stands, so it must find
+        // its place from the run's last commit and not walk the run.
+        const int commits = 20_000;
+        var watched = new string('a', 64);
+        await db.Database.ExecuteSqlRawAsync($"""
+            INSERT INTO "elsa_engine_actor" ("Id", "Partition", "Model", "Definition", "Status", "State", "Revision", "History", "Suspended", "StateVersion", "Tenant", "Reference")
+            VALUES ('1/watched', 1, '', '', 0, '', {commits}, 0, false, 1, 'watcher', '{watched}');
+            INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+            VALUES ('{watched}', 'watcher', '1/watched', 1, 1, '', '');
+            INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries", "EntryBytes", "FirstSequence", "LastSequence")
+            SELECT 1, n * 2, '1/watched', n, '[]', 2, n, n FROM generate_series(1, {commits}) AS n;
+            """, stop);
+        await db.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_journal" """, stop);
+        foreach (var (from, expected) in new[] { (2 * commits + 1, 0), (2 * commits - 1, 1), (commits, 10), (0, 10) })
+        {
+            var page = await store.ReadRootJournalAsync("watcher", watched, from, 10, stop);
+            Check(page.Rows.Count == expected && plans.Journal!.Buffers <= 40,
+                $"the journal of a run of {commits:N0} commits from position {from} reads a few pages ({plans.Journal!.Buffers} buffers)");
         }
         return 0;
 

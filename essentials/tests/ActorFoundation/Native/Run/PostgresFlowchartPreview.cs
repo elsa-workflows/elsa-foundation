@@ -124,7 +124,7 @@ internal static class PostgresFlowchartPreview
         if (durable)
         {
             await using var db = Open();
-            var positions = await db.Journal.Where(j => j.Instance == finished.Actor.Id)
+            var positions = await db.Journal.Where(j => j.Actor == finished.Actor.Id)
                 .OrderBy(j => j.Position).Select(j => j.Position).ToListAsync(stop);
             Check(positions.Count > 0 && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)),
                 "The journal positions must be gapless.");

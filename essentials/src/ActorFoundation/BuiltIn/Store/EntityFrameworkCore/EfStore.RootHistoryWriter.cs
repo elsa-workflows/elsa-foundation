@@ -3,10 +3,10 @@ using System.Text.Json;
 
 namespace Kernel.EntityFramework;
 
-// The writer's Playback rows (#6350, owner decision of 2 December). The writer that appends a qualified journal row writes
-// its range (EfStore.RootSequencedJournal.cs), then the Playback rows below in the same transaction: the host classifies
-// the row's entries, and plain statements number the playable observations against the actor's
-// earlier rows. The database parses no JSON.
+// The writer's Playback rows (#6350, owner decision of 2 December). The writer appends a journal row with its sequence
+// numbers (JournalRows, EfStore.RootSequencedJournal.cs), then the Playback rows below in the same transaction: the host
+// classifies the row's entries, and plain statements number the playable observations against the actor's earlier rows.
+// The database parses no JSON.
 public sealed partial class EfStore
 {
     /// <summary>An entry that is an activity's first structural outcome in its journal row: its place, the activity, the observation and its parent.</summary>
@@ -120,83 +120,82 @@ public sealed partial class EfStore
     }
 
     /// <summary>
-    /// The candidates' Playback rows: each joins its row's range for the actor, sequence, revision and time, takes the next
+    /// The candidates' Playback rows: each joins its journal row for the actor, sequence, revision and time, takes the next
     /// ordinals after the actor's earlier rows in slot order, and is skipped when the activity already has a row.
     /// <paramref name="candidates"/> is a derived table <c>f</c> with "vPartition", "vPosition", "vSlot", "vActivity",
     /// "vObservation" and "vParent".
     /// </summary>
-    /// <remarks>
-    /// One statement holds at most one qualified journal row per actor: a batch mutates an actor's row once
-    /// (StoreBatchRules), and a qualified row's revision is that row's next one, unique per actor in the sequenced journal.
-    /// The ranges (SequencedJournalRanges) rely on the same rule.
-    /// </remarks>
     internal static string PlaybackRows(string candidates) => $"""
-        INSERT INTO "{PlaybackName}" ("Partition", "Actor", "Position", "Activity", "Ordinal",
+        INSERT INTO "{PlaybackName}" ("Partition", "Actor", "Activity", "Ordinal",
             "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt", "Parent")
-        SELECT s."Partition", s."Actor", s."Position", f."vActivity",
+        SELECT j."Partition", j."Actor", f."vActivity",
             COALESCE((SELECT prior."Ordinal" FROM "{PlaybackName}" prior
-                WHERE prior."Partition" = s."Partition" AND prior."Actor" = s."Actor" AND prior."Sequence" < s."FirstSequence"
+                WHERE prior."Partition" = j."Partition" AND prior."Actor" = j."Actor" AND prior."Sequence" < j."FirstSequence"
                 ORDER BY prior."Sequence" DESC LIMIT 1), -1)
-                + ROW_NUMBER() OVER (PARTITION BY s."Partition", s."Actor" ORDER BY f."vSlot"),
-            s."FirstSequence" + f."vSlot", s."Revision", f."vSlot", f."vObservation", s."RecordedAt", f."vParent"
-        FROM {candidates} JOIN "{SequencedJournalName}" s ON s."Partition" = f."vPartition" AND s."Position" = f."vPosition"
-        WHERE NOT EXISTS (SELECT 1 FROM "{PlaybackName}" existing WHERE existing."Partition" = s."Partition"
-            AND existing."Actor" = s."Actor" AND existing."Activity" = f."vActivity" AND existing."Sequence" < s."FirstSequence")
+                + ROW_NUMBER() OVER (PARTITION BY j."Partition", j."Actor" ORDER BY f."vSlot"),
+            j."FirstSequence" + f."vSlot", j."Revision", f."vSlot", f."vObservation", j."RecordedAt", f."vParent"
+        FROM {candidates} JOIN "elsa_engine_journal" j ON j."Partition" = f."vPartition" AND j."Position" = f."vPosition"
+        WHERE NOT EXISTS (SELECT 1 FROM "{PlaybackName}" existing WHERE existing."Partition" = j."Partition"
+            AND existing."Actor" = j."Actor" AND existing."Activity" = f."vActivity" AND existing."Sequence" < j."FirstSequence")
         """;
 
     /// <summary>The marks of rows with an invalid entry: <paramref name="invalid"/> is a derived table <c>i</c> with "vPartition", "vPosition" and "vSlot".</summary>
     internal static string PlaybackInvalidMarks(string invalid) => $"""
-        INSERT INTO "{PlaybackInvalidName}" ("Partition", "Actor", "Position", "Sequence")
-        SELECT s."Partition", s."Actor", s."Position", s."FirstSequence" + i."vSlot"
-        FROM {invalid} JOIN "{SequencedJournalName}" s ON s."Partition" = i."vPartition" AND s."Position" = i."vPosition"
+        INSERT INTO "{PlaybackInvalidName}" ("Partition", "Actor", "Sequence")
+        SELECT j."Partition", j."Actor", j."FirstSequence" + i."vSlot"
+        FROM {invalid} JOIN "elsa_engine_journal" j ON j."Partition" = i."vPartition" AND j."Position" = i."vPosition"
         """;
 
     /// <summary>
     /// The scope memberships of the Playback rows just written at the positions of <paramref name="candidates"/> (as in
-    /// <see cref="PlaybackRows"/>): each row's path through its parents, using only earlier rows of the actor (a later
-    /// parent arrival cannot complete an older window), at most 255 deep. A path that does not reach a root marks the row
-    /// unknown with a self row only.
+    /// <see cref="PlaybackRows"/>): one for every composite activity on each row's path through its parents, using only
+    /// earlier rows of the actor (a later parent arrival cannot complete an older window), at most 255 deep. A path that does
+    /// not reach a root gives one row in <see cref="UnknownScope"/>. Ordinals start at 1: the composite activity itself,
+    /// which has no row, is the first of its scope.
     /// </summary>
     internal static string PlaybackScopeRowsFromWriter(string candidates) => $"""
-        INSERT INTO "{PlaybackScopesName}" ("Partition", "Actor", "Scope", "Activity", "Ordinal", "Sequence", "Known")
-        WITH RECURSIVE ancestry ("Partition", "Actor", "FirstSequence", "Activity", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
-            SELECT p."Partition", p."Actor", s."FirstSequence", p."Activity", p."Sequence", p."Activity", p."Sequence", p."Parent", 0
+        INSERT INTO "{PlaybackScopesName}" ("Partition", "Actor", "Scope", "Sequence", "Ordinal")
+        WITH RECURSIVE ancestry ("Partition", "Actor", "FirstSequence", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
+            SELECT p."Partition", p."Actor", j."FirstSequence", p."Sequence", p."Activity", p."Sequence", p."Parent", 0
             FROM (SELECT DISTINCT f."vPartition", f."vPosition" FROM {candidates}) q
-            JOIN "{SequencedJournalName}" s ON s."Partition" = q."vPartition" AND s."Position" = q."vPosition"
-            JOIN "{PlaybackName}" p ON p."Partition" = s."Partition" AND p."Actor" = s."Actor" AND p."Position" = s."Position"
+            JOIN "elsa_engine_journal" j ON j."Partition" = q."vPartition" AND j."Position" = q."vPosition"
+            JOIN "{PlaybackName}" p ON p."Partition" = j."Partition" AND p."Actor" = j."Actor"
+                AND p."Sequence" BETWEEN j."FirstSequence" AND j."LastSequence"
             UNION ALL
-            SELECT a."Partition", a."Actor", a."FirstSequence", a."Activity", a."Sequence", parent."Activity", parent."Sequence", parent."Parent", a."Depth" + 1
+            SELECT a."Partition", a."Actor", a."FirstSequence", a."Sequence", parent."Activity", parent."Sequence", parent."Parent", a."Depth" + 1
             FROM ancestry a JOIN "{PlaybackName}" parent ON parent."Partition" = a."Partition"
                 AND parent."Actor" = a."Actor" AND parent."Activity" = a."Parent" AND parent."Sequence" < a."AncestorSequence"
             WHERE a."Depth" < 255
         ), verified AS (
-            SELECT "Partition", "Actor", "Activity", MAX(CASE WHEN "Parent" IS NULL THEN 1 ELSE 0 END) AS "Known"
-            FROM ancestry GROUP BY "Partition", "Actor", "Activity"
+            SELECT "Partition", "Actor", "Sequence", MAX(CASE WHEN "Parent" IS NULL THEN 1 ELSE 0 END) AS "Known"
+            FROM ancestry GROUP BY "Partition", "Actor", "Sequence"
+        ), member AS (
+            SELECT a."Partition", a."Actor", a."FirstSequence", a."Sequence", CASE WHEN v."Known" = 1 THEN a."Scope" ELSE '{UnknownScope}' END AS "Scope"
+            FROM ancestry a JOIN verified v ON v."Partition" = a."Partition" AND v."Actor" = a."Actor" AND v."Sequence" = a."Sequence"
+            WHERE v."Known" = 1 AND a."Depth" > 0 OR v."Known" = 0 AND a."Depth" = 0
         )
-        SELECT a."Partition", a."Actor", a."Scope", a."Activity",
+        SELECT m."Partition", m."Actor", m."Scope", m."Sequence",
             COALESCE((SELECT prior."Ordinal" FROM "{PlaybackScopesName}" prior
-                WHERE prior."Partition" = a."Partition" AND prior."Actor" = a."Actor" AND prior."Scope" = a."Scope"
-                    AND prior."Sequence" < a."FirstSequence"
-                ORDER BY prior."Sequence" DESC LIMIT 1), -1) +
-                ROW_NUMBER() OVER (PARTITION BY a."Partition", a."Actor", a."Scope" ORDER BY a."Sequence") AS "Ordinal",
-            a."Sequence", v."Known"
-        FROM ancestry a JOIN verified v ON v."Partition" = a."Partition" AND v."Actor" = a."Actor" AND v."Activity" = a."Activity"
-        WHERE v."Known" = 1 OR a."Depth" = 0
+                WHERE prior."Partition" = m."Partition" AND prior."Actor" = m."Actor" AND prior."Scope" = m."Scope"
+                    AND prior."Sequence" < m."FirstSequence"
+                ORDER BY prior."Sequence" DESC LIMIT 1), 0) +
+                ROW_NUMBER() OVER (PARTITION BY m."Partition", m."Actor", m."Scope" ORDER BY m."Sequence")
+        FROM member m
         """;
 
     /// <summary>
-    /// The range and the Playback rows of one journal row just appended through EF's connection (inline promotion, and
-    /// fixtures that append raw rows). Returns the ranges written: 1 for a
-    /// qualified row, 0 otherwise. Each statement reads its rows from one JSON parameter, so its text does not depend on
-    /// the row count and a null parent needs no provider type.
+    /// Appends one journal row of a run and its Playback rows through EF's connection (inline promotion, and fixtures that
+    /// append raw rows). Each statement reads its rows from one JSON parameter, so its text does not depend on the row count
+    /// and a null parent needs no provider type.
     /// </summary>
-    internal static async Task<int> WriteRootHistoryAsync(KernelDb db, int partition, long position, string entries, CancellationToken token)
+    internal static async Task AppendRunJournalAsync(KernelDb db, int partition, long position, string actor, long revision, string entries,
+        CancellationToken token)
     {
-        var statements = WorkflowHistoryStatements.For(db);
-        var written = await db.Database.ExecuteSqlRawAsync(statements.JournalRanges(
-            statements.JsonRows("r", [("vPartition", "integer"), ("vPosition", "bigint"), ("vCount", "bigint")])),
-            [JsonSerializer.Serialize(new object[] { new object[] { partition, position, SequencedJournalEntryCount(entries) } })], token);
-        if (written == 0) return written;
+        var statements = JournalStatements.For(db);
+        await db.Database.ExecuteSqlRawAsync(JournalRows(statements.JsonRows("r", [("vPartition", "integer"), ("vPosition", "bigint"),
+            ("vActor", "text"), ("vRevision", "bigint"), ("vEntries", "text"), ("vCount", "bigint"), ("vBytes", "bigint")]), statements.Clock),
+            [JsonSerializer.Serialize(new object[] { new object[] { partition, position, actor, revision, entries,
+                SequencedJournalEntryCount(entries), JournalBytes(entries) } })], token);
         var (candidates, invalid) = ClassifyPlayback(partition, position, entries);
         if (candidates.Count != 0)
         {
@@ -209,6 +208,5 @@ public sealed partial class EfStore
         if (invalid is not null)
             await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(statements.JsonRows("i", [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer")])),
                 [JsonSerializer.Serialize(new object[] { new object[] { invalid.Partition, invalid.Position, invalid.Slot } })], token);
-        return written;
     }
 }

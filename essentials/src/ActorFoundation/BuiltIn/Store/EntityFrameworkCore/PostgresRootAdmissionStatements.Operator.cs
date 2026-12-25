@@ -28,7 +28,7 @@ internal sealed partial class PostgresRootAdmissionStatements
             SELECT EXISTS (SELECT 1 FROM "elsa_engine_message"
                 WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                     AND "Target" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                    AND NOT "Done" AND "ReplyTo" IS NOT NULL AND "Id" LIKE 'operator/%'
+                    AND NOT "Done" AND "ReplyTo" IS NOT NULL AND "Id" >= 'operator/' AND "Id" < 'operator0'
                 OFFSET {limit - 1} LIMIT 1) AS "Value"
             """).SingleAsync(token);
 
@@ -96,7 +96,7 @@ internal sealed partial class PostgresRootAdmissionStatements
         db.Messages.FromSqlInterpolated($"""
             SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
-                AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" LIKE 'operator/%' AND NOT m."Done"
+                AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0' AND NOT m."Done"
                 AND m."Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint ORDER BY m."Seq" LIMIT 1
             """).AsNoTracking().SingleOrDefaultAsync(token);
 

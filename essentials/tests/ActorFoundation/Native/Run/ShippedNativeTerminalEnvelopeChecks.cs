@@ -195,7 +195,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
     private static async Task<(Func<KernelDb>, Contract.IIngress, Contract.IActorReads)> OpenSqliteAsync(string path, Contract.BoundScope scope, CancellationToken token)
     {
         await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, protectsStarts: false, token);
-        var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
+        var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).Options;
         KernelDb Open() => KernelDb.ForRoots(options);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,

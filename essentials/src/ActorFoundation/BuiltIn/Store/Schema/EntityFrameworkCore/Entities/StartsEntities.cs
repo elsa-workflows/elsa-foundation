@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The single row that holds the key for signing actor references.</summary>
@@ -11,22 +13,22 @@ internal sealed class ReferenceIssuerEntity
 /// <summary>The start of one top-level or child actor. Its reference never changes.</summary>
 internal sealed class RootBirthEntity
 {
-    public string Reference { get; set; } = "";
-    public string Tenant { get; set; } = "";
-    public string Actor { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
     public int Partition { get; set; }
     public long Creation { get; set; }
     public string Creator { get; set; } = "";
     public long FirstRevision { get; set; }
     public string Fingerprint { get; set; } = "";
-    public string? Executable { get; set; }
+    [MaxLength(KeyLength.Name)] public string? Executable { get; set; }
 }
 
 /// <summary>The answer given to a start, so that a repeated start gets the same answer.</summary>
 internal sealed class StartReceiptEntity
 {
-    public string Tenant { get; set; } = "";
-    public string Operation { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Operation { get; set; } = "";
     public string Reference { get; set; } = "";
     public long Until { get; set; }
 }
@@ -34,29 +36,29 @@ internal sealed class StartReceiptEntity
 /// <summary>A message sent directly to an actor, kept to recognise a duplicate.</summary>
 internal sealed class DirectReceiptEntity
 {
-    public string Reference { get; set; } = "";
-    public string Operation { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Operation { get; set; } = "";
     public long Until { get; set; }
 }
 
 /// <summary>The actor that currently holds a caller's key.</summary>
 internal sealed class KeyBindingEntity
 {
-    public string Tenant { get; set; } = "";
-    public string KeyDigest { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string KeyDigest { get; set; } = "";
     public byte[] KeyBytes { get; set; } = [];
-    public string Actor { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
     public int Partition { get; set; }
     public long Generation { get; set; }
-    public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
     public long ReuseAfter { get; set; }
 }
 
 /// <summary>The answer given to a start by key.</summary>
 internal sealed class KeyReceiptEntity
 {
-    public string Actor { get; set; } = "";
-    public string Operation { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Operation { get; set; } = "";
     public string Fingerprint { get; set; } = "";
     public long Generation { get; set; }
     public string Reference { get; set; } = "";
@@ -65,8 +67,8 @@ internal sealed class KeyReceiptEntity
 /// <summary>A start that is reserved and waits for its executable to be protected.</summary>
 internal sealed class PreparedStartEntity
 {
-    public string Reference { get; set; } = "";
-    public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
     public string Actor { get; set; } = "";
     public int Partition { get; set; }
     public string Operation { get; set; } = "";
@@ -79,8 +81,8 @@ internal sealed class PreparedStartEntity
 /// <summary>The answer given to a request to wait for a group of prepared starts.</summary>
 internal sealed class PreparedWaitReceiptEntity
 {
-    public string Tenant { get; set; } = "";
-    public string Operation { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Operation { get; set; } = "";
     public string Request { get; set; } = "";
     public string Cohort { get; set; } = "";
     public int Count { get; set; }
@@ -89,7 +91,7 @@ internal sealed class PreparedWaitReceiptEntity
 /// <summary>The response an actor captured for the caller that is waiting for it.</summary>
 internal sealed class RootResponseEntity
 {
-    public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
     public string ResponseKey { get; set; } = "";
     public long CapturedAt { get; set; }
     public bool Present { get; set; }
@@ -100,7 +102,7 @@ internal sealed class RootResponseEntity
 internal sealed class ChildCascadeEntity
 {
     public string? Jobs { get; set; }
-    public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
     public long Revision { get; set; }
     public int Cursor { get; set; }
     public string Children { get; set; } = "";

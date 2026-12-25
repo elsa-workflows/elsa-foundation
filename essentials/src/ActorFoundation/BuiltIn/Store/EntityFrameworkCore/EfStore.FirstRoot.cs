@@ -187,11 +187,10 @@ public sealed partial class EfStore
                 /*root-read-clock*/ AS "AsOf",
                 i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt", i."Parent", i."Children"
             FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b ON b."Reference" = i."Reference"
-                AND /*root-actor-address*/ AND b."Tenant" = i."Tenant"
-            WHERE /*root-tenant*/ = {tenant} AND /*root-reference*/ = {reference}
+                AND b."Actor" = i."Id" AND b."Tenant" = i."Tenant"
+            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference}
                 AND i."Partition" = b."Partition" AND NOT i."Retired"
             """;
-        query = RootCheckpointStatements.For(db).BindFirstRootImage(query);
         var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
         return physical is null ? null : DecodePhysicalRoot(physical);
     }

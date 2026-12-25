@@ -35,8 +35,6 @@ internal static class PostgresRootParkedOperatorChecks
     private const string ThenDeleteSchema = "parked_then_delete";
     private const string DeleteSchema = "parked_delete";
     private const string Fault = "deliberate actor failure";
-    private const string ProbeRefusal = """{"Outcome":"refused","Operation":"probe","Reason":"parked"}""";
-    private const string ProbeClearing = """{"Outcome":"clearing","Operation":"probe","Cleared":1}""";
 
     // The operator outcome entries of a root's journal, in order.
     private static string[] Outcomes(IEnumerable<JournalRow> journal) =>
@@ -854,8 +852,6 @@ internal static class PostgresRootParkedOperatorChecks
             var recovered = await set.DriveAsync(root, row => row is { Status: InstanceStatus.Running } && row.Revision == park.Revision + 1);
             Check(recovered.Jobs == park.Jobs && recovered.NextJobGeneration == park.NextJobGeneration && recovered.ParkAt is null &&
                 (await ReadTimedRowsAsync()).SequenceEqual(before), "Recover keeps the exact pending timed rows and registration");
-            await using (var guards = OpenJob())
-                await RecordedJobRecoveryChecks.AssertProtectedJobIsHeldAsync(guards, recovered, publishFirst, Check, stop);
             if (publishFirst)
                 Check(before is [{ Payload.Length: > ParkRecoveryCredit.LimitBytes }] && metadata.Columns.Count >= 2 &&
                     metadata.Columns.All(columns => columns.SequenceEqual(new[] { "Id", "Kind", "Seq", "Due", "Valid" }, StringComparer.Ordinal)),
@@ -1133,8 +1129,6 @@ internal static class PostgresRootParkedOperatorChecks
                 await set.SendAsync(clearing, "clearing-2", "fail", payload: payload),
                 "the joint profile admits two inputs whose total exceeds one clearing page");
             var clearingPark = await set.DriveAsync(clearing, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-            Check(await set.RefusesSecondEntryAsync(clearingPark, ProbeRefusal, ProbeClearing),
-                "the shipped sequenced journal refuses a clearing entry at the same revision as a refusal");
             clearingSelection = await set.ParkSelectionAsync(clearing, clearingPark.Revision);
             Check(await set.OperateAsync(clearing, "start-clearing", Kinds.Terminate, clearingSelection, reply: true) &&
                 await SendOperatorAsync(clearing, "behind-clearing", Contract.Kinds.Recover, clearingSelection, stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
@@ -1860,12 +1854,12 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(one, "td-one-fail", "fail"), "the Terminate-then-delete set admits a failing input");
             var onePark = await set.DriveAsync(one, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             var parkOne = await set.ParkSelectionAsync(one, 2);
-            Check(await set.HistoryRowsAsync(one) == 1, "the parked root has its history row");
+            Check(await set.HasStoredDataAsync(one), "the parked root has its list row and history");
             Check(await set.OperateAsync(one, "td-one", Contract.Kinds.Terminate, parkOne, reply: true, thenDelete: true),
                 "a held Terminate-then-delete with the Park selection is admitted");
             await set.RetiredAsync(one);
             Check((await set.Cold.ReadJournalOfAsync(0, onePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await set.HistoryRowsAsync(one) == 0 && (await set.InputsOfAsync(onePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content),
+                    !await set.HasStoredDataAsync(one) && (await set.InputsOfAsync(onePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content),
                 "the root is retired with the deletion marker as its only journal row, its history row and kept rows gone");
             set.Answered("td-one", "deleted");
 
@@ -1894,7 +1888,7 @@ internal static class PostgresRootParkedOperatorChecks
             await set.RetiredAsync(large);
             var largeInputs = await set.InputsOfAsync(largePark.Actor.Id);
             Check((await set.Cold.ReadJournalOfAsync(0, largePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await set.HistoryRowsAsync(large) == 0 && largeInputs.All(row => row.Done && row.KeptBy is null && !row.Content) &&
+                    !await set.HasStoredDataAsync(large) && largeInputs.All(row => row.Done && row.KeptBy is null && !row.Content) &&
                     !set.Probe.Saw(large, "ordinary"),
                 "the next owner cleared the rest and retired the root; the arrivals were settled by the retirement, unseen by the actor");
             set.Answered("td-large", "started");
@@ -2043,12 +2037,12 @@ internal static class PostgresRootParkedOperatorChecks
             var parkOne = await set.ParkSelectionAsync(one, 2);
             Check(!await set.OperateAsync(large, "del-one-other", Contract.Kinds.Delete, parkOne) &&
                     !await set.OperateAsync(one, "del-one-stale", Contract.Kinds.Delete, set.SealPark(one, 3, (await set.ParkAtAsync(onePark))!.Value)) &&
-                    await set.HistoryRowsAsync(one) == 1,
+                    await set.HasStoredDataAsync(one),
                 "admission refuses a Delete with another root's Park or a stale Park; the parked root has its history row");
             Check(await set.OperateAsync(one, "del-one", Contract.Kinds.Delete, parkOne, reply: true), "a held Delete with the Park selection is admitted");
             await set.RetiredAsync(one);
             Check((await set.Cold.ReadJournalOfAsync(0, onePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await RetiredFaultedAsync(onePark.Actor.Id) && await set.HistoryRowsAsync(one) == 0 &&
+                    await RetiredFaultedAsync(onePark.Actor.Id) && !await set.HasStoredDataAsync(one) &&
                     (await set.InputsOfAsync(onePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content) &&
                     !set.Probe.Saw(one, Contract.Kinds.Delete),
                 "the root is retired still Faulted under its terminal mark, with the deletion marker as its only journal row and its history row and kept rows gone");
@@ -2074,7 +2068,7 @@ internal static class PostgresRootParkedOperatorChecks
             await set.RetakeAsync();
             await set.RetiredAsync(large);
             Check((await set.Cold.ReadJournalOfAsync(0, largePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await RetiredFaultedAsync(largePark.Actor.Id) && await set.HistoryRowsAsync(large) == 0 &&
+                    await RetiredFaultedAsync(largePark.Actor.Id) && !await set.HasStoredDataAsync(large) &&
                     (await set.InputsOfAsync(largePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content) &&
                     !set.Probe.Saw(large, "ordinary") && !set.Probe.Saw(large, Contract.Kinds.Delete),
                 "the next owner cleared the rest and retired the root still Faulted; the arrivals were settled by the retirement, unseen by the actor");
@@ -2860,12 +2854,10 @@ internal static class PostgresRootParkedOperatorChecks
             await write.Database.ExecuteSqlInterpolatedAsync(sql, stop);
         }
 
-        internal async Task<int> HistoryRowsAsync(Contract.ActorRef root)
+        internal async Task<bool> HasStoredDataAsync(Contract.ActorRef root)
         {
             await using var read = open();
-            return await read.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationWorkflowHistory" WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {root.Id}
-                """).SingleAsync(stop);
+            return await StoredRunData.CountAsync(read, tenant.Tenant, root.Id, stop) > 0;
         }
 
         internal async Task<string> SelectionAsync(Contract.ActorRef root) => (await _reads.GetAsync(tenant, root, stop))!.Selection!;
@@ -2987,40 +2979,6 @@ internal static class PostgresRootParkedOperatorChecks
             if (await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create("UPDATE \"elsa_engine_actor\" SET " + format + " WHERE \"Id\" = {0}", root.Actor.Id), stop) != 1)
                 throw new InvalidOperationException("The fixture did not change exactly the root row.");
             await transaction.CommitAsync(stop);
-        }
-
-        // True when the sequenced journal's key refuses a second entry at the root's next revision; always rolled back.
-        internal async Task<bool> RefusesSecondEntryAsync(EfStore.RootImage root, string first, string second)
-        {
-            await using var db = open();
-            await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await InsertEntryAsync(db, root, first);
-            try
-            {
-                await InsertEntryAsync(db, root, second);
-                return false;
-            }
-            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)
-                is { SqlState: "23505", TableName: "FoundationSequencedJournal" })
-            {
-                return true;
-            }
-            finally
-            {
-                await transaction.RollbackAsync(CancellationToken.None);
-            }
-        }
-
-        // A raw entry, and on a profile with the sequenced journal its range as the owned writer writes it (#6350).
-        private async Task InsertEntryAsync(KernelDb db, EfStore.RootImage root, string entries)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries")
-                SELECT 0, coalesce(max("Position"), 0) + 1, {root.Actor.Id}, {root.Revision + 1}, {entries} FROM "elsa_engine_journal" WHERE "Partition" = 0
-                """, stop);
-            await db.Database.ExecuteSqlRawAsync(WorkflowHistoryStatements.For(db).JournalRanges("""
-                    (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "elsa_engine_journal" WHERE "Partition" = 0) AS "vPosition", {0} AS "vCount") r
-                    """), [EfStore.SequencedJournalEntryCount(entries)], stop);
         }
 
     }

@@ -361,15 +361,7 @@ public sealed partial class EfStore : IInlineRootStore
             if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, StartLabels.Executable(First.Creator.Start), now,
                 checked(now + ReceiptWindow), token, requiresPreparation: SharedStart is null))
                 return false;
-            // The birth qualifies the new row for its range and Playback rows, written below (WriteRootHistoryAsync).
-            var journaled = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries")
-                VALUES ({Stage.Partition}, {Position}, {Stage.Actor}, {JournalRevision}, {Journal})
-                """, token);
-            if (journaled != 1) return false;
-            // Its range and Playback rows (EfStore.RootHistoryWriter.cs); the new actor's birth qualifies it.
-            if (await WriteRootHistoryAsync(db, Stage.Partition, Position, Journal, token) != 1)
-                return false;
+            await AppendRunJournalAsync(db, Stage.Partition, Position, Stage.Actor, JournalRevision, Journal, token);
             var ended = Park is null && First.Row.Status != InstanceStatus.Running;
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "elsa_engine_actor" SET "Reference" = {Stage.Reference}, "Tenant" = {Stage.Tenant},
@@ -385,7 +377,7 @@ public sealed partial class EfStore : IInlineRootStore
                     AND (NOT {ended || Park is not null} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {Stage.Actor}))
                 """, token);
             if (updated != 1) return false;
-            // The bound root's list and history rows, before the terminal output and Park bindings that read them.
+            // The bound root's list row, before the terminal output and Park bindings that read them.
             await WriteRootListAsync(db, Stage.Actor, First.Header, token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&

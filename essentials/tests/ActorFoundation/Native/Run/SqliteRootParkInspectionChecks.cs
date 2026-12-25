@@ -86,7 +86,7 @@ internal static partial class SqliteHostLifetimeChecks
                     { Items: [{ Id: "later", Kind: "continue", State: Contract.DeliveryState.Pending, Due: var due }], Next: null } && due == later,
                     "the next page reports the still-pending delivery with its original due time");
                 await observing.ReadRootInboxAsync(scope.Tenant, actor.Id, 0, "", 1, token);
-                Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Inspectable", StringComparison.Ordinal) &&
+                Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
                     step.Contains("Target=?", StringComparison.Ordinal)),
                     "the qualified inbox performs an actor-scoped seek through its partial index");
                 await ExpectFoundationFailureAsync<ArgumentException>(() => reads.InboxAsync(other, actor, first.Next, token).AsTask(),

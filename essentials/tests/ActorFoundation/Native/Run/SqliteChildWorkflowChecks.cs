@@ -19,7 +19,7 @@ internal static class SqliteChildWorkflowChecks
         var token = deadline.Token;
         var folder = Directory.CreateTempSubdirectory("sqlite-child-workflows-");
         var path = Path.Combine(folder.FullName, "kernel.db");
-        var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false };
+        var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
         KernelDb Open() => KernelDb.ForRoots(options);
         var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch);

@@ -6,9 +6,11 @@ public sealed partial class EfStore
 {
     internal const string PlaybackScopesName = "elsa_engine_playback_scope";
 
+    /// <summary>The scope that lists the activities whose path to the root is unknown. No activity has this name.</summary>
+    internal const string UnknownScope = "";
+
     internal const string ExactPlaybackObservation = """
-        p."Partition" = member."Partition" AND p."Actor" = member."Actor"
-            AND p."Activity" = member."Activity" AND p."Sequence" = member."Sequence"
+        p."Partition" = member."Partition" AND p."Actor" = member."Actor" AND p."Sequence" = member."Sequence"
         """;
 
     private static string ScopedPlaybackRowsSql(RootPlaybackStatements statements) => $$"""

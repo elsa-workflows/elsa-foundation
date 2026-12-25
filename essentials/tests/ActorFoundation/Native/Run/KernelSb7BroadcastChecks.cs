@@ -62,7 +62,7 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 var keeping = await db.Database.SqlQuery<int>($"""
-                    SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventLiveWaits" WHERE "Key" = {qualified}
+                    SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_subscription" WHERE "Key" = {qualified} AND "Registration" IS NOT NULL
                     """).SingleAsync(token);
                 Sb7Require(keeping == 0, "the 100,000 committed subscriptions are all ordinary waits");
             }

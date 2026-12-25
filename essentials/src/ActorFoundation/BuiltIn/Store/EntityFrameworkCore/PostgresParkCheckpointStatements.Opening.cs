@@ -74,7 +74,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (park.Publication is { } publication && !await publication.KeepAsync(db, park.Root, cancellationToken)) return false;
         if (park.Returned.Length != 0 && await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "elsa_engine_message" SET "Seen" = 0
-            WHERE "Id" = ANY({park.Returned}) AND "Id" LIKE 'operator/%' AND "Target" = {park.Root.Actor} AND "Partition" = {park.Root.Partition}
+            WHERE "Id" = ANY({park.Returned}) AND "Id" >= 'operator/' AND "Id" < 'operator0' AND "Target" = {park.Root.Actor} AND "Partition" = {park.Root.Partition}
                 AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "EventMatch" IS NULL AND NOT "Done"
             """, cancellationToken) != park.Returned.Length) return false;
         // S5b: a keep, of either reason, changes the kept set, so a pending command that carries Park facts (a Recover
@@ -83,7 +83,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "elsa_engine_message" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {park.Root.Actor} AND "Partition" = {park.Root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                    AND "EventMatch" IS NULL AND NOT "Done" AND "Id" LIKE 'operator/%' AND "Start" LIKE {ParkSelectedOperator}
+                    AND "EventMatch" IS NULL AND NOT "Done" AND "Id" >= 'operator/' AND "Id" < 'operator0' AND "Start" LIKE {ParkSelectedOperator}
                 """, cancellationToken);
         await db.Database.ExecuteSqlRawAsync($"""
                 UPDATE "elsa_engine_message" m SET "Seen" = 0, "Trial" = 0

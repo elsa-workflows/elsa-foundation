@@ -30,16 +30,14 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
     {
         FormattableString query = $"""
             WITH proposed AS (/*waits*/)
-            INSERT INTO "FoundationPublicEventLiveWaits"
-                ("Tenant", "Key", "Actor", "Wait", "Registration", "RetainFrom", "CatchAfter", "CatchThrough")
-            SELECT {tenant}, s."Key", s."Actor", s."Wait", w."Registration", {retainedFrom}, 0,
-                coalesce((SELECT p."Ordinal" FROM "elsa_engine_event_publication" p
+            UPDATE "elsa_engine_subscription" AS s SET "Tenant" = {tenant}, "Registration" = w."Registration", "RetainFrom" = {retainedFrom}, "CatchAfter" = 0,
+                "CatchThrough" = (SELECT p."Ordinal" FROM "elsa_engine_event_publication" p
                     WHERE p."Tenant" = {tenant} AND p."Key" = s."Key"
-                    ORDER BY p."Ordinal" DESC LIMIT 1), 0)
-            FROM proposed w JOIN "elsa_engine_subscription" s
-                ON s."Key" = w."Key" AND s."Actor" = w."Actor" AND s."Wait" = w."Wait"
-            JOIN "elsa_engine_actor" i ON i."Id" = s."Actor" AND i."Partition" = s."Partition"
-            WHERE s."Start" IS NULL AND i."Tenant" = {tenant} AND i."Reference" IS NOT NULL
+                    ORDER BY p."Ordinal" DESC LIMIT 1)
+            FROM proposed w, "elsa_engine_actor" i
+            WHERE s."Key" = w."Key" AND s."Actor" = w."Actor" AND s."Wait" = w."Wait"
+                AND i."Id" = s."Actor" AND i."Partition" = s."Partition"
+                AND s."Registration" IS NULL AND s."Start" IS NULL AND i."Tenant" = {tenant} AND i."Reference" IS NOT NULL
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
             """;
         return db.Database.ExecuteSqlInterpolatedAsync(BindProposed(query, packed), token);
@@ -57,22 +55,21 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
         CancellationToken token) =>
         db.Database.SqlQuery<Candidate>($"""
             SELECT "Tenant", "Key", "Actor", "Wait", "Registration"
-            FROM "FoundationPublicEventLiveWaits" WHERE "CatchAfter" < "CatchThrough"
-            ORDER BY "Tenant", "Key", "Actor", "Wait" LIMIT 1
+            FROM "elsa_engine_subscription" WHERE "CatchThrough" IS NOT NULL
+            ORDER BY "Key", "Actor", "Wait" LIMIT 1
             """).SingleOrDefaultAsync(token);
 
     internal override Task<Position?> ReadPositionAsync(KernelDb db, Candidate candidate, CancellationToken token)
     {
         FormattableString query = $"""
-            SELECT b."Reference", i."Partition", r."CatchAfter" AS "After", r."CatchThrough" AS "Through", r."RetainFrom"
-            FROM "FoundationPublicEventLiveWaits" r JOIN "elsa_engine_subscription" s
-                ON s."Key" = r."Key" AND s."Actor" = r."Actor" AND s."Wait" = r."Wait"
+            SELECT b."Reference", i."Partition", s."CatchAfter" AS "After", s."CatchThrough" AS "Through", s."RetainFrom"
+            FROM "elsa_engine_subscription" s
             JOIN "elsa_engine_actor" i ON i."Id" = s."Actor" AND i."Partition" = s."Partition"
             JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
                 AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Creation" = 1
-            WHERE r."Tenant" = {candidate.Tenant} AND r."Key" = {candidate.Key} AND r."Actor" = {candidate.Actor}
-                AND r."Wait" = {candidate.Wait} AND r."Registration" = {candidate.Registration}
-                AND r."CatchAfter" < r."CatchThrough" AND s."Start" IS NULL AND i."Tenant" = r."Tenant"
+            WHERE s."Tenant" = {candidate.Tenant} AND s."Key" = {candidate.Key} AND s."Actor" = {candidate.Actor}
+                AND s."Wait" = {candidate.Wait} AND s."Registration" = {candidate.Registration}
+                AND s."CatchThrough" IS NOT NULL AND s."Start" IS NULL AND i."Tenant" = s."Tenant"
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
             /*lock-wait*/
             """;
@@ -84,7 +81,7 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
     internal override Task<int> DeleteCursorAsync(KernelDb db, Candidate candidate,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationPublicEventLiveWaits"
+            UPDATE "elsa_engine_subscription" SET "Tenant" = NULL, "Registration" = NULL, "RetainFrom" = NULL, "CatchAfter" = NULL, "CatchThrough" = NULL
             WHERE "Key" = {candidate.Key} AND "Actor" = {candidate.Actor} AND "Wait" = {candidate.Wait}
                 AND "Registration" = {candidate.Registration}
             """, token);
@@ -110,7 +107,7 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
 
     internal override Task<int> AdvanceCursorAsync(KernelDb db, Candidate candidate, long after, long through, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationPublicEventLiveWaits" SET "CatchAfter" = {through}
+            UPDATE "elsa_engine_subscription" SET "CatchAfter" = {through}, "CatchThrough" = CASE WHEN "CatchThrough" > {through} THEN "CatchThrough" END
             WHERE "Key" = {candidate.Key} AND "Actor" = {candidate.Actor} AND "Wait" = {candidate.Wait}
                 AND "Registration" = {candidate.Registration} AND "CatchAfter" = {after}
             """, token);

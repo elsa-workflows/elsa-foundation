@@ -118,7 +118,7 @@ internal sealed partial class PostgresRootCheckpointStatements
             SELECT 1 FROM "elsa_engine_message" r WHERE r."Target" = /*actor*/ AND r."Partition" = /*home*/ AND {EfStore.UnkeptRootSelf}
                 AND r."Sender" = /*actor*/ AND r."Start" IS NULL AND r."KeepUntil" IS NULL AND r."ReplyTo" IS NULL AND r."JobGeneration" = 0
                 AND r."Kind" = '{EfStore.RootSelfTimerWire}' AND r."Payload" IS NOT NULL
-                AND r."Id" COLLATE "C" > /*origin-from*/ AND r."Id" COLLATE "C" < /*origin-until*/ AND r."Id" <> ALL(/*consumed*/)
+                AND r."Id" > /*origin-from*/ AND r."Id" < /*origin-until*/ AND r."Id" <> ALL(/*consumed*/)
             LIMIT 1
             """ : "SELECT 1 WHERE false";
         FormattableString statement = $"""

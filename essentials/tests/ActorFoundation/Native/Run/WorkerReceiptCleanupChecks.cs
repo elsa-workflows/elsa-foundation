@@ -38,7 +38,7 @@ internal static class WorkerReceiptCleanupChecks
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
             else
-                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ToString());
+                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
             var eventHost = new RootPublicEventHost(Kind, true);
             KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };

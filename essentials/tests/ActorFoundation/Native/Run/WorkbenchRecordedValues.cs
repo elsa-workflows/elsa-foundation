@@ -113,7 +113,7 @@ internal static partial class WorkbenchChecks
             var options = new DbContextOptionsBuilder<KernelDb>();
             if (postgres)
                 return KernelDb.ForRoots(options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES")).Options);
-            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ToString());
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, Pooling = false }.ToString());
             return KernelDb.ForRoots(options.Options);
         }
 

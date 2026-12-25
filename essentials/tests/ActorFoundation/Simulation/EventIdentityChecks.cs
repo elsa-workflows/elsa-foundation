@@ -101,7 +101,7 @@ internal static class EventIdentityChecks
     {
         const long now = 1_701_400_040_000;
         var scope = ContractScopes.Bind(new string('t', 64));
-        var name = new string(fill, 1_024);
+        var name = new string(fill, 256);
         var otherWait = name[..^1] + 'w';
         var secondKey = name[..^1] + 'k';
         var store = new InMemoryStore(1, () => now);

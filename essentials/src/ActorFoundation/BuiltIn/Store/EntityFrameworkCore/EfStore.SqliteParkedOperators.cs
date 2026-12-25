@@ -176,7 +176,7 @@ public sealed partial class EfStore
             await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
                 UPDATE "elsa_engine_message" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" IN (/*park-input-scopes*/)
-                    AND "EventMatch" IS NULL AND NOT "Done" AND "Id" NOT GLOB 'operator/*'
+                    AND "EventMatch" IS NULL AND NOT "Done" AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
                 """), token);
         return await EnqueueSqliteParkControlAsync(db, root, turn.Command, turn.Mark, window, delay: 0, token);
     }

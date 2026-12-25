@@ -13,10 +13,10 @@ internal sealed partial class PostgresRootCheckpointStatements
         var cascadeOnly = expected.Any(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(reference), StringComparison.Ordinal))
             ? "AND " + EfStore.RootChildCascadeRow : "";
         var operatorOnly = !suspended ? "" : !parked ? $"""
-            AND (m."Id" LIKE 'operator/%' OR EXISTS (SELECT 1 FROM "elsa_engine_actor" i
+            AND (m."Id" >= 'operator/' AND m."Id" < 'operator0' OR EXISTS (SELECT 1 FROM "elsa_engine_actor" i
                 WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" AND {EfStore.RootChildTerminatePredicate("m", "i")}))
-            """ : """AND "Id" LIKE 'operator/%'""";
-        var parkArrivals = parked ? """AND ("ReplyTo" IS NULL OR "Id" LIKE 'operator/%')""" : "";
+            """ : """AND "Id" >= 'operator/' AND "Id" < 'operator0'""";
+        var parkArrivals = parked ? """AND ("ReplyTo" IS NULL OR "Id" >= 'operator/' AND "Id" < 'operator0')""" : "";
         var childPark = parked ? $"""
             AND EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
                 AND {EfStore.RootChildParkInputs("m", "i")})

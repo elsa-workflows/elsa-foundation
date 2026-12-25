@@ -29,7 +29,7 @@ internal static class RootAdmissionPressureChecks
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else
-                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type, false);
@@ -122,7 +122,7 @@ internal static class RootAdmissionPressureChecks
             else
             {
                 await using var writer = new SqliteConnection(new SqliteConnectionStringBuilder
-                    { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+                    { DataSource = path, Pooling = false }.ToString());
                 await writer.OpenAsync(token);
                 await using var blockerWrite = writer.BeginTransaction(deferred: false);
                 var first = CallAsync(Start("serve"), "stalled-start", Contract.Kinds.Start);

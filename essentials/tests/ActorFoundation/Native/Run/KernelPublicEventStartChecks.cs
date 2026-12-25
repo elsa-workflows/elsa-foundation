@@ -28,7 +28,7 @@ internal static partial class KernelAuthoredEventChecks
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = stop.Token;
-        var scope = ContractScopes.Bind("public-events");
+        var scope = ContractScopes.Bind(ContractScopes.LongestTenant("public-events"));
         var other = ContractScopes.Bind("public-other");
         var model = new PublicEventActor();
         const string key = PublicEventActor.Key;
@@ -168,10 +168,10 @@ internal static partial class KernelAuthoredEventChecks
                 await using var db = open();
                 return await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (
-                        SELECT 1 FROM "FoundationPublicEventLiveWaits" w
+                        SELECT 1 FROM "elsa_engine_subscription" w
                         JOIN "elsa_engine_root" b ON b."Actor" = w."Actor"
                         WHERE b."Reference" = {keepingStart.Reference}
-                            AND w."CatchAfter" = w."CatchThrough" AND w."CatchThrough" > 0
+                            AND w."CatchAfter" > 0 AND w."CatchThrough" IS NULL
                             AND (SELECT count(*) FROM "elsa_engine_message" m WHERE m."Target" = b."Actor" AND m."Kind" = 'event') = 1
                             AND EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."Target" = b."Actor" AND m."Kind" = 'event' AND m."Done")
                     ) AS "Value"
@@ -417,14 +417,14 @@ internal static partial class KernelAuthoredEventChecks
                 var candidate = await ReadStartCatchUpAsync(db, tenant, qualified, wait);
                 Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token), "a receipt-only page still advances the start cursor");
                 var bounded = await db.Database.SqlQuery<bool>($"""
-                    SELECT "CatchAfter" = {pageEnd} AND "CatchAfter" < "CatchThrough" AND NOT EXISTS (
+                    SELECT "CatchAfter" = {pageEnd} AND "CatchThrough" IS NOT NULL AND NOT EXISTS (
                         SELECT 1 FROM "elsa_engine_event_target" WHERE "Tenant" = {tenant} AND "Key" = {qualified}) AS "Value"
                     FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {tenant} AND "Key" = {qualified} AND "Wait" = {wait}
                     """).SingleAsync(token);
                 Check(bounded, "one start-catch-up step examines only a bounded page and leaves the later eligible Event pending");
                 Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, token), "the next start page reaches the eligible Event");
                 var later = await db.Database.SqlQuery<bool>($"""
-                    SELECT "CatchAfter" = "CatchThrough" AND EXISTS (
+                    SELECT "CatchThrough" IS NULL AND EXISTS (
                         SELECT 1 FROM "elsa_engine_event_target" WHERE "Tenant" = {tenant} AND "Key" = {qualified}
                             AND "Publication" = {newOccurrence} AND "Reference" IS NOT NULL) AS "Value"
                     FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {tenant} AND "Key" = {qualified} AND "Wait" = {wait}
@@ -502,7 +502,7 @@ internal static partial class KernelAuthoredEventChecks
                 var heldCandidate = await ReadStartCatchUpAsync(db, scope.Tenant, qualifiedHeldKey, "after-held-zero");
                 await RootPublicEventStarts.CatchUpAsync(db, heldCandidate, token);
                 var heldExcluded = await db.Database.SqlQuery<bool>($"""
-                    SELECT "CatchAfter" = "CatchThrough" AND NOT EXISTS (
+                    SELECT "CatchThrough" IS NULL AND NOT EXISTS (
                         SELECT 1 FROM "elsa_engine_event_target" WHERE "Registration" = {heldCandidate.Registration}
                             AND "Tenant" = {scope.Tenant} AND "Key" = {qualifiedHeldKey}) AS "Value"
                     FROM "elsa_engine_event_start_wait"
@@ -541,7 +541,7 @@ internal static partial class KernelAuthoredEventChecks
                         AND EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Key" = {Qualify("retained")} AND "CatchThrough" > 0)
                         AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_start_wait" WHERE "Tenant" = {clockScope.Tenant}
-                            AND "Key" = {Qualify("swept")} AND "CatchAfter" <> "CatchThrough")
+                            AND "Key" = {Qualify("swept")} AND "CatchThrough" IS NOT NULL)
                         AND NOT EXISTS (SELECT 1 FROM "elsa_engine_event_target" WHERE "Tenant" = {clockScope.Tenant}
                             AND "Key" = {Qualify("swept")} AND "Registration" = {sweptCandidate.Registration}) AS "Value"
                     """).SingleAsync(token);

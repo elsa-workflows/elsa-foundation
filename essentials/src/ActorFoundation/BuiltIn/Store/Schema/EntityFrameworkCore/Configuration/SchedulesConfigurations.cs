@@ -27,7 +27,6 @@ internal sealed class ScheduleRootConfiguration : IEntityTypeConfiguration<Sched
         b.HasKey(x => new { x.Tenant, x.Key });
         b.HasAlternateKey(x => x.Reference);
         b.HasIndex(x => new { x.Tenant, x.Definition, x.Key }, "IX_elsa_engine_schedule_Definition");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -37,7 +36,6 @@ internal sealed class ScheduleControlConfiguration : IEntityTypeConfiguration<Sc
     {
         b.ToTable("elsa_engine_schedule_control");
         b.HasKey(x => new { x.Tenant, x.Key });
-        b.HasOne<ScheduleRootEntity>().WithMany().HasForeignKey(x => x.Reference).HasPrincipalKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -48,7 +46,5 @@ internal sealed class ScheduleLineageConfiguration : IEntityTypeConfiguration<Sc
         b.ToTable("elsa_engine_schedule_lineage");
         b.HasKey(x => x.Reference);
         b.HasIndex(x => new { x.Tenant, x.RootReference, x.Retired }, "IX_elsa_engine_schedule_lineage_Cohort");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.RootReference).OnDelete(DeleteBehavior.NoAction);
     }
 }

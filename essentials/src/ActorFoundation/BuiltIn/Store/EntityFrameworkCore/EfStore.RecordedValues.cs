@@ -15,15 +15,14 @@ public sealed partial class EfStore
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            var committedAt = await db.Database.SqlQuery<long?>($"""
-                SELECT history."UpdatedAt" AS "Value"
-                FROM "FoundationWorkflowHistory" history
-                JOIN "elsa_engine_actor" i ON i."Tenant" = history."Tenant" AND i."Reference" = history."Reference"
-                WHERE history."Tenant" = {Root.Tenant} AND history."Reference" = {Root.Reference}
-                    AND history."Revision" = {Revision} AND i."Revision" = {Revision}
-                    AND i."Id" = {Root.Actor} AND i."Partition" = {Root.Partition} AND NOT i."Retired"
-                """).SingleOrDefaultAsync(token);
-            if (committedAt is not { } recordedAt) return false;
+            // The values belong to the checkpoint that this transaction wrote: they get its end, or the time now while the run goes on.
+            var checkpoint = await db.Database.SqlQuery<long?>($"""
+                SELECT CASE WHEN "TerminalRevision" = "Revision" THEN "TerminalAt" END AS "Value" FROM "elsa_engine_actor"
+                WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
+                    AND "Revision" = {Revision} AND NOT "Retired"
+                """).ToListAsync(token);
+            if (checkpoint is not [var endedAt]) return false;
+            var recordedAt = endedAt ?? await ReadInlineClockAsync(db, token);
 
             var ordinal = 0;
             foreach (var batch in Values.Chunk(RecordedValueInsertBatch))

@@ -82,7 +82,7 @@ internal sealed partial class PostgresRootAdmissionStatements
             SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
                 ON b."Actor" = m."Target" AND b."Partition" = m."Partition" AND b."Creation" = 1
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                AND m."EventMatch" IS NULL AND NOT m."Done" AND m."Id" NOT LIKE 'operator/%' ORDER BY m."Seq"
+                AND m."EventMatch" IS NULL AND NOT m."Done" AND NOT (m."Id" >= 'operator/' AND m."Id" < 'operator0') ORDER BY m."Seq"
             """).AsNoTracking().ToListAsync(token);
 
     internal override Task LockCallerKeyAsync(KernelDb db, string key, CancellationToken token) =>

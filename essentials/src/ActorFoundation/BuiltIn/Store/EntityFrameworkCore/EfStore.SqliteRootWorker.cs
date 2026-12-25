@@ -28,7 +28,7 @@ public sealed partial class EfStore
     private static string SqliteRootPollScope(bool recovery, bool authoredCohort)
     {
         var withheld = authoredCohort ? $"""
-            OR (m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" GLOB 'operator/*' AND {SqliteCohortDecision})
+            OR (m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0' AND {SqliteCohortDecision})
             """ : "";
         var cohort = recovery
             ? $"""AND (i."ParkAt" IS NOT NULL {withheld} OR {NoEarlierReleasedCohort})"""
@@ -40,10 +40,10 @@ public sealed partial class EfStore
                 WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
                     AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
                     AND NOT i."Retired" AND (i."ParkAt" IS NULL OR
-                        m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" GLOB 'operator/*'
+                        m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0'
                         OR (m."InboxScope" IN (/*park-input-scopes*/) AND i."ParkClearing" IS NULL AND m."ReplyTo" IS NULL))
                     {cohort} /*root-child-visible*/)
-            AND (m."Id" NOT GLOB 'operator/*' OR ({SqliteSupportedOperator("m.", recovery)}))))
+            AND (NOT (m."Id" >= 'operator/' AND m."Id" < 'operator0') OR ({SqliteSupportedOperator("m.", recovery)}))))
         /*root-child-ledger*/
         """;
     }
@@ -59,7 +59,7 @@ public sealed partial class EfStore
             OR ({columnPrefix}"Kind" = '{Kinds.Recover}' AND {address} IS NULL AND {wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*')
             """ : "";
         return $"""
-        {columnPrefix}"Id" GLOB 'operator/*'
+        {columnPrefix}"Id" >= 'operator/' AND {columnPrefix}"Id" < 'operator0'
         AND ({address} IS NULL OR {header} GLOB '{PostgresRootAdmission.HeldOperatorPrefix}*')
         AND (({columnPrefix}"Kind" = '{Kinds.Terminate}' AND
                 ({wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*' OR {wire} GLOB '{PostgresRootAdmission.TerminateThenDeletePrefix}*'))
@@ -283,9 +283,9 @@ public sealed partial class EfStore
             SELECT m.* FROM "elsa_engine_message" m WHERE "Target" = {actor.Id} AND "Partition" = {home}
                 AND ("InboxScope" = {InboxKey.FoundationOccurrenceScope} OR {includePrivate} AND "InboxScope" = {RootSelfScope})
                 AND "EventMatch" IS NULL AND NOT "Done"
-                AND "Due" <= /*sqlite-root-clock*/ AND (NOT {suspended} OR "Id" GLOB 'operator/*' /*root-child-terminate*/)
-                AND (NOT {parked} OR "ReplyTo" IS NULL OR "Id" GLOB 'operator/*')
-                AND ("Id" NOT GLOB 'operator/*' OR (/*supported-operator*/)) /*released-cohort*/ /*root-child-selection*/
+                AND "Due" <= /*sqlite-root-clock*/ AND (NOT {suspended} OR "Id" >= 'operator/' AND "Id" < 'operator0' /*root-child-terminate*/)
+                AND (NOT {parked} OR "ReplyTo" IS NULL OR "Id" >= 'operator/' AND "Id" < 'operator0')
+                AND (NOT ("Id" >= 'operator/' AND "Id" < 'operator0') OR (/*supported-operator*/)) /*released-cohort*/ /*root-child-selection*/
             ORDER BY "Seq" LIMIT {expected.Count}
             """;
         var cohort = !parked && !suspended

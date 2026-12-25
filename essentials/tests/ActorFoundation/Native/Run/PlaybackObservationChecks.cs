@@ -37,7 +37,7 @@ internal static partial class PlaybackChecks
             ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-                { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ConnectionString).Options;
+                { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
         KernelDb OpenWith(DbContextOptions<KernelDb> with) => postgres
             ? PostgresPreviewHosting.CreateShippedContext(with, actor.Type, protectsStarts: false)
             : KernelDb.ForRoots(with);
@@ -152,7 +152,7 @@ internal static partial class PlaybackChecks
                     ContractKinds.Delete, ended.Selection!, null, null, token)).Outcome == AdmissionOutcome.Accepted;
             Require(admitted, "the selected Delete is admitted");
             while (await actors.GetAsync(scope, exact, token) is not null) await Task.Delay(25, token);
-            Require(await ScopesAsync() == 0, "retirement removes the run's Playback scope index");
+            Require(await StoredRunData.CountAsync(write, scope.Tenant, exact.Id, token) == 0, "retirement removes the run's Playback with its journal and list row");
 
             Task<long> ScopesAsync() => write.Database.SqlQuery<long>($"""
                 SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "elsa_engine_playback_scope"
@@ -183,22 +183,22 @@ internal static partial class PlaybackChecks
 
     private sealed class PlaybackScopePlanObserver(bool postgres) : DbCommandInterceptor
     {
+        private const string RankIndex = "IX_elsa_engine_playback_scope_Partition_Actor_Scope_Ordinal";
         internal int Checked { get; private set; }
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            (string Name, string SqliteKey) expected = command.CommandText switch
+            const string sequences = "Scope=? AND Sequence>? AND Sequence<?";
+            var (index, sqliteKey) = command.CommandText switch
             {
                 var sql when sql.Contains("/* playback scoped rank */", StringComparison.Ordinal) =>
-                    ("kernel_playback_scope_rank", "Ordinal>? AND Ordinal<?"),
-                var sql when sql.Contains("/* playback scoped retained bound */", StringComparison.Ordinal) =>
-                    ("kernel_playback_scope_sequence", "Sequence>? AND Sequence<?"),
-                var sql when sql.Contains("/* playback scoped ancestry */", StringComparison.Ordinal) =>
-                    ("kernel_playback_scope_unknown", "kernel_playback_scope_unknown"),
+                    (RankIndex, "Scope=? AND Ordinal>? AND Ordinal<?"),
+                var sql when sql.Contains("/* playback scoped retained bound */", StringComparison.Ordinal) ||
+                    sql.Contains("/* playback scoped ancestry */", StringComparison.Ordinal) => ("PK_elsa_engine_playback_scope", sequences),
                 _ => default
             };
-            if (expected.Name is null) return result;
+            if (index is null) return result;
 
             await using var explain = command.Connection!.CreateCommand();
             explain.Transaction = command.Transaction;
@@ -216,18 +216,15 @@ internal static partial class PlaybackChecks
             await using var reader = await explain.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
                 plan.Add(reader.GetString(postgres ? 0 : 3));
-            var index = postgres ? expected.Name : expected.SqliteKey;
-            Require(plan.Any(line => line.Contains(index, StringComparison.Ordinal)) &&
+            Require(plan.Any(line => line.Contains(postgres ? index : sqliteKey, StringComparison.Ordinal)) &&
                 !plan.Any(line => line.Contains(postgres ? "Seq Scan" : "TEMP B-TREE", StringComparison.Ordinal)),
-                $"the actual scoped query uses {expected.Name} for an ordered range ({string.Join(" | ", plan)})");
-            if (expected.Name == "kernel_playback_scope_rank")
+                $"the actual scoped query uses {index} for an ordered range ({string.Join(" | ", plan)})");
+            if (index == RankIndex)
             {
                 Require(plan.Any(line => postgres
                         ? line.Contains("Index Cond:", StringComparison.Ordinal) &&
-                          (line.Contains("\"Sequence\" = member.\"Sequence\"", StringComparison.Ordinal) ||
-                           line.Contains("\"Activity\" = member.\"Activity\"", StringComparison.Ordinal))
-                        : line.Contains("SEARCH p USING INDEX", StringComparison.Ordinal) &&
-                          (line.Contains("Sequence=?", StringComparison.Ordinal) || line.Contains("Activity=?", StringComparison.Ordinal))),
+                          line.Contains("\"Sequence\" = member.\"Sequence\"", StringComparison.Ordinal)
+                        : line.Contains("SEARCH p USING INDEX", StringComparison.Ordinal) && line.Contains("Sequence=?", StringComparison.Ordinal)),
                     "the bounded rank joins each scoped member to one exact observation");
             }
             Checked++;

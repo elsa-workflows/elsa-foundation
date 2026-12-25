@@ -22,7 +22,7 @@ internal static class SqliteRootIngressChecks
         var path = Path.Combine(folder.FullName, "kernel.db");
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
         {
-            DataSource = path, ForeignKeys = true, Pooling = false
+            DataSource = path, Pooling = false
         }.ToString()).Options;
         KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(ActorType, false));
         var scope = EmbeddedTenant.Bind(Tenant);

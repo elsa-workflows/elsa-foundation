@@ -274,7 +274,7 @@ internal static partial class KernelAuthoredEventChecks
         static ValueTask<bool> Protect(PendingRootStart _, CancellationToken __) => ValueTask.FromResult(true);
 
         static bool Authorize(Contract.BoundScope scope, Contract.ActorRef _, string kind) =>
-            scope.Tenant == "authored-events" && kind == Contract.Kinds.Delete;
+            scope.Tenant.StartsWith("authored-events", StringComparison.Ordinal) && kind == Contract.Kinds.Delete;
     }
 
     /// <summary>The owner matches a publication in pages after its author commits. Waits until no publication is pending.</summary>

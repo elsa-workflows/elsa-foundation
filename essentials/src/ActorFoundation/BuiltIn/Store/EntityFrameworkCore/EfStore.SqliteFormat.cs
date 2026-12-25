@@ -65,8 +65,7 @@ public sealed partial class EfStore
     }
 
     private const string SqliteConnectionPolicy = """
-        (SELECT foreign_keys FROM pragma_foreign_keys) = 1
-            AND (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
+        (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
             AND (SELECT journal_mode FROM pragma_journal_mode) IN ('delete', 'truncate', 'persist', 'wal')
             AND (SELECT synchronous FROM pragma_synchronous) >= 2
             AND NOT EXISTS (SELECT 1 FROM temp.sqlite_schema)
@@ -74,7 +73,7 @@ public sealed partial class EfStore
         """;
 
     private const string SqliteConnectionRefusal =
-        "The SQLite shipped store requires a durable journal with synchronous FULL or EXTRA, foreign keys and CHECK constraints, and a dedicated database without temporary objects or attachments.";
+        "The SQLite shipped store requires a durable journal with synchronous FULL or EXTRA, CHECK constraints, and a dedicated database without temporary objects or attachments.";
 
     private static async Task RequireSqliteInstallConnectionAsync(KernelDb db, CancellationToken token)
     {

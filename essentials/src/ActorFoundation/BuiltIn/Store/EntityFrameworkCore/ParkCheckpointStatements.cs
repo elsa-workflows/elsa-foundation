@@ -53,9 +53,6 @@ internal abstract class ParkCheckpointStatements
     /// </summary>
     internal abstract Task<bool> BindRecoverAsync(KernelDb db, RootParkRecover turn, CancellationToken token);
 
-    /// <summary>Renders the journal outcome prefix tests of <paramref name="query"/> as the engine matches them.</summary>
-    internal abstract string WithOutcomePrefixes(string query);
-
     /// <summary>
     /// Binds a parked operator's refusal in the turn's transaction: settles the command at the next revision and, for a protected
     /// Delete's last page, schedules its retry or stops its clearing. False rolls the turn back.
@@ -115,9 +112,6 @@ internal sealed class SqliteParkCheckpointStatements : ParkCheckpointStatements
 
     internal override Task<bool> BindRecoverAsync(KernelDb db, RootParkRecover turn, CancellationToken token) =>
         BindSqliteRootRecoverAsync(db, turn, token);
-
-    internal override string WithOutcomePrefixes(string query) =>
-        RenderSqliteOutcomePrefixes(query).Replace("GLOB '{", "GLOB '{{", StringComparison.Ordinal);
 
     internal override Task<bool> BindParkedRefusalAsync(KernelDb db, RootParkedRefusal refusal, CancellationToken token) =>
         BindSqliteParkedRefusalAsync(db, refusal, token);

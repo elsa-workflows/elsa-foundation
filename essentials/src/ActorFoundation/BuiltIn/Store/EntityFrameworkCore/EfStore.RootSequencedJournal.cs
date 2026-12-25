@@ -14,28 +14,23 @@ public sealed partial class EfStore
     private const int MaximumSequencedJournalPageSize = 500;
     internal const string PostgresJournalClock = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 
-    private const string SequencedJournalName = "FoundationSequencedJournal";
-
     /// <summary>
-    /// The ranges of the journal rows a writer has just appended: <paramref name="rows"/> is a derived table <c>r</c> with
-    /// columns <c>"vPartition"</c>, <c>"vPosition"</c> and <c>"vCount"</c>, the entry count the host counted
-    /// (<see cref="SequencedJournalEntryCount"/>). Rows that do not qualify are skipped. <paramref name="clock"/> is the engine's
-    /// millisecond clock (<see cref="WorkflowHistoryStatements.JournalRanges"/> supplies it).
+    /// Appends the journal rows of <paramref name="rows"/>, a derived table <c>r</c> with "vPartition", "vPosition",
+    /// "vActor", "vRevision", "vEntries", "vCount" (<see cref="SequencedJournalEntryCount"/>) and "vBytes". A row's entries
+    /// take the actor's next sequence numbers. A statement holds at most one row of an actor: a batch changes an actor once
+    /// (StoreBatchRules).
     /// </summary>
-    internal static string SequencedJournalRanges(string rows, string clock) => $"""
-        INSERT INTO "{SequencedJournalName}" (
-            "Partition", "Position", "Actor", "Revision", "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
-        SELECT a."Partition", a."Position", a."Actor", a."Revision", a."Last" + 1, a."Last" + a."Count", a."Bytes",
-            {clock}
+    internal static string JournalRows(string rows, string clock) => $"""
+        INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries",
+            "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
+        SELECT a."vPartition", a."vPosition", a."vActor", a."vRevision", a."vEntries", a."Last" + 1, a."Last" + a."vCount", a."vBytes", {clock}
         FROM (
-            SELECT j."Partition", j."Position", j."Actor", j."Revision", r."vCount" AS "Count", octet_length(j."Entries") AS "Bytes",
-                coalesce((SELECT s."LastSequence" FROM "{SequencedJournalName}" s
-                    WHERE s."Partition" = j."Partition" AND s."Actor" = j."Actor"
-                    ORDER BY s."LastSequence" DESC LIMIT 1), 0) AS "Last"
-            FROM {rows} JOIN "elsa_engine_journal" j ON j."Partition" = r."vPartition" AND j."Position" = r."vPosition"
-            WHERE j."Revision" > 0 AND EXISTS (SELECT 1 FROM "elsa_engine_root" b
-                WHERE b."Actor" = j."Actor" AND b."Partition" = j."Partition" AND b."Creation" = 1)
+            SELECT r.*, coalesce((SELECT prior."LastSequence" FROM "elsa_engine_journal" prior
+                WHERE prior."Partition" = r."vPartition" AND prior."Actor" = r."vActor" AND prior."LastSequence" IS NOT NULL
+                ORDER BY prior."LastSequence" DESC LIMIT 1), 0) AS "Last"
+            FROM {rows}
         ) a
+        ORDER BY a."vPartition", a."vPosition"
         """;
 
     /// <summary>The entries a journal row holds in the sequenced journal: a JSON array's length, at least one; one for any other value.</summary>
@@ -66,6 +61,9 @@ public sealed partial class EfStore
         }
     }
 
+    /// <summary>The size of a journal row's entries in UTF-8, as the databases store them.</summary>
+    internal static long JournalBytes(string entries) => System.Text.Encoding.UTF8.GetByteCount(entries);
+
     internal sealed record SequencedJournalRow(long AsOf, long? RootRevision, int? History, long? FirstRevision, long? ExpectedFirstRevision,
         long? RetainedFromSequence, long? LatestSequence, long? LastRecordedAt, long? FirstSequence, long? LastSequence,
         long? Revision, long? RecordedAt, long? BodyBytes, string? Entries,
@@ -91,7 +89,7 @@ public sealed partial class EfStore
 
         var expected = db.RequiredFormat;
         // Seek by the last sequence of each row. At most one row can straddle the requested start.
-        // Charge the whole raw row from scalar metadata before joining Journal. A commit too large to read,
+        // Charge the whole raw row from its recorded size before reading its entries. A commit too large to read,
         // or a single entry too large to return, occupies its sequence interval without loading its body.
         FormattableString query = $"""
             /* root-sequenced-journal */
@@ -108,19 +106,19 @@ public sealed partial class EfStore
                         AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
             ), head AS MATERIALIZED (
                 SELECT root.*,
-                    (SELECT s."FirstSequence" FROM "FoundationSequencedJournal" s
+                    (SELECT s."FirstSequence" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = root."Partition" AND s."Actor" = root."Actor"
                         ORDER BY s."LastSequence" LIMIT 1) AS "RetainedFromSequence",
-                    (SELECT s."Revision" FROM "FoundationSequencedJournal" s
+                    (SELECT s."Revision" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = root."Partition" AND s."Actor" = root."Actor"
                         ORDER BY s."LastSequence" LIMIT 1) AS "FirstRevision",
-                    coalesce((SELECT s."LastSequence" FROM "FoundationSequencedJournal" s
+                    coalesce((SELECT s."LastSequence" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = root."Partition" AND s."Actor" = root."Actor"
                         ORDER BY s."LastSequence" DESC LIMIT 1), 0) AS "LatestSequence"
                 FROM root
             ), end_bound AS MATERIALIZED (
                 SELECT h.*,
-                    (SELECT s."LastSequence" FROM "FoundationSequencedJournal" s
+                    (SELECT s."LastSequence" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = h."Partition" AND s."Actor" = h."Actor"
                             AND s."LastSequence" >= CASE
                                 WHEN coalesce({upper}, h."LatestSequence") < {Math.Min(MaximumJournalSequence, after + limit)}
@@ -128,7 +126,8 @@ public sealed partial class EfStore
                         ORDER BY s."LastSequence" LIMIT 1) AS "LastPageRow"
                 FROM head h WHERE coalesce({upper}, h."LatestSequence") > {after}
             ), slice AS MATERIALIZED (
-                SELECT s.* FROM "FoundationSequencedJournal" s
+                SELECT s."Partition", s."Position", s."Revision", s."FirstSequence", s."LastSequence", s."EntryBytes", s."RecordedAt"
+                FROM "elsa_engine_journal" s
                 WHERE s."Partition" = (SELECT "Partition" FROM end_bound)
                     AND s."Actor" = (SELECT "Actor" FROM end_bound)
                     AND s."LastSequence" > {after} AND s."LastSequence" <= (SELECT "LastPageRow" FROM end_bound)
@@ -145,7 +144,6 @@ public sealed partial class EfStore
             ), page AS (
                 SELECT q.*, CASE WHEN q."BodyBytes" > 0 THEN
                     (SELECT j."Entries" FROM "elsa_engine_journal" j WHERE j."Partition" = q."Partition" AND j."Position" = q."Position"
-                        AND j."Actor" = q."Actor" AND j."Revision" = q."Revision"
                         AND (q."BodyBytes" <= {SequencedJournalEntryBytes} OR octet_length(j."Entries") = q."BodyBytes")) END AS "Entries"
                 FROM quoted q
                 WHERE q."PageBytes" <= {SequencedJournalPageBytes}
@@ -153,7 +151,7 @@ public sealed partial class EfStore
             SELECT /* journal-clock */ AS "AsOf",
                 h."Revision" AS "RootRevision", h."History", h."FirstRevision", h."ExpectedFirstRevision",
                 h."RetainedFromSequence", h."LatestSequence",
-                (SELECT s."RecordedAt" FROM "FoundationSequencedJournal" s
+                (SELECT s."RecordedAt" FROM "elsa_engine_journal" s
                     WHERE s."Partition" = h."Partition" AND s."Actor" = h."Actor"
                         AND s."LastSequence" >= coalesce({upper}, h."LatestSequence")
                         AND coalesce({upper}, h."LatestSequence") > 0

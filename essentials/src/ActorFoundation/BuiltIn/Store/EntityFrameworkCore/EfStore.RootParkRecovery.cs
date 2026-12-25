@@ -24,11 +24,6 @@ public sealed partial class EfStore
     internal static FormattableString WithParkInputScopeParameters(FormattableString query) =>
         FormattableStringFactory.Create(WithParkInputScopes(query.Format), query.GetArguments());
 
-    // Operator outcome entries, the only journal entries that are JSON objects. The operator reads find them
-    // through the partial index above, so its predicate repeats this text exactly. Both raw commands are formatted,
-    // so the literal brace is doubled.
-    private const string RootOutcomeEntry = "\"Entries\" LIKE '{{\"Outcome\":%'";
-
     // While released rows of the current generation are pending, the poll offers only them, in Seq order.
     internal static string RootReleasedCohortFilter() => " AND " + WithParkInputScopes(NoEarlierReleasedCohort);
     private const string NoEarlierReleasedCohort = """
@@ -43,13 +38,13 @@ public sealed partial class EfStore
     internal string RootPollCohortFilter(KernelDb db)
     {
         var withheld = SamplesAuthoredCohortWithholding(db) ? $$"""
-            OR (m."InboxScope" = {{InboxKey.FoundationOccurrenceScope}} AND m."Id" LIKE 'operator/%'
+            OR (m."InboxScope" = {{InboxKey.FoundationOccurrenceScope}} AND m."Id" >= 'operator/' AND m."Id" < 'operator0'
                 AND EXISTS (SELECT 1 FROM unnest({4}::text[], {5}::bigint[]) AS withheld("Actor", "Revision")
                     WHERE withheld."Actor" = i."Id" AND withheld."Revision" = i."Revision"))
             """ : "";
         return $"""
             AND (i."ParkAt" IS NOT NULL
-                OR (i."Suspended" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" LIKE 'operator/%')
+                OR (i."Suspended" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0')
                 {withheld} OR {WithParkInputScopes(NoEarlierReleasedCohort)})
             """;
     }
@@ -64,7 +59,7 @@ public sealed partial class EfStore
     private int _cohortPartitionWindow;
 
     internal static readonly string CohortWaitingWork = $"""
-        "EventMatch" IS NULL AND NOT "Done" AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" LIKE 'operator/%'
+        "EventMatch" IS NULL AND NOT "Done" AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" >= 'operator/' AND "Id" < 'operator0'
         """;
     private static readonly string CohortEligibleRoots = $"""
         SELECT i."Partition", i."Id" AS "Actor", i."Revision", i."Tenant", i."Reference",

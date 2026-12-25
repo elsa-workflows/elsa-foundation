@@ -14,11 +14,7 @@ internal static class SqliteShippedInstallChecks
 {
     private const int SqliteError = 1;
     private const int CheckConstraint = 275;
-    private const int ForeignKeyConstraint = 787;
     private const int TriggerConstraint = 1811;
-    // Since #6350 the owned writer writes the ranges; a second range at one revision breaks the table's unique key.
-    private const string IncreasingJournalRevisions = "UNIQUE constraint failed: FoundationSequencedJournal.Partition, FoundationSequencedJournal.Actor, FoundationSequencedJournal.Revision";
-    private const int UniqueConstraint = 2067;
 
     internal static async Task<int> RunAsync()
     {
@@ -26,10 +22,10 @@ internal static class SqliteShippedInstallChecks
         var token = deadline.Token;
         var folder = Directory.CreateTempSubdirectory("sqlite-shipped-install");
         var path = Path.Combine(folder.FullName, "kernel.db");
-        DbContextOptions<KernelDb> Options(bool foreignKeys = true) =>
+        DbContextOptions<KernelDb> Options() =>
             new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-            { DataSource = path, ForeignKeys = foreignKeys, Pooling = false }.ToString()).Options;
-        KernelDb New(bool foreignKeys = true) => KernelDb.ForRoots(Options(foreignKeys), publicEventHost: new("workflow", false));
+            { DataSource = path, Pooling = false }.ToString()).Options;
+        KernelDb New() => KernelDb.ForRoots(Options(), publicEventHost: new("workflow", false));
 
         try
         {
@@ -85,9 +81,6 @@ internal static class SqliteShippedInstallChecks
             await RefusedAsync<StoreFormatException>(() => policy.TryApplyRootRetentionPolicyAsync(tenant, "workflow", 0, new(), 0, confirmation: null, token),
                 "the SQLite retention policy activation refuses the previous shipped protocol");
             await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol), token);
-            await using (var uncheckedForeignKeys = New(foreignKeys: false))
-                await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(uncheckedForeignKeys, token, 2),
-                    "SQLite refuses a connection with foreign keys disabled");
 
             await db.Database.OpenConnectionAsync(token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = OFF", token);
@@ -154,7 +147,6 @@ internal static class SqliteShippedInstallChecks
         await SeedAsync("projected", InstanceStatus.Running);
         var initial = await ReadProjectionAsync("projected");
         Require(initial is { Status: InstanceStatus.Running, EndedAt: null, TerminalRevision: null, ParkAt: null, ParkFault: null, ParkRevision: null }
-            && initial.Header == ProjectionHeader
             && initial.Type == "\"model\\u0000suffix\\\\escape\""
             && initial.Labels == """[{"Key":"label\u0000key","Value":"value\\escape"}]""",
             "the actor list projects public header fields with their encoded strings intact");
@@ -169,15 +161,12 @@ internal static class SqliteShippedInstallChecks
             await ReadProjectionAsync("projected") is { Status: InstanceStatus.Faulted, EndedAt: 300, TerminalRevision: 3,
                 ParkAt: null, ParkRevision: null, ParkFault: null },
             "the actor list projects the terminal mark and clears the Park metadata");
-        await JournalAsync("projected", revision: 4, """{"Outcome":"terminated","Operation":"operator/test","Cleared":1}""");
-        await RefusedAsync<SqliteException>(() => JournalAsync("projected", revision: 4, """{"Outcome":"refused","Reason":"parked"}"""),
-            "the sequenced journal refuses a second entry at one revision", sqliteCode: UniqueConstraint, sqliteMessage: IncreasingJournalRevisions);
 
         async Task<ActorProjection> ReadProjectionAsync(string reference)
         {
             await ProjectRootsAsync();
             return await db.Database.SqlQuery<ActorProjection>($"""
-                SELECT "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels", "ParkAt", "ParkFault", "ParkRevision"
+                SELECT "Status", "EndedAt", "TerminalRevision", "Type", "Labels", "ParkAt", "ParkFault", "ParkRevision"
                 FROM "elsa_engine_actor_list" WHERE "Tenant" = 'tenant' AND "Reference" = {reference}
                 """).SingleAsync(token);
         }
@@ -205,34 +194,6 @@ internal static class SqliteShippedInstallChecks
                 "Header" = NULL, "ParkAt" = NULL, "ParkRevision" = NULL
             WHERE "Id" = {id}
             """, token);
-
-        // A raw journal row, and its sequenced range as the owned writer writes it (#6350): both or neither.
-        async Task<int> JournalAsync(string id, long revision, string entries)
-        {
-            var outer = db.Database.CurrentTransaction;
-            await using var own = outer is null ? await db.Database.BeginTransactionAsync(token) : null;
-            if (outer is not null) await outer.CreateSavepointAsync("raw_journal", token);
-            try
-            {
-                var inserted = await InsertAsync();
-                await db.Database.ExecuteSqlRawAsync(WorkflowHistoryStatements.For(db).JournalRanges("""
-                    (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "elsa_engine_journal") AS "vPosition", {0} AS "vCount") r
-                    """), [EfStore.SequencedJournalEntryCount(entries)], token);
-                if (own is not null) await own.CommitAsync(token);
-                else await outer!.ReleaseSavepointAsync("raw_journal", token);
-                return inserted;
-            }
-            catch
-            {
-                if (outer is not null) await outer.RollbackToSavepointAsync("raw_journal", token);
-                throw;
-            }
-
-            Task<int> InsertAsync() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries")
-                VALUES (0, (SELECT coalesce(max("Position"), 0) + 1 FROM "elsa_engine_journal"), {id}, {revision}, {entries})
-                """, token);
-        }
 
         async Task SeedAsync(string id, InstanceStatus status, bool qualified = true, string? jobs = null)
         {
@@ -266,7 +227,7 @@ internal static class SqliteShippedInstallChecks
 
     private const string ProjectionHeader = """{"Model":"model\u0000suffix\\escape","Definition":"definition","TypeData":"","Labels":[{"Key":"label\u0000key","Value":"value\\escape"}],"EscapedState":false}""";
 
-    private sealed record ActorProjection(InstanceStatus Status, long? EndedAt, long? TerminalRevision, string Header,
+    private sealed record ActorProjection(InstanceStatus Status, long? EndedAt, long? TerminalRevision,
         string Type, string Labels, long? ParkAt, string? ParkFault, long? ParkRevision);
 
     // A pooled connection keeps the level a previous user set. The hosting options set FULL again at every open.

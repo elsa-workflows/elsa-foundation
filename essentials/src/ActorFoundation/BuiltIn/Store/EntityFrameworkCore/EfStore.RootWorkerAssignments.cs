@@ -264,7 +264,7 @@ public sealed partial class EfStore
             FROM "elsa_engine_worker_assignment" a JOIN "elsa_engine_root" b ON b."Tenant" = a."Tenant"
                 AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
             JOIN "elsa_engine_actor" i ON i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
-                AND i."Partition" = b."Partition" AND i."Id" = b."Actor"/*instance-collation*/
+                AND i."Partition" = b."Partition" AND i."Id" = b."Actor"
             WHERE a."Tenant" = {job.Tenant} AND a."Partition" = {job.Partition} AND a."Actor" = {job.Actor} AND a."Creation" = {job.Creation}
                 AND a."Generation" = {job.Generation} AND a."JobKey" = {storedKey}
                 AND NOT i."Retired" AND ({allowSuspended} OR NOT i."Suspended")
@@ -273,11 +273,7 @@ public sealed partial class EfStore
                         AND i."ParkLiveJob" IS NOT NULL AND i."Header" IS NOT NULL
                         AND i."ParkClearing" IS NULL))
             """;
-        var postgres = db.Database.IsNpgsql();
-        // Match the Instances primary key for the point lookup. Assignment and birth identity use ordinal keys.
-        var format = sql.Format.Replace("/*instance-collation*/", postgres ? """ COLLATE "default" """ : "", StringComparison.Ordinal);
-        if (postgres) format += " FOR UPDATE OF i, a";
-        sql = FormattableStringFactory.Create(format, sql.GetArguments());
+        if (db.Database.IsNpgsql()) sql = FormattableStringFactory.Create(sql.Format + " FOR UPDATE OF i, a", sql.GetArguments());
         var row = (await db.Database.SqlQuery<StoredWorkerJob>(sql).ToArrayAsync(token)).SingleOrDefault();
         return row is not null && JobRegistry.Read(row.Jobs).Contains(new JobRegistration(job.Key, job.Generation)) ? row : null;
     }

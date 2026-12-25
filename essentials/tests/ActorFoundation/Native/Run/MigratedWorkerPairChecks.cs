@@ -67,7 +67,7 @@ internal static class MigratedWorkerPairChecks
                 throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh database."));
             return () => KernelDb.ForRoots(options.Options, host);
         }
-        options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+        options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         return () => KernelDb.ForRoots(options.Options, publicEventHost: host);
     }
 

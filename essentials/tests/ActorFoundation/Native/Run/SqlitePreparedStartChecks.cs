@@ -80,7 +80,7 @@ internal static class SqlitePreparedStartChecks
                     { Outcome: Contract.AdmissionOutcome.Refused, Actor: null }, "one-way start is bound to the configured actor type");
             Require(calls == 1, "the one-way receipt and wrong-type refusal make no additional protection offers");
             await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-                { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()))
+                { DataSource = path, Pooling = false }.ToString()))
             {
                 await connection.OpenAsync(token);
                 await using var writer = connection.BeginTransaction(deferred: false);
@@ -125,6 +125,12 @@ internal static class SqlitePreparedStartChecks
                         { ["definition"] = "labelled", ["executable"] = "exe-other" }), token) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict },
                 "a repeat with other birth labels is a conflict: the labels are part of the creation fingerprint");
+            // The birth row keeps the executable in a column for names, which a longer value would overflow on PostgreSQL.
+            ValueTask<Contract.Admission> StartWithExecutable(int length) => oneWay.StartAsync($"executable-{length}", new(ActorType, "labelled-finish",
+                Labels: new Dictionary<string, string> { ["executable"] = new('e', length) }), token);
+            Require(await StartWithExecutable(256) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
+                    await StartWithExecutable(257) is { Outcome: Contract.AdmissionOutcome.Refused },
+                "an executable label takes at most 256 bytes");
             Require(!Json.Write(new StartSpec("model", "definition")).Contains("Labels", StringComparison.Ordinal),
                 "a label-free start serializes as before, so its creation fingerprint is unchanged");
 
@@ -289,7 +295,7 @@ internal static class SqlitePreparedStartChecks
     private static KernelDb Open(string path)
     {
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-            { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()).Options;
+            { DataSource = path, Pooling = false }.ToString()).Options;
         return KernelDb.ForRoots(options);
     }
 
@@ -317,7 +323,7 @@ internal static class SqlitePreparedStartChecks
         var deadline = await foundation.ReadClockAsync(token) + 2_000;
         var pause = new WaitForEnqueueDeadline(deadline);
         var options = new DbContextOptionsBuilder<KernelDb>()
-            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString())
+            .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
         KernelDb Open() => KernelDb.ForRoots(options);
         var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));

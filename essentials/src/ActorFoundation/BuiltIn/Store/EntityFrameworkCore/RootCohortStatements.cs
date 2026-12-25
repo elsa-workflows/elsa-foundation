@@ -80,7 +80,7 @@ internal sealed class PostgresRootCohortStatements : RootCohortStatements
                  WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" AND NOT i."Retired"
                    {RootClearingInputFilter}
                    {$"""
-                     AND (i."ParkAt" IS NULL OR m."InboxScope" IN ({ParkInputScopes()}) AND (m."ReplyTo" IS NULL OR m."Id" LIKE 'operator/%'))
+                     AND (i."ParkAt" IS NULL OR m."InboxScope" IN ({ParkInputScopes()}) AND (m."ReplyTo" IS NULL OR m."Id" >= 'operator/' AND m."Id" < 'operator0'))
                      """}
                    {("AND " + RootChildParkInputs("m", "i"))}
                    {store.RootPollCohortFilter(db)})))

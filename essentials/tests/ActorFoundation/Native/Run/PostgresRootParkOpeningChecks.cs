@@ -53,7 +53,7 @@ internal static class PostgresRootParkOpeningChecks
             return result;
 
             static bool UsesKeptIndex(JsonElement node) =>
-                node.TryGetProperty("Index Name", out var index) && index.GetString() == "IX_elsa_engine_message_RecoveryKept" &&
+                node.TryGetProperty("Index Name", out var index) && index.GetString() == "IX_elsa_engine_message_Kept" &&
                 node.TryGetProperty("Index Cond", out var condition) && condition.GetString() is { } indexCondition &&
                 indexCondition.Contains("Target", StringComparison.Ordinal) && indexCondition.Contains("KeptBy", StringComparison.Ordinal);
 
@@ -123,8 +123,8 @@ internal static class PostgresRootParkOpeningChecks
             await using (var db = Open())
             {
                 db.Subscriptions.AddRange(
-                    new SubscriptionEntity { Key = "signal", Instance = before.Actor.Id, Wait = "w", Partition = 0 },
-                    new SubscriptionEntity { Key = "signal", Instance = "0/other", Wait = "w", Partition = 0 });
+                    new SubscriptionEntity { Key = "signal", Actor = before.Actor.Id, Wait = "w", Partition = 0 },
+                    new SubscriptionEntity { Key = "signal", Actor = "0/other", Wait = "w", Partition = 0 });
                 await db.SaveChangesAsync(stop);
             }
             tailDue = (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))!.AsOf + 8_000;
@@ -200,7 +200,7 @@ internal static class PostgresRootParkOpeningChecks
             var history = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
             Check(history is [_, { Revision: 2, Entries: "[\"parked\"]" }], "arrivals do not replace or append to the opening journal");
             await using var db = Open();
-            Check(await db.Subscriptions.AsNoTracking().Select(row => row.Instance).ToArrayAsync(stop) is ["0/other"],
+            Check(await db.Subscriptions.AsNoTracking().Select(row => row.Actor).ToArrayAsync(stop) is ["0/other"],
                 "the Park drops the subject's wait and preserves the unrelated wait");
             var revision = await db.Database.SqlQuery<long>($"""
                 SELECT "ParkRevision" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id}
@@ -347,7 +347,7 @@ internal static class PostgresRootParkOpeningChecks
                     Check((await ReadInputs(park.Instance)).SequenceEqual(physical) &&
                         (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token)) is { Revision: 1, Status: InstanceStatus.Running, State: original } &&
                         (await store.ReadJournalOfAsync(0, park.Instance, 0, token)).SequenceEqual(journalBeforePark) &&
-                        await db.Subscriptions.AnyAsync(row => row.Instance == park.Instance, token),
+                        await db.Subscriptions.AnyAsync(row => row.Actor == park.Instance, token),
                         "the refused writes keep the original checkpoint, journal, subscriptions and occurrence");
                 }
                 catch (Exception error)
@@ -374,7 +374,7 @@ internal static class PostgresRootParkOpeningChecks
                 await using var db = Open();
                 staleRecover = await db.Database.SqlQuery<string>($"""
                     SELECT "Id" AS "Value" FROM "elsa_engine_message" WHERE "Target" = {second.Instance} AND "InboxScope" = -4
-                        AND "Id" LIKE 'operator/%' AND NOT "Done"
+                        AND "Id" >= 'operator/' AND "Id" < 'operator0' AND NOT "Done"
                     """).SingleAsync(token);
                 Check(await db.Database.SqlQuery<int>($"""
                     SELECT count(*)::int AS "Value" FROM "elsa_engine_message" WHERE "Target" = {second.Instance} AND NOT "Done"
@@ -395,7 +395,7 @@ internal static class PostgresRootParkOpeningChecks
                 Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_message" SET "Seq" = (SELECT min("Seq") - 1 FROM "elsa_engine_message" WHERE "Target" = {recoveredTurn.Instance})
                     WHERE "Target" = {recoveredTurn.Instance} AND "InboxScope" = -4 AND NOT "Done" AND "ReleasedBy" IS NULL
-                        AND "Id" NOT LIKE 'operator/%'
+                        AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
                     """, token) == 1, "raw SQL moves the fresh post-recover input ahead of the released rows");
             }
             if (committed.Landed && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } landed)

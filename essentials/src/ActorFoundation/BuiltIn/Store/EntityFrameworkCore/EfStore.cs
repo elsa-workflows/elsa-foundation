@@ -249,30 +249,31 @@ public class KernelDb : DbContext
         model.Entity<SubscriptionEntity>(e =>
         {
             e.ToTable("elsa_engine_subscription");
-            e.HasKey(s => new { s.Key, s.Instance, s.Wait });
+            e.HasKey(s => new { s.Key, s.Actor, s.Wait });
             // Merge with round 3, as ENGINES.md E8: a terminate deletes every wait of its instance. Without an index that
             // statement scans the table, and on InnoDB under REPEATABLE READ locks every row and gap of it.
-            e.HasIndex(s => s.Instance);
-        });
-        model.Entity<EventEntity>(e =>
-        {
-            e.ToTable("Events");
-            e.HasKey(x => new { x.Key, x.Id });
+            e.HasIndex(s => s.Actor);
         });
         model.Entity<JournalEntity>(e =>
         {
             e.ToTable("elsa_engine_journal");
             e.HasKey(j => new { j.Partition, j.Position });
-            e.HasIndex(j => new { j.Partition, j.Instance });     // a delete removes its instance's rows: E8, as above
+            e.HasIndex(j => new { j.Partition, j.Actor });     // a delete removes its instance's rows: E8, as above
         });
         if (HoldsRoots)
         {
-            // The actor list replaces the view of a plain store.
+            // The actor list replaces the view of a plain store, and the publications its events.
+            model.Ignore<EventEntity>();
             model.Ignore<ProjectionEntity>();
             model.Ignore<ViewEntity>();
         }
         else
         {
+            model.Entity<EventEntity>(e =>
+            {
+                e.ToTable("Events");
+                e.HasKey(x => new { x.Key, x.Id });
+            });
             model.Entity<ProjectionEntity>(e =>
             {
                 e.ToTable("Projections");
@@ -282,7 +283,7 @@ public class KernelDb : DbContext
             model.Entity<ViewEntity>(e =>
             {
                 e.ToTable("Views");
-                e.HasKey(v => v.Instance);
+                e.HasKey(v => v.Actor);
             });
         }
         Engine.Model(Database, model);      // SQL Server and MySQL: Engines.cs
@@ -703,13 +704,13 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             {
                 position++;
                 if (root?.WritesJournal(turn.Instance) != true)
-                    db.Add(new JournalEntity { Partition = batch.Partition, Position = position, Instance = turn.Instance, Revision = turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, Entries = turn.Journal });
+                    db.Add(new JournalEntity { Partition = batch.Partition, Position = position, Actor = turn.Instance, Revision = turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, Entries = turn.Journal });
             }
         }
         if (!careful)
             foreach (var ((key, instance, wait), there) in waits)
-                if (there) db.Add(new SubscriptionEntity { Key = key, Instance = instance, Wait = wait, Partition = batch.Partition });
-                else db.Remove(new SubscriptionEntity { Key = key, Instance = instance, Wait = wait });
+                if (there) db.Add(new SubscriptionEntity { Key = key, Actor = instance, Wait = wait, Partition = batch.Partition });
+                else db.Remove(new SubscriptionEntity { Key = key, Actor = instance, Wait = wait });
         foreach (var id in batch.Seen)
             db.Attach(MailKey(id, seen: batch.Epoch)).Property(m => m.Seen).IsModified = true;
         foreach (var id in batch.Trial)
@@ -846,7 +847,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         var filter = WithReleasedCohort(RootClearingOperatorPollFilter)
             .Replace("/*held-park-predecessor*/", """
-                AND (target."ParkAt" IS NULL OR prior."ReplyTo" IS NULL OR prior."Id" LIKE 'operator/%')
+                AND (target."ParkAt" IS NULL OR prior."ReplyTo" IS NULL OR prior."Id" >= 'operator/' AND prior."Id" < 'operator0')
                 /*root-child-prior*/
                 """, StringComparison.Ordinal)
             .Replace("/*root-child-prior*/", "AND " + RootChildParkInputs("prior", "target"), StringComparison.Ordinal);
@@ -856,7 +857,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         filter = filter.Replace("/*root-self-predecessor*/",
             $", {RootSelfScope}", StringComparison.Ordinal);
         return _ordinaryRoots?.AuthoredWithholds is null ? filter : filter.Replace("/*authored-withholding*/",
-            $"""AND (target."Status" <> {(int)InstanceStatus.Running} OR prior."Id" LIKE 'operator/%')""", StringComparison.Ordinal);
+            $"""AND (target."Status" <> {(int)InstanceStatus.Running} OR prior."Id" >= 'operator/' AND prior."Id" < 'operator0')""", StringComparison.Ordinal);
     }
 
     // Commands are exposed only when database time makes them due. On a suspended root the
@@ -865,7 +866,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
          AND (m."InboxScope" = 0 OR /*root-child-cascade*/ EXISTS (
              SELECT 1 FROM "elsa_engine_actor" target
              WHERE target."Id" = m."Target" AND target."Partition" = m."Partition"
-               AND (CASE WHEN m."Id" LIKE 'operator/%' THEN
+               AND (CASE WHEN m."Id" >= 'operator/' AND m."Id" < 'operator0' THEN
                    m."Due" <= t.now AND NOT EXISTS (
                        SELECT 1 FROM "elsa_engine_message" prior
                        WHERE prior."Partition" = m."Partition" AND prior."Target" = m."Target" AND prior."Seq" < m."Seq"
@@ -878,13 +879,13 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                    ELSE (NOT target."Suspended" OR target."Status" <> {(int)InstanceStatus.Running}) AND (/*released-cohort*/ NOT EXISTS (
                        SELECT 1 FROM "elsa_engine_message" op
                        WHERE op."Partition" = m."Partition" AND op."Target" = m."Target" AND op."Seq" < m."Seq"
-                         AND op."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND op."Id" LIKE 'operator/%'
+                         AND op."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND op."Id" >= 'operator/' AND op."Id" < 'operator0'
                          AND op."EventMatch" IS NULL AND NOT op."Done" AND op."Due" <= t.now /*supported-operator*/))
                    END)))
         """;
     private static readonly string RootOperatorPollFilter = RootOperatorPollTemplate
         .Replace("/*earlier-command-input*/",
-            $"""AND (NOT target."Suspended" OR target."Status" <> {(int)InstanceStatus.Running} OR prior."Id" LIKE 'operator/%')""",
+            $"""AND (NOT target."Suspended" OR target."Status" <> {(int)InstanceStatus.Running} OR prior."Id" >= 'operator/' AND prior."Id" < 'operator0')""",
             StringComparison.Ordinal)
         .Replace(" /*supported-operator*/", "", StringComparison.Ordinal);
     private static readonly string SqliteParkRecoveryPollFilter = SqliteRootPoll();
@@ -901,17 +902,16 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     private static string SqliteRootPoll(bool authoredCohort = false) =>
         WithReleasedCohort(RootOperatorPollTemplate)
-        .Replace("LIKE 'operator/%'", "GLOB 'operator/*'", StringComparison.Ordinal)
         .Replace("/*earlier-command-input*/", $"""
               AND (target."ParkAt" IS NOT NULL AND target."ParkClearing" IS NULL AND prior."ReplyTo" IS NULL
-                  AND prior."Id" NOT GLOB 'operator/*' OR ({SqliteSupportedOperator("prior.", true)}))
+                  AND NOT (prior."Id" >= 'operator/' AND prior."Id" < 'operator0') OR ({SqliteSupportedOperator("prior.", true)}))
               /*root-child-prior*/
               """, StringComparison.Ordinal)
         .Replace("/*supported-operator*/", "AND " + SqliteSupportedOperator("op.", true), StringComparison.Ordinal) +
         SqliteRootPollScope(true, authoredCohort);
-    internal const string RootClearingInputFilter = """AND (i."ParkClearing" IS NULL OR m."InboxScope" = -4 AND m."Id" LIKE 'operator/%')""";
+    internal const string RootClearingInputFilter = """AND (i."ParkClearing" IS NULL OR m."InboxScope" = -4 AND m."Id" >= 'operator/' AND m."Id" < 'operator0')""";
     private static readonly string RootClearingOperatorPollFilter = RootOperatorPollFilter.Replace("/*withheld-prior*/",
-        """AND (target."ParkClearing" IS NULL OR prior."Id" LIKE 'operator/%')""", StringComparison.Ordinal);
+        """AND (target."ParkClearing" IS NULL OR prior."Id" >= 'operator/' AND prior."Id" < 'operator0')""", StringComparison.Ordinal);
     private static string WithReleasedCohort(string filter) => filter.Replace("/*released-cohort*/",
         """m."ReleasedBy" = target."ParkGeneration" OR """, StringComparison.Ordinal);
     private string PollBirthColumns(KernelDb db) => _ordinaryRoots is { Discover: true }
@@ -1148,7 +1148,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await using var db = create();
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         var rows = await db.Subscriptions.AsNoTracking().Where(s => s.Key == key).ToListAsync(cancellationToken);
-        return rows.Select(s => new SubscriptionRow(s.Key, s.Instance, s.Wait, s.Start is null ? null : Json.Read<StartSpec>(s.Start))).ToList();
+        return rows.Select(s => new SubscriptionRow(s.Key, s.Actor, s.Wait, s.Start is null ? null : Json.Read<StartSpec>(s.Start))).ToList();
     }
 
     public async ValueTask SubscribeAsync(SubscriptionRow subscription, CancellationToken cancellationToken = default)
@@ -1169,7 +1169,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         var rows = await (from e in db.Events.AsNoTracking()
             join s in db.Subscriptions.AsNoTracking() on e.Key equals s.Key
             where e.Key == published.Key && e.Id == published.Id
-            orderby s.Instance, s.Wait
+            orderby s.Actor, s.Wait
             select new { Event = e, Wait = s }).ToListAsync(cancellationToken);
         return rows.Select(x => Match(x.Event, x.Wait)).ToList();
     }
@@ -1196,12 +1196,12 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         var selected = db.Subscriptions.FromSqlRaw(selectedSql, Json.Write(unqualified.Select(w => new { w.Key, Actor = w.Instance, w.Wait }))).AsNoTracking();
         var kept = db.Events.FromSqlRaw(Q($"""SELECT * FROM "Events" WHERE "KeepUntil" >= {Now}""")).AsNoTracking();
         var rows = await (from e in kept join s in selected on e.Key equals s.Key
-            orderby e.Id, s.Instance, s.Wait select new { Event = e, Wait = s }).ToListAsync(cancellationToken);
+            orderby e.Id, s.Actor, s.Wait select new { Event = e, Wait = s }).ToListAsync(cancellationToken);
         return rows.Select(x => Match(x.Event, x.Wait)).ToList();
     }
 
     private static EventRoute Match(EventEntity e, SubscriptionEntity s) =>
-        EventRoute.FromLegacyStoreJoin(new(e.Key, e.Id, e.Payload, e.KeepUntil), new(s.Key, s.Instance, s.Wait, s.Start is null ? null : Json.Read<StartSpec>(s.Start)));
+        EventRoute.FromLegacyStoreJoin(new(e.Key, e.Id, e.Payload, e.KeepUntil), new(s.Key, s.Actor, s.Wait, s.Start is null ? null : Json.Read<StartSpec>(s.Start)));
 
     public async ValueTask<IReadOnlyList<EventRow>> FindEventsAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default)
     {
@@ -1216,19 +1216,19 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await using var db = create();
         await RequireStoreVersionsAsync(db, cancellationToken);
         var rows = await db.Journal.AsNoTracking().Where(j => j.Partition == partition && j.Position > after).OrderBy(j => j.Position).Take(take).ToListAsync(cancellationToken);
-        return rows.Select(j => new JournalRow(j.Partition, j.Position, j.Instance, j.Revision, j.Entries)).ToList();
+        return rows.Select(j => new JournalRow(j.Partition, j.Position, j.Actor, j.Revision, j.Entries)).ToList();
     }
 
     public async ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default)
     {
-        await using var db = create();      // the index on Journal(Partition, Instance)
+        await using var db = create();      // the index on the journal (Partition, Actor)
         await RequireStoreVersionsAsync(db, cancellationToken);
         // With RCSI disabled a SQL Server scan needs range locks to hold its committed image for this statement.
         var journal = Engine is SqlServerEngine { ReadCommittedSnapshot: false }
             ? db.Journal.FromSqlRaw("SELECT * FROM [elsa_engine_journal] WITH (HOLDLOCK)")
             : db.Journal.AsQueryable();
-        var rows = await journal.AsNoTracking().Where(j => j.Partition == partition && j.Instance == instance && j.Position > after).OrderBy(j => j.Position).ToListAsync(cancellationToken);
-        return rows.Select(j => new JournalRow(j.Partition, j.Position, j.Instance, j.Revision, j.Entries)).ToList();
+        var rows = await journal.AsNoTracking().Where(j => j.Partition == partition && j.Actor == instance && j.Position > after).OrderBy(j => j.Position).ToListAsync(cancellationToken);
+        return rows.Select(j => new JournalRow(j.Partition, j.Position, j.Actor, j.Revision, j.Entries)).ToList();
     }
 
     private sealed class ProjectionRow
@@ -1303,8 +1303,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         await using var db = create();
         await RequireStoreVersionsAsync(db, cancellationToken);
-        var rows = await db.Views.AsNoTracking().Where(v => instances.Contains(v.Instance)).ToListAsync(cancellationToken);
-        return rows.Select(v => new ViewRow(v.Instance, v.Revision, v.Commits)).ToList();
+        var rows = await db.Views.AsNoTracking().Where(v => instances.Contains(v.Actor)).ToListAsync(cancellationToken);
+        return rows.Select(v => new ViewRow(v.Actor, v.Revision, v.Commits)).ToList();
     }
 
     public async ValueTask<int> SweepAsync(CancellationToken cancellationToken = default)
@@ -1313,13 +1313,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await using var pinned = db.HoldsRoots ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
         if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
         var dialect = RequireDialect();
-        List<string> deletes =
-        [
-            Delete("elsa_engine_message", "KeepUntil", $""" AND "Done" = {dialect.True}""" + (db.HoldsRoots ? """ AND "KeptBy" IS NULL""" : "")),
-            Delete("Events", "KeepUntil")
-        ];
-        if (db.HoldsRoots)
-            deletes.AddRange([Delete("elsa_engine_start_receipt", "Until"), Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until")]);
+        var consumed = $""" AND "Done" = {dialect.True}""";
+        string[] deletes = db.HoldsRoots
+            ? [Delete("elsa_engine_message", "KeepUntil", consumed + """ AND "KeptBy" IS NULL"""), Delete("elsa_engine_start_receipt", "Until"),
+                Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until")]
+            : [Delete("elsa_engine_message", "KeepUntil", consumed), Delete("Events", "KeepUntil")];
         var removed = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", deletes)), cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
         return removed;

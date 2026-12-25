@@ -3,12 +3,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
-// The writer's actor list and workflow history rows on PostgreSQL and shipped SQLite (#6350, owner decision of 2 December).
+// The writer's actor list on PostgreSQL and shipped SQLite (#6350, owner decision of 2 December).
 // Every statement that changes a root's checkpoint row (reference, revision, header, status, terminal
-// marks, Park metadata, retirement) is followed in its transaction by one statement that projects that row: the list row
-// from the Instances row, with its Type and Labels (PostgreSQL: from the host when the header changed), and the history row when the
-// revision advanced. PostgreSQL parses no header; SQLite reads Type and Labels
-// with its cheap -> inside the statement, as its readers compare them.
+// marks, Park metadata, retirement) is followed in its transaction by one statement that projects that row into the list,
+// with its Type and Labels. PostgreSQL takes those from the host when the header changed and parses no header; SQLite reads
+// them with its cheap -> inside the statement, as its readers compare them.
 public sealed partial class EfStore
 {
     /// <summary>What the list keeps of a header: its type and labels as the readers compare them, and the keys of its definition and correlation id.</summary>

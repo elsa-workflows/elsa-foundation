@@ -54,7 +54,7 @@ internal static partial class KernelAuthoredEventChecks
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         INSERT INTO "elsa_engine_event_target"
                             ("Tenant", "Publication", "Registration", "Key", "Wait", "EventId", "Start", "Payload", "PayloadEscaped", "Reference")
-                        VALUES ({scope.Tenant}, {occurrence}, {reference}, {key}, {"wait"}, {eventId}, {"start"}, {body}, false, {reference})
+                        VALUES ({scope.Tenant}, {occurrence}, {Guid.NewGuid().ToString("N")}, {key}, {"wait"}, {eventId}, {"start"}, {body}, false, {reference})
                         """, token);
                 await transaction.CommitAsync(token);
             }

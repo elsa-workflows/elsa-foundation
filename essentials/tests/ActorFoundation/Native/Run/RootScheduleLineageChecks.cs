@@ -17,6 +17,8 @@ namespace Kernel.Native.Run;
 
 internal static class RootScheduleLineageChecks
 {
+    private static readonly string Tenant = ContractScopes.LongestTenant("tenant-a");
+
     internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
@@ -33,7 +35,7 @@ internal static class RootScheduleLineageChecks
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory!.FullName, "schedules.db"), ForeignKeys = true, Pooling = false, DefaultTimeout = 1
+                    DataSource = Path.Combine(directory!.FullName, "schedules.db"), Pooling = false, DefaultTimeout = 1
                 }.ConnectionString);
 
             const string workflow = "workflow";
@@ -57,7 +59,7 @@ internal static class RootScheduleLineageChecks
             var tasks = Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
             {
                 await start.Task;
-                return await SetAsync("tenant-a", timer);
+                return await SetAsync(Tenant, timer);
             }, token)).ToArray();
             start.SetResult();
             var contenders = await Task.WhenAll(tasks);
@@ -89,11 +91,10 @@ internal static class RootScheduleLineageChecks
     private static async Task VerifyOccurrencesAsync(KernelDb db, Func<KernelDb> open, SqliteEmbeddedFoundation? foundation, bool fenceInBatch,
         ScheduleRootKey timer, string reference, string foreignReference, CancellationToken token)
     {
-        const string tenant = "tenant-a";
         var occurrence = new RootScheduleOccurrence(timer, reference, 1, "~timer-a", 1000);
         var pinned = new StartSpec("workflow", """{"Workflow":"version-a"}""", Input: "original");
         var postgres = foundation is null;
-        var bound = ContractScopes.Bind(tenant);
+        var bound = ContractScopes.Bind(Tenant);
         if (postgres)
         {
             var shared = PostgresPreviewHosting.CreateRequests(open, "scheduled-occurrence-relay", pinned.Model);
@@ -188,7 +189,7 @@ internal static class RootScheduleLineageChecks
         Require(deferred > 0, "the workflow-retirement fixture defers only the pending schedule actors");
         var nextOccurrence = occurrence with { ArmGeneration = 2 };
         var nextActor = next.Actor!.Value;
-        await RunRetirementAsync(open, db, postgres, fenceInBatch, tenant, pinned.Model, nextActor,
+        await RunRetirementAsync(open, db, postgres, fenceInBatch, pinned.Model, nextActor,
             () => RetiredAsync(nextOccurrence, nextActor.Id), token);
         Require(!await RetiredAsync(nextOccurrence, first.Actor.Value.Id),
             "retirement proof is tied to the exact occurrence birth");
@@ -241,7 +242,7 @@ internal static class RootScheduleLineageChecks
         }
     }
 
-    private static async Task RunRetirementAsync(Func<KernelDb> open, KernelDb db, bool postgres, bool fenceInBatch, string tenant, string type,
+    private static async Task RunRetirementAsync(Func<KernelDb> open, KernelDb db, bool postgres, bool fenceInBatch, string type,
         Contract.ActorRef reference, Func<Task<bool>> isRetired, CancellationToken token)
     {
         const string node = "schedule-retirement";
@@ -274,7 +275,7 @@ internal static class RootScheduleLineageChecks
         await host.HeartbeatAsync(Defaults.Lease, token);
         Require(await host.ActivateAsync(0, token) == worker && worker.Fences.Count == partitions,
             $"the fixture holds its partition fences ({(fenceInBatch ? "in-batch" : "checked")})");
-        var scope = ContractScopes.Bind(tenant);
+        var scope = ContractScopes.Bind(Tenant);
         var completed = await WaitForAsync(reference, Contract.ActorStatus.Finished);
         Require(!await isRetired(), "a finished scheduled workflow still owns its executable pin");
 
@@ -334,12 +335,12 @@ internal static class RootScheduleLineageChecks
             UPDATE "elsa_engine_message" AS pending SET "Due" = {due}
             WHERE pending."InboxScope" = 0 AND EXISTS (
                 SELECT 1 FROM "elsa_engine_root" birth
-                WHERE birth."Reference" = {target.Id} AND birth."Tenant" = {tenant}
+                WHERE birth."Reference" = {target.Id} AND birth."Tenant" = {Tenant}
                     AND birth."Creator" = pending."Id" AND birth."Actor" = pending."Target" AND birth."Partition" = pending."Partition")
             """, token);
 
         Task<bool> IsActiveMemberAsync(Contract.ActorRef target) => db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" WHERE "Tenant" = {tenant}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" WHERE "Tenant" = {Tenant}
                 AND "Reference" = {target.Id} AND "RootReference" = {reference.Id} AND NOT "Retired") AS "Value"
             """).SingleAsync(token);
 
@@ -352,7 +353,7 @@ internal static class RootScheduleLineageChecks
         }
 
         bool Authorize(Contract.BoundScope bound, Contract.ActorRef target, string kind) =>
-            bound.Tenant == tenant && (target == reference || actor.Descendants.Values.Contains(target)) && kind == Contract.Kinds.Delete;
+            bound.Tenant == Tenant && (target == reference || actor.Descendants.Values.Contains(target)) && kind == Contract.Kinds.Delete;
     }
 
     private sealed class LifecycleActor(string type, Contract.ActorRef lineageRoot) : Contract.IActorType

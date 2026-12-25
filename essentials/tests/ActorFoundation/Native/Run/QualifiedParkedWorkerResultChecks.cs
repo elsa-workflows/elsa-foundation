@@ -32,7 +32,7 @@ internal static class QualifiedParkedWorkerResultChecks
             var options = new DbContextOptionsBuilder<KernelDb>();
             if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
-            else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+            else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var eventHost = new RootPublicEventHost(Kind, false);
             KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);

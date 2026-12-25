@@ -40,7 +40,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
     private record Partition(int Id, string? Owner, long Epoch, long Position);
     private record Transition(int Partition, string? Previous, long OldEpoch, string? Owner, long Epoch, bool Died,
         long? LeaseUntil, long At, string Transaction);
-    private record Target(string Reference, string Instance, int Partition);
+    private record Target(string Reference, string Actor, int Partition);
     private record WedgeSample(int Backend, long Revision, long SeenAt, long LeaseUntil);
     private record WatchdogSample(string Reason, long CancelMs, long EndMs);
 
@@ -175,7 +175,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             complete.Items.Count(item => ProductStore.Decode(item) == "approved:" + Second) == 1,
             "The takeover must preserve the original prefix and one second approval.");
         var positions = await QueryAsync<long>($"""
-            SELECT "Position" AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {target.Instance} ORDER BY "Position"
+            SELECT "Position" AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {target.Actor} ORDER BY "Position"
             """);
         Require(positions.SequenceEqual([1L, 2L, 3L]), "The exact journal does not have three gapless positions.");
         await SendAsync(Second, "replacement", Contract.AdmissionOutcome.Duplicate);
@@ -444,7 +444,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             using var command = (NpgsqlCommand)transaction.Connection!.CreateCommand();
             command.Transaction = (NpgsqlTransaction)transaction;
             command.CommandText = """SELECT "Revision" FROM "elsa_engine_actor" WHERE "Id" = @actor AND xmin = pg_current_xact_id()::xid""";
-            command.Parameters.AddWithValue("actor", target.Instance);
+            command.Parameters.AddWithValue("actor", target.Actor);
             if (await command.ExecuteScalarAsync(cancellationToken) is not 3L || Interlocked.Exchange(ref _target, null) is null)
                 return result;
             Volatile.Write(ref _entry, Stopwatch.GetTimestamp());

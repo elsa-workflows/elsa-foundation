@@ -102,7 +102,7 @@ internal static partial class SqliteHostLifetimeChecks
                         "the later input becomes ready only after the terminal checkpoint");
                     var pending = db.Messages.AsNoTracking().Where(row => row.Target == actorId && !row.Done);
                     while (await pending.AnyAsync(token)) await Task.Delay(25, token);
-                    var revisions = await db.Journal.AsNoTracking().Where(entry => entry.Instance == actorId)
+                    var revisions = await db.Journal.AsNoTracking().Where(entry => entry.Actor == actorId)
                         .OrderBy(entry => entry.Position).Select(entry => entry.Revision).ToArrayAsync(token);
                     Require(revisions is [1, 2, 3] && next.Turns == 2,
                         $"terminal settlement leaves two model turns and revisions 1, 2, 3 (turns {next.Turns}, revisions {string.Join(", ", revisions)})");
@@ -336,7 +336,7 @@ internal static partial class SqliteHostLifetimeChecks
     {
         var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
         {
-            DataSource = path, ForeignKeys = true, Pooling = false
+            DataSource = path, Pooling = false
         }.ToString());
         if (interceptor is not null) builder.AddInterceptors(interceptor);
         return KernelDb.ForRoots(builder.Options, publicEventHost);

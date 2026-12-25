@@ -33,23 +33,15 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
             "Jobs" IS NULL OR coalesce(jsonb_array_length("Jobs"->'Entries') > 0, false)
             """));
 
-        modelBuilder.Entity<JournalEntryEntity>(b =>
-        {
-            b.HasIndex(x => new { x.Partition, x.Instance }, "IX_elsa_engine_journal_Partition_Actor");
-            b.HasIndex(x => new { x.Partition, x.Instance, x.Revision }, "IX_FoundationRootJournal_Outcome").HasFilter("\"Entries\" LIKE '{\"Outcome\":%'");
-        });
         modelBuilder.Entity<MessageEntity>(b =>
         {
-            b.HasIndex(x => new { x.Partition, x.Target, x.Seq }, "IX_elsa_engine_message_Partition_Target_Seq").HasFilter("NOT \"Done\"");
-            b.HasIndex(x => x.KeepUntil, "IX_elsa_engine_message_KeepUntil").HasFilter("\"Done\" AND \"KeptBy\" IS NULL");
+            b.HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
             b.HasIndex(x => new { x.Partition, x.Seen, x.Due, x.Seq }, "IX_elsa_engine_message_CohortGroups")
-                .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%'")
+                .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'")
                 .HasAnnotation("Npgsql:IndexInclude", new[] { nameof(MessageEntity.Target) });
             b.HasIndex(x => new { x.Partition, x.Target, x.Seq }, "IX_elsa_engine_message_Pending")
-                .HasFilter("\"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%' AND NOT \"Done\"")
+                .HasFilter("\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0' AND NOT \"Done\"")
                 .HasAnnotation("Npgsql:IndexInclude", new[] { nameof(MessageEntity.Due) });
-            b.HasIndex(x => new { x.Partition, x.Target, x.KeptBy, x.Seq, x.Id }, "IX_elsa_engine_message_RecoveryKept")
-                .HasFilter("\"InboxScope\" IN (-4, -5) AND \"EventMatch\" IS NULL AND \"Done\" AND \"KeptBy\" IN (0, 1)");
         });
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
 
@@ -83,28 +75,18 @@ public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundat
             "Jobs" IS NULL OR json_valid("Jobs") AND coalesce(json_array_length("Jobs", '$.Entries') > 0, false)
             """));
 
-        // Removing an actor from the list removes its history with it. The PostgreSQL store deletes both.
-        modelBuilder.Entity<WorkflowHistoryEntity>().HasOne<ActorListItemEntity>().WithMany()
-            .HasForeignKey(x => new { x.Tenant, x.Reference }).OnDelete(DeleteBehavior.Cascade);
-
-        // SQLite reads a journal by its position, and has no INCLUDE: covered columns join the key.
-        modelBuilder.Entity<JournalEntryEntity>(b =>
-        {
-            b.HasIndex(x => new { x.Partition, x.Instance, x.Position }, "IX_elsa_engine_journal_Partition_Actor_Position");
-            b.HasIndex(x => new { x.Instance, x.Partition, x.Revision }, "IX_FoundationRootJournal_Outcome").HasFilter("\"Entries\" GLOB '{\"Outcome\":*'");
-        });
+        // SQLite has no INCLUDE: covered columns join the key.
         modelBuilder.Entity<MessageEntity>(b =>
         {
             // One writer at a time: the store assigns the next number under the write lock.
             b.Property(x => x.Seq).ValueGeneratedNever();
+            b.HasIndex(x => x.Seq, "IX_elsa_engine_message_Seq").IsUnique();
             b.HasIndex(x => new { x.Partition, x.Seen, x.Due, x.Seq, x.Target }, "IX_elsa_engine_message_CohortGroups")
-                .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" GLOB 'operator/*'");
+                .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'");
             b.HasIndex(x => new { x.Partition, x.Seq, x.Target, x.Due, x.Seen }, "IX_elsa_engine_message_CohortSequence")
-                .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" GLOB 'operator/*'");
+                .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'");
             b.HasIndex(x => new { x.Partition, x.Target, x.Seq, x.Due }, "IX_elsa_engine_message_Pending")
-                .HasFilter("\"InboxScope\" = -4 AND \"Id\" GLOB 'operator/*' AND NOT \"Done\"");
-            b.HasIndex(x => new { x.Partition, x.Target, x.Seq, x.Id, x.InboxScope }, "IX_elsa_engine_message_Kept")
-                .HasFilter("\"KeptBy\" IS NOT NULL");
+                .HasFilter("\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0' AND NOT \"Done\"");
         });
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
     }

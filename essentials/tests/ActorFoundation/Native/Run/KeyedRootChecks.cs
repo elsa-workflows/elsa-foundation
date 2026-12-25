@@ -23,7 +23,7 @@ internal static class KeyedRootChecks
         try
         {
             var fixture = await OpenAsync(postgres, inBatch, Path.Combine(directory.FullName, "root.db"), token);
-            var scope = ContractScopes.Bind("keyed");
+            var scope = ContractScopes.Bind(ContractScopes.LongestTenant("keyed"));
             var other = ContractScopes.Bind("other");
             var start = new Contract.StartSpec(ActorType, "keyed", "seed");
             var reuseWindow = TimeSpan.FromMilliseconds(100);
@@ -61,7 +61,7 @@ internal static class KeyedRootChecks
             var stored = await ReadBindingAsync(reference);
             var partitions = await db.Partitions.CountAsync(token);
             Require(stored is { Creation: 1, Generation: 1 } && stored.KeyActor == stored.Actor &&
-                stored.Partition == InstanceRef.Spread("keyed_Invoice", partitions) &&
+                stored.Partition == InstanceRef.Spread(scope.Tenant + "_Invoice", partitions) &&
                 stored.KeyBytes.AsSpan().SequenceEqual(DurableKeyJson.CodeUnits("Invoice")) && stored.Creator == "root:" + stored.Actor,
                 "a retained binary binding uses stable tenant/key placement and the existing creation-one wire");
             var operations = await db.Database.SqlQuery<string>($"""
@@ -256,7 +256,7 @@ internal static class KeyedRootChecks
     private static async Task<Fixture> OpenAsync(bool postgres, bool inBatch, string file, CancellationToken token)
     {
         static bool Authorize(Contract.BoundScope scope, Contract.ActorRef target, string kind) =>
-            scope.Tenant == "keyed" && kind is Contract.Kinds.Delete or Contract.Kinds.Recover;
+            scope.Tenant == ContractScopes.LongestTenant("keyed") && kind is Contract.Kinds.Delete or Contract.Kinds.Recover;
         static void EndProcess(string reason) => throw new InvalidOperationException(reason);
         if (postgres)
         {
@@ -283,7 +283,7 @@ internal static class KeyedRootChecks
         await sqlite.InstallAsync(token);
         var ingress = await sqlite.OpenIngressWithOperatorsAsync(Authorize, token);
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-            { DataSource = file, ForeignKeys = true, Pooling = false }.ToString()).Options;
+            { DataSource = file, Pooling = false }.ToString()).Options;
         return new(() => KernelDb.ForRoots(sqliteOptions), ingress, sqlite.CreateReads(),
             sqlite.ReadClockAsync,
             async ct =>

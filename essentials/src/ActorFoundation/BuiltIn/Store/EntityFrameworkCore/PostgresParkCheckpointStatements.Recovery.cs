@@ -42,7 +42,7 @@ internal sealed partial class PostgresParkCheckpointStatements
                 {KeptEnvelopeDigest()} AS "Envelope", {KeptBytes()} AS "Bytes"
             FROM "elsa_engine_message" k WHERE k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
                 AND {PostgresKeptParkInput("k")} AND k."EventMatch" IS NULL AND k."Done" AND k."KeptBy" IS NOT NULL
-            ORDER BY k."Seq", k."Id" COLLATE "C" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
+            ORDER BY k."Seq", k."Id" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
             """, actor, partition).ToListAsync(token);
 
     /// <summary>
@@ -185,7 +185,7 @@ internal sealed partial class PostgresParkCheckpointStatements
                         AND k."ReleasedBy" = {"{4}"} AND k."Seen" = 0 AND k."Trial" = 0 AND k."Attempts" = 0
                         AND k."KeepUntil" IS NOT DISTINCT FROM CASE WHEN {"{5}"} THEN NULL
                             ELSE floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {"{6}"} END
-                    ORDER BY k."Seq", k."Id" COLLATE "C"
+                    ORDER BY k."Seq", k."Id"
                     """, ids, turn.Root.Actor, turn.Root.Partition, scope.Key, generation, isSelf, window).ToListAsync(token);
                 if (!digests.SequenceEqual(scope.Select(row => row.Envelope))) return false;
             }
@@ -201,7 +201,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         KernelDb db, string actor, int partition, bool lockRows, CancellationToken token)
     {
         var filter = $"""
-            k."Target" COLLATE "C" = {"{0}"} AND k."Partition" = {"{1}"}
+            k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
             AND k."EventMatch" IS NULL AND k."Done"
             """;
         var ordinary = ParkInputPredicate("""k."InboxScope" """.TrimEnd());
@@ -210,7 +210,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             WITH arrivals AS MATERIALIZED (
                 SELECT {KeptBytes()} AS "Bytes"
                 FROM "elsa_engine_message" k WHERE {filter} AND {ordinary} AND {arrived}
-                ORDER BY k."Seq", k."Id" COLLATE "C" LIMIT {InMemoryStore.ParkPageLimit + 1}
+                ORDER BY k."Seq", k."Id" LIMIT {InMemoryStore.ParkPageLimit + 1}
             ), quote AS MATERIALIZED (
                 SELECT count(*) <= {InMemoryStore.ParkPageLimit}
                     AND (count(*) <= 1 OR sum("Bytes") <= {ParkRecoveryCredit.LimitBytes}) AS "Fits"
@@ -227,7 +227,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             )
             SELECT quote."Fits", kept."Id", kept."Scope", kept."KeptBy", kept."Digest", kept."Envelope", kept."Bytes"
             FROM quote LEFT JOIN kept ON true
-            ORDER BY kept."Seq", kept."Id" COLLATE "C"
+            ORDER BY kept."Seq", kept."Id"
             """, actor, partition).ToListAsync(token);
         return (rows[0].Fits, rows.Where(row => row.Id is not null).Select(row =>
             new KeptRow(row.Id!, row.Scope!.Value, row.KeptBy!.Value, row.Digest!, row.Envelope!, row.Bytes!.Value)).ToList());

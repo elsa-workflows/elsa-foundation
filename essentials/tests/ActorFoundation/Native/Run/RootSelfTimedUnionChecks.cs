@@ -23,7 +23,7 @@ internal static class RootSelfTimedUnionChecks
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory!.FullName, "union.db"), ForeignKeys = true
+                    DataSource = Path.Combine(directory!.FullName, "union.db")
                 }.ConnectionString);
             KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, new(Probe.ActorType, false))
                 : KernelDb.ForRoots(options.Options, publicEventHost: new(Probe.ActorType, false));

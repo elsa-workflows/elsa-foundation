@@ -310,7 +310,7 @@ static class EngineRun
             try
             {
                 await using var db = admin();
-                left = await db.Messages.CountAsync(m => !m.Done) + await db.Subscriptions.CountAsync(s => s.Instance != "");     // start subscriptions stay
+                left = await db.Messages.CountAsync(m => !m.Done) + await db.Subscriptions.CountAsync(s => s.Actor != "");     // start subscriptions stay
             }
             catch (Exception) { }
         Console.WriteLine($"settled after {clock.Elapsed.TotalSeconds:F0} s");
@@ -331,7 +331,7 @@ static class EngineRun
         var wrong = new List<string>();
         await using var check = admin();
         var rows = await check.Instances.AsNoTracking().ToDictionaryAsync(i => i.Id);
-        var journal = await check.Journal.AsNoTracking().Select(j => new { j.Partition, j.Position, j.Instance, j.Revision }).ToListAsync();
+        var journal = await check.Journal.AsNoTracking().Select(j => new { j.Partition, j.Position, j.Actor, j.Revision }).ToListAsync();
         var takeovers = new List<long>();
         foreach (var partition in await check.Partitions.AsNoTracking().OrderBy(p => p.Id).ToListAsync())
         {
@@ -342,8 +342,8 @@ static class EngineRun
             if (own.Count > partition.Position || (own.Count < partition.Position && !gaps) || (own.Count > 0 && own.Max(j => j.Position) != partition.Position)) wrong.Add($"I6 partition {partition.Id}: journal rows {own.Count}, position {partition.Position}");
         }
         foreach (var message in await check.Messages.AsNoTracking().Where(m => !m.Done).Take(5).ToListAsync()) wrong.Add($"END message {message.Id} ({message.Kind} to {message.Target}) left behind");
-        if (await check.Subscriptions.AnyAsync(s => s.Instance != "")) wrong.Add("END a subscription is left behind");
-        foreach (var group in journal.Where(j => j.Revision > 0).GroupBy(j => j.Instance))
+        if (await check.Subscriptions.AnyAsync(s => s.Actor != "")) wrong.Add("END a subscription is left behind");
+        foreach (var group in journal.Where(j => j.Revision > 0).GroupBy(j => j.Actor))
             if (!rows.TryGetValue(group.Key, out var row) || row.Revision != group.Count() || group.Max(j => j.Revision) != row.Revision) wrong.Add($"I2 {group.Key}: row revision {rows.GetValueOrDefault(group.Key)?.Revision}, journal commits {group.Count()}");
         var counters = rows.Values.Where(r => r.Model == "counter").ToDictionary(r => r.Id, r => Json.Read<CounterState>(r.State));
         var expected = sent.ToDictionary(s => s.Key, s => s.Value.ToList());

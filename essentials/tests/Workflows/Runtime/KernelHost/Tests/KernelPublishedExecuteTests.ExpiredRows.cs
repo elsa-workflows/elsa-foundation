@@ -28,7 +28,6 @@ public sealed partial class KernelPublishedExecuteTests
                         INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "KeptBy")
                         SELECT -4, id, 0, 'run', 'event', 0, 0, 0, 0, until, true, NULL FROM rows
                         UNION ALL SELECT -4, 'kept', 0, 'run', 'event', 0, 0, 0, 0, 1000, true, 0),
-                    events AS (INSERT INTO "Events" ("Key", "Id", "KeepUntil") SELECT 'key', id, until FROM rows),
                     starts AS (INSERT INTO "elsa_engine_start_receipt" ("Tenant", "Operation", "Reference", "Until") SELECT {Scope.Value}, id, 'run', until FROM rows),
                     sends AS (INSERT INTO "elsa_engine_direct_receipt" ("Reference", "Operation", "Until") SELECT 'run', id, until FROM rows)
                     INSERT INTO "elsa_engine_operator_receipt" ("Tenant", "Operation", "Reference", "Until") SELECT {Scope.Value}, id, 'run', until FROM rows
@@ -36,13 +35,12 @@ public sealed partial class KernelPublishedExecuteTests
             });
 
         var left = "";
-        while (left != "current,kept events:current starts:current sends:current commands:current")
+        while (left != "current,kept starts:current sends:current commands:current")
         {
             Assert.False(token.IsCancellationRequested, "Rows left after the deadline: " + left[..Math.Min(left.Length, 500)]);
             await Task.Delay(50, CancellationToken.None);
             left = await host.ReadAsync($"""
                 SELECT (SELECT string_agg("Id", ',' ORDER BY "Id") FROM "elsa_engine_message")
-                    || ' events:' || (SELECT string_agg("Id", ',' ORDER BY "Id") FROM "Events")
                     || ' starts:' || (SELECT string_agg("Operation", ',' ORDER BY "Operation") FROM "elsa_engine_start_receipt")
                     || ' sends:' || (SELECT string_agg("Operation", ',' ORDER BY "Operation") FROM "elsa_engine_direct_receipt")
                     || ' commands:' || (SELECT string_agg("Operation", ',' ORDER BY "Operation") FROM "elsa_engine_operator_receipt") AS "Value"

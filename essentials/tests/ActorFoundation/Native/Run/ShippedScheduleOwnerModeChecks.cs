@@ -43,7 +43,7 @@ internal static class ShippedScheduleOwnerModeChecks
         }
         else
         {
-            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ToString());
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
         }
 
         var workflow = Wf.Workflow("ordinary-root", TestWf.WriteLine("step", "ordinary root finished"));

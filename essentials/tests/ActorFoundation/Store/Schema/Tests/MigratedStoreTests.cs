@@ -136,8 +136,9 @@ public sealed class MigratedStoreTests : IDisposable
     private static IEnumerable<string> Columns(DbContext context) =>
         from table in context.GetService<IDesignTimeModel>().Model.GetRelationalModel().Tables
         from column in table.Columns
-        // A bigserial column is a bigint that the database numbers.
-        select $"{table.Name}.{column.Name} {column.StoreType.Replace("bigserial", "bigint")}{(column.IsNullable ? "" : " not null")}";
+        // A bigserial column is a bigint that the database numbers, and a varchar column is text that the database limits.
+        let type = column.StoreType.StartsWith("character varying(", StringComparison.Ordinal) ? "text" : column.StoreType.Replace("bigserial", "bigint")
+        select $"{table.Name}.{column.Name} {type}{(column.IsNullable ? "" : " not null")}";
 
     private static ActorFoundationPostgreSqlDbContext Schema() =>
         new(new DbContextOptionsBuilder<ActorFoundationPostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);

@@ -63,7 +63,6 @@ internal sealed class InstanceConfiguration : IEntityTypeConfiguration<InstanceE
         b.Property(x => x.Revision).IsConcurrencyToken();
         b.Property(x => x.Retired).HasDefaultValue(false).ValueGeneratedNever();
         b.Property(x => x.ParkGeneration).HasDefaultValue(0L).ValueGeneratedNever();
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -83,21 +82,18 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<MessageEnt
         b.Property(x => x.Done).IsConcurrencyToken();
         b.HasIndex(x => new { x.Partition, x.Due }, "IX_elsa_engine_message_Partition_Due")
             .HasFilter("NOT \"Done\"");
-        b.HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
-        b.HasIndex(x => new { x.Partition, x.Target, x.Seq, x.Id }, "IX_elsa_engine_message_Pending")
-            .HasFilter("\"InboxScope\" = -4 AND \"EventMatch\" IS NULL AND NOT \"Done\"");
-        b.HasIndex(x => new { x.Partition, x.Target, x.JobGeneration }, "IX_elsa_engine_message_RecordedJobResult")
-            .HasFilter("\"InboxScope\" = -7 AND \"Kind\" = 'job-finished'");
-        b.HasIndex(x => new { x.Partition, x.Target, x.JobGeneration, x.Seq, x.Id }, "IX_elsa_engine_message_LiveJob")
-            .HasFilter("\"InboxScope\" = -7 AND NOT \"Done\" AND \"KeptBy\" IS NULL");
+        b.HasIndex(x => new { x.Partition, x.Target, x.Seq }, "IX_elsa_engine_message_Partition_Target_Seq")
+            .HasFilter("NOT \"Done\"");
+        b.HasIndex(x => x.KeepUntil, "IX_elsa_engine_message_KeepUntil")
+            .HasFilter("\"Done\" AND \"KeptBy\" IS NULL");
+        b.HasIndex(x => new { x.Partition, x.Target, x.JobGeneration }, "IX_elsa_engine_message_Jobs")
+            .HasFilter("\"InboxScope\" = -7");
+        b.HasIndex(x => new { x.Partition, x.Target, x.Id }, "IX_elsa_engine_message_Self")
+            .HasFilter("\"InboxScope\" = -5");
         b.HasIndex(x => new { x.Partition, x.Target, x.ReleasedBy, x.Seq }, "IX_elsa_engine_message_Released")
-            .HasFilter("\"InboxScope\" IN (-4, -5) AND \"EventMatch\" IS NULL AND NOT \"Done\" AND \"ReleasedBy\" IS NOT NULL");
-        b.HasIndex(x => new { x.Partition, x.Target, x.Seq, x.Id }, "IX_elsa_engine_message_Inspectable")
-            .HasFilter("\"InboxScope\" = -4 AND \"EventMatch\" IS NULL AND (NOT \"Done\" OR \"KeptBy\" IN (0, 1))");
-        b.HasIndex(x => new { x.Partition, x.Target, x.Id }, "IX_elsa_engine_message_ParkTimers")
-            .HasFilter("\"InboxScope\" = -5 AND \"EventMatch\" IS NULL AND \"Kind\" = '!foundation-self-timer/1' AND (NOT \"Done\" OR \"KeptBy\" IS NOT NULL)");
-        b.HasIndex(x => new { x.Partition, x.Target, x.Id }, "IX_elsa_engine_message_TerminalSelf")
-            .HasFilter("\"InboxScope\" = -5 AND \"EventMatch\" IS NULL AND \"KeptBy\" IS NULL");
+            .HasFilter("\"ReleasedBy\" IS NOT NULL AND NOT \"Done\"");
+        b.HasIndex(x => new { x.Partition, x.Target, x.KeptBy, x.Seq }, "IX_elsa_engine_message_Kept")
+            .HasFilter("\"KeptBy\" IS NOT NULL");
     }
 }
 
@@ -106,18 +102,10 @@ internal sealed class SubscriptionConfiguration : IEntityTypeConfiguration<Subsc
     public void Configure(EntityTypeBuilder<SubscriptionEntity> b)
     {
         b.ToTable("elsa_engine_subscription");
-        b.HasKey(x => new { x.Key, x.Instance, x.Wait });
-        b.HasIndex(x => x.Instance, "IX_elsa_engine_subscription_Actor");
-    }
-}
-
-internal sealed class EventConfiguration : IEntityTypeConfiguration<EventEntity>
-{
-    public void Configure(EntityTypeBuilder<EventEntity> b)
-    {
-        b.ToTable("Events");
-        b.HasKey(x => new { x.Key, x.Id });
-        b.HasIndex(x => x.KeepUntil, "IX_Events_KeepUntil");
+        b.HasKey(x => new { x.Key, x.Actor, x.Wait });
+        b.HasIndex(x => x.Actor, "IX_elsa_engine_subscription_Actor");
+        b.HasIndex(x => new { x.Key, x.Actor, x.Wait }, "IX_elsa_engine_subscription_CatchUp")
+            .HasFilter("\"CatchThrough\" IS NOT NULL");
     }
 }
 
@@ -125,7 +113,14 @@ internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<Journ
 {
     public void Configure(EntityTypeBuilder<JournalEntryEntity> b)
     {
-        b.ToTable("elsa_engine_journal");
+        b.ToTable("elsa_engine_journal", t =>
+        {
+            t.HasCheckConstraint("CK_elsa_engine_journal_EntryBytes", "\"EntryBytes\" > 0");
+            t.HasCheckConstraint("CK_elsa_engine_journal_FirstSequence", "\"FirstSequence\" > 0");
+            t.HasCheckConstraint("CK_elsa_engine_journal_LastSequence", "\"LastSequence\" BETWEEN \"FirstSequence\" AND 9007199254740991 AND \"LastSequence\" - \"FirstSequence\" < 2147483647");
+        });
         b.HasKey(x => new { x.Partition, x.Position });
+        // One row per revision needs no index: a commit writes its row only while it holds the actor at the revision before it.
+        b.HasIndex(x => new { x.Partition, x.Actor, x.LastSequence }).IsUnique();
     }
 }

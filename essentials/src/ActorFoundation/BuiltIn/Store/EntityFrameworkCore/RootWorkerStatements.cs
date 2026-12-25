@@ -155,8 +155,7 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
                 i."Parent", i."Children"
             FROM unnest({actors}::text[]) WITH ORDINALITY AS request(actor, ordinal)
             JOIN "elsa_engine_root" b ON b."Actor" = request.actor AND b."Creation" = 1
-            LEFT JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" COLLATE pg_catalog."default"
-                AND i."Id" COLLATE pg_catalog."C" = b."Actor" AND i."Partition" = b."Partition"
+            LEFT JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
                 AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant" AND NOT i."Retired"
             WHERE ({partition}::integer IS NULL OR b."Partition" = {partition})
             ORDER BY request.ordinal

@@ -39,13 +39,13 @@ public sealed partial class EfStore
             var roots = await ReadRowsAsync<PlaybackRoot>($"""
                 /* playback root bounds */
                 SELECT birth."Partition", birth."Actor",
-                    COALESCE((SELECT "FirstSequence" - 1 FROM "FoundationSequencedJournal" s
+                    COALESCE((SELECT "FirstSequence" - 1 FROM "elsa_engine_journal" s
                         WHERE s."Partition" = birth."Partition" AND s."Actor" = birth."Actor"
                         ORDER BY s."LastSequence" LIMIT 1), 0) AS "RetainedAfter",
-                    COALESCE((SELECT "LastSequence" FROM "FoundationSequencedJournal" s
+                    COALESCE((SELECT "LastSequence" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = birth."Partition" AND s."Actor" = birth."Actor"
                         ORDER BY s."LastSequence" DESC LIMIT 1), 0) AS "Latest",
-                    (SELECT "RecordedAt" FROM "FoundationSequencedJournal" s
+                    (SELECT "RecordedAt" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = birth."Partition" AND s."Actor" = birth."Actor"
                         ORDER BY s."LastSequence" DESC LIMIT 1) AS "LastRecordedAt"
                 FROM "elsa_engine_root" birth JOIN "elsa_engine_actor" i ON i."Partition" = birth."Partition"
@@ -70,7 +70,7 @@ public sealed partial class EfStore
                 return Result(ActorPlaybackAvailability.Unavailable, "occurrence-observation-unknown");
 
             var scope = query.Activity;
-            PlaybackOrdinal? scopeStart = null;
+            PlaybackRow? composite = null;
             if (scope is not null)
             {
                 var scoped = await FindMemberAsync(scope);
@@ -87,20 +87,21 @@ public sealed partial class EfStore
                 var unknown = await ReadRowsAsync<PlaybackInvalid>($"""
                     /* playback scoped ancestry */
                     SELECT "Sequence" FROM "elsa_engine_playback_scope"
-                    WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor} AND "Known" = 0
+                    WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor} AND "Scope" = {UnknownScope}
                         AND "Sequence" > {root.RetainedAfter} AND "Sequence" <= {upper}
                     ORDER BY "Sequence" LIMIT 1
                     """);
                 if (unknown.Length != 0)
                     return Result(ActorPlaybackAvailability.Unavailable, "scope-ancestry-unknown");
-                scopeStart = await FindScopedOrdinalAsync(scope, scoped)
-                    ?? throw new StoreFormatException("The playback index is missing its scope's first occurrence.");
+                // The composite activity is the first of its scope, and the scope's rows follow it.
+                composite = scoped with { Ordinal = 0 };
             }
 
-            var first = scopeStart ?? (await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: false))).SingleOrDefault();
+            var first = composite is not null ? new(0) :
+                (await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: false))).SingleOrDefault();
             if (first is null)
                 return Result(ActorPlaybackAvailability.Unavailable, "occurrence-recording-unavailable");
-            var last = (await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: true))).Single().Ordinal;
+            var last = ((await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: true))).SingleOrDefault() ?? first).Ordinal;
             var count = checked(last - first.Ordinal + 1);
             var selected = query.Position ?? 0;
             if (query.Anchor is { } anchor)
@@ -119,6 +120,7 @@ public sealed partial class EfStore
             var through = Math.Min(last, end + 1);
             var rankRange = PlaybackRankRange(statements, root, scope, from, through, upper, query.Limit + 2);
             var rows = await ReadRowsAsync<PlaybackRow>(rankRange);
+            if (composite is not null && from == 0) rows = [composite, .. rows];
             if (rows.Length != through - from + 1 || rows.Where((row, index) => row.Ordinal != from + index).Any())
                 throw new StoreFormatException("The playback index has an incomplete occurrence range.");
             var items = rows.Select((row, index) => Entry(row, row.Ordinal - first.Ordinal,
@@ -135,10 +137,10 @@ public sealed partial class EfStore
                     row.Sequence > root.RetainedAfter && row.Sequence <= upper ? row : null;
 
             async Task<PlaybackOrdinal?> FindScopedOrdinalAsync(string scopeId, PlaybackRow member) =>
+                member.Activity == scopeId ? new(0) :
                 (await ReadRowsAsync<PlaybackOrdinal>($"""
                     SELECT "Ordinal" FROM "elsa_engine_playback_scope" WHERE "Partition" = {root.Partition}
-                        AND "Actor" = {root.Actor} AND "Scope" = {scopeId} AND "Activity" = {member.Activity}
-                        AND "Sequence" = {member.Sequence}
+                        AND "Actor" = {root.Actor} AND "Scope" = {scopeId} AND "Sequence" = {member.Sequence}
                     """)).SingleOrDefault();
 
             ActorPlaybackPage Available(long total, long target, IReadOnlyList<ActorPlaybackEntry> items) =>

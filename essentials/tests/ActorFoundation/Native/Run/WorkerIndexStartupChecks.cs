@@ -44,7 +44,7 @@ internal static class WorkerIndexStartupChecks
             options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh database."));
         else
-            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
         await using var db = Open();
         var connection = db.Database.GetConnectionString()!;
