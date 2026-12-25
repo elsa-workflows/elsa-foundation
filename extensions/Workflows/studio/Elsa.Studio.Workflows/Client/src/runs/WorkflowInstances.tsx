@@ -70,6 +70,7 @@ import { compensationStepsSlotId } from "../compensation/compensationScope";
 import { deriveCompensationRuntime, type CompensationJournalSource, type CompensationScopeRuntime } from "../compensation/compensationRuntime";
 import { useCompensationJournals, useOperatorActions, type CompensationJournals, type OperatorActionsApi } from "./operations/useOperatorActions";
 import { RunParkRecovery } from "./operations/RunParkRecovery";
+import { useActivityRetries } from "./operations/useActivityRetries";
 import { useRunCancellation } from "./operations/useRunCancellation";
 import { RunParkEvidence } from "./operations/RunParkEvidence";
 import { canReviewDefinition, IncidentNextStep, useDefinitionReviewAccess, type DefinitionAccessObservation } from "./operations/IncidentNextStep";
@@ -1421,6 +1422,9 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
 
   // An older host omitted the evaluated summary hint. Its action endpoint remains the authority.
   const canManageRun = observation.canInteract && !!currentData && currentData.details.instance.canManage !== false;
+  const activityRetries = useActivityRetries({
+    context, workflowExecutionId, details: currentData?.details ?? null, canManage: canManageRun, refreshVersion: runRefreshVersion, refreshRun
+  });
   const cancellableRun = currentDataForCancellation(currentData, canManageRun && cancellation.supported);
   const cancelRun = async () => {
     if (!cancellableRun || cancellation.pending) return;
@@ -1589,6 +1593,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             <span role={cancellation.feedback.tone === "error" ? "alert" : "status"}>{cancellation.feedback.text}</span>
           </div>
           : null}
+        {activityRetries.status}
         <RunParkRecovery key={workflowExecutionId} context={context} workflowExecutionId={workflowExecutionId}
           inspect={canManageRun && currentData?.details.instance.status === "Faulted"}
           refreshVersion={runRefreshVersion} refreshRun={refreshRun} />
@@ -1858,7 +1863,9 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             focusInputKey={focusInputKey}
             onSelectActivityExecution={selectActivityExecution}
             renderIncidentActions={operator.renderIncidentActions}
-            guidanceForIncident={operator.guidanceForIncident}
+            guidanceForIncident={incident => ({
+              ...operator.guidanceForIncident(incident), waitsForRetry: activityRetries.incidentIds.has(incident.incidentId)
+            })}
             onOpenDefinition={unattributedChildDefinition ? undefined : openDefinitionDesigner}
             definitionAccess={definitionAccess}
             activityCatalog={currentData.activityCatalog}

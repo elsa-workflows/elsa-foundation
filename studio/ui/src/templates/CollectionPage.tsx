@@ -69,8 +69,8 @@ export interface StudioCollectionPageProps<T> {
   /** Searches as the user types. */
   search?: { value: string; onChange(value: string): void; inputRef?: React.Ref<HTMLInputElement> };
   filters?: readonly StudioCollectionPageFilter[];
-  /** Named parts of the list, such as "Mine" and "All". The first is the one the page starts with. A search and filters keep their values in another view. */
-  views?: { value: string; options: { id: string; label: string }[]; onChange(id: string): void };
+  /** Named parts of the list, such as "Mine" and "All". The first is the one the page starts with. A search and filters keep their values in another view. `empty` says what it means that a view has no items. */
+  views?: { value: string; options: { id: string; label: string; empty?: string }[]; onChange(id: string): void };
   /** A panel beside the list that narrows it, such as a folder tree. `value` names the chosen part. On a small screen a button with that name opens the panel, and `content` closes it with `close` once the user has chosen. */
   aside?: { label: string; value: string; content(close: () => void): React.ReactNode };
   onOpen?(item: T): void;
@@ -167,7 +167,7 @@ export function StudioCollectionPage<T>({
             : filtered || search?.value.trim() ? <StudioCollectionEmptyState headingLevel={3} icon={<Search size={20} />} title={`No ${plural} match your ${filtered ? "filters" : "search"}`}
                 description={filtered ? "Change or clear the filters." : "Try a different name."}
                 actions={<StudioButton onClick={clear}>{filtered ? "Clear filters" : "Clear search"}</StudioButton>} />
-            : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description="Choose another view to see the rest." />
+            : views && views.value !== views.options[0].id ? <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} in this view`} description={views.options.find(view => view.id === views.value)?.empty ?? "Choose another view to see the rest."} />
             : <StudioCollectionEmptyState headingLevel={3} icon={empty.icon} title={`No ${plural} yet`} description={empty.description} actions={createButton} />}
         </div>
         {hasItems ? <StudioCollectionFooter summary={<span role="status">{summary}</span>}

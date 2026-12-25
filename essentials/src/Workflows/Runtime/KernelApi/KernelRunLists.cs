@@ -9,6 +9,7 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 /// <remarks>
 /// A run can move to another list between two reads, for example when it faults. It is then newer than the runs already
 /// taken, so the position keeps the time of the last one, and what is newer waits for a new read from the start.
+/// The time is readable, also when the caller may not see that run. It tells no more than that some run of the tenant changed then.
 /// </remarks>
 internal sealed class KernelRunLists
 {

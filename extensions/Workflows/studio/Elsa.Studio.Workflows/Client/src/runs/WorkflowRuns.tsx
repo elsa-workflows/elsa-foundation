@@ -25,7 +25,7 @@ const partSize = 50;
 const namedRuns = 5;
 const noNames: ReadonlyMap<string, string> = new Map();
 const statuses = ["Pending", "Running", "Suspended", "Completed", "Faulted", "Cancelled"].map(value => ({ value, label: value }));
-const views = [{ id: "all", label: "All" }, { id: "attention", label: "Needs attention" }];
+const views = [{ id: "all", label: "All" }, { id: "attention", label: "Needs attention", empty: "No runs need your attention right now." }];
 
 export function WorkflowRuns({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
   const timeZone = useStudioTimeZone();

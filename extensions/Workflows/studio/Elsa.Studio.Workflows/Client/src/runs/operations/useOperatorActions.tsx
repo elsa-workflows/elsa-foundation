@@ -280,6 +280,8 @@ export interface IncidentNextStepGuidance {
   retryJournalAvailability?: "not-required" | "unknown" | "checking" | "available";
   retryNotBefore?: string;
   retryDue?: boolean;
+  /** The run goes on without the failed activity, which somebody can retry from the run's header. */
+  waitsForRetry?: boolean;
 }
 
 type RetryJournalAssessment =

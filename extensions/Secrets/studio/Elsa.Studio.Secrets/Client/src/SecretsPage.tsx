@@ -75,7 +75,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     try {
       await operation();
     } catch (e) {
-      setError(e instanceof Error ? e.message : failure);
+      setError(`${secret.displayName || secret.name}: ${e instanceof Error ? e.message : failure}`);
     } finally {
       setBusyName(null);
     }
@@ -87,7 +87,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
       const result = await testSecret(context, secret.name);
       const summary = result.message?.trim() || (result.succeeded ? "Secret resolved successfully." : "Secret test failed.");
       if (result.succeeded) announce("Secret test succeeded.", `(${result.code}): ${summary}`);
-      else setError(`Test failed (${result.code}): ${summary}`);
+      else setError(`${secret.displayName || secret.name}: test failed (${result.code}): ${summary}`);
     });
   }
 

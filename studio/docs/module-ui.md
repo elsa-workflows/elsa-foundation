@@ -181,7 +181,7 @@ that loads its data in another way passes the same props.
 | `kind: "number"` on a column | Amounts, aligned right. |
 | `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
 | `filters` | Exact choices such as a type or status, as `options`. Use `input` for a value the user types, such as an ID or a date, and `control` for a picker of your own. Mark filters that few users need `advanced` to put them under More filters. Let the server apply them, so that they cover every item and not only the loaded ones. |
-| `views` | Two to five named parts of the list, such as "Mine" and "All". Start with the first one, and keep the search and filters when the view changes. |
+| `views` | Two to five named parts of the list, such as "Mine" and "All". Start with the first one, and keep the search and filters when the view changes. Give a view an `empty` text when having no items means something, such as "No runs need your attention right now." |
 | `aside` | A part of the list chosen from a tree or a longer list, such as a folder. `content` gets a function that closes the panel on a small screen: call it when the user has chosen. Use `filters` for a few exact choices. |
 | `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
 | `selection` | Acting on several items at once, such as deleting them. `actions` gets the selected items and returns the buttons for them. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |

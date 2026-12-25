@@ -102,7 +102,9 @@ describe("StudioCollectionPage", () => {
     buttons(host, "Expired")[0].click();
     expect(onChange).toHaveBeenCalledWith("expired");
     update({ views: { ...views, value: "expired" } });
-    expect(host.textContent).toContain("No secrets in this view");
+    expect(host.textContent).toContain("No secrets in this viewChoose another view");
+    update({ views: { ...views, value: "expired", options: [views.options[0], { ...views.options[1], empty: "Every secret is valid." }] } });
+    expect(host.textContent).toContain("No secrets in this viewEvery secret is valid.");
   });
 
   it("names the chosen part on the button of the panel, and closes the panel after a choice", () => {

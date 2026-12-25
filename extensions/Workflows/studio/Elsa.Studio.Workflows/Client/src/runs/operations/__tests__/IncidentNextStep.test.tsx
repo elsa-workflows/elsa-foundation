@@ -136,6 +136,7 @@ describe("incident next-step definition handoff", () => {
 describe("incident next-step state guidance", () => {
   it.each([
     ["historical", incident({ status: "Resolved", isBlocking: false }), guidance, "This incident is historical."],
+    ["waiting for a retry", incident({ isBlocking: false }), { ...guidance, waitsForRetry: true }, "choose Retry at the top of this run"],
     ["active non-blocking", incident({ isBlocking: false }), guidance, "active but does not block the run"],
     ["another incident is pending", incident(), { ...guidance, pendingIncidentId: "another-incident" }, "An action for another incident in this run is being followed."],
     ["the requester was canceled", incident(), { ...guidance, requesterCancelled: true }, "The requesting activity was canceled."],

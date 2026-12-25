@@ -35,7 +35,7 @@ CAPTURES = {
     'workflow toolbar retains publication and draft status': ['reference', 'publish-confirmation', 'after-close', 'reopened', 'unsaved-draft'],
     'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'cancel waiting runs from the run header and the Runs list': ['reference', 'run-selected-running-step', 'run-cancel-header-menu', 'run-cancel-confirmation', 'run-cancelled', 'run-touch-actions', 'run-event-filter', 'run-cancel-row-menu', 'runs-cancelled-filter', 'run-menu-cancel-focused', 'run-menu-focus-after-cancel-elsewhere'],
-    'runs that need attention': ['reference', 'runs-needing-attention', 'runs-needing-attention-after-cancel'],
+    'runs that need attention': ['reference', 'runs-needing-attention', 'run-with-failed-activity', 'runs-needing-attention-after-cancel'],
     'disable BPMN block commands without an available process version': ['reference', 'workflow-bpmn-unavailable', 'activity-bpmn-unavailable'],
     'activity validation explains and locates graph settings': ['reference', 'variable-blocker', 'variable-focused', 'output-blocker', 'output-focused', 'output-diagnostic-return', 'review-retained', 'review-summary', 'review-focus-return', 'review-output-focused', 'blank-default-review', 'legacy-default-review'],
     "native block validation errors and retry": ["reference", "block-validation-invalid", "block-validation-outage-control", "block-validation-retried", "block-validation-persisted"],

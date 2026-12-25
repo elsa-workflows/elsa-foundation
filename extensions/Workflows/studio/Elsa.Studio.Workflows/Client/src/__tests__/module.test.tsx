@@ -3037,6 +3037,80 @@ describe("workflows module", () => {
     await unmount();
   });
 
+  describe("retrying failed activities of a running run", () => {
+    const text = (container: HTMLElement) => container.querySelector(".wf-park-recovery [role='status']")?.textContent ?? null;
+    const retryButton = (container: HTMLElement) => container.querySelector<HTMLButtonElement>(".wf-park-recovery button");
+
+    async function openRun(recovery: (method: string, body?: Record<string, string>) => unknown, canManage = true) {
+      vi.stubGlobal("ResizeObserver", class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      });
+      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/wfexec-1/recovery")) return recovery(init?.method ?? "GET", init?.body ? JSON.parse(String(init.body)) : undefined);
+        if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
+          return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Running", needsAttention: true, completedAt: null, canManage }), permissions: { canManage, canInspectValues: false } }));
+        if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
+        if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
+        if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
+        return response(null, 404);
+      }));
+      const capabilities = capabilityDocument();
+      capabilities.capabilities.find(item => item.id === "elsa.api.runtime")!.links.push({
+        rel: "workflow-instance-recovery", href: "runtime/workflows/instances/{workflowExecutionId}/recovery", templated: true
+      });
+      const rendered = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false, capabilities);
+      await waitForRunWorkbench(rendered.container);
+      return rendered;
+    }
+
+    it("retries all of them, and says so when one fails again", async () => {
+      const waiting = ["first", "second"];
+      const commands: Record<string, string>[] = [];
+      const { container, unmount } = await openRun((method, body) => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ incidentId: `incident-${token}`, token })) });
+        commands.push(body!);
+        waiting.splice(waiting.indexOf(body!.token), 1, ...(body!.token === "second" ? ["third"] : []));
+        return response(null, 202);
+      });
+      await vi.waitFor(() => expect(text(container)).toBe("2 failed activities wait for a retry. Fix the cause first."));
+      retryButton(container)!.focus();
+      retryButton(container)!.click();
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toBe("After the retry, 1 failed activity waits for a retry. Check the cause before you try again."));
+      expect(commands.map(command => command.token)).toEqual(["first", "second"]);
+      expect(commands.every(command => command.reason && command.operationId)).toBe(true);
+      expect(commands[0].operationId).not.toBe(commands[1].operationId);
+      expect(document.activeElement?.getAttribute("role")).toBe("status");
+      await unmount();
+    });
+
+    it("shows why a retry was refused and offers what still waits", async () => {
+      let token = "stale";
+      const { container, unmount } = await openRun(method => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: [{ incidentId: "incident-1", token }] });
+        token = "current";
+        return response({ status: "StaleActivityRetrySelection" }, 409);
+      });
+      await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toBe("The run changed before the retry. Check its current state."));
+      await vi.waitFor(() => expect(retryButton(container)?.textContent).toBe("Retry"));
+      await unmount();
+    });
+
+    it("tells somebody who may not manage the run that a retry is needed, without asking the server for it", async () => {
+      const recovery = vi.fn();
+      const { container, unmount } = await openRun(recovery, false);
+      await vi.waitFor(() => expect(text(container)).toBe("A failed activity waits for a retry by somebody who can manage this run."));
+      expect(retryButton(container)).toBeNull();
+      expect(recovery).not.toHaveBeenCalled();
+      await unmount();
+    });
+  });
+
   it("cancels the open run from its header after confirmation and shows it Cancelled (#6212)", async () => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}

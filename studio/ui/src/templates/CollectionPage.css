@@ -156,6 +156,10 @@ th > .studio-collection-select {
     position: absolute;
     inset-block-start: 50%;
     inset-inline-end: var(--studio-space-3);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--studio-space-1);
     transform: translateY(-50%);
   }
   .studio-collection-results td[data-kind="actions"] {

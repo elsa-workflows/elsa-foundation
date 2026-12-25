@@ -231,7 +231,7 @@ describe("secrets page", () => {
     expect(notifications.notify).toHaveBeenCalledWith({ level: "success", title: "Secret test succeeded.", message: "(resolved): Secret resolved successfully." });
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await clickSecretAction(container, "payments.api", "Test");
-    await waitForText(container, "Test failed (unavailable): Provider unavailable.");
+    await waitForText(container, "Payments API: test failed (unavailable): Provider unavailable.");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Provider unavailable.");
     expect(notifications.notify).toHaveBeenCalledTimes(1);
     flushSync(() => container.querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!.click());

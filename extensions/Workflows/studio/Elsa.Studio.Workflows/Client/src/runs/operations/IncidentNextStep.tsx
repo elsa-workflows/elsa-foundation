@@ -119,6 +119,8 @@ export function IncidentNextStep({
     nextStep = guidance.retryDue
       ? `An automatic retry is due${formatDate(guidance.retryNotBefore) ? ` (${formatDate(guidance.retryNotBefore)})` : ""} and will run at the next scheduling pass. Do not submit another retry.`
       : `An automatic retry is scheduled${formatDate(guidance.retryNotBefore) ? ` for ${formatDate(guidance.retryNotBefore)}` : ""}. Wait for it; do not submit another retry.`;
+  } else if (guidance.waitsForRetry) {
+    nextStep = "The activity failed and waits for a retry. Fix the cause, then choose Retry at the top of this run.";
   } else if (!incident.isBlocking) {
     nextStep = "This incident is active but does not block the run. Review its exact activity data or recorded inputs before changing the workflow.";
   } else if (guidance.retryReviewEligibility.reason === "source-not-faulted") {
