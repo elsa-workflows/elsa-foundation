@@ -43,4 +43,3 @@ The Activity Definition editor refuses a promotion that would change that activi
 ## Related
 
 - [Activity definition authoring and composition](reference/activity-definition-authoring-composition.md): reusable activity contracts, graph bodies and their diagnostics.
-- [Spec 1204](../specs/1204-named-embedded-blocks/spec.md): the program's requirements and decisions.
