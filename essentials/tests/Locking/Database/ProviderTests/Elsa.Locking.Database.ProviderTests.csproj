@@ -5,7 +5,6 @@
        Set ELSA_LOCKING_DATABASE_REQUIRE_NATIVE_PROVIDERS to make a missing container fail instead of skip. -->
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

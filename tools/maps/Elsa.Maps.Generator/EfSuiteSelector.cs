@@ -19,7 +19,7 @@ public static partial class EfSuiteSelector
     public static EfSuiteSelection Select(RepoContext repo)
     {
         var suites = ReadSuites(repo);
-        var allTestProjects = repo.ListFiles(RepoLayout.ProjectPathspecs)
+        var allTestProjects = repo.ProjectFiles()
             .Where(RepoLayout.IsTestProjectPath)
             .ToArray();
         ValidateCoverage(suites, SolutionFilterGenerator.GetRoots(repo, IntegrationFilterPath),

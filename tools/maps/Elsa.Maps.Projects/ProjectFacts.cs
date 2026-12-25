@@ -108,7 +108,6 @@ public static class ProjectGraph
     {
         var packages = PackageVersions.Load(tree);
         var lineAMembers = ProjectFile.ReadLineAMembers(tree);
-        var inheritedProperties = new Dictionary<string, XDocument?>(StringComparer.Ordinal);
 
         var files = tree.ProjectFiles().Select(path => ProjectFile.Load(tree, path)).ToArray();
 
@@ -120,7 +119,7 @@ public static class ProjectGraph
         {
             var kind = RepoLayout.Kind(file.RelativePath);
             var domain = DomainGroup(file.Name);
-            var packable = ProjectFile.IsPackable(tree, file, inheritedProperties);
+            var packable = file.IsPackable;
             var internalEdges = InternalEdges(tree, file, byPath).ToArray();
 
             return new ProjectFacts(

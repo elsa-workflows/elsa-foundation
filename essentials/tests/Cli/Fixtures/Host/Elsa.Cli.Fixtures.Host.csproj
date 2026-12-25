@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
     <Description>
       A host built from every first-party EF module plus a third-party one and all four provider engines.
       The tool is pointed at its build output and given no source tree, which is the shape spec 171 User

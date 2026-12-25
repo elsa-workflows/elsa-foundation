@@ -41,7 +41,7 @@ public static partial class ExtensionPointMapGenerator
 
         var catalogPaths = new List<string>();
         if (hasRootIndex) catalogPaths.Add("EXTENSION_POINTS.md");
-        catalogPaths.AddRange(repo.ListFiles(RepoLayout.CatalogPathspecs));
+        catalogPaths.AddRange(repo.ListFiles("*/EXTENSION_POINTS.md").Where(RepoLayout.IsModulePath));
 
         var catalogs = catalogPaths
             .Distinct(StringComparer.Ordinal)

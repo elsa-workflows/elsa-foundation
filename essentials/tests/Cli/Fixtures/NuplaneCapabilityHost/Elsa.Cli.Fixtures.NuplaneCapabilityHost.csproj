@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
     <Description>
       NuplaneHost without the provider engine. This is the shape spec 172 exists for: a host that carries
       Nuplane and the persistence policy assembly, pins no EF provider engine of its own, and gets one

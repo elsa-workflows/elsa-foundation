@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
     <AssemblyName>Kernel.Statecharts.Run</AssemblyName>
     <RootNamespace>Kernel.Statecharts.Run</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
