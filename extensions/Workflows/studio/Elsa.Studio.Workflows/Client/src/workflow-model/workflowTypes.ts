@@ -885,10 +885,8 @@ export interface WorkflowInstanceSummary {
   activityCount?: number | null;
   /** Null when the host does not count a run's incidents (a kernel host); never read that as 0. */
   incidentCount?: number | null;
-  /** Current unresolved incidents, excluding Resolved and Suppressed; absent on older Runtime hosts. */
-  activeIncidentCount?: number | null;
-  /** Current blocking incidents; absent on older Runtime hosts. */
-  blockingIncidentCount?: number | null;
+  /** The run faulted, or it is running with a failed activity that waits for somebody to retry it. */
+  needsAttention?: boolean;
   /** Omitted by hosts without a per-run action permission hint. */
   canManage?: boolean | null;
 }

@@ -81,21 +81,20 @@ function RunRecords({ items, size, attention = false }: { items: HomeRunSummary[
       {items.slice(0, previewRows[size]).map(item => {
         const tone = attention ? "danger" : runStatusTone(item.status);
         const Icon = attention ? CircleAlert : runIcon(item.status);
-        const incidents = item.activeIncidentCount ?? item.blockingIncidentCount;
         return <li key={item.id}>
           <HomeLink href={`/workflows/instances/${encodeURIComponent(item.id)}`} className="home-record">
             <span className="home-record-icon" data-tone={tone}><Icon size={18} aria-hidden="true" /></span>
             <span className="home-record-copy">
               <strong className="home-record-title">{item.name && item.name !== item.id ? item.name : "Workflow run"}</strong>
               <span className="home-record-id" title={item.id}>{item.id}</span>
-              <span className="home-record-meta"><RecordTime value={item.completedAt ?? item.startedAt ?? item.createdAt} label={item.completedAt ? "Ended" : item.startedAt ? "Started" : "Created"} />{incidents ? <span className="home-incident-count">{incidents} active {incidents === 1 ? "incident" : "incidents"}</span> : null}</span>
+              <span className="home-record-meta"><RecordTime value={item.completedAt ?? item.startedAt ?? item.createdAt} label={item.completedAt ? "Ended" : item.startedAt ? "Started" : "Created"} />{attention && item.status !== "Faulted" ? <span>Retry needed</span> : null}</span>
             </span>
             <span className="home-record-trailing">{item.status ? <StatusChip tone={runStatusTone(item.status)}>{item.status}</StatusChip> : null}<ArrowRight size={16} aria-hidden="true" /></span>
           </HomeLink>
         </li>;
       })}
     </ul>
-    <HomeLink href={attention ? "/workflows/instances?status=Faulted" : "/workflows/instances"} className="home-browse-link">{attention ? "View all failed runs" : "Browse runs"}<ArrowRight size={15} aria-hidden="true" /></HomeLink>
+    <HomeLink href={attention ? "/workflows/instances?needsAttention=true" : "/workflows/instances"} className="home-browse-link">{attention ? "View all runs that need attention" : "Browse runs"}<ArrowRight size={15} aria-hidden="true" /></HomeLink>
   </div>;
 }
 

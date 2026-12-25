@@ -243,6 +243,11 @@ describe("Connections page", () => {
     expect(host.querySelector('.studio-alert-dismissible [role="alert"]')?.textContent).toContain("Authorization has expired.");
     expect(host.querySelector('.studio-alert-dismissible [role="status"]')).toBeNull();
     expect(notifications.notify).not.toHaveBeenCalled();
+
+    flushSync(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(host.textContent).toContain("Authorization has expired.");
+    changeSearch(host, "billing");
+    expect(host.textContent).not.toContain("Authorization has expired.");
   });
 
   it.each(["Revoke", "Delete"] as const)("shows the result of %s when the refresh after it fails", async action => {

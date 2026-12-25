@@ -120,9 +120,9 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
   const promoted = await api<{ id: string }>(`/design/workflows/drafts/${caller.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
   const executable = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${promoted.id}/publish`, "POST", {});
   const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${executable.artifactId}/execute`, "POST", { sourceReferenceId: executable.sourceReferenceId });
-  type Run = { instance: { status: string; blockingIncidentCount: number }; outputs: Record<string, { value: { value: number } }> };
+  type Run = { instance: { status: string; needsAttention: boolean }; outputs: Record<string, { value: { value: number } }> };
   let completed!: Run;
-  await expect.poll(async () => { completed = await api<Run>(`/runtime/workflows/instances/${started.workflowExecutionId}`); expect(completed.instance.blockingIncidentCount).toBe(0); return completed.instance.status; }, { timeout: 30_000 }).toBe("Completed");
+  await expect.poll(async () => { completed = await api<Run>(`/runtime/workflows/instances/${started.workflowExecutionId}`); expect(completed.instance.needsAttention).toBe(false); return completed.instance.status; }, { timeout: 30_000 }).toBe("Completed");
   expect(Object.keys(completed.outputs)).toEqual(["CallerSum"]); expect(completed.outputs.CallerSum.value.value).toBe(19.25);
   await page.goto(graph.route); await selectOutput("Sum");
   await expect(member.getByRole("textbox", { name: "Name", exact: true })).toBeDisabled();

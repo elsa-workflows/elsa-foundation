@@ -274,7 +274,7 @@ internal sealed partial class ActorAdapter
             HeaderLimits.ValidateTypeData(typeData);
             if (labels.Count > HeaderLimits.MaxLabels || labels.Any(pair =>
                 Encoding.UTF8.GetByteCount(pair.Key) > HeaderLimits.MaxLabelBytes || Encoding.UTF8.GetByteCount(pair.Value) > HeaderLimits.MaxLabelBytes))
-                throw new ArgumentException("An actor may project five labels of at most 1,024 bytes per key and value.", nameof(labels));
+                throw new ArgumentException($"An actor may project {HeaderLimits.MaxLabels} labels of at most 1,024 bytes per key and value.", nameof(labels));
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 

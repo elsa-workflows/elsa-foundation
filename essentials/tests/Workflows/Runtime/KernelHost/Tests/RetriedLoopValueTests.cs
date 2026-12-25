@@ -47,11 +47,14 @@ public sealed class RetriedLoopValueTests
         });
 
         var run = await FinishBurstAsync(await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Durable));
+        Assert.Equal(Native.NativeLabels.Yes, run.Labels[Native.NativeLabels.AwaitsRetry]);
         run = await RetryAsync("still-broken");
+        Assert.Equal(Native.NativeLabels.Yes, run.Labels[Native.NativeLabels.AwaitsRetry]);
         condition.Repaired = true;
         run = await RetryAsync("repaired");
 
         Assert.Equal(Contract.ActorStatus.Finished, run.Status);
+        Assert.Null(run.Labels[Native.NativeLabels.AwaitsRetry]);
 
         async Task<NativeTurn> RetryAsync(string operation)
         {

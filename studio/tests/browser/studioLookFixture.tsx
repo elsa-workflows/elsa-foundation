@@ -38,7 +38,7 @@ registerLogs({
 function Runs() {
   const context = useMemo(() => ({ baseUrl: window.location.origin, http: { getJson: async (path: string) => {
     if (path === "/capabilities") return { capabilities: [
-      { id: "elsa.api.runtime", contractVersion: "1", links: [{ rel: "workflow-instances-page", href: "minimal/runs" }, { rel: "workflow-instances-health-filter", href: "minimal/runs" }] },
+      { id: "elsa.api.runtime", contractVersion: "1", links: [{ rel: "workflow-instances-page", href: "minimal/runs" }] },
       { id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-definitions", href: "minimal/definitions" }] }
     ] };
     if (path.startsWith("/minimal/definitions")) return { items: minimalWorkflowNames.map((name, index) => ({ id: `definition-${index}`, name })) };
@@ -46,8 +46,7 @@ function Runs() {
       workflowExecutionId: `run_${index + 1}f27d9`, definitionId: `definition-${index % 6}`, artifactId: `artifact-${index % 6}`, definitionVersionId: "v6",
       status, subStatus: null, runKind: index === 3 || index === 7 ? "TestRun" : "PublishedRun",
       createdAt: "2026-10-31T10:42:18Z", startedAt: "2026-10-31T10:42:18Z", completedAt: status === "Running" || status === "Suspended" ? null : "2026-10-31T10:42:20Z",
-      elapsedMilliseconds: 1800, activityCount: 8, incidentCount: index === 2 || index === 4 ? 1 : 0,
-      activeIncidentCount: index === 2 || index === 4 ? 1 : 0, blockingIncidentCount: index === 2 ? 1 : 0
+      elapsedMilliseconds: 1800, activityCount: 8, needsAttention: index === 1 || index === 4
     })), nextCursor: null };
     throw new Error(`Unexpected minimal run read: ${path}`);
   } } } as unknown as StudioEndpointContext), []);

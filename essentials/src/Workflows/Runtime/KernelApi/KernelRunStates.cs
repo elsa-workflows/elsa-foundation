@@ -48,6 +48,8 @@ internal static class KernelRunStates
                 ? new Dictionary<string, string> { [Core.Constants.RuntimeMetadataKeys.InstanceName] = name }
                 : new Dictionary<string, string>())
         {
+            NeedsAttention = header.Status == ActorStatus.Faulted ||
+                header.Status == ActorStatus.Running && header.Labels.ContainsKey(Kernel.Native.NativeLabels.AwaitsRetry),
             RunKind = test is null ? WorkflowRunKind.PublishedRun : WorkflowRunKind.TestRun,
             PinnedSource = test is not null ? new(test.SourceReferenceId, test.SourceKind, test.SourceId, test.SourceVersion,
                 run.Definition, test.DefinitionVersionId, test.ArtifactVersion, PublicationId: null, SlotId: null)

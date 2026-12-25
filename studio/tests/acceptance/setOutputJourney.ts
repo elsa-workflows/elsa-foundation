@@ -196,7 +196,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   type CallerRun = {
     instance: {
       status: string;
-      blockingIncidentCount?: number;
+      needsAttention: boolean;
       workflowExecutionId: string;
       artifactId: string;
       definitionId: string;
@@ -215,7 +215,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
       if (response.status() !== 404) {
         expect(response.status(), `GET ${runtimeRoute}`).toBe(200);
         completed = await response.json() as CallerRun;
-        expect(completed.instance.blockingIncidentCount ?? 0, JSON.stringify(completed.incidents)).toBe(0);
+        expect(completed.instance.needsAttention, JSON.stringify(completed.incidents)).toBe(false);
         if (completed.instance.status === "Completed") break;
       }
       expect(Date.now(), `Caller did not complete: ${JSON.stringify(completed)}`).toBeLessThan(deadline);
