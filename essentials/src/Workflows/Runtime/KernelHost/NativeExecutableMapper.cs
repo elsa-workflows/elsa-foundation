@@ -173,7 +173,7 @@ public static partial class NativeExecutableMapper
             return workflow;
         }
         catch (NativeMappingRefusedException refused) when (refused.DisplayName is null &&
-            executable.NodesById.GetValueOrDefault(refused.Node)?.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name)
+            DisplayNameOf(executable, refused.Node) is { Length: > 0 } name)
         {
             throw refused.Named(name);
         }
@@ -321,6 +321,9 @@ public static partial class NativeExecutableMapper
 
     /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
     private const string DisplayNameMetadataKey = "displayName";
+
+    internal static string? DisplayNameOf(WorkflowExecutable executable, string node) =>
+        executable.NodesById.GetValueOrDefault(node)?.Metadata.GetValueOrDefault(DisplayNameMetadataKey);
 
     /// <summary>
     /// Where a node is mapped: in the workflow, or inside a GraphActivity's body, which sees only its boundary; and inside

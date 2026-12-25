@@ -36,7 +36,6 @@ public sealed partial class EfStore
         internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; set; }
         internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; set; }
         internal object? InlineIssuer { get; set; }
-        internal string? InlineHeldTenant { get; set; }
         internal bool SettlesEndedMailbox { get; init; }
         internal Func<Contract.ActorHeader, bool>? AuthoredWithholds { get; init; }
         internal string[] Actors { get; } = roots.Select(r => r.Actor).ToArray();
@@ -76,7 +75,6 @@ public sealed partial class EfStore
         public bool AllowsWriteFreeInlineCompletion(string tenant) =>
             roots.AllowsWriteFreeInlineCompletion?.Invoke(tenant) != false;
         public object? InlineIssuer => roots.InlineIssuer;
-        public bool HoldsInlineCaller(string tenant) => roots.InlineHeldTenant == tenant;
 
         public FoundationDispatchHeader Checkpoint(InstanceRow row) =>
             throw new InvalidOperationException("PostgreSQL must load the root's public header with its checkpoint.");
@@ -135,7 +133,6 @@ public sealed partial class EfStore
                 scope.ValidateInlineMaterial = inline.Validate;
                 scope.AllowsWriteFreeInlineCompletion = inline.AllowsWriteFreeCompletion;
                 scope.InlineIssuer = inline;
-                scope.InlineHeldTenant = inline.AdditionalScope?.Tenant;
             }
             Volatile.Write(ref _ordinaryRoots, scope);
             return scope;
@@ -809,7 +806,7 @@ public sealed partial class EfStore
                 turn.Consumed.Count != 2 || turn.Done.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
                 turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn))
                 throw RootShape();
-            return new(null, new ParkedTimedJobCheckpoint(root, completion, turn.Consumed));
+            return new(null, new ParkedTimedJobCheckpoint(root, completion));
         }
         // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
         if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)

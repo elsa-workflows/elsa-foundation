@@ -1,5 +1,5 @@
 import React from "react";
-import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { StudioCodeEditor } from "../../src/essentials/Elsa.Studio.CodeEditor/Client/src";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
@@ -16,7 +16,7 @@ const navigation: StudioNavigationContribution[] = Array.from({ length: 32 }, (_
     label: `Activity section ${number}`,
     path: `/workflows/activity-definitions/section-${number}`,
     order: number,
-    placement: "main"
+    placement: "library"
   };
 });
 
@@ -51,9 +51,8 @@ export function StudioScrollContainmentFixture() {
     <ShellFrame
       navigation={navigation}
       panels={[]}
-      path="/workflows/activity-definitions"
+      path="/workflows/activity-definitions/section-1"
       title="Activity Definition"
-      backendBaseUrl="https://backend.example/"
       enabledFeatures={["Elsa.Studio.Workflows"]}
       onNavigate={() => undefined}
     >

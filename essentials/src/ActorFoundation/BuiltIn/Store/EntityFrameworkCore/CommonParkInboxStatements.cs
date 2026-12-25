@@ -108,7 +108,7 @@ internal sealed class PostgresParkInboxStatements : CommonParkInboxStatements
                 SELECT {ProjectionSql}
                 FROM "elsa_engine_message" m
                 WHERE m."Partition" = p."Partition" AND m."Target" = p."Actor"
-                    AND {ParkInputPredicate("m.\"InboxScope\"")} AND m."EventMatch" IS NULL AND m."Done" AND m."KeptBy" IN (0, 1)
+                    AND m."InboxScope" IN ({ParkInputScopes()}) AND m."EventMatch" IS NULL AND m."Done" AND m."KeptBy" IN (0, 1)
                     AND m."KeptBy" = reason."Value" AND {After}
                 ORDER BY m."Seq", m."Id", m."InboxScope" LIMIT b."Limit"
             ) q

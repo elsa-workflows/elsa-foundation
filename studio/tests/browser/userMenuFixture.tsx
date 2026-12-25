@@ -1,6 +1,7 @@
 import React from "react";
 import { UserMenu } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/UserMenu";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { StudioAuthBoundary, createStudioAuthManager } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/auth/studioAuth";
 import { WeaverLauncher } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/WeaverLauncher";
 import type { WeaverSessionIndicatorSession } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/WeaverSessionIndicator";
@@ -36,8 +37,8 @@ const weaverSessions: WeaverSessionIndicatorSession[] = weaverVariant === "dense
     : [];
 
 const moduleNavigation: StudioNavigationContribution[] = [
-  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" }
+  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" }
 ];
 
 // The shell's real sign-in wiring against this origin; the spec answers `/_elsa/identity/*` itself.
@@ -56,7 +57,6 @@ export function UserMenuFixture() {
         panels={[]}
         path="/dashboard"
         title="Home"
-        backendBaseUrl={window.location.origin}
         onNavigate={() => {}}
       >
         <section style={{ padding: 8 }}>Home content</section>

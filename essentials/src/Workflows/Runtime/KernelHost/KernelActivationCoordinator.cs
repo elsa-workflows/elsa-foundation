@@ -60,8 +60,7 @@ public sealed class KernelActivationCoordinator(
     internal Elsa.Activities.IActivityRegistry? ActivityRegistry { get; init; }
     internal IKernelEventPublicationRegistration? EventPublications { get; init; }
     internal IReadOnlyList<Elsa.Activities.ITriggerIndex> TriggerIndexes { get; init; } = [];
-    internal Func<WorkflowExecutable, PersistenceMode>? SelectRequestPersistenceMode { get; init; }
-    internal Func<WorkflowExecutable, PersistenceMode>? SelectEventPersistenceMode { get; init; }
+    internal IRuntimePersistenceModeResolver PersistenceModes { get; init; } = new KernelPersistenceModeResolver(PersistenceMode.Balanced);
 
     public bool RequiresInactiveAcknowledgment => EventPublications is not null;
 
@@ -174,10 +173,10 @@ public sealed class KernelActivationCoordinator(
                 Diagnostic: Truncate($"{refusal.Code}: {refusal.Message}"), FailedStep: WorkflowActivationStep.Mapping);
 
         // 2. Check the routes and schedules over the serving set with the candidate in its slot's place.
-        var requested = new KernelServedSlot(slotId, definitionId, command.SlotName, command.ActivationId, workflow, 0)
+        var requested = WithRequestStartMode(new(slotId, definitionId, command.SlotName, command.ActivationId, workflow, 0)
         {
             PublishStarts = publishStarts
-        };
+        }, command.Executable);
         KernelServingPlan? plan;
         try
         {
@@ -192,6 +191,9 @@ public sealed class KernelActivationCoordinator(
         if (plan is null)
             return PeerAuthorityMoved(await authority.FindAsync(definitionId, command.SlotName, cancellationToken) ??
                 EmptySlot(definitionId, command.SlotName));
+        if (FindUnsupportedEphemeralStart(command.Executable, plan, publishStarts) is { } unsupported)
+            return new(false, WorkflowActivationOutcome.Failed, occupied ?? EmptySlot(definitionId, command.SlotName),
+                Diagnostic: Truncate($"{unsupported.Code}: {unsupported.Message}"), FailedStep: WorkflowActivationStep.Mapping);
 
         var reference = command.Reference with
         {
@@ -213,11 +215,10 @@ public sealed class KernelActivationCoordinator(
                 if (material is null || material.Identity.ArtifactId != identity.ArtifactId ||
                     material.Identity.ArtifactHash != identity.ArtifactHash)
                     throw new InvalidOperationException($"Artifact '{identity.ArtifactId}' does not match the selected publication.");
-                var mapped = material.Identity == identity ? requested : requested with
+                var selected = material.Identity == identity ? requested : WithRequestStartMode(requested with
                 {
                     Workflow = NativeExecutableMapper.Map(material, serving.Capabilities, definitionId, activityRegistry: ActivityRegistry)
-                };
-                var selected = WithRequestStartMode(mapped, material);
+                }, material);
                 var selectedPlan = ReferenceEquals(selected, requested) ? plan : serving.Plan(slotId, selected);
                 result = await RunSequenceAsync(command, reference, selectedPlan, publishStarts, leaseToken);
             }, cancellationToken);
@@ -268,10 +269,8 @@ public sealed class KernelActivationCoordinator(
         try
         {
             var mode = EventPublications is { SupportsDurableMode: true } && publishStarts.Count != 0
-                ? SelectEventPersistenceMode!(command.Executable)
+                ? PersistenceModes.Resolve(command.Executable)
                 : (PersistenceMode?)null;
-            if (mode is not (null or PersistenceMode.Balanced or PersistenceMode.Durable))
-                throw new InvalidOperationException("An authored Event start requires Balanced or Durable persistence.");
             var events = EventPublications is null
                 ? []
                 : KernelEventClaims.Create(plan, command.Identity, command.ActivationId, reference.CreatedAt, mode, publishStarts);
@@ -415,12 +414,24 @@ public sealed class KernelActivationCoordinator(
             throw new InvalidOperationException("The activation's schedules need publication claims before they can be served.");
     }
 
-    private KernelServedSlot WithRequestStartMode(KernelServedSlot slot, WorkflowExecutable executable)
+    /// <summary>
+    /// The start of an Ephemeral workflow that needs a stored run. A schedule and an event hand their start over in the
+    /// database, so that none is lost, and an Ephemeral run has no record that could take it over (ADR 0099).
+    /// </summary>
+    private NativeMappingRefusedException? FindUnsupportedEphemeralStart(WorkflowExecutable executable, KernelServingPlan plan,
+        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> publishStarts)
     {
-        var mode = SelectRequestPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode;
-        // This edge uses durable ingress. Ephemeral HTTP requires a separate inline start path.
-        return mode == PersistenceMode.Durable ? slot with { RequestStartMode = Modes.Durable } : slot;
+        if (PersistenceModes.Resolve(executable) != PersistenceMode.Ephemeral) return null;
+        var workflow = plan.Served!.Workflow;
+        var scheduled = plan.State.Schedules.All.FirstOrDefault(schedule => schedule.Workflow == workflow.Id && schedule.Definition == workflow.Definition);
+        var (node, start) = scheduled is not null ? (scheduled.Node, "a schedule") : (publishStarts.Keys.Order(StringComparer.Ordinal).FirstOrDefault(), "an event");
+        return node is null ? null : NativeMappingRefusedException.PersistenceMode(node,
+            $"It starts the workflow on {start}, which an Ephemeral workflow does not support. Set the workflow's persistence mode to Balanced or Durable.",
+            NativeExecutableMapper.DisplayNameOf(executable, node));
     }
+
+    private KernelServedSlot WithRequestStartMode(KernelServedSlot slot, WorkflowExecutable executable) =>
+        slot with { RequestStartMode = PersistenceModes.Resolve(executable).ToString() };
 
     private async ValueTask<WorkflowPublishedStart> ReadRequestPublicationAsync(KernelServedSlot slot,
         WorkflowExecutableSourceReference? source, CancellationToken token)

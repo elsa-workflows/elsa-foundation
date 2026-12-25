@@ -40,7 +40,7 @@ internal interface INativeTurn
     long Now { get; }
     /// <summary><see cref="Now"/>, plus the time that passed since this turn began.</summary>
     long StepTime { get; }
-    NativeState State { get; }
+    NativeState State { get; set; }
     /// <summary>What this process keeps of the run until its next turn, and never stores.</summary>
     object? Memory { get; set; }
     object? Ambient { get; }

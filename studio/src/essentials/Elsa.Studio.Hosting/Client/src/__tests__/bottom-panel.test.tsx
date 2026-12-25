@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ShellFrame } from "../app/App";
+import { ShellFrame } from "../app/shell/ShellFrame";
 
 const collapsedKey = "elsa-studio-bottom-panel-collapsed";
 const maximizedKey = "elsa-studio-bottom-panel-maximized";
@@ -43,7 +43,6 @@ function renderShell(children: React.ReactNode = <div>page</div>, toastHost?: Re
       panels={panels}
       path="/dashboard"
       title="Dashboard"
-      backendBaseUrl="https://backend.example/"
       onNavigate={() => {}}
       toastHost={toastHost}
     >

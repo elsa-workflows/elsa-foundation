@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Diagnostics, getStudioNavigation, ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { Diagnostics } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { filterAccessibleNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/placement";
 import type { ElsaStudioModuleApi, StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
@@ -50,7 +52,6 @@ export function DiagnosticsIndexFixture() {
       panels={[]}
       path={path}
       title="Diagnostics"
-      backendBaseUrl="https://backend.example/"
       onNavigate={navigate}
     >
       <output data-testid="diagnostics-route" aria-live="polite">{path}</output>

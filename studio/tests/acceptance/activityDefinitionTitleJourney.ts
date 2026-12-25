@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { readActiveTab } from "../areaNavigation";
 
 /** Records live only in the runner-owned disposable Workbench store, which is removed at teardown. */
 export async function activityDefinitionTitleJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
@@ -14,9 +15,8 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
   await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence", exact: true }) }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const title = page.locator("#activity-draft-title");
-  const tab = page.locator('.studio-workspace-tab-button[aria-selected="true"] .studio-workspace-tab-title');
   await expect(title).toHaveText(name);
-  await expect(tab).toHaveText(name);
+  await expect.poll(() => readActiveTab(page)).toBe(`${name} · Draft`);
   const editor = new URL(page.url());
   const definitionId = editor.searchParams.get("definition");
   const draftId = editor.searchParams.get("draft");
@@ -149,7 +149,7 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
       await page.goto(editor.href);
     }
     await expect(title).toHaveText(name);
-    await expect(tab).toHaveText(name);
+    await expect.poll(() => readActiveTab(page)).toBe(`${name} · Draft`);
     expect(new URL(page.url()).searchParams.get("definition")).toBe(definitionId);
     expect(new URL(page.url()).searchParams.get("draft")).toBe(draftId);
     await expect(page.getByRole("region", { name: "Provider implementation editor", exact: true })).toBeVisible();

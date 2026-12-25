@@ -1,11 +1,13 @@
 import {
   filterAccessibleNavigation,
-  getTopLevelNavigationItemsByPlacement,
+  compareNavigationItems,
+  resolveNavigationPlacement,
   type NavigationAccess
 } from "../navigation/placement";
-import type { StudioNavigationContribution } from "../../sdk";
+import { resolveActiveNavigationItem } from "../navigation/active";
+import type { StudioNavigationContribution, StudioNavigationPlacement } from "../../sdk";
+import { isSettingsDeepLinkPath, isSettingsRootPath, settingsPathFor } from "./settingsPaths";
 
-export const settingsPathPrefix = "/settings";
 export const settingsAccessDeniedMessage = "You don't have access to this section.";
 export const settingsEmptyMessage = "No settings sections are available.";
 
@@ -15,19 +17,7 @@ export interface SettingsSectionGroup {
   sections: StudioNavigationContribution[];
 }
 
-export function settingsPathFor(item: Pick<StudioNavigationContribution, "id">) {
-  return `${settingsPathPrefix}/${item.id}`;
-}
-
-export function isSettingsRootPath(path: string) {
-  return path === settingsPathPrefix;
-}
-
-export function isSettingsDeepLinkPath(path: string) {
-  return path === settingsPathPrefix || path.startsWith(`${settingsPathPrefix}/`);
-}
-
-export function isSettingsSectionActive(item: StudioNavigationContribution, path: string) {
+function isSettingsSectionActive(item: StudioNavigationContribution, path: string) {
   if (path === settingsPathFor(item) || path.startsWith(`${settingsPathFor(item)}/`)) {
     return true;
   }
@@ -45,20 +35,16 @@ export function getSettingsSectionGroups(
   access: NavigationAccess = {}
 ): SettingsSectionGroup[] {
   const visible = filterAccessibleNavigation([...navigation], access);
-  const groups: SettingsSectionGroup[] = [];
-  const studio = getTopLevelNavigationItemsByPlacement(visible, "settings");
-  const administration = getTopLevelNavigationItemsByPlacement(visible, "admin");
-  if (studio.length > 0) {
-    groups.push({ id: "studio", label: "Studio", sections: studio });
-  }
-  for (const [id, label] of [["authoring", "Workflow authoring"], ["runtime", "Runtime"]] as const) {
-    const sections = getTopLevelNavigationItemsByPlacement(visible, id);
-    if (sections.length > 0) groups.push({ id, label, sections });
-  }
-  if (administration.length > 0) {
-    groups.push({ id: "administration", label: "Administration", sections: administration });
-  }
-  return groups;
+  // Settings is flat: a child is a page of its own.
+  const inPlacement = (placement: StudioNavigationPlacement) =>
+    visible.filter(item => resolveNavigationPlacement(item, visible) === placement).sort(compareNavigationItems);
+  const groups: SettingsSectionGroup[] = [
+    { id: "studio", label: "Studio", sections: inPlacement("settings") },
+    { id: "authoring", label: "Workflow authoring", sections: inPlacement("authoring") },
+    { id: "runtime", label: "Runtime", sections: inPlacement("runtime") },
+    { id: "administration", label: "Administration", sections: inPlacement("admin") }
+  ];
+  return groups.filter(group => group.sections.length > 0);
 }
 
 export function listSettingsSections(groups: SettingsSectionGroup[]) {
@@ -78,7 +64,8 @@ export function resolveSettingsSection(path: string, groups: SettingsSectionGrou
   if (isSettingsRootPath(path)) {
     return sections[0];
   }
-  return sections.find(section => isSettingsSectionActive(section, path));
+  // A page can own the addresses below its own, where another page lives.
+  return resolveActiveNavigationItem(path, sections.filter(section => isSettingsSectionActive(section, path)));
 }
 
 export function resolveSettingsPane(path: string, visibleGroups: SettingsSectionGroup[], navigation: readonly StudioNavigationContribution[]) {

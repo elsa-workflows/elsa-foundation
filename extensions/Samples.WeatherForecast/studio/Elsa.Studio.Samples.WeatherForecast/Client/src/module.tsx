@@ -1,4 +1,5 @@
 import React from "react";
+import { CloudSun } from "lucide-react";
 import { useStudioRouteLocation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { ForecastPage } from "./ForecastPage";
 import { ForecastsPage } from "./ForecastsPage";
@@ -10,7 +11,7 @@ export function register(api: ElsaStudioModuleApi) {
     path: "/weather",
     placement: "operate",
     order: 120,
-    iconColor: "var(--studio-nav-icon-teal)"
+    icon: CloudSun
   });
   api.routes.add({
     id: "weather-forecast-sample",

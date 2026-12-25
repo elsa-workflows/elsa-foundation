@@ -167,8 +167,15 @@ stored as a digest, while an operator command's operation id stays its outside i
 ### 6. Persistence modes
 
 The author chooses per workflow. **Ephemeral:** an instance that ends in its first turn without sending writes nothing,
-and its short waits stay in memory. **Balanced** (default): one commit per wait; activities since the last commit may run
-again after a crash. **Durable:** a commit after every activity. History is Full by default, with State and Minimal per
+and its short waits stay in memory. One that ends Faulted is always saved, so that it can be looked up: which steps ran,
+and why it faulted. An author may choose the mode to keep data out of the database, so that record holds none of the
+run's variables, inputs or outputs, and in a workflow that uses a sensitive value it leaves out every message and outcome
+name. When a run has nothing else to commit and that save fails, the caller still gets the original fault. A Park is not a
+fault of the workflow: when the engine itself fails in a turn, it keeps the start's exact input for a recovery, in this mode
+too. A start that is handed over in the database needs a stored run, so an Ephemeral workflow that starts on a schedule or an
+event is refused at publish, a standalone trigger does not accept it as a target, and starting it as a child faults the
+parent's step. **Balanced** (default): one commit per wait; activities since the last commit may run again after a crash.
+**Durable:** a commit after every activity. History is Full by default, with State and Minimal per
 workflow, and viewer rows are projected from the journal after the commit
 ([NATIVE.md](../../prototypes/kernel-model/NATIVE.md), [storage model](../architecture/storage-model.md)).
 

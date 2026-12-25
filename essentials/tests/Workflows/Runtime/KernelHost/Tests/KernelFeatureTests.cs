@@ -56,8 +56,10 @@ public sealed class KernelFeatureTests
     public async Task The_feature_replaces_the_coordinator_and_the_extractor_and_keeps_publication_observers()
     {
         var services = Shell();
+        var feature = new WorkflowsRuntimeKernelFeature();
+        feature.ConfigureServices(services);
 
-        new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
+        feature.PostConfigureServices(services);
 
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IWorkflowActivationCoordinator));
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IWorkflowTriggerBindingExtractor));

@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>
 /// The executable protection rows of a persistence scope (#6350): the activation switch opens and supersedes them in its
-/// commit, and the material retention roots read every row not yet released.
+/// commit, and the cleanup of unused executables keeps the executable of every row not yet released.
 /// </summary>
 internal static class EfRuntimeKernelExecutableProtections
 {
@@ -38,25 +38,6 @@ internal static class EfRuntimeKernelExecutableProtections
         row.SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeKernelExecutableProtectionEfModule.SchemaFamily,
             RuntimeKernelExecutableProtectionEfModule.SchemaVersion, row.SchemaVersion);
         row.Revision = checked(row.Revision + 1);
-    }
-
-    /// <summary>The artifact ids of the scope's rows not yet released, open and superseded alike.</summary>
-    internal static async ValueTask<IReadOnlyCollection<string>> ReadUnreleasedArtifactIdsAsync(RuntimeDbContext context, string scope,
-        CancellationToken cancellationToken)
-    {
-        var scopeHash = Hash(scope);
-        var roots = new HashSet<string>(StringComparer.Ordinal);
-        var rows = context.KernelExecutableProtections.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash && row.ReleasedAtUtcTicks == null);
-        await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
-        {
-            if (!Matches(row, scope)) throw Invalid();
-            string artifactId;
-            try { artifactId = Decode(row.ArtifactId); }
-            catch (InvalidOperationException) { throw Invalid(); }
-            if (row.ArtifactIdHash != Hash(artifactId)) throw Invalid();
-            roots.Add(artifactId);
-        }
-        return roots;
     }
 
     /// <summary>

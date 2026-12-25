@@ -297,7 +297,7 @@ internal static class PostgresRootStateFamilyChecks
                 "NextJobGeneration" = {nextJobGeneration}, "Revision" = 1, "WriteRevision" = 1
             WHERE "Id" = {actor};
             """, ct);
-        await EfStore.WriteRootListAsync(db, actor, header, ct);
+        await RootListFixture.WriteAsync(db, actor, ct);
         return new(Tenant, reference, actor, 0, "seed");
     }
 
@@ -308,7 +308,7 @@ internal static class PostgresRootStateFamilyChecks
                 "TerminalRevision" = 2, "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = {actor}
             """, ct);
-        await EfStore.WriteRootListAsync(db, actor, null, ct);
+        await RootListFixture.WriteAsync(db, actor, ct);
     }
 
     private static void Refused(Action decode, string label)

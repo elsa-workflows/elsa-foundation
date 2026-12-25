@@ -3,7 +3,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WorkspaceTabStrip, type WorkspaceTabStripProps, type WorkspaceTabView } from "../app/workspace/WorkspaceTabStrip";
+import { WorkspaceTabStrip, type WorkspaceTabStripProps } from "../app/workspace/WorkspaceTabStrip";
+import { WorkspaceTabMenu, type WorkspaceTabView } from "../app/workspace/WorkspaceTabMenu";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -29,8 +30,6 @@ function render(overrides: Partial<WorkspaceTabStripProps> = {}) {
   const props: WorkspaceTabStripProps = {
     tabs,
     activeId: "c",
-    notice: null,
-    onDismissNotice: vi.fn(),
     onActivate: vi.fn(),
     onClose: vi.fn(),
     onCloseOthers: vi.fn(),
@@ -80,15 +79,6 @@ describe("workspace tab strip", () => {
     expect(props.onPin).toHaveBeenCalledWith("b", true);
   });
 
-  it("lists every tab in the All tabs menu for overflow", () => {
-    const props = render();
-    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-label="All tabs (3)"]')!.click());
-    const radios = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-    expect(radios.map(item => [item.firstChild?.textContent, item.getAttribute("aria-checked")])).toEqual([["Settings", "false"], ["Order flow · Draft", "false"], ["Runs", "true"]]);
-    flushSync(() => radios[1].click());
-    expect(props.onActivate).toHaveBeenCalledWith("b");
-  });
-
   it("keeps the full name on title and the accessible name when the active tab is long", () => {
     const title = "Picker-created policy narrow-dark-1731234567890";
     const props = render({
@@ -112,8 +102,8 @@ describe("workspace tab strip", () => {
     expect(tab?.parentElement).toBe(tablist);
   });
 
-  it("has no axe violations, including with a notice", async () => {
-    render({ notice: "\"Order flow\" has unsaved changes or a save in progress." });
+  it("has no axe violations", async () => {
+    render();
     const panels = tabs.map(tab => {
       const panel = document.createElement("div");
       panel.id = `ws-panel-${tab.id}`;
@@ -126,5 +116,40 @@ describe("workspace tab strip", () => {
     const result = await axe.run(container, { runOnly: ["wcag2a", "wcag2aa"], rules: { "color-contrast": { enabled: false } } });
     panels.forEach(panel => panel.remove());
     expect(result.violations.map(violation => violation.id)).toEqual([]);
+  });
+});
+
+describe("workspace tab menu", () => {
+  function renderMenu(menuTabs: WorkspaceTabView[], activeId: string) {
+    const buttonRef = React.createRef<HTMLButtonElement>();
+    const props = { onActivate: vi.fn(), onNewTab: vi.fn(), onClose: vi.fn(), onCloseOthers: vi.fn(), onCloseAll: vi.fn() };
+    flushSync(() => root.render(<WorkspaceTabMenu buttonRef={buttonRef} tabs={menuTabs} activeId={activeId} {...props} />));
+    flushSync(() => buttonRef.current!.click());
+    return props;
+  }
+  const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(candidate => candidate.firstChild?.textContent === label)!;
+
+  it("lists every tab with its unsaved state and switches to the chosen one", () => {
+    const props = renderMenu(tabs, "c");
+    expect(container.querySelector('[aria-label="All tabs (3)"]')?.getAttribute("aria-expanded")).toBe("true");
+    const radios = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+    expect(radios.map(radio => [radio.firstChild?.textContent, radio.getAttribute("aria-checked")]))
+      .toEqual([["Settings", "false"], ["Order flow · Draft (unsaved changes)", "false"], ["Runs", "true"]]);
+    flushSync(() => radios[1].click());
+    expect(props.onActivate).toHaveBeenCalledWith("b");
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="All tabs (3)"]'));
+  });
+
+  it("closes the active tab, also a pinned one, where there is no strip", () => {
+    const props = renderMenu(tabs.map(tab => ({ ...tab, pinned: true })), "b");
+    flushSync(() => item("Close tab").click());
+    expect(props.onClose).toHaveBeenCalledWith("b");
+  });
+
+  it("is where the first extra tab is opened, and offers no close for tabs that stay", () => {
+    const props = renderMenu([tabs[2]], "c");
+    expect(item("Close other tabs").disabled).toBe(true);
+    flushSync(() => item("New tab").click());
+    expect(props.onNewTab).toHaveBeenCalledOnce();
   });
 });
