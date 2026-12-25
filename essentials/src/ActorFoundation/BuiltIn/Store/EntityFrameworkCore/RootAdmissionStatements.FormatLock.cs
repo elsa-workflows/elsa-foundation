@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 namespace Kernel.EntityFramework;
 
 internal abstract partial class RootAdmissionStatements

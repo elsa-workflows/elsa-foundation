@@ -37,28 +37,7 @@ public static partial class PostgresPreviewHosting
     public static Contract.IScheduleRootControls BindScheduleControls(Func<KernelDb> create, string scheduleActorType)
     {
         ArgumentNullException.ThrowIfNull(create);
-        RootScheduleInventory.RequireActorType(scheduleActorType);
-        return new ScheduleControls(new PostgresRootAdmission(create, TimeSpan.Zero, scheduleActorType: scheduleActorType));
-    }
-
-    private sealed class ScheduleControls(PostgresRootAdmission admission) : Contract.IScheduleRootControls
-    {
-        public ValueTask<Contract.ScheduleControlResult> ApplyScheduleControlAsync(Contract.BoundScope scope,
-            string definition, string scheduleKey, long revision, Contract.ScheduleControlKind kind, string? setHeader,
-            CancellationToken cancellationToken) => ApplyAsync(scope,
-                ScheduleControlIntent.Managed(definition, scheduleKey, revision, kind, setHeader), cancellationToken);
-
-        public ValueTask<Contract.ScheduleControlResult> ApplyRecurringEventControlAsync(Contract.BoundScope scope,
-            string eventKey, long revision, Contract.ScheduleControlKind kind, string? setHeader,
-            CancellationToken cancellationToken) => ApplyAsync(scope,
-                ScheduleControlIntent.RecurringEvent(eventKey, revision, kind, setHeader), cancellationToken);
-
-        private async ValueTask<Contract.ScheduleControlResult> ApplyAsync(Contract.BoundScope scope, ScheduleControlIntent intent,
-            CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(scope);
-            return await admission.ApplyScheduleControlAsync(scope.Tenant, intent, cancellationToken);
-        }
+        return new RootSchedules(new PostgresRootAdmission.ScheduleStore(create), scheduleActorType);
     }
 
     /// <summary>

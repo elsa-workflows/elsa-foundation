@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Text.Json;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -129,20 +128,33 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
     [ManifestSetting(DisplayName = "Retention confirmation", Description = "Receipt from the retention policy preview for this tenant and store.", Category = "Retention")]
     public string? RetentionConfirmation { get; set; }
 
-    [ManifestSetting(DisplayName = "Assignment capture definition", Description = "Published definition ID this host permits to capture assignments.", Category = "Runtime")]
-    public string? AssignmentCaptureDefinition { get; set; }
+    /// <summary>
+    /// Whether runs may record the inputs and outputs of their steps and the changes of their workflow variables. A test run
+    /// then records them, and a published workflow does when its author asks for it.
+    /// </summary>
+    [ManifestSetting(DisplayName = "Record run values",
+        Description = "Let test runs, and published workflows that ask for it, record step inputs, step outputs and variable changes.",
+        Category = "Run values", DefaultValue = "true")]
+    public bool RecordValues { get; set; } = true;
 
-    [ManifestSetting(DisplayName = "Assignment capture variable", Description = "Root variable declaration key this host permits to capture.", Category = "Runtime")]
-    public string? AssignmentCaptureVariable { get; set; }
+    [ManifestSetting(DisplayName = "Recorded values per turn (bytes)",
+        Description = "The most value bytes one turn of a run records. A value that does not fit is listed without its content. At most 16777216.",
+        Category = "Run values", DefaultValue = "8388608")]
+    public int RecordedValueTurnBytes { get; set; } = 8 * 1024 * 1024;
 
-    [ManifestSetting(DisplayName = "Assignment capture shape", Description = "Allowed scalar JSON shape: Number, String, or Boolean. Each approved shape also permits JSON null.", Category = "Runtime")]
-    public string? AssignmentCaptureShape { get; set; }
+    [ManifestSetting(DisplayName = "Recorded values per run (bytes)",
+        Description = "The most value bytes one run records over all its turns. A value that does not fit is listed without its content. At most 1073741824.",
+        Category = "Run values", DefaultValue = "268435456")]
+    public int RecordedValueRunBytes { get; set; } = 256 * 1024 * 1024;
 
-    [ManifestSetting(DisplayName = "Assignment capture bytes", Description = "Historical JSON byte budget per turn. Leave empty to disable capture.", Category = "Runtime")]
-    public int? AssignmentCaptureTurnBytes { get; set; }
+    [ManifestSetting(DisplayName = "Recorded value retention (days)",
+        Description = "How long the recorded values of published workflows are kept. A workflow can choose a shorter period.",
+        Category = "Retention", DefaultValue = "30")]
+    public int RecordedValueRetentionDays { get; set; } = 30;
 
-    [ManifestSetting(DisplayName = "Assignment capture retention (seconds)", Description = "Lifetime of assignment payloads. Required when capture is enabled.", Category = "Retention")]
-    public int? AssignmentCaptureRetentionSeconds { get; set; }
+    // Deleting a run removes its values in one commit, which has to end within the owner's lease.
+    private const int MaximumRecordedValueRunBytes = 1024 * 1024 * 1024;
+    private const int MaximumRecordedValueRetentionDays = 3650;
 
     public virtual void ConfigureServices(IServiceCollection services)
     {
@@ -222,7 +234,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             RetentionWindow(CancelledRetentionSeconds, nameof(CancelledRetentionSeconds)),
             RetentionWindow(FaultedRetentionSeconds, nameof(FaultedRetentionSeconds)));
         var retention = new KernelRetentionActivation(tenant, proposedRetention, RetentionConfirmation);
-        var assignmentCapture = GetAssignmentCapturePolicy();
+        var valueRecording = ValueRecordingLimits();
         if (JobsPerHost < 1 || JobsPerWorkflow < 1)
             throw new InvalidOperationException("Set JobsPerHost and JobsPerWorkflow to 1 or more.");
         var jobs = new KernelJobLimits(JobsPerHost, JobsPerWorkflow);
@@ -305,7 +317,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, jobs,
-            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture);
+            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
         if (storage.ServesStandaloneSources)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();
@@ -395,28 +407,15 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion];
     }
 
-    private NativeAssignmentCapturePolicy? GetAssignmentCapturePolicy()
+    private ValueRecordingLimits? ValueRecordingLimits()
     {
-        if (AssignmentCaptureTurnBytes is not { } budget) return null;
-        if (budget is <= 0 or > ActorAssignmentCapture.MaximumTurnBytes ||
-            AssignmentCaptureRetentionSeconds is not { } seconds || seconds <= 0 ||
-            seconds * 1000L > ActorAssignmentCapture.MaximumRetentionMilliseconds ||
-            string.IsNullOrWhiteSpace(AssignmentCaptureDefinition) ||
-            string.IsNullOrWhiteSpace(AssignmentCaptureVariable))
-            throw new InvalidOperationException("Assignment capture requires a definition and variable key, and positive bounded bytes and retention.");
-
-        var shape = AssignmentCaptureShape switch
-        {
-            "Number" => JsonValueKind.Number,
-            "String" => JsonValueKind.String,
-            "Boolean" => JsonValueKind.True,
-            _ => throw new InvalidOperationException("Assignment capture requires a scalar JSON shape of Number, String, or Boolean.")
-        };
-        var definition = AssignmentCaptureDefinition;
-        var variable = AssignmentCaptureVariable;
-        return new(budget, seconds * 1000L, (workflow, selected, kind) =>
-            workflow.Definition == definition && selected.Key == variable && selected.IsScalar &&
-            (kind == JsonValueKind.Null || kind == shape || shape == JsonValueKind.True && kind == JsonValueKind.False));
+        if (RecordedValueTurnBytes is <= 0 or > ActorValueRecord.MaximumTurnBytes)
+            throw new InvalidOperationException($"{nameof(RecordedValueTurnBytes)} must be between 1 and {ActorValueRecord.MaximumTurnBytes}.");
+        if (RecordedValueRunBytes is <= 0 or > MaximumRecordedValueRunBytes)
+            throw new InvalidOperationException($"{nameof(RecordedValueRunBytes)} must be between 1 and {MaximumRecordedValueRunBytes}.");
+        if (RecordedValueRetentionDays is <= 0 or > MaximumRecordedValueRetentionDays)
+            throw new InvalidOperationException($"{nameof(RecordedValueRetentionDays)} must be between 1 and {MaximumRecordedValueRetentionDays}.");
+        return RecordValues ? new(RecordedValueTurnBytes, RecordedValueRunBytes, RecordedValueRetentionDays) : null;
     }
 
     private static TimeSpan? RetentionWindow(int? seconds, string setting) => seconds switch

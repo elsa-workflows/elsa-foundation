@@ -20,14 +20,13 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     public string OperationOrigin => Actor.Id;
     public string? TestScopeId => turn.Instance.TestScopeId;
     public string? Tenant => turn.Instance.Tenant;
-    public bool CapturesPublishedAssignments =>
-        State.Mode != Modes.Ephemeral && turn.Instance is { ExecutableSelection: not null, TestScopeId: null };
+    public bool KeepsRecordedValues => State.Mode != Modes.Ephemeral && turn.Instance.ExecutableSelection is not null;
     public ExactWorkflowStart? ExactStart =>
         turn.Instance is { Subject: { } subject, ExecutableSelection: { } selection } instance && instance.Tenant == subject.Tenant
             ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)
             : null;
     public long Now => turn.Now;
-    private long StepTime => stepClock is null ? Now : Now + (long)stepClock.GetElapsedTime(_startedAt).TotalMilliseconds;
+    public long StepTime => stepClock is null ? Now : Now + (long)stepClock.GetElapsedTime(_startedAt).TotalMilliseconds;
     public NativeState State => (NativeState)turn.State;
     public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
@@ -74,7 +73,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     public void Publish(string key, string? payload, TimeSpan keep) => turn.Publish(key, payload, keep);
     public void Emit(string channel, object? item) => turn.Emit(channel, item);
     public void Record(string entry) => turn.Record(entry);
-    public void CaptureAssignment(Contract.ActorAssignmentCapture assignment) => turn.CaptureAssignment(assignment);
+    public void RecordValue(Contract.ActorValueRecord value) => turn.RecordValue(value);
     internal void RecordClock()
     {
         if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Turn, Now));

@@ -50,40 +50,29 @@ internal sealed class TerminalOutputConfiguration : IEntityTypeConfiguration<Ter
     }
 }
 
-internal sealed class AssignmentOccurrenceConfiguration : IEntityTypeConfiguration<AssignmentOccurrenceEntity>
+internal sealed class RecordedValueConfiguration : IEntityTypeConfiguration<RecordedValueEntity>
 {
-    public void Configure(EntityTypeBuilder<AssignmentOccurrenceEntity> b)
+    public void Configure(EntityTypeBuilder<RecordedValueEntity> b)
     {
-        b.ToTable("FoundationAssignmentOccurrences", t =>
+        b.ToTable("RecordedValues", t =>
         {
-            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" BETWEEN 0 AND 3");
-            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Ordinal", "\"Ordinal\" > 0");
-            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Revision", "\"Revision\" > 0");
+            t.HasCheckConstraint("CK_RecordedValues_Ordinal", "\"Ordinal\" > 0");
+            t.HasCheckConstraint("CK_RecordedValues_Revision", "\"Revision\" > 0");
         });
         b.HasKey(x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal });
+        b.HasIndex(x => new { x.Tenant, x.ExpiresAt }, "IX_RecordedValues_Expiry").HasFilter("\"ExpiresAt\" IS NOT NULL");
         b.HasOne<WorkflowHistoryEntity>().WithMany().HasForeignKey(x => new { x.Tenant, x.Reference }).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
-internal sealed class AssignmentPayloadConfiguration : IEntityTypeConfiguration<AssignmentPayloadEntity>
+internal sealed class RecordedValueReadConfiguration : IEntityTypeConfiguration<RecordedValueReadEntity>
 {
-    public void Configure(EntityTypeBuilder<AssignmentPayloadEntity> b)
+    public void Configure(EntityTypeBuilder<RecordedValueReadEntity> b)
     {
-        b.ToTable("FoundationAssignmentPayloads");
-        b.HasKey(x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal });
-        b.HasIndex(x => new { x.Tenant, x.ExpiresAt, x.Reference, x.Revision, x.Ordinal }, "IX_FoundationAssignmentPayloads_Expiry");
-        b.HasOne<AssignmentOccurrenceEntity>().WithMany().HasForeignKey(x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal }).OnDelete(DeleteBehavior.Cascade);
-    }
-}
-
-internal sealed class AssignmentPayloadReadConfiguration : IEntityTypeConfiguration<AssignmentPayloadReadEntity>
-{
-    public void Configure(EntityTypeBuilder<AssignmentPayloadReadEntity> b)
-    {
-        b.ToTable("FoundationAssignmentPayloadReads");
+        b.ToTable("RecordedValueReads");
         b.HasKey(x => x.Id);
-        b.HasIndex(x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal }, "IX_FoundationAssignmentPayloadReads_Occurrence");
-        b.HasOne<AssignmentOccurrenceEntity>().WithMany().HasForeignKey(x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal }).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal }, "IX_RecordedValueReads_Value");
+        b.HasOne<RecordedValueEntity>().WithMany().HasForeignKey(x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal }).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

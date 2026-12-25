@@ -47,7 +47,10 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary, IIntervent
             // A bound input is supplied, also when it evaluates to null, as the old core tells a supplied null from absence.
             if (context.Node.Inputs.ContainsKey(input.Name)) inputs[input.Name] = context.Input(input.Name);
             else if (input.Default is { } fallback)     // sees the inputs given so far, nothing outside
+            {
                 inputs[input.Name] = ReadBoundaryMember("input default", input.Name, () => context.EvaluateOver(fallback, inputs));
+                context.NoteStartingInput(input.Name, inputs[input.Name]);
+            }
             else if (input.Required)
             {
                 context.Fault(new ActivityFault(InputRequiredFaultCode, $"Required input '{input.Name}' of GraphActivity '{context.Node.Id}' has no value."));

@@ -114,7 +114,8 @@ public sealed class WorkflowExecutable
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         WorkflowValuePolicies? valuePolicies,
-        IReadOnlyDictionary<string, string>? outputStorageDrivers = null)
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
+        ValueRecordingPolicy? valueRecording = null)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(rootActivity);
@@ -131,6 +132,7 @@ public sealed class WorkflowExecutable
         ResumeTargets = new ReadOnlyDictionary<string, WorkflowExecutableResumeTarget>(resumeTargets.ToDictionary(target => target.Key, target => target.Value, StringComparer.Ordinal));
         InputContract = inputContract;
         ValuePolicies = valuePolicies ?? WorkflowValuePolicies.Off;
+        ValueRecording = valueRecording;
         Dependencies = SnapshotDependencies(dependencies, NodesById);
         PersistenceMode = persistenceMode;
         WorkflowVariables = SnapshotWorkflowVariables(workflowVariables);
@@ -168,6 +170,10 @@ public sealed class WorkflowExecutable
     public IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> ResumeTargets { get; }
     public WorkflowExecutableInputContract? InputContract { get; }
     public WorkflowValuePolicies ValuePolicies { get; }
+
+    /// <summary>The workflow's choice to record the values of its runs, or <see langword="null"/> when it made none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ValueRecordingPolicy? ValueRecording { get; }
     public IReadOnlyCollection<WorkflowExecutableDependency> Dependencies { get; }
 
     /// <summary>

@@ -42,8 +42,4 @@ public sealed class RuntimeVariableDeclaration
     /// <summary>The storage driver that keeps the variable's value, or null when the run's own state does.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? StorageDriverKey { get; init; }
-
-    /// <summary>Whether this published declaration requests assignment capture.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    public bool CaptureAssignments { get; init; }
 }

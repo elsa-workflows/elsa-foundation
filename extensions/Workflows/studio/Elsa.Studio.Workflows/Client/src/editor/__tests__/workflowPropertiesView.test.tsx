@@ -477,7 +477,7 @@ describe("properties view", () => {
   it("keeps workflow declarations and version history out of general Properties", () => {
     const container = render(<WorkflowPropertiesView details={details()} draft={draft()} context={rejectingContext} onStateChange={vi.fn()} />);
     const headings = [...container.querySelectorAll("h3")].map(item => item.textContent);
-    expect(headings).toEqual(["Information", "Failure handling", "Persistence"]);
+    expect(headings).toEqual(["Information", "Failure handling", "Persistence", "Recorded values"]);
   });
 
   it("requests variable types only through the Expressions capability", async () => {
@@ -553,6 +553,40 @@ describe("properties view", () => {
     const stored = [...select.options].find(option => option.value === storedMode)!;
     expect(stored.disabled).toBe(true);
     expect(stored.textContent).toBe(`${storedMode} (unrecognized)`);
+    expect(onStateChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["turns value recording on", {}, "checkbox", null, { futureOption: 1, valueRecording: {} }],
+    ["turns value recording off", { valueRecording: { retentionDays: 7 } }, "checkbox", null, { futureOption: 1 }],
+    ["limits the days that values are kept", { valueRecording: {} }, "number", "7", { futureOption: 1, valueRecording: { retentionDays: 7 } }],
+    ["returns to the host's period", { valueRecording: { retentionDays: 7 } }, "number", "", { futureOption: 1, valueRecording: {} }]
+  ])("%s", (_name, stored, type, entered, expected) => {
+    const workflow = draft();
+    workflow.state.strategyOptions = { futureOption: 1, ...stored };
+    const onStateChange = vi.fn();
+    const container = render(
+      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+    );
+
+    const input = container.querySelector<HTMLInputElement>(`input[type='${type}']`)!;
+    if (entered === null) click(input);
+    else setInputValue(input, entered);
+
+    const producer = onStateChange.mock.calls[0][0] as (state: WorkflowDraft["state"]) => WorkflowDraft["state"];
+    expect(producer(workflow.state).strategyOptions).toEqual(expected);
+  });
+
+  it("ignores a number of days that publishing would refuse", () => {
+    const workflow = draft();
+    workflow.state.strategyOptions = { valueRecording: {} };
+    const onStateChange = vi.fn();
+    const container = render(
+      <WorkflowPropertiesView details={details()} draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+    );
+
+    setInputValue(container.querySelector<HTMLInputElement>("input[type='number']")!, "0");
+
     expect(onStateChange).not.toHaveBeenCalled();
   });
 

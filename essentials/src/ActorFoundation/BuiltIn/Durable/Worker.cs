@@ -3747,7 +3747,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
             FoundationTerminalOutput = unit.FoundationTerminalOutput,
-            FoundationAssignmentCaptures = unit.FoundationAssignmentCaptures,
+            FoundationRecordedValues = unit.FoundationRecordedValues,
             FoundationRetainedResponse = unit.FoundationRetainedResponse,
             FoundationHeldPromotions = promotions,
             FoundationReleasedHolds = releases,

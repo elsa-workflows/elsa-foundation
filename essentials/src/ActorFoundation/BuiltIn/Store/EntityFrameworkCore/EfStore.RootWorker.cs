@@ -757,8 +757,8 @@ public sealed partial class EfStore
             commands.Add(checkpoint);
             if (turn.FoundationTerminalOutput is { } output)
                 commands.Add(new RootTerminalOutputCheckpoint(root, checkpoint.JournalRevision, output));
-            if (turn.FoundationAssignmentCaptures is { } assignments)
-                commands.Add(new RootAssignmentCheckpoint(root, checkpoint.JournalRevision, assignments));
+            if (turn.FoundationRecordedValues is { } values)
+                commands.Add(new RecordedValuesCheckpoint(root, checkpoint.JournalRevision, values));
             if (turn.FoundationRetainedResponse is { } response)
                 commands.Add(checkpoint is RootRetirement retired
                     ? new RetainedRootResponseCheckpoint(root, checked(retired.Current.Revision + 1), response, Retired: true)
@@ -846,7 +846,7 @@ public sealed partial class EfStore
             (turn.Row is not { Parent: null } || turn.OpensPark || turn.FoundationRootOperator is { Kind: Kinds.Delete } ||
                 turn.Delete && (response.Present || turn.FoundationRootOperator?.Operator?.RootThenDelete != true)))
             throw RootShape();
-        if (turn.FoundationAssignmentCaptures is not null && (turn.Row is null || turn.Delete))
+        if (turn.FoundationRecordedValues is not null && (turn.Row is null || turn.Delete))
             throw RootShape();
         if (turn.FoundationTerminalOutput is not null &&
             (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))
@@ -950,7 +950,7 @@ public sealed partial class EfStore
             FoundationRootJobCompletion = turn.FoundationRootJobCompletion,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationTerminalOutput = turn.FoundationTerminalOutput,
-            FoundationAssignmentCaptures = turn.FoundationAssignmentCaptures,
+            FoundationRecordedValues = turn.FoundationRecordedValues,
             FoundationRetainedResponse = turn.FoundationRetainedResponse
         };
         var supportedRow = new InstanceRow(row.Id, row.Model, row.Definition, row.Status, row.State, row.Revision,

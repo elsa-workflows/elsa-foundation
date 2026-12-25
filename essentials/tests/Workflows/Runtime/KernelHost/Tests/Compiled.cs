@@ -69,6 +69,19 @@ internal static partial class Compiled
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies);
 
+    /// <summary>The same executable, declaring these workflow inputs.</summary>
+    public static WorkflowExecutable WithInputs(WorkflowExecutable model, params WorkflowDeclaredInput[] inputs) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
+            new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, inputs),
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording);
+
+    /// <summary>The same executable, published with the choice to record its values.</summary>
+    public static WorkflowExecutable WithValueRecording(WorkflowExecutable model, int? retentionDays = null) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, new ValueRecordingPolicy(retentionDays));
+
     public static Kernel.Native.Workflow MapPrototype(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
         TestSupport.PrototypeExecutableMapper.Map(executable, capabilities);
 
@@ -113,12 +126,15 @@ internal static partial class Compiled
             metadata, slots, structure, outputCaptures: (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal));
     }
 
+    private static ValueTypeDescriptor ResultType(Type type) =>
+        ValueTypeDescriptor.FromTypeReference(TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias));
+
     private static ExecutableNode PrimitiveNode(string id, string type, string version, RuntimeInputBinding[] inputs,
         RuntimeOutputCapture[] captures, IReadOnlyDictionary<string, string> metadata)
     {
         var kind = typeof(ClrActivityDescriptor).FullName!;
         var payload = JsonSerializer.SerializeToElement(new { typeAlias = type });
-        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default, []);
+        var result = new ActivityResultContract(type == Types.Inline ? new ValueTypeDescriptor("Object") : ResultType(typeof(ActivityUnit)), false, ActivityValuePolicy.Default, []);
         string[] outcomes = type == Types.Break ? ["Break"] : ["Done"];
         var contract = new ActivityContract(type, version, kind, payload, [], result, outcomes,
             new ActivityActivationRequirement(kind, type), SideEffectProfile.ReplaySafe);

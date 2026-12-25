@@ -97,17 +97,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains($"names storage driver '{BlobDriver}'. Only a variable, or an input or output of a workflow or reusable activity, chooses a storage driver.", exception.Message);
     }
 
-    [Theory]
-    [InlineData(BlobDriver)]
-    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Memory)]
-    public async Task A_variable_that_records_its_assignments_cannot_keep_them_out_of_the_database(string driver)
-    {
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => CompileWithDriverAsync(StoredMember.WorkflowVariable, driver, captureAssignments: true, new BlobStorageDriver()));
-
-        Assert.Contains($"VF-ACT-005: Workflow variable 'Document' captures its assignments, which would keep its values outside storage driver '{driver}'.", exception.Message);
-    }
-
     /// <summary>The driver keeps the activity's result as well as the variable, and the result has the type from before the conversion.</summary>
     [Theory]
     [InlineData(false)]
@@ -145,12 +134,9 @@ public sealed partial class WorkflowExecutableCompilerTests
             : compiler.CompileResultProjectionOutputs("measure", results, outputs, [new("document", "Document", new("String"), BlobDriver, null)]);
     }
 
-    private Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, params IRuntimeDurableValueStorageDriver[] registered) =>
-        CompileWithDriverAsync(member, driver, captureAssignments: false, registered);
-
-    private async Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, bool captureAssignments, params IRuntimeDurableValueStorageDriver[] registered)
+    private async Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, params IRuntimeDurableValueStorageDriver[] registered)
     {
-        var variable = new VariableDefinition("document", "Document", new("String"), driver, null) { CaptureAssignments = captureAssignments };
+        var variable = new VariableDefinition("document", "Document", new("String"), driver, null);
         var step = Node("consumer", Text("hello"));
         var version = WorkflowVersion(member == StoredMember.ContainerVariable ? SequenceNode("container", [step], [variable]) : step,
             variables: member == StoredMember.WorkflowVariable ? [variable] : []);

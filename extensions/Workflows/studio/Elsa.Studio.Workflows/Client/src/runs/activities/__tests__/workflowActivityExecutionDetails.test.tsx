@@ -951,7 +951,7 @@ describe("WorkflowActivityExecutionDetails", () => {
       ]
     }];
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={pairedCatalog} />);
-    await waitFor(() => expect(container.textContent).toContain("No runtime output snapshots were recorded"));
+    await waitFor(() => expect(container.textContent).toContain("No outputs recorded."));
 
     const buttons = [...container.querySelectorAll<HTMLButtonElement>(".wf-input-inspection-info")];
     const ids = buttons.map(button => button.getAttribute("aria-controls"));
@@ -1446,7 +1446,26 @@ describe("WorkflowActivityExecutionDetails", () => {
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
     await waitFor(() => expect(container.textContent).toContain("No declared inputs, pinned bindings, or recorded inputs are available for this execution."));
-    expect(container.textContent).toContain("No runtime output snapshots were recorded for this execution.");
+    expect(container.textContent).toContain("No outputs recorded.");
+  });
+
+  it("says how to record inputs only while none are recorded", async () => {
+    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
+    const withInput: ActivityCatalogItem[] = [{ ...catalog[0]!, inputs: [{ referenceKey: "message", name: "Message", typeName: "System.String" }] }];
+
+    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={withInput} />);
+    await waitFor(() => expect(container.textContent).toContain("No inputs recorded. A published workflow records step values only when"));
+
+    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({ name: "Message" })]));
+    vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({
+      evidenceId: "evidence-1", captureMode: "DiagnosticSnapshot", payload: { kind: "string", preview: "Hello", length: 5, truncated: false }
+    });
+    const recorded = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={withInput} />);
+    await waitFor(() => expect(recorded.querySelector(".wf-input-inspection-value")).not.toBeNull());
+    expect(recorded.textContent).not.toContain("No inputs recorded.");
+    // The run did record, so the step simply returned nothing.
+    await waitFor(() => expect(recorded.textContent).toContain("No outputs recorded."));
+    expect(recorded.textContent).not.toContain("A published workflow records step values only when");
   });
 
   it("prioritizes an activity summary and copies every metadata value", async () => {

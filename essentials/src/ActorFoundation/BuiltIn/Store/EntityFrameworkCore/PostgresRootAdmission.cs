@@ -3,14 +3,15 @@ using System.Text;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
 
 /// <summary>Store operations for externally generated root starts in the single-host PostgreSQL preview.
 /// The calling host supplies the tenant from its bound ingress scope. Schema installation is explicit.</summary>
-internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure = null, string? scheduleActorType = null, OwnerWake? wake = null)
+internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow,
+    RootAdmissionPressure? pressure = null, OwnerWake? wake = null)
 {
     internal RootAdmissionPressure? Pressure => pressure;
 

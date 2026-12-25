@@ -308,6 +308,7 @@ public sealed class WorkflowExecutableCompiler(
             var inputContract = BuildInputContract(state.Inputs);
             var dependencies = BuildDependencies(dependencyClaims);
             var persistenceMode = CompilePersistenceMode(state.StrategyOptions);
+            var valueRecording = CompileValueRecording(state.StrategyOptions);
             var workflowVariables = policyNodeCompiler.CompileWorkflowVariables(state.Variables);
             var outputStorageDrivers = CompileOutputStorageDrivers(state.Outputs);
             var incidentStrategy = ResolveIncidentStrategy(state.StrategyOptions, incidentStrategyCatalog);
@@ -319,7 +320,8 @@ public sealed class WorkflowExecutableCompiler(
                 workflowVariables,
                 incidentStrategy,
                 valuePolicies,
-                outputStorageDrivers);
+                outputStorageDrivers,
+                valueRecording);
             var artifactId = hasher.CreateArtifactId(request.ArtifactIdPrefix, artifactHash);
             await ValidateDependencyGraphAsync(artifactId, artifactHash, dependencies, cancellationToken);
             var metadata = (request.CompatibilityMetadata ?? new Dictionary<string, string>())
@@ -357,7 +359,8 @@ public sealed class WorkflowExecutableCompiler(
                 workflowVariables: workflowVariables,
                 incidentStrategy: incidentStrategy,
                 valuePolicies: valuePolicies,
-                outputStorageDrivers: outputStorageDrivers);
+                outputStorageDrivers: outputStorageDrivers,
+                valueRecording: valueRecording);
             placementSidecars?.Set(source.DefinitionVersionId, placedLayoutSegments);
             placementSidecars?.SetPresentation(source.DefinitionVersionId, placedPresentation);
             return executable;
@@ -582,6 +585,13 @@ public sealed class WorkflowExecutableCompiler(
             $"Persistence mode '{authored}' is not recognized. Use one of: {string.Join(", ", names.Select(name => $"'{name}'"))}.");
     }
 
+    private static ValueRecordingPolicy? CompileValueRecording(WorkflowStrategyOptions? strategyOptions) => strategyOptions?.ValueRecording switch
+    {
+        null => null,
+        { RetentionDays: <= 0 } => throw new ArgumentException("Recorded values are kept for at least one day. Enter a positive number of days, or none for the host's period."),
+        var recording => new(recording.RetentionDays)
+    };
+
     private static IncidentStrategyReference ResolveIncidentStrategy(
         WorkflowStrategyOptions? strategyOptions,
         IIncidentStrategyCatalog? catalog)
@@ -630,6 +640,7 @@ public sealed class WorkflowExecutableCompiler(
                 throw new ArgumentException($"VF-ACT-014: Workflow input '{input.Name}' has a default but Required is on; set Required off.");
             return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue)
             {
+                IsSensitive = RuntimeInputBindingCompiler.HidesValue(input),
                 StorageDriverKey = inputBindingCompiler.ResolveStorageDriver(input.StorageDriverType, input.Type, $"Workflow input '{input.Name}'")
             };
         }).ToArray();

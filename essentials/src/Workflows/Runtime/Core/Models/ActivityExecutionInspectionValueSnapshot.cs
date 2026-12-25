@@ -1,15 +1,16 @@
-using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Constants;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
+/// <summary>One recorded value of an activity execution, without the value itself.</summary>
+/// <param name="HasPayload">Whether the value is stored and can be read apart from this record.</param>
 public sealed record ActivityExecutionInspectionValueSnapshot(
     string Name,
     ActivityExecutionInspectionValueSubject Subject,
     RuntimePayloadCaptureMode CaptureMode,
     RuntimeValueTypeDescriptor? Type,
     DateTimeOffset CapturedAt,
-    JsonElement? Payload,
+    bool HasPayload,
     string CaptureReason,
     bool IsSensitive,
     IReadOnlyDictionary<string, string> Metadata,
@@ -20,37 +21,6 @@ public sealed record ActivityExecutionInspectionValueSnapshot(
     RuntimeInputEvaluationFailure? Failure = null,
     string? EvidenceId = null)
 {
-    public static ActivityExecutionInspectionValueSnapshot FromDecision(
-        string name,
-        ActivityExecutionInspectionValueSubject subject,
-        RuntimePayloadCaptureDecision decision,
-        RuntimeValueTypeDescriptor? type,
-        DateTimeOffset capturedAt,
-        JsonElement? payload,
-        bool isSensitive,
-        IReadOnlyDictionary<string, string>? metadata = null,
-        string? inputKey = null,
-        string? evaluationId = null,
-        string? phase = null,
-        long? sequence = null,
-        RuntimeInputEvaluationFailure? failure = null) =>
-        new(
-            Name: name,
-            Subject: subject,
-            CaptureMode: decision.Mode,
-            Type: type,
-            CapturedAt: capturedAt,
-            Payload: decision.CapturesEvidence ? payload?.Clone() : null,
-            CaptureReason: decision.Reason,
-            IsSensitive: isSensitive,
-            Metadata: RuntimeModelMetadata.Snapshot(metadata),
-            InputKey: inputKey,
-            EvaluationId: evaluationId,
-            Phase: phase,
-            Sequence: sequence,
-            Failure: failure,
-            EvidenceId: null);
-
     /// <summary>
     /// Adds the withheld marker to a snapshot's metadata: the <see cref="WithheldValueKind"/> and, for a secret
     /// reference, its name. A reference name is not a value. Returns <paramref name="metadata"/> unchanged when nothing

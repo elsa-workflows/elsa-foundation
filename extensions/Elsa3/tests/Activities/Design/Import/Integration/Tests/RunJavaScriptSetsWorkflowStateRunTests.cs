@@ -86,13 +86,14 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         Assert.Equal(Output(outputs, "Total")!.ToJsonString(), Output(nativeOutputs, "Total")!.ToJsonString());
     }
 
-    [Fact(Skip = "#6764: the kernel host records no step outputs, so inspection has no value to read.")]
+    [Fact]
     public async Task An_imported_scripts_result_is_readable_on_its_step()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var run = await host.RunAsync(await ImportBody(host, "return [getVariable('total'), 'Ready'];"));
+        var workflow = await ImportBody(host, "return [getVariable('total'), 'Ready'];");
+        var run = await host.RunAsync(await host.PublishWithRecordedValuesAsync(workflow.VersionId));
         var seed = run.Activities.Single(item => item.AuthoredActivityId == "seed");
-        var result = await host.ReadStepValueAsync(seed, ActivityExecutionInspectionValueSubject.ActivityOutput, "Result");
+        var result = await host.ReadStepValueAsync(seed, ActivityExecutionInspectionValueSubject.ActivityOutput, "result");
         Assert.Equal("[10,\"Ready\"]", result?.ToJsonString());
     }
 

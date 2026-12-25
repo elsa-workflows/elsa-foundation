@@ -94,12 +94,15 @@ internal static class RootScheduleControlChecks
 
         IHostedService owner = sqlite is not null
             ? sqlite.CreateHostedServiceWithAuxiliaryActor(primary, schedule, Escalate, fenceInBatch: inBatch)
+                .WithJobs(scope.Tenant, primary, schedule)
             : inBatch
                 ? PostgresPreviewHostedService.CreateWithAuxiliaryActor(Open, node, primary, schedule, Escalate, requests: requests)
+                    .WithJobs(scope.Tenant, primary, schedule)
                 : new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests)
                 {
                     StartNode = (fault, stop) => PostgresPreviewHosting.StartAsync(Open, node, primary, Escalate, null,
-                        stop, fault, requests, fenceInBatch: false, auxiliaryActor: schedule)
+                        stop, fault, requests, fenceInBatch: false, auxiliaryActor: schedule,
+                        jobWorkers: CheckJobWorkers.For(scope.Tenant, primary, schedule))
                 };
         await using var lifetime = (IAsyncDisposable)owner;
         await owner.StartAsync(token);

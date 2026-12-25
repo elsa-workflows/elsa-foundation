@@ -22,7 +22,7 @@ public sealed class JsonSourceRuleTests
         ["essentials/src/ActorFoundation/BuiltIn/Durable/FoundationRootCreator.cs"] = "The actor foundation references no serialization package; the keyed hash names a new actor.",
         ["essentials/src/ActorFoundation/BuiltIn/Durable/JobResultEncoding.cs"] = "The actor foundation owns its storage format and references no serialization package.",
         ["essentials/src/ActorFoundation/BuiltIn/PostgreSql/PostgresReplyFrames.cs"] = "The actor foundation owns its storage format and references no serialization package.",
-        ["essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/RootAdmissionWire.cs"] = "The actor foundation owns its storage format and references no serialization package.",
+        ["essentials/src/ActorFoundation/BuiltIn/Durable/StoreContract/RootAdmissionWire.cs"] = "The actor foundation owns its storage format and references no serialization package.",
         ["essentials/src/Workflows/Runtime/Graph/Internal/FlowchartStatePersister.cs"] = "The graph engine references no serialization package.",
         ["essentials/src/Workflows/Runtime/Native/Model/Conversions.cs"] = "The engine model references no serialization package; this writes a value as text.",
         ["essentials/src/Workflows/Runtime/WorkflowActor/MigrationPlanControl.cs"] = "The workflow actor references no serialization package; it signs plan commands and derives operation ids.",

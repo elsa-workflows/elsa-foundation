@@ -10,6 +10,7 @@ import { isJsonTypeName } from "../workflow-model/jsonType";
 import type { ActivityAuthoringCapabilities } from "../activity-definitions/activityDefinitionTypes";
 import { IncidentStrategySection } from "./IncidentStrategySection";
 import { PersistenceModeSection } from "./PersistenceModeSection";
+import { ValueRecordingSection } from "./ValueRecordingSection";
 import {
   argumentNameKeys,
   createInput,
@@ -31,6 +32,7 @@ import {
   updateIncidentStrategyReference,
   updateOutput,
   updatePersistenceMode,
+  updateValueRecording,
   updateVariable,
   variableDefaultFromEditor,
   variableNameKeys
@@ -1076,6 +1078,14 @@ export function WorkflowPropertiesView({ details, draft, context, organization, 
           onChange={persistenceMode => onStateChange(state => ({
             ...state,
             strategyOptions: updatePersistenceMode(state.strategyOptions, persistenceMode)
+          }))}
+        />
+
+        <ValueRecordingSection
+          strategyOptions={draft.state.strategyOptions}
+          onChange={recording => onStateChange(state => ({
+            ...state,
+            strategyOptions: updateValueRecording(state.strategyOptions, recording)
           }))}
         />
       </fieldset>

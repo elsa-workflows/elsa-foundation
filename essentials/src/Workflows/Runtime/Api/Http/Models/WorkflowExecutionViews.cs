@@ -191,34 +191,6 @@ public sealed record WorkflowOutputView(
     public static WorkflowOutputView From(WorkflowOutputProjection projection) =>
         new(projection.Value, projection.IsRedacted, projection.RedactionReason, projection.CapturedAt) { CaptureMode = projection.CaptureMode?.ToString() };
 
-    /// <summary>
-    /// Spec 1249 (provisional): <c>true</c> when the plain format was asked for and this output's snapshot is truncated
-    /// or redacted, so <see cref="Value"/> is null; absent otherwise.
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public bool? SnapshotIncomplete { get; init; }
-
-    /// <summary>
-    /// Spec 1249 (provisional): the output's name, repeated on each entry with the plain format so a client that walks
-    /// the entries without their keys can still tell them apart; absent otherwise.
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public string? Name { get; init; }
-
-    /// <summary>
-    /// Spec 1249 (provisional): the output with a diagnostic snapshot replaced by its plain value, or marked
-    /// <see cref="SnapshotIncomplete"/> when the snapshot is not complete. Redacted and full-payload outputs are unchanged.
-    /// </summary>
-    public static WorkflowOutputView Plain(WorkflowOutputProjection projection)
-    {
-        var view = From(projection);
-        if (projection.IsRedacted || projection.Value is not { } tree || projection.CaptureMode != RuntimePayloadCaptureMode.DiagnosticSnapshot)
-            return view;
-        return Services.DiagnosticSnapshotPlainJson.TryConvert(tree, out var plain)
-            ? view with { Value = plain }
-            : view with { Value = null, SnapshotIncomplete = true };
-    }
-
     public static WorkflowOutputView Redacted(DateTimeOffset capturedAt) =>
         new(null, true, "Caller is not authorized to inspect sensitive values.", capturedAt);
 }
@@ -586,8 +558,8 @@ public sealed record ActivityExecutionInspectionValueSnapshotView(
         {
             RuntimePayloadCaptureMode.None => "notCaptured",
             RuntimePayloadCaptureMode.MetadataOnly => "metadataOnly",
-            RuntimePayloadCaptureMode.DiagnosticSnapshot when snapshot.Payload is not null => "diagnosticSnapshotCaptured",
-            RuntimePayloadCaptureMode.Payload when snapshot.Payload is not null => "payloadCaptured",
+            RuntimePayloadCaptureMode.DiagnosticSnapshot when snapshot.HasPayload => "diagnosticSnapshotCaptured",
+            RuntimePayloadCaptureMode.Payload when snapshot.HasPayload => "payloadCaptured",
             _ => "unavailable"
         };
 
@@ -596,7 +568,7 @@ public sealed record ActivityExecutionInspectionValueSnapshotView(
         bool canInspectSensitiveValues,
         bool canResolveValuePayloads)
     {
-        if (snapshot.Payload is null ||
+        if (!snapshot.HasPayload ||
             snapshot.CaptureMode is not (RuntimePayloadCaptureMode.DiagnosticSnapshot or RuntimePayloadCaptureMode.Payload))
             return "unavailable";
         if (!canInspectSensitiveValues)
@@ -625,7 +597,6 @@ public sealed record ActivityExecutionInspectionSummaryView(
     IReadOnlyCollection<string> OutcomeNames,
     int BookmarkCount,
     int IncidentCount,
-    int ValueSnapshotCount,
     IReadOnlyDictionary<string, string> Metadata)
 {
     /// <summary>Accepted workflow-state kinds available without payload access.</summary>
@@ -655,7 +626,6 @@ public sealed record ActivityExecutionInspectionSummaryView(
             projection.OutcomeNames,
             projection.BookmarkCount,
             projection.IncidentCount,
-            projection.ValueSnapshotCount,
             ActivityExecutionInspectionDisclosure.EmptyMetadata)
         { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };
 }

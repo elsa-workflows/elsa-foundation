@@ -115,24 +115,15 @@ public sealed partial class KernelPublishedExecuteTests
         var empty = Assert.IsType<WorkflowInstanceListView>(await foreignList.Content.ReadFromJsonAsync<WorkflowInstanceListView>(token));
         Assert.Empty(empty.Items);
 
-        timing?.Mark("tenant-read/assignment-metadata-and-payload");
-        using var ownAssignmentMetadata = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments", owner.Tenant);
-        Assert.Equal(HttpStatusCode.OK, ownAssignmentMetadata.StatusCode);
-        using var deniedPayload = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload", owner.Tenant);
-        using var foreignPayload = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload",
-            foreign.Tenant, payloadGrant: true);
-        Assert.Equal(HttpStatusCode.NotFound, deniedPayload.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, foreignPayload.StatusCode);
-        if (reads is Contract.IActorAssignmentCapture captures)
-        {
-            using var known = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload",
-                owner.Tenant, payloadGrant: true);
-            Assert.Equal(HttpStatusCode.OK, known.StatusCode);
-            var original = await known.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(token);
-            Assert.Equal("Captured", original.GetProperty("status").GetString());
-            Assert.Equal(110, original.GetProperty("value").GetInt32());
-            Assert.Null(await captures.ReadAssignmentAsync(foreign, actor, 1, 1, "fixture-foreign", "test-proof", token));
-        }
+        timing?.Mark("tenant-read/recorded-value");
+        var recordedValue = $"{instances}/{actor.Id}/activity-executions/fixture-step/value-evidence/1-1/payload";
+        using var ungrantedValue = await ReadAsync(recordedValue, owner.Tenant);
+        Assert.Equal(HttpStatusCode.Forbidden, ungrantedValue.StatusCode);
+        using var foreignValue = await ReadAsync(recordedValue, foreign.Tenant, payloadGrant: true);
+        Assert.Equal(HttpStatusCode.NotFound, foreignValue.StatusCode);
+        using var ownValue = await ReadAsync(recordedValue, owner.Tenant, payloadGrant: true);
+        Assert.Equal(HttpStatusCode.OK, ownValue.StatusCode);
+        Assert.Equal(110, (await ownValue.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(token)).GetProperty("payload").GetInt32());
 
         using var ownHistory = await ReadAsync($"{instances}/{actor.Id}/history", owner.Tenant);
         var recorded = Assert.IsType<RuntimeHistoryPageView>(await ownHistory.Content.ReadFromJsonAsync<RuntimeHistoryPageView>(token)).Items[0];
@@ -146,7 +137,7 @@ public sealed partial class KernelPublishedExecuteTests
         {
             ("instance", ""), ("history", "/history"), ("history/event", $"/history/events/{Uri.EscapeDataString(recorded.HistoryEventId)}"),
             ("history/live", "/history/live"), ("history/occurrences", "/history/occurrences"),
-            ("history/variable-assignments", "/history/variable-assignments"), ("park", "/park")
+            ("park", "/park")
         })
         {
             timing?.Mark($"tenant-read/{phase}/owner");

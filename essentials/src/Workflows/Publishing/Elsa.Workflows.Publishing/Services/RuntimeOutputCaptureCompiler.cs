@@ -138,14 +138,14 @@ public sealed class RuntimeOutputCaptureCompiler(
                 DurableValueLifecycle.Instance,
                 DurableValueStorage.Custom,
                 captureOnSuccessfulCompletion: true,
-                new Dictionary<string, string>(StringComparer.Ordinal)
+                WithSensitivity(output, new(StringComparer.Ordinal)
                 {
                     ["referenceKey"] = output.ReferenceKey,
                     [RuntimeMetadataKeys.TargetVariableReferenceKey] = variable.ReferenceKey,
                     [RuntimeMetadataKeys.VariableName] = variable.Name,
                     [RuntimeMetadataKeys.StorageDriverKey] = variable.StorageDriverKey,
                     [RuntimeMetadataKeys.CaptureTargetScopeId] = graphScopeId
-                },
+                }),
                 variable.StorageDriverKey,
                 conversionPlan));
         }
@@ -157,6 +157,12 @@ public sealed class RuntimeOutputCaptureCompiler(
     private void RequireStorable(string driverKey, ValueTypeDescriptor sourceType, string variable, string output, string nodeId) =>
         StorageDriverChoice.Resolve(storageDrivers, driverKey, sourceType.Alias,
             $"The value that variable '{variable}' captures from output '{output}' on activity node '{nodeId}'");
+
+    private static Dictionary<string, string> WithSensitivity(ArgumentState output, Dictionary<string, string> metadata)
+    {
+        if (output.IsSensitive == true) metadata[RuntimeMetadataKeys.IsSensitive] = bool.TrueString;
+        return metadata;
+    }
 
     private static CollectionKind CollectionKindOf(System.Text.Json.JsonElement type) =>
         type.ValueKind == System.Text.Json.JsonValueKind.Object &&
@@ -256,13 +262,13 @@ public sealed class RuntimeOutputCaptureCompiler(
                 DurableValueLifecycle.Instance,
                 DurableValueStorage.Custom,
                 captureOnSuccessfulCompletion: true,
-                new Dictionary<string, string>(StringComparer.Ordinal)
+                WithSensitivity(output, new(StringComparer.Ordinal)
                 {
                     ["referenceKey"] = definition.ReferenceKey,
                     [RuntimeMetadataKeys.TargetVariableReferenceKey] = variable.ReferenceKey,
                     [RuntimeMetadataKeys.VariableName] = variable.Name,
                     [RuntimeMetadataKeys.StorageDriverKey] = storageDriverKey
-                },
+                }),
                 storageDriverKey,
                 conversionPlan));
         }
