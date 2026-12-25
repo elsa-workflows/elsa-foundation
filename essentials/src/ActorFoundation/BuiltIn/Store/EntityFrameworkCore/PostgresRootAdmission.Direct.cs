@@ -205,21 +205,6 @@ internal sealed partial class PostgresRootAdmission
             true, true, true)).ToArray();
     }
 
-    internal static bool MatchesDirectOccurrence(string reference, string operation, string occurrence,
-        bool keyed = false, string? admittedDigest = null)
-    {
-        if (!FoundationRootCreator.IsGeneratedReference(reference) || operation is null) return false;
-        if (keyed
-            ? !operation.StartsWith("key/", StringComparison.Ordinal) || !FoundationRootCreator.IsGeneratedReference(operation[4..])
-            : !FoundationMetadataLimits.IsOutsideMessageId(operation))
-            return false;
-        var prefix = $"{reference}/{admittedDigest ?? FoundationRootCreator.OperationDigest(operation)}/";
-        if (occurrence.Length != prefix.Length + 32 || !occurrence.StartsWith(prefix, StringComparison.Ordinal)) return false;
-        var suffix = occurrence.AsSpan(prefix.Length);
-        // Admission emits a lowercase, unhyphenated version-4 GUID.
-        return suffix[12] == '4' && "89ab".Contains(suffix[16]) && suffix.IndexOfAnyExcept("0123456789abcdef") < 0;
-    }
-
     internal static Message DecodeDirect(MessageEntity row, string reference, bool replies = false, bool liveEventWaits = false,
         bool scheduleControls = false, bool authoredEvents = false, bool publicEvents = false, bool keyedStarts = false)
     {
@@ -288,7 +273,7 @@ internal sealed partial class PostgresRootAdmission
             : header.EventOccurrence is null && (authoredEvent
                 ? header.Operation is { } id && FoundationSelfSend.IsHandle(id) &&
                     header.EventWait?.Wait is { } wait && occurrence == AuthoredEventOccurrence(reference, id, wait)
-                : MatchesDirectOccurrence(reference, header.Operation, occurrence, keyed: keyed));
+                : RootAdmissionWire.MatchesOccurrence(reference, header.Operation, occurrence, keyed: keyed));
         if (!matchesOccurrence || keyed && (header.EventWait is not null || header.ScheduleControl is not null))
             throw new StoreException(Failure.Definite, "Public input occurrence differs from its admitted identity.");
         return header;

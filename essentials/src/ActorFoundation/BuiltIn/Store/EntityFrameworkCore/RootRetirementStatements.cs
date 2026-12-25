@@ -120,7 +120,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             """).AsNoTracking().ToListAsync(token);
         foreach (var row in waiting)
         {
-            var message = PostgresRootAdmission.DecodeOperator(row, retirement.Root.Reference);
+            var message = OperatorRows.Decode(row, retirement.Root.Reference);
             if (message.ReplyTo is { } route)
                 (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
         }

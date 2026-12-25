@@ -87,7 +87,6 @@ internal static class PostgresHeldOperatorChecks
             Check(requests.All.Single().Registration == registration && !removal.IsCompleted &&
                 ready.Revision == (await cold.ReadFirstRootAsync(tenant.Tenant, remove.Id, stop))?.Revision,
                 "the original tenant-bound reply route commits with the operator input while its caller waits");
-            await RejectEarlierDecoder(pending, remove);
             Check((await Call(selection, "remove", now + 15_000)).Error == "repeat" && requests.All.Count == 1 &&
                 (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop)) == pending,
                 "a duplicate cannot replace the first route or register another waiter");
@@ -184,7 +183,7 @@ internal static class PostgresHeldOperatorChecks
                     following = await db.Messages.AsNoTracking().SingleOrDefaultAsync(row =>
                         row.Target == firstInput.Target.Id && row.Id != firstInput.InboxKey.Id && !row.Done && row.ReplyTo != null, stop);
                 }
-                Remember(PostgresRootAdmission.DecodeOperator(following, competing.Id));
+                Remember(OperatorRows.Decode(following, competing.Id));
                 var key = following.Id;
                 retirement.BeforeScrub = async () =>
                 {
@@ -311,7 +310,7 @@ internal static class PostgresHeldOperatorChecks
         {
             await Drive(owner, limited, InstanceStatus.Running);
             var limitedSelection = (await reads.GetAsync(tenant, limited, stop))!;
-            for (var i = 0; i < PostgresRootAdmission.HeldReplyLimit - 1; i++)
+            for (var i = 0; i < OperatorAdmission.HeldCallerLimit - 1; i++)
             {
                 var id = $"reserved-{i}";
                 var reservedUntil = Clock() + 15_000;
@@ -350,14 +349,14 @@ internal static class PostgresHeldOperatorChecks
                 var limitedRoot = (await cold.ReadFirstRootAsync(tenant.Tenant, limited.Id, stop))!.Actor.Id;
                 var held = await db.Messages.AsNoTracking().Where(row => row.Target == limitedRoot && !row.Done && row.ReplyTo != null)
                     .ToListAsync(stop);
-                var remainingOperation = held.Select(row => PostgresRootAdmission.DecodeOperator(row, limited.Id).Id)
+                var remainingOperation = held.Select(row => OperatorRows.Decode(row, limited.Id).Id)
                     .SingleOrDefault(id => id is "last-a" or "last-b");
                 var contenderDigests = new[] { FoundationRootCreator.OperationDigest("last-a"), FoundationRootCreator.OperationDigest("last-b") };
                 var lastReceipts = await db.Database.SqlQuery<string>($"""
                     SELECT "Operation" AS "Value" FROM "elsa_engine_operator_receipt"
                     WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {limited.Id} AND "Operation" = ANY({contenderDigests})
                     """).ToListAsync(stop);
-                Check(birthLocked.Error == "operator reply capacity" && held.Count == PostgresRootAdmission.HeldReplyLimit &&
+                Check(birthLocked.Error == "operator reply capacity" && held.Count == OperatorAdmission.HeldCallerLimit &&
                     remainingOperation is not null && lastReceipts.SequenceEqual([FoundationRootCreator.OperationDigest(remainingOperation)]) &&
                     (await lastA).Error == "timeout" && (await lastB).Error == "operator reply capacity",
                     "the final held slot leaves exactly one competing occurrence and its receipt under the birth lock");
@@ -471,21 +470,6 @@ internal static class PostgresHeldOperatorChecks
             return await db.Messages.AsNoTracking().AnyAsync(row => row.Id == input.InboxKey.Id && row.Done && row.ReplyTo == null, stop) &&
                 await db.Instances.AsNoTracking().AnyAsync(row => row.Id == input.Target.Id && row.Status == InstanceStatus.Cancelled &&
                     row.Retired == retired && row.Revision == revision, stop);
-        }
-
-        async Task RejectEarlierDecoder(Message input, Contract.ActorRef actor)
-        {
-            await using var db = Open();
-            var stored = await db.Messages.AsNoTracking().SingleAsync(row => row.Id == input.InboxKey.Id, stop);
-            try
-            {
-                PostgresRootAdmission.DecodeOperator(stored, actor.Id, true, true);
-                throw new InvalidOperationException("An earlier profile accepted the held operator envelope.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite)
-            {
-                Console.WriteLine("ok the earlier operator format refuses the stored held envelope");
-            }
         }
     }
 

@@ -229,13 +229,13 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     ];
   };
 
-  const notice = <>
+  const notice = descriptorError || error ? <>
     {descriptorError ? <StudioAlert tone="danger">
       Secret options could not be refreshed.{descriptors ? " Previously loaded options remain available." : " Create a secret after retrying."}
       {" "}<StudioButton onClick={() => void loadDescriptors()} disabled={descriptorsLoading}>Retry secret options</StudioButton>
     </StudioAlert> : null}
     {error ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(null); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
-  </>;
+  </> : null;
 
   return <div ref={root} className="secrets-list">
     <StudioCollectionPage title="Secrets" description="Store passwords and keys once. Their values stay hidden."

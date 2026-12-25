@@ -1,5 +1,5 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using static Kernel.EntityFramework.PostgresRootAdmission;
 
 namespace Kernel.EntityFramework;
@@ -45,52 +45,23 @@ internal sealed partial class PostgresRootAdmissionStatements
         return receipt.Count == 0 ? null : receipt.Single();
     }
 
-    internal override Task<int> EnqueueOperatorAsync(KernelDb db, RootOperatorRow row, CancellationToken token) =>
+    internal override Task<int> EnqueueOperatorAsync(KernelDb db, OperatorRow row, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial", "ReplyTo")
             SELECT {InboxKey.FoundationOccurrenceScope}, {row.Id}, {row.Partition}, {row.Target}, {row.Kind}, {row.Header}, {row.Due}, {row.KeepUntil}, false, 0, 0, 0, {row.ReplyTo}
             """, token);
 
-    internal override async Task<bool> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
-        string tenant, string reference, FoundationTerminalStamp mark, CancellationToken token) =>
-        (await db.Database.SqlQuery<long>($"""
-            SELECT i."Revision" AS "Value"
-            FROM "elsa_engine_actor" i
-            WHERE i."Id" = {address.Id} AND i."Tenant" = {tenant} AND i."Reference" = {reference}
-                AND i."Status" <> {(int)InstanceStatus.Running} AND NOT i."Retired"
-                AND i."TerminalRevision" = {mark.Revision} AND i."TerminalAt" = {mark.At}
-            FOR SHARE OF i
-            """).ToListAsync(token)).Count == 1;
-
-    // The checkpoint stays shared-locked until the receipt and occurrence commit, so the Park cannot move underneath them.
-    // A parked root carries no terminal mark until it ends.
-    internal override async Task<bool> LockParkSelectionAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        FoundationParkMark mark, bool requireUnsuspended, CancellationToken token) =>
-        (await db.Database.SqlQuery<long>($"""
-            SELECT "Revision" AS "Value" FROM "elsa_engine_actor"
-            WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkAt" = {mark.At} AND "ParkRevision" = {mark.Revision}
-                AND "TerminalRevision" IS NULL AND (NOT {requireUnsuspended} OR NOT "Suspended")
-            FOR SHARE
-            """).ToListAsync(token)).Count == 1;
-
-    internal override Task<bool> IsClearingParkAsync(KernelDb db, CreationAddress address, CancellationToken token) =>
-        db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "ParkClearing" IS NOT NULL) AS "Value"
-            """).SingleAsync(token);
-
-    // A Park keeps the row's Suspended flag, so a root parked while suspended is found the same way.
-    internal override async Task<bool> LockParkedRootAsync(KernelDb db, CreationAddress address, string tenant, string reference,
+    // The checkpoint stays shared-locked until the receipt and occurrence commit, so its status and marks cannot move underneath them.
+    internal override Task<OperatorTargetRow?> LockOperatorTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         CancellationToken token) =>
-        (await db.Database.SqlQuery<long>($"""
-            SELECT "Revision" AS "Value" FROM "elsa_engine_actor"
-            WHERE "Id" = {address.Id} AND "Partition" = {new InstanceRef(address.Id).Partition}
-                AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkAt" IS NOT NULL AND "TerminalRevision" IS NULL
-            FOR SHARE
-            """).ToListAsync(token)).Count == 1;
+        db.Database.SqlQuery<OperatorTargetRow>($"""
+            SELECT i."Status", i."Suspended", i."TerminalRevision", i."TerminalAt",
+                i."ParkRevision", i."ParkAt",
+                i."ParkClearing" IS NOT NULL AS "Clearing"
+            FROM "elsa_engine_actor" i
+            WHERE i."Id" = {address.Id} AND i."Tenant" = {tenant} AND i."Reference" = {reference} AND NOT i."Retired"
+            FOR SHARE OF i
+            """).SingleOrDefaultAsync(token);
 
     internal override Task<MessageEntity?> ReadDueOperatorAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         db.Messages.FromSqlInterpolated($"""

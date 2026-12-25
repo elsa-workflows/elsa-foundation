@@ -12,7 +12,6 @@ import { PanelTabList } from "../shared/PanelTabList";
 import type { useSidePanelLayout } from "../shared/useSidePanelLayout";
 import { GraphAuthoringWorkspace } from "./GraphAuthoringWorkspace";
 import "./graphAuthoringLayouts.css";
-import "./workspaceAppearance.css";
 
 type SidePanelLayout = ReturnType<typeof useSidePanelLayout>;
 
@@ -38,7 +37,7 @@ export function GraphAuthoringWorkbench({
   resourceKind?: StudioGraphAuthoringResourceKind;
   className?: string;
   layout: SidePanelLayout;
-  /** Absent when the resource has no left panel to show (e.g. the editorial layout's inline authoring). */
+  /** Absent when the resource has no left panel to show. */
   palette?: WorkbenchPanel;
   canvas: React.ReactNode;
   inspector: WorkbenchPanel;

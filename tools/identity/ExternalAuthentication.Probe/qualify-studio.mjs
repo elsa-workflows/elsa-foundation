@@ -46,7 +46,7 @@ writeFileSync(join(content, "appsettings.json"), JSON.stringify({
       Profiles: [{ Id: "owned", Name: "Owned authentication backend", BaseUrl: backend, Environment: "Test" }] } }
 }));
 writeFileSync(join(content, "shells.json"), JSON.stringify({ CShells: { Shells: { Default: {
-  Features: { StudioApi: {}, ExternalAuthenticationStudio: {}, BackendsStudio: {}, ThemeManagement: {}, ThemePicker: {}, ThemeStoreCore: {} },
+  Features: { StudioApi: {}, ExternalAuthenticationStudio: {}, BackendsStudio: {} },
   Configuration: { WebRouting: { Path: "" } }
 } } } }));
 writeFileSync(join(content, "nuplane-management.json"), JSON.stringify({ Nuplane: {

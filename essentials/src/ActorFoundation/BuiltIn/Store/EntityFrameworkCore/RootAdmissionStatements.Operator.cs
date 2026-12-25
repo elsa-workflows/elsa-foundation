@@ -1,11 +1,6 @@
-namespace Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
 
-/// <summary>
-/// One operator command's occurrence row: its inbox key and target, its kind and header, when it falls due, how long its
-/// receipt keeps it, and the held caller's reply route.
-/// </summary>
-internal sealed record RootOperatorRow(string Id, int Partition, string Target, string Kind, string Header, long Due, long KeepUntil,
-    string? ReplyTo);
+namespace Kernel.EntityFramework;
 
 internal abstract partial class RootAdmissionStatements
 {
@@ -32,30 +27,15 @@ internal abstract partial class RootAdmissionStatements
     internal abstract Task<long?> ClaimOperatorReceiptAsync(KernelDb db, string tenant, string digest, string reference, long windowMs, CancellationToken token);
 
     /// <summary>
-    /// Inserts the command's occurrence row. Returns the number of rows
-    /// inserted.
+    /// Inserts the command's occurrence row. Returns the number of rows inserted.
     /// </summary>
-    internal abstract Task<int> EnqueueOperatorAsync(KernelDb db, RootOperatorRow row, CancellationToken token);
+    internal abstract Task<int> EnqueueOperatorAsync(KernelDb db, OperatorRow row, CancellationToken token);
 
     /// <summary>
-    /// Whether the root ended at exactly <paramref name="mark"/>. Its checkpoint then stays locked shared until the
-    /// transaction ends.
+    /// What the root's checkpoint says about the commands that fit it, locked shared until the transaction ends, or null when it has no
+    /// checkpoint or is retired.
     /// </summary>
-    internal abstract Task<bool> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
-        string tenant, string reference, FoundationTerminalStamp mark, CancellationToken token);
-
-    /// <summary>
-    /// Whether the root's checkpoint is parked at exactly <paramref name="mark"/> (and not suspended, when
-    /// <paramref name="requireUnsuspended"/> is set). Locks it shared until the transaction ends.
-    /// </summary>
-    internal abstract Task<bool> LockParkSelectionAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        FoundationParkMark mark, bool requireUnsuspended, CancellationToken token);
-
-    /// <summary>Whether the root's Park is being cleared.</summary>
-    internal abstract Task<bool> IsClearingParkAsync(KernelDb db, CreationAddress address, CancellationToken token);
-
-    /// <summary>Whether the root's checkpoint is parked at any mark. Locks it shared until the transaction ends.</summary>
-    internal abstract Task<bool> LockParkedRootAsync(KernelDb db, CreationAddress address, string tenant, string reference,
+    internal abstract Task<OperatorTargetRow?> LockOperatorTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         CancellationToken token);
 
     /// <summary>The root's first pending operator command that has fallen due, or null.</summary>

@@ -29,7 +29,6 @@
 .wf-tag-form .wf-tag-value-editor legend { font-weight: 600; margin-bottom: 8px; }
 .wf-tag-form .wf-library-control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .wf-tag-form .wf-library-control-row > label:first-child { flex: 1 1 180px; }
-.wf-tag-page .studio-table td { overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .wf-tag-form :is(input, textarea, select) { font-size: 16px; }
 }

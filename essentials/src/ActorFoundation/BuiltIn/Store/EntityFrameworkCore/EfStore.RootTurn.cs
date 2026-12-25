@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -88,13 +89,8 @@ public sealed partial class EfStore
                 DecodeRootChildInput(row, reference),
             InboxKey.FoundationOccurrenceScope when row.Start == RootChildCascadeWire =>
                 DecodeChildCascadeControl(row, reference),
-            _ => PostgresRootAdmission.IsOperatorOccurrence(new(row.Id, row.InboxScope))
-                ? db.Database.IsSqlite()
-                    ? PostgresRootAdmission.DecodeOperator(row, reference,
-                        terminateThenDelete: true, operatorReplies: true, parkedTerminate: true,
-                        parkRecovery: true, composedRecovery: true,
-                        failedDeliveryRecovery: true)
-                    : PostgresRootAdmission.DecodeOperator(row, reference)
+            _ => OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
+                ? OperatorRows.Decode(row, reference)
                 : PostgresRootAdmission.DecodeDirect(row, reference, true, true, true,
                     authoredEvents: true, publicEvents: true, keyedStarts: true)
         };

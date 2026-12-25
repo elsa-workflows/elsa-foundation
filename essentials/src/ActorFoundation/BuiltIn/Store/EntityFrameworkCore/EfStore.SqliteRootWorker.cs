@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -53,27 +54,27 @@ public sealed partial class EfStore
     {
         var address = $"""{columnPrefix}"ReplyTo" """;
         var header = $"""{columnPrefix}"Start" """;
-        var wire = $"(CASE WHEN {address} IS NULL THEN {header} ELSE substr({header}, {PostgresRootAdmission.HeldOperatorPrefix.Length + 1}) END)";
-        var payload = $"substr({wire}, {PostgresRootAdmission.OperatorPrefix.Length + 1})";
+        var wire = $"(CASE WHEN {address} IS NULL THEN {header} ELSE substr({header}, {OperatorEnvelope.HeldPrefix.Length + 1}) END)";
+        var payload = $"substr({wire}, {OperatorEnvelope.Prefix.Length + 1})";
         var recover = recovery ? $"""
-            OR ({columnPrefix}"Kind" = '{Kinds.Recover}' AND {address} IS NULL AND {wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*')
+            OR ({columnPrefix}"Kind" = '{Kinds.Recover}' AND {address} IS NULL AND {wire} GLOB '{OperatorEnvelope.Prefix}*')
             """ : "";
         return $"""
         {columnPrefix}"Id" >= 'operator/' AND {columnPrefix}"Id" < 'operator0'
-        AND ({address} IS NULL OR {header} GLOB '{PostgresRootAdmission.HeldOperatorPrefix}*')
+        AND ({address} IS NULL OR {header} GLOB '{OperatorEnvelope.HeldPrefix}*')
         AND (({columnPrefix}"Kind" = '{Kinds.Terminate}' AND
-                ({wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*' OR {wire} GLOB '{PostgresRootAdmission.TerminateThenDeletePrefix}*'))
+                ({wire} GLOB '{OperatorEnvelope.Prefix}*' OR {wire} GLOB '{OperatorEnvelope.TerminateThenDeletePrefix}*'))
             OR ({columnPrefix}"Kind" = '{Kinds.Delete}' AND
-                {wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*'){recover})
+                {wire} GLOB '{OperatorEnvelope.Prefix}*'){recover})
         AND json_valid({payload})
         """;
     }
 
-    internal static Task<bool> SqliteHeldOperatorCapacityReachedAsync(KernelDb db, string actor, int partition, CancellationToken token) =>
+    internal static Task<bool> SqliteHeldOperatorCapacityReachedAsync(KernelDb db, string actor, int partition, int limit, CancellationToken token) =>
         db.Database.SqlQuery<bool>(WithSqliteOperatorPredicate($"""
             SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                AND (/*supported-operator*/) LIMIT 1 OFFSET {PostgresRootAdmission.HeldReplyLimit - 1}) AS "Value"
+                AND (/*supported-operator*/) LIMIT 1 OFFSET {limit - 1}) AS "Value"
             """)).SingleAsync(token);
 
     private static FormattableString WithSqliteOperatorPredicate(FormattableString sql) =>

@@ -98,6 +98,22 @@ internal static class RootAdmissionWire
         return (prefix + DurableKeyJson.Write(header), storedPayload, escapedKind is null ? kind : "input");
     }
 
+    /// <summary>Whether an occurrence is one that admitting <paramref name="operation"/> to this workflow writes.</summary>
+    internal static bool MatchesOccurrence(string reference, string operation, string occurrence,
+        bool keyed = false, string? admittedDigest = null)
+    {
+        if (!FoundationRootCreator.IsGeneratedReference(reference) || operation is null) return false;
+        if (keyed
+            ? !operation.StartsWith("key/", StringComparison.Ordinal) || !FoundationRootCreator.IsGeneratedReference(operation[4..])
+            : !FoundationMetadataLimits.IsOutsideMessageId(operation))
+            return false;
+        var prefix = $"{reference}/{admittedDigest ?? FoundationRootCreator.OperationDigest(operation)}/";
+        if (occurrence.Length != prefix.Length + 32 || !occurrence.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var suffix = occurrence.AsSpan(prefix.Length);
+        // Admission emits a lowercase, unhyphenated version-4 GUID.
+        return suffix[12] == '4' && "89ab".Contains(suffix[16]) && suffix.IndexOfAnyExcept("0123456789abcdef") < 0;
+    }
+
     internal static bool FitsEnvelope(string header, string? payload, string? replyTo = null) =>
         Encoding.UTF8.GetByteCount(header) + (payload is null ? 0L : Encoding.UTF8.GetByteCount(payload)) +
         (replyTo is null ? 0 : Encoding.UTF8.GetByteCount(replyTo)) <= FoundationMetadataLimits.RootContentBytes;

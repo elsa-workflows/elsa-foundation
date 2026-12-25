@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
+using Kernel.Durable;
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
 
@@ -10,70 +11,77 @@ internal sealed partial class SqliteRootAdmission
     internal static async Task<FoundationReadCursor> ReadSelectionCursorAsync(KernelDb db, CancellationToken token) =>
         new(HMACSHA256.HashData(await ReadRootIssuerKeyAsync(db, token), "elsa-preview/journal-cursor/1"u8));
 
-    internal async Task<Contract.Admission> OperateAsync(string tenant, Contract.ActorRef reference, string operation, string kind,
-        string selection, long? due, TimeSpan? keepFor, CancellationToken token, bool thenDelete = false,
-        HeldRootRequest? reply = null, RootAdmissionPressure.Attempt? reserved = null, bool retryFailedDelivery = false)
-    {
-        if (!FoundationRootCreator.IsGeneratedReference(reference.Id) || !FoundationMetadataLimits.IsOutsideMessageId(operation) ||
-            kind is not (Kinds.Terminate or Kinds.Delete or Kinds.Recover) || thenDelete && kind != Kinds.Terminate)
-            return new(Contract.AdmissionOutcome.Refused);
-        var windows = OperatorWindows(deduplicationWindow, keepFor);
-        var deletion = kind == Kinds.Delete;
-        var recover = kind == Kinds.Recover;
-        if (recover && (due is not null || reply is not null))
-            return new(Contract.AdmissionOutcome.Refused);
-        var replyAddress = reply?.Address;
-        if (reply is not null && (!reply.IsOpen || reply.Tenant != tenant || due is not null ||
-            !PostgresRootAdmission.ValidOperatorReply(replyAddress!, reply.Caller.Deadline)))
-            return new(Contract.AdmissionOutcome.Refused);
-        using var localAttempt = reserved is not null ? null : pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
-        var attempt = reserved ?? localAttempt;
-        return await WriteAsync<Contract.Admission>(async (db, now, ct) =>
-        {
-            if (retryFailedDelivery && (!recover)) return new(Contract.AdmissionOutcome.Refused);
-            var cursor = await ReadSelectionCursorAsync(db, ct);
-            var terminal = deletion ? RootSelection.OpenTerminal(cursor, selection, tenant, reference.Id) : null;
-            var park = terminal is null ? RootSelection.OpenPark(cursor, selection, tenant, reference.Id) : null;
-            if (park is not { Revision: > 0, At: > 0 } && (recover || (deletion ? terminal is not { Revision: > 0 }
-                : !RootSelection.MatchesRunning(cursor, selection, tenant, reference.Id))))
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
-            var target = await ReadTargetAsync(db, tenant, reference.Id, ct);
-            if (target is null)
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
-            if (reply is not null && reply.Caller.Deadline <= now)
-                throw new PostgresRootAdmission.OperatorReplyExpired();
-            var digest = PostgresRootAdmission.OperatorDigest(operation, retryFailedDelivery ? park : null);
-            var prior = await db.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "elsa_engine_operator_receipt"
-                WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND "Until" >= {now}
-                """).SingleOrDefaultAsync(ct);
-            if (prior == reference.Id) return new(Contract.AdmissionOutcome.Duplicate, reference);
-            var eligible = park is not null ? await MatchesParkAsync(db, tenant, reference.Id, target, park, ct)
-                : terminal is not null ? target.Terminal && await MatchesTerminalAsync(db, tenant, reference.Id, target, terminal, ct)
-                : target.Status == (int)InstanceStatus.Running ||
-                    thenDelete && target.Terminal && await MatchesTerminalAsync(db, tenant, reference.Id, target, null, ct);
-            var failed = retryFailedDelivery && eligible && prior is null
-                ? await EfStore.ReadFailedParkDeliveryAsync(db, tenant, reference.Id, park!, ct) : null;
-            if (prior is not null || !eligible || retryFailedDelivery && failed is null)
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
-            attempt?.RequireCapacity();
-            if (reply is not null && await EfStore.SqliteHeldOperatorCapacityReachedAsync(db, target.Actor, target.Partition, ct))
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy);
-            attempt?.Require(target.Partition);
+    /// <summary>Admits an operator command, or returns null when its caller stopped waiting first.</summary>
+    internal Task<Contract.Admission?> OperateAsync(OperatorCommandRequest command, CancellationToken token,
+        RootAdmissionPressure.Attempt? reserved = null) =>
+        new OperatorAdmission(new OperatorStore(this), deduplicationWindow, pressure).AdmitAsync(command, token, reserved);
 
-            var until = checked(now + windows.ReceiptMs);
-            RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
+    // SQLite has one writer. An attempt that writes holds the store from its first read, so nothing here locks. A busy node only reads.
+    private sealed class OperatorStore(SqliteRootAdmission admission) : IOperatorStore
+    {
+        public Task<T> RunAsync<T>(Func<IOperatorTransaction, CancellationToken, Task<T>> work, bool readOnly,
+            CancellationToken token) =>
+            admission.InAdmissionTransactionAsync(async (db, ct) =>
+                await work(new OperatorTransaction(db, await SqliteRootAdmission.ReadClockAsync(db, ct)), ct), token, readOnly: readOnly);
+    }
+
+    private sealed class OperatorTransaction(KernelDb db, long now) : IOperatorTransaction
+    {
+        public Task<long> ReadClockAsync(CancellationToken token) => Task.FromResult(now);
+
+        public Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token) =>
+            SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+
+        public Task<CreationAddress?> FindRootAsync(string tenant, string reference, bool exclusive, CancellationToken token) =>
+            db.Database.SqlQuery<CreationAddress>($"""
+                SELECT "Actor" AS "Id", "Creation" FROM "elsa_engine_root"
+                WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
+                """).SingleOrDefaultAsync(token);
+
+        public async Task<OperatorTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference,
+            CancellationToken token) =>
+            (await db.Database.SqlQuery<OperatorTargetRow>($"""
+                SELECT "Status", "Suspended", "TerminalRevision", "TerminalAt",
+                    "ParkRevision", "ParkAt",
+                    "ParkClearing" IS NOT NULL AS "Clearing"
+                FROM "elsa_engine_actor"
+                WHERE "Id" = {root.Id} AND "Partition" = {new InstanceRef(root.Id).Partition}
+                    AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
+                """).SingleOrDefaultAsync(token))?.Read();
+
+        public Task<bool> LockPendingCreatorAsync(string reference, CancellationToken token) =>
+            db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" b
+                    JOIN "elsa_engine_message" m ON m."Id" = b."Creator" AND m."InboxScope" = 0 AND m."Target" = b."Actor" AND m."Partition" = b."Partition"
+                    WHERE b."Reference" = {reference} AND NOT m."Done") AS "Value"
+                """).SingleAsync(token);
+
+        public Task<string?> ReadReceiptAsync(string tenant, string digest, bool liveOnly, CancellationToken token) =>
+            db.Database.SqlQuery<string>($"""
+                SELECT "Reference" AS "Value" FROM "elsa_engine_operator_receipt"
+                WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND (NOT {liveOnly} OR "Until" >= {now})
+                """).SingleOrDefaultAsync(token);
+
+        public async Task<string?> ReadFailedDeliveryAsync(string tenant, string reference, FoundationParkMark park, CancellationToken token) =>
+            (await EfStore.ReadFailedParkDeliveryAsync(db, tenant, reference, park, token))?.Proof;
+
+        public Task<bool> HasHeldCallersAsync(CreationAddress root, int limit, CancellationToken token) =>
+            EfStore.SqliteHeldOperatorCapacityReachedAsync(db, root.Id, new InstanceRef(root.Id).Partition, limit, token);
+
+        public async Task<long?> TryWriteReceiptAsync(string tenant, string digest, string reference, long windowMs, CancellationToken token)
+        {
+            var until = checked(now + windowMs);
+            return await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "elsa_engine_operator_receipt" ("Tenant", "Operation", "Reference", "Until")
-                VALUES ({tenant}, {digest}, {reference.Id}, {until})
+                VALUES ({tenant}, {digest}, {reference}, {until})
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
-                """, ct));
-            var (id, header) = PostgresRootAdmission.EncodeOperator(reference.Id, operation, digest, 1, kind, due,
-                terminal, thenDelete: thenDelete, replyAddress: replyAddress,
-                park: park, window: park is null ? null : windows.ParkMs, failedDeliveryProof: failed?.Proof);
-            await EnqueueAsync(db, target.Actor, target.Partition, id, InboxKey.FoundationOccurrenceScope, kind,
-                header, null, due, until, replyTo: replyAddress, token: ct);
-            return new(Contract.AdmissionOutcome.Accepted, reference);
-        }, token, attempt);
+                WHERE "Until" < {now}
+                """, token) == 1 ? until : null;
+        }
+
+        public Task EnqueueAsync(OperatorRow row, CancellationToken token) =>
+            SqliteRootAdmission.EnqueueAsync(db, row.Target, row.Partition, row.Id, InboxKey.FoundationOccurrenceScope, row.Kind, row.Header,
+                payload: null, row.Due, row.KeepUntil, row.ReplyTo, token);
     }
 
     internal async ValueTask<Contract.ActorStatus?> ReadOperatorStatusAsync(string tenant, string reference, CancellationToken token)
@@ -89,35 +97,4 @@ internal sealed partial class SqliteRootAdmission
             """).SingleOrDefaultAsync(token);
         return (Contract.ActorStatus?)result;
     }
-
-    internal async Task<Contract.Admission?> OperateHeldAsync(Contract.ActorRef reference, string kind, Contract.OperatorCommand command,
-        HeldRootRequest request, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
-    {
-        try
-        {
-            return await OperateAsync(request.Tenant, reference, request.Caller.Id, kind, command.Selection!, null, request.KeepFor,
-                token, thenDelete: command.ThenDelete, reply: request, reserved: reserved);
-        }
-        catch (PostgresRootAdmission.OperatorReplyExpired) { return null; }
-    }
-
-    private static Task<bool> MatchesParkAsync(KernelDb db, string tenant, string reference, Target target, FoundationParkMark park,
-        CancellationToken token) => db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor"
-                WHERE "Id" = {target.Actor} AND "Partition" = {target.Partition} AND NOT "Retired"
-                    AND "Tenant" = {tenant} AND "Reference" = {reference}
-                    AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkAt" = {park.At}
-                    AND "ParkRevision" = {park.Revision} AND "ParkClearing" IS NULL
-                    AND "TerminalRevision" IS NULL AND "TerminalAt" IS NULL) AS "Value"
-            """).SingleAsync(token);
-
-    private static Task<bool> MatchesTerminalAsync(KernelDb db, string tenant, string reference, Target target, FoundationTerminalStamp? mark,
-        CancellationToken token) => db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor"
-                WHERE "Id" = {target.Actor} AND "Partition" = {target.Partition} AND NOT "Retired"
-                    AND "Tenant" = {tenant} AND "Reference" = {reference}
-                    AND "ParkAt" IS NULL AND "TerminalRevision" IS NOT NULL AND "TerminalAt" IS NOT NULL
-                    AND ({mark?.Revision} IS NULL OR
-                        "TerminalRevision" = {mark?.Revision} AND "TerminalAt" = {mark?.At})) AS "Value"
-            """).SingleAsync(token);
 }

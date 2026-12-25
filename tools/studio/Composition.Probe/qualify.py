@@ -34,7 +34,6 @@ def qualify(args):
             ("actualReferenceWeb", journeys.actual_reference_web),
             ("coldAuthorization", journeys.cold_authorization),
             ("queryPermissionAndSuppression", journeys.policies),
-            ("themeRestart", journeys.theme_restart),
             ("missingAssetControl", journeys.missing_asset_control),
         ]
         for label, execute in steps:

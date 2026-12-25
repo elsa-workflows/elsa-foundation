@@ -31,7 +31,7 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
         {
             cancellationToken.ThrowIfCancellationRequested();
             return target is Contract.Target.Ref exact && Authorizes(scope, exact.Actor, kind)
-                ? await OperateAsync(scope, exact.Actor, id, kind, payload, options, cancellationToken)
+                ? (await OperateAsync(scope, exact.Actor, id, kind, payload, options, cancellationToken))!
                 : new(Contract.AdmissionOutcome.Refused);
         }
         if (target is Contract.Target.Start start)
@@ -81,8 +81,9 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             _ => null
         })?.Invoke(scope, actor) == true;
 
-    private async ValueTask<Contract.Admission> OperateAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
-        string kind, string? payload, Contract.AddOptions? options, CancellationToken token, PostgresRootAdmission.OperatorReply? reply = null)
+    /// <summary>Null when the caller stopped waiting before the command was admitted.</summary>
+    private async Task<Contract.Admission?> OperateAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
+        string kind, string? payload, Contract.AddOptions? options, CancellationToken token, HeldReply? reply = null)
     {
         if (!FoundationMetadataLimits.IsOutsideMessageId(id) || payload is null || payload.Length > 2_048)
             return new(Contract.AdmissionOutcome.Refused);
@@ -99,32 +100,16 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             return new(Contract.AdmissionOutcome.Refused);
         if (command.Selection is not { Length: > 0 } selection)
             return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
-        PostgresRootAdmission.Receipt? receipt;
-        try
+        return await admission.OperateAsync(new(scope.Tenant, actor.Id, id, kind, selection)
         {
-            receipt = await admission.AdmitRootOperatorAsync(scope.Tenant, actor.Id, id, kind,
-                options?.DueAt, options?.KeepFor, token, selection, command.ThenDelete, reply: reply,
-                retryFailedDelivery: command.Mode == Contract.RecoverMode.Retry);
-        }
-        catch (PostgresRootAdmission.OperatorReplyCapacity)
-        {
-            return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy);
-        }
-        return receipt switch
-        {
-            { Duplicate: true } => new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(receipt.Reference)),
-            { Duplicate: false } => new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(receipt.Reference)),
-            _ => new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection)
-        };
+            Due = options?.DueAt, KeepFor = options?.KeepFor, ThenDelete = command.ThenDelete, Reply = reply,
+            RetryFailedDelivery = command.Mode == Contract.RecoverMode.Retry
+        }, token);
     }
 
-    internal async Task<Contract.Admission?> AdmitHeldOperatorAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
-        string kind, string? payload, Contract.AddOptions? add, HeldRootRequest caller, CancellationToken token)
-    {
-        var route = new PostgresRootAdmission.OperatorReply(caller.Address, caller.Caller.Deadline);
-        try { return await OperateAsync(scope, actor, id, kind, payload, add, token, route); }
-        catch (PostgresRootAdmission.OperatorReplyExpired) { return null; }
-    }
+    internal Task<Contract.Admission?> AdmitHeldOperatorAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
+        string kind, string? payload, Contract.AddOptions? add, HeldRootRequest caller, CancellationToken token) =>
+        OperateAsync(scope, actor, id, kind, payload, add, token, new(caller.Address, caller.Caller.Deadline));
 
     public async ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
         string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
@@ -151,20 +136,20 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
         var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var initialWait = Remaining();
         if (initialWait <= int.MaxValue) lifetime.CancelAfter(TimeSpan.FromMilliseconds(initialWait));
-        var route = new PostgresRootAdmission.OperatorReply(open.ReplyAddress(host.Node), open.Deadline);
-        var admissionTask = OperateAsync(scope, exact.Actor, id, kind, payload, add, lifetime.Token, route).AsTask();
+        var route = new HeldReply(open.ReplyAddress(host.Node), open.Deadline);
+        var admissionTask = OperateAsync(scope, exact.Actor, id, kind, payload, add, lifetime.Token, route);
         var admitted = false;
         try
         {
             await WaitUntilDeadlineAsync(Task.WhenAny(admissionTask, completion));
             if (completion.IsCompleted)
             {
-                admitted = admissionTask.IsCompletedSuccessfully && admissionTask.Result.Outcome == Contract.AdmissionOutcome.Accepted;
+                admitted = admissionTask.IsCompletedSuccessfully && admissionTask.Result?.Outcome == Contract.AdmissionOutcome.Accepted;
                 return await PresentAsync(await completion);
             }
             if (!admissionTask.IsCompleted) return await TimeoutAsync();
 
-            var accepted = await admissionTask;
+            if (await admissionTask is not { } accepted) return await TimeoutAsync();
             admitted = accepted.Outcome == Contract.AdmissionOutcome.Accepted;
             if (Remaining() == 0) return await TimeoutAsync();
             if (accepted.Outcome == Contract.AdmissionOutcome.Duplicate) return new(null, null, Error: "repeat");
@@ -181,10 +166,6 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             return completion.IsCompleted ? await PresentAsync(await completion) : await TimeoutAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            return await TimeoutAsync();
-        }
-        catch (PostgresRootAdmission.OperatorReplyExpired)
         {
             return await TimeoutAsync();
         }
