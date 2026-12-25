@@ -236,6 +236,15 @@ internal static partial class KernelAuthoredEventChecks
                 "charging a definitively failed trial clears its reservation exactly once");
             await tx.CommitAsync(token);
         }
+        await using (var db = open())
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(token);
+            await LockAsync(db);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var last = RootPublicEventTicket.Decode(await ReadTicketAsync(db));
+            Check(await last.ReserveAsync(engine, trialEpoch, token) && await last.RequeueAsync(db, engine, trialEpoch, token) &&
+                (await ReadTicketAsync(db)).Seq > last.Sequence, "a ticket that is the last message gets a new sequence too");
+        }
         var rolledBack = await PageAsync(commit: false);
         Check(await CountDeliveriesAsync() == 0, "rolling back a physical page leaves no split delivery");
         var first = await PageAsync();

@@ -200,9 +200,9 @@ internal static partial class KernelAuthoredEventChecks
         var sequence = initialSequence + (authored ? 2 : 0);
         var latestPageTicket = sequence;
         var count = 0;
-        var page = new HashSet<string>(StringComparer.Ordinal);
+        var page = new Dictionary<string, string>(StringComparer.Ordinal);
         var deliveries = db.Messages.Where(row => row.Kind == Kinds.Event).OrderBy(row => row.Seq)
-            .Select(row => new { row.Id, row.InboxScope, row.Seq, row.Done }).AsAsyncEnumerable();
+            .Select(row => new { row.Target, row.Id, row.InboxScope, row.Seq, row.Done }).AsAsyncEnumerable();
         await foreach (var delivery in deliveries.WithCancellation(token))
         {
             Sb7Require(count < Sb7Waits, "the broadcast produced more than 100,000 Event inbox rows");
@@ -210,11 +210,16 @@ internal static partial class KernelAuthoredEventChecks
             {
                 if (count != 0) latestPageTicket = ++sequence;
                 Sb7Require(page.Count == 0, $"the page before delivery {count + 1} misses a wait");
-                page.UnionWith(Enumerable.Range(count, Math.Min(Sb7Page, Sb7Waits - count)).Select(index => RootAdmissionWire.PublicEventOccurrence(
-                    recipients[index / Sb7WaitsPerActor].Reference, publication.Occurrence, eventId, Sb7Names[index % Sb7WaitsPerActor])));
+                foreach (var index in Enumerable.Range(count, Math.Min(Sb7Page, Sb7Waits - count)))
+                {
+                    var recipient = recipients[index / Sb7WaitsPerActor];
+                    page.Add(RootAdmissionWire.PublicEventOccurrence(recipient.Reference, publication.Occurrence, eventId, Sb7Names[index % Sb7WaitsPerActor]),
+                        recipient.Id);
+                }
             }
             Sb7Require(delivery.Seq == ++sequence, $"delivery {count + 1} breaks the exact {Sb7Page}-delivery page order");
-            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.FoundationOccurrenceScope && page.Remove(delivery.Id) && receipts.Remove(delivery.Id),
+            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.FoundationOccurrenceScope && page.Remove(delivery.Id, out var target) && delivery.Target == target &&
+                receipts.Remove(delivery.Id),
                 $"delivery {count + 1} must consume the receipt of a wait of its page");
             count++;
         }

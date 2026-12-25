@@ -124,9 +124,12 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
     /// <summary>Puts the ticket behind all other messages for the next page. The event itself is stored by then, so the ticket no longer carries it.</summary>
     internal async Task<bool> RequeueAsync(KernelDb db, ActorFoundationDbContext engine, long epoch, CancellationToken token)
     {
-        // A database that numbers the rows itself gives a number only to a new one.
+        // PostgreSQL numbers a new row itself. For SQLite it is numbered here, while the old row still has its number.
+        var next = (this with { Initial = false, Payload = default }).NewMessage();
+        await EngineDialect.For(db).NumberAsync(engine, [next], token);
         if (await Pending(engine).Where(row => row.Trial == epoch).ExecuteDeleteAsync(token) != 1) return false;
-        await MessageWriter.SaveAsync(db, engine, [(this with { Initial = false, Payload = default }).NewMessage()], token);
+        engine.Add(next);
+        await engine.SaveChangesAsync(token);
         return true;
     }
 

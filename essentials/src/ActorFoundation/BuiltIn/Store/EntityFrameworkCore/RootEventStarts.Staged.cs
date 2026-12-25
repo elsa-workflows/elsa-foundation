@@ -49,7 +49,8 @@ internal static partial class RootEventStarts
         var payload = RootAdmissionWire.DecodePayload(publication.Payload, publication.PayloadEscaped) is { } text ? DurableKeyJson.Write(text) : null;
         long shared = Encoding.UTF8.GetByteCount(eventId) + (payload is null ? 0 : Encoding.UTF8.GetByteCount(payload)) + StartOverheadBytes;
         var (staged, complete) = await BoundedPage.ReadAsync(engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == publication.Occurrence)
-                .OrderBy(row => row.Slot).ThenBy(row => row.Node), row => ActorFoundationDbContext.ByteCount(row.Authority) + shared,
+                .OrderBy(row => row.Slot).ThenBy(row => row.Node)
+                .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = ActorFoundationDbContext.ByteCount(row.Authority) + shared }),
             InMemoryStore.ParkPageLimit, ParkRecoveryCredit.LimitBytes, token);
         engine.AddRange(staged.Select(row => new EventStartTargetEntity
         {

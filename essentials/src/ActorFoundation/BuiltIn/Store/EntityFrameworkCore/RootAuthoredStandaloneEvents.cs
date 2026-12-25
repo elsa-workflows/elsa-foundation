@@ -66,9 +66,12 @@ internal static class RootAuthoredStandaloneEvents
         await using var engine = EngineDialect.For(db).Open(db);
         var pending = engine.Set<AuthoredEventTransferEntity>().AsNoTracking()
             .Where(row => row.CommittedAt >= time && (row.CommittedAt != time || string.Compare(row.Occurrence, occurrence) > 0))
-            .OrderBy(row => row.CommittedAt).ThenBy(row => row.Occurrence);
-        var page = await BoundedPage.ReadAsync(pending, row => ActorFoundationDbContext.ByteCount(row.Payload ?? "") + (long)EventOverheadBytes, PageSize,
-            FoundationMetadataLimits.MessageContentBytes, token);
+            .OrderBy(row => row.CommittedAt).ThenBy(row => row.Occurrence)
+            .Select(row => new SizedRow<AuthoredEventTransferEntity>
+            {
+                Row = row, Bytes = ActorFoundationDbContext.ByteCount(row.Payload ?? "") + (long)EventOverheadBytes
+            });
+        var page = await BoundedPage.ReadAsync(pending, PageSize, FoundationMetadataLimits.MessageContentBytes, token);
         return page.Rows.Select(row =>
         {
             if (row.Fingerprint != Fingerprint(scope.Tenant, row.Occurrence, row.Publisher, row.Partition, row.EventName,

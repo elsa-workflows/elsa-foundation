@@ -92,8 +92,10 @@ internal static partial class RootEventStarts
         engine.Set<EventStartTargetEntity>().AsNoTracking().Where(row => row.Tenant == tenant && row.Reference == null);
 
     private static async Task<List<EventStartTargetEntity>> ReadPageAsync(IQueryable<EventStartTargetEntity> ordered, int limit, CancellationToken token) =>
-        (await BoundedPage.ReadAsync(ordered, row => (long)ActorFoundationDbContext.ByteCount(row.Authority!) + ActorFoundationDbContext.ByteCount(row.Payload ?? ""),
-            limit, FoundationMetadataLimits.MessageContentBytes, token)).Rows;
+        (await BoundedPage.ReadAsync(ordered.Select(row => new SizedRow<EventStartTargetEntity>
+        {
+            Row = row, Bytes = (long)ActorFoundationDbContext.ByteCount(row.Authority!) + ActorFoundationDbContext.ByteCount(row.Payload ?? "")
+        }), limit, FoundationMetadataLimits.MessageContentBytes, token)).Rows;
 
     /// <summary>Whether the workflow that a settled start names was born with it. Unlike the receipt of an ordinary start, that never expires.</summary>
     private static Task<bool> HasBirthAsync(ActorFoundationDbContext engine, EventStartTargetEntity row, CancellationToken token) =>
