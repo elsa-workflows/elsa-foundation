@@ -10,10 +10,10 @@ export interface StudioEditorPanel {
 }
 
 export interface StudioEditorWorkspaceHandle {
-  /** Call it when the user selects something on the canvas. A phone shows its properties; a wider window leaves a collapsed panel alone. */
-  inspectSelection(): void;
-  /** Opens the right panel, also when the user collapsed it. */
-  showInspector(): void;
+  /** For a selection with the pointer. A phone shows the right panel; a wider window leaves a collapsed one alone. */
+  revealInspector(): void;
+  /** For a selection with the keyboard, or from a list of issues. Opens the right panel and moves the focus to its first field, or to the first invalid one. */
+  focusInspector(): void;
 }
 
 export interface StudioEditorWorkspaceProps {
@@ -49,13 +49,29 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     containerRef(element);
   }, [containerRef]);
   const opener = useRef<Element | null>(null);
+  /** Returns to the control that led to the panel, if it is still there. */
+  const focusOpener = () => {
+    const target = opener.current;
+    if (!(target instanceof HTMLElement) || target === document.body || !target.isConnected) return false;
+    target.focus();
+    return true;
+  };
   const openSheet = (side: StudioSidePanel) => {
     opener.current = document.activeElement;
     setSheet(side);
   };
   useImperativeHandle(ref, () => ({
-    inspectSelection: () => openSheet("inspector"),
-    showInspector: () => { openSheet("inspector"); setInspectorCollapsed(false); }
+    revealInspector: () => openSheet("inspector"),
+    focusInspector: () => {
+      openSheet("inspector");
+      setInspectorCollapsed(false);
+      // The new selection is on screen in the next frame.
+      requestAnimationFrame(() => {
+        const content = workspace.current?.querySelector('[data-studio-side-panel="inspector"] > .studio-editor-panel-content');
+        const target = ["[aria-invalid='true']", ":is(input, select, textarea, [contenteditable='true'])", "button"].map(selector => content?.querySelector<HTMLElement>(`${selector}:not(:disabled)`)).find(Boolean);
+        target?.focus();
+      });
+    }
   }), [setInspectorCollapsed]);
 
   // A window that becomes narrow keeps the panel open in which the user is working.
@@ -77,15 +93,15 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     }
     const focused = document.activeElement;
     if (focused !== document.body && !focused?.closest("[data-studio-side-panel]")) return;
-    const target = opener.current;
-    (target instanceof HTMLElement && target !== document.body && target.isConnected ? target : bar.querySelector<HTMLElement>(`[data-side="${closed}"]`))?.focus();
+    if (!focusOpener()) bar.querySelector<HTMLElement>(`[data-side="${closed}"]`)?.focus();
   }, [phoneWidth, sheet]);
 
   const panel = (side: StudioSidePanel, { title, content }: StudioEditorPanel) => <aside aria-label={title} data-studio-side-panel={side}
     onKeyDown={event => {
-      if (!phoneWidth || !isUnusedEscape(event)) return;
+      if (maximizedSidePanel || !isUnusedEscape(event)) return;
       event.preventDefault();
-      setSheet(null);
+      if (phoneWidth) setSheet(null);
+      else if (side === "inspector") focusOpener();
     }}>
     <header>
       <h3>{title}</h3>

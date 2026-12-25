@@ -155,6 +155,42 @@ test("opens the controls and the properties as sheets on a phone", async ({ page
   }
 });
 
+test("keeps the selected field in view when a panel opens over a full canvas", async ({ page }) => {
+  await page.setViewportSize(phone);
+  await page.goto("/form-designer.html");
+  await createForm(page, "Purchase request");
+  await showFormControls(page);
+  for (let index = 0; index < 4; index++) await addField(page, "Text input");
+  await showFormCanvas(page);
+  await page.getByRole("button", { name: "Form properties", exact: true }).or(page.getByRole("button", { name: "Field properties", exact: true })).click();
+  await expect(page.getByRole("button", { name: "Select Text field 4" })).toBeInViewport();
+});
+
+for (const [size, viewport] of Object.entries({ desktop, phone })) {
+  test(`keeps the keyboard at the field on a ${size}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/form-designer.html");
+    await createForm(page, "Purchase request");
+    await showFormControls(page);
+    for (let index = 0; index < 3; index++) await addField(page, "Text input");
+    await showFormCanvas(page);
+    const label = page.getByRole("textbox", { name: "Label", exact: true });
+    const second = page.getByRole("button", { name: "Select Text field 2" });
+    await second.press("Enter");
+    await expect(label).toBeFocused();
+    await expect(label).toHaveValue("Text field 2");
+    await label.press("Escape");
+    await expect(second).toBeFocused();
+
+    const up = page.getByRole("button", { name: "Move Text field 2 up" });
+    await up.press("Enter");
+    await expect(up).toBeFocused();
+    await expect(up).toBeDisabled();
+    await page.getByRole("button", { name: "Remove Text field 1" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Select Text field 3" })).toBeFocused();
+  });
+}
+
 test("offers the properties that fit the type of the field", async ({ page }, testInfo) => {
   await page.setViewportSize(desktop);
   await page.goto("/form-designer.html");
@@ -184,9 +220,12 @@ test("leads from the list of issues to the field with the problem", async ({ pag
   const issue = page.getByRole("button", { name: "Text field 1: Field key is required." });
   await expect(issue).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath("issues.png") });
+  await page.keyboard.press("Escape");
+  await expect(issue).toBeHidden();
   await page.keyboard.press("Enter");
+  await issue.press("Enter");
   await expect(page.getByRole("button", { name: "Select Text field 1" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("textbox", { name: "Key", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Key", exact: true })).toBeFocused();
 });
 
 test("keeps edits that could not be saved", async ({ page }, testInfo) => {

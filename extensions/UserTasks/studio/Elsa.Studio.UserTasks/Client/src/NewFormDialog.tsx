@@ -32,7 +32,7 @@ export function NewFormDialog({ api, onCreated, onCancel }: { api: ElsaStudioMod
     footer={<StudioDialogFooter onCancel={onCancel} confirmLabel={creating ? "Creating…" : "Create"} confirmDisabled={!name.trim() || !id.trim() || creating} />}>
     {error && !error.field ? <StudioAlert tone="danger">{error.message}</StudioAlert> : null}
     <StudioField label="Name"><input ref={nameInput} value={name} onChange={event => setName(event.target.value)} required maxLength={256} /></StudioField>
-    <StudioField label="Form ID" description="Workflows refer to the form by this ID. It cannot change later." error={error?.field ? error.message : undefined}>
+    <StudioField label="Form ID" description="Workflows refer to the form by this ID. It cannot change later." error={error?.field ? error.message : name.trim() && !id.trim() ? "Enter an ID." : undefined}>
       <input value={id} onChange={event => { setChosenId(event.target.value); setError(null); }} required maxLength={256} />
     </StudioField>
     <StudioField label="Description"><textarea value={description} onChange={event => setDescription(event.target.value)} maxLength={2000} /></StudioField>

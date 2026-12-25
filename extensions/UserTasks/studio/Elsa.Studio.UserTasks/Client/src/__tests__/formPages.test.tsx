@@ -189,12 +189,15 @@ describe("the form editor", () => {
     await vi.waitFor(() => expect(field("Name")?.value).toBe("Changed elsewhere"));
   });
 
-  it("publishes the form without what the user tried in the preview", async () => {
+  it("publishes the form without what the user tried in the preview, and only when it changed", async () => {
     await open();
+    await click("Publish");
+    expect(server.post).not.toHaveBeenCalled();
+    await enter(field("Name")!, "Purchase order");
     await click("Preview");
     await enter(container.querySelector<HTMLInputElement>("[aria-label='Recipient preview'] input")!, "preview only");
     await click("Publish");
-    expect(requests("publish")).toEqual([{ revision: 0, form: formOf("purchase", "Purchase", [text("Note")]) }]);
+    expect(requests("publish")).toEqual([{ revision: 0, form: formOf("purchase", "Purchase order", [text("Note")]) }]);
     expect(server.notify).toHaveBeenCalledWith(expect.objectContaining({ title: "Form published" }));
     expect(container.querySelector("header")!.textContent).toContain("Version 2 is live");
   });
@@ -323,6 +326,7 @@ describe("the form editor", () => {
     it("says nothing about a publication that ends in the background", async () => {
       server.add(published(formOf("purchase", "Purchase")));
       await show(true);
+      await enter(field("Name")!, "Purchase order");
       let finish!: () => void;
       const store = server.post.getMockImplementation()!;
       server.post.mockImplementationOnce(async (path, body) => { await new Promise<void>(resolve => { finish = resolve; }); return store(path, body); });

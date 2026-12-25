@@ -49,7 +49,14 @@ export interface StudioEditorPageProps {
   /** Leave it out for a user who may only look. */
   save?: StudioEditorSaveState;
   /** Publishes or finishes the item. While there are issues it shows those instead. */
-  primaryAction?: { label: string; busyLabel: string; busy: boolean; onAction(): void };
+  primaryAction?: {
+    label: string;
+    busyLabel: string;
+    busy: boolean;
+    /** Why the action can't run now, such as "There are no changes to publish." */
+    disabledReason?: string;
+    onAction(): void;
+  };
   /** The less used actions on the whole item. */
   menu?: OverflowMenuItem[];
   loading?: boolean;
@@ -82,8 +89,10 @@ export function StudioEditorPage({
   const issueList = useRef<HTMLUListElement>(null);
   const failure = `The ${subject} could not be loaded`;
 
+  const disabledReason = issues?.length ? undefined : primaryAction?.disabledReason;
+
   const runPrimaryAction = () => {
-    if (!primaryAction || primaryAction.busy) return;
+    if (!primaryAction || primaryAction.busy || disabledReason) return;
     if (!issues?.length) { primaryAction.onAction(); return; }
     setIssuesOpen(true);
     requestAnimationFrame(() => issueList.current?.querySelector("button")?.focus());
@@ -100,7 +109,7 @@ export function StudioEditorPage({
       </div>
       <div className="studio-page-actions">
         {save?.state === "unsaved" && save.onSave ? <StudioButton onClick={save.onSave}>Save</StudioButton> : null}
-        {primaryAction ? <StudioButton variant="primary" aria-disabled={primaryAction.busy} onClick={runPrimaryAction}>
+        {primaryAction ? <StudioButton variant="primary" aria-disabled={primaryAction.busy || Boolean(disabledReason)} aria-description={disabledReason} title={disabledReason} onClick={runPrimaryAction}>
           {primaryAction.busy ? primaryAction.busyLabel : primaryAction.label}
         </StudioButton> : null}
         {menu.length ? <OverflowMenu items={menu} ariaLabel={`More ${subject} actions`} /> : null}
@@ -122,7 +131,11 @@ export function StudioEditorPage({
         {views.map((view, index) => <StudioTabPanel key={view.id} baseId={tabsId} index={index} hidden={view.id !== activeView} className="studio-editor-view">
           {visited.has(view.id) ? view.content : null}
         </StudioTabPanel>)}
-        {issues ? <footer className="studio-editor-status-bar">
+        {issues ? <footer className="studio-editor-status-bar" onKeyDown={event => {
+          if (event.key !== "Escape" || !issuesOpen) return;
+          setIssuesOpen(false);
+          event.currentTarget.querySelector<HTMLElement>("[aria-expanded]")?.focus();
+        }}>
           {issues.length ? <>
             {issuesOpen ? <ul ref={issueList} aria-label="Issues">
               {issues.map(issue => <li key={issue.id}><button type="button" onClick={issue.onSelect}>{issue.message}</button></li>)}

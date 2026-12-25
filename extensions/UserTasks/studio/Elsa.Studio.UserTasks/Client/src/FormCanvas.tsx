@@ -21,7 +21,7 @@ export function FormCanvas({ rows, selectedId, disabled, fieldControls, onSelect
   selectedId?: string;
   disabled: boolean;
   fieldControls: TaskFieldControlSource;
-  onSelect(id: string): void;
+  onSelect(id: string, byKeyboard: boolean): void;
   onMove(from: number, to: number): void;
   onDuplicate(index: number): void;
   onRemove(index: number): void;
@@ -29,6 +29,7 @@ export function FormCanvas({ rows, selectedId, disabled, fieldControls, onSelect
   const lastDragOverId = useRef<string | null>(null);
   const keyboardDrag = useRef(false);
   const keyboardOffset = useRef(0);
+  const list = useRef<HTMLDivElement>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -50,19 +51,28 @@ export function FormCanvas({ rows, selectedId, disabled, fieldControls, onSelect
     if (from >= 0 && to >= 0 && to < rows.length && from !== to) onMove(from, to);
   };
 
+  const remove = (index: number) => {
+    onRemove(index);
+    // The button that had the focus is gone; continue at the field that takes its place.
+    requestAnimationFrame(() => {
+      const fields = list.current?.querySelectorAll<HTMLElement>(".user-task-designer__select-field");
+      fields?.[Math.min(index, fields.length - 1)]?.focus();
+    });
+  };
+
   if (!rows.length) return <div className="user-task-designer__form-surface user-task-designer__empty"><p>Your form is empty.</p><p>Add a control to start building.</p></div>;
   return <DndContext sensors={sensors} collisionDetection={closestCenter}
     onDragStart={({ activatorEvent }) => { resetDrag(); keyboardDrag.current = activatorEvent.type === "keydown"; }}
     onDragOver={({ active, over }) => { lastDragOverId.current = over && over.id !== active.id ? String(over.id) : null; }}
     onDragEnd={onDragEnd} onDragCancel={resetDrag}>
     <SortableContext items={rows.map(row => row.id)} strategy={verticalListSortingStrategy}>
-      <div className="user-task-designer__form-surface user-task-designer__field-list" aria-label="Form fields" role="group" onKeyDownCapture={event => {
+      <div ref={list} className="user-task-designer__form-surface user-task-designer__field-list" aria-label="Form fields" role="group" onKeyDownCapture={event => {
         if (!keyboardDrag.current) return;
         if (event.key === "ArrowUp") keyboardOffset.current--;
         if (event.key === "ArrowDown") keyboardOffset.current++;
       }}>
         {rows.map((row, index) => <FieldCard key={row.id} row={row} index={index} count={rows.length} selected={row.id === selectedId} disabled={disabled} fieldControls={fieldControls}
-          onSelect={() => onSelect(row.id)} onMove={offset => onMove(index, index + offset)} onDuplicate={() => onDuplicate(index)} onRemove={() => onRemove(index)} />)}
+          onSelect={byKeyboard => onSelect(row.id, byKeyboard)} onMove={offset => onMove(index, index + offset)} onDuplicate={() => onDuplicate(index)} onRemove={() => remove(index)} />)}
       </div>
     </SortableContext>
   </DndContext>;
@@ -75,24 +85,30 @@ function FieldCard({ row, index, count, selected, disabled, fieldControls, onSel
   selected: boolean;
   disabled: boolean;
   fieldControls: TaskFieldControlSource;
-  onSelect: () => void;
+  onSelect: (byKeyboard: boolean) => void;
   onMove: (offset: number) => void;
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
   const { attributes, listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled });
-  // The selection can come from the palette or the list of issues, while the field is out of view.
-  useEffect(() => { if (selected) node.current?.scrollIntoView?.({ block: "nearest" }); }, [node, selected]);
+  // The field can be out of view: added from the palette, chosen in the list of issues, moved, or behind a panel that opened.
+  useEffect(() => {
+    const canvas = node.current?.closest(".user-task-designer__canvas-scroll");
+    if (!selected || !canvas) return;
+    const observer = new ResizeObserver(() => node.current?.scrollIntoView({ block: "nearest" }));
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [index, node, selected]);
   const label = row.field.label.trim() || `Field ${index + 1}`;
   return <article ref={setNodeRef} className={`user-task-designer__field${selected ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }}>
     <div className="user-task-designer__field-heading">
       <button type="button" className="user-task-designer__drag-handle" aria-label={`Reorder ${label}`} disabled={disabled} {...attributes} {...listeners}><GripVertical aria-hidden="true" /></button>
-      <button type="button" className="user-task-designer__select-field" aria-label={`Select ${label}`} aria-pressed={selected} onClick={onSelect}>
+      <button type="button" className="user-task-designer__select-field" aria-label={`Select ${label}`} aria-pressed={selected} onClick={event => onSelect(event.detail === 0)}>
         <span>{label}</span><small>{resolveTaskFieldControl(row.field, fieldControls).control?.label ?? row.field.controlId ?? row.field.kind}</small>
       </button>
       <div className="user-task-designer__field-actions" aria-label={`${label} actions`}>
-        <StudioButton variant="ghost" title="Move up" aria-label={`Move ${label} up`} disabled={disabled || index === 0} onClick={() => onMove(-1)}><MoveUp aria-hidden="true" /></StudioButton>
-        <StudioButton variant="ghost" title="Move down" aria-label={`Move ${label} down`} disabled={disabled || index === count - 1} onClick={() => onMove(1)}><MoveDown aria-hidden="true" /></StudioButton>
+        <StudioButton variant="ghost" title="Move up" aria-label={`Move ${label} up`} disabled={disabled} aria-disabled={index === 0} onClick={() => { if (index > 0) onMove(-1); }}><MoveUp aria-hidden="true" /></StudioButton>
+        <StudioButton variant="ghost" title="Move down" aria-label={`Move ${label} down`} disabled={disabled} aria-disabled={index === count - 1} onClick={() => { if (index < count - 1) onMove(1); }}><MoveDown aria-hidden="true" /></StudioButton>
         <StudioButton variant="ghost" title="Duplicate field" aria-label={`Duplicate ${label}`} disabled={disabled || count >= maximumFields} onClick={onDuplicate}><Copy aria-hidden="true" /></StudioButton>
         <StudioButton variant="ghost" title="Remove field" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove}><Trash2 aria-hidden="true" /></StudioButton>
       </div>

@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { createRef, useRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +44,18 @@ describe("StudioEditorPage", () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
+  it("says why the primary action can't run, unless there are issues to show", async () => {
+    const onAction = vi.fn();
+    const primaryAction = { label: "Publish", busyLabel: "Publishing…", busy: false, disabledReason: "There are no changes to publish.", onAction };
+    const { host, update } = mount(page({ primaryAction, issues: [] }));
+    button(host, "Publish").click();
+    expect(onAction).not.toHaveBeenCalled();
+    expect(button(host, "Publish").getAttribute("aria-description")).toBe("There are no changes to publish.");
+    update(page({ primaryAction, issues: [{ id: "control", message: "The control is missing.", onSelect() {} }] }));
+    flushSync(() => button(host, "Publish").click());
+    expect(button(host, "The control is missing.")).toBeTruthy();
+  });
+
   it("mounts a view when it is first opened and keeps its state after that", () => {
     const { host, update } = mount(page({}));
     expect(host.textContent).not.toContain("Source text");
@@ -74,11 +86,11 @@ describe("StudioEditorPage", () => {
   });
 });
 
-describe("StudioEditorWorkspace on a phone (#6383)", () => {
+describe("StudioEditorWorkspace (#6383)", () => {
   function Workspace() {
     const workspace = useRef<StudioEditorWorkspaceHandle>(null);
     return <StudioEditorWorkspace ref={workspace} storageId="test" canvasLabel="Canvas" palette={{ title: "Controls", content: null }} inspector={{ title: "Properties", content: <input aria-label="Label" /> }}>
-      <button onClick={() => workspace.current!.inspectSelection()}>Field</button>
+      <button onClick={() => workspace.current!.revealInspector()}>Field</button>
     </StudioEditorWorkspace>;
   }
   function open(initialWidth: number) {
@@ -113,6 +125,19 @@ describe("StudioEditorWorkspace on a phone (#6383)", () => {
     host.querySelector("input")!.focus();
     flushSync(() => { host.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(workspace.dataset.sheet).toBeUndefined();
+    expect(document.activeElement).toBe(button(host, "Field"));
+  });
+
+  it("moves a keyboard user to the first invalid property, and Escape leads back", async () => {
+    const workspace = createRef<StudioEditorWorkspaceHandle>();
+    const { host } = mount(<StudioEditorWorkspace ref={workspace} storageId="test" canvasLabel="Canvas" palette={{ title: "Controls", content: null }}
+      inspector={{ title: "Properties", content: <><button>Back</button><input aria-label="Label" /><input aria-label="Key" aria-invalid="true" /></> }}><button>Field</button></StudioEditorWorkspace>);
+    button(host, "Field").focus();
+    flushSync(() => workspace.current!.focusInspector());
+    await frame();
+    const key = host.querySelector<HTMLElement>("[aria-label=Key]")!;
+    expect(document.activeElement).toBe(key);
+    key.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(button(host, "Field"));
   });
 

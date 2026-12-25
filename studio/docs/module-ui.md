@@ -273,15 +273,15 @@ export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string;
 | `subject` | What is being edited, in lower case. The page words its messages with it. |
 | `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. |
 | `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. |
-| `primaryAction` | Publishing. While there are `issues` it opens the list of issues instead. |
+| `primaryAction` | Publishing. While there are `issues` it opens the list of issues instead. `disabledReason` says why there is nothing to do. |
 | `issues` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view. |
 | `views` | The tabs. A view is mounted when it is first opened and keeps its state while another one is shown. |
 | `menu` | The less used actions on the whole item. |
 | `loading`, `error`, `onRetry` | Loading the item. Leave the other props out until it is there. |
 | `notice` | Feedback on an action that isn't a save, such as a failed publish. |
 
-On a phone, buttons below the canvas open the panels as a sheet. Give the workspace a `ref` and call `inspectSelection()`
-when the user selects something, so that a phone shows its properties, and `showInspector()` in the `onSelect` of an issue. The
+On a phone, buttons below the canvas open the panels as a sheet. Give the workspace a `ref`: call `revealInspector()` when the
+user selects something with the pointer, and `focusInspector()` when they do so with the keyboard or through an issue. The
 [task form editor](../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows all of it together.
 
 ## Page parts

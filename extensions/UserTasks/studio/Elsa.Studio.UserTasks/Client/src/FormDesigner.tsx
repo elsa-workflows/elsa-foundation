@@ -93,7 +93,7 @@ export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReope
     announce("Form published", "New tasks use this version. Open tasks keep theirs.");
   });
   const discard = async () => {
-    if (!await api.dialogs.confirm({ title: "Discard draft?", message: "This cannot be undone.", confirmLabel: "Discard draft", tone: "danger" })) return;
+    if (!await api.dialogs.confirm({ title: "Discard draft?", message: definition.latestPublished ? `You go back to version ${definition.latestPublished.form.version}. This cannot be undone.` : "This form was never published, so the whole form is removed. This cannot be undone.", confirmLabel: "Discard draft", tone: "danger" })) return;
     await run("discard", "The draft could not be discarded.", async announce => {
       const next = await draft.discard();
       announce("Draft discarded");
@@ -104,8 +104,11 @@ export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReope
   };
 
   const workspace = useRef<StudioEditorWorkspaceHandle>(null);
-  const selectField = (id: string) => { setSelectedId(id); workspace.current?.inspectSelection(); };
-  const openField = (id: string | null) => { setView("designer"); setSelectedId(id); workspace.current?.showInspector(); };
+  const selectField = (id: string, byKeyboard: boolean) => {
+    setSelectedId(id);
+    if (byKeyboard) workspace.current?.focusInspector(); else workspace.current?.revealInspector();
+  };
+  const openField = (id: string | null) => { setView("designer"); setSelectedId(id); workspace.current?.focusInspector(); };
   const issues: StudioEditorIssue[] = [
     ...(unappliedSource ? [{ id: "source", message: "The source has changes that are not applied. Apply or reset them.", onSelect: () => setView("source") }] : []),
     ...(form.name.trim() ? [] : [{ id: "name", message: "The form needs a name.", onSelect: () => openField(null) }]),
@@ -135,13 +138,14 @@ export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReope
       <small>{rows.length} of {maximumFields} fields</small>
     </> }}
     inspector={{ title: selected ? "Field properties" : "Form properties", content: selected ? <>
-      <StudioButton variant="ghost" size="sm" className="user-task-designer__back" onClick={() => setSelectedId(null)}><ArrowLeft size={16} aria-hidden="true" />Form properties</StudioButton>
+      <StudioButton variant="ghost" size="sm" className="user-task-designer__back" onClick={() => openField(null)}><ArrowLeft size={16} aria-hidden="true" />Form properties</StudioButton>
       <FieldProperties key={selected.id} field={selected.field} fields={form.fields} errors={errors[rows.indexOf(selected)]} disabled={locked} fieldControls={fieldControls}
         onChange={field => changeRows(rows.map(row => row.id === selectedId ? { ...row, field } : row))} />
     </> : <FormProperties form={form} disabled={locked} onChange={draft.change} /> }}>
     <div className="user-task-designer__canvas-scroll">
+      {unappliedSource ? <StudioAlert><div className="studio-page-alert"><span>Apply or reset the changes in the source to edit here.</span><StudioButton onClick={() => setView("source")}>Open source</StudioButton></div></StudioAlert> : null}
       <FormCanvas rows={rows} selectedId={selected?.id} disabled={locked} fieldControls={fieldControls} onSelect={selectField}
-        onMove={(from, to) => changeRows(arrayMove(rows, from, to))} onDuplicate={index => insertField(index + 1, duplicateTaskField(rows[index].field, form.fields))} onRemove={removeField} />
+        onMove={(from, to) => { changeRows(arrayMove(rows, from, to)); setSelectedId(rows[from].id); }} onDuplicate={index => insertField(index + 1, duplicateTaskField(rows[index].field, form.fields))} onRemove={removeField} />
     </div>
   </StudioEditorWorkspace>;
 
@@ -149,7 +153,7 @@ export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReope
     breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "Task forms", onClick: () => navigate(formsPath()) }]} current={form.name || "Untitled form"} />}
     status={definition.draft || !live ? <StatusChip>Draft</StatusChip> : <StatusChip tone="success">Published</StatusChip>}
     live={live ? `Version ${live} is live` : "Not published yet"} save={save} menu={canEdit ? menu : undefined}
-    primaryAction={canEdit ? { label: "Publish", busyLabel: "Publishing…", busy: busy === "publish", onAction: () => void publish() } : undefined}
+    primaryAction={canEdit ? { label: "Publish", busyLabel: "Publishing…", busy: busy === "publish", disabledReason: live && !definition.draft && !draft.dirty && !unappliedSource ? "There are no changes to publish." : undefined, onAction: () => void publish() } : undefined}
     notice={actionError ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => setActionError(null) }}>{actionError}</StudioAlert> : null}
     issues={issues} activeView={view} onSelectView={setView} views={[
       { id: "designer", label: "Designer", content: canvas },
