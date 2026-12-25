@@ -53,19 +53,22 @@ internal static class RuntimeIngressControlRules
                 {
                     RuntimeRecipientPhase.Pending or RuntimeRecipientPhase.CancelledBeforeDispatch => RuntimeIngressControlOutcome.Cancelled,
                     RuntimeRecipientPhase.TargetAccepted => RuntimeIngressControlOutcome.AlreadyAccepted,
+                    RuntimeRecipientPhase.TargetRefused => RuntimeIngressControlOutcome.AlreadyRefused,
                     _ => RuntimeIngressControlOutcome.DispatchCommitted
                 };
                 delivery = delivery.WithProgress(progress.CancelPending());
             }
             else if (progress.Phase == RuntimeRecipientPhase.TargetAccepted) outcome = RuntimeIngressControlOutcome.AlreadyAccepted;
             else if (progress.Phase == RuntimeRecipientPhase.CancelledBeforeDispatch) outcome = RuntimeIngressControlOutcome.Cancelled;
+            else if (progress.Phase == RuntimeRecipientPhase.TargetRefused) outcome = RuntimeIngressControlOutcome.AlreadyRefused;
             else if (item.Status == RuntimePostCommitOutboxStatus.Delivering && item.DeliveryVisibleAfter > now)
                 outcome = RuntimeIngressControlOutcome.DeliveryInProgress;
             else
             {
                 retry = true; outcome = RuntimeIngressControlOutcome.RetryScheduled;
                 delivery = delivery.WithProgress(new(progress.RecipientId, progress.Phase, progress.Seal, progress.Receipt,
-                    progress.AttemptCount, lastFailureCode: progress.LastFailureCode, recoveryState: RuntimeRecipientRecoveryState.None));
+                    progress.AttemptCount, lastFailureCode: progress.LastFailureCode, recoveryState: RuntimeRecipientRecoveryState.None)
+                { PreparedStartAttempt = progress.PreparedStartAttempt });
             }
             outcomes.Add(new(expected.RecipientId, outcome));
         }

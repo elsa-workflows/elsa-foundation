@@ -43,7 +43,7 @@ public sealed class RuntimePostCommitOutboxItem
             subscriptionDelivery.Recipients.Any(recipient => recipient.TenantId != standaloneIngress.TenantId || recipient.Partition != standaloneIngress.Partition))
             throw new ArgumentException("The accepted cohort violates its source admission policy or scope.", nameof(subscriptionDelivery));
         if (status == RuntimePostCommitOutboxStatus.Delivered && !subscriptionDelivery.IsSettled)
-            throw new ArgumentException("Delivery cannot complete before every accepted recipient transfers responsibility or is cancelled before dispatch.", nameof(status));
+            throw new ArgumentException("Delivery cannot complete before every accepted recipient transfers responsibility, is refused by its target or is cancelled before dispatch.", nameof(status));
         if (status == RuntimePostCommitOutboxStatus.Cancelled &&
             subscriptionDelivery.Progress.Any(item => item.Phase != RuntimeRecipientPhase.CancelledBeforeDispatch))
             throw new ArgumentException("Cancellation cannot discard committed dispatch responsibility.", nameof(status));

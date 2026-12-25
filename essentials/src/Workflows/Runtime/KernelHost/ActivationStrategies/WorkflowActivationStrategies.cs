@@ -25,10 +25,11 @@ internal sealed class WorkflowActivationStrategies
 
     /// <summary>The key that a run of this workflow has to hold while it is active, or null when the workflow has no strategy.</summary>
     /// <exception cref="WorkflowExecutableStartRejectedException">The strategy needs a correlation id and the start has none.</exception>
+    /// <exception cref="NotSupportedException">This host does not have the strategy.</exception>
     public string? GetExclusiveKey(Workflow workflow, string? correlationId)
     {
         if (workflow.ActivationStrategy is not { } alias) return null;
-        var strategy = Find(alias) ?? throw new InvalidOperationException(
+        var strategy = Find(alias) ?? throw new NotSupportedException(
             $"Workflow '{workflow.Definition}' uses activation strategy '{alias}', which this host does not have.");
         if (strategy.RequiresCorrelationId && correlationId is null)
             throw new WorkflowExecutableStartRejectedException(WorkflowExecutableStartRejectionCategory.Input, CorrelationIdRequiredReason,

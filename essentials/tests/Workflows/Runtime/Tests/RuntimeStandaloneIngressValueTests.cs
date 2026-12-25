@@ -5,6 +5,8 @@ using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+using Elsa.Workflows.Runtime.Services.Triggers;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Tests;
@@ -125,6 +127,41 @@ public sealed class RuntimeStandaloneIngressValueTests
     }
 
     [Fact]
+    public void A_refused_recipient_is_settled_for_good()
+    {
+        var item = Pending();
+        var delivery = item.SubscriptionDelivery;
+        var committed = Assert.Single(delivery.Progress).CommitDispatch(Seal(item, Assert.Single(delivery.Recipients)));
+        var refused = Refused(committed);
+        Assert.Throws<InvalidOperationException>(() => delivery.WithProgress(refused));
+
+        var settled = delivery.WithProgress(committed).WithProgress(refused);
+
+        Assert.True(settled.IsSettled);
+        Assert.Throws<InvalidOperationException>(() => settled.WithProgress(committed));
+    }
+
+    [Theory]
+    [InlineData(RuntimeIngressControlKind.RetryRecipients)]
+    [InlineData(RuntimeIngressControlKind.CancelPendingRecipients)]
+    public void An_operator_cannot_reopen_a_refused_recipient(RuntimeIngressControlKind kind)
+    {
+        var item = Pending();
+        var delivery = item.SubscriptionDelivery;
+        var committed = Assert.Single(delivery.Progress).CommitDispatch(Seal(item, Assert.Single(delivery.Recipients)));
+        var refused = Refused(committed);
+        item = item.WithSubscriptionDelivery(delivery.WithProgress(committed));
+        item = item.WithSubscriptionDelivery(item.SubscriptionDelivery.WithProgress(refused));
+
+        var result = RuntimeIngressControlRules.Apply(item, new(new(Scope, "tenant"), item.OutboxItemId, item.SourceFingerprint,
+            delivery.SelectionFingerprint, "trigger", "operator", "request", Hash, kind,
+            [new(refused.RecipientId, RuntimeIngressInspection.ProgressFingerprint(refused))]), Now);
+
+        Assert.Equal(RuntimeIngressControlOutcome.AlreadyRefused, Assert.Single(result.Receipt.Recipients).Outcome);
+        Assert.Equal(RuntimeRecipientPhase.TargetRefused, Assert.Single(result.Item.SubscriptionDelivery.Progress).Phase);
+    }
+
+    [Fact]
     public void SealedAuthority_SurvivesClaimExpiry_WithoutCarryingAClaimToken()
     {
         var item = Pending();
@@ -173,6 +210,9 @@ public sealed class RuntimeStandaloneIngressValueTests
         Assert.Throws<InvalidOperationException>(() => changed.EnsurePreserves(facts));
         Assert.Throws<InvalidOperationException>(() => captured.WithSubscriptionDelivery(captured.SubscriptionDelivery.WithControlFacts(changed)));
     }
+
+    private static RuntimeRecipientProgress Refused(RuntimeRecipientProgress committed) =>
+        new(committed.RecipientId, RuntimeRecipientPhase.TargetRefused, committed.Seal);
 
     private static string NumericFingerprint(string token)
     {

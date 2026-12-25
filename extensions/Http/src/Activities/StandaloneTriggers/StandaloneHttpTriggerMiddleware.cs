@@ -206,6 +206,12 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             await ProblemAsync(context, 502, "ResponseTooLarge", "The committed workflow response exceeds the delivery limit.", sourceId);
             return;
         }
+        if (response.State == RuntimeStandaloneHttpResponseState.Refused)
+        {
+            await ProblemAsync(context, 409, "AlreadyRunning",
+                "The workflow's activation strategy allows one active run, and one was active. This request does not start the workflow later; send a new one with another idempotency key.", sourceId);
+            return;
+        }
         if (response is not { State: RuntimeStandaloneHttpResponseState.Ready, ActorReference: { } actor, Headers: { } headers })
             throw new InvalidDataException("The committed HTTP response instruction is unavailable.");
         var instruction = new HttpResponseInstruction(response.StatusCode,
