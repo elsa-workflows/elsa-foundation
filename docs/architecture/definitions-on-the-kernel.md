@@ -371,6 +371,8 @@ section lists what is applied.
   - A waited child is the parent's own (attached). The foundation ends it with a cancelled parent, a cancelled
     Dispatch Workflow cancels it, and the parent is told of every end of the child, an operator's cancel included.
     No input turns this off: Dispatch Workflow has no Cancel child on parent cancellation (spec 1245 FR-028).
+    A step that cancels the run in the turn that starts a waited child withdraws that start: the child never runs and has
+    no record.
   - A child that is not waited for is detached, and nothing cancels it with its parent.
 
 ## Expressions (decision 2)

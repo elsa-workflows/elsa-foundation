@@ -554,7 +554,7 @@ internal sealed partial class ActorAdapter
         var faulted = rootTimedJobSettlement && !outcome.OpensPark && outcome.Row is { Status: Durable.InstanceStatus.Faulted };
         // A store whose roots end Cancelled commits the model's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.
         // Its cascade must name the committed child registry without the children whose final notice this turn consumes
-        // (#6923), whether any child remains or none does. A turn that also starts a child is refused, as before.
+        // (#6923), whether any child remains or none does. A child the turn itself started is withdrawn before the outcome is sealed.
         var cancelled = roots is not null && !terminated && !outcome.OpensPark &&
             outcome.Row is { Status: Durable.InstanceStatus.Cancelled } cancelling && !IsRootControl(input) &&
             CascadesResidualChildren(outcome, previous, cancelling);
@@ -573,14 +573,14 @@ internal sealed partial class ActorAdapter
         if (outcome.Row is not { } next ||
             next.Status is not (Durable.InstanceStatus.Running or Durable.InstanceStatus.Finished) && !timedFault && !terminated && !faulted && !cancelled ||
             !SupportsSends(next) ||
-            outcome.Held.Count != 0 || (issueSelf is null && outcome.Cancelled.Count != 0) ||
+            outcome.Held.Count != 0 || (issueSelf is null && outcome.CancelledRows.Any()) ||
             roots is null && (outcome.Subscribed.Count != 0 || outcome.Unsubscribed.Count != 0) ||
             outcome.Replied.Count != 0 && !SupportsExplicitRootReply(outcome) ||
             // Emitted output is live: the owner releases it to the callers it holds for the root, whichever turn consumed
             // their delivery, and drops it when it holds none (Worker.Release), as the in-memory reference does.
             outcome.FoundationCascade is not null && !settlesJobs && !childCascade || outcome.InMemory && !inline)
             throw new NotSupportedException("This provider supports checkpoint, journal and terminal cleanup for ordinary roots.");
-        if (outcome.Cancelled.Count > 0) outcome.FoundationSelfRecalls = outcome.Cancelled.ToHashSet();
+        if (outcome.CancelledRows.Any()) outcome.FoundationSelfRecalls = outcome.CancelledRows.ToHashSet();
 
         static bool IsAuthoredPublication(Durable.Message message) => message.FoundationPublish?.Authored is not null;
 

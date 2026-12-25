@@ -83,7 +83,7 @@ export function AssignmentGroupEditor({
     : fixedKey === "GroupId" && typeof group?.value === "string"
       ? `group:${group.value}`
       : "";
-  const { users, groups, moreUsers, moreGroups, error, loading, retry, loadMore } = useTaskTargets(api);
+  const { users, groups, moreUsers, moreGroups, error, loading, loadMore } = useTaskTargets(api);
 
   useEffect(() => {
     onValidationChange?.(invalid);
@@ -188,7 +188,7 @@ export function AssignmentGroupEditor({
     {invalid && !conflict ? <StudioAlert tone="danger">Select a person or a group for this task.</StudioAlert> : null}
     {notice ? <p role="status">{notice}</p> : null}
     {moreUsers || moreGroups ? <StudioButton disabled={disabled || loading} onClick={loadMore}>More choices</StudioButton> : null}
-    {error ? <StudioAlert tone="danger"><p>{error}</p><StudioButton disabled={disabled || loading} onClick={retry}>Retry loading people and groups</StudioButton></StudioAlert> : null}
+    {error ? <StudioAlert tone="danger"><p>{error}</p><StudioButton disabled={disabled || loading} onClick={loadMore}>Retry loading people and groups</StudioButton></StudioAlert> : null}
     {loading && !error ? <p role="status">Loading people and groups…</p> : null}
   </div>;
 }
