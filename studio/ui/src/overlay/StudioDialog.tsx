@@ -53,6 +53,7 @@ export function StudioDialog({
 }: StudioDialogProps) {
   const opener = useRef<HTMLElement | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const hasDescription = description != null && description !== false;
   const content = <>
     <Dialog.Title className={hideTitle ? "studio-dialog-sr-only" : "studio-dialog-title"}>{title}</Dialog.Title>
@@ -74,6 +75,7 @@ export function StudioDialog({
         <Dialog.Overlay ref={overlay} className="studio-dialog-overlay" />
         <Dialog.Content
           asChild
+          ref={contentRef}
           {...(id ? { id } : {})}
           className={className ? `studio-dialog ${className}` : "studio-dialog"}
           data-size={size}
@@ -81,7 +83,11 @@ export function StudioDialog({
           aria-modal="true"
           data-has-close={!hideCloseButton || undefined}
           {...(!hasDescription ? { "aria-describedby": undefined } : {})}
-          onEscapeKeyDown={event => { if (dismissDisabled) event.preventDefault(); else onEscapeKeyDown?.(event); }}
+          onEscapeKeyDown={event => {
+            // An open menu in the dialog closes first.
+            if (dismissDisabled || contentRef.current?.querySelector(".studio-anchored-popover")) event.preventDefault();
+            else onEscapeKeyDown?.(event);
+          }}
           onPointerDownOutside={event => {
             // A click in a question above this dialog arrives here after the question closed, as a click outside.
             if (dismissDisabled || !dismissOnOutsideClick || event.detail.originalEvent.target !== overlay.current) event.preventDefault();

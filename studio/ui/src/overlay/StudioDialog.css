@@ -19,9 +19,10 @@
 
 .studio-dialog {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  /* Centred without a transform, which would clip and misplace the menus inside. */
+  inset: 0;
+  height: fit-content;
+  margin: auto;
   z-index: 1201;
   isolation: isolate;
   display: grid;

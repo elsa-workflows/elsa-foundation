@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Controls } from "@xyflow/react";
 import { AnchoredPopover } from "@elsa-workflows/studio-ui";
 import { Check, LocateFixed, LocateOff, ScanSearch } from "lucide-react";
@@ -34,17 +34,6 @@ export function ReadOnlyFlowControls({
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setMenuOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [menuOpen]);
 
   const currentOption = focusMode
     ? runCanvasFocusModeOptions.find(option => option.value === focusMode) ?? runCanvasFocusModeOptions[0]
