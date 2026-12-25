@@ -85,7 +85,7 @@ for (const theme of ["light", "dark"]) {
         return {
           inputHeight: element.getBoundingClientRect().height,
           fontSize,
-          expectedFontSize: Number.parseFloat(rootStyle.getPropertyValue("--studio-body-size")) + 2,
+          expectedFontSize: Number.parseFloat(rootStyle.getPropertyValue("--studio-body-size")),
           caretColor: inputStyle.caretColor,
           textColor: inputStyle.color,
           supportsCaretAnimation: CSS.supports("caret-animation", "manual"),
@@ -133,7 +133,7 @@ for (const theme of ["light", "dark"]) {
 
   test(`workflow definition rows preserve selection and identifier controls in ${theme}`, async ({ page }, info) => {
     await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
-    await page.goto("/minimal-studio.html?screen=list&visual-study=1");
+    await page.goto("/studio-look.html?screen=list&visual-study=1");
     const row = page.locator(".wf-definition-grid > .wf-grid-row").first();
     await feedback(page, row, row.locator(".wf-definition-link"), info);
     const initial = page.url();
@@ -152,7 +152,7 @@ for (const theme of ["light", "dark"]) {
 
   test(`run rows isolate identifier popovers in ${theme}`, async ({ page }, info) => {
     await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
-    await page.goto("/minimal-studio.html?screen=runs");
+    await page.goto("/studio-look.html?screen=runs");
     const row = page.locator(".wf-instance-grid > .wf-grid-row").first();
     await feedback(page, row, row.locator(".wf-run-inspect"), info);
     await row.getByRole("button", { name: /^Identifiers for / }).click();
@@ -181,10 +181,10 @@ for (const theme of ["light", "dark"]) {
   test(`secret rows open without triggering actions in ${theme}`, async ({ page }, info) => {
     await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
     await page.goto("/secret-scopes.html?scenario=editor");
-    const row = page.locator(".secrets-table [data-studio-row-interactive]").first();
+    const row = page.getByRole("table", { name: "Secrets" }).locator("[data-studio-row-interactive]").first();
     await feedback(page, row, row.locator(".studio-row-link"), info);
     await row.getByRole("button", { name: /^Copy / }).first().click();
-    await expect(page.locator(".secrets-table")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Secrets" })).toBeVisible();
     await row.locator("td").nth(1).click();
     await expect(page.getByRole("region", { name: "Edit secret", exact: true })).toBeVisible();
     await expect(page.getByTestId("secret-mutation-requests")).toHaveText("0");

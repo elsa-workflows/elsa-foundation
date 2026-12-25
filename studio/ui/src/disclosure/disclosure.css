@@ -67,7 +67,7 @@
 }
 
 .studio-disclosure-fold-label {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .studio-disclosure-fold-summary {
@@ -162,7 +162,7 @@
 
 .studio-add-option-remove:hover {
   background: var(--studio-accent-soft);
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
 }
 
 .studio-anchored-popover.studio-add-option-popover,
@@ -185,7 +185,7 @@
   padding: 4px 8px;
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .studio-add-option-choice,
@@ -221,7 +221,7 @@
   flex: 0 0 1rem;
   place-items: center;
   color: var(--studio-accent);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .studio-overflow-menu-value {
@@ -274,7 +274,7 @@
 }
 
 .studio-overflow-menu-item[data-destructive="true"] {
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
 }
 
 .studio-reveal-field-toggle {
@@ -306,7 +306,7 @@
 }
 
 .studio-reveal-toggle-label {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .studio-reveal-switch {
@@ -373,7 +373,7 @@
 }
 
 .studio-expression-field-label {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .studio-expression-toggle,
@@ -407,7 +407,7 @@
   background: transparent;
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -446,7 +446,7 @@
   margin: 0 0 4px;
   font-family: var(--studio-font-display);
   font-size: var(--studio-page-title-size);
-  font-weight: var(--studio-title-weight, 700);
+  font-weight: var(--studio-title-weight);
 }
 
 .studio-disclosure-fixture-header p {
@@ -474,7 +474,7 @@
 .studio-disclosure-fixture-card h2 {
   margin: 0;
   font-size: var(--studio-section-title-size);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .studio-disclosure-fixture-card > p {

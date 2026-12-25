@@ -11,7 +11,7 @@ public sealed partial class InMemoryStore
 {
     internal const int MaxRetryHandles = 500;
     internal const int MaxRetryHandleBytes = 256 * 1024;
-    private const int MaxRetryKeyUnits = 2 * FoundationMetadataLimits.NameBytes + 160;
+    private const int MaxRetryKeyUnits = FoundationMetadataLimits.IssuedIdBytes;
     private const int MaxRetryMatchUnits = 64;
     private const ushort DigestKey = ushort.MaxValue - 1;
     private const int RetryHeaderBytes = 2 * sizeof(long) + 2 * sizeof(ushort);

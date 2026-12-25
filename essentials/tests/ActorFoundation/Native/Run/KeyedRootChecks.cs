@@ -23,7 +23,7 @@ internal static class KeyedRootChecks
         try
         {
             var fixture = await OpenAsync(postgres, inBatch, Path.Combine(directory.FullName, "root.db"), token);
-            var scope = ContractScopes.Bind("keyed");
+            var scope = ContractScopes.Bind(ContractScopes.LongestTenant("keyed"));
             var other = ContractScopes.Bind("other");
             var start = new Contract.StartSpec(ActorType, "keyed", "seed");
             var reuseWindow = TimeSpan.FromMilliseconds(100);
@@ -61,11 +61,11 @@ internal static class KeyedRootChecks
             var stored = await ReadBindingAsync(reference);
             var partitions = await db.Partitions.CountAsync(token);
             Require(stored is { Creation: 1, Generation: 1 } && stored.KeyActor == stored.Actor &&
-                stored.Partition == InstanceRef.Spread("keyed_Invoice", partitions) &&
+                stored.Partition == InstanceRef.Spread(scope.Tenant + "_Invoice", partitions) &&
                 stored.KeyBytes.AsSpan().SequenceEqual(DurableKeyJson.CodeUnits("Invoice")) && stored.Creator == "root:" + stored.Actor,
                 "a retained binary binding uses stable tenant/key placement and the existing creation-one wire");
             var operations = await db.Database.SqlQuery<string>($"""
-                SELECT "Operation" AS "Value" FROM "FoundationKeyReceipts" WHERE "Actor" = {stored.Actor}
+                SELECT "Operation" AS "Value" FROM "elsa_engine_key_receipt" WHERE "Actor" = {stored.Actor}
                 """).ToListAsync(token);
             Require(operations.ToHashSet(StringComparer.Ordinal).SetEquals(new[] { "start", exactOperation, "OPAQUE\0\uD800" }
                 .Select(FoundationRootCreator.OperationDigest)),
@@ -96,7 +96,7 @@ internal static class KeyedRootChecks
             Task<KeyedImage> ReadBindingAsync(Contract.ActorRef actor) => db.Database.SqlQuery<KeyedImage>($"""
                 SELECT b."Creation", k."Generation", k."Actor" AS "KeyActor", b."Actor", b."Partition", b."Creator",
                     k."KeyBytes", k."ReuseAfter"
-                FROM "FoundationRootBirths" b JOIN "FoundationKeyBindings" k
+                FROM "elsa_engine_root" b JOIN "elsa_engine_key_binding" k
                     ON k."Tenant" = b."Tenant" AND k."Reference" = b."Reference"
                 WHERE b."Reference" = {actor.Id}
                 """).SingleAsync(token);
@@ -115,8 +115,8 @@ internal static class KeyedRootChecks
                 // Stage an outstanding ledger against the exact retired life, without scheduling its continuation.
                 var children = JsonSerializer.Serialize(new[] { new CreationAddress("0/child-a", 1), new CreationAddress("0/child-b", 1) });
                 FormattableString mark = postgres
-                    ? (FormattableString)$"""INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, CAST({children} AS jsonb))"""
-                    : $"""INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, {children})""";
+                    ? (FormattableString)$"""INSERT INTO "elsa_engine_child_cascade" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, CAST({children} AS jsonb))"""
+                    : $"""INSERT INTO "elsa_engine_child_cascade" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, {children})""";
                 await db.Database.ExecuteSqlInterpolatedAsync(mark, token);
                 var outstanding = await SendAsync(scope, key, "after-delete", Contract.Kinds.Start);
                 var waiting = await RequestAsync(scope, key, "after-delete", Contract.Kinds.Start);
@@ -124,7 +124,7 @@ internal static class KeyedRootChecks
                     { Error: "in progress", RefusalReason: Contract.RefusalReason.ObligationOutstanding, RetryAfter: not null },
                     "a predecessor with an outstanding cascade refuses both keyed start forms");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "FoundationRootChildCascades" WHERE "Reference" = {reference.Id}
+                    DELETE FROM "elsa_engine_child_cascade" WHERE "Reference" = {reference.Id}
                     """, token);
 
                 var starts = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => SendAsync(scope, key, "after-delete",
@@ -158,7 +158,7 @@ internal static class KeyedRootChecks
                     "fresh keyed input reaches only the new life with a new journal and no predecessor inputs");
 
                 Task<int> SetReuseDeadlineAsync(long at) => db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationKeyBindings" SET "ReuseAfter" = {at} WHERE "Reference" = {reference.Id}
+                    UPDATE "elsa_engine_key_binding" SET "ReuseAfter" = {at} WHERE "Reference" = {reference.Id}
                     """, token);
             }
 
@@ -256,7 +256,7 @@ internal static class KeyedRootChecks
     private static async Task<Fixture> OpenAsync(bool postgres, bool inBatch, string file, CancellationToken token)
     {
         static bool Authorize(Contract.BoundScope scope, Contract.ActorRef target, string kind) =>
-            scope.Tenant == "keyed" && kind is Contract.Kinds.Delete or Contract.Kinds.Recover;
+            scope.Tenant == ContractScopes.LongestTenant("keyed") && kind is Contract.Kinds.Delete or Contract.Kinds.Recover;
         static void EndProcess(string reason) => throw new InvalidOperationException(reason);
         if (postgres)
         {
@@ -283,7 +283,7 @@ internal static class KeyedRootChecks
         await sqlite.InstallAsync(token);
         var ingress = await sqlite.OpenIngressWithOperatorsAsync(Authorize, token);
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-            { DataSource = file, ForeignKeys = true, Pooling = false }.ToString()).Options;
+            { DataSource = file, Pooling = false }.ToString()).Options;
         return new(() => KernelDb.ForRoots(sqliteOptions), ingress, sqlite.CreateReads(),
             sqlite.ReadClockAsync,
             async ct =>

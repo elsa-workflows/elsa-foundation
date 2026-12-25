@@ -1891,7 +1891,7 @@ it("shows the current variable values in a Variables tab, with redacted, null an
     { key: "total", name: "Total", value: 15, presence: "present", isRedacted: false },
     { key: "note", name: "Note", value: null, presence: "null", isRedacted: false },
     { key: "later", name: "Later", presence: "absent", isRedacted: false },
-    { key: "token", name: "Token", isRedacted: true, redactionReason: "The variable is sensitive." }
+    { key: "token", name: "Token", isRedacted: true, redactionReason: "The value is sensitive." }
   ] });
   renderWorkbench("details");
   const variablesTab = () => [...container.querySelectorAll<HTMLElement>("[aria-label='Run details tabs'] [role='tab']")]
@@ -1900,7 +1900,18 @@ it("shows the current variable values in a Variables tab, with redacted, null an
   click(variablesTab());
   await vi.waitFor(() => expect(container.querySelector("[aria-label='Current variable values']")).toBeTruthy());
   const rows = [...container.querySelectorAll<HTMLElement>("[aria-label='Current variable values'] [role='listitem']")].map(row => row.textContent);
-  expect(rows).toEqual(["Total15", "Notenull", "LaterNo value", "TokenHidden: The variable is sensitive."]);
+  expect(rows).toEqual(["Total15", "Notenull", "LaterNo value", "TokenHidden: The value is sensitive."]);
+});
+
+it("shows the inputs the run was started with above its outputs", async () => {
+  api.getWorkflowInstance.mockResolvedValue({ ...workflowDetails(), inputs: [
+    { key: "amount", name: "Amount", value: 7, presence: "present", isRedacted: false },
+    { key: "pin", name: "Pin", isRedacted: true, redactionReason: "The value is sensitive." }
+  ] });
+  renderWorkbench("details");
+  await vi.waitFor(() => expect(container.querySelector("[aria-label='Workflow inputs']")).toBeTruthy());
+  const rows = [...container.querySelectorAll<HTMLElement>("[aria-label='Workflow inputs'] [role='listitem']")].map(row => row.textContent);
+  expect(rows).toEqual(["Amount7", "PinHidden: The value is sensitive."]);
 });
 
 it("has no Variables tab when the host reads neither current values nor the variable lifecycle", async () => {

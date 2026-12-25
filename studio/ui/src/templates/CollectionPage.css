@@ -1,18 +1,8 @@
-/* The page owns the density, so every list has the same rows. */
-.studio-collection-results {
-  container-type: inline-size;
-  --studio-row-height: 36px;
-  --studio-table-header-height: 36px;
-}
+.studio-collection-results { container-type: inline-size; }
 
 .studio-collection-results :is(th, td) { padding-block: var(--studio-space-1); }
 
 .studio-collection-results :is(th, [data-kind]) { white-space: nowrap; }
-
-.studio-collection-results thead th {
-  background: var(--studio-surface-muted);
-  font-weight: 500;
-}
 
 .studio-collection-results td:first-child {
   width: 40%;
@@ -31,6 +21,11 @@
 .studio-collection-results :is(th, td)[data-kind="number"] {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+.studio-collection-results :is(th, td)[data-kind="actions"] {
+  width: 1px;
+  text-align: end;
 }
 
 .studio-collection-results .studio-skeleton {
@@ -91,7 +86,16 @@
     inset-inline-end: var(--studio-space-3);
     transform: translateY(-50%);
   }
+  .studio-collection-results td[data-kind="actions"] {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: var(--studio-space-2);
+    width: auto;
+    transform: translateY(-50%);
+  }
+  .studio-collection-results tbody tr:has(> [data-kind="actions"]) { padding-inline-end: 13rem; }
+  .studio-collection-results tr:has(> [data-kind="actions"]) td[data-kind="status"] { inset-inline-end: 3.5rem; }
   .studio-collection-results tr[aria-hidden] td:not(:first-child, :nth-child(2)) { display: none; }
-  .studio-collection-results td:not(:first-child, [data-kind="status"], [data-priority="low"])
-    ~ td:not([data-kind="status"], [data-priority="low"])::before { content: " · "; }
+  .studio-collection-results td:not(:first-child, [data-kind="status"], [data-kind="actions"], [data-priority="low"])
+    ~ td:not([data-kind="status"], [data-kind="actions"], [data-priority="low"])::before { content: " · "; }
 }

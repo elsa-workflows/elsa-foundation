@@ -3,9 +3,8 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { WeatherPage, register } from "../../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module";
-// Deliberately no host stylesheet: exercise the public primitive rules with a consumer palette.
+// Deliberately no host stylesheet: exercise the public primitive rules.
 import "../../ui/src/styles.css";
-import "../../examples/react-host/src/theme.css";
 
 register({
   navigation: { add() {} },

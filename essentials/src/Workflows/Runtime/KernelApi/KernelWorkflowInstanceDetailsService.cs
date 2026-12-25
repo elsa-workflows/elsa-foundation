@@ -46,7 +46,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
             incidents,
-            run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
+            IPublishedActivityTestRunReader.IsActivitySource(run.Header.TestStart?.SourceKind)
                 ? Outputs
                 : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
             projection?.PersistenceMode,
@@ -56,7 +56,8 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             Permissions: new WorkflowInstancePermissionsView(canManage, canInspectSensitive))
             {
                 ActivitiesDeferred = supportsTimeline,
-                Variables = ProjectVariables(run, committed.Variables, canInspectSensitive)
+                Variables = ProjectVariables(run, committed.Variables, canInspectSensitive),
+                Inputs = committed.Inputs?.Select(input => WorkflowValueView.From(input.Key, input.Key, input.Value, canInspectSensitive)).ToArray()
             };
     }
 
@@ -71,13 +72,13 @@ internal sealed class KernelWorkflowInstanceDetailsService(
     }
 
     // Spec 1266: each declared workflow variable, by name, under the reader's rule.
-    private static IReadOnlyList<WorkflowVariableView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
+    private static IReadOnlyList<WorkflowValueView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
         frame is null || run.Executable is not { } executable
             ? null
             : executable.WorkflowVariables
                 .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
-                .Select(declaration => WorkflowVariableView.From(declaration.VariableKey, declaration.Name,
+                .Select(declaration => WorkflowValueView.From(declaration.VariableKey, declaration.Name,
                     frame.Values[declaration.VariableKey], canInspectSensitive))
                 .ToArray();
 

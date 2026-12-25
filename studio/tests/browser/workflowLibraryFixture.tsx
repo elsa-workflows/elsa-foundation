@@ -4,7 +4,6 @@ import { WorkflowViewsRoute } from "../../../extensions/Workflows/studio/Elsa.St
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { WorkflowOrganizationButton } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowOrganizationButton";
@@ -14,18 +13,13 @@ import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTa
 import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 setDialogs(dialogs);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const parameters = new URLSearchParams(window.location.search);
-if (parameters.get("palette") === "classic") {
-  const dark = parameters.get("theme") === "dark";
-  document.documentElement.dataset.theme = "classic";
-  document.documentElement.dataset.themeMode = dark ? "dark" : "light";
-  const palette = getTheme("classic")![dark ? "dark" : "light"];
-  for (const token of themeTokenNames) document.documentElement.style.setProperty(`--${token.replace(/([A-Z])/g, "-$1").toLowerCase()}`, palette[token]);
-}
+if (parameters.get("theme") === "dark") setAppearanceMode("dark");
 const readonly = parameters.get("permissions") === "read";
 const permissions = { canAssignTags: !readonly, canManageFolders: !readonly, canManageTags: !readonly && parameters.get("permissions") !== "assign", canShareViews: !readonly };
 const date = "2026-10-31T12:00:00Z";

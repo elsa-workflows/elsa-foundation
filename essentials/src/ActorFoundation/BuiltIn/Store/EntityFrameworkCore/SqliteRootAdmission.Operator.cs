@@ -37,31 +37,31 @@ internal sealed partial class SqliteRootAdmission
 
         public Task<CreationAddress?> FindRootAsync(string tenant, string reference, bool exclusive, CancellationToken token) =>
             db.Database.SqlQuery<CreationAddress>($"""
-                SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths"
+                SELECT "Actor" AS "Id", "Creation" FROM "elsa_engine_root"
                 WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
                 """).SingleOrDefaultAsync(token);
 
         public async Task<OperatorTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, bool withHeader,
             CancellationToken token) =>
             (await db.Database.SqlQuery<OperatorTargetRow>($"""
-                SELECT "Status", "Suspended", "FoundationTerminalRevision" AS "TerminalRevision", "FoundationTerminalAt" AS "TerminalAt",
-                    "FoundationParkRevision" AS "ParkRevision", "FoundationParkAt" AS "ParkAt",
-                    "FoundationParkClearing" IS NOT NULL AS "Clearing", CASE WHEN {withHeader} THEN "FoundationHeader" END AS "Header"
-                FROM "Instances"
+                SELECT "Status", "Suspended", "TerminalRevision", "TerminalAt",
+                    "ParkRevision", "ParkAt",
+                    "ParkClearing" IS NOT NULL AS "Clearing", CASE WHEN {withHeader} THEN "Header" END AS "Header"
+                FROM "elsa_engine_actor"
                 WHERE "Id" = {root.Id} AND "Partition" = {new InstanceRef(root.Id).Partition}
-                    AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference} AND NOT "Retired"
+                    AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
                 """).SingleOrDefaultAsync(token))?.Read();
 
         public Task<bool> LockPendingCreatorAsync(string reference, CancellationToken token) =>
             db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationRootBirths" b
-                    JOIN "Messages" m ON m."Id" = b."Creator" AND m."InboxScope" = 0 AND m."Target" = b."Actor" AND m."Partition" = b."Partition"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" b
+                    JOIN "elsa_engine_message" m ON m."Id" = b."Creator" AND m."InboxScope" = 0 AND m."Target" = b."Actor" AND m."Partition" = b."Partition"
                     WHERE b."Reference" = {reference} AND NOT m."Done") AS "Value"
                 """).SingleAsync(token);
 
         public Task<string?> ReadReceiptAsync(string tenant, string digest, bool liveOnly, CancellationToken token) =>
             db.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "FoundationOperatorReceipts"
+                SELECT "Reference" AS "Value" FROM "elsa_engine_operator_receipt"
                 WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND (NOT {liveOnly} OR "Until" >= {now})
                 """).SingleOrDefaultAsync(token);
 
@@ -75,7 +75,7 @@ internal sealed partial class SqliteRootAdmission
         {
             var until = checked(now + windowMs);
             return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationOperatorReceipts" ("Tenant", "Operation", "Reference", "Until")
+                INSERT INTO "elsa_engine_operator_receipt" ("Tenant", "Operation", "Reference", "Until")
                 VALUES ({tenant}, {digest}, {reference}, {until})
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
                 WHERE "Until" < {now}
@@ -93,9 +93,9 @@ internal sealed partial class SqliteRootAdmission
         await db.Database.OpenConnectionAsync(token);
         await EfStore.RequireSqliteRootAdmissionAsync(db, token);
         var result = await db.Database.SqlQuery<int?>($"""
-            SELECT i."Status" AS "Value" FROM "Instances" i
-                JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                    AND b."Reference" = i."FoundationReference" AND b."Tenant" = i."FoundationTenant"
+            SELECT i."Status" AS "Value" FROM "elsa_engine_actor" i
+                JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                    AND b."Reference" = i."Reference" AND b."Tenant" = i."Tenant"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
             """).SingleOrDefaultAsync(token);
         return (Contract.ActorStatus?)result;

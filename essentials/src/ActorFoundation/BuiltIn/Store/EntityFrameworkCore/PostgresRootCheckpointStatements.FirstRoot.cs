@@ -22,7 +22,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         // Seek the candidate through the Instances primary key's collation, then verify the exact birth join.
         var candidates = await db.Messages.FromSqlInterpolated(EfStore.AddRootWire($"""
             WITH consumed AS (
-                DELETE FROM "Messages" m USING "FoundationRootBirths" b
+                DELETE FROM "elsa_engine_message" m USING "elsa_engine_root" b
                 WHERE b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
                     AND b."Reference" = {first.Reference} AND b."Tenant" = {first.Tenant} AND b."Creation" = 1
                     AND ({first.CreatorSource?.BirthTableOid}::bigint IS NULL OR b.tableoid::bigint = {first.CreatorSource?.BirthTableOid}
@@ -32,17 +32,17 @@ internal sealed partial class PostgresRootCheckpointStatements
                     AND m."Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
                 RETURNING m.*
             ), bound AS (
-                UPDATE "Instances" i SET "FoundationReference" = b."Reference", "FoundationTenant" = b."Tenant",
-                    "FoundationHeader" = {first.Header}, "State" = {family} || i."State", /*root-wire*/
-                    "FoundationTerminalRevision" = CASE WHEN {finished} THEN {first.JournalRevision} ELSE NULL END,
-                    "FoundationTerminalAt" = CASE WHEN {finished} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint ELSE NULL END
-                FROM "FoundationRootBirths" b JOIN consumed m ON b."Creator" = m."Id" AND b."Actor" = m."Target"
+                UPDATE "elsa_engine_actor" i SET "Reference" = b."Reference", "Tenant" = b."Tenant",
+                    "Header" = {first.Header}, "State" = {family} || i."State", /*root-wire*/
+                    "TerminalRevision" = CASE WHEN {finished} THEN {first.JournalRevision} ELSE NULL END,
+                    "TerminalAt" = CASE WHEN {finished} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint ELSE NULL END
+                FROM "elsa_engine_root" b JOIN consumed m ON b."Creator" = m."Id" AND b."Actor" = m."Target"
                 WHERE b."Reference" = {first.Reference} AND b."Tenant" = {first.Tenant}
                     AND b."Actor" = {first.Creator.Target.Id} AND b."Creation" = 1 AND b."Creator" = {first.Creator.InboxKey.Id}
                     AND b."Fingerprint" = {fingerprint} AND i."Id" = {first.Creator.Target.Id}
                     AND i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."Revision" = {first.JournalRevision} AND i."Status" = {(int)first.Row.Status} AND i."FoundationReference" IS NULL
-                    AND (NOT {finished} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = i."Id"))
+                    AND i."Revision" = {first.JournalRevision} AND i."Status" = {(int)first.Row.Status} AND i."Reference" IS NULL
+                    AND (NOT {finished} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = i."Id"))
                 RETURNING i."Id"
             )
             SELECT consumed.* FROM consumed JOIN bound ON bound."Id" = consumed."Target"

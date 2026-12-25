@@ -32,7 +32,7 @@ internal static class TenantRunRuleChecks
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory!.FullName, "rules.db"), ForeignKeys = true
+                    DataSource = Path.Combine(directory!.FullName, "rules.db")
                 }.ConnectionString);
             KernelDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType, protectsStarts: false)
                 : KernelDb.ForRoots(options.Options, publicEventHost: new(Waiting.ActorType, ProtectsStarts: false));
@@ -128,7 +128,7 @@ internal static class TenantRunRuleChecks
                 return Json.Write(new
                 {
                     saved!.Revision, saved.State, saved.Status,
-                    Journal = await db.Journal.Where(entry => entry.Instance == run.Actor.Id).OrderBy(entry => entry.Position).Select(entry => entry.Entries).ToListAsync(token),
+                    Journal = await db.Journal.Where(entry => entry.Actor == run.Actor.Id).OrderBy(entry => entry.Position).Select(entry => entry.Entries).ToListAsync(token),
                     Position = await db.Partitions.Select(partition => partition.Position).SingleAsync(token)
                 });
             }

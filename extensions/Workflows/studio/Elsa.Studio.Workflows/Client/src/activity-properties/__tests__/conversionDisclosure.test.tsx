@@ -109,6 +109,32 @@ async function nextFrame() {
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 }
 
+describe("the sensitive switch on property rows", () => {
+  const sensitive = (container: HTMLElement) => container.querySelector<HTMLButtonElement>("[aria-label='Method is sensitive']");
+
+  it("marks the input and takes the mark off again without touching the other fields", () => {
+    const onChange = vi.fn();
+    const container = renderPanel([methodInput()], { onChange, activity: activity({
+      method: { typeName: "System.String", expression: { type: "Literal", value: "GET" }, argumentExtras: { evaluatorType: "custom" } }
+    }) });
+
+    expect(sensitive(container)!.getAttribute("aria-pressed")).toBe("false");
+    flushSync(() => sensitive(container)!.click());
+    expect(onChange.mock.calls[0][0].method).toMatchObject({ expression: { value: "GET" }, argumentExtras: { evaluatorType: "custom", isSensitive: true } });
+    expect(sensitive(container)!.getAttribute("aria-pressed")).toBe("true");
+    flushSync(() => sensitive(container)!.click());
+    expect(onChange.mock.calls[1][0].method.argumentExtras).toEqual({ evaluatorType: "custom" });
+  });
+
+  it("is absent on an input without a value, which it would otherwise fill in", () => {
+    expect(sensitive(renderPanel([methodInput()], { activity: activity({ method: undefined }) }))).toBeNull();
+  });
+
+  it.each([{ isSensitive: true }, { isCredential: true }, { uiHint: "password" }])("is absent on an input the activity already protects (%o)", declaration => {
+    expect(sensitive(renderPanel([methodInput(declaration)]))).toBeNull();
+  });
+});
+
 describe("conversion disclosure on property rows", () => {
   it("hides the conversion control at the Auto default behind an icon affordance", () => {
     const container = renderPanel([methodInput()]);

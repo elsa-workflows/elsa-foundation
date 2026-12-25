@@ -30,7 +30,7 @@ internal static class RootJobWriterChecks
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory.FullName, "jobs.db"), ForeignKeys = true
+                    DataSource = Path.Combine(directory.FullName, "jobs.db")
                 }.ConnectionString);
             KernelDb Open() => KernelDb.ForRoots(options.Options, new(JobStarter.ActorType, false));
             await ProductStore.PrepareAsync(Open, token);

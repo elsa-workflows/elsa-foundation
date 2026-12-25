@@ -17,9 +17,7 @@ Publish and execute the workflow. The assigned person can respond from the inbox
 group members can claim or release a group task. An accepted response may show **Response
 pending** while the workflow resumes. The inbox shows **Completed** after the Actor records
 consumption of that response. Recovery can resume a parked workflow with its existing task.
-Historical classic task records remain readable in the Actor inbox. The earlier execution and
-reassignment journey is available on the host documented in the
-[classic Workbench compatibility guide](contributing/workbench-compatibility-tests.md#classic-composed-studio-and-decision-runtime).
+Historical classic task records remain readable in the Actor inbox.
 
 ### Upgrading an Actor store
 

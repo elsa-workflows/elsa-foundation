@@ -23,8 +23,8 @@ internal sealed class RegisteredActivationServices(IServiceProvider services, Wo
     void IExecutionWarningSink.Report(ExecutionWarning warning)
     {
         if (Volatile.Read(ref _disposed) != 0) throw new InvalidOperationException("The activity invocation has ended.");
-        // The activity may have read any of its inputs, so one protected input keeps every warning in its protected form.
-        call.Warn?.Invoke(RegisteredLeafInvocation.ToNative(call.ProtectedInputs.Count > 0 ? warning.ProtectedForm ?? warning : warning));
+        // The activity may have read any of its inputs, so one protected or secret input keeps every warning in its protected form.
+        call.Warn?.Invoke(RegisteredLeafInvocation.ToNative(call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0 ? warning.ProtectedForm ?? warning : warning));
     }
 
     object? IServiceProvider.GetService(Type serviceType)

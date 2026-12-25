@@ -11,17 +11,9 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class CommonRootCheckpointStatements : RootCheckpointStatements
 {
-    private protected static FormattableString ReplaceFirstRootKeys(FormattableString query, string actorAddress, string tenant,
-        string reference) =>
-        FormattableStringFactory.Create(query.Format
-            .Replace("/*root-actor-address*/", actorAddress, StringComparison.Ordinal)
-            .Replace("/*root-tenant*/", tenant, StringComparison.Ordinal)
-            .Replace("/*root-reference*/", reference, StringComparison.Ordinal),
-            query.GetArguments());
-
     private protected static FormattableString ReplacePhysicalRootColumns(FormattableString query, string parkAt, string clock) =>
         FormattableStringFactory.Create(
-            query.Format.Replace("/*root-wire*/", """i."FoundationStateWire" """, StringComparison.Ordinal)
+            query.Format.Replace("/*root-wire*/", """i."StateWire" """, StringComparison.Ordinal)
                 .Replace("/*root-park-at*/", parkAt, StringComparison.Ordinal)
                 .Replace("/*root-read-clock*/", clock, StringComparison.Ordinal),
             query.GetArguments());
@@ -29,14 +21,12 @@ internal abstract class CommonRootCheckpointStatements : RootCheckpointStatement
     internal override Task<int> InsertTerminalOutputAsync(KernelDb db, EfStore.WorkerRoot root, long revision, TerminalOutput output,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationWorkflowTerminalOutputs" ("Tenant", "Reference", "Revision", "CapturedAt", "Names", "Output")
-            SELECT history."Tenant", history."Reference", history."Revision", history."UpdatedAt", {output.Names}, {output.Value}
-            FROM "FoundationWorkflowHistory" history
-            JOIN "Instances" i ON i."FoundationTenant" = history."Tenant" AND i."FoundationReference" = history."Reference"
-            WHERE history."Tenant" = {root.Tenant} AND history."Reference" = {root.Reference} AND history."Revision" = {revision}
-                AND i."Id" = {root.Actor} AND i."Partition" = {root.Partition} AND i."Status" = {(int)InstanceStatus.Finished}
-                AND i."Revision" = {revision} AND i."FoundationTerminalRevision" = {revision} AND NOT i."Retired"
-                AND i."FoundationTerminalAt" = history."UpdatedAt"
+            INSERT INTO "elsa_engine_workflow_output" ("Tenant", "Reference", "Revision", "CapturedAt", "Names", "Output")
+            SELECT i."Tenant", i."Reference", i."Revision", i."TerminalAt", {output.Names}, {output.Value}
+            FROM "elsa_engine_actor" i
+            WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition} AND i."Tenant" = {root.Tenant}
+                AND i."Reference" = {root.Reference} AND i."Status" = {(int)InstanceStatus.Finished}
+                AND i."Revision" = {revision} AND i."TerminalRevision" = {revision} AND NOT i."Retired"
             """, token);
 
     internal override Task<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(KernelDb db, string tenant, string reference,
@@ -44,43 +34,41 @@ internal abstract class CommonRootCheckpointStatements : RootCheckpointStatement
         db.Database.SqlQuery<Contract.ActorTerminalOutput>($"""
             SELECT output."CapturedAt", output."Names", output."Output" IS NULL AS "Omitted",
                 CASE WHEN {includeValues} THEN output."Output" END AS "Values"
-            FROM "FoundationWorkflowTerminalOutputs" output
-            JOIN "FoundationWorkflowHistory" history USING ("Tenant", "Reference")
+            FROM "elsa_engine_workflow_output" output
             WHERE output."Tenant" = {tenant} AND output."Reference" = {reference} AND output."CapturedAt" = {endedAt}
-                AND history."Revision" = output."Revision" AND history."UpdatedAt" = output."CapturedAt"
             """).SingleOrDefaultAsync(token);
 
     internal override Task<bool> HasCheckpointedBirthAsync(KernelDb db, EfStore.WorkerRoot root, long revision, bool retired,
         CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
-                SELECT 1 FROM "Instances" current
-                JOIN "FoundationRootBirths" birth ON birth."Reference" = current."FoundationReference"
+                SELECT 1 FROM "elsa_engine_actor" current
+                JOIN "elsa_engine_root" birth ON birth."Reference" = current."Reference"
                 WHERE birth."Tenant" = {root.Tenant} AND birth."Reference" = {root.Reference} AND
                     birth."Actor" = {root.Actor} AND birth."Partition" = {root.Partition} AND birth."Creation" = 1
                     AND current."Id" = birth."Actor" AND current."Partition" = birth."Partition"
-                    AND current."FoundationTenant" = birth."Tenant" AND current."Revision" = {revision} AND current."Retired" = {retired})
+                    AND current."Tenant" = birth."Tenant" AND current."Revision" = {revision} AND current."Retired" = {retired})
             AS "Value"
             """).SingleAsync(token);
 
     internal override Task<int> InsertRetainedResponseAsync(KernelDb db, string reference, RetainedRootResponse response,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRootResponses" ("Reference", "ResponseKey", "CapturedAt", "Present", "Payload")
+            INSERT INTO "elsa_engine_root_response" ("Reference", "ResponseKey", "CapturedAt", "Present", "Payload")
             VALUES ({reference}, {response.Key}, {response.CapturedAt}, {response.Present}, {response.Payload})
             ON CONFLICT ("Reference") DO NOTHING
             """, token);
 
     internal override Task<bool> HasRetainedResponseAsync(KernelDb db, string reference, string responseKey, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "FoundationRootResponses" WHERE "Reference" = {reference}
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_root_response" WHERE "Reference" = {reference}
                 AND "ResponseKey" = {responseKey}) AS "Value"
             """).SingleAsync(token);
 
     internal override Task<Response?> ReadRetainedResponseAsync(KernelDb db, string reference, string responseKey,
         CancellationToken token) =>
         db.Database.SqlQuery<Response>($"""
-            SELECT "CapturedAt", "Present", "Payload" FROM "FoundationRootResponses"
+            SELECT "CapturedAt", "Present", "Payload" FROM "elsa_engine_root_response"
             WHERE "Reference" = {reference} AND "ResponseKey" = {responseKey}
             """).SingleOrDefaultAsync(token);
 }
@@ -113,14 +101,8 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
         EfStore.SettlePostgresRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended, token,
             includePrivateInputs, parked);
 
-    // PostgreSQL can seek the birth by its logical key and the checkpoint by its primary key.
-    // Keep the ordinal comparison as well, since the primary-key collation need not be ordinal.
-    internal override FormattableString BindFirstRootImage(FormattableString query) => ReplaceFirstRootKeys(query,
-        """i."Id" = b."Actor" COLLATE pg_catalog."default" AND i."Id" COLLATE pg_catalog."C" = b."Actor" """,
-        """b."Tenant" """, """b."Reference" """);
-
     internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) => ReplacePhysicalRootColumns(query,
-        """i."FoundationParkAt" """,
+        """i."ParkAt" """,
         "floor(extract(epoch from statement_timestamp()) * 1000)::bigint");
 }
 
@@ -156,9 +138,6 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
         EfStore.SettleSqliteRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, suspended, token, parked,
             includePrivateInputs ? issue : null);
 
-    internal override FormattableString BindFirstRootImage(FormattableString query) =>
-        ReplaceFirstRootKeys(query, """b."Actor" = i."Id" """, """i."FoundationTenant" """, """i."FoundationReference" """);
-
     internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
-        ReplacePhysicalRootColumns(query, """i."FoundationParkAt" """, SqliteCommitDialect.MillisecondClock);
+        ReplacePhysicalRootColumns(query, """i."ParkAt" """, SqliteCommitDialect.MillisecondClock);
 }

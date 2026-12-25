@@ -21,7 +21,7 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `StructureUnreadable` | `ELS3-ACTIVITY-STRUCTURE-UNREADABLE` | the target version is in the catalog, but its structure facet cannot be read (added in review) | FR-008 |
 | `UnknownMember` | `ELS3-ACTIVITY-UNKNOWN-MEMBER` | a property neither in the map nor a declared Elsa 4 member | FR-010 |
 | `MemberSemanticsChanged` | `ELS3-ACTIVITY-MEMBER-SEMANTICS-CHANGED` | captured `SendHttpRequest.ParsedContent` into a workflow variable that is neither Object nor String, or into anything that is not a workflow variable (spec 1250) | FR-004 |
-| `HttpAuthorizationLiteral` | `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` | SendHttpRequest.Authorization, or an Authorization entry in a fixed RequestHeaders map, holds a literal credential, not carried forward (spec 1250 FR-006) | FR-004 |
+| `HttpAuthorizationLiteral` | `ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL` | SendHttpRequest.Authorization, or an Authorization entry in a fixed RequestHeaders map, holds a literal credential, not carried forward (spec 1250 FR-005) | FR-004 |
 | `ValueOutsideContract` | `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT` | R5 value does not provably fit (non-literal where literal-only, non-string, non-JSON, literal credential, a computed SendHttpRequest.Authorization, an X-Api-Key, Cookie or Proxy-Authorization entry in a fixed RequestHeaders map) | FR-004 |
 | `OutputNotRepresentable` | `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE` | R4 output captured and no exact projection exists | FR-004 |
 | `RemovedInputBound` | `ELS3-ACTIVITY-REMOVED-INPUT-BOUND` | R3 input absent in Elsa 4 but bound to a non-default value or an expression | FR-004 |
@@ -45,8 +45,6 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `RequestSizeNoOutcome` | `ELS3-BEHAVIOUR-REQUEST-SIZE-NO-OUTCOME` | **Retired** 2026-12-10 (Joey: a warning only where Elsa 4 can differ): never raised. Elsa 3 answered 413 itself too, unless the endpoint exposed the outcome, and that is refused. Kept, never reused |
 | `UploadAboveInline` | `ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE` | HttpEndpoint.RequestSizeLimit / FileSizeLimit above 1 MiB on an endpoint that takes files (spec 1247 D7) |
 | `DispatchInputNames` | `ELS3-BEHAVIOUR-DISPATCH-INPUT-NAMES` | DispatchWorkflow/ExecuteWorkflow input map bound to an expression or captured value: Elsa 4 refuses at run time a name the target does not declare or spells in another letter case; Elsa 3 ignored the first and matched the second (#5808) |
-| `AuthHeaderUnvalidated` | `ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED` | **Retired** 2026-12-24 (#6339): never raised. An Authorization is refused, not folded into RequestHeaders. Kept, never reused |
-| `HttpAuthorizationUseConnection` | `ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION` | **Retired** 2026-12-24 (#6339): never raised. A computed SendHttpRequest.Authorization is refused, not folded into RequestHeaders. Kept, never reused |
 | `HttpParsedContentJson` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-JSON` | SendHttpRequest.ParsedContent captured into an Object variable as ResponseBody parsed as JSON: an empty or non-JSON body faults, and JSON under a non-JSON content type is parsed (spec 1250 FR-014) |
 | `HttpParsedContentText` | `ELS3-BEHAVIOUR-HTTP-PARSED-CONTENT-TEXT` | SendHttpRequest.ParsedContent captured into a String variable as ResponseBody, the body as text: Elsa 3 stored null for an empty body and a file for a content type that is not JSON, XML, text/plain or text/html, and read the bytes as UTF-8 whatever charset the answer named, where Elsa 4 reads the named charset and fails the activity when the host does not know it (spec 1250 FR-015, 2026-12-07) |
 | `HttpContentTextOnly` | `ELS3-BEHAVIOUR-HTTP-CONTENT-TEXT-ONLY` | SendHttpRequest.Content computed by JavaScript with a text or XML content type: a string is sent as is, any other value faults the step at run time where Elsa 3 sent its .NET text or XML (spec 1250 FR-011a) |
@@ -67,10 +65,12 @@ skips and reports by code, so a code is never renamed or reused. Each diagnostic
 | `OutcomeUndeclared` | `ELS3-BEHAVIOUR-OUTCOME-UNDECLARED` | Complete in a reusable workflow names an outcome the definition's `Outcomes` does not declare; it is declared in the contract |
 | `OutcomeUnreached` | `ELS3-BEHAVIOUR-OUTCOME-UNREACHED` | a reusable workflow's declared outcome (other than `Done`) that no Complete reaches; dropped from the contract, so callers get no port for it |
 | `CommitStrategyNotCarried` | `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED` | the workflow's `options.commitStrategyName`: Elsa 4 has no commit strategies, and the run saves its state as the workflow's persistence mode decides; `Durable` saves after every activity. Not read on a reusable workflow, which converts to an activity (FR-021, #6068) |
+| `LogPersistenceNotCarried` | `ELS3-BEHAVIOUR-LOG-PERSISTENCE-NOT-CARRIED` | `customProperties.logPersistenceConfig` or `logPersistenceMode` of the workflow or an activity sets anything but `Inherit`: Elsa 4 records no values of a published workflow until someone turns it on (#6793) |
 | `ConsumersPinned` | `ELS3-BEHAVIOUR-CONSUMERS-PINNED` | a reusable workflow with `options.usableAsActivity` and `options.autoUpdateConsumingWorkflows`: Elsa 3 moved its consuming workflows to its newest version on publish, and Elsa 4 keeps a published workflow on the activity version it was published with (#6068) |
 
 `BoundaryOutcomeUnsupported` (`ELS3-ACTIVITY-BOUNDARY-OUTCOME-UNSUPPORTED`) was reserved while #2750 was open. It was
-never released, so it is removed rather than retired (plan D-10).
+never released, so it is removed rather than retired (plan D-10). `AuthHeaderUnvalidated` and `HttpAuthorizationUseConnection` were
+removed for the same reason when #6339 refused every Authorization.
 
 The coverage test asserts that every `BehaviourWarning` the map declares is one of these constants, and that every
 constant is used by at least one map entry.

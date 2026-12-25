@@ -36,7 +36,7 @@ def run(mode, output):
 
         def partitions():
             with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=1)) as store:
-                return store.execute('SELECT "Id", "Owner", "Epoch", "Position" FROM "Partitions" ORDER BY "Id"').fetchall()
+                return store.execute('SELECT "Id", "Owner", "Epoch", "Position" FROM "elsa_engine_partition" ORDER BY "Id"').fetchall()
 
         def observe(description, condition, *live):
             deadline = time.monotonic() + 30

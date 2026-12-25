@@ -470,6 +470,8 @@ export interface WorkflowInput extends StudioWorkflowRunInputDescriptor {
   defaultValue?: unknown;
   defaultSyntax?: string | null;
   isRequired?: boolean;
+  /** A run never records a sensitive input, and its details hide it. */
+  isSensitive?: boolean;
   [key: string]: unknown;
 }
 
@@ -912,11 +914,13 @@ export interface WorkflowInstanceDetails {
   /** Spec 1229 FR-009: the run's lost-update warnings, summed over its activity executions; absent on older hosts. */
   lostUpdateWarningCount?: number | null;
   /** Spec 1266: each workflow variable's current value; absent when the host does not read them for this run. */
-  variables?: WorkflowVariableValue[] | null;
+  variables?: WorkflowRunValue[] | null;
+  /** The inputs the run was started with; absent when the host does not read them for this run. */
+  inputs?: WorkflowRunValue[] | null;
 }
 
-/** A workflow variable's current value (spec 1266): `presence` is `present`, `null` or `absent`; a redacted one has neither. */
-export interface WorkflowVariableValue {
+/** A workflow variable's current value or a workflow input (spec 1266): `presence` is `present`, `null` or `absent`; a redacted one has neither. */
+export interface WorkflowRunValue {
   key: string;
   name: string;
   value?: unknown;

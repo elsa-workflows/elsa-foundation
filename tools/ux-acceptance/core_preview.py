@@ -60,7 +60,7 @@ FOUNDATION_HOST = 'Elsa.Foundation.Host.dll'
 KERNEL_HOSTING_FEATURE = 'CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting'
 # Row 1 is the format. The EF migrations version the tables, so a shipped store has no definitions stamp in row 2.
 MARKER_QUERY = ('SELECT "Id", "StoreSchema", "MessageProtocol", "JournalCodec" '
-                'FROM "KernelStoreVersions" WHERE "Id" IN (1, 2) ORDER BY "Id"')
+                'FROM "elsa_engine_store_version" WHERE "Id" IN (1, 2) ORDER BY "Id"')
 KERNEL_PACKAGES = (
     'Elsa.ActorFoundation.Contracts', 'Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore',
     'Elsa.Workflows.Runtime.KernelApi', 'Elsa.Workflows.Runtime.KernelHost', 'Elsa.Workflows.Runtime.KernelHosting',

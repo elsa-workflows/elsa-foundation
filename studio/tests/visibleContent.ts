@@ -8,7 +8,8 @@ export function isFieldUnobscured(control: Element, includeFrame: boolean | void
   const descriptions = includeFrame ? (control.getAttribute("aria-describedby") ?? "").split(/\s+/)
     .map(id => document.getElementById(id)).filter((element): element is HTMLElement => Boolean(element && frame.contains(element) && element.getClientRects().length)) : [];
   let top = 0, bottom = view.innerHeight, left = 0, right = view.innerWidth;
-  for (let parent = frame.parentElement; parent; parent = parent.parentElement) {
+  // Overflow on the body applies to the viewport, so the body's own box never clips.
+  for (let parent = frame.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
     const style = view.getComputedStyle(parent), bounds = parent.getBoundingClientRect();
     if (/(auto|scroll|hidden|clip)/.test(style.overflowY) && parent.clientHeight > 0) {
       top = Math.max(top, bounds.top + parent.clientTop);

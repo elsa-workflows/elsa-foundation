@@ -1,5 +1,5 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Persistence.EntityFrameworkCore;
 using Elsa.Connections.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.EntityFrameworkCore;

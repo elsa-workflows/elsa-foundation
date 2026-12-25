@@ -1,5 +1,6 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

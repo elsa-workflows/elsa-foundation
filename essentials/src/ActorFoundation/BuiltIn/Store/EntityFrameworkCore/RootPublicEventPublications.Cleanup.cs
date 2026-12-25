@@ -26,8 +26,8 @@ internal static partial class RootPublicEventPublications
 
         var rows = expired.ReceiptUntil >= now
             ? await statements.CloseAsync(db, target, token)
-            : await statements.DeleteAsync(db, target, token);
-        RequireWritten(rows == 1);
+            : await statements.DeleteAsync(db, target, expired.Occurrence, token);
+        RequireWritten(rows >= 1);
         return true;
     }
 

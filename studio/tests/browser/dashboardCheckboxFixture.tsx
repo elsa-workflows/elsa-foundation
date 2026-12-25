@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { StudioButton, StudioPage, StudioPageHeader } from "@elsa-workflows/studio-ui";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { QueryControls } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QueryControls";
 import { QuestionWorkspace } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QuestionWorkspace";
 import { NativeDialog, QuestionPickerDialog, ShareDialog, TileOptionsDialog } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResourceDialogs";
@@ -10,6 +9,9 @@ import type { DashboardApi } from "../../../extensions/Dashboard/studio/Elsa.Stu
 import { initialDefinition, type DashboardResource, type DashboardTile, type DatasetDeclaration, type QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 const dataset: DatasetDeclaration = {
   id: "checkbox-runs", ownerModuleId: "Checkbox fixture", schemaRevision: "1", title: "Retained workflow runs", description: "Rendered native grouping and parameter controls.",
@@ -103,4 +105,4 @@ function QuestionPickerFixture() {
   </main>;
 }
 const params = new URLSearchParams(window.location.search);
-createRoot(document.getElementById("root")!).render(<ThemeProvider>{params.has("questionPicker") ? <QuestionPickerFixture /> : params.has("sourceRecords") ? <SourceRecordsFixture /> : params.has("longName") ? <LongNameFixture /> : <Fixture />}</ThemeProvider>);
+createRoot(document.getElementById("root")!).render(<>{params.has("questionPicker") ? <QuestionPickerFixture /> : params.has("sourceRecords") ? <SourceRecordsFixture /> : params.has("longName") ? <LongNameFixture /> : <Fixture />}</>);

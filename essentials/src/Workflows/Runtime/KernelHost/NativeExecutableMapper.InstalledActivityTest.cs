@@ -37,7 +37,7 @@ public static partial class NativeExecutableMapper
     }
 
     private static bool IsActivityTest(WorkflowExecutable executable) =>
-        executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope;
+        IPublishedActivityTestRunReader.IsActivityScope(executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope"));
 
     private static bool IsPinnedReplaySafe(ExecutableNode node) => node.ActivityContract is { } contract
         ? contract.SideEffectProfile == SideEffectProfile.ReplaySafe

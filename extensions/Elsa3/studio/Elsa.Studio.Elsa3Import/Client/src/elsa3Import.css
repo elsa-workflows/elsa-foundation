@@ -111,7 +111,7 @@
   order: -1;
   margin: 0;
   font-size: 1.25rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .elsa3-import-choice {
@@ -263,12 +263,12 @@
 }
 
 .elsa3-import-table-status[data-state="selected"] > strong {
-  color: var(--studio-success);
+  color: var(--studio-success-fg);
 }
 
 .elsa3-import-table-status[data-state="blocked"] > strong,
 .elsa3-import-table-status[data-state="required"] > strong {
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
 }
 
 .elsa3-import-row-details {

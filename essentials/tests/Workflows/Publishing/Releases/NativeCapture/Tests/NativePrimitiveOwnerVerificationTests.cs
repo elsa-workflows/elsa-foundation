@@ -63,7 +63,7 @@ public sealed class NativePrimitiveOwnerVerificationTests
     [InlineData("accessesWorkflowState", "primitive_contract_mismatch")]
     [InlineData("background", "primitive_contract_mismatch")]
     [InlineData("absent-literal", "primitive_literal_missing")]
-    public async Task Actual_WriteLine_owner_refuses_a_different_frozen_contract_or_absent_required_literal(string change, string code)
+    public async Task Actual_WriteLine_owner_refuses_a_different_frozen_contract_or_absent_literal(string change, string code)
     {
         await WithCaptured("1", true, async (f, original, roots) =>
         {

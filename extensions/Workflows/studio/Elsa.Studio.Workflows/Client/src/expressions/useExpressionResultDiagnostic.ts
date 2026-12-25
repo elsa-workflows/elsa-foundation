@@ -70,20 +70,18 @@ export async function resolveParameterType(assessment: {
   const source = result.sources[0];
   let shape = source.shape;
   if (!matchesParameterOffer(parameterSource, walk.length ? [] : memberPath, source) || !shape) return;
-  // As the server reads a member path: a required value cannot be null on success, so its members start from a
-  // non-null parent; a member below a protected value stays protected; a nullable or optional parent makes the member
-  // nullable or optional; and a member the shape does not list is inconclusive.
-  let isNullable = walk.length && shape.presence === "required" ? false : shape.isNullable;
+  // As the server reads a member path: a member below a protected value stays protected, an optional parent makes the
+  // member optional, and a member the shape does not list is inconclusive. Whether the value can be null says nothing
+  // about its type: a Double that can be null still doesn't fit a String field.
   let isOptional = shape.presence === "optional";
   for (const segment of walk) {
     if (shape.isSensitive || shape.isCredential) return;
     const member: ActivityDataShape | undefined = shape.members.find(candidate => candidate.serializedName === segment)?.shape;
     if (!member) return;
     shape = member;
-    isNullable = isNullable === true || shape.isNullable === true ? true : isNullable === false && shape.isNullable === false ? false : null;
     isOptional ||= shape.presence === "optional";
   }
-  if (isNullable !== false || isOptional || shape.isSensitive || shape.isCredential) return;
+  if (isOptional || shape.isSensitive || shape.isCredential) return;
   // A whole output can have a declared type without a provider that describes its serialized members.
   if (shape.state !== "known" && !(memberPath.length === 0 && shape.state === "unknown" && shape.reasonCode === "NoMetadataOwner")) return;
   if (!shape.type || typeof shape.type.collectionKind !== "string") return;

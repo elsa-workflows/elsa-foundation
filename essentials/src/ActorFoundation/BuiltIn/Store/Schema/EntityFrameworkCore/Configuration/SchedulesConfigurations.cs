@@ -8,9 +8,9 @@ internal sealed class ScheduleOwnerModeConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<ScheduleOwnerModeEntity> b)
     {
-        b.ToTable("FoundationScheduleOwnerMode", t =>
+        b.ToTable("elsa_engine_schedule_owner_mode", t =>
         {
-            t.HasCheckConstraint("CK_FoundationScheduleOwnerMode_Singleton", "\"Singleton\" = 1");
+            t.HasCheckConstraint("CK_elsa_engine_schedule_owner_mode_Singleton", "\"Singleton\" = 1");
         });
         b.HasKey(x => x.Singleton);
         b.Property(x => x.Singleton).ValueGeneratedNever();
@@ -23,11 +23,10 @@ internal sealed class ScheduleRootConfiguration : IEntityTypeConfiguration<Sched
 {
     public void Configure(EntityTypeBuilder<ScheduleRootEntity> b)
     {
-        b.ToTable("FoundationScheduleRoots");
+        b.ToTable("elsa_engine_schedule");
         b.HasKey(x => new { x.Tenant, x.Key });
         b.HasAlternateKey(x => x.Reference);
-        b.HasIndex(x => new { x.Tenant, x.Definition, x.Key }, "IX_FoundationScheduleRoots_Definition");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.Tenant, x.Definition, x.Key }, "IX_elsa_engine_schedule_Definition");
     }
 }
 
@@ -35,9 +34,8 @@ internal sealed class ScheduleControlConfiguration : IEntityTypeConfiguration<Sc
 {
     public void Configure(EntityTypeBuilder<ScheduleControlEntity> b)
     {
-        b.ToTable("FoundationScheduleControls");
+        b.ToTable("elsa_engine_schedule_control");
         b.HasKey(x => new { x.Tenant, x.Key });
-        b.HasOne<ScheduleRootEntity>().WithMany().HasForeignKey(x => x.Reference).HasPrincipalKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -45,10 +43,8 @@ internal sealed class ScheduleLineageConfiguration : IEntityTypeConfiguration<Sc
 {
     public void Configure(EntityTypeBuilder<ScheduleLineageEntity> b)
     {
-        b.ToTable("FoundationScheduleLineage");
+        b.ToTable("elsa_engine_schedule_lineage");
         b.HasKey(x => x.Reference);
-        b.HasIndex(x => new { x.Tenant, x.RootReference, x.Retired }, "IX_FoundationScheduleLineage_Cohort");
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.Reference).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<RootBirthEntity>().WithMany().HasForeignKey(x => x.RootReference).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.Tenant, x.RootReference, x.Retired }, "IX_elsa_engine_schedule_lineage_Cohort");
     }
 }

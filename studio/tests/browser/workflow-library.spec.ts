@@ -1,9 +1,9 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-for (const palette of ["atelier", "classic"]) for (const theme of ["light", "dark"]) for (const width of [320, 1440]) {
-  test(`unavailable organization has explicit keyboard recovery (${palette}, ${theme}, ${width}px)`, async ({ page }) => {
+for (const theme of ["light", "dark"]) for (const width of [320, 1440]) {
+  test(`unavailable organization has explicit keyboard recovery (${theme}, ${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?mode=workflow-library&organization=off&palette=${palette}&theme=${theme}&folderId=finance&view=mine&search=payment&state=all&sort=modified&publicationState=published&columns=tags,location&backend=authoring#results`);
+    await page.goto(`/?mode=workflow-library&organization=off&theme=${theme}&folderId=finance&view=mine&search=payment&state=all&sort=modified&publicationState=published&columns=tags,location&backend=authoring#results`);
     const recovery = page.getByRole("button", { name: "Clear unavailable organization filters", exact: true });
     await expect(recovery).toBeVisible();
     await expect(page.getByRole("table", { name: "Workflow definitions", exact: true })).toHaveCount(0);
@@ -201,15 +201,14 @@ for (const theme of ["light", "dark"] as const) for (const width of [320, 390, 1
       }
     }
 
-    await page.evaluate(() => { document.documentElement.dataset.workspaceStyle = "minimal"; });
     await manageTags.hover();
-    expect(await manageTags.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(manageTags).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await favorites.click();
     await expect(favorites).toHaveAttribute("aria-pressed", "true");
-    expect(await favorites.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(favorites).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await filters.click();
     await expect(filters).toHaveAttribute("aria-expanded", "true");
-    expect(await filters.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(filters).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     if (width === 390) {
       await manageFolders.focus();
@@ -228,7 +227,7 @@ for (const theme of ["light", "dark"] as const) for (const width of [320, 390, 1
       expect(searchBox.height).toBeGreaterThanOrEqual(24);
       expect(searchBox.height).toBeLessThanOrEqual(32);
       await searchAll.hover();
-      expect(await searchAll.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+      await expect(searchAll).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     }
   });
 }
@@ -530,7 +529,7 @@ async function chooseTag(dialog: Locator, label: string) {
 for (const theme of ["light", "dark"]) for (const width of [390, 1920]) {
   test(`workflow toolbar groups controls and gives versions room (${theme}, ${width}px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?mode=workflow-library&palette=classic&theme=${theme}`);
+    await page.goto(`/?mode=workflow-library&theme=${theme}`);
     const favorite = page.getByRole("button", { name: "Favorites", exact: true });
     await expect(favorite).toBeVisible();
     await expect(favorite.locator("svg")).toBeVisible();
@@ -562,7 +561,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1920]) {
 }
 
 test("bulk delete confirms recoverable deletion and keeps partial failures selected", async ({ page }) => {
-  await page.goto("/?mode=workflow-library&palette=classic&theme=light&delete=partial");
+  await page.goto("/?mode=workflow-library&theme=light&delete=partial");
   await page.getByRole("checkbox", { name: "Select visible workflow definitions" }).check();
   await page.getByRole("button", { name: "Delete selected", exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: "Delete selected workflows" });
@@ -582,7 +581,7 @@ test("bulk delete confirms recoverable deletion and keeps partial failures selec
 
 
 test("successful bulk deletion focuses its result when the selection bar disappears", async ({ page }) => {
-  await page.goto("/?mode=workflow-library&palette=classic&theme=light");
+  await page.goto("/?mode=workflow-library&theme=light");
   await page.getByRole("checkbox", { name: "Select visible workflow definitions" }).check();
   await page.getByRole("button", { name: "Delete selected", exact: true }).click();
   await page.getByRole("dialog", { name: "Delete selected workflows" }).getByRole("button", { name: "Delete selected", exact: true }).click();
@@ -593,7 +592,7 @@ test("successful bulk deletion focuses its result when the selection bar disappe
 
 
 test("bulk deletion from a later page focuses the result after returning to the previous page", async ({ page }) => {
-  await page.goto("/?mode=workflow-library&palette=classic&theme=light&paging=delete");
+  await page.goto("/?mode=workflow-library&theme=light&paging=delete");
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByRole("row", { name: "Open workflow definition Welcome new customer" })).toBeVisible();
   await page.getByRole("checkbox", { name: "Select visible workflow definitions" }).check();
@@ -606,7 +605,7 @@ test("bulk deletion from a later page focuses the result after returning to the 
 for (const theme of ["light", "dark"]) for (const width of [320, 1440]) {
   test(`tag collection and edit pages support keyboard navigation (${theme}, ${width}px)`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?mode=workflow-library&palette=classic&theme=${theme}`);
+    await page.goto(`/?mode=workflow-library&theme=${theme}`);
     await page.getByRole("link", { name: "Manage tags", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Workflow tags", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Workflow tags", exact: true })).toBeVisible();

@@ -74,7 +74,7 @@ public sealed class PermissionAuthorizationBoundaryTests
         Assert.Contains(Elsa.Workflows.Design.Api.Authorization.WorkflowDesignPermissions.Read, scan.ContributedPermissionKeys);
         Assert.Contains(DefaultIdentityPermissionKeys.IdentityUsersRead, scan.ContributedPermissionKeys);
         Assert.Contains(Elsa.Secrets.Core.SecretsPermissions.Read, scan.ContributedPermissionKeys);
-        Assert.Contains(Elsa.Connections.Core.Permissions.ConnectionsPermissions.Manage, scan.ContributedPermissionKeys);
+        Assert.Contains(Elsa.Connections.Core.ConnectionsPermissions.Manage, scan.ContributedPermissionKeys);
         foreach (var context in AuthorizationContexts)
         {
             var type = context.FullName!;

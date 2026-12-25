@@ -93,12 +93,12 @@ internal static partial class KernelAuthoredEventChecks
                 await using (var db = open())
                 {
                     var kept = await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventDispatch" d
-                            JOIN "FoundationPublicEventPublications" p ON p."Occurrence" = d."Occurrence"
-                            JOIN "Messages" m ON m."Id" = d."Ticket" AND m."Target" = d."Target"
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" d
+                            JOIN "elsa_engine_event_publication" p ON p."Occurrence" = d."Occurrence"
+                            JOIN "elsa_engine_message" m ON m."Id" = d."Ticket" AND m."Target" = d."Target"
                             WHERE p."Tenant" = {scope.Tenant} AND p."EventId" = {DurableKeyJson.Write(publicationId)}
-                                AND d."Status" = 0 AND d."LiveThroughInstance" = {cursor.Instance} AND d."LiveThroughWait" = {cursor.Wait}
-                                AND m."Done" AND m."FoundationKeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                                AND d."Status" = 0 AND d."LiveThroughActor" = {cursor.Instance} AND d."LiveThroughWait" = {cursor.Wait}
+                                AND m."Done" AND m."KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
                         """).SingleAsync(token);
                     Check(kept, "the exhausted owner parks its author and keeps the original pending ticket and cursor");
                 }
@@ -114,9 +114,9 @@ internal static partial class KernelAuthoredEventChecks
                 await UntilAsync(DeliveredAsync);
                 await using var completed = open();
                 var deliveryCount = await completed.Database.SqlQuery<int>($"""
-                    SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventLiveReceipts" r
-                    JOIN "FoundationPublicEventPublications" p ON p."Occurrence" = r."Occurrence"
-                    JOIN "FoundationPublicEventDispatch" d ON d."Occurrence" = p."Occurrence"
+                    SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_live_receipt" r
+                    JOIN "elsa_engine_event_publication" p ON p."Occurrence" = r."Occurrence"
+                    JOIN "elsa_engine_event_dispatch" d ON d."Occurrence" = p."Occurrence"
                     WHERE p."Tenant" = {scope.Tenant} AND p."EventId" = {DurableKeyJson.Write(publicationId)} AND d."Status" = 1
                     """).SingleAsync(token);
                 Check(deliveryCount == actors.Count && (await reads.GetAsync(scope, author, token))?.Park is null,
@@ -147,8 +147,8 @@ internal static partial class KernelAuthoredEventChecks
                 {
                     await using var db = open();
                     return await db.Database.SqlQuery<int>($"""
-                        SELECT d."Status" AS "Value" FROM "FoundationPublicEventDispatch" d
-                        JOIN "FoundationPublicEventPublications" p ON p."Occurrence" = d."Occurrence"
+                        SELECT d."Status" AS "Value" FROM "elsa_engine_event_dispatch" d
+                        JOIN "elsa_engine_event_publication" p ON p."Occurrence" = d."Occurrence"
                         WHERE p."Tenant" = {scope.Tenant} AND p."EventId" = {DurableKeyJson.Write(publicationId)} AND p."ReceiptUntil" IS NULL
                         """).SingleAsync(token) == (int)Contract.PublicationStatus.Matched;
                 });
@@ -269,7 +269,7 @@ internal static partial class KernelAuthoredEventChecks
         await using (var db = open())
         {
             var status = await db.Database.SqlQuery<int>($"""
-                SELECT "Status" AS "Value" FROM "FoundationPublicEventDispatch" WHERE "Occurrence" = {occurrence}
+                SELECT "Status" AS "Value" FROM "elsa_engine_event_dispatch" WHERE "Occurrence" = {occurrence}
                 """).SingleAsync(token);
             Check(status == (int)Contract.PublicationStatus.Matched && (await ReadTicketAsync(db)).Done,
                 "the publication records Matched and settles its ticket with the final delivery");
@@ -320,13 +320,13 @@ internal static partial class KernelAuthoredEventChecks
         // Seed one already committed page and an exhausted next trial. The actual hosted owner must Park and Recover this state.
         await using var db = open();
         var address = await db.Database.SqlQuery<string>($"""
-            SELECT "Actor" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {author.Id} AND "Creation" = 1
+            SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {author.Id} AND "Creation" = 1
             """).SingleAsync(token);
         var target = new Kernel.Runtime.InstanceRef(address);
         var key = tenant + "_" + PagedEventActor.Key;
         var issued = "fixture-publication-" + Guid.NewGuid().ToString("N");
         var material = new EventRow(key, "~" + issued, PagedEventActor.Payload, (long)TimeSpan.FromMinutes(5).TotalMilliseconds)
-            { FoundationTenant = tenant };
+            { Tenant = tenant };
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var until = now + material.KeepUntil;
         var ticket = RootPublicEventTicket.Authored(material, new(issued, target, Kinds.Publish), now)
@@ -350,7 +350,7 @@ internal static partial class KernelAuthoredEventChecks
                 Contract.PublicationStatus.Pending, token))
             throw new InvalidOperationException("Fixture could not preserve the first committed page.");
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Attempts" = 3 WHERE "Id" = {ticket.Id} AND "InboxScope" = {RootPublicEventTicket.Scope}
+            UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {ticket.Id} AND "InboxScope" = {RootPublicEventTicket.Scope}
             """, token) != 1) throw new InvalidOperationException("Fixture could not exhaust the exact next ticket.");
         await tx.CommitAsync(token);
         return (material.Id, cursor);

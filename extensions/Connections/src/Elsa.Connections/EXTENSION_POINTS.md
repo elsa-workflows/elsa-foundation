@@ -18,31 +18,10 @@ Use `services.AddConnections()` to register defaults, then replace these service
   `ConnectionConflictException` and writes nothing. Its expected-version `DeleteAsync` deletes only while
   the stored version equals the expected one, atomically. Derive the replacement's tests from
   `ConnectionRepositoryContractTests` in `extensions/Connections/tests/Tests/`.
-- `IConnectionManager` for lifecycle. A replacement must keep the compare-and-swap contract on
-  `IConnectionRepository.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs:
-  `ArgumentException` (HTTP 400), `ConnectionConflictException` (409), `ConnectionUnavailableException`,
-  `ConnectionStoreException` for a store failure before the save is confirmed (500), and
-  `ConnectionCredentialWriteException` for a failure after it (500). The default manager's write ordering and
-  error classification are documented on `DefaultConnectionManager`. Known limits:
-  - A replaced secret that cannot be deleted after a committed save is reported as a 500 although the update was
-    saved; after a conflicted rotation that cleanup failure is logged and not returned, and the replaced secret stays
-    Active and unreferenced (#2855 item 2.2).
-  - `DeleteAsync` deletes the owned secrets before the connection row, without a compare-and-swap (#2855 item 2.4).
-  - A create's rollback deletes its row only at the version it added it at, so a connection saved since is kept.
-    A row that another request deleted and a second create re-added, still unsaved, is at that same version and
-    can be deleted; that second create's save then fails with 409 and rolls itself back (#2855 item 2.1).
-  - A create's or update's rollback keeps an owned secret a stored connection still references, but that check only
-    protects a commit the next read can see. When a durable store fails with the commit's outcome unknown and the
-    commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to
-    resolve that credential. Retrying the create or update with the inline value writes the secret again. The
-    in-memory repository commits visibly or not at all; adding durable metadata does not resolve this limit.
-  - A custom `ISecretAuditSink` that throws after Secrets committed a write makes that write look failed: it is
-    reported as not written (500), or as a false 409 when the failure reads as a concurrent change (#3153).
-  - A secret with no active version (revoked or expired) is rotated without an expected version, and Secrets has
-    no guard there, so concurrent updaters are last-writer-wins (#3153).
-  - A credential version that expires between the update's read and its rotation is reported as a 409 although no
-    other request changed it; retrying the update succeeds (#3153).
-  - `Revoke`, `Delete`, `Test`, `Find` and `List` do not wrap store failures (#3139).
+- `IConnectionManager` for creating, finding and deleting a connection from C# code. A replacement must keep the compare-and-swap
+  contract on `IConnectionRepository.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs.
+  The HTTP endpoints do not go through it: each calls its own operation, next to it in `Management/<Operation>/`.
+  The order in which a create and an update write is documented on `CreateConnection` and `UpdateConnection`.
 - `IConnectionResolver` for point-of-use resolution. A connection in `NeedsAuthorization` is
   refused unless the request sets `AllowNeedsAuthorization` (authorization begin and callback).
   Callers that need credentials receive `ConnectionUnavailableException`, which implements
@@ -54,9 +33,30 @@ Use `services.AddConnections()` to register defaults, then replace these service
   Metadata exposes both observations; legacy null incarnation/zero revision remains unknown, never
   a confirmed match.
 - `IConnectionGrantWriter` for compare-and-swap grant writes (expected secret version).
-- `IConnectionPublishTenantAccessor` — owned by `ConnectionsDesign` (principal tenant, then persistence scope).
 - `IAccessTokenSource` implementations, keyed by `Kind`, for named credentials
   (`Elsa:Credentials:<name>`). Cloud-vendor kinds belong in an extension package.
+
+## Known limits of the default operations
+
+- A replaced secret that cannot be deleted after a committed save is reported as a 500 although the update was
+  saved; after a conflicted rotation that cleanup failure is logged and not returned, and the replaced secret stays
+  Active and unreferenced (#2855 item 2.2).
+- `DeleteAsync` deletes the owned secrets before the connection row, without a compare-and-swap (#2855 item 2.4).
+- A create's rollback deletes its row only at the version it added it at, so a connection saved since is kept.
+  A row that another request deleted and a second create re-added, still unsaved, is at that same version and
+  can be deleted; that second create's save then fails with 409 and rolls itself back (#2855 item 2.1).
+- A create's or update's rollback keeps an owned secret a stored connection still references, but that check only
+  protects a commit the next read can see. When a durable store fails with the commit's outcome unknown and the
+  commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to
+  resolve that credential. Retrying the create or update with the inline value writes the secret again. The
+  in-memory repository commits visibly or not at all; adding durable metadata does not resolve this limit.
+- A custom `ISecretAuditSink` that throws after Secrets committed a write makes that write look failed: it is
+  reported as not written (500), or as a false 409 when the failure reads as a concurrent change (#3153).
+- A secret with no active version (revoked or expired) is rotated without an expected version, and Secrets has
+  no guard there, so concurrent updaters are last-writer-wins (#3153).
+- A credential version that expires between the update's read and its rotation is reported as a 409 although no
+  other request changed it; retrying the update succeeds (#3153).
+- `Revoke`, `Delete`, `Test`, `Find` and `List` do not wrap store failures (#3139).
 
 ## Extend
 
@@ -77,12 +77,37 @@ The built-in `http` connection type supports `api-key` (header or query), `basic
 `http` connection with that scheme requires the connector's `IAuthenticationSchemeProvider` and
 `IHttpRequestAuthenticator`. OAuth is not a second HTTP activity.
 
-## OAuth callback (phase 2 groundwork)
+## OAuth callback
 
-The API maps `GET /_elsa/connections/oauth/callback` and
-`POST /connections/{name}/oauth/authorize`. The redirect URI is
-`{PublicBaseUrl}/_elsa/connections/oauth/callback`. `PublicBaseUrl` is required; the API does not
+The redirect URI is `{PublicBaseUrl}/_elsa/connections/oauth/callback`. `PublicBaseUrl` is required; the API does not
 fall back to the request host. Token refresh writes the grant with compare-and-swap on the expected
 secret version (`IConnectionGrantWriter`). `HttpConnectionApplication`,
 `HttpConnectionRequestOptionKeys` and `HttpConnectionHostGuard` stay internal; authenticators use
 `HttpConnectionCredentials`.
+
+## REST API
+
+- `GET/POST /connections` list and create.
+- `GET /connections/descriptors` connection types and authentication schemes.
+- `POST /connections/picker` Studio picker.
+- `GET/PUT/DELETE /connections/{name}` metadata.
+- `POST /connections/{name}/revoke` and `/test`.
+- `GET /connections/{name}/oauth-redirect-uri` builds `{PublicBaseUrl}/_elsa/connections/oauth/callback`.
+- `POST /connections/{name}/oauth/authorize` starts an interactive authorization flow. Tenant-scoped
+  and guarded by `connections:manage`. Dispatches to `IOAuthAuthorizeBeginHandler`; unhandled when
+  no handler claims the request.
+- `GET /_elsa/connections/oauth/callback` (D2). Anonymous. Dispatches to `IOAuthCallbackHandler`;
+  unhandled when no handler claims the request.
+
+## API permissions
+
+`connections:manage`, `connections:bind-secret` and `connections:test`, contributed by `ConnectionsPermissionContributor`,
+guard administration: create, update, revoke, delete and the OAuth redirect URI need `connections:manage`, binding an
+existing secret or a named credential to a field also needs `connections:bind-secret`, and testing needs
+`connections:test`.
+
+The list, descriptors, picker and single-connection reads require `workflows/design:read`, which Workflow Design owns
+and contributes, or `connections:manage`, because whoever manages connections must see them. The Connections API does
+not reference the Workflow Design API, so it names that permission itself; an architecture test compares the name with
+the owner's declaration. Binding a connection in a workflow needs no Connections permission: it is authorized by
+`workflows/design:manage` on the Workflow Design routes that write drafts or versions, or promote drafts.

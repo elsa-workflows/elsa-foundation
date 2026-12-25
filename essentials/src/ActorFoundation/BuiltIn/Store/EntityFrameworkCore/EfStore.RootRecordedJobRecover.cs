@@ -21,8 +21,8 @@ public sealed partial class EfStore
 
     internal static FormattableString SelectParkJobPins(FormattableString query) =>
         FormattableStringFactory.Create(query.Format.Replace("/*park-job-result*/",
-                """i."FoundationParkJobResult" """, StringComparison.Ordinal)
-            .Replace("/*park-live-job*/", """i."FoundationParkLiveJob" """,
+                """i."ParkJobResult" """, StringComparison.Ordinal)
+            .Replace("/*park-live-job*/", """i."ParkLiveJob" """,
                 StringComparison.Ordinal), query.GetArguments());
 
     private static async Task<bool> KeepsConsumedRootJobAsync(KernelDb db, string actor, int partition, string registry,

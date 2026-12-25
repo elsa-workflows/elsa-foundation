@@ -82,13 +82,13 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision}
+                UPDATE "elsa_engine_actor" SET "Revision" = {JournalRevision}, "WriteRevision" = {JournalRevision}
                 WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
                     AND "Status" = {(int)InstanceStatus.Running} AND NOT "Retired" AND "Suspended" = {Suspended}
-                    AND "FoundationParkAt" IS NULL AND "FoundationParkRevision" IS NULL
-                    AND "FoundationTerminalAt" IS NULL AND "FoundationTerminalRevision" IS NULL
-                    AND "FoundationTenant" = {Root.Tenant} AND "FoundationReference" = {Root.Reference}
-                    AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Tenant" = {Root.Tenant}
+                    AND "ParkAt" IS NULL AND "ParkRevision" IS NULL
+                    AND "TerminalAt" IS NULL AND "TerminalRevision" IS NULL
+                    AND "Tenant" = {Root.Tenant} AND "Reference" = {Root.Reference}
+                    AND EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Tenant" = {Root.Tenant}
                         AND "Reference" = {Root.Reference} AND "Actor" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Creation" = 1)
                 """, token);
             if (updated == 1) await WriteRootListAsync(db, Root.Actor, null, token);
@@ -105,7 +105,6 @@ public sealed partial class EfStore
         CancellationToken token)
     {
         var sql = ParkProtectionRefusalsSql("{0}", "{1}", "{2}", MatchesParkProtectionRefusal(db, "{3}"));
-        sql = ParkCheckpointStatements.For(db).WithOutcomePrefixes(sql);
         return db.Database.SqlQueryRaw<long>(sql, actor, partition, before, operation).SingleAsync(token);
     }
 
@@ -118,18 +117,19 @@ public sealed partial class EfStore
             """;
     }
 
-    // The outcome prefix indexes a journal entry. Its JSON must also decode before it can count as a refusal.
+    // An entry with the prefix must also decode before it can count as a refusal.
     private static string ValidParkOutcomeJson(KernelDb db, string journal) => RootDefinitionStatements.For(db).ValidOutcomeJson(journal);
 
     // The latest Open starts a new retry budget, including when the operation ID has been reused.
+    // This reads the whole journal of one actor. It runs only when an operator clears a Park that something protects.
     private static string ParkProtectionRefusalsSql(string actor, string partition, string before, string matchesRefusal) => $$$"""
-        SELECT count(DISTINCT r."Revision") AS "Value" FROM "Journal" r
-        WHERE r."Instance" = {{{actor}}} AND r."Partition" = {{{partition}}} AND r."Revision" < {{{before}}}
-            AND r.{{{RootOutcomeEntry}}} AND {{{matchesRefusal}}}
+        SELECT count(DISTINCT r."Revision") AS "Value" FROM "elsa_engine_journal" r
+        WHERE r."Actor" = {{{actor}}} AND r."Partition" = {{{partition}}} AND r."Revision" < {{{before}}}
+            AND {{{matchesRefusal}}}
             AND r."Revision" > (
-                SELECT max(j."Revision") FROM "Journal" j
-                WHERE j."Instance" = {{{actor}}} AND j."Partition" = {{{partition}}} AND j."Revision" < {{{before}}}
-                    AND j.{{{RootOutcomeEntry}}} AND j."Entries" LIKE '{{"Outcome":"clearing",%'
+                SELECT max(j."Revision") FROM "elsa_engine_journal" j
+                WHERE j."Actor" = {{{actor}}} AND j."Partition" = {{{partition}}} AND j."Revision" < {{{before}}}
+                    AND j."Entries" LIKE '{{"Outcome":"clearing",%'
             )
         """;
 

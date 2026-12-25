@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserMenu } from "../app/components/UserMenu";
 import { ShellFrame } from "../app/App";
 import { StudioAuthBoundary } from "../app/auth/studioAuth";
-import { ThemeProvider } from "../app/components/ThemeProvider";
 import type { AuthProviderManager, AuthSession } from "../sdk";
 
 /** Runs an update synchronously, then yields so the auth provider's async session work and effects settle. */
@@ -53,11 +52,9 @@ describe("shell user menu", () => {
   async function renderShell(authManager: AuthProviderManager | null) {
     await act(() => root.render(
       <StudioAuthBoundary manager={authManager}>
-        <ThemeProvider>
-          <ShellFrame accountAction={<UserMenu />} navigation={[]} panels={[]} path="/" title="Home" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
-            <div>content</div>
-          </ShellFrame>
-        </ThemeProvider>
+        <ShellFrame accountAction={<UserMenu />} navigation={[]} panels={[]} path="/" title="Home" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
+          <div>content</div>
+        </ShellFrame>
       </StudioAuthBoundary>
     ));
   }
@@ -92,7 +89,7 @@ describe("shell user menu", () => {
 
     expect(trigger()!.textContent).toContain("Alice Admin");
     expect(container.querySelector(".sidebar-account .user-menu-button")).toBe(trigger());
-    // CSS exposes this second rendering only at responsive widths; the stylesheet policy is asserted in navMode.test.
+    // CSS exposes this second rendering only at responsive widths.
     expect(container.querySelector(".topbar-actions .user-menu-button")).not.toBeNull();
     expect(trigger()!.getAttribute("aria-label")).toBe("Account: Alice Admin");
     expect(trigger()!.getAttribute("aria-haspopup")).toBe("menu");
@@ -103,15 +100,6 @@ describe("shell user menu", () => {
     expect(document.querySelector('[role="menu"]')!.textContent).toContain("Signed in asAlice Admin");
     expect(signOutItem()!.textContent).toBe("Sign out");
     expect(document.activeElement).toBe(signOutItem());
-  });
-
-  it("keeps the account control in the top bar when navigation is at the top", async () => {
-    localStorage.setItem("elsa-studio-nav-mode", "top");
-    await renderShell(manager);
-
-    expect(document.documentElement.getAttribute("data-nav-mode")).toBe("top");
-    expect(container.querySelector(".topbar-actions .user-menu-button")).not.toBeNull();
-    expect(container.querySelector(".sidebar-account .user-menu-button")).toBeNull();
   });
 
   it("keeps the account control available in the collapsed icon rail", async () => {

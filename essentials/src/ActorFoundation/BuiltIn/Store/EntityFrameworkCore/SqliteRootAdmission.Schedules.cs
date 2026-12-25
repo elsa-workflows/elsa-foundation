@@ -15,7 +15,7 @@ internal sealed partial class SqliteRootAdmission
         public override async Task<RootIssuer> ReadIssuerAsync(CancellationToken token)
         {
             var issuer = await SqliteRootAdmission.ReadIssuerAsync(Database, token);
-            return new(issuer.Key, issuer.Partitions);
+            return new(issuer.Key, issuer.PartitionCount);
         }
 
         public override async Task<bool> TryCreateRootAsync(string tenant, ScheduleRootKey key, string scheduleActorType, RootCreation root,
@@ -23,7 +23,7 @@ internal sealed partial class SqliteRootAdmission
         {
             await WriteBirthAsync(tenant, root, token);
             RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationScheduleRoots" ("Tenant", "Key", "Definition", "Reference", "ActorType")
+                INSERT INTO "elsa_engine_schedule" ("Tenant", "Key", "Definition", "Reference", "ActorType")
                 VALUES ({tenant}, {key.Key}, {key.Definition}, {root.Reference}, {scheduleActorType})
                 """, token));
             return true;
@@ -33,7 +33,7 @@ internal sealed partial class SqliteRootAdmission
         {
             await WriteBirthAsync(tenant, workflow, token);
             RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationScheduleLineage" ("Tenant", "Reference", "RootReference", "Retired")
+                INSERT INTO "elsa_engine_schedule_lineage" ("Tenant", "Reference", "RootReference", "Retired")
                 VALUES ({tenant}, {workflow.Reference}, {workflow.Reference}, false)
                 """, token));
             return true;
@@ -54,7 +54,7 @@ internal sealed partial class SqliteRootAdmission
             var creator = root.Creator;
             var (header, payload) = root.Encode();
             RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
                 VALUES ({tenant}, {root.Reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id}, {root.Fingerprint})
                 """, token));
             await EnqueueAsync(Database, creator.Target.Id, creator.Target.Partition, creator.InboxKey.Id, 0, creator.Kind, header, payload,

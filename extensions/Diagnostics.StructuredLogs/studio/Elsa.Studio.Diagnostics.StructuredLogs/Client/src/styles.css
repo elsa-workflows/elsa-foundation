@@ -222,7 +222,7 @@
   margin-inline-end: 7px;
   border: 1px solid color-mix(in srgb, var(--sl-danger) 35%, transparent);
   border-radius: var(--studio-radius-sm);
-  color: var(--sl-danger);
+  color: var(--studio-danger-fg);
   font-size: var(--studio-label-size);
   line-height: 1;
   padding: 2px 5px;
@@ -311,14 +311,14 @@
 .structured-log-level[data-level="warning"] {
   border-color: color-mix(in srgb, var(--sl-warning) 36%, transparent);
   background: color-mix(in srgb, var(--sl-warning) 12%, transparent);
-  color: var(--sl-warning);
+  color: var(--studio-warning-fg);
 }
 
 .structured-log-level[data-level="error"],
 .structured-log-level[data-level="critical"] {
   border-color: color-mix(in srgb, var(--sl-danger) 36%, transparent);
   background: color-mix(in srgb, var(--sl-danger) 10%, transparent);
-  color: var(--sl-danger);
+  color: var(--studio-danger-fg);
 }
 
 .structured-logs-empty {
@@ -454,28 +454,6 @@
 }
 
 /* The stream keeps its task-specific grid; shared roles provide the minimal treatment. */
-html[data-workspace-style="minimal"] :is(.structured-logs-page, .structured-logs-panel) { gap: 24px; font-size: var(--studio-body-size); }
-html[data-workspace-style="minimal"] .structured-logs-tools { gap: 8px; font-size: var(--studio-label-size); font-weight: 500; }
-html[data-workspace-style="minimal"] .structured-logs-tools :is(button, input, select) { height: var(--studio-control-height); border-radius: var(--studio-radius); font-size: var(--studio-label-size); font-weight: 500; }
-html[data-workspace-style="minimal"] .structured-logs-tools > span:not(.structured-logs-status) { border: 0; background: transparent; }
-html[data-workspace-style="minimal"] .structured-logs-status { box-shadow: none; }
-html[data-workspace-style="minimal"] .structured-logs-rows { border-radius: var(--studio-radius-md); font-size: var(--studio-body-size); }
-html[data-workspace-style="minimal"] .structured-logs-grid-header { min-height: var(--studio-table-header-height); background: var(--sl-surface); font-size: var(--studio-label-size); font-weight: 600; text-transform: none; }
-html[data-workspace-style="minimal"] .structured-log-row { min-height: var(--studio-row-height); border-bottom: 1px var(--studio-row-boundary-style) var(--sl-border); font-size: var(--studio-body-size); }
-html[data-workspace-style="minimal"] .structured-logs-rows.compact .structured-log-row { min-height: 36px; }
-html[data-workspace-style="minimal"] .structured-log-row:hover { background: var(--studio-row-hover); }
-html[data-workspace-style="minimal"] .structured-log-row.selected { background: var(--studio-row-selected); box-shadow: inset 2px 0 0 var(--studio-selection-mark); }
-html[data-workspace-style="minimal"] .structured-log-row:focus-visible { outline-color: var(--studio-focus); }
-html[data-workspace-style="minimal"] .structured-log-level { gap: 6px; justify-content: start; border: 0; background: transparent; font-size: var(--studio-label-size); font-weight: 500; }
-html[data-workspace-style="minimal"] .structured-log-level::before { content: ""; width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
-html[data-workspace-style="minimal"] .structured-log-level[data-level="information"] { color: var(--sl-text-muted); }
-html[data-workspace-style="minimal"] .structured-log-level[data-level="warning"] { color: var(--studio-warning-fg); }
-html[data-workspace-style="minimal"] .structured-log-level:is([data-level="error"], [data-level="critical"]) { color: var(--studio-danger-fg); }
-html[data-workspace-style="minimal"] .structured-log-inspector { border-radius: var(--studio-radius-md); }
-html[data-workspace-style="minimal"] .structured-log-inspector :is(header, section) { padding: 20px; border-bottom-style: var(--studio-section-boundary-style); }
-html[data-workspace-style="minimal"] .structured-log-inspector :is(p, dl) { font-size: var(--studio-body-size); }
-html[data-workspace-style="minimal"] .structured-log-inspector h3 { font-size: var(--studio-page-title-size); font-weight: 600; }
-html[data-workspace-style="minimal"] .structured-log-inspector dt { font-weight: 500; }
 
 .structured-log-metadata-label {
   display: none;

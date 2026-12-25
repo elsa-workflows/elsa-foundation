@@ -942,7 +942,7 @@ public sealed partial class EfStore
         var supported = new TurnCommit(turn.Instance, row, turn.Expected, turn.Consumed, turn.Done, turn.Sent,
             turn.Subscribed, turn.Unsubscribed, turn.Journal, turn.Unsubscribe, turn.Held)
         {
-            FoundationHeader = turn.FoundationHeader, FoundationRootOperator = turn.FoundationRootOperator, FoundationSelfRecalls = recalls,
+            Header = turn.Header, FoundationRootOperator = turn.FoundationRootOperator, FoundationSelfRecalls = recalls,
             FoundationCascade = turn.FoundationCascade is { Input: null } cascade &&
                 (cascade.Entries.Children.IsEmpty
                     ? (terminated || (cancelled || timedFault || row.Status == InstanceStatus.Finished) && turn.FoundationRootOperator is null)
@@ -961,7 +961,7 @@ public sealed partial class EfStore
             ParentCreation: row.Parent is not null ? 1 : 0)
             { NextJobGeneration = row.NextJobGeneration, FoundationNullState = row.FoundationNullState, FoundationDispatchHeader = header };
         if (turn != supported || row != supportedRow) throw RootShape();
-        var change = turn.FoundationHeader;
+        var change = turn.Header;
         if (change is not null && (change.TypeData != header.Header.TypeData || change.Labels.Count != header.Header.Labels.Count ||
             change.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value))) throw RootShape();
         var jobState = new RootJobState(row.Jobs, row.NextJobGeneration);

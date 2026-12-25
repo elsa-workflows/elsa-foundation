@@ -75,7 +75,10 @@ reaches the decorated context unchanged.
   material/source/receipt preparation and retry, including fresh contexts, committed source acknowledgement loss
   and ordinary zero-grace GC. Their compiler is fixed and dispatch/execution-state ports do not execute a workflow;
   qualified default cohort GC, old-writer exclusion and actual upgraded-host/Studio proof remain unfinished.
-- Dispatch, retry, and cancellation use stable Runtime idempotency keys. An ambiguous acknowledgement may be
+- A host that registers both `IPublishedActivityTestRunReader` and `IWorkflowDirectTestRunDispatcher` runs draft and
+  version Test Runs directly, also when the queued Runtime services are registered. The Test Run scope then reconciles
+  a retry or a lost acknowledgement, and cancellation stops the bound execution; no idempotency key is sent.
+- Otherwise dispatch, retry, and cancellation use stable Runtime idempotency keys. An ambiguous acknowledgement may be
   retried, but must resolve to the same Test Run and workflow execution identity.
 - Status projection may expose safe codes and diagnostics, immutable artifact/source identities, and the eventual
   outer activity execution identity. It must not expose synthetic wrapper/provider payloads or raw Runtime

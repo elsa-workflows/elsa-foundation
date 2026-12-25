@@ -55,17 +55,17 @@ public sealed partial class EfStore
         if (result.Id != member.Result || member is not { Ticket: { } ticket, Deadline: { } deadline }) return false;
         if (await InsertRecordedTimedResultAsync(db, partition, actor, result, token) != 1 ||
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationProtectedTimedJobs" ("Id", "InboxScope", "Actor")
+                INSERT INTO "elsa_engine_protected_timed_job" ("Id", "InboxScope", "Actor")
                 VALUES ({result.Id}, {RootTimedJobScope}, {actor}) ON CONFLICT ("Id", "InboxScope") DO NOTHING
                 """, token) != 1 ||
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationProtectedTimedJobs"
+                DELETE FROM "elsa_engine_protected_timed_job"
                 WHERE "Actor" = {actor} AND "InboxScope" = {RootTimedJobScope} AND "Id" IN ({ticket}, {deadline})
                 """, token) != 2 ||
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "Messages" WHERE "Id" IN ({ticket}, {deadline}) AND "InboxScope" = {RootTimedJobScope}
+                DELETE FROM "elsa_engine_message" WHERE "Id" IN ({ticket}, {deadline}) AND "InboxScope" = {RootTimedJobScope}
                     AND "Target" = {actor} AND "Partition" = {partition} AND "JobGeneration" = {member.Generation}
-                    AND NOT "Done" AND "FoundationKeptBy" IS NULL
+                    AND NOT "Done" AND "KeptBy" IS NULL
                 """, token) != 2) return false;
         var rows = await RootLiveJobStatements.For(db).ReadLiveMetadataAsync(db, actor, partition, member.Generation, token);
         return rows is [{ Kind: Kinds.JobFinished, Due: 0, Valid: true } recorded] && recorded.Id == result.Id;
@@ -75,14 +75,14 @@ public sealed partial class EfStore
         CancellationToken token)
     {
         FormattableString sql = $"""
-            SELECT "FoundationHeader" AS "Header", "Jobs", "FoundationParkLiveJob" AS "Proof",
-                "FoundationParkJobResult" AS "Result" FROM "Instances"
+            SELECT "Header", "Jobs", "ParkLiveJob" AS "Proof",
+                "ParkJobResult" AS "Result" FROM "elsa_engine_actor"
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {revision}
-                AND "FoundationReference" = {root.Reference} AND "FoundationTenant" = {root.Tenant}
-                AND "Status" = {(int)InstanceStatus.Faulted} AND NOT "Retired" AND "FoundationParkAt" IS NOT NULL
-                AND "FoundationParkLiveJob" IS NOT NULL AND "Jobs" IS NOT NULL AND "FoundationHeader" IS NOT NULL
-                AND "FoundationParkClearing" IS NULL
-                AND EXISTS (SELECT 1 FROM "FoundationRootBirths"
+                AND "Reference" = {root.Reference} AND "Tenant" = {root.Tenant}
+                AND "Status" = {(int)InstanceStatus.Faulted} AND NOT "Retired" AND "ParkAt" IS NOT NULL
+                AND "ParkLiveJob" IS NOT NULL AND "Jobs" IS NOT NULL AND "Header" IS NOT NULL
+                AND "ParkClearing" IS NULL
+                AND EXISTS (SELECT 1 FROM "elsa_engine_root"
                     WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition}
                       AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
                       AND "Fingerprint" = {root.Fingerprint} AND "Creation" = 1)
@@ -95,17 +95,17 @@ public sealed partial class EfStore
     private static Task<int> InsertRecordedTimedResultAsync(KernelDb db, int partition, string actor, Message result, CancellationToken token) =>
         db.Database.IsNpgsql()
             ? db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
+                INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
                     "Done", "Seen", "Attempts", "Trial", "JobGeneration")
                 VALUES ({result.Id}, {RootTimedJobScope}, {partition}, {actor}, {Kinds.JobFinished}, {result.Payload},
                     {actor}, 0, false, 0, 0, 0, {result.JobGeneration})
                 """, token)
             : db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
+                INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
                     "Seq", "Done", "Seen", "Attempts", "Trial", "JobGeneration")
                 SELECT {result.Id}, {RootTimedJobScope}, {partition}, {actor}, {Kinds.JobFinished}, {result.Payload},
                     {actor}, 0, high + 1, 0, 0, 0, 0, {result.JobGeneration}
-                FROM (SELECT coalesce(MAX("Seq"), 0) AS high FROM "Messages")
+                FROM (SELECT coalesce(MAX("Seq"), 0) AS high FROM "elsa_engine_message")
                 WHERE high < {long.MaxValue}
                 """, token);
 }

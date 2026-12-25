@@ -6,8 +6,8 @@
 body {
   margin: 0;
   font-family: var(--studio-font-ui, system-ui, sans-serif);
-  background: var(--studio-bg, #fff);
-  color: var(--studio-text, #111);
+  background: var(--studio-bg);
+  color: var(--studio-text);
   font-size: 14px;
 }
 

@@ -24,11 +24,11 @@ internal static partial class KernelAuthoredEventChecks
         return 1;
 
         static bool IsAuthoredTicketInsert(DbCommand command) =>
-            command.CommandText.Contains("INSERT INTO \"Messages\"", StringComparison.Ordinal) &&
+            command.CommandText.Contains("INSERT INTO \"elsa_engine_message\"", StringComparison.Ordinal) &&
             command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, Kinds.Publish));
 
         static bool IsDispatchUpdate(DbCommand command) =>
-            command.CommandText.Contains("UPDATE \"FoundationPublicEventDispatch\"", StringComparison.Ordinal);
+            command.CommandText.Contains("UPDATE \"elsa_engine_event_dispatch\"", StringComparison.Ordinal);
     }
 
     private static Task<InterruptedPage> InterruptPagedEventOwnerAsync(string provider, bool inBatch, string path,
@@ -94,18 +94,18 @@ internal static partial class KernelAuthoredEventChecks
     {
         await using var db = open();
         var page = await db.Database.SqlQuery<ReplacementPage>($"""
-            SELECT d."Occurrence", d."Ticket", d."Status", d."LiveComplete", d."LiveThroughInstance" AS "CursorInstance",
+            SELECT d."Occurrence", d."Ticket", d."Status", d."LiveComplete", d."LiveThroughActor" AS "CursorInstance",
                 d."LiveThroughWait" AS "CursorWait", m."Seq" AS "Sequence", m."Done", m."Attempts", m."Trial", owner."Epoch", owner."Owner"
-            FROM "FoundationPublicEventDispatch" d
-            JOIN "FoundationPublicEventPublications" p ON p."Occurrence" = d."Occurrence"
-            JOIN "Messages" m ON m."Id" = d."Ticket" AND m."Target" = d."Target" AND m."InboxScope" = {RootPublicEventTicket.Scope}
-            JOIN "Partitions" owner ON owner."Id" = d."Partition"
+            FROM "elsa_engine_event_dispatch" d
+            JOIN "elsa_engine_event_publication" p ON p."Occurrence" = d."Occurrence"
+            JOIN "elsa_engine_message" m ON m."Id" = d."Ticket" AND m."Target" = d."Target" AND m."InboxScope" = {RootPublicEventTicket.Scope}
+            JOIN "elsa_engine_partition" owner ON owner."Id" = d."Partition"
             WHERE p."Tenant" = {tenant} AND p."EventId" = {DurableKeyJson.Write(eventId)}
             """).SingleAsync(token);
         var deliveries = await db.Messages.Where(row => row.Kind == Kinds.Event && row.InboxScope == InboxKey.FoundationOccurrenceScope)
             .OrderBy(row => row.Seq).Select(row => new ReplacementDelivery(row.Target, row.Id, row.Seq, row.Done)).ToListAsync(token);
         var receipts = await db.Database.SqlQuery<string>($"""
-            SELECT "Delivery" AS "Value" FROM "FoundationPublicEventLiveReceipts" WHERE "Occurrence" = {page.Occurrence}
+            SELECT "Delivery" AS "Value" FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {page.Occurrence}
             """).ToListAsync(token);
         return new(page, deliveries, receipts.ToHashSet(StringComparer.Ordinal));
     }

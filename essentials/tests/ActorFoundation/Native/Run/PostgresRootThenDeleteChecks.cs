@@ -182,7 +182,7 @@ internal static class PostgresRootThenDeleteChecks
                         CREATE FUNCTION fixture_skip_termination_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
                         BEGIN RETURN NULL; END
                         $fn$;
-                        CREATE TRIGGER fixture_skip_termination_marker BEFORE INSERT ON "Journal"
+                        CREATE TRIGGER fixture_skip_termination_marker BEFORE INSERT ON "elsa_engine_journal"
                         FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_skip_termination_marker();
                         """, stop);
                 else
@@ -191,9 +191,9 @@ internal static class PostgresRootThenDeleteChecks
                         CREATE FUNCTION fixture_change_retirement_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
                         BEGIN
                             IF TG_ARGV[0] = 'time' THEN
-                                NEW."FoundationTerminalAt" = NEW."FoundationTerminalAt" + 1000;
+                                NEW."TerminalAt" = NEW."TerminalAt" + 1000;
                             ELSE
-                                NEW."FoundationStateWire" = OLD."FoundationStateWire";
+                                NEW."StateWire" = OLD."StateWire";
                             END IF;
                             RETURN NEW;
                         END
@@ -202,11 +202,11 @@ internal static class PostgresRootThenDeleteChecks
                     await db.Database.ExecuteSqlRawAsync(fault switch
                     {
                         RollbackFault.RetainWire => """
-                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
+                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "elsa_engine_actor"
                             FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('wire');
                             """,
                         _ => """
-                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
+                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "elsa_engine_actor"
                             FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('time');
                             """
                     }, stop);
@@ -226,9 +226,9 @@ internal static class PostgresRootThenDeleteChecks
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await using var db = Open();
                 await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_skip_termination_marker ON "Journal";
+                    DROP TRIGGER IF EXISTS fixture_skip_termination_marker ON "elsa_engine_journal";
                     DROP FUNCTION IF EXISTS fixture_skip_termination_marker();
-                    DROP TRIGGER IF EXISTS fixture_change_retirement_marker ON "Instances";
+                    DROP TRIGGER IF EXISTS fixture_change_retirement_marker ON "elsa_engine_actor";
                     DROP FUNCTION IF EXISTS fixture_change_retirement_marker();
                     """, cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
@@ -266,9 +266,9 @@ internal static class PostgresRootThenDeleteChecks
         }
 
         Task<PhysicalMarker> ReadMarker(KernelDb db, string id) => db.Database.SqlQuery<PhysicalMarker>($"""
-            SELECT "State", octet_length("FoundationStateWire") AS "WireBytes", "FoundationHeader" AS "Header",
-                "Retired", "Status", "Revision", "FoundationTerminalRevision" AS "TerminalRevision", "FoundationTerminalAt" AS "TerminalAt"
-            FROM "Instances" WHERE "Id" = {id}
+            SELECT "State", octet_length("StateWire") AS "WireBytes", "Header",
+                "Retired", "Status", "Revision", "TerminalRevision", "TerminalAt"
+            FROM "elsa_engine_actor" WHERE "Id" = {id}
             """).SingleAsync(stop);
     }
 

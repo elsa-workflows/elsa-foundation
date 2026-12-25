@@ -47,7 +47,7 @@ internal static class PostgresSelfSetChecks
         await using var db = Open();
         Require(await db.Database.SqlQuery<bool>($"""
             SELECT count(*) = 2 AND count(DISTINCT m.xmin::text) = 1 AND bool_and(m.xmin = i.xmin) AS "Value"
-            FROM "Messages" m JOIN "Instances" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
+            FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
             WHERE m."InboxScope" = {EfStore.RootSelfScope} AND i."Revision" = 2
             """).SingleAsync(stop), "both continuations share one committing transaction with both checkpoints");
 

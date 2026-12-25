@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
 import axe from "axe-core";
 
-for (const appearance of [{ preset: "classic", mode: "light" }, { preset: "classic", mode: "dark" }, { preset: "meridian", mode: "dark" }, { preset: "meridian", mode: "dim" }]) for (const width of [320, 1440]) {
-  const theme = `${appearance.preset}-${appearance.mode}`;
-  test(`runtime summary hierarchy, resource actions and exact copy (${theme}, ${width}px)`, async ({ page, context }) => {
+for (const mode of ["light", "dark"]) for (const width of [320, 1440]) {
+  test(`runtime summary hierarchy, resource actions and exact copy (${mode}, ${width}px)`, async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.setViewportSize({ width, height: 1100 });
-    await page.goto(`/runtime-summary.html?theme=${appearance.mode}&preset=${appearance.preset}&backend=test-backend`);
+    await page.goto(`/runtime-summary.html?theme=${mode}&backend=test-backend`);
     const panel = page.getByRole("region", { name: "Test run summary", exact: true });
     await expect(panel.locator(".studio-status-chip")).toHaveText("Completed");
     // #4903 replaced the "Latest test run" heading with a compact status and outcome line.

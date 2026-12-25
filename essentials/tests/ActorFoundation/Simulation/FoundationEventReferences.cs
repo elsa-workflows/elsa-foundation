@@ -18,7 +18,7 @@ internal static class FoundationEventReferences
             new WorkerOptions { Monotonic = () => 0 });
         var worker = Owner("event-ref-first");
         await using var first = (await new DurableHost([worker]).ActivateAsync(0))!;
-        await Events.PublishAsync(store, new EventRow("acme_late", "published-first", "kept", now + 60_000) { FoundationTenant = "acme" });
+        await Events.PublishAsync(store, new EventRow("acme_late", "published-first", "kept", now + 60_000) { Tenant = "acme" });
         check(store.Messages.Count == 0, "a kept event remains without a creator before the start subscription");
 
         await ingress.SetStartAsync(scope, "late", "start", spec);
@@ -34,7 +34,7 @@ internal static class FoundationEventReferences
 
         await ingress.SetStartAsync(scope, "live", "start", spec);
         var liveEvent = new EventRow("acme_live", "registered-first", "live", now + 60_000);
-        var accepted = store.PublishRequest(liveEvent with { FoundationTenant = "acme" }, "unused-reply");
+        var accepted = store.PublishRequest(liveEvent with { Tenant = "acme" }, "unused-reply");
         var target = accepted?.Single().Target ?? default;
         check(target.Id is not null && target != late.Target &&
               store.Messages.Values.Any(row => row.Message.Target == target && row.Message.Start?.Creation?.Generation == 1),
@@ -55,7 +55,7 @@ internal static class FoundationEventReferences
             "the replacement routes one exact delivery to the original event-created actor");
 
         await ingress.SetStartAsync(scope, "live", "start", null);
-        check(store.PublishRequest(new EventRow("acme_live", "after-unpublish", null, now) { FoundationTenant = "acme" }, "unused") is null,
+        check(store.PublishRequest(new EventRow("acme_live", "after-unpublish", null, now) { Tenant = "acme" }, "unused") is null,
             "removing the start subscription leaves no event-request waiter");
 
         await store.SubscribeAsync(new SubscriptionRow("acme_mixed-legacy", "", "start", new StartSpec("event-refs", "legacy")));

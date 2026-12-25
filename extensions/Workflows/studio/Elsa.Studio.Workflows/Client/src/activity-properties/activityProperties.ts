@@ -85,6 +85,11 @@ export function readWrappedInput(activity: ActivityNode, descriptor: StudioActiv
   return readWrappedInputValue(activity[getInputPropertyName(descriptor)], descriptor);
 }
 
+/** Whether the author gave the input a value. An unset input shows its default, which the node does not hold. */
+export function hasAuthoredInput(activity: ActivityNode, descriptor: StudioActivityInputDescriptor) {
+  return isWrappedInputValue(activity[getInputPropertyName(descriptor)]);
+}
+
 export function withLiteralValue(previous: WrappedActivityInputValue, value: unknown): WrappedActivityInputValue {
   return {
     ...previous,

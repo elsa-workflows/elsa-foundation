@@ -131,15 +131,19 @@ public sealed record WorkflowInstanceDetailsView(
     /// Absent when the host does not read current values or cannot read them for this run; never an empty stand-in.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<WorkflowVariableView>? Variables { get; init; }
+    public IReadOnlyList<WorkflowValueView>? Variables { get; init; }
+
+    /// <summary>The inputs the run was started with, ordered by name, under the same rules as <see cref="Variables"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorkflowValueView>? Inputs { get; init; }
 }
 
 /// <summary>
-/// A workflow variable's current value on the instance details view (spec 1266). <see cref="Presence"/> is
-/// <c>present</c>, <c>null</c> (it holds JSON <c>null</c>) or <c>absent</c> (it holds nothing). A redacted variable
+/// A workflow variable's current value, or a workflow input, on the instance details view (spec 1266). <see cref="Presence"/> is
+/// <c>present</c>, <c>null</c> (it holds JSON <c>null</c>) or <c>absent</c> (it holds nothing). A redacted one
 /// carries its key, name and <see cref="RedactionReason"/>, never its value or presence.
 /// </summary>
-public sealed record WorkflowVariableView(
+public sealed record WorkflowValueView(
     string Key,
     string Name,
     JsonElement? Value,
@@ -152,13 +156,13 @@ public sealed record WorkflowVariableView(
     public const string Absent = "absent";
 
     /// <summary>
-    /// The view of one variable for a reader: redacted without the sensitive-inspect permission (the outputs' rule), and
+    /// The view of one value for a reader: redacted without the sensitive-inspect permission (the outputs' rule), and
     /// redacted for every reader when its declared policy hides its value (<see cref="ValueProtectionPolicy.HidesValue"/>).
     /// </summary>
-    public static WorkflowVariableView From(string key, string name, ValueEnvelope value, bool canInspectSensitiveValues)
+    public static WorkflowValueView From(string key, string name, ValueEnvelope value, bool canInspectSensitiveValues)
     {
         if (value.Policy.HidesValue() || value.Presence == ValuePresence.Withheld)
-            return new(key, name, null, null, true, "The variable is sensitive.");
+            return new(key, name, null, null, true, "The value is sensitive.");
         if (!canInspectSensitiveValues)
             return new(key, name, null, null, true, "Caller is not authorized to inspect sensitive values.");
         return value.Presence switch

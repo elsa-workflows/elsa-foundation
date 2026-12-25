@@ -58,13 +58,12 @@ public sealed class GraphNativeAssignmentCompilationTests
         Assert.All(locals, local => Assert.NotNull(local.InitialBinding));
     }
 
-    // A native Set compiles its value under the input's declared policy and ignores the argument envelope's own
-    // storage and sensitivity hints. The promoted Graph-local Set must compile the same binding, not a new external
-    // store or sensitivity requirement.
+    // A native Set writes into the run's own state, so it ignores the argument envelope's storage profile. It keeps the
+    // author's sensitive mark. The promoted Graph-local Set must compile the same binding.
     [Theory]
     [InlineData("external-profile", null)]
     [InlineData(null, true)]
-    public async Task Graph_local_set_keeps_the_native_intrinsic_input_policy(string? storageProfile, bool? isSensitive)
+    public async Task Graph_local_set_ignores_a_storage_profile_and_keeps_the_sensitive_mark(string? storageProfile, bool? isSensitive)
     {
         var value = global::Elsa.Expressions.Core.Models.ArgumentValue.FromClr("one", "Literal");
         var result = await CompileLocalSetAsync([new("value", value, null, null, storageProfile, isSensitive)]);
@@ -76,7 +75,7 @@ public sealed class GraphNativeAssignmentCompilationTests
         Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
         Assert.Equal(native.EffectivePolicy.Lifecycle, binding.EffectivePolicy.Lifecycle);
         Assert.Equal(native.EffectivePolicy.Storage, binding.EffectivePolicy.Storage);
-        Assert.Equal(native.EffectivePolicy.IsSensitive, binding.EffectivePolicy.IsSensitive);
+        Assert.Equal(isSensitive == true, binding.EffectivePolicy.IsSensitive);
         Assert.Equal(native.EffectivePolicy.RequiresEncryption, binding.EffectivePolicy.RequiresEncryption);
         Assert.NotEqual(DurableValueStorage.External, binding.EffectivePolicy.Storage);
     }

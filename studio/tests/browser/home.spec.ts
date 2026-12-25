@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
 import axe from "axe-core";
-
-const screenshotDir = resolve(process.cwd(), process.env.HOME_SCREENSHOT_DIR ?? "../docs/pr-assets/2758");
 
 async function expectNoSeriousAxeViolations(page: import("@playwright/test").Page) {
   await page.addScriptTag({ content: axe.source });
@@ -26,67 +22,6 @@ test.describe("customizable Home", () => {
   test.use({
     viewport: { width: 1600, height: 1000 },
     deviceScaleFactor: 2
-  });
-
-  test("adds a faint Space starfield to Home margins in Light, Dark, and Dim", async ({ page }, info) => {
-    for (const appearance of ["light", "dark", "dim"] as const) {
-      await page.goto(`/?mode=home&theme=space&appearance=${appearance}`);
-      await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-
-      const content = page.locator(".content");
-      const paint = await content.evaluate(element => ({
-        image: getComputedStyle(element).backgroundImage,
-        widgetImage: getComputedStyle(element.querySelector(".dashboard-widget")!).backgroundImage
-      }));
-      expect(paint.image.match(/radial-gradient/g)?.length).toBe(11);
-      expect(paint.image).not.toContain("repeating-linear-gradient");
-      expect(paint.image).not.toContain("url(");
-      expect(paint.widgetImage).toBe("none");
-
-      await page.screenshot({ path: info.outputPath(`space-home-workspace-stars-${appearance}.png`), fullPage: true, animations: "disabled" });
-    }
-  });
-
-  test("keeps the Home starfield off for other schemes, High contrast, and forced colors", async ({ page }) => {
-    await page.goto("/?mode=home&theme=classic&appearance=dark");
-    await expect(page.locator(".content")).toHaveCSS("background-image", "none");
-
-    await page.goto("/?mode=home&theme=space&appearance=high-contrast");
-    await expect(page.locator(".content")).toHaveCSS("background-image", "none");
-
-    await page.goto("/?mode=home&theme=space&appearance=dark");
-    await expect.poll(() => page.locator(".content").evaluate(element => getComputedStyle(element).backgroundImage)).toContain("radial-gradient");
-    await page.emulateMedia({ forcedColors: "active" });
-    await expect.poll(() => page.locator(".content").evaluate(element => getComputedStyle(element).backgroundImage)).not.toContain("radial-gradient");
-  });
-
-  test("follows the Space color scheme and ignores retained opted-out tabs", async ({ page }) => {
-    await page.goto("/?mode=home&theme=space&appearance=dark");
-    const content = page.locator(".content");
-    await content.evaluate(() => {
-      document.documentElement.setAttribute("data-theme", "custom");
-      document.documentElement.setAttribute("data-sidebar-backdrop", "solid");
-    });
-    await expect.poll(() => content.evaluate(element => getComputedStyle(element).backgroundImage)).toContain("radial-gradient");
-
-    await content.evaluate(element => {
-      const home = element.querySelector(".home-page")!;
-      const activePanel = document.createElement("div");
-      activePanel.className = "studio-workspace-panel";
-      activePanel.append(home);
-      const retainedPanel = document.createElement("div");
-      retainedPanel.className = "studio-workspace-panel";
-      retainedPanel.hidden = true;
-      const optedOutRoute = document.createElement("section");
-      optedOutRoute.dataset.studioWorkspaceBackdrop = "none";
-      retainedPanel.append(optedOutRoute);
-      element.replaceChildren(activePanel, retainedPanel);
-    });
-    await expect.poll(() => content.evaluate(element => getComputedStyle(element).backgroundImage)).toContain("radial-gradient");
-
-    await content.locator(".studio-workspace-panel").first().evaluate(panel => { (panel as HTMLElement).hidden = true; });
-    await content.locator(".studio-workspace-panel").last().evaluate(panel => { (panel as HTMLElement).hidden = false; });
-    await expect(content).toHaveCSS("background-image", "none");
   });
 
   test("renders the default Home landing and passes keyboard plus axe checks", async ({ page }) => {
@@ -471,29 +406,4 @@ test.describe("customizable Home", () => {
     expect(options).toEqual({ message: "ready" });
   });
 
-  test("captures Classic light and dark before/after screenshots when asked", async ({ page }) => {
-    test.skip(!process.env.HOME_SCREENSHOTS, "Screenshot capture is opt-in.");
-    await mkdir(screenshotDir, { recursive: true });
-
-    await page.goto("/?mode=home-before");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toHaveCount(0);
-    await page.screenshot({ path: resolve(screenshotDir, "before-classic-light.png"), fullPage: false });
-
-    await page.goto("/?mode=home-before&theme=dark");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "before-classic-dark.png"), fullPage: false });
-
-    await page.goto("/?mode=home");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-light.png"), fullPage: false });
-
-    await page.goto("/?mode=home&theme=dark");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-dark.png"), fullPage: false });
-  });
 });

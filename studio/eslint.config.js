@@ -72,16 +72,16 @@ export default tseslint.config(
   {
     // A hash of JSON comes from the SDK's hashJson functions, which hash one canonical form (docs/serialization.md).
     // So shipped code reaches no other digest. One that hashes something else says so in a disable directive.
-    files: ['studio/{src,ui}/**/*.{ts,tsx}', 'extensions/*/studio/**/*.{ts,tsx}'],
+    files: ['studio/{src,ui}/**/*.{js,mjs,cjs,ts,tsx}', 'extensions/*/studio/**/*.{js,mjs,cjs,ts,tsx}'],
     ignores: [
       '**/__tests__/**',
+      '**/scripts/**',
       '**/*.{test,spec}.{ts,tsx}',
       'studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/jsonHashInput.ts',
     ],
     rules: {
       'no-restricted-syntax': ['error', ...[
-        "Identifier[name='subtle']",
-        "MemberExpression > Literal[value='subtle']",
+        ":matches(MemberExpression > .property, ObjectPattern > Property > .key):matches([name='subtle'], [value='subtle'])",
         ':matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression) > ' +
           'Literal.source[value=/(^|[^a-z])(crypto|crypto-js|sha\\.?js|sha-?(1|256|512)|hashes|hash-wasm|hash\\.js)([^a-z]|$)/i]',
       ].map(selector => ({
@@ -101,7 +101,7 @@ export default tseslint.config(
   {
     // Config and Node-side tooling files run in a Node environment. This includes the
     // standalone node scripts (repo-root scripts/ and per-package scripts/ dirs, e.g.
-    // scripts/prepare-npm-package.mjs and the UI kit's build-tokens.mjs) which use
+    // scripts/prepare-npm-package.mjs and the UI kit's build-styles.mjs) which use
     // `process`/`console` and are executed with `node`, never shipped to the browser.
     files: [
       '**/*.config.{js,ts,mjs,cjs}',

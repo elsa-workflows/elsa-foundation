@@ -203,7 +203,7 @@ runtime retains, without incident counts. The EF package keeps the historical ru
 original projection, and physical provider tests.
 
 The classic Workbench multi-selector case needs the older
-[`workbench-classic-default` checkout](workbench-compatibility-tests.md)
+[`workbench-classic-default` checkout](https://github.com/elsa-workflows/elsa-foundation/blob/8e0ab0d6382ffc7eee819c4d5716fe16042e9fad/docs/contributing/workbench-compatibility-tests.md)
 at `18a16dee878106ac525aa9a861d851a200e43c55`. Its stock shell supplies the
 comprehensive Runtime feature that the test replaces. It also owns the two
 shared-resource workflow journeys that verify classic physical execution rows

@@ -25,7 +25,7 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
         var occurrence = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new[] { "authored", publication.Key, publication.Id }));
         return new(issued.Id, issued.Target, publication.Key, publication.Id, Guid.NewGuid(), occurrence, ReceiptUntil: null)
         {
-            Author = new(publication.FoundationTenant!, publication.KeepUntil, acceptedAt), Initial = true,
+            Author = new(publication.Tenant!, publication.KeepUntil, acceptedAt), Initial = true,
             Payload = RootAdmissionWire.EncodePayload(publication.Payload)
         };
     }

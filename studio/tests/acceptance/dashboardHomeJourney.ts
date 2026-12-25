@@ -43,7 +43,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     expect(previousDefault.value.widgets.map(({ id, size, visible }) => ({ id, size, visible }))).toEqual(expectedBuiltIn);
     await attachDashboardJson(info, "home-default-baseline.json", { source: process.env.UX_SOURCE_SHA ?? "unknown", owners: homeOwners, documentation: "studio/src/essentials/Elsa.Studio.Hosting/README.md#home", authenticatedDefault: original.value, anonymousFallback: "The client fallback is a separate source and is not exercised by this authenticated server-default journey. Main-source comparison belongs to the review evidence, not this runtime result." });
     await capture(page, info, "home-widgets");
-    await page.getByRole("combobox", { name: "Refresh", exact: true }).selectOption("0");
+    await page.getByRole("combobox", { name: "Refresh interval", exact: true }).selectOption("0");
     await page.getByRole("button", { name: "Edit home", exact: true }).press("Enter");
     for (const [index, title] of ["Workflow run health", "Workflow portfolio"].entries()) {
       await page.getByRole("button", { name: "Add widget", exact: true }).first().click();

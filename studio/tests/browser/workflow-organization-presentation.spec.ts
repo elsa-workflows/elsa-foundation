@@ -1,15 +1,11 @@
 import axe from "axe-core";
 import { expect, test, type Page } from "@playwright/test";
 
-for (const minimal of [false, true]) for (const dark of [false, true]) for (const width of [1280, 320]) {
-  test(`separate organization actions and chip input: ${minimal ? "Minimal" : "Classic"} ${dark ? "dark" : "light"} ${width}`, async ({ page }, testInfo) => {
+for (const dark of [false, true]) for (const width of [1280, 320]) {
+  test(`separate organization actions and chip input: ${dark ? "dark" : "light"} ${width}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    if (minimal) {
-      await page.goto("/minimal-studio.html?view=appearance");
-      await page.getByRole("radiogroup", { name: "Studio preset", exact: true }).getByRole("radio", { name: dark ? "Graphite" : "Atelier", exact: true }).click();
-    }
-    const query = `organization-surface=properties&tags=empty&theme=${dark ? "dark" : "light"}${minimal ? "" : "&palette=classic"}`;
-    await page.goto(minimal ? `/minimal-studio.html?view=library&${query}` : `/?mode=workflow-library&${query}`);
+    const query = `organization-surface=properties&tags=empty&theme=${dark ? "dark" : "light"}`;
+    await page.goto(`/?mode=workflow-library&${query}`);
     const entry = page.getByRole("region", { name: "Workflow organization", exact: true });
     await expect(entry.getByRole("button", { name: "Move to folder", exact: true })).toBeVisible();
     const edit = entry.getByRole("button", { name: "Edit tags", exact: true });
@@ -45,7 +41,7 @@ for (const minimal of [false, true]) for (const dark of [false, true]) for (cons
 
 for (const width of [1280, 320]) test(`tag suggestions stay bounded with long content at ${width}`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 740 });
-  await page.goto("/?mode=workflow-library&tags=many&long-folder=1&theme=dark&palette=classic");
+  await page.goto("/?mode=workflow-library&tags=many&long-folder=1&theme=dark");
   await expect(page.getByRole("link", { name: "Collect overdue payment", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Manage tags", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("workflow-library.png") });

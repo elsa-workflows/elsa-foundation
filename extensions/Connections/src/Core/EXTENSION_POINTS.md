@@ -18,7 +18,7 @@ database connection string, or `RuntimeConnectionToken`.
   unspecified/non-durable until they explicitly supply `ConnectionRepositoryCapabilities`.
   Saves compare both revision and ordinal creation identity atomically. Known identities cannot change through save;
   legacy empty identities can update only equally empty legacy data and remain unknown for retained mapping guards.
-- `IConnectionManager`: lifecycle facade (create, update, test, revoke, delete).
+- `IConnectionManager`: what other modules may do with a connection (create, find, delete).
 - `IConnectionResolver`: point-of-use resolution. Tenant-scoped; owner/run-as is reserved and only
   `tenant` is valid in v1. `IResolvedConnection.Version` identifies the metadata revision captured
   with that resolved settings snapshot. Its compatibility default is zero (unknown); consumers

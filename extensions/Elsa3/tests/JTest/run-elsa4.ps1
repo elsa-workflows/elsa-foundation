@@ -51,6 +51,12 @@ foreach ($definition in $report.definitions | Where-Object { -not $_.published }
     $codes = ($definition.findings | Where-Object severity -eq 'error').code | Sort-Object -Unique
     Write-Host "refused: $($definition.name): $($codes -join ', ')"
 }
+# The suites read the inputs and outputs of steps, which a published workflow records only when asked (ADR 0100).
+foreach ($file in Get-ChildItem "$RunFolder/out/migrated/workflows" -Filter *.json) {
+    $versions = [Text.Json.Nodes.JsonNode]::Parse((Get-Content $file -Raw))
+    foreach ($version in $versions) { $version['state']['strategyOptions']['valueRecording'] = [Text.Json.Nodes.JsonObject]::new() }
+    Set-Content $file $versions.ToJsonString()
+}
 
 Write-Host '== Start the migration host'
 # The host reads its settings and keeps its store in the working directory, so a run never touches the project folder.

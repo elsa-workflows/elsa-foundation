@@ -49,9 +49,9 @@ static class SetCost
             await using var db = admin();
             await db.Database.ExecuteSqlRawAsync(target.Quote(sql), values);
         }
-        Task FreeAll() => Sql("""UPDATE "Partitions" SET "Owner" = NULL""");
-        Task AgeNodes() => Sql("""UPDATE "Nodes" SET "SeenAt" = 0, "LeaseUntil" = 0""");
-        Task Assign(IEnumerable<int> set, string owner) => Sql($"""UPDATE "Partitions" SET "Owner" = {"{0}"} WHERE "Id" IN ({string.Join(", ", set)})""", owner);
+        Task FreeAll() => Sql("""UPDATE "elsa_engine_partition" SET "Owner" = NULL""");
+        Task AgeNodes() => Sql("""UPDATE "elsa_engine_node" SET "SeenAt" = 0, "LeaseUntil" = 0""");
+        Task Assign(IEnumerable<int> set, string owner) => Sql($"""UPDATE "elsa_engine_partition" SET "Owner" = {"{0}"} WHERE "Id" IN ({string.Join(", ", set)})""", owner);
         void Expect(bool ok, string what)
         {
             if (ok) return;
@@ -98,7 +98,7 @@ static class SetCost
             {
                 await FreeAll();
                 await store.NodeHeartbeatAsync("live", Hour, Hour);
-                await Sql($"""UPDATE "Partitions" SET "Owner" = 'live' WHERE "Id" IN ({string.Join(", ", upper)})""");
+                await Sql($"""UPDATE "elsa_engine_partition" SET "Owner" = 'live' WHERE "Id" IN ({string.Join(", ", upper)})""");
             }, async () =>
             {
                 var worker = new Worker(Name("a"), a, store, Actors(), options);
@@ -212,7 +212,7 @@ static class SetCost
             {
                 await FreeAll();
                 reset = (await GainAsync(a, Name("t"))).NodeWorker!;
-                await Sql($"""UPDATE "Partitions" SET "Owner" = 'thief', "Epoch" = "Epoch" + 1 WHERE "Id" = {a[0]}""");
+                await Sql($"""UPDATE "elsa_engine_partition" SET "Owner" = 'thief', "Epoch" = "Epoch" + 1 WHERE "Id" = {a[0]}""");
             }, async () =>
             {
                 await reset!.BeatAsync();
@@ -262,7 +262,7 @@ static class SetCost
                 live = await Cluster(four, Name("l"));
                 before = Owners(live);
                 await live[1].Runtime.StopAsync();
-                await Sql("""UPDATE "Nodes" SET "SeenAt" = 0, "LeaseUntil" = 0 WHERE "Id" = {0}""", live[1].Name);
+                await Sql("""UPDATE "elsa_engine_node" SET "SeenAt" = 0, "LeaseUntil" = 0 WHERE "Id" = {0}""", live[1].Name);
                 live.RemoveAt(1);
             }, async () => meter.Note(await RoundsAsync(live, before)));
             Expect(live.Sum(m => m.Held) == Count, "the leave left nothing unheld");
@@ -270,7 +270,7 @@ static class SetCost
             {
                 live = await Cluster(four, Name("d"));
                 before = Owners(live);
-                await Sql("""UPDATE "Nodes" SET "SeenAt" = 0, "LeaseUntil" = 0 WHERE "Id" = {0}""", live[1].Name);
+                await Sql("""UPDATE "elsa_engine_node" SET "SeenAt" = 0, "LeaseUntil" = 0 WHERE "Id" = {0}""", live[1].Name);
                 live.RemoveAt(1);      // dead: its worker is never called again
             }, async () => meter.Note(await RoundsAsync(live, before)));
             Expect(live.Sum(m => m.Held) == Count, "the takeover left nothing unheld");
@@ -519,7 +519,7 @@ static class SetCost
             foreach (var p in parts.Where(p => p.Bytes > 0)) Console.WriteLine($"    {p.Table,-12} {p.Part,-6} {p.Records,8:N0} records {p.Bytes,12:N0} B ({p.Bytes / elapsed,9:N0} B/s), first-block FPI {p.Fpi:N0} B");
             foreach (var group in kinds.GroupBy(k => k.Table)) Console.WriteLine($"    {group.Key,-12} " + string.Join(", ", group.Select(k => $"{k.Kind} {k.Records:N0} x {k.Bytes:N0} B")));
             Console.WriteLine($"  {"table",-11} {"upd",8} {"hot",8} {"dead before",11} {"dead after",10} {"autovac",7} {"heap B",9}");
-            foreach (var name in new[] { "Partitions", "Nodes", "Messages", "Instances" })
+            foreach (var name in new[] { "elsa_engine_partition", "elsa_engine_node", "elsa_engine_message", "elsa_engine_actor" })
                 if (from.Tables.TryGetValue(name, out var b) && to.Tables.TryGetValue(name, out var t))
                     Console.WriteLine($"  {name,-11} {t.Upd - b.Upd,8:N0} {t.Hot - b.Hot,8:N0} {b.Dead,11:N0} {t.Dead,10:N0} {t.AutoVacuums - b.AutoVacuums,7} {t.Heap,9:N0}");
         }
@@ -554,15 +554,15 @@ static class SetCost
             // One command may hold several statements (the owned commit's batch, MySQL's take): it is counted by its first kind.
             var kind = text switch
             {
-                _ when text.Contains("\"Nodes\"") || text.Contains("`Nodes`") => "heartbeat",
+                _ when text.Contains("\"elsa_engine_node\"") || text.Contains("`elsa_engine_node`") => "heartbeat",
                 _ when text.Contains("\"Seen\" <") || text.Contains("`Seen` <") => "poll",
                 _ when text.Contains("\"Attempts\" + 1") || text.Contains("`Attempts` + 1") => "death count",
                 _ when text.Contains("SET \"Owner\" = NULL") || text.Contains("SET `Owner` = NULL") => "release",
                 _ when (text.Contains("\"Owner\" =") || text.Contains("`Owner` =")) && (text.Contains("\"Epoch\" + 1") || text.Contains("`Epoch` + 1")) => "take",
                 _ when text.Contains("\"Epoch\" + 1") || text.Contains("`Epoch` + 1") => "retake",
-                _ when text.Contains("UPDATE \"Partitions\" AS p") || text.Contains("UPDATE `Partitions`") || text.Contains("UPDATE \"Partitions\" SET \"Position\"") => "commit (fenced)",
-                _ when text.Contains("\"Partitions\"") || text.Contains("`Partitions`") => "partitions (other)",
-                _ when text.Contains("FROM \"Instances\"") || text.Contains("FROM `Instances`") => "load",
+                _ when text.Contains("UPDATE \"elsa_engine_partition\" AS p") || text.Contains("UPDATE `elsa_engine_partition`") || text.Contains("UPDATE \"elsa_engine_partition\" SET \"Position\"") => "commit (fenced)",
+                _ when text.Contains("\"elsa_engine_partition\"") || text.Contains("`elsa_engine_partition`") => "partitions (other)",
+                _ when text.Contains("FROM \"elsa_engine_actor\"") || text.Contains("FROM `elsa_engine_actor`") => "load",
                 _ => "other",
             };
             _counts.AddOrUpdate(kind, 1, (_, n) => n + 1);

@@ -4,25 +4,14 @@ import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows
 import { SecretEditorPage } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage";
 import { SecretsPage } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretsPage";
 import type { CreateSecretRequest, SecretDescriptorsResponse, SecretMetadata } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/secretTypes";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const fixtureQuery = new URLSearchParams(window.location.search);
 const scenario = fixtureQuery.get("scenario") ?? "default";
 const overlayList = fixtureQuery.get("overlay") === "list";
-const requestedTheme = fixtureQuery.get("theme");
-const requestedMode = fixtureQuery.get("appearance") ?? fixtureQuery.get("mode");
-if (requestedTheme || requestedMode) {
-  const mode = requestedMode === "dark" ? "dark" : "light";
-  const themeId = requestedTheme === "porcelain" ? "builtin:porcelain" : requestedTheme === "graphite" ? "builtin:graphite" : "classic";
-  writeAppearancePreferences({
-    themeId,
-    mode,
-    ...(themeId.startsWith("builtin:") ? { workspaceStyle: "minimal" as const } : {})
-  });
-}
+setAppearanceMode((fixtureQuery.get("appearance") ?? fixtureQuery.get("mode")) === "dark" ? "dark" : "light");
 
 async function rejectAfterFixtureRelease(message: string): Promise<never> {
   await new Promise<void>(resolve => {
@@ -64,7 +53,7 @@ const initialEditorSecret: SecretMetadata = {
   storeName: "encrypted",
   scope: "Integration:CRM",
   tags: ["browser-fixture", "metadata-only"],
-  status: "Active",
+  status: "active",
   currentVersion: 2,
   createdAt: "2026-10-01T12:00:00Z",
   updatedAt: "2026-10-17T12:00:00Z",
@@ -80,7 +69,7 @@ const laterInventorySecret: SecretMetadata = {
   storeName: "encrypted",
   scope: "Integration:Later",
   tags: ["browser-fixture", "metadata-only"],
-  status: "Active",
+  status: "active",
   currentVersion: 1,
   createdAt: "2026-10-01T12:00:00Z",
   updatedAt: "2026-10-17T12:00:00Z",
@@ -88,7 +77,9 @@ const laterInventorySecret: SecretMetadata = {
 };
 
 function inventoryResults(url: string): SecretMetadata[] {
-  const search = new URLSearchParams(url.split("?")[1] ?? "").get("search")?.trim() ?? "";
+  const query = new URLSearchParams(url.split("?")[1] ?? "");
+  const search = query.get("search") ?? "";
+  if (!search && query.get("page") === "1") return [laterInventorySecret];
   if (!search) {
     return Array.from({ length: 100 }, (_, index) => ({
       id: `fixture-inventory-${index + 1}`,
@@ -99,7 +90,7 @@ function inventoryResults(url: string): SecretMetadata[] {
       storeName: "encrypted",
       scope: `Scope:${index + 1}`,
       tags: ["browser-fixture", "metadata-only"],
-      status: "Active",
+      status: "active",
       currentVersion: 1,
       createdAt: "2026-10-01T12:00:00Z",
       updatedAt: "2026-10-17T12:00:00Z",
@@ -193,7 +184,7 @@ function Fixture() {
           storeName: request.storeName,
           scope: request.scope ?? null,
           tags: request.tags ?? [],
-          status: "Active",
+          status: "active",
           createdAt: "2026-10-18T12:00:00Z"
         };
 
@@ -258,14 +249,14 @@ function Fixture() {
   const list = <SecretsPage context={context} dialogs={dialogs} navigate={navigate} />;
   const editorPage = <SecretEditorPage api={api} name={name} navigate={navigate} />;
   return (
-    <ThemeProvider>
+    <>
       {editor && !name && overlayList ? <>{list}{editorPage}</> : editor ? editorPage : list}
       <output data-testid="unexpected-secret-reads">{unexpectedReadCount}</output>
       <output data-testid="secret-list-requests">{listRequestCount}</output>
       <output data-testid="secret-mutation-requests">{mutationRequestCount}</output>
       {createdMetadata ? <output data-testid="created-secret-metadata">{JSON.stringify(createdMetadata)}</output> : null}
       {updatedMetadata ? <output data-testid="updated-secret-metadata">{JSON.stringify(updatedMetadata)}</output> : null}
-    </ThemeProvider>
+    </>
   );
 }
 

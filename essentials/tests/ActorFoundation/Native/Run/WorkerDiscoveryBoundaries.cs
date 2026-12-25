@@ -220,14 +220,14 @@ internal static class WorkerDiscoveryBoundaries
             return await db.Database.SqlQuery<Row>($"""
                 SELECT "Partition", "OriginPartition", "Generation", "AttemptNumber" AS "Number", "Slot", "Attempt", "EnteredAt",
                   "Deadline", "ReceiptUntil" IS NOT NULL AS "HasReceipt"
-                FROM "FoundationWorkerAssignments" WHERE "Tenant" = {Tenant}
+                FROM "elsa_engine_worker_assignment" WHERE "Tenant" = {Tenant}
                 """).ToArrayAsync(token);
         }
 
         async Task<string?> ReadOwnerAsync(int partition)
         {
             await using var db = Open();
-            return await db.Database.SqlQuery<string?>($"""SELECT "Owner" AS "Value" FROM "Partitions" WHERE "Id" = {partition}""").SingleAsync(token);
+            return await db.Database.SqlQuery<string?>($"""SELECT "Owner" AS "Value" FROM "elsa_engine_partition" WHERE "Id" = {partition}""").SingleAsync(token);
         }
 
         static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken _) =>

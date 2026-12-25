@@ -86,17 +86,17 @@ internal static partial class KernelAuthoredEventChecks
                     throw new InvalidOperationException("The recovered actor parked again: " + again.Header.Fault);
                 await using var db = open();
                 return await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventLiveWaits"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_subscription"
                         WHERE "Key" = {qualified} AND "Wait" = {KeepingRecoverActor.Keeping}
-                            AND "CatchAfter" > 0 AND "CatchAfter" < "CatchThrough") AS "Value"
+                            AND "CatchAfter" > 0 AND "CatchThrough" IS NOT NULL) AS "Value"
                     """).SingleAsync(token);
             });
             await owner.DisposeAsync();
             await using (var db = open())
             {
                 var checkpoint = await db.Database.SqlQuery<long>($"""
-                    SELECT "CatchAfter" AS "Value" FROM "FoundationPublicEventLiveWaits"
-                    WHERE "Key" = {qualified} AND "Wait" = {KeepingRecoverActor.Keeping} AND "CatchAfter" < "CatchThrough"
+                    SELECT "CatchAfter" AS "Value" FROM "elsa_engine_subscription"
+                    WHERE "Key" = {qualified} AND "Wait" = {KeepingRecoverActor.Keeping} AND "CatchThrough" IS NOT NULL
                     """).SingleAsync(token);
                 Check(checkpoint > 0, "owner shutdown preserves a committed incomplete catch-up cursor");
             }
@@ -112,8 +112,8 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 var settled = await db.Database.SqlQuery<bool>($"""
-                    SELECT count(*) = 1 AND min("CatchAfter") = min("CatchThrough") AS "Value"
-                    FROM "FoundationPublicEventLiveWaits" WHERE "Key" = {qualified}
+                    SELECT count(*) = 1 AND count("CatchThrough") = 0 AS "Value"
+                    FROM "elsa_engine_subscription" WHERE "Key" = {qualified} AND "Registration" IS NOT NULL
                     """).SingleAsync(token);
                 Check(settled, "restart finishes exactly one keeping cursor; the ordinary wait receives only the new event");
             }

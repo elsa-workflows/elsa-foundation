@@ -21,6 +21,7 @@ namespace Elsa3.Mapping.Conversion;
 /// </summary>
 internal sealed class Elsa3DefinitionConverter(
     Elsa3ActivityNormalizer normalizer,
+    Elsa3ActivityResolver resolver,
     Elsa3MemoryReferenceGraph memoryReferenceGraph,
     Elsa3ValueFlowLowerer valueFlowLowerer,
     Elsa3WorkflowDefinitionToState stateMapper,
@@ -260,6 +261,7 @@ internal sealed class Elsa3DefinitionConverter(
         }
 
         plan.Diagnostics.AddRange(refused ? WithoutContractlessNoise(plan, inventory, lowered) : lowered);
+        await Elsa3LoopCaptures.WriteVariablesAsync(plan, resolver, cancellationToken);
         WarnBulkDispatchOuterWrites(plan);
     }
 

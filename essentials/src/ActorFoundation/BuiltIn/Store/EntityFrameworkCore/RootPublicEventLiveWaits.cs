@@ -10,18 +10,18 @@ internal static class RootPublicEventLiveWaits
     // Ordinary waits use insert-if-absent. A second Subscribe cannot upgrade a wait that was already present.
     internal static async Task<SubscriptionRow[]> NewAsync(KernelDb db, SubscriptionRow[] proposed, CancellationToken token)
     {
-        var packed = Json.Write(proposed.Select((wait, index) => new { wait.Key, wait.Instance, wait.Wait, index }));
+        var packed = Json.Write(proposed.Select((wait, index) => new { wait.Key, Actor = wait.Instance, wait.Wait, index }));
         var absent = await LiveWaitStatements.For(db).FindAbsentAsync(db, packed, token);
         return absent.Select(index => proposed[index]).ToArray();
     }
 
     internal static async Task CaptureAsync(KernelDb db, IReadOnlyList<SubscriptionRow> waits, long now, CancellationToken token)
     {
-        foreach (var group in waits.GroupBy(w => w.FoundationTenant!).OrderBy(g => g.Key, StringComparer.Ordinal))
+        foreach (var group in waits.GroupBy(w => w.Tenant!).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var retainedFrom = await RootPublicEventPublications.RetentionThresholdAsync(db, group.Key, now, token);
             // Record the key's high-water ordinal by index. The owner applies eligibility in its later bounded catch-up steps.
-            var packed = Json.Write(group.Select(w => new { w.Key, w.Instance, w.Wait, registration = Guid.NewGuid().ToString("N") }));
+            var packed = Json.Write(group.Select(w => new { w.Key, Actor = w.Instance, w.Wait, registration = Guid.NewGuid().ToString("N") }));
             if (await LiveWaitStatements.For(db).InsertCursorsAsync(db, group.Key, packed, retainedFrom, token) != group.Count())
                 throw RowsChanged();
         }

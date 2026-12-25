@@ -32,8 +32,8 @@ internal sealed partial class PostgresRootCheckpointStatements
             AS w(tenant, reference, actor, partition, operation, fingerprint, deadline, receipt_window, epoch, position, executable)
             """;
         const string journal = """
-            SELECT * FROM unnest($1::integer[], $2::bigint[], $3::text[], $4::text[], $5::text[])
-            AS w(partition, position, actor, reference, journal)
+            SELECT * FROM unnest($1::integer[], $2::bigint[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::bigint[])
+            AS w(partition, position, actor, reference, journal, count, bytes)
             """;
         const string checkpoint = """
             SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[], $6::bigint[],
@@ -41,8 +41,8 @@ internal sealed partial class PostgresRootCheckpointStatements
             AS w(tenant, reference, actor, partition, deadline, epoch, position, header, wire, status)
             """;
         const string currentOwner = """
-            JOIN "Partitions" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" >= w.position
-            JOIN "Nodes" n ON n."Id" = p."Owner"
+            JOIN "elsa_engine_partition" p ON p."Id" = w.partition AND p."Epoch" = w.epoch AND p."Position" >= w.position
+            JOIN "elsa_engine_node" n ON n."Id" = p."Owner"
             WHERE n."LeaseUntil" > t.now
             """;
         const string clock = """SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now""";
@@ -50,22 +50,23 @@ internal sealed partial class PostgresRootCheckpointStatements
         {
             $$"""
             WITH wanted AS MATERIALIZED ({{admission}}), t AS MATERIALIZED ({{clock}}), accepted AS (
-                INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
+                INSERT INTO "elsa_engine_start_receipt" ("Tenant", "Operation", "Reference", "Until")
                 SELECT w.tenant, w.operation, w.reference, t.now + w.receipt_window FROM t CROSS JOIN wanted w
                 {{currentOwner}}
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference", "Until" = EXCLUDED."Until"
-                    WHERE "FoundationRootReceipts"."Until" < (SELECT now FROM t)
+                    WHERE "elsa_engine_start_receipt"."Until" < (SELECT now FROM t)
                 RETURNING "Tenant", "Operation", "Reference"
             )
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+            INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
             SELECT w.tenant, w.reference, w.actor, w.partition, 1, 'root:' || w.actor, w.fingerprint, w.executable
             FROM wanted w JOIN accepted a ON a."Tenant" = w.tenant AND a."Operation" = w.operation AND a."Reference" = w.reference
             """,
             $$"""
             WITH wanted AS MATERIALIZED ({{journal}})
-            INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-            SELECT w.partition, w.position, w.actor, 1, w.journal FROM wanted w
-            JOIN "FoundationRootBirths" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
+            INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries",
+                "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
+            SELECT w.partition, w.position, w.actor, 1, w.journal, 1, w.count, w.bytes, {{EfStore.PostgresJournalClock}} FROM wanted w
+            JOIN "elsa_engine_root" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
             ORDER BY w.partition, w.position
             """,
             $$"""
@@ -73,15 +74,15 @@ internal sealed partial class PostgresRootCheckpointStatements
                 SELECT w.*, t.now FROM t CROSS JOIN wanted w
                 {{currentOwner}}
             )
-            UPDATE "Instances" i SET "FoundationReference" = w.reference, "FoundationTenant" = w.tenant,
-                "FoundationHeader" = w.header, "FoundationStateWire" = w.wire,
-                "FoundationWriteRevision" = 1,
-                "FoundationTerminalRevision" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN 1 END,
-                "FoundationTerminalAt" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN w.now END,
+            UPDATE "elsa_engine_actor" i SET "Reference" = w.reference, "Tenant" = w.tenant,
+                "Header" = w.header, "StateWire" = w.wire,
+                "WriteRevision" = 1,
+                "TerminalRevision" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN 1 END,
+                "TerminalAt" = CASE WHEN w.status = {{(int)InstanceStatus.Finished}} THEN w.now END,
                 "State" = $10 || i."State"
-            FROM eligible w JOIN "FoundationRootBirths" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
+            FROM eligible w JOIN "elsa_engine_root" b ON b."Reference" = w.reference AND b."Actor" = w.actor AND b."Partition" = w.partition
             WHERE i."Id" = w.actor AND i."Partition" = w.partition AND i."Revision" = 1 AND i."Status" = w.status
-                AND i."FoundationReference" IS NULL AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = i."Id")
+                AND i."Reference" IS NULL AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = i."Id")
             """
         };
 
@@ -113,7 +114,9 @@ internal sealed partial class PostgresRootCheckpointStatements
             Column(NpgsqlDbType.Bigint, item => item.Position),
             Column(NpgsqlDbType.Text, item => item.Stage.Actor),
             Column(NpgsqlDbType.Text, item => item.Stage.Reference),
-            Column(NpgsqlDbType.Text, item => item.Journal)
+            Column(NpgsqlDbType.Text, item => item.Journal),
+            Column(NpgsqlDbType.Bigint, item => EfStore.SequencedJournalEntryCount(item.Journal)),
+            Column(NpgsqlDbType.Bigint, item => EfStore.JournalBytes(item.Journal))
         ]);
         batch.BatchCommands.Add(append);
 
@@ -134,7 +137,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         ]);
         batch.BatchCommands.Add(bind);
 
-        // The bound roots' list and history rows, with what the list keeps of the headers read here.
+        // The bound roots' list rows, with what the list keeps of the headers read here.
         var headers = cohort.Select(item => EfStore.ReadRootListHeader(item.First.Header)).ToArray();
         var list = new NpgsqlBatchCommand(PostgresRootListStatements.RootListRows("""
             (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::bytea[], $5::bytea[])
@@ -144,17 +147,6 @@ internal sealed partial class PostgresRootCheckpointStatements
             Array(NpgsqlDbType.Text, headers.Select(header => header.Type)), Array(NpgsqlDbType.Text, headers.Select(header => header.Labels)),
             Array(NpgsqlDbType.Bytea, headers.Select(header => header.DefinitionKey)), Array(NpgsqlDbType.Bytea, headers.Select(header => header.CorrelationKey))]);
         batch.BatchCommands.Add(list);
-
-        // The appended rows' sequenced journal ranges, from the entry counts counted here.
-        var ranges = new NpgsqlBatchCommand(EfStore.SequencedJournalRanges("""
-            (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS r("vPartition", "vPosition", "vCount")) r
-            """, EfStore.PostgresJournalClock));
-        ranges.Parameters.AddRange((NpgsqlParameter[])[
-            Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
-            Column(NpgsqlDbType.Bigint, item => item.Position),
-            Column(NpgsqlDbType.Bigint, item => EfStore.SequencedJournalEntryCount(item.Journal))
-        ]);
-        batch.BatchCommands.Add(ranges);
 
         // Then the appended rows' Playback rows, classified here.
         var classified = cohort.Select(item => EfStore.ClassifyPlayback(item.Stage.Partition, item.Position, item.Journal)).ToArray();

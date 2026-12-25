@@ -154,10 +154,10 @@ internal static partial class SqliteHostLifetimeChecks
             window: kind == Kinds.Terminate ? 60_000 : null, replyAddress: replyTo);
         var home = new InstanceRef(actor).Partition;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Start",
+            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Start",
                 "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeepUntil", "ReplyTo")
             VALUES ({id}, {InboxKey.FoundationOccurrenceScope}, {actor}, {home},
-                (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages"), {kind}, 0, {header},
+                (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), {kind}, 0, {header},
                 0, 0, 0, 0, 0, {deadline}, {replyTo})
             """, token);
         return id;

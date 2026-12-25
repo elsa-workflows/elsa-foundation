@@ -222,8 +222,8 @@ internal static class PostgresRootStateFamilyChecks
         {
             var image = await Drive(reference, revision);
             var row = await db.Database.SqlQuery<PhysicalJobRow>($"""
-                SELECT "Revision", "Status", "State", "FoundationHeader" AS "Header", "FoundationStateWire" AS "Wire", "Jobs"
-                FROM "Instances" WHERE "FoundationReference" = {reference}
+                SELECT "Revision", "Status", "State", "Header", "StateWire" AS "Wire", "Jobs"
+                FROM "elsa_engine_actor" WHERE "Reference" = {reference}
                 """).SingleAsync(ct);
             Check(row is { Status: (int)InstanceStatus.Running, Jobs: not null } && row.Revision == revision && row.State == prefix + "wire" &&
                 image.Jobs == row.Jobs && JobRegistry.Read(row.Jobs) is [{ Generation: 0 }],
@@ -299,11 +299,11 @@ internal static class PostgresRootStateFamilyChecks
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRootBirths" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+            INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
             VALUES ({reference}, {Tenant}, {actor}, 0, 1, {"creator-" + name}, 'seed');
-            UPDATE "Instances" SET "FoundationReference" = {reference}, "FoundationTenant" = {Tenant}, "FoundationHeader" = {header},
-                "State" = {prefix} || "State", "FoundationStateWire" = {RootSelfContent.Encode(state)}, "Jobs" = {jobs},
-                "NextJobGeneration" = {nextJobGeneration}, "Revision" = 1, "FoundationWriteRevision" = 1
+            UPDATE "elsa_engine_actor" SET "Reference" = {reference}, "Tenant" = {Tenant}, "Header" = {header},
+                "State" = {prefix} || "State", "StateWire" = {RootSelfContent.Encode(state)}, "Jobs" = {jobs},
+                "NextJobGeneration" = {nextJobGeneration}, "Revision" = 1, "WriteRevision" = 1
             WHERE "Id" = {actor};
             """, ct);
         await EfStore.WriteRootListAsync(db, actor, header, ct);
@@ -313,8 +313,8 @@ internal static class PostgresRootStateFamilyChecks
     private static async Task End(KernelDb db, string actor, InstanceStatus status, CancellationToken ct)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Status" = {(int)status}, "Revision" = 2, "FoundationWriteRevision" = 2,
-                "FoundationTerminalRevision" = 2, "FoundationTerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)status}, "Revision" = 2, "WriteRevision" = 2,
+                "TerminalRevision" = 2, "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = {actor}
             """, ct);
         await EfStore.WriteRootListAsync(db, actor, null, ct);

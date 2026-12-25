@@ -21,8 +21,8 @@ internal sealed partial class PostgresRootCheckpointStatements
         var family = RootState.Prefix;
         var retained = await db.Messages.FromSqlInterpolated(AddRootWire($"""
             WITH kept AS (
-                UPDATE "Messages" m SET "Done" = true, "Trial" = 0, "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
-                FROM "FoundationRootBirths" b
+                UPDATE "elsa_engine_message" m SET "Done" = true, "Trial" = 0, "KeptBy" = {(short)ParkKeepReason.Consumed}
+                FROM "elsa_engine_root" b
                 WHERE b."Actor" = m."Target" AND b."Partition" = m."Partition" AND b."Creator" = m."Id"
                     AND b."Tenant" = {park.Tenant} AND b."Reference" = {park.Reference} AND b."Creation" = 1
                     AND b."Fingerprint" = {fingerprint} AND m."Id" = {creator.InboxKey.Id} AND m."Target" = {creator.Target.Id}
@@ -30,17 +30,17 @@ internal sealed partial class PostgresRootCheckpointStatements
                         {parent}::text IS NULL AND m."Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint)
                     AND m."Sender" IS NOT DISTINCT FROM {creator.Sender}::text AND NOT m."Done"
                     AND m."KeepUntil" IS NULL AND m."ReplyTo" IS NOT DISTINCT FROM {creator.ReplyTo}::text
-                    AND m."EventMatch" IS NULL AND m."FoundationKeptBy" IS NULL
+                    AND m."EventMatch" IS NULL AND m."KeptBy" IS NULL
                 RETURNING m.*
             ), bound AS (
-                UPDATE "Instances" i SET "FoundationReference" = {park.Reference}, "FoundationTenant" = {park.Tenant},
-                    "FoundationHeader" = {park.Header}, "State" = {family} || i."State", /*root-wire*/
-                    "FoundationParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
-                    "FoundationParkRevision" = {park.JournalRevision}
+                UPDATE "elsa_engine_actor" i SET "Reference" = {park.Reference}, "Tenant" = {park.Tenant},
+                    "Header" = {park.Header}, "State" = {family} || i."State", /*root-wire*/
+                    "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
+                    "ParkRevision" = {park.JournalRevision}
                 FROM kept k
                 WHERE i."Id" = k."Target" AND i."Partition" = k."Partition" AND i."Parent" IS NOT DISTINCT FROM {parent}::text
                     AND i."Revision" = {park.JournalRevision} AND i."Status" = {(int)InstanceStatus.Faulted} AND i."Fault" = {park.Row.Fault}
-                    AND i."FoundationReference" IS NULL AND i."FoundationTerminalAt" IS NULL AND i."FoundationTerminalRevision" IS NULL
+                    AND i."Reference" IS NULL AND i."TerminalAt" IS NULL AND i."TerminalRevision" IS NULL
                 RETURNING i."Id"
             )
             SELECT kept.* FROM kept JOIN bound ON bound."Id" = kept."Target"

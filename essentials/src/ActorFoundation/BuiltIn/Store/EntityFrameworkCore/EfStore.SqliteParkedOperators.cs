@@ -15,17 +15,17 @@ public sealed partial class EfStore
     internal static Task<ParkMarkRow?> ReadSqliteParkMarkAsync(KernelDb db, string actor, int partition, CancellationToken token,
         bool endsAttachedChild = false) =>
         db.Database.SqlQuery<ParkMarkRow>(SelectParkJobPins($"""
-            SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision",
+            SELECT i."ParkAt" AS "At", i."ParkRevision" AS "Revision",
                 ((i."Jobs" IS NOT NULL OR i."Children" IS NOT NULL) AND NOT ({endsAttachedChild} AND i."Parent" IS NOT NULL
                     AND (i."Jobs" IS NULL OR /*park-job-result*/ IS NOT NULL OR /*park-live-job*/ IS NOT NULL))
                     OR i."CustomHandles" IS NOT NULL OR EXISTS (
-                    SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = i."Id" AND s."Partition" = i."Partition")) AS "Outstanding",
-                EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
+                    SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = i."Id" AND s."Partition" = i."Partition")) AS "Outstanding",
+                EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
                     AND NOT m."Done" AND (m."InboxScope" <> {InboxKey.FoundationOccurrenceScope}
                         OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)) AS "Residue",
-                i."FoundationParkClearing" AS "Clearing", i."FoundationParkCleared" AS "Cleared", i."Jobs",
+                i."ParkClearing" AS "Clearing", i."ParkCleared" AS "Cleared", i."Jobs",
                 /*park-job-result*/ AS "ParkJobResult", /*park-live-job*/ AS "ParkLiveJob"
-            FROM "Instances" i WHERE i."Id" = {actor} AND i."Partition" = {partition} AND NOT i."Retired"
+            FROM "elsa_engine_actor" i WHERE i."Id" = {actor} AND i."Partition" = {partition} AND NOT i."Retired"
             """)).SingleOrDefaultAsync(token);
 
     internal static async Task<List<SqliteKeptRow>> ReadSqliteKeptAsync(KernelDb db, string actor, int partition, bool opening, CancellationToken token,
@@ -37,17 +37,17 @@ public sealed partial class EfStore
         // Materialize scalar lengths before the window runs, so it does not buffer the original envelope columns.
         var envelopes = db.Database.SqlQuery<SqliteKeptEnvelope>(WithParkInputScopeParameters($"""
             WITH total AS (
-                SELECT CASE WHEN {opening} THEN (SELECT count(*) FROM "Messages" m
+                SELECT CASE WHEN {opening} THEN (SELECT count(*) FROM "elsa_engine_message" m
                     WHERE m."Target" = {actor} AND m."Partition" = {partition} AND m."EventMatch" IS NULL
-                        AND m."Done" AND m."FoundationKeptBy" IS NOT NULL
+                        AND m."Done" AND m."KeptBy" IS NOT NULL
                         AND (NOT {omitPinnedJob} OR m."InboxScope" <> {RootTimedJobScope})
                         AND m."InboxScope" IN (0, /*park-input-scopes*/, {RootTimedJobScope})) ELSE 0 END AS "TotalRows"
             ), kept AS MATERIALIZED (
-                SELECT m."Id", m."InboxScope", m."Seq", m."FoundationKeptBy" AS "KeptBy",
+                SELECT m."Id", m."InboxScope", m."Seq", m."KeptBy",
                     (octet_length(m."Id") + octet_length(m."Kind") + coalesce(octet_length(m."Start"), 0)
                         + coalesce(octet_length(m."Payload"), 0) + coalesce(octet_length(m."ReplyTo"), 0)) AS "Bytes"
-                FROM "Messages" m WHERE m."Target" = {actor} AND m."Partition" = {partition} AND m."EventMatch" IS NULL
-                    AND m."Done" AND m."FoundationKeptBy" IS NOT NULL
+                FROM "elsa_engine_message" m WHERE m."Target" = {actor} AND m."Partition" = {partition} AND m."EventMatch" IS NULL
+                    AND m."Done" AND m."KeptBy" IS NOT NULL
                     AND (NOT {omitPinnedJob} OR m."InboxScope" <> {RootTimedJobScope})
                     AND m."InboxScope" IN (0, /*park-input-scopes*/, {RootTimedJobScope})
                 ORDER BY m."Seq", m."Id", m."InboxScope" LIMIT {InMemoryStore.ParkPageLimit + 1}
@@ -57,7 +57,7 @@ public sealed partial class EfStore
             )
             SELECT q."Id", q."InboxScope", q."Seq", q."KeptBy", q."Bytes", total."TotalRows",
                 m."Kind", m."Start" AS "Header", m."Payload", m."Due", m."ReplyTo", m."KeepUntil", m."JobGeneration", m."Sender"
-            FROM quote q CROSS JOIN total LEFT JOIN "Messages" m ON m."Id" = q."Id" AND m."InboxScope" = q."InboxScope" AND
+            FROM quote q CROSS JOIN total LEFT JOIN "elsa_engine_message" m ON m."Id" = q."Id" AND m."InboxScope" = q."InboxScope" AND
                 (q."Ordinal" = 1 OR (q."Ordinal" <= {InMemoryStore.ParkPageLimit} AND q."QuoteBytes" <= {ParkRecoveryCredit.LimitBytes}))
             ORDER BY q."Ordinal" /* bounded-park-page */
             """));
@@ -75,19 +75,19 @@ public sealed partial class EfStore
     {
         var parentTerminate = IsRootChildTerminate(command);
         if (!await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances" i JOIN "FoundationRootBirths" b
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
                     ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                    AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference"
+                    AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
                 WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Creation" = 1
                     AND i."Id" = {root.Actor} AND i."Partition" = {root.Partition} AND i."Revision" = {expected}
                     AND i."Status" = {(int)InstanceStatus.Faulted} AND NOT i."Retired" AND i."Suspended" = {suspended}
-                    AND i."FoundationParkAt" = {mark.At} AND i."FoundationParkRevision" = {mark.Revision}
-                    AND i."FoundationParkClearing" IS NOT DISTINCT FROM {clearing} AND coalesce(i."FoundationParkCleared", 0) = {cleared}
-                    AND ({clearing} IS NULL OR i."FoundationParkClearingKind" = {command.Kind})
-                    AND i."FoundationTerminalAt" IS NULL AND i."FoundationTerminalRevision" IS NULL AND i."Fault" IS NOT NULL
+                    AND i."ParkAt" = {mark.At} AND i."ParkRevision" = {mark.Revision}
+                    AND i."ParkClearing" IS NOT DISTINCT FROM {clearing} AND coalesce(i."ParkCleared", 0) = {cleared}
+                    AND ({clearing} IS NULL OR i."ParkClearingKind" = {command.Kind})
+                    AND i."TerminalAt" IS NULL AND i."TerminalRevision" IS NULL AND i."Fault" IS NOT NULL
                     AND i."Jobs" IS {jobs} AND i."Children" IS {children} AND i."CustomHandles" IS NULL
                     AND (NOT {parentTerminate} OR i."Parent" = {command.Sender})
-                    AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = i."Id" AND "Partition" = i."Partition")) AS "Value"
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = i."Id" AND "Partition" = i."Partition")) AS "Value"
             """).SingleAsync(token)) return null;
 
         var kept = await ReadSqliteKeptAsync(db, root.Actor, root.Partition, clearing is null, token, omitPinnedJob);
@@ -114,15 +114,15 @@ public sealed partial class EfStore
             if (group.Key is 0 or RootSelfScope)
             {
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "Messages" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
-                        AND "InboxScope" = {group.Key} AND "Done" AND "FoundationKeptBy" IS NOT NULL AND "EventMatch" IS NULL
+                    DELETE FROM "elsa_engine_message" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
+                        AND "InboxScope" = {group.Key} AND "Done" AND "KeptBy" IS NOT NULL AND "EventMatch" IS NULL
                         AND "Id" IN (SELECT value FROM json_each({ids}))
                     """, token) != group.Count()) return false;
             }
             else if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "FoundationKeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL, "KeepUntil" = {until}
+                UPDATE "elsa_engine_message" SET "KeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL, "KeepUntil" = {until}
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {group.Key}
-                    AND "Done" AND "FoundationKeptBy" IS NOT NULL AND "EventMatch" IS NULL
+                    AND "Done" AND "KeptBy" IS NOT NULL AND "EventMatch" IS NULL
                     AND "Id" IN (SELECT value FROM json_each({ids}))
                 """, token) != group.Count()) return false;
         }
@@ -153,15 +153,15 @@ public sealed partial class EfStore
         var discard = turn.Ends && turn.Command.Kind == Kinds.Delete;
         var status = turn.Ends && !discard ? InstanceStatus.Cancelled : InstanceStatus.Faulted;
         var changed = turn.Ends ? await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(ClearParkJobPins(db, $"""
-            UPDATE "Instances" SET "Revision" = {revision}, "FoundationWriteRevision" = {revision},
+            UPDATE "elsa_engine_actor" SET "Revision" = {revision}, "WriteRevision" = {revision},
                 "Children" = NULL, "Jobs" = NULL,
-                "Status" = {(int)status}, "Suspended" = {discard && turn.Suspended}, "FoundationParkAt" = NULL,
-                "FoundationParkRevision" = NULL, "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL,
-                "FoundationTerminalRevision" = {revision}, "FoundationTerminalAt" = /*sqlite-root-clock*/ /*park-job-result*/
+                "Status" = {(int)status}, "Suspended" = {discard && turn.Suspended}, "ParkAt" = NULL,
+                "ParkRevision" = NULL, "ParkClearing" = NULL, "ParkClearingKind" = NULL, "ParkCleared" = NULL,
+                "TerminalRevision" = {revision}, "TerminalAt" = /*sqlite-root-clock*/ /*park-job-result*/
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {turn.Expected}
             """, turn.Jobs is not null)), token) : await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Revision" = {revision}, "FoundationWriteRevision" = {revision},
-                "FoundationParkClearing" = {turn.Command.Id}, "FoundationParkClearingKind" = {turn.Command.Kind}, "FoundationParkCleared" = {total}
+            UPDATE "elsa_engine_actor" SET "Revision" = {revision}, "WriteRevision" = {revision},
+                "ParkClearing" = {turn.Command.Id}, "ParkClearingKind" = {turn.Command.Kind}, "ParkCleared" = {total}
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {turn.Expected}
             """, token);
         if (changed != 1) return false;
@@ -175,9 +175,9 @@ public sealed partial class EfStore
         }
         if (turn.Clearing is null)
             await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
-                UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
+                UPDATE "elsa_engine_message" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" IN (/*park-input-scopes*/)
-                    AND "EventMatch" IS NULL AND NOT "Done" AND "Id" NOT GLOB 'operator/*'
+                    AND "EventMatch" IS NULL AND NOT "Done" AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
                 """), token);
         return await EnqueueSqliteParkControlAsync(db, root, turn.Command, turn.Mark, window, delay: 0, token);
     }
@@ -193,17 +193,17 @@ public sealed partial class EfStore
         if (!await SettleSqliteRootInputsAsync(db, root.Reference, new(root.Actor, 1), [command.InboxKey],
                 [command], suspended, token, parked: true)) return false;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Revision" = {refusal.JournalRevision}, "FoundationWriteRevision" = {refusal.JournalRevision},
-                "FoundationParkClearing" = CASE WHEN {refusal.Stops} THEN NULL ELSE "FoundationParkClearing" END,
-                "FoundationParkClearingKind" = CASE WHEN {refusal.Stops} THEN NULL ELSE "FoundationParkClearingKind" END,
-                "FoundationParkCleared" = CASE WHEN {refusal.Stops} THEN NULL ELSE "FoundationParkCleared" END
+            UPDATE "elsa_engine_actor" SET "Revision" = {refusal.JournalRevision}, "WriteRevision" = {refusal.JournalRevision},
+                "ParkClearing" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearing" END,
+                "ParkClearingKind" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkClearingKind" END,
+                "ParkCleared" = CASE WHEN {refusal.Stops} THEN NULL ELSE "ParkCleared" END
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {refusal.Expected}
                 AND "Status" = {(int)InstanceStatus.Faulted} AND NOT "Retired" AND "Suspended" = {refusal.Suspended}
-                AND "FoundationParkAt" > 0 AND "FoundationParkRevision" > 0 AND "Fault" IS NOT NULL
-                AND "FoundationTerminalAt" IS NULL AND "FoundationTerminalRevision" IS NULL
-                AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
-                AND (NOT {refusal.Retries} OR "FoundationParkClearing" = {command.Id} AND "FoundationParkClearingKind" = {command.Kind}
-                    AND "FoundationParkAt" = {mark?.At} AND "FoundationParkRevision" = {mark?.Revision})
+                AND "ParkAt" > 0 AND "ParkRevision" > 0 AND "Fault" IS NOT NULL
+                AND "TerminalAt" IS NULL AND "TerminalRevision" IS NULL
+                AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
+                AND (NOT {refusal.Retries} OR "ParkClearing" = {command.Id} AND "ParkClearingKind" = {command.Kind}
+                    AND "ParkAt" = {mark?.At} AND "ParkRevision" = {mark?.Revision})
             """, token) != 1) return false;
         await WriteRootListAsync(db, root.Actor, null, token);
         return refusal.ProtectionRefusals is not { } previous || refusal.Stops ||
