@@ -64,7 +64,9 @@ describe("workflow Input reference Contribution", () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       source: expect.objectContaining({ expression: { type: "Input", value: null } })
     }));
-    expect(container.querySelector<HTMLSelectElement>("select[aria-label='Input reference']")?.value).toBe("");
+    const select = container.querySelector<HTMLSelectElement>("select");
+    expect(select?.value).toBe("");
+    expect(select?.labels[0].textContent).toBe("Source");
   });
 
   it("orders compatible Inputs before visible disabled incompatible Inputs with their types", () => {
@@ -99,7 +101,7 @@ describe("workflow Input reference Contribution", () => {
 
   it("writes a structured stable-key reference when a compatible Input is selected", () => {
     const { container, onChange } = renderPicker({ value: null });
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Input reference']")!;
+    const select = container.querySelector<HTMLSelectElement>("select")!;
 
     select.value = "count";
     flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -111,7 +113,7 @@ describe("workflow Input reference Contribution", () => {
 
   it("renders an existing missing reference without mutating it and allows repair", () => {
     const { container, onChange } = renderPicker({ value: { referenceKey: "removed" } });
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Input reference']")!;
+    const select = container.querySelector<HTMLSelectElement>("select")!;
 
     expect(select.value).toBe("removed");
     expect(select.selectedOptions[0].textContent).toContain("not available");
@@ -126,7 +128,7 @@ describe("workflow Input reference Contribution", () => {
 
   it("derives Inputs from the live draft without exposing a transport Retry", () => {
     const { container, onChange } = renderPicker({ workflowInputs: [] });
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Input reference']")!;
+    const select = container.querySelector<HTMLSelectElement>("select")!;
 
     expect(select.disabled).toBe(false);
     expect(select.value).toBe("count");
@@ -164,7 +166,7 @@ describe("workflow Input reference Contribution", () => {
       />
     );
 
-    expect(container.querySelector<HTMLSelectElement>("select[aria-label='Input reference']")?.disabled).toBe(false);
+    expect(container.querySelector<HTMLSelectElement>("select")?.disabled).toBe(false);
     expect(container.textContent).toContain("Count");
     expect([...container.querySelectorAll("button")].some(button => button.textContent === "Retry")).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
@@ -243,7 +245,7 @@ describe("Activity Property Panel reference clears", () => {
       value: { referenceKey: "count" },
       expressionEditors: [nullableReferencePickerContribution]
     });
-    const select = container.querySelector<HTMLSelectElement>("select[aria-label='Input reference']")!;
+    const select = container.querySelector<HTMLSelectElement>("select")!;
 
     select.value = "";
     flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));

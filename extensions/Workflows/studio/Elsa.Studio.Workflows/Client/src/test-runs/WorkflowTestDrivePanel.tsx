@@ -1,4 +1,4 @@
-import { StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import "./workflowTestDrive.css";
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
@@ -240,7 +240,7 @@ export function WorkflowTestDrivePanel({
           <h3>Test Run setup</h3>
           <p>Test the captured draft with workflow inputs and one selected start.</p>
         </div>
-        <button type="button" onClick={refresh} disabled={busy || loading}>Refresh setup</button>
+        <StudioButton onClick={refresh} disabled={busy || loading}>Refresh setup</StudioButton>
       </div>
       {isStale ? <div className="wf-test-drive-stale" role="status">Draft changed · Refresh setup to capture the latest version.</div> : null}
       <p className="wf-test-drive-environment">Test Run uses the connected environment. Workflow activities can still produce real side effects.</p>

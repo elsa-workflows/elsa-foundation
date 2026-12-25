@@ -165,3 +165,12 @@ it("keeps inline errors described without duplicating a caller's alert announcem
   expect(input.getAttribute("aria-invalid")).toBe("true");
   expect(container.querySelector("textarea")?.closest(".studio-field")?.querySelector('[role="alert"]')?.textContent).toBe("Invalid JSON");
 });
+
+it("names a group by its label alone while its caption holds buttons", () => {
+  const { container } = mount(<fields.StudioFieldAdornmentProvider caption={<button aria-label="Mark as sensitive" />}>
+    <fields.StudioField label="Text"><button>Replace</button><button>Clear</button></fields.StudioField>
+  </fields.StudioFieldAdornmentProvider>);
+  const group = container.querySelector("fieldset")!;
+  expect(document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent).toBe("Text");
+  expect(container.querySelector("legend button")).not.toBeNull();
+});

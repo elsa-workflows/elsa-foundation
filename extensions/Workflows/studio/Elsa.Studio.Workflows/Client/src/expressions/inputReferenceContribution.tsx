@@ -17,6 +17,7 @@ const inputSyntax = "Input";
 export const inputReferenceContribution: StudioExpressionEditorContribution = {
   id: "studio.workflows.input-reference",
   order: 110,
+  presentsField: true,
   supports: context => context.syntax === inputSyntax,
   surfaces: { inline: InputReferenceEditor },
   createDefaultValue: () => null
@@ -30,8 +31,9 @@ export function registerInputReferenceContribution(
 
 function InputReferenceEditor({ descriptor, value, disabled, onChange }: StudioExpressionEditorProps) {
   const authoring = useWorkflowReferenceAuthoring();
+  const label = descriptor.displayName || descriptor.name;
   if (!authoring) {
-    return <p className="wf-variable-picker-note">Input authoring context is unavailable. The current reference is preserved.</p>;
+    return <StudioField label={label}><p className="wf-variable-picker-note">Input authoring context is unavailable. The current reference is preserved.</p></StudioField>;
   }
 
   const options = authoring.workflowInputs.map(input => ({
@@ -47,8 +49,7 @@ function InputReferenceEditor({ descriptor, value, disabled, onChange }: StudioE
 
   return (
     <div className="wf-variable-picker">
-      <StudioField label="Input reference"><select
-        aria-label="Input reference"
+      <StudioField label={label}><select
         value={currentKey}
         disabled={disabled}
         onChange={event => {
