@@ -9,10 +9,7 @@ namespace Elsa.Expressions.Liquid.Services;
 /// <summary>Safe Liquid syntax and metadata assistance. It never constructs a Fluid context or renders a template.</summary>
 internal sealed class LiquidExpressionToolingProvider : IExpressionToolingProvider
 {
-    private static readonly string[] BuiltInFilters = new TemplateOptions().Filters
-        .Select(filter => filter.Key)
-        .OrderBy(name => name, StringComparer.Ordinal)
-        .ToArray();
+    private static readonly string[] Filters = LiquidFilters.Names.Order(StringComparer.Ordinal).ToArray();
 
     private static readonly string[] BuiltInTags = new FluidParser().RegisteredTags.Keys
         .Where(name => name != "#")
@@ -49,7 +46,7 @@ internal sealed class LiquidExpressionToolingProvider : IExpressionToolingProvid
         var liquidItems = BuiltInTags
             .Where(tag => tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(tag => new ExpressionToolingItem(tag, "Liquid tag", InsertText: tag, Kind: ExpressionSymbolKind.Tag));
-        var filters = BuiltInFilters
+        var filters = Filters
             .Where(filter => filter.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(filter => new ExpressionToolingItem(filter, "Liquid filter", InsertText: filter, Kind: ExpressionSymbolKind.Filter));
         var items = symbols
@@ -82,16 +79,18 @@ internal sealed class LiquidExpressionToolingProvider : IExpressionToolingProvid
         var failure = Compatible<ExpressionDiagnosticSet>(request.Scope);
         if (failure is not null) return ValueTask.FromResult(failure);
         var diagnostics = new List<ExpressionDiagnostic>();
-        if (!new FluidParser().TryParse(request.Source, out _, out var error))
-            diagnostics.Add(new(
-                "Liquid/Syntax",
-                ExpressionDiagnosticSeverity.Error,
-                error,
-                request.Scope.Document.DocumentRevision));
+        if (!new FluidParser().TryParse(request.Source, out var template, out var syntaxError))
+            AddError("Liquid/Syntax", syntaxError);
+        else
+            foreach (var error in LiquidFilters.Validate(template))
+                AddError("Liquid/Filter", error);
         var result = new ExpressionDiagnosticSet(diagnostics);
         return ValueTask.FromResult(diagnostics.Count == 0
             ? ExpressionToolingOutcome<ExpressionDiagnosticSet>.SupportedEmpty(result, SupportedVersion, request.Scope.Document.DocumentRevision, request.Scope.Context.ContextRevision)
             : ExpressionToolingOutcome<ExpressionDiagnosticSet>.Success(result, SupportedVersion, request.Scope.Document.DocumentRevision, request.Scope.Context.ContextRevision));
+
+        void AddError(string code, string message) =>
+            diagnostics.Add(new(code, ExpressionDiagnosticSeverity.Error, message, request.Scope.Document.DocumentRevision));
     }
 
     private ExpressionToolingOutcome<T>? Compatible<T>(ExpressionToolingRequestScope scope) =>
