@@ -100,7 +100,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         await SendAsync("approval-1", "Ada", Contract.AdmissionOutcome.Accepted);
         await WaitImageAsync(store, reference, 2);
         var prefix = await foundation.TailAsync(scope, reference, cancellationToken: stop);
-        Require(prefix.Next is not null && prefix.Items.Count(item => ProductStore.Decode(item) == "approved:first") == 1,
+        Require(prefix.Next is not null && prefix.Items.Count(item => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(item)) == DirectApprovalWorkflow.First) == 1,
             "The victim did not commit the original approval exactly once.");
         var original = (await OwnersAsync())[target.Partition];
         Require(original == split[target.Partition] with { Position = original.Position } && original.Position == 2,
@@ -173,7 +173,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var complete = await foundation.TailAsync(scope, reference, cancellationToken: stop);
         Require(complete.Items.Select(item => item.Revision).Distinct().SequenceEqual([1L, 2L, 3L]) &&
             complete.Items.Take(prefix.Items.Count).SequenceEqual(prefix.Items) &&
-            complete.Items.Count(item => ProductStore.Decode(item) == "approved:second") == 1,
+            complete.Items.Count(item => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(item)) == DirectApprovalWorkflow.Second) == 1,
             "The takeover must preserve the original prefix and one second approval.");
         var positions = await QueryAsync<long>($"""
             SELECT "Position" AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {target.Actor} ORDER BY "Position"

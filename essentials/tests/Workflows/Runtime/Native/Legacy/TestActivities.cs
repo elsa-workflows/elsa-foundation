@@ -135,6 +135,9 @@ public static partial class TestWf
     /// <summary>Whether <paramref name="node"/> runs <typeparamref name="T"/>.</summary>
     public static bool Runs<T>(this Node node) => (node.Hosted?.ActivationRegistration as Type ?? node.Type) == typeof(T);
 
+    /// <summary>The name of the activity that <paramref name="node"/> runs.</summary>
+    public static string ActivityName(this Node node) => node.Hosted?.Activity ?? node.Type.Name;
+
     private static Node Bind(Node node, (string Input, Binding Value)[] inputs)
     {
         foreach (var (input, value) in inputs) node.Inputs[input] = value;

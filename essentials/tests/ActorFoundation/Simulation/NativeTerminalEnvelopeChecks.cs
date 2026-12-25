@@ -211,7 +211,7 @@ internal static class NativeTerminalEnvelopeChecks
 
     private static Node[] Branches(string mode) =>
     [
-        TestWf.Node<Idle>("idle"),
+        TestWf.Node<Gate>("idle"),
         TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
         TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
             TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),

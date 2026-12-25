@@ -131,7 +131,7 @@ internal static class PostgresClusterChecks
             await Until(async () => await Image(target) is { Revision: 2 });
             Check(await Placement(target) == beforeApproval, "the same peer epoch spans approval admission and the second checkpoint");
             var prefix = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
-            Check(prefix.Items.Count(e => e.Revision == 2 && ProductStore.Decode(e) == "approved:first") == 1 && prefix.Next is not null,
+            Check(prefix.Items.Count(e => e.Revision == 2 && DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.First) == 1 && prefix.Next is not null,
                 "the public journal records the first approval once before peer departure");
             if (abrupt)
                 await PostgresClusterExit.ObserveAsync(Open, target.Actor.Partition, Peer, beforeApproval.Epoch, Primary, child, stop);
@@ -151,12 +151,12 @@ internal static class PostgresClusterChecks
             var image = (await Image(target))!;
             var results = DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(image.State!));
             var suffix = await api.TailAsync(scope, target.Ref, prefix.Next, stop);
-            Check(suffix.Items.All(e => e.Revision == 3 && ProductStore.Decode(e) != "approved:first") &&
-                suffix.Items.Count(e => ProductStore.Decode(e) == "approved:second") == 1,
+            Check(suffix.Items.All(e => e.Revision == 3 && DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) != DirectApprovalWorkflow.First) &&
+                suffix.Items.Count(e => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.Second) == 1,
                 "the pre-exit bookmark returns only the third revision and its single second approval");
             var journal = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
-            Check(journal.Items.Count(e => ProductStore.Decode(e) == "approved:first") == 1 &&
-                journal.Items.Count(e => e.Revision == 3 && ProductStore.Decode(e) == "approved:second") == 1,
+            Check(journal.Items.Count(e => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.First) == 1 &&
+                journal.Items.Count(e => e.Revision == 3 && DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.Second) == 1,
                 "public journal contains both applied approvals once");
             Check(image.Revision == 3 && results.SequenceEqual(["Ada", "Grace"]) &&
                 journal.Items.Select(x => x.Revision).Distinct().SequenceEqual([1L, 2L, 3L]), "exactly one approval of each kind landed across handover");

@@ -65,7 +65,7 @@ internal static class DirectApprovalPreviewChecks
             "the three authored turns emit no timers, jobs, child starts, broadcasts or held inputs, and the end leaves no wait");
         var terminalJournal = await reads.TailAsync(scope, reference);
         var history = terminalJournal.Items.Select(entry => Json.Read<string>(entry.Entry)).ToList();
-        check(history.Count(entry => entry == "approved:first") == 1 && history.Count(entry => entry == "approved:second") == 1 &&
+        check(history.Count(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.First) == 1 && history.Count(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.Second) == 1 &&
             history.Last() == "end" && history.Count(entry => entry == "end") == 1 && writes[2].Journal is not null, "the public journal records each accepted approval and one ending");
 
         NativeState State() => Json.Read<NativeState>(store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row.State);

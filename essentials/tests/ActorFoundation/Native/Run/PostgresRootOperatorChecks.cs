@@ -143,8 +143,8 @@ internal static class PostgresRootOperatorChecks
                 from = tail.Next;
             } while (from is not null);
             Check(finished.Revision >= suspended.Revision + 2 && !HeaderSuspended(finished.TypeData) &&
-                entries.Where(entry => entry.Entry.StartsWith("\"approved:", StringComparison.Ordinal)).Select(entry => Json.Read<string>(entry.Entry))
-                    .SequenceEqual(["approved:first", "approved:second"]) && entries[^1].Entry == Json.Write("end") &&
+                entries.Select(entry => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(entry))).OfType<string>()
+                    .SequenceEqual([DirectApprovalWorkflow.First, DirectApprovalWorkflow.Second]) && entries[^1].Entry == Json.Write("end") &&
                 (await admission.ReadPendingDirectAsync(blue.Tenant, root.Id, ct)).Count == 0,
                 "the resumed Native frame completes after both original approvals in order and once each");
             var occurrence = command.InboxKey.Id;

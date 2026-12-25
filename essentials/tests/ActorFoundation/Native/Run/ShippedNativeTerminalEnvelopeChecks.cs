@@ -35,7 +35,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var cold = new EfStore(open, postgres);
             var runtime = new WorkflowRuntime(ingress, reads);
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
-                TestWf.Node<Idle>("idle"))));
+                TestWf.Node<Gate>("idle"))));
             var native = new NativeExecutionModel(registry, new NativeOptions { SelfSends = false });
             var previous = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion);
             var next = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion + 1);

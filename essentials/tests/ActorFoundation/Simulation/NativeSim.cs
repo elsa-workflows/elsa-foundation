@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
+using Kernel.Graph.Internal.Policies;
 using Kernel.Graph.Models;
 using Kernel.Native;
 using Kernel.Sim.Native;
@@ -111,6 +112,8 @@ public sealed partial class World
 
     private void Note(string instance, string entry)
     {
+        // An installed container's own entry stands behind the frame and the node that recorded it.
+        if (entry.StartsWith("activity:", StringComparison.Ordinal)) entry = entry.Split(':', 4)[3];
         if (entry.StartsWith("g|", StringComparison.Ordinal))
         {
             NoteGraph(instance, entry);
@@ -145,7 +148,7 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// G1, G2, G3 and G4 from the graph engine's journal entries (models/Native, Flowchart.Trace). The graph each entry is
+    /// G1, G2, G3 and G4 from the journal entries of the shipped Flowchart. The graph each entry is
     /// checked against is the definition's, not the engine's state: which connections reach a node.
     /// </summary>
     private void NoteGraph(string instance, string entry)
@@ -167,11 +170,12 @@ public sealed partial class World
                 var dead = p[7].Split(',', StringSplitOptions.RemoveEmptyEntries);
                 // A merge passes every token on, so a node behind one may fire once per token in a round and be released
                 // by the graph going quiet with only the merge's side answered: G2 and G3 hold where no merge lies upstream.
-                var graph = Flowchart.GraphOf(flow);
-                var merge = flow.Gateways.Any(g => g.Value == Gateway.Merge && graph.CanReachForward(g.Key, node));
+                var graph = FlowchartReader.GraphOf(flow);
+                var structure = FlowchartReader.StructureOf(flow);
+                var merge = structure.NodeMetadata.Any(g => g.Value.PolicyKind == FlowchartPolicyKinds.Merge && graph.CanReachForward(g.Key, node));
                 if (live.Length == 0) Faults.Add($"G1 {instance}: a dead path ran node {node} of {flowId} (round {round}): every arrival it took was dead");
                 if (!merge && !Native.Fired.Add($"{key}|{node}|{round}")) Faults.Add($"G2 {instance}: node {node} of {flowId} fired twice in round {round}");
-                var inbound = flow.Connections.Where(c => c.Target == node).Select(c => c.Source).Distinct().ToList();
+                var inbound = structure.Connections.Where(c => c.Target.NodeId == node).Select(c => c.Source.NodeId).Distinct().ToList();
                 if (merge || inbound.Count <= 1) break;
                 // A first-wins race cancels its losers, so the join behind them is owed an arrival nobody will make; the
                 // engine releases it when the graph goes quiet. That is the one way an inbound may go unanswered: from a
@@ -190,13 +194,14 @@ public sealed partial class World
     /// <summary>The cancelled nodes and every node all of whose inbound connections come from them, transitively.</summary>
     private static HashSet<string> CutOff(Kernel.Native.Node flow, IEnumerable<string> cancelled)
     {
+        var connections = FlowchartReader.StructureOf(flow).Connections;
         var cut = new HashSet<string>(cancelled, StringComparer.Ordinal);
         for (var grew = true; grew;)
         {
             grew = false;
             foreach (var node in flow.Children.Select(c => c.Id).Where(n => !cut.Contains(n)))
             {
-                var sources = flow.Connections.Where(c => c.Target == node).Select(c => c.Source).ToList();
+                var sources = connections.Where(c => c.Target.NodeId == node).Select(c => c.Source.NodeId).ToList();
                 if (sources.Count > 0 && sources.All(cut.Contains)) grew = cut.Add(node) || grew;
             }
         }
@@ -219,12 +224,12 @@ public sealed partial class World
             if (row.Status != InstanceStatus.Running || Parked.Contains(row.Id)) continue;
             var state = Json.Read<NativeState>(row.State);
             var nodes = NativeWorkflows.Registry.Get(row.Definition).Nodes;
-            foreach (var frame in state.Frames.Values.Where(f => nodes[f.Node].Type == typeof(Flowchart)))
+            foreach (var frame in state.Frames.Values.Where(f => nodes[f.Node].IsFlowchart()))
             {
-                if (Flowchart.ReadEngineState(frame.State) is not { } graph) continue;
+                if (FlowchartReader.EngineState(frame.State) is not { } graph) continue;
                 var running = state.Frames.Values.Where(f => f.Parent == frame.Id).Select(f => (f.Id, f.Tag))
                     .Concat(state.Agenda.Where(w => !w.Resume && w.Parent == frame.Id).Select(w => (Id: w.Frame, w.Tag))).ToList();
-                var runningPaths = running.Select(r => Flowchart.PathOf(r.Tag)).ToHashSet(StringComparer.Ordinal);
+                var runningPaths = running.Select(r => FlowchartReader.PathOf(r.Tag)).ToHashSet(StringComparer.Ordinal);
                 var live = graph.ExecutionPaths.Where(p => p.Status is ExecutionPathStatus.Active or ExecutionPathStatus.Waiting).ToList();
                 if (live.Count == 0 && running.Count == 0) Faults.Add($"G4 {row.Id}: the graph {frame.Node} has no live path and has not completed");
                 // A live path is a token on its way: its node runs, or it waits at a join that something running can
@@ -239,8 +244,8 @@ public sealed partial class World
                 foreach (var path in live.Where(p => over.Contains(p.ExecutionScopeId)))
                     Faults.Add($"G5 {row.Id}: path {path.ExecutionPathId} at {path.CurrentNodeId} of {frame.Node} lives on in the race scope {path.ExecutionScopeId}, which is over");
                 var cancelled = graph.ExecutionPaths.Where(p => p.Status == ExecutionPathStatus.Canceled).Select(p => p.ExecutionPathId).ToHashSet(StringComparer.Ordinal);
-                foreach (var (id, tag) in running.Where(r => cancelled.Contains(Flowchart.PathOf(r.Tag) ?? "")))
-                    Faults.Add($"G5 {row.Id}: child {id} of {frame.Node} runs on the cancelled path {Flowchart.PathOf(tag)}");
+                foreach (var (id, tag) in running.Where(r => cancelled.Contains(FlowchartReader.PathOf(r.Tag) ?? "")))
+                    Faults.Add($"G5 {row.Id}: child {id} of {frame.Node} runs on the cancelled path {FlowchartReader.PathOf(tag)}");
             }
         }
     }
@@ -439,7 +444,7 @@ public static class NativeReference
     public static string Types(string workflow, IEnumerable<string> nodes)
     {
         var all = NativeWorkflows.Registry.Get(workflow).Nodes;
-        return string.Join(", ", nodes.Select(n => all[n].Type.Name).GroupBy(t => t).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"));
+        return string.Join(", ", nodes.Select(n => all[n].ActivityName()).GroupBy(t => t).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"));
     }
 
     public static Reference Of(string workflow, JsonNode? input) =>

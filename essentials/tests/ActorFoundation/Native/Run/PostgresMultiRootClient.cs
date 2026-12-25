@@ -41,8 +41,8 @@ internal static class PostgresMultiRootClient
         Contract.ActorRef foreign, CancellationToken token)
     {
         var journal = await foundation.TailAsync(scope, own, cancellationToken: token);
-        var approvals = journal.Items.Where(e => e.Entry.StartsWith("\"approved:", StringComparison.Ordinal)).Select(e => (e.Revision, Json.Read<string>(e.Entry)));
-        string[] order = scope.Tenant == Primary ? ["approved:first", "approved:second"] : ["approved:second", "approved:first"];
+        var approvals = journal.Items.Select(e => (e.Revision, Gate: DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)))).Where(e => e.Gate is not null);
+        string[] order = scope.Tenant == Primary ? [DirectApprovalWorkflow.First, DirectApprovalWorkflow.Second] : [DirectApprovalWorkflow.Second, DirectApprovalWorkflow.First];
         var inaccessible = await foundation.TailAsync(scope, foreign, cancellationToken: token);
         if (!journal.Items.Select(e => e.Revision).Distinct().SequenceEqual([1L, 2L, 3L]) ||
             !approvals.SequenceEqual([(2L, order[0]), (3L, order[1])]) ||

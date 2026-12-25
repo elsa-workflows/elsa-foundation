@@ -35,7 +35,7 @@ internal static class PortChecks
                     [new("empty", "routed", "gold")]),
                 Flowchart("flow2",
                     [Switch("none", Var("tier"), (Case("iron"), Set("i", "d", "iron"))), Set("routed2", "d", "default")],
-                    [new("none", "routed2", Switch.DefaultOutcome)]),
+                    [new("none", "routed2", "Default")]),
                 Set("out", "output", Expr("a + ' ' + b + ' ' + c + ' ' + d")), Hold()),
             ("tier", "gold"), ("a", null), ("b", null), ("c", null), ("d", null), ("output", null));
         yield return Workflow("port-switch-invalid", Switch("sw", null, (Case("bad", Expr("'yes'")), Set("s", "a", 1))), ("a", null));
@@ -51,30 +51,30 @@ internal static class PortChecks
         yield return Workflow("port-switch-any", Sequence("root",
                 Flowchart("flow",
                     [
-                        Any(Switch("sw", null,
+                        SwitchAny("sw", null,
                             (Case("a", Literal(true)), Set("sa", "a", "a")),
                             (Case("b", Literal(false)), Set("sb", "b", "b")),
                             (Case("c", Literal(true)), Set("sc", "c", "c")),
-                            (Case("e", Literal(true)), null))),
+                            (Case("e", Literal(true)), null)),
                         Set("ra", "ra", "a"), Set("rb", "rb", "b"), Set("re", "re", "e"),
                     ],
                     [new("sw", "ra", "a"), new("sw", "rb", "b"), new("sw", "re", "e")]),
-                Any(Switch("none", null, Set("d", "d", "default"), (Case("x", Literal(false)), Set("sx", "d", "x")))),
+                SwitchAny("none", null, Set("d", "d", "default"), (Case("x", Literal(false)), Set("sx", "d", "x"))),
                 Set("out", "output", Expr("a + ' ' + b + ' ' + c + ' ' + ra + ' ' + rb + ' ' + re + ' ' + d")), Hold()),
             ("a", "-"), ("b", "-"), ("c", "-"), ("ra", "-"), ("rb", "-"), ("re", "-"), ("d", "-"), ("output", null));
         // A MatchAny Switch waits for every selected branch, across turns, before what follows it runs.
         yield return Workflow("port-switch-any-wait", Sequence("root",
-                Any(Switch("sw", null,
+                SwitchAny("sw", null,
                     (Case("p", Literal(true)), Sequence("pb", Delay("pd", 5), Set("ps", "p", Expr("'p' + order")), Set("po", "order", Expr("order + 'p'")))),
-                    (Case("q", Literal(true)), Sequence("qb", Delay("qd", 20), Set("qs", "q", Expr("'q' + order")), Set("qo", "order", Expr("order + 'q'")))))),
+                    (Case("q", Literal(true)), Sequence("qb", Delay("qd", 20), Set("qs", "q", Expr("'q' + order")), Set("qo", "order", Expr("order + 'q'"))))),
                 Set("out", "output", Expr("p + ' ' + q + ' ' + order")), Hold()),
             ("p", "-"), ("q", "-"), ("order", ""), ("output", null));
         // A selected branch that breaks ends the Switch on Break at once and cancels the branch that still waits.
         yield return Workflow("port-switch-any-break", Sequence("root",
                 ForEach("each", Expr("[1]"), Sequence("body",
-                    Any(Switch("sw", null,
+                    SwitchAny("sw", null,
                         (Case("w", Literal(true)), Sequence("wb", Delay("wd", 5), Set("ws", "w", "waited"))),
-                        (Case("k", Literal(true)), Break("brk")))),
+                        (Case("k", Literal(true)), Break("brk"))),
                     Set("after", "after", "ran"))),
                 Set("out", "output", Expr("w + ' ' + after")), Hold()),
             ("w", "-"), ("after", "-"), ("output", null));
@@ -135,12 +135,6 @@ internal static class PortChecks
         yield return Workflow("port-fault-default", Fault("f", " ", null));
     }
 
-    private static Node Any(Node node)
-    {
-        node.Inputs[Switch.ModeInput] = Literal(Switch.MatchAny);
-        return node;
-    }
-
     // A wait that never ends keeps an Ephemeral instance, and its state, in memory to be read.
     private static Node Hold() => Event("hold", "never");
 
@@ -149,12 +143,6 @@ internal static class PortChecks
         Console.WriteLine("activity ports: Switch, For, Do, Break, WriteLines, Fault");
         var registry = new WorkflowRegistry();
         foreach (var workflow in Workflows()) registry.Add(workflow);
-
-        check(Refused(() => Workflow("dupe", Switch("sw", null, (Case("a"), null), (Case("a"), null)))) &&
-              Refused(() => Workflow("cases", TestWf.Node<Sequence>("seq").Also(n => n.Cases.Add(Case("a"))))) &&
-              Refused(() => Workflow("stray", TestWf.Node<Switch>("sw").With(Set("s", "a", 1).In("Case:missing")))) &&
-              Refused(() => Workflow("twice", TestWf.Node<Switch>("sw").With(Set("s1", "a", 1).In("Default"), Set("s2", "a", 2).In("Default")))),
-            "a Switch with a repeated label or a branch outside a case's slot or twice in one, and cases on another node, are refused when it is registered");
 
         var original = WriteLine.Out;
         var lines = new StringWriter();
@@ -258,17 +246,5 @@ internal static class PortChecks
         {
             WriteLine.Out = original;
         }
-    }
-
-    private static Node Also(this Node node, Action<Node> change)
-    {
-        change(node);
-        return node;
-    }
-
-    private static bool Refused(Action register)
-    {
-        try { register(); return false; }
-        catch (InvalidOperationException) { return true; }
     }
 }

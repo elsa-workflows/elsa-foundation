@@ -1190,7 +1190,7 @@ public sealed class KernelActivationCoordinator(
     {
         var starts = (reach == Elsa.Activities.TriggerReach.Recurrence
             ? NativeStartTriggers.RecurrenceStartsOf(workflow.Root)
-            : NativeStartTriggers.StartsOf(workflow.Root, events: true)).ToHashSet();
+            : NativeStartTriggers.StartsOf(workflow.Root)).ToHashSet();
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {

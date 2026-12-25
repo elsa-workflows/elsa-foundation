@@ -10,7 +10,7 @@ public static class ActivityOutcomeProjection
     {
         if (structure is { Kind: "elsa.switch.structure" } && structure.Payload.TryGetProperty("cases", out var cases))
             foreach (var item in cases.EnumerateArray())
-                if (item.TryGetProperty("match", out var match) && match.GetString() is { Length: > 0 } value)
+                if (item.TryGetProperty("match", out var match) && match.GetString() is { } value)
                     yield return value;
 
         if (structure is { Kind: "elsa.bpmn.structure" } && structure.Payload.TryGetProperty("isTransaction", out var transaction) &&

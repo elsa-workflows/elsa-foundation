@@ -46,7 +46,7 @@ internal static class PostgresHeldOperatorChecks
             (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => allowDelete && ReferenceEquals(scope, tenant),
             (requests, receiver, Clock));
         var runtime = new WorkflowRuntime(ingress, reads);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("wait", TestWf.Node<Idle>("receive")));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("wait", TestWf.Node<Gate>("receive")));
         var remove = await Start("remove");
         var keep = await Start("keep");
         var expire = await Start("expire");
