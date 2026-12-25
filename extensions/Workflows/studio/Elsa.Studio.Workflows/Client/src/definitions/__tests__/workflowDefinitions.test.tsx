@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createWeaverRegistry, StudioWorkspaceTabProvider, type StudioEndpointContext, type StudioNotificationApi, type StudioWeaverPreparedInvocation } from "@elsa-workflows/studio-sdk";
+import { createWeaverRegistry, StudioHttpError, StudioWorkspaceTabProvider, type StudioEndpointContext, type StudioNotificationApi, type StudioWeaverPreparedInvocation } from "@elsa-workflows/studio-sdk";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 import { getDialogs, setDialogs } from "../../shared/dialogs";
@@ -251,8 +251,12 @@ it("doesn't take over what the Recycle bin read from before a deletion", async (
   click(tab("Recycle bin"));
   await vi.waitFor(() => expect(answer).toBeDefined());
   finish();
-  await vi.waitFor(() => expect(answers).toEqual({}));
+  // The list is read again before the answer from before the deletion arrives.
+  const binReads = () => requested.filter(url => url.searchParams.get("state") === "deleted").length;
+  await vi.waitFor(() => expect(binReads()).toBe(2));
+  await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
   answer();
+  await new Promise(resolve => setTimeout(resolve, 20));
   await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
 });
 
@@ -260,7 +264,7 @@ it("saves over a view that another session changed, on the second try", async ()
   let revision = "1";
   answers["/views"] = async () => ({ items: [{ ...savedView, canEdit: true, revision }], permissions });
   const save = vi.fn(async (_url: string, body?: unknown) => {
-    if ((body as { revision: string }).revision !== "2") { revision = "2"; throw new Error("Someone else changed this view."); }
+    if ((body as { revision: string }).revision !== "2") { revision = "2"; throw new StudioHttpError(409, "This item changed."); }
     return savedView;
   });
   postJson.mockImplementation(save); putJson.mockImplementation(save);
@@ -269,6 +273,7 @@ it("saves over a view that another session changed, on the second try", async ()
   const update = () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === "Update Recent invoices")!;
   click(await vi.waitFor(() => { expect(update()).toBeDefined(); return update(); }));
   await vi.waitFor(() => expect(document.body.textContent).toContain("Someone else changed this view."));
+  expect(document.activeElement).toBe(document.querySelector("form input[required]"));
   await vi.waitFor(() => expect(requested.filter(url => url.pathname === "/views")).toHaveLength(2));
   await new Promise(resolve => setTimeout(resolve));
   click(update());
