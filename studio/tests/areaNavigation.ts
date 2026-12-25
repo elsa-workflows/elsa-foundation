@@ -69,6 +69,13 @@ export async function readActiveTab(page: Page) {
   return label;
 }
 
+export async function expectOneTabNamed(page: Page, label: string) {
+  const menu = await openTabMenu(page);
+  await expect(menu.getByRole("menuitemradio", { name: label, exact: true })).toHaveCount(1);
+  await menu.press("Escape");
+  await expect(menu).toHaveCount(0);
+}
+
 export async function expectTabCount(page: Page, count: number) {
   await expect(page.getByRole("button", { name: `All tabs (${count})`, exact: true })).toBeVisible();
 }

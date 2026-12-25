@@ -1,7 +1,7 @@
 import { confirmNewResource } from "../newResourceDialog";
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { openNewTab, openPage, readActiveTab, showAreaPages, switchToTab } from "../areaNavigation";
+import { expectOneTabNamed, openNewTab, openPage, readActiveTab, showAreaPages, switchToTab } from "../areaNavigation";
 import { holdToastForPlacement } from "./toastPlacementControl";
 import { studioBackendLink } from "./studioBackendLink";
 
@@ -272,9 +272,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
       await tabTitle(`${created} · Draft`); await part("decision-picker-saved-tab", surface.getByRole("heading", { level: 1 }));
       // Back on the workflow: the list reloaded and the picker took the decision this New decision flow saved.
       // The header stops claiming an autosave, yet the workflow still reads as unsaved: its tab carries the marker (#4085).
-      const workflowTab = page.getByRole("tab", { name: new RegExp(`^${workflowName}`) });
-      await expect(workflowTab).toHaveAccessibleName(/unsaved changes/);
-      await workflowTab.click();
+      await switchToTab(page, new RegExp(`^${workflowName}.*unsaved changes`));
       await expect(picker).toBeVisible(); await expect(picker).toHaveValue(createdAsset.id);
       // The host's success toast says what changed while the workflow tab was in the background.
       const selectedToast = page.getByRole("group", { name: "Decision selected", exact: true });
@@ -282,7 +280,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
       await part("decision-picker-selected-toast", selectedToast);
       expect(createdAsset.id).not.toBe(existingId);
       await expect(picker.locator("option:checked")).toHaveText(created);
-      await expect(page.getByRole("tab", { name: `${created} · Draft`, exact: true })).toHaveCount(1);
+      await expectOneTabNamed(page, `${created} · Draft`);
       // A fresh decision has no published version yet, and the picker says so beside the new selection.
       const pickerPanel = page.locator(".decision-version-picker");
       await expect(pickerPanel.getByRole("alert").filter({ hasText: "This decision has no published version" })).toBeVisible();
