@@ -114,26 +114,17 @@ internal sealed class CommitSnapshot
     /// </remarks>
     public IEnumerable<string> ProjectFiles()
     {
-        var consolidatedLayout = tree.Keys.Any(path => path.StartsWith("server/essentials/", StringComparison.Ordinal) ||
-                                                       path.StartsWith("extensions/", StringComparison.Ordinal) ||
-                                                       path.StartsWith("server/apps/", StringComparison.Ordinal) ||
-                                                       path.StartsWith("essentials/", StringComparison.Ordinal) ||
-                                                       path.StartsWith("apps/", StringComparison.Ordinal) ||
-                                                       path.StartsWith("Essentials/", StringComparison.Ordinal) ||
-                                                       path.StartsWith("Extensions/", StringComparison.Ordinal));
+        var consolidatedLayout = tree.Keys.Any(RepoLayout.IsProjectPath);
         if (consolidatedLayout && tree.Keys.Any(IsLegacyProjectPath))
             throw new InvalidOperationException(
                 $"Commit {Commit} has projects under legacy src/ or tests/ roots beside consolidated backend roots. Every backend project must use the consolidated layout.");
 
-        return tree.Keys.Where(path => path.EndsWith(".csproj", StringComparison.Ordinal) &&
-            (consolidatedLayout ? IsConsolidatedProjectPath(path) : IsLegacyProjectPath(path)));
+        return tree.Keys.Where(consolidatedLayout ? RepoLayout.IsProjectPath : IsLegacyProjectPath);
     }
 
     private static bool IsLegacyProjectPath(string path) =>
         path.EndsWith(".csproj", StringComparison.Ordinal) &&
         (path.StartsWith("src/", StringComparison.Ordinal) || path.StartsWith("tests/", StringComparison.Ordinal));
-
-    private static bool IsConsolidatedProjectPath(string path) => RepoLayout.IsProjectPath(path);
 
     /// <summary>The MSBuild facts of a file in this commit, or null when the commit has no such file.</summary>
     public MsBuildFile? BuildFile(string path) => tree.TryGetValue(path, out var entry) ? objects.Parse(entry.ObjectId) : null;

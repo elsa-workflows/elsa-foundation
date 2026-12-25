@@ -115,7 +115,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await inputName.press("Enter");
   await expect.poll(async () => (await read()).contract.inputs[0]).toMatchObject({ name: "Values", referenceKey: "numbers" });
 
-  await page.reload();
+  await s.settleContext(); await page.reload();
   await outputs.click();
   if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await expect(source.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true })).toContainText(stable);
@@ -177,7 +177,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     value: { source: "args.data", parameters: { data: { kind: "ActivityResult", producerNodeId: "producer", projectionKey: "sum" } } }
   });
   const beforeFix = (await s.stored(caller))!.value as Record<string, unknown>;
-  await page.reload();
+  await s.settleContext(); await page.reload();
   await s.open(caller);
   const warning = page.getByText("This expression returns Double. This field expects String.", { exact: true });
   const fix = page.getByRole("button", { name: "Wrap in String(…)", exact: true });
@@ -194,7 +194,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   const mac = await page.evaluate(() => /Mac/.test(navigator.platform));
   await text.press(mac ? "Meta+Shift+z" : "Control+y");
   await expect.poll(() => s.stored(caller)).toEqual(fixed);
-  await page.reload();
+  await s.settleContext(); await page.reload();
   await s.open(caller);
   await expect(page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true })).toContainText("String(args.data)");
   await expect(fix).toHaveCount(0);

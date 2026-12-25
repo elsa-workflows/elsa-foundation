@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
     <Description>A host whose persistence assembly supports v1 tooling but has no configuration-context API.</Description>
   </PropertyGroup>
 

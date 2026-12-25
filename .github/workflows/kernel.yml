@@ -28,7 +28,6 @@ on:
       - 'essentials/tests/Workflows/Runtime/Statecharts/**'
       - 'essentials/tests/Workflows/Runtime/WorkflowActor/**'
       - 'essentials/build/Analyzers/**'
-      - essentials/tests/Directory.Build.props
       - Directory.Build.props
       - Directory.Build.targets
       - Directory.Packages.props

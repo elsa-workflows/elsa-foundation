@@ -27,6 +27,8 @@ public sealed class WorkflowExecutableCoordinationEntity
     public string ArtifactIdHash { get; set; } = null!;
     public string ContentJson { get; set; } = null!;
     public string SchemaVersion { get; set; } = null!;
+    /// <summary>When the executable was last saved, as itself or as the child of a saved one. A publish follows its save.</summary>
+    public long SavedAtUtcTicks { get; set; }
     public long Revision { get; set; }
     public string IncarnationId { get; set; } = null!;
 }
@@ -35,6 +37,15 @@ public sealed class WorkflowExecutableCoordinationEntity
 /// One root-write lease on one workflow executable. Each holder writes only its own row, so concurrent
 /// executions of one artifact never contend on a shared record; the coordination row keeps only the deletion guard.
 /// </summary>
+/// <summary>One executable that another one runs as a child. It is written and deleted with the parent.</summary>
+internal sealed class WorkflowExecutableDependencyEntity
+{
+    public string ScopeKeyHash { get; set; } = null!;
+    public string ParentArtifactIdHash { get; set; } = null!;
+    public string ChildArtifactIdHash { get; set; } = null!;
+    public string SchemaVersion { get; set; } = null!;
+}
+
 public sealed class WorkflowExecutableRootWriteLeaseEntity
 {
     public string Id { get; set; } = null!;

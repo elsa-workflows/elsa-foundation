@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <AssemblyName>Elsa.Persistence.EntityFramework</AssemblyName>
-    <IsPackable>false</IsPackable>
     <Description>A complete-looking persistence tooling API with an unsupported operation version.</Description>
   </PropertyGroup>
 

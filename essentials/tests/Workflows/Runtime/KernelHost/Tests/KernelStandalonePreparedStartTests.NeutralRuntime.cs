@@ -201,6 +201,9 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var slot = Assert.IsType<WorkflowActivationSlot>(await services.GetRequiredService<IWorkflowActivationAuthority>()
                     .FindAsync(Definition, KernelServing.DefaultSlotName, token));
                 await port.AdmitAsync(empty, token);
+                // Nothing listens, so the receipt is the only row. Its time is what a cleanup can go by.
+                Assert.Equal(clock.GetUtcNow().UtcTicks, await context.Database.SqlQuery<long>(
+                    $"""SELECT "AcceptedAtUtcTicks" AS "Value" FROM elsa_runtime_authored_event_cohort""").SingleAsync(token));
                 var unstamped = context.Database.GetMigrations().Single(id => id.EndsWith("_AuthoredEventCohorts", StringComparison.Ordinal));
                 // Keep the real empty-cohort receipt across the old physical shape. A replay below must
                 // still see it after matching triggers exist and therefore avoid selecting them.

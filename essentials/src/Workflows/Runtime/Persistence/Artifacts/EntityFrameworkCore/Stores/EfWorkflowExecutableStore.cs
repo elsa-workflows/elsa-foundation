@@ -16,9 +16,13 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 public sealed partial class EfWorkflowExecutableStore(
     RuntimeDbContext context,
-    IPersistenceAccessContextAccessor accessContextAccessor) : IWorkflowExecutableStore
+    IPersistenceAccessContextAccessor accessContextAccessor,
+    TimeProvider? timeProvider = null) : IWorkflowExecutableStore
 {
     private static readonly EfWriteRetry Coordination = new(EfWriteRetry.DefaultMaxAttempts, EfWriteConflict.Concurrency);
+    // Another writer saved, guarded or deleted one of the executables first: read them again.
+    private static readonly EfWriteRetry Save = new(EfWriteRetry.DefaultMaxAttempts, exception => EfRelationalExceptionClassifier.IsSaveConflict(
+        exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey | EfWriteConflict.Transient));
     // A lease row conflicts only with an acquirer of the same lease id: a concurrent first insert or expired-row overwrite.
     private static readonly EfWriteRetry LeaseWrite = new(EfWriteRetry.DefaultMaxAttempts, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey);
 
@@ -41,68 +45,11 @@ public sealed partial class EfWorkflowExecutableStore(
             return;
 
         var scope = RequireScope();
-        context.ChangeTracker.Clear();
-        var pending = new List<(WorkflowExecutable Executable, string Id)>();
+        var artifactIds = string.Join(",", executables.Select(x => x.Identity.ArtifactId));
         try
         {
-            foreach (var item in executables)
-            {
-                var artifactId = item.Identity.ArtifactId;
-                var id = CreateId(scope, artifactId);
-                var (artifact, coordination) = await FindPairAsync(scope, artifactId, id, cancellationToken);
-                if (artifact is null && coordination is null)
-                    pending.Add((item, id));
-                else if (artifact is null || coordination is null)
-                {
-                    throw new InvalidDataException($"Workflow executable '{id}' has incomplete persisted state.");
-                }
-                else
-                {
-                    var current = Read(artifact, scope, artifactId, id);
-                    _ = ReadCoordination(coordination, scope, artifactId, id);
-                    EnsureMatchingIncarnation(artifact, coordination, id);
-                    EnsureSameIdentityAndContent(current, item);
-                }
-            }
-
-            if (pending.Count == 0)
-            {
-                context.ChangeTracker.Clear();
-                return;
-            }
-
-            await using var transaction = await RuntimeArtifactEfPersistenceBoundary.QueryAsync(
-                context, "saving", scope, () => context.Database.BeginTransactionAsync(cancellationToken));
-            await EfExecutableActivityTemplateStore.StageWorkflowTemplateFencesAsync(
-                context, scope, pending.Select(item => item.Executable), cancellationToken);
-            foreach (var (item, id) in pending)
-            {
-                var incarnationId = NewIncarnationId();
-                context.WorkflowExecutables.Add(ToEntity(
-                    item,
-                    scope,
-                    id,
-                    RuntimeArtifactJson.Serialize(item),
-                    incarnationId));
-                context.WorkflowExecutableCoordinations.Add(ToCoordinationEntity(item.Identity.ArtifactId, scope, id, incarnationId));
-            }
-            await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(
-                context, "saving", scope, () => context.SaveChangesAsync(cancellationToken));
-            await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(
-                context, "saving", scope, () => transaction.CommitAsync(cancellationToken));
-        }
-        catch (Exception exception) when (
-            EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey | EfWriteConflict.Transient))
-        {
-            context.ChangeTracker.Clear();
-            try
-            {
-                await ReconcileCreateAsync(executables, scope, exception, cancellationToken);
-            }
-            finally
-            {
-                context.ChangeTracker.Clear();
-            }
+            await Save.RunAsync(context, () => SaveBatchOnceAsync(executables, scope, cancellationToken),
+                conflict => throw NormalizeProviderFailure("saving", artifactIds, conflict!), cancellationToken);
         }
         // Already normalized by an inner call: rethrow rather than let the clause below wrap it a second time,
         // which it would, because this store's exception derives from InvalidOperationException and carries the
@@ -110,34 +57,60 @@ public sealed partial class EfWorkflowExecutableStore(
         catch (RuntimeArtifactEntityFrameworkPersistenceException) { throw; }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsProviderFailure(exception))
         {
-            context.ChangeTracker.Clear();
-            throw NormalizeProviderFailure("saving", string.Join(",", executables.Select(x => x.Identity.ArtifactId)), exception);
+            throw NormalizeProviderFailure("saving", artifactIds, exception);
         }
-        catch
+        finally
         {
             context.ChangeTracker.Clear();
-            throw;
         }
     }
 
-    private async ValueTask ReconcileCreateAsync(
-        IReadOnlyList<WorkflowExecutable> executables,
-        string scope,
-        Exception cause,
-        CancellationToken cancellationToken)
+    private async ValueTask SaveBatchOnceAsync(IReadOnlyList<WorkflowExecutable> executables, string scope, CancellationToken cancellationToken)
     {
-        foreach (var executable in executables)
+        context.ChangeTracker.Clear();
+        var pending = new List<(WorkflowExecutable Executable, string Id)>();
+        foreach (var item in executables)
         {
-            var artifactId = executable.Identity.ArtifactId;
-            var pair = await LoadPairAsync(scope, artifactId, cancellationToken);
-            if (pair is null)
-                throw NormalizeProviderFailure("saving", artifactId, cause);
-
-            var current = Read(pair.Value.Artifact, scope, artifactId, CreateId(scope, artifactId));
-            EnsureSameIdentityAndContent(current, executable);
+            var artifactId = item.Identity.ArtifactId;
+            var id = CreateId(scope, artifactId);
+            var (artifact, coordination) = await FindPairAsync(scope, artifactId, id, cancellationToken);
+            if (artifact is null && coordination is null)
+                pending.Add((item, id));
+            else if (artifact is null || coordination is null)
+            {
+                throw new InvalidDataException($"Workflow executable '{id}' has incomplete persisted state.");
+            }
+            else
+            {
+                var current = Read(artifact, scope, artifactId, id);
+                EnsureMatchingIncarnation(artifact, coordination, id);
+                EnsureSameIdentityAndContent(current, item);
+                StageSavedAgain(coordination, scope, artifactId);
+            }
         }
 
-        context.ChangeTracker.Clear();
+        if (pending.Count == 0 && !context.ChangeTracker.HasChanges()) return;
+
+        await using var transaction = await RuntimeArtifactEfPersistenceBoundary.QueryAsync(
+            context, "saving", scope, () => context.Database.BeginTransactionAsync(cancellationToken));
+        await EfExecutableActivityTemplateStore.StageWorkflowTemplateFencesAsync(
+            context, scope, pending.Select(item => item.Executable), cancellationToken);
+        foreach (var (item, id) in pending)
+        {
+            var incarnationId = NewIncarnationId();
+            context.WorkflowExecutables.Add(ToEntity(
+                item,
+                scope,
+                id,
+                RuntimeArtifactJson.Serialize(item),
+                incarnationId));
+            context.WorkflowExecutableCoordinations.Add(ToCoordinationEntity(item.Identity.ArtifactId, scope, id, incarnationId));
+            await StageDependenciesAsync(scope, item.Identity.ArtifactId, item.Dependencies.Select(child => child.ArtifactId), cancellationToken);
+        }
+        await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(
+            context, "saving", scope, () => context.SaveChangesAsync(cancellationToken));
+        await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(
+            context, "saving", scope, () => transaction.CommitAsync(cancellationToken));
     }
 
     private static void EnsureSameIdentityAndContent(WorkflowExecutable current, WorkflowExecutable candidate)
@@ -700,6 +673,10 @@ public sealed partial class EfWorkflowExecutableStore(
                         .Where(x => x.ScopeKeyHash == scopeHash && x.ScopeKey == encodedScope &&
                                     x.ArtifactIdHash == artifactIdHash && x.ArtifactId == encodedArtifactId)
                         .ExecuteDeleteAsync(cancellationToken));
+                await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(
+                    context, "deleting", artifactId, () => context.WorkflowExecutableDependencies
+                        .Where(x => x.ScopeKeyHash == scopeHash && x.ParentArtifactIdHash == artifactIdHash)
+                        .ExecuteDeleteAsync(cancellationToken));
                 context.RemoveRange(artifact, coordination);
                 await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(
                     context, "deleting", artifactId, () => context.SaveChangesAsync(cancellationToken));
@@ -783,8 +760,9 @@ public sealed partial class EfWorkflowExecutableStore(
         (WorkflowExecutableEntity? Artifact, WorkflowExecutableCoordinationEntity? Coordination) pair = default;
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            if (attempt > 0)
-                context.ChangeTracker.Clear();
+            // Read these two again, and keep what the caller staged for others.
+            if (pair.Artifact is not null) context.Entry(pair.Artifact).State = EntityState.Detached;
+            if (pair.Coordination is not null) context.Entry(pair.Coordination).State = EntityState.Detached;
             var artifact = await FindExecutableAsync(scope, artifactId, id, cancellationToken);
             var coordination = await FindCoordinationAsync(scope, artifactId, id, cancellationToken);
             pair = (artifact, coordination);
@@ -1116,6 +1094,7 @@ public sealed partial class EfWorkflowExecutableStore(
             ArtifactId = Encode(artifactId),
             ArtifactIdHash = Hash(artifactId),
             ContentJson = RuntimeArtifactJson.Serialize(CoordinationState.Empty),
+            SavedAtUtcTicks = NowUtcTicks,
             SchemaVersion = RuntimeSchemaWriteVersion.Artifact(context),
             Revision = 1,
             IncarnationId = incarnationId

@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <IsPackable>false</IsPackable>
     <AssemblyName>Kernel.Statecharts.Native</AssemblyName>
     <RootNamespace>Kernel.Statecharts.Native</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>

@@ -25,6 +25,7 @@ public sealed class WorkflowActivationSlotEntityConfiguration : IEntityTypeConfi
         RuntimeOperationalStateEntityConfigurationHelpers.ConfigureIdentity(b, nameof(WorkflowActivationSlotEntity.ActiveActivationId), nullable: true);
         RuntimeOperationalStateEntityConfigurationHelpers.ConfigureHash(b, nameof(WorkflowActivationSlotEntity.ActiveActivationIdHash), nullable: true);
         RuntimeOperationalStateEntityConfigurationHelpers.ConfigureOrder(b, nameof(WorkflowActivationSlotEntity.ActiveActivationIdOrderKey), nullable: true);
+        RuntimeOperationalStateEntityConfigurationHelpers.ConfigureHash(b, nameof(WorkflowActivationSlotEntity.UnpublishedArtifactIdHash), nullable: true);
         b.Property(x => x.ActiveActivationUniquenessKey).HasMaxLength(64).IsRequired();
         RuntimeOperationalStateEntityConfigurationHelpers.ConfigureIdentity(b, nameof(WorkflowActivationSlotEntity.SourceKind), nullable: true);
         RuntimeOperationalStateEntityConfigurationHelpers.ConfigureIdentity(b, nameof(WorkflowActivationSlotEntity.SourceId), nullable: true);
@@ -39,5 +40,6 @@ public sealed class WorkflowActivationSlotEntityConfiguration : IEntityTypeConfi
         // incorrectly allow only one inactive slot per scope. The key is always populated: active rows
         // hash an activation identity and inactive rows hash their own slot identity.
         b.HasIndex(x => new { x.ScopeKeyHash, x.ActiveActivationUniquenessKey }).IsUnique();
+        b.HasIndex(x => new { x.ScopeKeyHash, x.UnpublishedArtifactIdHash }).HasDatabaseName("IX_ActivationSlot_Unpublished");
     }
 }

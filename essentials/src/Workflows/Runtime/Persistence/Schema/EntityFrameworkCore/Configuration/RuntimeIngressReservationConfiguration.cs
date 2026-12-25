@@ -8,7 +8,7 @@ internal sealed class RuntimeIngressReservationConfiguration : IEntityTypeConfig
 {
     public void Configure(EntityTypeBuilder<RuntimeIngressReservationEntity> b)
     {
-        b.ToTable("elsa_runtime_ingress_reservations");
+        b.ToTable("elsa_runtime_ingress_reservation");
         b.HasKey(row => row.Id);
         b.Property(row => row.Id).HasMaxLength(128);
         b.Property(row => row.ScopeKey).IsRequired(); b.Property(row => row.ScopeHash).HasMaxLength(64);

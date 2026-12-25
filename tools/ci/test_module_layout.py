@@ -29,6 +29,12 @@ class FolderTests(unittest.TestCase):
         old = source("Models/Order.cs")
         self.assertEqual([], problems({**old, **source("Services/Orders.cs", root="Wrong")}, base=old))
 
+    def test_a_module_that_moves_as_a_whole_is_not_checked(self):
+        old = source("Models/Order.cs", root="Wrong")
+        new = {path.replace("/Sample/", "/Renamed/"): text for path, text in old.items()}
+        moved = dict(zip(new, old))
+        self.assertEqual([], problems(new, base=old, moved=moved))
+
     def test_the_change_that_moves_a_module_is_checked(self):
         self.assertEqual(1, len(problems(source("Orders/Order.cs", root="Wrong"), base=source("Models/Order.cs"))))
 
@@ -46,6 +52,11 @@ class NamespaceTests(unittest.TestCase):
         self.assertEqual([], problems(old, base=old))
         new = source("Orders/Order.cs", root="Wrong")
         self.assertEqual(1, len(problems(new, base=old, moved={f"{SAMPLE}Orders/Order.cs": f"{SAMPLE}Order.cs"})))
+
+    def test_an_existing_difference_passes_when_the_whole_project_moves(self):
+        old = {**PROJECT, **source("Order.cs", root="Wrong")}
+        new = {path.replace("/Sample/", "/Renamed/"): text for path, text in old.items()}
+        self.assertEqual([], problems(new, base=old, moved=dict(zip(new, old))))
 
     def test_a_declared_root_namespace_counts(self):
         head = {f"{SAMPLE}Elsa.Sample.csproj": "<RootNamespace>Custom</RootNamespace>", **source("Orders/Order.cs", root="Custom")}
