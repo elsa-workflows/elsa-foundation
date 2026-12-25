@@ -39,7 +39,8 @@ public static partial class PostgresPreviewHosting
     /// Writes the starting rows of a store whose tables the EF migrations of the Actor Foundation created, or checks that an
     /// existing store belongs to this host. Apply the migrations first. The tables may share a database with other modules.
     /// </summary>
-    /// <param name="partitions">How many partitions a new store gets. An existing store keeps its own number.</param>
+    /// <param name="partitions">How many partitions a new store gets: at most 4,096, because a reference names its partition in three
+    /// hexadecimal digits. An existing store keeps its own number.</param>
     public static async Task PrepareStoreAsync(DbContextOptions<KernelDb> options, string actorType,
         Contract.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
     {

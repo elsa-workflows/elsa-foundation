@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Kernel.Runtime;
@@ -9,14 +10,26 @@ internal static class FoundationRootCreator
     internal static string OperationDigest(string id) =>
         Convert.ToHexString(SHA256.HashData(DurableKeyJson.CodeUnits(id)));
 
+    /// <summary>The most partitions a store can have, because a reference names its partition in three hexadecimal digits.</summary>
+    internal const int MaxPartitions = 0x1000;
+
     internal static bool IsGeneratedReference(string? reference) =>
         reference is { Length: 64 } && reference.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") < 0;
 
+    /// <summary>
+    /// The reference of an actor: 64 uppercase hexadecimal digits. The first three are the actor's partition and the others come from
+    /// a hash that only this store can make. So whoever holds a reference can tell where its actor lives without asking a store, which
+    /// a deployment with several databases needs. Callers outside the engine treat a reference as opaque.
+    /// </summary>
     internal static string ReferenceFor(byte[] issuerKey, string tenant, CreationAddress address)
     {
+        var partition = new InstanceRef(address.Id).Partition;
+        // A database store refuses this many partitions when it is prepared. The store in memory takes any number.
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(partition, MaxPartitions);
         var id = Convert.ToBase64String(DurableKeyJson.CodeUnits(address.Id));
         var encoded = JsonSerializer.SerializeToUtf8Bytes(new { Tenant = tenant, Id = id, address.Creation });
-        return Convert.ToHexString(HMACSHA256.HashData(issuerKey, encoded));
+        var hash = Convert.ToHexString(HMACSHA256.HashData(issuerKey, encoded));
+        return string.Concat(partition.ToString("X3", CultureInfo.InvariantCulture), hash.AsSpan(3));
     }
 
     internal static Message Create(InstanceRef address, string id, string digest, StartSpec spec, long? due, string? replyTo) =>
