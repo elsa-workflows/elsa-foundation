@@ -40,7 +40,7 @@ METHOD = re.compile(
 EXTENSION_METHOD = re.compile(r"\(\s*this\s")
 # Found by reflection, so nothing in production names them.
 DISCOVERED = re.compile(r"\b\w*(Feature|FeatureBase|Endpoint\w*|Activity|ActivityBase|DbContext\w*|Module|Upcaster)\b"
-                        r"|\bI(Command|Request)Handler\b"
+                        r"|\bI(Command|Event|Request)Handler\b"
                         r"|\bIEntityTypeConfiguration\b|\bIDesignTimeDbContextFactory\b|\bJsonSerializerContext\b")
 
 
