@@ -68,6 +68,16 @@ describe("StudioDetailPage", () => {
     expect(save.onDiscard).toHaveBeenCalledOnce();
   });
 
+  it("saves only after a refresh, whose older values would replace the saved ones", () => {
+    const save = { dirty: true, saving: false, onSave: vi.fn(), onDiscard() {} };
+    const { host, update } = render({ save, loading: true, children: section });
+    button(host, "Save").click();
+    expect(save.onSave).not.toHaveBeenCalled();
+    update({ save, loading: false, children: section });
+    button(host, "Save").click();
+    expect(save.onSave).toHaveBeenCalledOnce();
+  });
+
   it("puts the focus back into the field that started the save", () => {
     const save = { dirty: true, saving: false, onSave() {}, onDiscard() {} };
     const { host, update } = render({ save, children: section });

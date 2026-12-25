@@ -125,21 +125,12 @@ describe("standalone secret editor lifetime and navigation", () => {
     expect(blocked()).toBe(false); expect(post).toHaveBeenCalledTimes(1); expect(notifications.notify).not.toHaveBeenCalled();
   });
 
-  it("keeps the saved values when an older refresh answers after the save, and opens untrimmed text without edits", async () => {
+  it("opens a secret without edits when its saved text has spaces around it", async () => {
     const secret = { id: "1", name: "DbConnectionString", displayName: "Database", description: "Orders ", typeName: "text", storeName: "encrypted", status: "Active", tags: [], createdAt: "2026-01-01T00:00:00Z" };
-    const refresh = deferred<unknown>(); const reads = vi.fn<() => unknown>(() => refresh.promise).mockReturnValueOnce(secret);
-    const putJson = vi.fn(async () => ({ ...secret, displayName: "Orders database" }));
-    const context = { baseUrl: "https://fixture.example", http: { getJson: vi.fn(async (url: string) => url.includes("descriptors") ? descriptors : reads()), putJson } } as unknown as StudioEndpointContext;
-    const { host, notifications } = renderEditor({ context, name: secret.name });
-    const name = () => host.querySelector<HTMLInputElement>(".studio-detail-page form input")!;
-    await vi.waitFor(() => expect(name()?.value).toBe("Database"));
+    const context = { baseUrl: "https://fixture.example", http: { getJson: vi.fn(async (url: string) => url.includes("descriptors") ? descriptors : secret) } } as unknown as StudioEndpointContext;
+    const { host } = renderEditor({ context, name: secret.name });
+    await vi.waitFor(() => expect(host.querySelector("textarea")?.value).toBe("Orders "));
     expect(blocked()).toBe(false);
-    flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Refresh secret"]')!.click());
-    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
-    change(name(), "Orders database"); submit(host);
-    await vi.waitFor(() => expect(notifications.notify).toHaveBeenCalled());
-    refresh.resolve(secret); await refresh.promise; await new Promise(resolve => setTimeout(resolve, 0));
-    expect(name().value).toBe("Orders database");
   });
 
   it("does not navigate after an outstanding discard confirmation outlives the page", async () => {

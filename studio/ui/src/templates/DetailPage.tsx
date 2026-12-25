@@ -64,12 +64,15 @@ export function StudioDetailPage({
     {!ready && error ? <StudioResultState tone="danger" title={failure} description={error} actions={retryButton} /> : null}
     {!ready && !error ? <SkeletonRows label={`Loading ${subject}`} /> : null}
     {ready && !save ? sections : null}
-    {ready && save ? <SaveForm {...save} titleId={titleId}>{sections}</SaveForm> : null}
+    {ready && save ? <SaveForm {...save} loading={loading} titleId={titleId}>{sections}</SaveForm> : null}
   </StudioPage>;
 }
 
-/** The buttons stay focusable while they can't be used, so the focus isn't lost once a save ends. */
-function SaveForm({ dirty, saving, error, onSave, onDiscard, titleId, children }: NonNullable<StudioDetailPageProps["save"]> & { titleId: string; children: React.ReactNode }) {
+/**
+ * The buttons stay focusable while they can't be used, so the focus isn't lost once a save ends. A save waits for a
+ * refresh, which could otherwise answer later with the values from before the save.
+ */
+function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, children }: NonNullable<StudioDetailPageProps["save"]> & { loading: boolean; titleId: string; children: React.ReactNode }) {
   const blocked = !dirty || saving;
   const focused = useRef<Element | null>(null);
   useEffect(() => {
@@ -77,7 +80,7 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, titleId, children }
   }, [saving]);
   return <form aria-labelledby={titleId} aria-busy={saving} noValidate onSubmit={event => {
     event.preventDefault();
-    if (blocked) return;
+    if (blocked || loading) return;
     focused.current = document.activeElement;
     void onSave();
   }}>
@@ -86,7 +89,7 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, titleId, children }
       {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
       <span role="status">{dirty ? "You have unsaved changes." : ""}</span>
       <StudioButton aria-disabled={blocked} onClick={() => { if (!blocked) onDiscard(); }}>Discard</StudioButton>
-      <StudioButton type="submit" variant="primary" aria-disabled={blocked}>{saving ? "Saving…" : "Save"}</StudioButton>
+      <StudioButton type="submit" variant="primary" aria-disabled={blocked || loading}>{saving ? "Saving…" : "Save"}</StudioButton>
     </footer>
   </form>;
 }

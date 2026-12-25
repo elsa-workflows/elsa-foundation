@@ -239,7 +239,7 @@ export function RetentionPage({ savedDays, onSave }: { savedDays: string; onSave
 | Prop | Use it for |
 |---|---|
 | `save` | A page with fields that are saved together. Omit it for a page that only shows data, or whose choices apply at once, such as Appearance. |
-| `loading`, `error`, `onRefresh` | The same as on a collection page. Pass the sections as soon as there is something to show. |
+| `loading`, `error`, `onRefresh` | The same as on a collection page. Pass the sections as soon as there is something to show. Save waits until `loading` ends. |
 | `status` | The state of the item, as a `StatusChip`. |
 | `actions` | Actions on the whole item, beside the title. A section has its own `actions` and `description`. |
 | `breadcrumbs` | The way back to the list, as `StudioShellBreadcrumbs`. |
