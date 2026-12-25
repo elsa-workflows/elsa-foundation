@@ -63,17 +63,19 @@ it("loads the rest of a folder on request, also when the first try fails", async
 });
 
 it("shows every folder once when it is loaded again after a failed refresh", async () => {
-  let down = false;
-  folders = async parentId => { if (down) throw new Error("Server busy."); return { items: parentId ? [] : [finance] }; };
-  postJson.mockImplementation(async () => { down = true; });
+  let down = false, renamed = false;
+  folders = async (_, cursor) => {
+    if (down) throw new Error("Server busy.");
+    return cursor ? { items: [folder("tax", "Tax")] } : { items: [renamed ? { ...finance, name: "Money" } : finance], nextContinuationToken: "more" };
+  };
+  postJson.mockImplementation(async () => { down = renamed = true; });
   renderPanel({ selected: { folder: finance, ancestors: [] } });
   await openRename();
   submit();
   const retry = await item("Retry loading folders");
   down = false;
   click(retry);
-  await vi.waitFor(() => expect(host.textContent).not.toContain("Retry loading folders"));
-  expect(names()).toEqual(["Finance"]);
+  await vi.waitFor(() => expect(names()).toEqual(["Money"]));
 });
 
 it("keeps renaming the folder that the dialog was opened for", async () => {

@@ -122,6 +122,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   });
 
   const canMove = organized && permissions.canManageFolders === true;
+  const canTag = organized && permissions.canAssignTags === true;
   const explain = findAiAction(ai, "weaver.workflows.explain-definition");
   const menu = (definition: WorkflowDefinitionSummary): OverflowMenuItem[] => definition.deletedAt ? [
     { id: "restore", label: "Restore", onSelect: () => void actions.restore(definition) },
@@ -185,9 +186,9 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
       selection={inRecycleBin ? undefined : {
         selected, onChange: setSelected, getLabel: definition => definition.name,
         actions: chosen => <>
-          {organized && chosen.length > bulkLimit ? <span>Select at most {bulkLimit} workflows to move or tag them.</span> : null}
+          {(canMove || canTag) && chosen.length > bulkLimit ? <span>Select at most {bulkLimit} workflows to move or tag them.</span> : null}
           {canMove ? <StudioButton disabled={actions.busy || chosen.length > bulkLimit} onClick={() => setDialog({ kind: "move", definitions: chosen })}>Move to folder</StudioButton> : null}
-          {organized && permissions.canAssignTags ? <StudioButton disabled={actions.busy || chosen.length > bulkLimit} onClick={() => setDialog({ kind: "tags", definitions: chosen })}>Edit tags</StudioButton> : null}
+          {canTag ? <StudioButton disabled={actions.busy || chosen.length > bulkLimit} onClick={() => setDialog({ kind: "tags", definitions: chosen })}>Edit tags</StudioButton> : null}
           <StudioButton variant="danger" disabled={actions.busy} onClick={() => void actions.remove(chosen)}>{actions.busy ? "Deleting…" : "Delete"}</StudioButton>
         </>
       }}

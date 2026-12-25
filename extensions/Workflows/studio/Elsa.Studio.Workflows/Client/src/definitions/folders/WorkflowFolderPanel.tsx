@@ -114,11 +114,14 @@ export function WorkflowFolderPanel({ context, selection, selected, includeDesce
       {dialog.kind === "delete" ? <WorkflowFolderDeletionDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
         onDeleted={async preview => {
           setDialog(null);
-          choose(preview.parent ? { id: preview.parent.id } : "unfiled");
+          // The user can have gone to another folder with the browser meanwhile.
+          const wasShown = folder?.id === dialog.folder.id;
+          if (wasShown) choose(preview.parent ? { id: preview.parent.id } : "unfiled");
           invalidatePages([dialog.folder.id]);
           await reload([preview.parent?.id]);
           onChanged();
           notifySuccess(`Deleted folder ${dialog.folder.name}`);
+          if (!wasShown) return;
           // The menu that opened the dialog is gone.
           const next = preview.parent ? `folder:${preview.parent.id}` : "unfiled";
           findTreeItemByKey(panelRef.current, next)?.focus();
