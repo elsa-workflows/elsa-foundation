@@ -23,7 +23,7 @@ internal abstract class EfProtectedStartTransaction(KernelDb db, IRootStartTrans
         births.TryCreateRootAsync(tenant, operationDigest, root, keepFor, token);
 
     public Task<string?> FindEventStartedAsync(string tenant, string target, StartSpec start, bool settling, CancellationToken token) =>
-        RootEventStarts.CheckTargetAsync(db, tenant, target, start, lockRow: settling, token);
+        RootEventStarts.CheckTargetAsync(db, tenant, target, start, settling, token);
 
     public Task SettleEventAsync(string tenant, string target, StartSpec start, PreparedRootStart prepared, CancellationToken token) =>
         RootEventStarts.SettleAsync(db, tenant, target, start, prepared, token);

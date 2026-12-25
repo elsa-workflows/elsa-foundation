@@ -43,12 +43,6 @@ internal abstract class RootCheckpointStatements
     /// <summary>The response the root retains under <paramref name="responseKey"/>, or null.</summary>
     internal abstract Task<Response?> ReadRetainedResponseAsync(KernelDb db, string reference, string responseKey, CancellationToken token);
 
-    /// <summary>Takes the publication page's event key locks before the fence, on engines that lock keys.</summary>
-    internal abstract Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token);
-
-    /// <summary>The database clock a publication page checks its deadline against.</summary>
-    internal abstract Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token);
-
     /// <summary>
     /// Binds the first turns of one shared inline commit, the atomic inline path: admits each start, appends its first journal
     /// entry and qualifies its Instances row in the turn's transaction. False rolls the commit back.
