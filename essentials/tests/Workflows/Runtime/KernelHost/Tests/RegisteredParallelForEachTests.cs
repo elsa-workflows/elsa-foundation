@@ -43,7 +43,7 @@ public sealed class RegisteredParallelForEachTests
     {
         var repaired = false;
         var calls = new List<string>();
-        using var host = new Host(Loop(["a", "b", "c"], degree: 3, Leaf("body", VariableRead("Item", "currentItem", "loop"))),
+        using var host = new Host(SelectiveItemRetryTests.Retryable(Loop(["a", "b", "c"], degree: 3, Leaf("body", VariableRead("Item", "currentItem", "loop")))),
             (call, _) =>
             {
                 var item = call.Inputs["Item"]!.GetValue<string>();
@@ -52,7 +52,6 @@ public sealed class RegisteredParallelForEachTests
                     ? new Native.Transition(Native.TransitionKind.Fault, Fault: new("item.failed", "Repair this item."))
                     : new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
             });
-        host.Workflow.InterventionRequested = true;
 
         var waiting = await NativeTurn.StartAsync(host.Open(), host.Workflow);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
@@ -132,7 +131,7 @@ public sealed class RegisteredParallelForEachTests
 
     private sealed class Host : IDisposable
     {
-        private readonly ServiceProvider _services = RegisteredParallelTests.Host.BuildServices();
+        private readonly ServiceProvider _services = RegisteredParallelTests.Host.BuildServices(SelectiveItemRetryTests.AddRetryableItems);
         private readonly Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? _runLeaf;
 
         public Host(ExecutableNode root, Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? runLeaf = null,

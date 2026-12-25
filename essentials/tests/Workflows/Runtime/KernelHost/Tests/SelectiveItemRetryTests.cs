@@ -416,12 +416,6 @@ public sealed class SelectiveItemRetryTests
         Assert.Equal("w:/source", Assert.Single(original.VariableReads!).Key);
         Assert.Null(original.RecoveryInputs);
 
-        var nonselective = await waiting.DeliverAsync(Open(), Retry(original, "nonselective", requireSelective: false));
-        Assert.Null(nonselective.Native.Retries);
-        Assert.Equal(original.Id, PendingFirst(nonselective).Id);
-        Assert.Contains(nonselective.Recorded, record => record.ValueKind == JsonValueKind.String &&
-            record.GetString() == "recovery:nonselective:UnsupportedBoundary:");
-
         var stillBroken = await ApplyRetryAsync(await QueueRetryAsync(waiting, original, "still-broken"));
         var refaulted = PendingFirst(stillBroken);
         Assert.NotEqual(original.Id, refaulted.Id);
@@ -547,7 +541,6 @@ public sealed class SelectiveItemRetryTests
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(workflow.InterventionRequested);
         var expression = new BranchExpression(condition);
         var calls = new List<string>();
         var repaired = false;
@@ -646,7 +639,6 @@ public sealed class SelectiveItemRetryTests
         if (mode == SwitchModes.MatchAny)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(workflow.InterventionRequested);
         var expression = new BranchExpression(matches);
         var calls = new List<string>();
         var failed = matches ? "case-body" : "fallback";
@@ -739,7 +731,6 @@ public sealed class SelectiveItemRetryTests
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(workflow.InterventionRequested);
         var expression = new BranchExpression(true);
         var calls = new List<string>();
         var repaired = false;
@@ -932,12 +923,19 @@ public sealed class SelectiveItemRetryTests
         Assert.Equal(source.RecoveryInputs.ToJsonString(), unchanged.RecoveryInputs?.ToJsonString());
     }
 
+    /// <summary>Runs <paramref name="item"/> as an item an operator can retry.</summary>
+    internal static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Retryable(Elsa.Workflows.Runtime.Core.Models.ExecutableNode item) =>
+        Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer, slots: [Slot("Items", item)]);
+
+    internal static void AddRetryableItems(IServiceCollection services) =>
+        Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(services);
+
     private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Leaf(string node, bool background) =>
         Node(node, background ? "Tests.BackgroundItem" : "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
 
-    private static Contract.Message Retry(Native.Frame source, string operation, bool requireSelective = true) =>
+    internal static Contract.Message Retry(Native.Frame source, string operation) =>
         new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
-            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = requireSelective }));
+            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item")));
 
     private sealed class BranchExpression(bool value) : Native.INativeExpressions, Native.INativeExpressionSession
     {

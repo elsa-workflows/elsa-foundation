@@ -37,9 +37,9 @@ public sealed class SavedStateMismatchKernelTests
     }
 
     [Fact]
-    public async Task A_retry_in_the_mismatching_turn_is_answered()
+    public async Task A_retry_in_the_mismatching_turn_is_recorded_as_not_eligible()
     {
-        // An operator retries in the same delivery: the run has ended, so the retry is answered as not eligible.
+        // An operator retries in the same delivery: the run has ended, so nothing is left to retry.
         var retry = new Contract.Message("retry-1", NativeRetry.Kind, JsonSerializer.Serialize(new NativeRetry("operator-1", "f2", "i1", "dependency repaired")));
         var turn = await DeliverAfterChangeAsync(
             Sequence("root", Warehouse(), WriteLine("after", Literal("text", "Imported."))),

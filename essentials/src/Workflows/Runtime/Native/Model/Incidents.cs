@@ -5,12 +5,6 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native;
 
-// Private opt-in recovery profile, no operator API; the product incident strategies are RaiseIncident below (#6727).
-internal interface IInterventionParent
-{
-    bool CanRetryChild(Node definition, Frame parent, Frame child, string? lexicalScopeOwner) => true;
-    JsonNode? PrepareRetry(Node definition, JsonNode? state, RetryChild child);
-}
 /// <summary>The incident strategies a published workflow may pin and this model runs (#6727).</summary>
 public enum IncidentStrategy
 {
@@ -61,12 +55,7 @@ public sealed partial class Frame
 internal static class NativeInterventions
 {
     internal static bool Present(NativeState state) => NativeRetries.Present(state) || state.Frames.Values.Any(f =>
-        f.Intervention is not null || f.RecoveryInputs is not null || f.InputEvaluation is not null || f.OperationKey is not null || f.RecoveryStateful);
-    internal static bool RootShape(NativeState state, Frame frame) => frame.Parent is null && frame.Tag is null && frame.Scope is null && frame.LexicalScope is null &&
-        !state.Frames.Values.Any(f => f.Id != frame.Id) && state.Agenda.Count == 0;
-    internal static bool RootDescriptor(Frame frame) => frame.Parent is null && frame.Tag is null && frame.Scope is null && frame.LexicalScope is null && frame.RecoveryMaterial?["root"] is JsonValue value &&
-        value.TryGetValue<string>(out var node) && node == frame.Node;
-    internal static bool Root(NativeState state, Frame frame) => RootShape(state, frame) && RootDescriptor(frame);
+        f.Intervention is not null || f.RecoveryInputs is not null || f.InputEvaluation is not null || f.OperationKey is not null);
     internal static void ValidateIncident(NativeIntervention? incident)
     {
         if (incident is null) throw new InvalidOperationException("Invalid native intervention ownership.");
@@ -79,7 +68,7 @@ internal static class NativeInterventions
     {
         if (!state.InterventionEnabled)
         {
-            if (Present(state)) throw new InvalidOperationException("Native recovery data requires its opted-in profile.");
+            if (Present(state)) throw new InvalidOperationException("Native recovery data requires a selective retry.");
             return;
         }
         if (!state.Started || state.Mode is not (Modes.Balanced or Modes.Durable))
@@ -87,15 +76,16 @@ internal static class NativeInterventions
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var f in state.Frames.Values)
         {
-            NativeStatefulRecovery.Validate(state, f);
             NativeInputEvaluation.Validate(f);
             if ((f.RecoveryInputs is null && f.InputEvaluation is null) != (f.OperationKey is null) || f.OperationKey is { Length: 0 })
                 throw new InvalidOperationException("Invalid native pinned-input ownership.");
+            if (f.OperationKey is not null && !f.SelectiveRetry)
+                throw new InvalidOperationException("Native recovery data requires a selective retry.");
             if (f.Intervention is not { } incident) continue;
             ValidateIncident(incident);
             if (!ids.Add(incident.Id) ||
                 f.RecoveryInputs is null && f.InputEvaluation is null ||
-                (f.Parent is null ? !Root(state, f) : !state.Frames.TryGetValue(f.Parent, out var parent) || parent.Intervention is not null) ||
+                f.Parent is null || !state.Frames.TryGetValue(f.Parent, out var parent) || parent.Intervention is not null ||
                 state.Waits.Values.Any(w => w.Frame == f.Id) || state.Frames.Values.Any(child => child.Parent == f.Id))
                 throw new InvalidOperationException("Invalid native intervention ownership.");
         }
@@ -105,14 +95,6 @@ internal static class NativeInterventions
 
 internal sealed partial class Burst
 {
-    private void InitializeIntervention()
-    {
-        if (!_wf.InterventionRequested) return;
-        if (!turn.HasExactIdentity || _s.Mode is not (Modes.Balanced or Modes.Durable))
-            throw new NotSupportedException("Native intervention requires a qualified Balanced/Durable invocation.");
-        _s.InterventionEnabled = true;
-    }
-
     private void EnableSelectiveRetry()
     {
         if (!turn.HasExactIdentity || _s.Mode is not (Modes.Balanced or Modes.Durable))
@@ -135,10 +117,10 @@ internal sealed partial class Burst
                 : TryPrepareHostedRetry(node, parent, frame, out _);
         }
 
-        if (!typeof(IInterventionParent).IsAssignableFrom(node.Type)) return false;
+        if (node.Type != typeof(GraphActivity)) return false;
 
         var lexicalScopeOwner = frame.LexicalScope is { } scope ? _s.LexicalScopes?.GetValueOrDefault(scope)?.Owner : null;
-        return ((IInterventionParent)Activator.CreateInstance(node.Type)!).CanRetryChild(node, parent, frame, lexicalScopeOwner);
+        return GraphActivity.CanRetryBody(node, parent, frame, lexicalScopeOwner);
     }
 
     private bool TryPrepareHostedRetry(Node node, Frame parent, Frame child, out JsonNode? prepared)
@@ -150,17 +132,11 @@ internal sealed partial class Burst
         var activation = new NativeChildActivation(child.Id, child.Node, child.Tag, child.Scope);
         return composites.TryPrepareRetry(composite, parent.State, activation, out prepared);
     }
-    private bool InterventionBoundary(Frame frame, bool retryAlreadyPrepared = false) => frame.Parent is null
-        ? NativeInterventions.RootShape(_s, frame) && frame.Node == _wf.Root.Id : InterventionParent(frame, retryAlreadyPrepared);
 
     private JsonObject? PinRecoveryInputs(Frame frame, Node node, IScope scope)
     {
-        // Existing Snapshot/Create owns binding materialization. The bounded profile requires every input bound;
-        // Unbound CLR defaults do not supply recovery material; intervention handles activation only after this snapshot.
-        if (!_s.InterventionEnabled || !(_wf.InterventionRequested || frame.SelectiveRetry) ||
-            !RecoverableKind(node) || node.Background && !frame.SelectiveRetry ||
-            !InterventionBoundary(frame, retryAlreadyPrepared: frame.RetrySource is not null) ||
-            Hydrator.Of(node.Type).Any(p => !node.Inputs.ContainsKey(p.Name))) return null;
+        if (!frame.SelectiveRetry || node.Type != typeof(RegisteredLeaf) ||
+            !InterventionParent(frame, retryAlreadyPrepared: frame.RetrySource is not null)) return null;
         JsonObject snapshot;
         try { snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))); }
         catch (NativeExpressionException) when (CanRetainUnfinishedInputs(frame, node))
@@ -169,7 +145,6 @@ internal sealed partial class Burst
             frame.InputEvaluation ??= NativeInputEvaluation.BeforeInputs(frame.OperationKey!);
             throw;
         }
-        frame.RecoveryStateful = typeof(IStateful).IsAssignableFrom(node.Type);
         PinRecoveryIdentity(frame);
         frame.RecoveryInputs = (JsonObject)snapshot.DeepClone();
         if (frame.InputEvaluation is { } evaluation) frame.InputEvaluation = evaluation with { Completed = true };
@@ -177,7 +152,7 @@ internal sealed partial class Burst
     }
 
     private bool CanRetainUnfinishedInputs(Frame frame, Node node) =>
-        options.RepeatableRegisteredInputs && frame.SelectiveRetry && frame.Parent is not null && node.Type == typeof(RegisteredLeaf);
+        options.RepeatableRegisteredInputs && frame.SelectiveRetry && node.Type == typeof(RegisteredLeaf);
 
     private void PinRecoveryIdentity(Frame frame)
     {
@@ -187,14 +162,14 @@ internal sealed partial class Burst
 
     private bool CaptureIntervention(Frame frame, ActivityFault fault)
     {
-        if (!_s.InterventionEnabled || frame.RecoveryInputs is null && frame.InputEvaluation is null ||
+        if (frame.RecoveryInputs is null && frame.InputEvaluation is null ||
             frame.InputEvaluation is { Version: NativeInputEvaluation.CompositeVersion, Completed: true } ||
-            !(frame.Parent is null ? NativeInterventions.Root(_s, frame) : InterventionParent(frame))) return false;
+            !InterventionParent(frame)) return false;
         frame.Intervention = new(NewId("i"), fault);
         if (frame.InputEvaluation?.Composite is not null) _s.Frames[frame.Id] = frame;
         else _s.Frames.Add(frame.Id, frame);
         turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
-        if (frame.SelectiveRetry) turn.RecordIncident(frame, fault, open: true);
+        turn.RecordIncident(frame, fault, open: true);
         turn.Record($"intervention:{frame.Id}:{frame.Intervention.Id}");
         return true;
     }

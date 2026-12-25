@@ -46,7 +46,6 @@ internal interface INativeTurn
     Contract.ChildFinished ChildFinished(Contract.Message message);
     bool MayHaveRun();
     void Hold(Contract.Message message);
-    void Reply(Contract.Message message, object? reply);
     string SendToSelf(string kind, object? payload = null, long? dueAt = null);
     WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input);
     Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input);

@@ -28,7 +28,7 @@ public sealed record GraphState(string Scope)
 /// with the one a Complete in its body names, which ends the rest of the body. Its result is its outputs, read in that
 /// scope as it completes. A nested GraphActivity is its own boundary.
 /// </summary>
-public sealed class GraphActivity : CompositeActivity, IExitBoundary, IInterventionParent
+public sealed class GraphActivity : CompositeActivity, IExitBoundary
 {
     public const string CompleteOutcomeUnknownFaultCode = "activity.graph.complete.outcome-unknown";
     public const string EntryCompletedWithoutMappingFaultCode = "activity.graph.entry-completed-without-mapping";
@@ -64,15 +64,13 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary, IIntervent
         context.ScheduleInScope(context.Children[0], scope);
     }
 
-    bool IInterventionParent.CanRetryChild(Node definition, Frame parent, Frame child, string? lexicalScopeOwner) =>
+    // The body runs again in its original scope: the retry keeps the scope handle and any outputs already assigned.
+    internal static bool CanRetryBody(Node definition, Frame parent, Frame child, string? lexicalScopeOwner) =>
         parent.SelectiveRetry && child.SelectiveRetry &&
         definition.Graph is not null && definition.Children is [var body] && body.Id == child.Node &&
         child.Tag is null && child.Scope is null && child.LiveScope is null && lexicalScopeOwner == parent.Id &&
         parent.State is JsonObject state && state[nameof(GraphState.Scope)] is JsonValue handle &&
         handle.TryGetValue<string>(out var scope) && scope == child.LexicalScope;
-
-    // Admission has verified the original lexical frame. Keep the scope handle and any assigned outputs.
-    JsonNode? IInterventionParent.PrepareRetry(Node definition, JsonNode? state, RetryChild child) => state;
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {

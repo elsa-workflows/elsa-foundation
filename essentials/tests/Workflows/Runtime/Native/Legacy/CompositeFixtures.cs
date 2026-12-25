@@ -8,7 +8,7 @@ namespace Kernel.Native;
 
 /// <summary>Stateless: the next child follows from the position of the one that completed.</summary>
 [EffectFree]
-public sealed class Sequence : CompositeActivity, IInterventionParent, IPrototypeStartChildren, IPrototypeStructureMigration, IPrototypeCompositeDefinition
+public sealed class Sequence : CompositeActivity, IPrototypeStartChildren, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     IEnumerable<Node> IPrototypeStartChildren.StartChildren(Node node) => node.Children.Take(1);
 
@@ -27,12 +27,6 @@ public sealed class Sequence : CompositeActivity, IInterventionParent, IPrototyp
         return null;
     }
 
-    System.Text.Json.Nodes.JsonNode? IInterventionParent.PrepareRetry(Node definition, System.Text.Json.Nodes.JsonNode? state, RetryChild child)
-    {
-        if (state is not null || definition.Children.Count(n => n.Id == child.Node) != 1)
-            throw new InvalidOperationException("Invalid sequence retry obligation.");
-        return null;
-    }
     protected internal override void Execute(CompositeContext context)
     {
         if (context.Children.Count == 0) context.Complete();
@@ -297,7 +291,7 @@ public sealed record ParallelState
 
 /// <summary>Fork and threshold join. It counts its branches in its own state, where Elsa 4 queried the activity-state store.</summary>
 [EffectFree]
-public sealed class Parallel : CompositeActivity, IInterventionParent, IPrototypeStructureMigration, IPrototypeCompositeDefinition
+public sealed class Parallel : CompositeActivity, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
         IReadOnlyList<string[]> selections, bool scheduledOnly) =>
@@ -305,16 +299,6 @@ public sealed class Parallel : CompositeActivity, IInterventionParent, IPrototyp
             after.Children.OrderBy(child => child.Id, StringComparer.Ordinal)) ? null : StructuredMigrationFinding.ChildLayout;
 
 
-    System.Text.Json.Nodes.JsonNode? IInterventionParent.PrepareRetry(Node definition, System.Text.Json.Nodes.JsonNode? state, RetryChild child)
-    {
-        var progress = Values.To<ParallelState>(state?.DeepClone()) ?? throw new InvalidOperationException("Missing parallel retry obligation.");
-        if (progress.Joined || progress.Pending is null || progress.Done < 0 || progress.Faulted < 0 || progress.Pending.Count + progress.Done + progress.Faulted != definition.Children.Count ||
-            progress.Pending.Distinct(StringComparer.Ordinal).Count() != progress.Pending.Count || progress.Pending.Count(f => f == child.Source) != 1 || progress.Pending.Contains(child.Successor) ||
-            child.Tag != child.Node || definition.Children.Count(n => n.Id == child.Node) != 1)
-            throw new InvalidOperationException("Invalid parallel retry obligation.");
-        progress.Pending[progress.Pending.IndexOf(child.Source)] = child.Successor;
-        return Values.From(progress);
-    }
     [Input] public int? Threshold { get; set; }
 
     protected internal override void Execute(CompositeContext context)
@@ -376,7 +360,7 @@ public sealed record ForEachState
 /// Each pass runs the body in an iteration scope that declares currentItem and, unless <see cref="ExposeIndex"/> is off,
 /// currentIndex (spec 1256). A pass whose index is hidden carries it in its tag, so it stays its own iteration.
 /// </summary>
-public sealed class ForEach : CompositeActivity, IInterventionParent, IPrototypeEntryOnlyInputs, IPrototypeStructureMigration, IPrototypeCompositeDefinition
+public sealed class ForEach : CompositeActivity, IPrototypeEntryOnlyInputs, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,
         IReadOnlyList<string[]> selections, bool scheduledOnly) => PrototypeCompositeShape.KeepSingleBody(before, after);
@@ -386,15 +370,6 @@ public sealed class ForEach : CompositeActivity, IInterventionParent, IPrototype
     private const string ItemVariable = "currentItem";
     private const string IndexVariable = "currentIndex";
 
-    JsonNode? IInterventionParent.PrepareRetry(Node definition, JsonNode? state, RetryChild child)
-    {
-        var progress = Values.To<ForEachState>(state) ?? throw new InvalidOperationException("Missing iteration retry obligation.");
-        if (progress.Items is null || progress.Index < 0 || progress.Index >= progress.Items.Count || definition.Children.Count != 1 || definition.Children[0].Id != child.Node ||
-            child.Scope is not { } scope || (child.Tag is null) == progress.HidesIndex || scope.Count != (progress.HidesIndex ? 1 : 2) || PassOf(child.Tag, scope) != progress.Index ||
-            !scope.TryGetValue(ItemVariable, out var item) || !JsonNode.DeepEquals(item, progress.Items[progress.Index]))
-            throw new InvalidOperationException("Invalid iteration retry obligation.");
-        return state?.DeepClone(); // only ordinary successful completion advances Index
-    }
     [Input] public JsonArray? Items { get; set; }
 
     /// <summary>

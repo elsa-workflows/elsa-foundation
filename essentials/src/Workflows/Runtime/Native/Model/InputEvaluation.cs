@@ -26,7 +26,7 @@ internal sealed record NativeInputEvaluation(int Version, string Id, bool Comple
         if (frame.InputEvaluation is not { } evaluation) return;
         if (evaluation.Version is not (1 or CompositeVersion))
             throw new NotSupportedException("Unsupported native input evaluation version.");
-        if (!frame.SelectiveRetry || frame.Parent is null || frame.RecoveryStateful ||
+        if (!frame.SelectiveRetry || frame.Parent is null ||
             string.IsNullOrEmpty(frame.OperationKey) || evaluation.Id != EvaluationId(frame.OperationKey) ||
             frame.RecoveryMaterial is null || !evaluation.Completed && frame.Intervention is null ||
             (evaluation.Version == 1

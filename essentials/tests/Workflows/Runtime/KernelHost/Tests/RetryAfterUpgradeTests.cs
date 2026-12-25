@@ -131,7 +131,7 @@ public sealed class RetryAfterUpgradeTests
         fail = false;
         // The description is compared twice: when the retry is accepted, and when the accepted retry runs.
         run = await run.DeliverAsync(Open(), new Contract.Message("retry-1", NativeRetry.Kind,
-            JsonSerializer.Serialize(new NativeRetry("operator-1", item.Id, item.Intervention!.Id, "repaired") { RequireSelective = true })));
+            JsonSerializer.Serialize(new NativeRetry("operator-1", item.Id, item.Intervention!.Id, "repaired"))));
         Assert.Contains(run.Recorded, entry => entry.ValueKind == JsonValueKind.String && entry.GetString()!.StartsWith("recovery:operator-1:Accepted:", StringComparison.Ordinal));
         run = await run.ResumeAsync(Open());
 

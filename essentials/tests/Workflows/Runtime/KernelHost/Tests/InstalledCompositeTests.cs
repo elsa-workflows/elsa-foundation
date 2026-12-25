@@ -329,7 +329,6 @@ public sealed class InstalledCompositeTests
                     Fault: new Native.ActivityFault("tests.retry", "Retry this child."))
                 : new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
         });
-        workflow.InterventionRequested = true;
 
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
@@ -834,7 +833,7 @@ public sealed class InstalledCompositeTests
         public override void Execute(Activities.CompositeContext context)
         {
             context.SetState(new RetryProgress(false));
-            context.Schedule(context.Children("Child").Single(), "retained-child");
+            context.ScheduleForRetry(context.Children("Child").Single(), "retained-child");
         }
 
         public override JsonElement? PrepareRetry(JsonElement? state, Activities.ChildActivation child) =>
