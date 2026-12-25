@@ -17,6 +17,7 @@ for (const code of [
   'export const x = crypto.subtle.digest("SHA-256", bytes);',
   'export const x = globalThis.crypto["subtle"].digest("SHA-256", bytes);',
   "export const { subtle } = crypto;",
+  'export const { "subtle": digests } = crypto;',
   'import { sha256Hex } from "./sha256"; sha256Hex("");',
   'import { createHash } from "node:crypto"; createHash("sha256");',
   'export { sha256 } from "@noble/hashes/sha2";',
@@ -28,8 +29,12 @@ for (const code of [
   'import { hashJson } from "@elsa-workflows/studio-sdk"; export const x = hashJson({});',
   "export const x = crypto.randomUUID();",
   "export const x = crypto.getRandomValues(new Uint8Array(16));",
-  'export const tone = "subtle";'
+  'export const tone = "subtle";',
+  "export const subtle = 0.5;"
 ]) test(`accepts ${code}`, async () => assert.equal(await refusals(code), 0));
+
+test("covers JavaScript files", async () =>
+  assert.ok(await refusals('import { createHash } from "node:crypto"; createHash("");', "studio/ui/src/sample.mjs") > 0));
 
 test("covers the SDK, except the module that defines the JSON hash", async () => {
   const code = 'import { sha256Hex } from "./sha256"; sha256Hex("");';
