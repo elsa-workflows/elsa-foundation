@@ -28,7 +28,7 @@ export function SecretDetail({ secret, descriptors, notifications, copyScope, on
   const descriptionId = useId();
   const scopeId = useId();
   const scopeHelpId = useId();
-  const dirty = displayName.trim() !== savedName || description.trim() !== savedDescription;
+  const dirty = displayName.trim() !== savedName.trim() || description.trim() !== savedDescription.trim();
   useEffect(() => { onStateChange({ dirty, busy: saving }); }, [dirty, saving, onStateChange]);
   const store = descriptors.stores.find(item => item.name === secret.storeName);
   const type = descriptors.types.find(item => item.name === secret.typeName);

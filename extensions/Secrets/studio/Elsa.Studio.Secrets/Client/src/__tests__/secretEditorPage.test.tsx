@@ -22,7 +22,7 @@ function control(host: HTMLElement, field: string) { return host.querySelector<H
 function button(host: HTMLElement, text: string) { return [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim() === text)!; }
 function click(host: HTMLElement, text: string) { flushSync(() => button(host, text).click()); }
 function blocked() { return !requestStudioNavigation("/security/secrets/new", "/", "probe"); }
-function renderEditor(options: { context?: StudioEndpointContext; confirm?: ReturnType<typeof vi.fn> } = {}) {
+function renderEditor(options: { context?: StudioEndpointContext; confirm?: ReturnType<typeof vi.fn>; name?: string } = {}) {
   window.history.replaceState(null, "", "/security/secrets/new?search=accepted&scope=Team&backend=original");
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   const navigate = vi.fn(); const confirm = options.confirm ?? vi.fn(async () => true);
@@ -32,7 +32,7 @@ function renderEditor(options: { context?: StudioEndpointContext; confirm?: Retu
   const draw = () => {
     const tab: StudioWorkspaceTabHandle = { id: "secret-editor", active, location: "/security/secrets/new?search=accepted&scope=Team&backend=original", isActive: () => active, markPendingWork, setTitle };
     const api = { backend: context, backendSession: context, dialogs: { confirm }, notifications } as unknown as ElsaStudioModuleApi;
-    flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}><Activity mode={active ? "visible" : "hidden"}><SecretEditorPage api={api} navigate={path => settleStudioNavigationReview(reviewStudioNavigation("/security/secrets/new", path), allowed => { if (allowed) navigate(path); })} /></Activity></StudioWorkspaceTabProvider>));
+    flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}><Activity mode={active ? "visible" : "hidden"}><SecretEditorPage api={api} name={options.name} navigate={path => settleStudioNavigationReview(reviewStudioNavigation("/security/secrets/new", path), allowed => { if (allowed) navigate(path); })} /></Activity></StudioWorkspaceTabProvider>));
   };
   draw();
   const unmount = () => { flushSync(() => root.unmount()); host.remove(); disposers.delete(unmount); }; disposers.add(unmount);
@@ -123,6 +123,23 @@ describe("standalone secret editor lifetime and navigation", () => {
     expect(route.searchParams.get("backend")).toBe("original"); expect(route.searchParams.get("focusSecret")).toBe("DbConnectionString");
     expect(route.searchParams.get("search")).toBe("accepted");
     expect(blocked()).toBe(false); expect(post).toHaveBeenCalledTimes(1); expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
+  it("keeps the saved values when an older refresh answers after the save, and opens untrimmed text without edits", async () => {
+    const secret = { id: "1", name: "DbConnectionString", displayName: "Database", description: "Orders ", typeName: "text", storeName: "encrypted", status: "Active", tags: [], createdAt: "2026-01-01T00:00:00Z" };
+    const refresh = deferred<unknown>(); const reads = vi.fn<() => unknown>(() => refresh.promise).mockReturnValueOnce(secret);
+    const putJson = vi.fn(async () => ({ ...secret, displayName: "Orders database" }));
+    const context = { baseUrl: "https://fixture.example", http: { getJson: vi.fn(async (url: string) => url.includes("descriptors") ? descriptors : reads()), putJson } } as unknown as StudioEndpointContext;
+    const { host, notifications } = renderEditor({ context, name: secret.name });
+    const name = () => host.querySelector<HTMLInputElement>(".studio-detail-page form input")!;
+    await vi.waitFor(() => expect(name()?.value).toBe("Database"));
+    expect(blocked()).toBe(false);
+    flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Refresh secret"]')!.click());
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    change(name(), "Orders database"); submit(host);
+    await vi.waitFor(() => expect(notifications.notify).toHaveBeenCalled());
+    refresh.resolve(secret); await refresh.promise; await new Promise(resolve => setTimeout(resolve, 0));
+    expect(name().value).toBe("Orders database");
   });
 
   it("does not navigate after an outstanding discard confirmation outlives the page", async () => {

@@ -21,6 +21,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
   const [loading, setLoading] = useState(true);
   const [formState, setFormState] = useState<SecretEditorState>({ dirty: false, busy: false });
   const lifetime = useRef(0);
+  const saves = useRef(0);
   const whenActive = useStudioWorkspaceWhenActive();
   const data = loaded?.scope === scope ? loaded : undefined;
   const endProtection = useStudioUnsavedChanges({ dirty: Boolean(data) && formState.dirty, saving: Boolean(data) && formState.busy, dialogs: api.dialogs, subject: "secret" });
@@ -31,9 +32,11 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
   const route = (path: string) => whenActive(() => { if (mounted.current && currentScope.current === scope) navigate(path); });
   useEffect(() => {
     let current = true;
+    const savesAtStart = saves.current;
     setLoading(true);
     void Promise.all([getSecretDescriptors(api.backend), name ? getSecret(api.backend, name) : Promise.resolve(undefined)]).then(([descriptors, secret]) => {
-      if (!current) return;
+      // A read that began before a save can still answer with the values from before it.
+      if (!current || savesAtStart !== saves.current) return;
       if (name && !secret) { setLoaded(undefined); setError("Secret not found."); return; }
       setLoaded({ scope, descriptors, secret }); setError("");
     }, failure => {
@@ -73,6 +76,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       const origin = lifetime.current;
       const secret = await updateSecret(api.backend, name, request);
       if (!current()) return;
+      saves.current++;
       setLoaded({ ...data, secret });
       confirmSaved("Secret saved.", origin);
     }} />;
