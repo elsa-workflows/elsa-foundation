@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
@@ -10,8 +11,8 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>Delivers module event keys inside the tenant selected by the shell.</summary>
-internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.BoundScope tenant, ActivityKeyRegistry keys, KernelServing serving)
-    : IWorkflowEvents
+internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.BoundScope tenant, ActivityKeyRegistry keys, KernelServing serving,
+    WorkflowActivationStrategies strategies) : IWorkflowEvents
 {
     public async ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken = default)
     {
@@ -46,6 +47,7 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
                 input is null ? null : JsonNode.Parse(input), slot.DefinitionId)
                 with { ExecutableSelection = slot.Workflow.ExecutableSelection };
             var spec = slot.RequestPublication is { } publication ? WorkflowActor.StartPublished(start, publication) : WorkflowActor.Start(start);
+            spec = spec with { ExclusiveKey = strategies.GetExclusiveKey(slot.Workflow, correlationId: null) };
             if (spec.Ephemeral) return await RequestInMemoryAsync(slot, spec, options, cancellationToken);
             target = new Contract.Target.Start(spec);
             kind = Contract.Kinds.Start;
@@ -105,7 +107,7 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
     internal static EventReply DescribeReply(Contract.Reply reply)
     {
         var runId = reply.Actor?.Id;
-        if (reply.RefusalReason is Contract.RefusalReason.TargetMismatch ||
+        if (reply.RefusalReason is Contract.RefusalReason.TargetMismatch or Contract.RefusalReason.AlreadyRunning ||
             reply is { RetryAfter: not null, RefusalReason: Contract.RefusalReason.RateLimited or
                 Contract.RefusalReason.NodeBusy or Contract.RefusalReason.InboxFull })
             return Refused(reply.RefusalReason, reply.RetryAfter, runId);
@@ -135,6 +137,7 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
                 Contract.RefusalReason.RateLimited => EventRefusal.RateLimited,
                 Contract.RefusalReason.NodeBusy => EventRefusal.Busy,
                 Contract.RefusalReason.InboxFull => EventRefusal.InboxFull,
+                Contract.RefusalReason.AlreadyRunning => EventRefusal.AlreadyRunning,
                 _ => null
             }, RetryAfter: retryAfter);
 

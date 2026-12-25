@@ -333,6 +333,19 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 });
 
             migrationBuilder.CreateTable(
+                name: "elsa_engine_exclusive_start",
+                columns: table => new
+                {
+                    Tenant = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Key = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Reference = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2")
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_elsa_engine_exclusive_start", x => new { x.Tenant, x.Key });
+                });
+
+            migrationBuilder.CreateTable(
                 name: "elsa_engine_journal",
                 columns: table => new
                 {
@@ -999,6 +1012,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_exclusive_start_Reference",
+                table: "elsa_engine_exclusive_start",
+                column: "Reference");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_journal_Partition_Actor_LastSequence",
                 table: "elsa_engine_journal",
                 columns: new[] { "Partition", "Actor", "LastSequence" },
@@ -1233,6 +1251,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_event_start_target");
+
+            migrationBuilder.DropTable(
+                name: "elsa_engine_exclusive_start");
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_journal");

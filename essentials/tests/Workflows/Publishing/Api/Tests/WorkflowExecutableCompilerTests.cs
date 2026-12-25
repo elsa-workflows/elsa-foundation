@@ -2782,6 +2782,26 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
+    public async Task Compile_BindsTheActivationStrategyIntoTheHash()
+    {
+        var unlimited = await CompileAsync(null);
+        var blank = await CompileAsync(" ");
+        var singleton = await CompileAsync("Singleton");
+
+        Assert.Null(blank.ActivationStrategy);
+        Assert.Equal(unlimited.Identity.ArtifactHash, blank.Identity.ArtifactHash);
+        Assert.Equal("Singleton", singleton.ActivationStrategy);
+        Assert.NotEqual(unlimited.Identity.ArtifactHash, singleton.Identity.ArtifactHash);
+
+        async Task<WorkflowExecutable> CompileAsync(string? strategy)
+        {
+            var version = WorkflowVersion(Node("write-one", Text("hello")));
+            version.State = version.State with { StrategyOptions = new WorkflowStrategyOptions { ActivationStrategyType = strategy } };
+            return await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UnixEpoch));
+        }
+    }
+
+    [Fact]
     public async Task Intrinsic_value_metadata_matches_actual_null_and_missing_input_admission()
     {
         var variable = new Elsa.Expressions.Core.Models.VariableDefinition("message", "Message", new("String"), null, null);

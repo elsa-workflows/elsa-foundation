@@ -95,7 +95,7 @@ public sealed class WorkflowExecutionStartService : IWorkflowExecutionStartServi
                     : new WorkflowExecutableSourceSelection(sourceReferenceId: request.SourceReferenceId),
                 provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
                 parentWorkflowExecutionId: null,
-                correlationId: null,
+                correlationId: request.CorrelationId,
                 tenantId: tenantId,
                 partition: null,
                 authority: identity.Authority),

@@ -59,12 +59,13 @@ public sealed record RequestOptions(object? Ambient, long Deadline, bool Release
 
 public enum AdmissionOutcome { Accepted, Duplicate, Refused }
 
-public enum RefusalReason { RateLimited, NodeBusy, InboxFull, InvalidEventId, Repeat, StaleSelection, ObligationOutstanding, Conflict, TargetMismatch }
+public enum RefusalReason { RateLimited, NodeBusy, InboxFull, InvalidEventId, Repeat, StaleSelection, ObligationOutstanding, Conflict, TargetMismatch, AlreadyRunning }
 
 public enum PublicationStatus { Pending, Matched, DeadLettered }
 /// <summary>Acceptance and matching status. Each wait receives its broadcasts in match commit order.</summary>
 public sealed record PublicationReceipt(string CorrelationKey, string EventId, Guid Incarnation, PublicationStatus Status);
 
+/// <param name="Actor">The actor that the operation reached, or the one that a start was refused for.</param>
 public sealed record Admission(
     AdmissionOutcome Outcome,
     ActorRef? Actor = null,

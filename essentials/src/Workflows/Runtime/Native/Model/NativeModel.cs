@@ -56,7 +56,7 @@ public enum NativeFlaw
 /// <summary>An HTTP start gives its trigger as the turn's ambient value instead (the kernel's Ambient: never stored).</summary>
 public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input = null, string? TriggerNode = null, JsonNode? Trigger = null)
 {
-    /// <summary>The correlation id a Dispatch Workflow gave this child: its own, or its parent's.</summary>
+    /// <summary>The correlation id the run begins with: the caller's, or for a child the one Dispatch Workflow gave it or its parent's.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationId { get; init; }
 }

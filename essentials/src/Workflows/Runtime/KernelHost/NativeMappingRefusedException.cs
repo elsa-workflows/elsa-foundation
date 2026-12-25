@@ -17,7 +17,10 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
     /// <summary>The node starts the workflow in a way its persistence mode does not support.</summary>
     public const string PersistenceModeUnsupported = "persistence-mode-unsupported";
 
-    /// <summary><see cref="ActivityUnsupported"/>, <see cref="BindingUnsupported"/> or <see cref="PersistenceModeUnsupported"/>.</summary>
+    /// <summary>The host does not have the workflow's activation strategy, or the workflow cannot use it.</summary>
+    public const string ActivationStrategyUnsupported = "activation-strategy-unsupported";
+
+    /// <summary>One of this class's constants.</summary>
     public string Code { get; } = code;
 
     /// <summary>The executable node id, which is also the authored node id.</summary>
@@ -45,6 +48,9 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
 
     internal static NativeMappingRefusedException PersistenceMode(string node, string reason, string? displayName) =>
         new(PersistenceModeUnsupported, node, null, reason, displayName);
+
+    internal static NativeMappingRefusedException ActivationStrategy(string node, string reason, string? displayName) =>
+        new(ActivationStrategyUnsupported, node, null, reason, displayName);
 
     /// <summary>The same refusal, naming the node by its display name too.</summary>
     internal NativeMappingRefusedException Named(string displayName) => new(Code, Node, Input, Reason, displayName)

@@ -22,6 +22,14 @@ public sealed record StartSpec(string Model, string Definition, string? Input = 
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? Labels = null)
 {
+    /// <summary>A start with a key is refused while another root of the tenant with that key has not ended.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExclusiveKey { get; init; }
+
+    /// <summary>The durable root that a caller asks for, with its labels as <see cref="StartLabels"/> encoded them.</summary>
+    internal static StartSpec ForRoot(Kernel.Foundation.Contracts.StartSpec spec, string? labels) =>
+        new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels) { ExclusiveKey = spec.ExclusiveKey };
+
     internal string? FoundationInlineTenant { get; init; }
     // Set for a durable start whose first turn commits inline: the receipt key of the same operation on durable
     // admission, so a repeated operation is recognised whichever route its attempts take.

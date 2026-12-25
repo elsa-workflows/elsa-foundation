@@ -24,7 +24,15 @@ public sealed record StartSpec(
     bool Ephemeral = false,
     History History = History.Full,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyDictionary<string, string>? Labels = null);
+    IReadOnlyDictionary<string, string>? Labels = null)
+{
+    /// <summary>
+    /// When set, a tenant has at most one root with this key that has not ended. A start is refused with
+    /// <see cref="RefusalReason.AlreadyRunning"/> while there is one.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExclusiveKey { get; init; }
+}
 
 /// <summary>A routing hint. The foundation chooses the address.</summary>
 public enum Placement { WithParent, Spread }

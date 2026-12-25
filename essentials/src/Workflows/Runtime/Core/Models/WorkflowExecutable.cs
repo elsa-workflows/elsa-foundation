@@ -107,7 +107,8 @@ public sealed class WorkflowExecutable
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         WorkflowValuePolicies? valuePolicies,
         IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
-        ValueRecordingPolicy? valueRecording = null)
+        ValueRecordingPolicy? valueRecording = null,
+        string? activationStrategy = null)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(rootActivity);
@@ -123,6 +124,7 @@ public sealed class WorkflowExecutable
         InputContract = inputContract;
         ValuePolicies = valuePolicies ?? WorkflowValuePolicies.Off;
         ValueRecording = valueRecording;
+        ActivationStrategy = activationStrategy;
         Dependencies = SnapshotDependencies(dependencies, NodesById);
         PersistenceMode = persistenceMode;
         WorkflowVariables = SnapshotWorkflowVariables(workflowVariables);
@@ -163,6 +165,11 @@ public sealed class WorkflowExecutable
     /// <summary>The workflow's choice to record the values of its runs, or <see langword="null"/> when it made none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ValueRecordingPolicy? ValueRecording { get; }
+
+    /// <summary>The alias of the workflow's <see cref="Contracts.IWorkflowActivationStrategy"/>, or <see langword="null"/> when every start gets a run.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActivationStrategy { get; }
+
     public IReadOnlyCollection<WorkflowExecutableDependency> Dependencies { get; }
 
     /// <summary>

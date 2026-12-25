@@ -149,6 +149,7 @@ public static partial class NativeExecutableMapper
                     OutputStorage = (executable.OutputStorageDrivers ?? ReadOnlyDictionary<string, string>.Empty)
                         .ToDictionary(output => output.Key, output => Mapping.StorageOf(output.Value)!, StringComparer.Ordinal),
                     Recording = executable.ValueRecording is { } recording ? new(recording.RetentionDays) : null,
+                    ActivationStrategy = executable.ActivationStrategy,
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
                     ReturnRootResult = IsActivityTest(executable),

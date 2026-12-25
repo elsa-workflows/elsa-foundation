@@ -31,6 +31,9 @@ internal abstract class EngineDialect
     /// <summary>The expression for the time of the database, in Unix milliseconds.</summary>
     protected abstract string Clock { get; }
 
+    /// <summary>Lets one transaction at a time go on with <paramref name="name"/>. The others wait here until it ends.</summary>
+    internal abstract Task TakeTurnAsync(KernelDb db, string name, CancellationToken token);
+
     /// <summary>Whether a statement failed because a row with the same unique key exists.</summary>
     internal abstract bool IsDuplicateKey(DbException error);
 
@@ -105,6 +108,9 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
 
+        internal override Task TakeTurnAsync(KernelDb db, string name, CancellationToken token) =>
+            RootAdmissionStatements.For(db).LockKeysAsync(db, [name], token);
+
         internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header).ForJsonb();
 
         protected override string Clock => RootClockMilliseconds;
@@ -137,6 +143,8 @@ internal abstract class EngineDialect
         private readonly SharedOptions<ActorFoundationSqliteDbContext> _options = new(options => options.UseSqlite());
 
         internal override string ForUpdate(params string[] tables) => "";
+
+        internal override Task TakeTurnAsync(KernelDb db, string name, CancellationToken token) => Task.CompletedTask;
 
         internal override async Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token)
         {

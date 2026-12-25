@@ -8,6 +8,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
@@ -37,6 +38,10 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             (request.TenantId ?? PersistenceScope.DefaultValue) != persistence.Value)
             throw new InvalidOperationException("The kernel execute dispatcher requires a published request bound to this shell.");
         KernelStartIdempotency.Validate(request.IdempotencyKey);
+        var correlationId = request.CorrelationId?.Trim();
+        if (correlationId is not null && !NativeLabels.Fits(correlationId))
+            throw new WorkflowExecutableStartRejectedException(WorkflowExecutableStartRejectionCategory.Input, "InvalidCorrelationId",
+                $"The correlation id must be valid text of at most {NativeLabels.MaxValueBytes} bytes in UTF-8.");
 
         await using var scope = await scopes.CreateAsyncScopeAsync(persistence);
         var services = scope.ServiceProvider;
@@ -88,17 +93,21 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             ? request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-id") : null;
         var publication = KernelSourceStamp.Published(source, published, subjectId);
         // Every route below (inline, first turn on the owner, durable admission) births the root with its executable label.
-        var spec = WorkflowActor.StartPublished(NativeExecutionModel.Start(published.Workflow, mode.ToString(), input), publication);
+        var spec = WorkflowActor.StartPublished(NativeExecutionModel.Start(published.Workflow, mode.ToString(), input, correlationId), publication)
+            with { ExclusiveKey = services.GetRequiredService<WorkflowActivationStrategies>().GetExclusiveKey(published.Workflow, correlationId) };
 
         var key = request.IdempotencyKey;
         var operationId = key is null ? Guid.NewGuid().ToString("N") : KernelStartIdempotency.OperationId(persistence.Value, request.ArtifactId, key);
         var provenance = WorkflowExecutableSourceProvenance.From(source);
         if (mode == PersistenceMode.Ephemeral)
         {
-            // An inline start keeps no durable receipt, so it cannot honour a key.
-            if (inline is null || key is not null) return Result(operationId, executable.Identity, provenance, new(AdmissionOutcome.Refused),
-                clock.GetUtcNow(), key is null ? "EphemeralPublishedStartUnavailable" : KernelStartIdempotency.RequiresDurableStartReason);
-            var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
+            // An inline start keeps no durable record, so it can honour neither an idempotency key nor an activation strategy.
+            var refusal = key is not null ? KernelStartIdempotency.RequiresDurableStartReason :
+                spec.ExclusiveKey is not null ? "ActivationStrategyRequiresDurableStart" :
+                inline is null ? "EphemeralPublishedStartUnavailable" : null;
+            if (refusal is not null)
+                return Result(operationId, executable.Identity, provenance, new(AdmissionOutcome.Refused), clock.GetUtcNow(), refusal);
+            var outcome = await inline!(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         if (durableInline is not null && mode == PersistenceMode.Balanced && published.Workflow.Recording is null &&
@@ -187,11 +196,19 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             _ => throw new InvalidOperationException("The Actor Foundation returned an invalid start receipt.")
         };
         var reason = admission.Outcome == AdmissionOutcome.Refused ? refusal ?? admission.Reason?.ToString() ?? "StartRefused" : null;
-        var metadata = pressure ? new Dictionary<string, string>
+        var metadata = admission switch
         {
-            [RuntimeMetadataKeys.DispatchShed] = "true",
-            [RuntimeMetadataKeys.DispatchRetryAfterSeconds] = RetrySeconds(admission.RetryAfter)
-        } : null;
+            _ when pressure => new Dictionary<string, string>
+            {
+                [RuntimeMetadataKeys.DispatchShed] = "true",
+                [RuntimeMetadataKeys.DispatchRetryAfterSeconds] = RetrySeconds(admission.RetryAfter)
+            },
+            { Reason: RefusalReason.AlreadyRunning, Actor: { } active } => new Dictionary<string, string>
+            {
+                [RuntimeMetadataKeys.KernelActiveRun] = active.Id
+            },
+            _ => null
+        };
         return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, heldReply);
     }
 

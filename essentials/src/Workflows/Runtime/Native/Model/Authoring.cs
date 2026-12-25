@@ -381,6 +381,9 @@ public sealed class Workflow
     /// <summary>The published workflow's choice to record its values, or null to record none outside a test run.</summary>
     public ValueRecording? Recording { get; init; }
 
+    /// <summary>The alias of the strategy that limits which runs may be active at the same time, or null when every start gets a run.</summary>
+    public string? ActivationStrategy { get; init; }
+
     /// <summary>What a run of this workflow can record, worked out when a run first records; null on a workflow that no publication mapped.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public Lazy<RecordableValues>? Recordable { get; internal set; }
