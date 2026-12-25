@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { writeFileSync } from "node:fs";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import type { WorkflowInstanceDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { runRow } from "./runRow";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -136,13 +137,12 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   // From Runs: the row's ⋯ menu, scoped to this journey's workflow.
   const definitionId = (await api<WorkflowInstanceDetails>(runPath(rowRun))).instance.definitionId;
   await page.goto(`/workflows/instances?definitionId=${encodeURIComponent(definitionId)}`);
-  const rows = page.getByRole("row", { name: /^Inspect workflow run / });
-  const row = (id: string) => page.getByRole("row", { name: new RegExp(`^Inspect workflow run ${id} · `) });
+  const rows = page.getByRole("table", { name: "Runs", exact: true }).locator("tbody").getByRole("row");
+  const row = (id: string) => runRow(page, id);
   await expect(rows).toHaveCount(3);
-  await expect(row(headerRun)).toHaveAccessibleName(/ · Cancelled · /);
-  const rowActions = page.getByRole("button", { name: `Actions for workflow run ${rowRun}`, exact: true });
-  await rowActions.click();
-  const rowMenu = page.getByRole("menu", { name: `Actions for workflow run ${rowRun}`, exact: true });
+  await expect(row(headerRun)).toContainText("Cancelled");
+  await row(rowRun).getByRole("button", { name: /^Actions for / }).click();
+  const rowMenu = page.getByRole("menu", { name: `(${rowRun})` });
   const rowCancel = rowMenu.getByRole("menuitem", { name: "Cancel run", exact: true });
   await expect(rowCancel).toHaveAttribute("data-destructive", "true");
   await capture(page, info, "run-cancel-row-menu");
@@ -151,13 +151,11 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const rowNotice = page.getByRole("status").filter({ hasText: `Workflow run ${rowRun} was cancelled.` });
   await expect(rowNotice).toBeVisible();
   await expectWithinViewport(page, rowNotice, "The Runs list's cancel notice");
-  await expect(row(rowRun)).toHaveAccessibleName(/ · Cancelled · /);
-  await expect(row(keptRun)).toHaveAccessibleName(/ · Running · /);
+  await expect(row(rowRun)).toContainText("Cancelled");
+  await expect(row(keptRun)).toContainText("Running");
 
   // Status › Cancelled lists exactly the two cancelled runs.
-  await page.getByRole("button", { name: /^More filters/ }).click();
-  await page.getByRole("combobox", { name: "Workflow run status", exact: true }).selectOption("Cancelled");
-  await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("Cancelled");
   await expect(page).toHaveURL(/[?&]status=Cancelled(&|$)/);
   await expect(rows).toHaveCount(2);
   await expect(row(headerRun)).toBeVisible();

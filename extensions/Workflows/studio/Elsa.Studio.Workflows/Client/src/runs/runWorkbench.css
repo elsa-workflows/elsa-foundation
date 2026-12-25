@@ -10,39 +10,6 @@
   flex: 1 0 400px;
 }
 
-.wf-run-health-indicator {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-pill);
-  background: var(--studio-surface-muted);
-  color: var(--studio-text-muted);
-  font-size: var(--studio-label-size);
-  font-weight: 650;
-  line-height: 1.25;
-  padding: 4px 8px;
-}
-
-.wf-run-health-indicator[data-health="blocking"] {
-  border-color: color-mix(in srgb, var(--studio-danger) 42%, var(--studio-border));
-  background: color-mix(in srgb, var(--studio-danger) 9%, var(--studio-surface));
-  color: var(--studio-danger-fg);
-}
-
-.wf-run-health-indicator[data-health="active"] {
-  border-color: color-mix(in srgb, var(--studio-warning) 42%, var(--studio-border));
-  background: color-mix(in srgb, var(--studio-warning) 9%, var(--studio-surface));
-  color: var(--studio-warning-fg);
-}
-
-.wf-run-health-unavailable {
-  border-left: 3px solid var(--studio-warning);
-  background: var(--studio-surface-muted);
-  color: var(--studio-text);
-  margin: 10px 18px;
-  padding: 10px 12px;
-}
-
 .wf-instance-detail-workbench {
   position: relative;
   display: grid;

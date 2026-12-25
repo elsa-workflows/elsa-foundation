@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useImperativeHandle, useRef } from "react";
+import React, { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { CircleX, Plus, RefreshCw, Search } from "lucide-react";
+import { AdvancedSection } from "../disclosure/AdvancedSection";
 import { OverflowMenu } from "../disclosure/OverflowMenu";
 import { PeerViewSwitch } from "../disclosure/PeerViewSwitch";
 import type { OverflowMenuItem } from "../disclosure/types";
@@ -23,11 +24,29 @@ export interface StudioCollectionPageColumn<T> {
 }
 
 /** Narrows the list to one value of a property. An empty value shows all items. */
-export interface StudioCollectionPageFilter {
+export type StudioCollectionPageFilter = {
   label: string;
   value: string;
-  options: readonly { value: string; label: string }[];
   onChange(value: string): void;
+  /** Puts a filter that few users need under "More filters". */
+  advanced?: boolean;
+} & (
+  | { options: readonly { value: string; label: string }[] }
+  /** A value that the user types, for a property without a fixed set of choices. Applies on Enter and on leaving the field. */
+  | { input: "text" | "datetime-local" }
+  /** The module's own control, such as a picker that searches the server. It reports through its own handlers. */
+  | { control: React.ReactNode }
+);
+
+/** Lets the user choose several items and act on them together. The keys are those of `getKey`. */
+export interface StudioCollectionPageSelection<T> {
+  selected: ReadonlySet<string>;
+  onChange(selected: ReadonlySet<string>): void;
+  getLabel(item: T): string;
+  /** Leave out items that none of the actions apply to. */
+  canSelect?(item: T): boolean;
+  /** The buttons that act on the selected items, shown while there are any. */
+  actions: React.ReactNode;
 }
 
 export interface StudioCollectionPageProps<T> {
@@ -54,6 +73,7 @@ export interface StudioCollectionPageProps<T> {
   onOpen?(item: T): void;
   /** A menu at the end of each row. The label names the item. */
   rowActions?: { getLabel(item: T): string; getItems(item: T): OverflowMenuItem[] };
+  selection?: StudioCollectionPageSelection<T>;
   empty: { icon: React.ReactNode; description: string };
   /** The server returned only the first items and has no next part, so the count is not the total. */
   truncated?: boolean;
@@ -71,14 +91,14 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
  * loading, empty, no-match and error states, and the phone layout.
  */
 export function StudioCollectionPage<T>({
-  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, onOpen, rowActions, empty, truncated, paging, notice
+  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, onOpen, rowActions, selection, empty, truncated, paging, notice
 }: StudioCollectionPageProps<T>) {
   const titleId = useId();
   const { singular, plural } = resource;
   const createButton = create ? <StudioButton variant="primary" onClick={create.onCreate} disabled={create.disabled}>
     <Plus size={16} aria-hidden="true" />New {singular}
   </StudioButton> : null;
-  const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading || paging?.loadingMore === true, items.length);
+  const { retryRef, resultsRef, keepFocus, onFocus } = useFocusAfterLoad(loading || paging?.loadingMore === true, items.length);
   const searchRef = useRef<HTMLInputElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const hasNotice = Boolean(notice);
@@ -90,6 +110,7 @@ export function StudioCollectionPage<T>({
   const hasItems = items.length > 0;
   const count = (value: number) => `${value.toLocaleString()} ${value === 1 ? singular : plural}`;
   const filtered = filters.some(filter => filter.value);
+  const advanced = filters.filter(filter => filter.advanced);
   const clear = () => {
     (searchRef.current ?? resultsRef.current)?.focus();
     search?.onChange("");
@@ -100,7 +121,7 @@ export function StudioCollectionPage<T>({
     : paging?.onLoadMore ? `${count(items.length)} loaded`
     : count(items.length);
 
-  return <StudioPage aria-labelledby={titleId}>
+  return <StudioPage aria-labelledby={titleId} onFocus={onFocus}>
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} actions={createButton}
       refresh={{ id: title, label: `Refresh ${plural}`, onRefresh, refreshing: loading, autoRefresh: true }} />
     {views ? <div className="studio-collection-views">
@@ -109,17 +130,22 @@ export function StudioCollectionPage<T>({
     {search || filters.length > 0 ? <StudioCollectionToolbar role="search" aria-label={capitalize(plural)}>
       {search ? <StudioSearchInput ref={searchRef} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`}
         value={search.value} onChange={event => search.onChange(event.currentTarget.value)} /> : null}
-      {filters.map(filter => <StudioField key={filter.label} label={filter.label}>
-        <select value={filter.value} onChange={event => filter.onChange(event.currentTarget.value)}>
-          <option value="">All</option>
-          {filter.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </StudioField>)}
+      {filters.filter(filter => !filter.advanced).map(filter => <CollectionFilter key={filter.label} filter={filter} />)}
+      {filtered && hasItems ? <StudioButton onClick={clear}>Clear filters</StudioButton> : null}
     </StudioCollectionToolbar> : null}
+    {advanced.length > 0 ? <AdvancedSection label="More filters" setCount={advanced.filter(filter => filter.value).length}
+      defaultOpen={advanced.some(filter => filter.value)} allowCollapseWhenSet>
+      <StudioCollectionToolbar>{advanced.map(filter => <CollectionFilter key={filter.label} filter={filter} />)}</StudioCollectionToolbar>
+    </AdvancedSection> : null}
+    {selection && selection.selected.size > 0 ? <div className="studio-collection-selection" role="group" aria-label={`Selected ${plural}`}>
+      <span role="status">{count(selection.selected.size)} selected</span>
+      {selection.actions}
+      <StudioButton variant="ghost" onClick={() => selection.onChange(new Set())}>Clear selection</StudioButton>
+    </div> : null}
     {notice ? <div ref={noticeRef}>{notice}</div> : null}
     {error && hasItems ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1}>
-      {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen, rowActions }} loadingLabel={`Loading ${plural}`} />
+      {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen, rowActions, selection }} loadingLabel={`Loading ${plural}`} />
         : error ? <StudioTableContainer>
             <StudioResultState headingLevel={3} tone="danger" icon={<CircleX size={20} />} title={failure} description={error} actions={retryButton} />
           </StudioTableContainer>
@@ -134,24 +160,61 @@ export function StudioCollectionPage<T>({
   </StudioPage>;
 }
 
+function CollectionFilter({ filter }: { filter: StudioCollectionPageFilter }) {
+  if ("control" in filter) return <>{filter.control}</>;
+  if ("input" in filter) return <TypedFilter label={filter.label} type={filter.input} value={filter.value} onApply={filter.onChange} />;
+  return <StudioField label={filter.label}>
+    <select value={filter.value} onChange={event => filter.onChange(event.currentTarget.value)}>
+      <option value="">All</option>
+      {filter.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
+  </StudioField>;
+}
+
+/** Half an ID or date selects nothing, so this waits until the user is done. */
+function TypedFilter({ label, type, value, onApply }: { label: string; type: string; value: string; onApply(value: string): void }) {
+  const [draft, setDraft] = useState(value);
+  const [applied, setApplied] = useState(value);
+  if (applied !== value) { setApplied(value); setDraft(value); }
+  const apply = () => { if (draft.trim() !== value) onApply(draft.trim()); };
+  return <StudioField label={label}>
+    <input type={type} value={draft} onChange={event => setDraft(event.currentTarget.value)} onBlur={apply}
+      onKeyDown={event => { if (event.key === "Enter") apply(); }} />
+  </StudioField>;
+}
+
 /** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */
-function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowActions, loadingLabel }:
-  Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions"> & { loadingLabel: string }) {
-  const cells = (render: (column: StudioCollectionPageColumn<T>) => React.ReactNode) => columns.map(column =>
-    <td key={column.id} role="cell" data-kind={column.kind} data-priority={column.priority}>{render(column)}</td>);
+function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowActions, selection, loadingLabel }:
+  Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions" | "selection"> & { loadingLabel: string }) {
+  const cells = (render: (column: StudioCollectionPageColumn<T>, index: number) => React.ReactNode) => columns.map((column, index) =>
+    <td key={column.id} role="cell" data-kind={column.kind} data-priority={column.priority}>{render(column, index)}</td>);
+  const selectable = selection ? items.filter(item => selection.canSelect?.(item) ?? true).map(getKey) : [];
+  const selectedCount = selectable.filter(key => selection?.selected.has(key)).length;
+  const select = (keys: readonly string[], selected: boolean) => {
+    const next = new Set(selection?.selected);
+    for (const key of keys) if (selected) next.add(key); else next.delete(key);
+    selection?.onChange(next);
+  };
   // Rows that open take the focus and scroll into view. Other tables need a stop of their own to scroll by keyboard.
   const scrollStop = onOpen ? {} : { role: "region", "aria-label": `${title} table`, tabIndex: 0 };
   return <StudioTableContainer className="studio-collection-results" {...scrollStop}>
     {items.length === 0 ? <span className="studio-collection-loading" role="status">{loadingLabel}</span> : null}
     <table className="studio-table" role="table" aria-label={title}>
-      <thead role="rowgroup"><tr role="row">{columns.map(column =>
-        <th key={column.id} role="columnheader" scope="col" data-kind={column.kind} data-priority={column.priority}>{column.header}</th>)}
+      <thead role="rowgroup"><tr role="row">{columns.map((column, index) =>
+        <th key={column.id} role="columnheader" scope="col" data-kind={column.kind} data-priority={column.priority}>
+          {index === 0 && selectable.length > 0 ? <input type="checkbox" className="studio-collection-select" aria-label="Select all loaded items"
+            ref={input => { if (input) input.indeterminate = selectedCount > 0 && selectedCount < selectable.length; }}
+            checked={selectedCount === selectable.length} onChange={event => select(selectable, event.currentTarget.checked)} /> : null}
+          {column.header}</th>)}
         {rowActions ? <th role="columnheader" scope="col" data-kind="actions">Actions</th> : null}</tr></thead>
       <tbody role="rowgroup">
         {items.length === 0
           ? Array.from({ length: placeholderRows }, (_, index) => <tr key={index} aria-hidden="true">{cells(() => <span className="studio-skeleton" />)}</tr>)
-          : items.map(item => <tr key={getKey(item)} role="row" {...studioRowInteraction<HTMLTableRowElement>(onOpen && (() => onOpen(item)))}>
-              {cells(column => column.render(item))}
+          : items.map(item => <tr key={getKey(item)} role="row" aria-selected={selection?.selected.has(getKey(item))} {...studioRowInteraction<HTMLTableRowElement>(onOpen && (() => onOpen(item)))}>
+              {cells((column, index) => index === 0 && selection && selectable.includes(getKey(item))
+                ? <div className="studio-collection-selectable"><input type="checkbox" className="studio-collection-select" aria-label={`Select ${selection.getLabel(item)}`}
+                    checked={selection.selected.has(getKey(item))} onChange={event => select([getKey(item)], event.currentTarget.checked)} /><div>{column.render(item)}</div></div>
+                : column.render(item))}
               {rowActions ? <td role="cell" data-kind="actions"><OverflowMenu ariaLabel={`Actions for ${rowActions.getLabel(item)}`} items={rowActions.getItems(item)} /></td> : null}
             </tr>)}
       </tbody>

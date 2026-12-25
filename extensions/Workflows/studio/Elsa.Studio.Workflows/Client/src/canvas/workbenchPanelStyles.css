@@ -218,3 +218,10 @@
   padding-left: 16px;
 }
 
+
+/* Without their icons, all five tabs of the run details fit in a narrow panel. */
+.wf-instance-inspector { container: run-inspector / inline-size; }
+
+@container run-inspector (max-width: 480px) {
+  .wf-instance-inspector .studio-tab-icon { display: none; }
+}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, type AuthCapabilities, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowRuns } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowRuns";
 import { WorkflowExecutables, type ExecutableBrowseLocation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutables";
 import { AgentsPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
 import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
@@ -78,7 +78,7 @@ const dashboardApi = {
 function Fixture() {
   const [browse, setBrowse] = useState<ExecutableBrowseLocation>({ view: "published", search: "" });
   return <QueryClientProvider client={queryClient}><main style={{ padding: 24, minWidth: 0 }}>
-    {params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowInstances context={context} navigate={() => undefined} /></section> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
+    {params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowRuns context={context} navigate={() => undefined} /></section> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
       <WorkflowExecutables context={context} ai={ai} runInputEditors={[]} browse={browse} onBrowseChange={setBrowse} canBrowseDefinitions canManagePublications />}
   </main></QueryClientProvider>;
 }

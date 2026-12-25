@@ -3617,91 +3617,20 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("navigates from workflow runs to the compatible instance detail route", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  it("opens a run from the Runs route", async () => {
+    const capabilities = capabilityDocument();
+    capabilities.capabilities.find(item => item.id === "elsa.api.runtime")!.links.push({ rel: "workflow-instances-page", href: "runtime/workflows/instances/page" });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.startsWith("https://server.example/runtime/workflows/instances")) {
-        if (url.includes("runKind=TestRun")) {
-          return response([workflowInstance({
-            workflowExecutionId: "wfexec-test",
-            artifactId: "artifact-test",
-            runKind: "TestRun",
-            activityCount: 2,
-            incidentCount: 1
-          })]);
-        }
-        return response([workflowInstance({ runKind: "PublishedRun" })]);
-      }
-
-      throw new Error(`Unexpected request ${url}`);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    // A Run Kind link (Home links to Published Runs) still filters, though the page offers no Kind control.
-    const { container, unmount } = await renderRegisteredRoute("/workflows/instances?runKind=TestRun");
-
-    await waitForText(container, "wfexec-test");
-    expect(container.textContent).toContain("Runs");
-    expect(container.textContent).toContain("Test Runs are not listed here; open one from the editor that started it.");
-    expect(container.textContent).toContain("Kind: Test Run");
-    expect(selectByLabel(container, "Run Kind")).toBeNull();
-    expect(container.querySelector(".studio-advanced-section")?.textContent).not.toMatch(/\d+ set/);
-    expect(container.querySelector('[title="2 activities · 1 incidents"]')).not.toBeNull();
-    expect(container.querySelector("nav[aria-label='Workflow views']")).toBeNull();
-    await click(buttonByLabel(container, "Remove Kind filter"));
+      if (url.startsWith("https://server.example/runtime/workflows/instances/page?runKind=PublishedRun")) return response({ items: [workflowInstance()] });
+      return response(null, 404);
+    }));
+    // Home links to Published Runs, though the page has no such filter of its own.
+    const { container, unmount } = await renderRegisteredRoute("/workflows/instances?runKind=PublishedRun", undefined, false, capabilities);
     await waitForText(container, "wfexec-1");
-    expect(container.textContent).toContain("Published Run");
-    await click(rowByLabel(container, "Inspect workflow run wfexec-1 · definition-1 · Completed · Current health unavailable"));
-
+    expect([...container.querySelectorAll("select")].find(select => select.labels![0]?.textContent === "Kind")?.value).toBe("PublishedRun");
+    await click(container.querySelector("tbody tr")!);
     expect(window.location.pathname).toBe("/workflows/instances/wfexec-1");
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://server.example/runtime/workflows/instances?runKind=TestRun&take=25",
-      expect.any(Object)
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://server.example/runtime/workflows/instances?take=25",
-      expect.any(Object)
-    );
-
-    await unmount();
-  });
-
-  it("discloses exact run identities before and after the workflow name loads", async () => {
-    let resolveDefinitions!: (value: Response) => void;
-    const definitions = new Promise<Response>(done => { resolveDefinitions = done; });
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith("https://server.example/runtime/workflows/instances")) {
-        return response([workflowInstance({ definitionId: "definition-1" })]);
-      }
-      if (url.startsWith("https://server.example/design/workflows/definitions")) {
-        return definitions;
-      }
-      throw new Error(`Unexpected request ${url}`);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const { container, unmount } = await renderRegisteredRoute("/workflows/instances");
-
-    await waitForText(container, "wfexec-1");
-    const expectRunIdentity = async (name: string) => {
-      const row = container.querySelector(".wf-grid-row");
-      expect(row?.querySelector(".wf-run-inspect strong")?.textContent).toBe(name);
-      expect(row?.querySelector(".wf-run-inspect")?.getAttribute("aria-label")).toBe(`Inspect workflow run wfexec-1 · ${name}`);
-      expect(row?.getAttribute("aria-label")).toContain(`wfexec-1 · ${name} ·`);
-      expect(row?.querySelector('.studio-copyable-identifier__value[aria-label="Execution ID: wfexec-1"]')?.getAttribute("title")).toBe("wfexec-1");
-      await click(row!.querySelector('[aria-label="Identifiers for wfexec-1"]')!);
-      const dialog = document.body.querySelector('[role="dialog"]')!;
-      for (const [label, value] of [["Definition ID", "definition-1"], ["Definition version ID", "version-1"]]) {
-        expect(dialog.querySelector(`.studio-copyable-identifier__value[aria-label="${label}: ${value}"]`)?.getAttribute("title")).toBe(value);
-        expect([...dialog.querySelectorAll("button")].some(button => button.getAttribute("aria-label") === `Copy ${label}`)).toBe(true);
-      }
-      await click(dialog.querySelector('[aria-label="Close identifiers"]')!);
-    };
-    await expectRunIdentity("definition-1");
-
-    resolveDefinitions(response({ items: [definition({ id: "definition-1", name: "Order fulfillment" })] }));
-    await waitForText(container, "Order fulfillment");
-    await expectRunIdentity("Order fulfillment");
-
     await unmount();
   });
 

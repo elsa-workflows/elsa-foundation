@@ -23,7 +23,7 @@ import { workflowDashboardRecordLinks } from "./shared/dashboardRecordLinks";
 import type { WorkflowDesignerPanelContext } from "./editor/editorTypes";
 
 const WorkflowTagsRoute = lazy(() => import("./tags/WorkflowTagsPage").then(module => ({ default: module.WorkflowTagsRoute })));
-const WorkflowViewsRoute = lazy(() => import("./definitions/WorkflowViewsPage").then(module => ({ default: module.WorkflowViewsRoute })));
+const WorkflowViewsPage = lazy(() => import("./definitions/WorkflowViewsPage").then(module => ({ default: module.WorkflowViewsPage })));
 const WorkflowTemplatesPage = lazy(() => import("./templates/WorkflowTemplatesPage").then(module => ({ default: module.WorkflowTemplatesRoute })));
 const WorkflowManagementPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowManagementPage })));
 const WorkflowExecutablesPage = lazy(() => import("./pages").then(module => ({ default: module.WorkflowExecutablesPage })));
@@ -174,7 +174,7 @@ export function register(api: ElsaStudioModuleApi) {
         requiresBackend: [{ id: "elsa.api.workflow-design", contractVersion: "1", relations: ["workflow-views", "workflow-view"] }],
         path: "/workflows/views",
         label: "Saved views",
-        component: ({ navigate }: { navigate(path: string): void }) => deferred("saved views", <WorkflowViewsRoute context={api.backend} view="list" navigate={navigate} />)
+        component: ({ navigate }: { navigate(path: string): void }) => deferred("saved views", <WorkflowViewsPage context={api.backend} navigate={navigate} />)
       },
       { id: "workflows-templates", requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1",relations:["workflow-templates"]}], path: "/workflows/templates", label: "Workflow templates",
         workspace: workspaceResource("workflow-template", "template"),

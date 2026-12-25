@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type FocusEvent } from "react";
 
-/** "Try again" and "Load more" can disappear once their load ends. Focus then goes to the first new row if rows take focus, the next retry, the button that is still there or the results. */
+/**
+ * Keeps the keyboard focus in the page. "Try again" and "Load more" can disappear once their load ends. Focus then goes to the first new row if rows take focus, the next retry, the button that is still there or the results.
+ */
 export function useFocusAfterLoad(busy: boolean, itemCount = 0) {
   const retryRef = useRef<HTMLButtonElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -15,5 +17,12 @@ export function useFocusAfterLoad(busy: boolean, itemCount = 0) {
     (added ?? retryRef.current ?? (button?.isConnected ? button : resultsRef.current))?.focus();
     // A page that already has the next items adds them without becoming busy.
   }, [busy, itemCount]);
-  return { retryRef, resultsRef, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement as HTMLElement | null }; } };
+  // An action can remove or disable the row or button that has the focus, and the keyboard would start again at the top of the page.
+  const focused = useRef<Element | null>(null);
+  useEffect(() => {
+    const last = focused.current;
+    if (requested.current || !last || last.isConnected && !last.matches(":disabled")) return;
+    if (document.activeElement === document.body || document.activeElement === last) resultsRef.current?.focus({ preventScroll: true });
+  });
+  return { retryRef, resultsRef, onFocus: (event: FocusEvent) => { focused.current = event.target; }, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement as HTMLElement | null }; } };
 }
