@@ -159,7 +159,7 @@ describe("workflow definition search refresh", () => {
     await fill(input(container, "Search all workflows"), "invoice");
     expect(requests.filter(url => new URL(url).searchParams.get("searchTerm") === "invoice")).toHaveLength(0);
 
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForCondition(() => expect(
       requests.filter(url => new URL(url).searchParams.get("searchTerm") === "invoice")
     ).toHaveLength(1));

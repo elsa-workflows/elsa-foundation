@@ -68,7 +68,7 @@ export function NeedsAttentionWidget({ snapshot, size }: StudioDashboardWidgetBo
 
 export function TasksWidget() {
 
-  return <HomeEmptyState icon={Inbox} title="Open tasks" description="Assigned work lives in Tasks." action={{ href: "/tasks", label: "Open tasks" }} />;
+  return <HomeEmptyState icon={Inbox} title="Open tasks" description="Your assigned work is on the User tasks page." action={{ href: "/user-tasks", label: "Open tasks" }} />;
 }
 
 function RunRecords({ items, size, attention = false }: { items: HomeRunSummary[]; size: StudioDashboardWidgetSize; attention?: boolean }) {

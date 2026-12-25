@@ -158,6 +158,22 @@ describe("dashboard viewer and editor routes", () => {
     expect(post.mock.calls[0][1].tiles[0]).toMatchObject({ questionId: "q1", size: "medium" });
   });
 
+  it("shows that a dashboard refresh runs until its last question has results", async () => {
+    const { api, controller } = dashboardFixture();
+    const viewer = mount(api, controller, "detail", vi.fn(), "dashboard");
+    const refresh = () => viewer.container.querySelector<HTMLButtonElement>('button[aria-label="Refresh dashboard"]');
+    await waitUntil(() => refresh()?.getAttribute("aria-busy") === "false");
+    const load = vi.mocked(api.backend.http.getJson); const answer = load.getMockImplementation()!;
+    let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+    load.mockImplementation(async (...request) => { await held; return answer(...request); });
+
+    flushSync(() => refresh()!.click());
+    await waitUntil(() => refresh()!.getAttribute("aria-busy") === "true");
+    release();
+    await waitUntil(() => refresh()!.getAttribute("aria-busy") === "false");
+    expect(viewer.container.querySelector(".named-result tbody tr")).not.toBeNull();
+  });
+
   it("does not grant editor controls through a direct edit URL without current edit access", async () => {
     const readOnly = dashboard(); readOnly.capabilities = { ...readOnly.capabilities, canEdit: false };
     const { api, controller } = dashboardFixture(readOnly);

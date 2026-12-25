@@ -182,7 +182,7 @@ export function DeliveryDetails({ api, client, deliveryId, navigate }: { api: El
         description="Acceptance, dispatch, execution and transport are separate outcomes."
         refresh={{
           id: `standalone-delivery-${deliveryId}`,
-          label: "Refresh",
+          label: "Refresh delivery",
           onRefresh: reload,
           refreshing: result.state === "loading",
           autoRefresh: true

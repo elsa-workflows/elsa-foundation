@@ -62,7 +62,7 @@ for (const [theme, width] of [["light", 1440], ["dark", 390]] as const) {
       await expect(details).toContainText("Completed");
       await expect(details.getByRole("heading", { name: "Outputs", exact: false })).toBeVisible();
       await expect(instance).toHaveURL(new RegExp(`selected=${encodeURIComponent(executionId.trim())}$`));
-      await instance.getByRole("button", { name: "Refresh", exact: true }).press("Enter");
+      await instance.getByRole("button", { name: "Refresh execution", exact: true }).press("Enter");
       await expect(details.getByRole("heading", { name: "Event", exact: true })).toBeVisible();
       await expect(details).toContainText("Completed");
 
@@ -91,7 +91,7 @@ for (const [theme, width] of [["light", 1440], ["dark", 390]] as const) {
         expect((await logoutCompleted).status()).toBe(204);
         await expect(page.getByRole("region", { name: "Test run summary" })).toHaveCount(0);
         await expect(page.locator("input[type=password]")).toBeVisible({ timeout: 30_000 });
-        await instance.getByRole("button", { name: "Refresh", exact: true }).press("Enter");
+        await instance.getByRole("button", { name: "Refresh execution", exact: true }).press("Enter");
         await expect(instance.getByText("Execution observation unavailable", { exact: true })).toBeVisible();
         await expect(instance.getByText("Sign in again to observe this execution.", { exact: true })).toBeVisible();
         await expect(instance.getByRole("complementary", { name: "Run details panel", exact: true })).toHaveCount(0);

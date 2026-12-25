@@ -139,7 +139,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     const inherited = await backend.api<Layout>("/_elsa/studio/home-layout", "GET", undefined, scope); expect(inherited.source).toBe("default"); expect(inherited.value).toEqual(savedDefault.value);
     await waitForSettledHome(inherited.value);
     await capture(page, info, "home-server-default");
-    await page.getByRole("button", { name: "Refresh all", exact: true }).click(); await waitForSettledHome(inherited.value);
+    await page.getByRole("button", { name: "Refresh Home", exact: true }).click(); await waitForSettledHome(inherited.value);
     for (const alias of ["/", "/overview"]) { await page.goto(alias); await waitForSettledHome(inherited.value); }
     await capture(page, info, "home-existing-aliases"); await boundary.verify(info);
   } finally {

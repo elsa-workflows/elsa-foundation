@@ -193,6 +193,8 @@ function ResourceEditor({ api, native, initial, newMetadata, review, datasets, s
   const [drillError, setDrillError] = useState<string>();
   const recordLinks = api.dashboardRecordLinks?.list() ?? [];
   const [refresh, setRefresh] = useState(0);
+  const [loadingTiles, setLoadingTiles] = useState(0);
+  const trackTileLoading = useCallback(() => { setLoadingTiles(count => count + 1); return () => setLoadingTiles(count => count - 1); }, []);
   const [announcement, setAnnouncement] = useState("");
   const [editingTile, setEditingTile] = useState<DashboardTile>();
   const previewRequest = useRef<AbortController | undefined>(undefined);
@@ -593,9 +595,9 @@ function ResourceEditor({ api, native, initial, newMetadata, review, datasets, s
   if (!accessUnavailable && review.state !== "available") return <StudioPage className="named-workspace"><StudioPageHeader headingLevel={2} title={review.state === "checking" ? "Checking current access" : "Current access unavailable"} /><p role="status">{review.message || (dashboardViewer ? "Revalidating this dashboard. Protected results remain withheld." : "Revalidating this retained editor. Its unsaved working state is preserved; protected previews remain withheld.")}</p>{review.state === "unavailable" ? <StudioButton onClick={onRetryAccess}>Retry current access</StudioButton> : null}</StudioPage>;
   if (accessUnavailable) return <StudioPage className="named-workspace"><StudioPageHeader headingLevel={2} title="Definition unavailable" /><StudioResultState tone="danger" title="Current access could not authorize this definition" description={error || "Protected definition and result content has been cleared. Reload to check your current access."} actions={<><StudioButton onClick={onReload}>Reload current access</StudioButton><StudioButton onClick={() => navigate(resourcePath(kind))}>Back to collection</StudioButton></>} /></StudioPage>;
   if (dashboardViewer) return <StudioPage className="named-workspace"><div className="named-editor-content" ref={pageRef}>
-    <StudioPageHeader headingLevel={2} title={saved.name} description={saved.description || undefined} actions={<>
+    <StudioPageHeader headingLevel={2} title={saved.name} description={saved.description || undefined}
+      refresh={{ id: "dashboard", label: "Refresh dashboard", onRefresh: () => setRefresh(value => value + 1), refreshing: loadingTiles > 0, disabled: busy }} actions={<>
       {canEdit ? <StudioButton variant="primary" onClick={() => navigate(`${resourcePath("dashboard", saved.id)}/edit`)}>Edit dashboard</StudioButton> : null}
-      <StudioButton disabled={busy} onClick={() => setRefresh(value => value + 1)}>Refresh all</StudioButton>
       <OverflowMenu ariaLabel="Dashboard actions" items={[
         ...(saved.capabilities.canShare ? [{ id: "share", label: "Share", disabled: busy, onSelect: () => setDialog("share") }] : []),
         ...(saved.id ? [{ id: "history", label: "History", disabled: busy, onSelect: () => setDialog("history") }] : []),
@@ -603,7 +605,7 @@ function ResourceEditor({ api, native, initial, newMetadata, review, datasets, s
       ]} />
     </>} />
     {error ? <div className="named-inline-error" role="alert"><p>{error}</p></div> : null}
-    {!saved.tiles?.length ? <StudioResultState title="No questions on this dashboard" description={canEdit ? "This dashboard does not have any saved questions yet. Edit the dashboard to add existing questions or create a new one." : "This dashboard does not have any saved questions yet."} actions={canEdit ? <StudioButton onClick={() => navigate(`${resourcePath("dashboard", saved.id)}/edit`)}>Add questions</StudioButton> : undefined} /> : <div className="named-tile-grid">{saved.tiles.map((tile, index) => <article className="named-tile" data-size={tile.size} data-tile-id={tile.id} key={tile.id}><header><h3>Question {index + 1}</h3></header>{tile.referenceState === "unavailable" || !tile.questionId ? <div className="named-tile-body" role="status">This question is unavailable under your current access.</div> : <QuestionTile api={native} dashboard={saved} tile={tile} refresh={refresh} draftLayout={false} position={index + 1} recordLinks={recordLinks} navigate={navigate} />}</article>)}</div>}
+    {!saved.tiles?.length ? <StudioResultState title="No questions on this dashboard" description={canEdit ? "This dashboard does not have any saved questions yet. Edit the dashboard to add existing questions or create a new one." : "This dashboard does not have any saved questions yet."} actions={canEdit ? <StudioButton onClick={() => navigate(`${resourcePath("dashboard", saved.id)}/edit`)}>Add questions</StudioButton> : undefined} /> : <div className="named-tile-grid">{saved.tiles.map((tile, index) => <article className="named-tile" data-size={tile.size} data-tile-id={tile.id} key={tile.id}><header><h3>Question {index + 1}</h3></header>{tile.referenceState === "unavailable" || !tile.questionId ? <div className="named-tile-body" role="status">This question is unavailable under your current access.</div> : <QuestionTile api={native} dashboard={saved} tile={tile} refresh={refresh} trackLoading={trackTileLoading} draftLayout={false} position={index + 1} recordLinks={recordLinks} navigate={navigate} />}</article>)}</div>}
     {dialog === "copy" ? <NativeDialog title="Review dashboard copy dependencies" onClose={() => setDialog(null)}
       footer={<StudioDialogFooter confirmType="button" onCancel={() => setDialog(null)} confirmLabel="Continue with retained references"
         confirmDisabled={!copyDependenciesReady || busy} onConfirm={() => { setDialog(null); copySavedVersion(); }} />}>
@@ -674,7 +676,7 @@ function QuestionTileEditor({ api, tile, position, navigate }: QuestionTileEdito
   return <div className="named-tile-body"><a href={resourcePath("question", question.id)} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); navigate(resourcePath("question", question.id)); } }}>{question.name}</a><p>Results are shown on the dashboard view.</p></div>;
 }
 
-type QuestionTileProps = { api: DashboardApi; dashboard: DashboardResource; tile: DashboardTile; refresh: number; draftLayout: boolean; position?: number; recordLinks?: readonly StudioDashboardRecordLinkContribution[]; navigate(path: string): void };
+type QuestionTileProps = { api: DashboardApi; dashboard: DashboardResource; tile: DashboardTile; refresh: number; /** Called when loading starts; returns what to call when it ends. */ trackLoading(): () => void; draftLayout: boolean; position?: number; recordLinks?: readonly StudioDashboardRecordLinkContribution[]; navigate(path: string): void };
 export function QuestionTile(props: QuestionTileProps) {
   const { dashboard, tile, refresh, draftLayout } = props;
   // A new binding owns fresh protected state before paint, including retained tile IDs.
@@ -683,12 +685,13 @@ export function QuestionTile(props: QuestionTileProps) {
   return <QuestionTileContent key={binding} {...props} />;
 }
 
-function QuestionTileContent({ api, dashboard, tile, draftLayout, position, recordLinks, navigate }: QuestionTileProps) {
+function QuestionTileContent({ api, dashboard, tile, trackLoading, draftLayout, position, recordLinks, navigate }: QuestionTileProps) {
   const [question, setQuestion] = useState<DashboardResource>();
   const [result, setResult] = useState<QueryResult>();
   const resultRef = useRef(result); resultRef.current = result;
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
+  useEffect(() => loading ? trackLoading() : undefined, [loading, trackLoading]);
   const [withheld, setWithheld] = useState(false);
   const [drilled, setDrilled] = useState<QueryResult>();
   const [drillError, setDrillError] = useState<string>();
