@@ -31,7 +31,7 @@
 .ad-definition-identity > .studio-breadcrumbs { margin-bottom: 0; }
 .ad-definition-header .ad-definition-identity h1 { margin: 0; line-height: 1.3; overflow-wrap: anywhere; }
 .ad-definition-header .ad-definition-identity p { max-width: 75ch; margin-top: .25rem; font-size: .875rem; }
-.ad-definition-header .ad-header-actions { grid-area: actions; flex-wrap: wrap; align-self: start; }
+.ad-definition-header .ad-header-actions { grid-area: actions; align-self: start; }
 .ad-definition-header .ad-header-actions > button {
   min-height: 2rem;
   max-width: 100%;

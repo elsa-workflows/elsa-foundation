@@ -147,7 +147,7 @@ function safeArtifactNameSegment(value: string | null | undefined, fallback: str
   return sanitized || fallback;
 }
 
-function downloadJsonText(text: string, fileName: string): void {
+export function downloadJsonText(text: string, fileName: string): void {
   const blob = new Blob([text], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

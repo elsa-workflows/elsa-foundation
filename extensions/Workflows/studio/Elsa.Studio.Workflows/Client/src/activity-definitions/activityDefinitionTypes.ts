@@ -1,5 +1,8 @@
 import type { StudioActivityNodePresentationRecord, StudioActivityDiagnostic } from "@elsa-workflows/studio-sdk";
 
+/** The provider of activities a module implements in code: registered ones, and classes read by the assembly scan. */
+export const codeActivityProviderKey = "elsa.activity-registry";
+
 /** A narrowly scoped presentation extension for a module-owned authoring workspace. */
 export interface ActivityDefinitionWorkspaceContribution {
   homeLabel: string;

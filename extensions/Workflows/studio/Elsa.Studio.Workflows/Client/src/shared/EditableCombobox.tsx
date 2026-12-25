@@ -92,10 +92,12 @@ export function EditableCombobox({ label, value, suggestions, onChange, disabled
         setActiveIndex(-1);
       }}
     ><ChevronDown size={16} aria-hidden /></button>
-    {expanded ? <ul id={listboxId} role="listbox" aria-label={`${label} suggestions`}>
+    {/* Hidden rather than removed: a dialog takes focus back when an element disappears while focus moves on, which would trap Tab here.
+        A list that scrolls is also a tab stop unless it opts out; the arrow keys already reach every suggestion. */}
+    <ul id={listboxId} role="listbox" hidden={!expanded} tabIndex={-1} aria-label={`${label} suggestions`}>
       {choices.map((suggestion, index) => <li key={suggestion} role="none">
         <button id={`${listboxId}-${index}`} role="option" aria-selected={index === activeIndex} tabIndex={-1} type="button" onPointerDown={event => event.preventDefault()} onClick={() => choose(suggestion)}>{suggestion}</button>
       </li>)}
-    </ul> : null}
+    </ul>
   </div></StudioField></div>;
 }

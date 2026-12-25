@@ -140,7 +140,7 @@ describe("HTTP test request dialog", () => {
     expect(requestResponse).not.toHaveBeenCalled();
     await changeInput(input, "application/vnd.acme.order+json; charset=utf-8");
     expect(input.value).toBe("application/vnd.acme.order+json; charset=utf-8");
-    expect(container.querySelector("[role='listbox']")).toBeNull();
+    expect(container.querySelector<HTMLElement>("[role='listbox']")?.hidden).toBe(true);
     await click(container.querySelector<HTMLButtonElement>("button[type='submit']")!);
     await waitFor(() => expect(requestResponse).toHaveBeenCalledOnce());
     expect(new Headers(requestResponse.mock.calls[0][1]?.headers).get("Content-Type"))
@@ -473,7 +473,7 @@ describe("HTTP test request dialog", () => {
     expect(requestResponse).toHaveBeenCalledTimes(1);
     expect(requestSignal?.aborted).toBe(false);
     expect(container.querySelector<HTMLInputElement>("input[role='combobox']")!.disabled).toBe(true);
-    expect(container.querySelector("[role='listbox']")).toBeNull();
+    expect(container.querySelector<HTMLElement>("[role='listbox']")?.hidden).toBe(true);
     expect(container.querySelector<HTMLInputElement>("input[aria-label='Header 1 name']")!.disabled).toBe(true);
     expect(container.querySelector<HTMLInputElement>("input[aria-label='Header 1 value']")!.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>("button[aria-label='Remove header 1']")!.disabled).toBe(true);
