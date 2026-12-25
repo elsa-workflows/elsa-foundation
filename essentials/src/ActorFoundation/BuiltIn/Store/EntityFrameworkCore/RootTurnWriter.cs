@@ -178,7 +178,7 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
     }
 
     // The decoders still read the rows of KernelDb.
-    private static MessageEntity ToKernel(StoredMessage row) => new()
+    internal static MessageEntity ToKernel(StoredMessage row) => new()
     {
         Id = row.Id, InboxScope = row.InboxScope, JobGeneration = row.JobGeneration, EventMatch = row.EventMatch, Seq = row.Seq,
         Partition = row.Partition, Target = row.Target, Kind = row.Kind, Payload = row.Payload, Sender = row.Sender, Start = row.Start,

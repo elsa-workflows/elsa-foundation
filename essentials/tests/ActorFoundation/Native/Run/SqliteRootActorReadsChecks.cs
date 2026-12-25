@@ -210,6 +210,7 @@ internal static partial class SqliteHostLifetimeChecks
         };
         var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header };
         var batch = new CommitBatch(admitted.Partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
+        drift.Armed = true;
         var refused = await store.CommitAsync(batch, token);
         Require(drift.Altered && !refused.Landed &&
             await db.Messages.AnyAsync(row => row.Id == admitted.Id && row.InboxScope == 0 && !row.Done && row.ReplyTo == admitted.ReplyTo, token) &&
@@ -221,19 +222,21 @@ internal static partial class SqliteHostLifetimeChecks
         return admitted.Target;
     }
 
-    private sealed class CreatorRouteDrift(string actor) : DbCommandInterceptor
+    /// <summary>
+    /// Changes the start's reply address after the turn is prepared, inside the commit's transaction. The fingerprint doesn't
+    /// include that address, so only the comparison of the whole message can refuse the turn.
+    /// </summary>
+    private sealed class CreatorRouteDrift(string actor) : DbTransactionInterceptor
     {
+        internal bool Armed { private get; set; }
         internal bool Altered { get; private set; }
 
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData,
+            DbTransaction result, CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains("""DELETE FROM "elsa_engine_message" AS m""", StringComparison.Ordinal)) return result;
-
-            // The fingerprint does not include the live route. Change it after prepare, inside the fenced transaction,
-            // so the returned creator reaches the full envelope comparison.
-            using var change = ((SqliteConnection)command.Connection!).CreateCommand();
-            change.Transaction = (SqliteTransaction)command.Transaction!;
+            if (!Armed) return result;
+            using var change = ((SqliteConnection)connection).CreateCommand();
+            change.Transaction = (SqliteTransaction)result;
             change.CommandText = """UPDATE "elsa_engine_message" SET "ReplyTo" = $route WHERE "Target" = $actor AND "InboxScope" = 0""";
             change.Parameters.AddWithValue("$actor", actor);
             change.Parameters.AddWithValue("$route", ReplyTo.Of("creator-bind-probe", "another-registration", long.MaxValue));

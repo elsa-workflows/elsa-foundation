@@ -78,9 +78,6 @@ internal abstract class RootWorkerStatements
     /// </summary>
     internal abstract string StatementClock { get; }
 
-    /// <summary>The poll's birth row table identity column, a creator witness's anchor where the engine has one.</summary>
-    internal abstract string BirthTableOid { get; }
-
     /// <summary>
     /// The poll over an owned partition set, with the partitions and their epochs in parameters {0} and {1}, the horizon in {2}
     /// and the page limit in {3}: <paramref name="columns"/> of <paramref name="messages"/> filtered by <paramref name="inputs"/>,
@@ -189,8 +186,6 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
     // A statement-stable cutoff lets PostgreSQL seek on Due as well as Partition.
     internal override string StatementClock => "floor(extract(epoch from statement_timestamp()) * 1000)::bigint";
 
-    internal override string BirthTableOid => """, b.tableoid::bigint AS "BirthTableOid" """;
-
     internal override string PartitionIn(string ids) => $"""p."Id" = ANY({ids})""";
 
     internal override object PartitionIds(int[] ids) => ids;
@@ -261,8 +256,6 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
     internal override string PollClock => SqliteCommitDialect.MillisecondClock;
 
     internal override string StatementClock => SqliteCommitDialect.MillisecondClock;
-
-    internal override string BirthTableOid => """, NULL AS "BirthTableOid" """;
 
     internal override string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns) =>
         throw new NotSupportedException("The set poll requires PostgreSQL.");
