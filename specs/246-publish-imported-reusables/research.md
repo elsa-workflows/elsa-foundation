@@ -33,24 +33,12 @@ contains a reusable version is refused before anything is written, with the new 
   `ActivityPublicationRejectedException` into `Elsa.Workflows.Publishing.Core`: a cross-lane change to Essentials' public
   surface for one consumer. Rejected (scope narrowly; ADR 0080 internal-by-default).
 
-## R-2 Requested version id on the publisher (D-2, FR-006)
+## R-2 Version id (D-2, FR-006)
 
-**Decision.** `PublishActivityDefinitionRequest` gains an optional trailing `string? RequestedVersionId = null`. In
-`PublishCoreAsync`, `versionId = request.RequestedVersionId ?? NewId("activity-ver")` (Pub:298). The id is validated as
-non-blank, at most the column length, when present (Pub:926). It is added to `ActivityPublicationRequestFingerprint`,
-so an idempotency replay with a different requested id is an `idempotency-conflict`.
-
-**Why this is small.** The review token does not include the version id; preflight compiles under
-`StableCandidateVersionId`, and publish recompiles under the real id (ReviewPolicy:148-221). From Pub:298 the id
-already flows into the catalog version, publication, version layout, edges, source reference and layout sidecar
-(Pub:327-372, 864-896). `EfActivityPublicationDesignCommit.EnsureNewVersionAsync` (:383-392) already refuses an id or
-SemVer in use, and `EnsurePublicationAbsentAsync` (:394-404) refuses a second publication. Both surface as
-`PublicationConflict` (Pub:414-421), which is the existing version-conflict error FR-006 asks for. The template id is
-content-addressed and independent of the version id. No production code parses `activity-ver-*`.
-
-**Preflight request** does not need the field: it is id-independent.
-
-**Alternatives.** A separate import-only publisher: rejected, it would fork the publish rules (FR-001).
+**Decision.** The publisher makes every version id from the type key and version (`ActivityCatalogStableIds.VersionId`,
+#7203). The plan computes the same id, so callers name a version before it is published.
+`EfActivityPublicationDesignCommit.EnsureNewVersionAsync` refuses an id or SemVer in use, and
+`EnsurePublicationAbsentAsync` refuses a second publication. Both surface as `PublicationConflict`.
 
 ## R-3 First and subsequent publishes, SemVer and head
 

@@ -35,12 +35,12 @@ public sealed partial class EfStore : IRootReadStore
         ReadRootRetentionPolicyAsync(scope, actorType, token);
     Task<ActorRetentionPolicyChange> IRootReadStore.TryApplyRootRetentionPolicyAsync(BoundScope scope, string actorType, long expectedRevision, ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token) =>
         TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, token);
-    Task<IReadOnlyList<ActorAssignmentOccurrence>> IRootReadStore.ListRootAssignmentsAsync(string tenant, string reference, long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
-        ListRootAssignmentsAsync(tenant, reference, afterRevision, afterOrdinal, limit, token);
-    Task<ActorAssignmentPayload?> IRootReadStore.ReadRootAssignmentAsync(string tenant, string reference, long revision, int ordinal, string subject, string correlation, CancellationToken token) =>
-        ReadRootAssignmentAsync(tenant, reference, revision, ordinal, subject, correlation, token);
-    Task<bool> IRootReadStore.EraseRootAssignmentAsync(string tenant, string reference, long revision, int ordinal, CancellationToken token) =>
-        EraseRootAssignmentAsync(tenant, reference, revision, ordinal, token);
-    Task<int> IRootReadStore.ExpireRootAssignmentsAsync(string tenant, CancellationToken token) =>
-        ExpireRootAssignmentsAsync(tenant, token);
+    Task<IReadOnlyList<ActorRecordedValue>> IRootReadStore.ListRecordedValuesAsync(string tenant, string reference, string activityExecution, CancellationToken token) =>
+        ListRecordedValuesAsync(tenant, reference, activityExecution, token);
+    Task<ActorRecordedValuePayload?> IRootReadStore.ReadRecordedValueAsync(string tenant, string reference, string activityExecution, long revision, int ordinal, string subject, string correlation, CancellationToken token) =>
+        ReadRecordedValueAsync(tenant, reference, activityExecution, revision, ordinal, subject, correlation, token);
+    Task<bool> IRootReadStore.EraseRecordedValueAsync(string tenant, string reference, string activityExecution, long revision, int ordinal, CancellationToken token) =>
+        EraseRecordedValueAsync(tenant, reference, activityExecution, revision, ordinal, token);
+    Task<int> IRootReadStore.ExpireRecordedValuesAsync(string tenant, CancellationToken token) =>
+        ExpireRecordedValuesAsync(tenant, token);
 }

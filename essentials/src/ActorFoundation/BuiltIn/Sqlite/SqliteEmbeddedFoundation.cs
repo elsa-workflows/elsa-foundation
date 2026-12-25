@@ -187,36 +187,6 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(InstalledPath, actorType, authorize, requests.Value, cancellationToken);
 
-    /// <summary>Binds the trusted control transport to the host's chosen auxiliary schedule actor.</summary>
-    public Contract.IScheduleRootControls BindScheduleControls(string scheduleActorType)
-    {
-        RootScheduleInventory.RequireActorType(scheduleActorType);
-        if (scheduleActorType == actorType)
-            throw new ArgumentException("The schedule actor must be distinct from the primary actor.", nameof(scheduleActorType));
-        return new ScheduleControls(this, scheduleActorType);
-    }
-
-    private sealed class ScheduleControls(SqliteEmbeddedFoundation foundation, string scheduleActorType) : Contract.IScheduleRootControls
-    {
-        public ValueTask<Contract.ScheduleControlResult> ApplyScheduleControlAsync(Contract.BoundScope scope,
-            string definition, string scheduleKey, long revision, Contract.ScheduleControlKind kind, string? setHeader,
-            CancellationToken cancellationToken) => ApplyAsync(scope,
-                ScheduleControlIntent.Managed(definition, scheduleKey, revision, kind, setHeader), cancellationToken);
-
-        public ValueTask<Contract.ScheduleControlResult> ApplyRecurringEventControlAsync(Contract.BoundScope scope,
-            string eventKey, long revision, Contract.ScheduleControlKind kind, string? setHeader,
-            CancellationToken cancellationToken) => ApplyAsync(scope,
-                ScheduleControlIntent.RecurringEvent(eventKey, revision, kind, setHeader), cancellationToken);
-
-        private ValueTask<Contract.ScheduleControlResult> ApplyAsync(Contract.BoundScope scope, ScheduleControlIntent intent,
-            CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(scope);
-            return SqliteEmbeddedHosting.ApplyScheduleControlAsync(foundation.InstalledPath, scope.Tenant,
-                scheduleActorType, intent, cancellationToken);
-        }
-    }
-
     /// <summary>Submits a projected terminal selection from the trusted host retention worker.</summary>
     public ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         string selection, CancellationToken cancellationToken = default) =>

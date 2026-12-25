@@ -31,6 +31,8 @@ const HistoryInspection = lazy(async () => ({ default: (await import("../history
 
 const ReusableBoundaryInspector = lazy(async () => ({ default: (await import("./ReusableBoundaryInspector")).ReusableBoundaryInspector }));
 
+const valueRecordingHint = "A published workflow records step values only when its author turns that on, under Recorded values in the workflow's properties.";
+
 export type ActivityExecutionDetailView = "overview" | "inputs" | "outputs" | "events" | "bookmarks";
 export type ActivityExecutionInitialView = ActivityExecutionDetailView | "journal" | "data";
 
@@ -438,7 +440,7 @@ export function WorkflowActivityExecutionDetails({
               title="Outputs"
               loadingText="Loading recorded outputs..."
               failureText="Recorded outputs are unavailable."
-              emptyText="No runtime output snapshots were recorded for this execution."
+              emptyText="No outputs recorded."
             />
           ) : null}
         </StudioTabPanel>
@@ -600,6 +602,8 @@ function WorkflowActivityInputEvidence({
         </>
       ) : null}
       {rows.length === 0 && state.status === "ready" ? <p>No declared inputs, pinned bindings, or recorded inputs are available for this execution.</p> : null}
+      {rows.length > 0 && state.status === "ready" && !rows.some(inputRuntimeSnapshot)
+        ? <p className="wf-instance-note">No inputs recorded. {valueRecordingHint}</p> : null}
       {rows.length > 0 ? (
         <div className="wf-runtime-input-list wf-input-inspection-list" role="list">
           {rows.map(row => (
@@ -958,12 +962,13 @@ function WorkflowActivityValueEvidence({
     );
   }
 
-  const snapshots = (state.inspection?.valueSnapshots ?? []).filter(snapshot => snapshot.subject === subject);
+  const recorded = state.inspection?.valueSnapshots ?? [];
+  const snapshots = recorded.filter(snapshot => snapshot.subject === subject);
   if (snapshots.length === 0) {
     return (
       <section className="wf-instance-section">
         <h4>{title}</h4>
-        <p>{emptyText}</p>
+        <p>{emptyText}{recorded.length === 0 ? ` ${valueRecordingHint}` : null}</p>
       </section>
     );
   }

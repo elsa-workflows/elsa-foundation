@@ -8,15 +8,12 @@ namespace Elsa.Workflows.Runtime.Api.Contracts;
 public interface IActivityExecutionValuePayloadReader
 {
     /// <summary>
-    /// Resolves one evidence payload without disclosing whether hidden execution state exists, in the given format. With <see cref="Requests.ValueFormat.Plain"/> a diagnostic
-    /// snapshot is returned as its plain value, or refused as <see cref="ActivityExecutionValuePayloadReadOutcome.Incomplete"/>
-    /// when the snapshot is not complete (spec 1249, provisional).
+    /// Resolves one evidence payload without disclosing whether hidden execution state exists.
     /// </summary>
     ValueTask<ActivityExecutionValuePayloadReadResult> ReadAsync(
         string workflowExecutionId,
         string activityExecutionId,
         string evidenceId,
-        Requests.ValueFormat format,
         CancellationToken cancellationToken = default);
 }
 
@@ -28,7 +25,6 @@ public sealed record ActivityExecutionValuePayloadReadResult(
     public static ActivityExecutionValuePayloadReadResult NotFound() => new(ActivityExecutionValuePayloadReadOutcome.NotFound, null);
     public static ActivityExecutionValuePayloadReadResult Denied() => new(ActivityExecutionValuePayloadReadOutcome.Denied, null);
     public static ActivityExecutionValuePayloadReadResult Unavailable() => new(ActivityExecutionValuePayloadReadOutcome.Unavailable, null);
-    public static ActivityExecutionValuePayloadReadResult Incomplete() => new(ActivityExecutionValuePayloadReadOutcome.Incomplete, null);
     public static ActivityExecutionValuePayloadReadResult Resolved(ActivityExecutionValuePayloadView value) => new(ActivityExecutionValuePayloadReadOutcome.Resolved, value);
 }
 
@@ -45,8 +41,5 @@ public enum ActivityExecutionValuePayloadReadOutcome
     Denied,
 
     /// <summary>The evidence exists, but Runtime did not capture a resolvable payload.</summary>
-    Unavailable,
-
-    /// <summary>The plain format was asked for, but the captured snapshot is truncated or redacted (spec 1249).</summary>
-    Incomplete
+    Unavailable
 }

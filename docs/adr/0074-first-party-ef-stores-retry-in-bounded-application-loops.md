@@ -193,9 +193,9 @@ Costs and risks:
 - Two contexts, `PublishingSnapshotReview` and `StudioPreferences`, keep no transient handling at
   all. That is the state before this decision and this decision does not improve it; a store there
   that needs retry adds an `EfWriteRetry` like any other.
-- `SecretsDbContext`'s save retries `Concurrency | UniqueKey` but not `Transient`
-  (`EfSecretRepository.cs:15`), so a wrapped deadlock is not retried there. That is a store-level gap
-  D1 leaves visible rather than one this decision closes.
+- `EfSecretRepository` has no retry loop: every save is checked against a revision, and its caller decides what a lost
+  race means. A wrapped deadlock is not retried there. That is a store-level gap D1 leaves visible rather than one this
+  decision closes.
 
 ## Decision record
 

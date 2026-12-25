@@ -6,6 +6,7 @@ using System.Globalization;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Entities;
+using Elsa.Activities.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -293,6 +294,20 @@ public abstract class ActivitiesDesignDbContext(DbContextOptions options) : DbCo
     public static IOrderedQueryable<T> InPhysicalIdentityOrder<T>(IQueryable<T> query) where T : class =>
         query.OrderBy(x => EF.Property<string>(x, "TenantScopeKey"))
             .ThenBy(x => EF.Property<string>(x, "IdIdentityHash"));
+
+    /// <summary>
+    /// The activities whose type key a new activity of <paramref name="tenantId"/> may not take. A tenant sees its own
+    /// activities and the global ones, and a version id is made from the key, so a key names one activity across the two.
+    /// </summary>
+    public IQueryable<ActivityDefinition> DefinitionsSharingTypeKeysWith(string? tenantId) => tenantId is null
+        ? ActivityDefinitions
+        : ActivityDefinitions.Where(x => x.TenantId == null || x.TenantId == tenantId);
+
+    internal async Task EnsureTypeKeyIsFreeAsync(ActivityDefinition definition, CancellationToken cancellationToken)
+    {
+        if (await DefinitionsSharingTypeKeysWith(definition.TenantId).AnyAsync(x => x.ActivityTypeKey == definition.ActivityTypeKey, cancellationToken))
+            throw new ActivityTypeKeyTakenException(definition.ActivityTypeKey);
+    }
 
     private void StampScopedIdentity()
     {

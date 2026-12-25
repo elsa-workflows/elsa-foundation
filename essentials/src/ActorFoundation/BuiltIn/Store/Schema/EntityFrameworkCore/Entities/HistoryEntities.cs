@@ -46,32 +46,25 @@ internal sealed class TerminalOutputEntity
     public byte[]? Output { get; set; }
 }
 
-/// <summary>A variable that a workflow assigned.</summary>
-internal sealed class AssignmentOccurrenceEntity
+/// <summary>A value that a turn recorded: a step's input or output, or a write to a workflow variable.</summary>
+internal sealed class RecordedValueEntity
 {
     public string Tenant { get; set; } = "";
     public string Reference { get; set; } = "";
     public long Revision { get; set; }
     public int Ordinal { get; set; }
-    public string Declaration { get; set; } = "";
+    public int Kind { get; set; }
+    public string Key { get; set; } = "";
     public string ActivityExecution { get; set; } = "";
     public long RecordedAt { get; set; }
-    public int Disposition { get; set; }
+    public int Status { get; set; }
+    public int Size { get; set; }
+    public long? ExpiresAt { get; set; }
+    public byte[]? Payload { get; set; }
 }
 
-/// <summary>The captured value of an assignment.</summary>
-internal sealed class AssignmentPayloadEntity
-{
-    public string Tenant { get; set; } = "";
-    public string Reference { get; set; } = "";
-    public long Revision { get; set; }
-    public int Ordinal { get; set; }
-    public long ExpiresAt { get; set; }
-    public byte[] Payload { get; set; } = [];
-}
-
-/// <summary>Who read a captured value.</summary>
-internal sealed class AssignmentPayloadReadEntity
+/// <summary>Who read a recorded value.</summary>
+internal sealed class RecordedValueReadEntity
 {
     public string Id { get; set; } = "";
     public string Tenant { get; set; } = "";

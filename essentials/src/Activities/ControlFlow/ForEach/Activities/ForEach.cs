@@ -1,14 +1,8 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.ForEach.Activities;
 
@@ -29,17 +23,14 @@ namespace Elsa.Activities.ForEach.Activities;
 /// current body activation with the same variables.
 /// </remarks>
 [RefusesSecretBinding(nameof(Collection), SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RepeatableCompositeInputs]
-[Activity(TypeKey, Icon = Icon)]
+[RepeatableCompositeInputs]
+[Activity("Elsa.ForEach", Icon = "ListRestart")]
 [ActivityStructure("elsa.foreach.structure", "1.0.0")]
 [ActivityChildSlot("ForEach.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-[Contracts.LegacyIterationVisibility("currentIndex", nameof(ExposeIndex))]
-public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
+[LegacyIterationVisibility("currentIndex", nameof(ExposeIndex))]
+public sealed class ForEach : CompositeActivity, ICompositePublicationValidation
 {
-    private const string TypeKey = "Elsa.ForEach";
-    private const string Icon = "ListRestart";
-
     public const string BodySlotName = "ForEach.Body";
     public const string StructureKind = "elsa.foreach.structure";
     public const string StructureSchemaVersion = "1.0.0";
@@ -59,36 +50,21 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
     public const string CurrentIndexVariableName = "currentIndex";
 
     /// <summary>The collection iterated over; each item is exposed to the body for one pass.</summary>
-    [ActivityInput(Key = nameof(Collection))]
+    [ActivityInput]
     public object? Collection { get; set; }
 
     /// <summary>When <c>true</c>, the zero-based iteration index is exposed to the body alongside the current item.</summary>
-    [ActivityInput(Key = nameof(ExposeIndex), DefaultValue = "true")]
+    [ActivityInput(DefaultValue = "true")]
     public bool ExposeIndex { get; set; } = true;
-
-    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<ForEach>(
-        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
-        [
-            ControlFlowRegistration.Input<object>(nameof(Collection)) with
-            {
-                IsNullable = true,
-                SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity
-            },
-            ControlFlowRegistration.Input<bool>(nameof(ExposeIndex)) with { DefaultValue = JsonSerializer.SerializeToElement(true) }
-        ],
-        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
-
-    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
-        throw new InvalidOperationException("ForEach must be invoked through its structural callbacks.");
 
     private const int MaxRegisteredItems = 1_000;
 
-    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+    public override string? IterationOf(JsonElement? state, ChildActivation child) => child.Tag;
 
-    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+    void ICompositePublicationValidation.ValidatePublication(CompositePublication publication) =>
         RegisteredLoop.ValidateBody(publication, nameof(ForEach), BodySlotName);
 
-    public override void Execute(Contracts.CompositeContext context)
+    public override void Execute(CompositeContext context)
     {
         var items = RegisteredLoop.Read<JsonElement[]>(context, nameof(Collection), []);
         if (items.Length > MaxRegisteredItems)
@@ -104,7 +80,7 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
         else Schedule(context, new RegisteredPass(body, items, 0, hide));
     }
 
-    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var pass = context.GetState<RegisteredPass>();
         if (pass?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(pass.Index) || RegisteredLoop.Stop(context, child)) return;
@@ -113,7 +89,7 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
         else Schedule(context, pass with { Index = next });
     }
 
-    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    public override JsonElement? PrepareRetry(JsonElement? state, ChildActivation child)
     {
         var pass = state?.Deserialize<RegisteredPass>(JsonBaseline.Options);
         if (pass is null || pass.Items is null || pass.Index < 0 || pass.Index >= pass.Items.Length || pass.Body != child.Child ||
@@ -125,10 +101,10 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
         return state;
     }
 
-    public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move) =>
+    public override StructureMigration MigrateStructure(StructureMove move) =>
         RegisteredLoop.KeepBody(move) ?? base.MigrateStructure(move);
 
-    internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
+    internal static long? RecoveryPosition(int version, JsonElement state, ChildActivation child)
     {
         if (version != 1 ||
             !state.TryGetProperty("body", out var body) || body.ValueKind != JsonValueKind.String || body.GetString() != child.Child ||
@@ -143,7 +119,7 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
             saved.ValueKind == JsonValueKind.Number && saved.TryGetInt32(out var savedIndex) && savedIndex == position ? position : null;
     }
 
-    private static void Schedule(Contracts.CompositeContext context, RegisteredPass pass)
+    private static void Schedule(CompositeContext context, RegisteredPass pass)
     {
         var variables = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [CurrentItemVariableName] = pass.Items[pass.Index] };
         if (!pass.HidesIndex) variables.Add(CurrentIndexVariableName, JsonSerializer.SerializeToElement(pass.Index));

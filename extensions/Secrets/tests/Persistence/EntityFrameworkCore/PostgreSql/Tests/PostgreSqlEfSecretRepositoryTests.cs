@@ -57,15 +57,14 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
                 "tenant-a",
                 new SecretRepositoryListRequest(scope: "FINANCE"))).Items).Name);
 
-        var revisions = Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(repository);
         Assert.True(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha", "Payments API")));
         Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
 
-        var current = await revisions.FindWithRevisionAsync("tenant-a", "payments.api");
+        var current = await repository.FindWithRevisionAsync("tenant-a", "payments.api");
         current!.Secret.DisplayName = "updated";
-        var saved = await revisions.SaveWithRevisionAsync(current.Secret, current.Revision);
+        var saved = await repository.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
-        var stale = await revisions.SaveWithRevisionAsync(current.Secret, current.Revision);
+        var stale = await repository.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
 
         var page = await repository.ListPageAsync(
@@ -83,7 +82,7 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         Assert.Contains(active.Items, secret => secret.Name == "offset.future");
 
         var longScope = new string('s', 100) + "München";
-        await repository.SaveAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
+        await repository.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
         Assert.Contains(
             (await repository.ListPageAsync(
                 "tenant-a",

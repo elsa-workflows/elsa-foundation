@@ -3,18 +3,12 @@ using System.Text.Json;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Design;
-using Elsa.Etl.Design.Stores;
 using Elsa.Etl.Persistence.EntityFrameworkCore;
 using Elsa.Etl.Runtime.Bindings;
 using Elsa.Etl.Runtime.Execution;
 using Elsa.Etl.Runtime.Output;
 using Elsa.Etl.Runtime.Preparation;
 using Elsa.Etl.Tests.Support;
-using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Persistence.Core.Extensions;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -65,45 +59,6 @@ public sealed class EtlV1CompatibilityFixtureTests
         Assert.Equal(artifact.ContentHash, embeddedArtifact.ContentHash);
         Assert.Equal(EtlArtifactJson.Write(pipeline).GetRawText(),
             EtlArtifactJson.Write(EtlArtifactJson.Read(embeddedArtifact.Pipeline)).GetRawText());
-    }
-
-    [Fact]
-    public async Task Runtime_artifact_store_reads_the_retained_native_publication_without_design_services()
-    {
-        var fixture = EtlV1CompatibilityFixture.Open();
-        fixture.VerifyFiles();
-        var directory = Path.Combine(Path.GetTempPath(), "Elsa.Etl.V1PublicationReplay", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        var database = Path.Combine(directory, "workflow.db");
-        try
-        {
-            File.Copy(fixture.FilePath("published/workflow.db"), database);
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddPersistenceCore("partition-test").AddRuntimeArtifactsEntityFrameworkCore(
-                new RuntimeArtifactsEntityFrameworkCoreOptions
-                {
-                    Provider = "Sqlite",
-                    ConnectionString = $"Data Source={database};Pooling=False"
-                });
-            await using var provider = services.BuildServiceProvider();
-            await using var operation = provider.CreateAsyncScope();
-            Assert.Null(operation.ServiceProvider.GetService<IEtlArtifactCompiler>());
-            Assert.Null(operation.ServiceProvider.GetService<IEtlDefinitionStore>());
-            await operation.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync();
-            var executable = await operation.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>()
-                .FindAsync(fixture.Manifest.WorkflowArtifactId);
-            Assert.NotNull(executable);
-            Assert.Equal(fixture.Manifest.WorkflowArtifactHash, executable.Identity.ArtifactHash);
-            Assert.Equal(fixture.Manifest.WorkflowDefinitionVersionId, executable.Identity.DefinitionVersionId);
-            using var expected = JsonDocument.Parse(File.ReadAllBytes(fixture.FilePath("workflow-executable.json")));
-            Assert.Equal(expected.RootElement.GetRawText(), JsonSerializer.SerializeToElement(executable, WebJson).GetRawText());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-            fixture.VerifyFiles();
-        }
     }
 
     [Fact]

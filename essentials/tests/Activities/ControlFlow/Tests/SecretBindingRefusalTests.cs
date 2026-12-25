@@ -1,5 +1,3 @@
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Testing;
 using Xunit;
 using ForActivity = Elsa.Activities.For.Activities.For;
 using ForEachActivity = Elsa.Activities.ForEach.Activities.ForEach;
@@ -19,5 +17,6 @@ public sealed class SecretBindingRefusalTests
     [InlineData(typeof(ForActivity), nameof(ForActivity.End))]
     [InlineData(typeof(ForActivity), nameof(ForActivity.Step))]
     public void A_loop_declares_its_persisted_inputs_as_refusing_secret_bindings(Type activityType, string inputKey) =>
-        SecretBindingTestSupport.AssertRefusesSecretBinding(activityType, inputKey, global::Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity);
+        Assert.Contains(activityType.GetCustomAttributes(typeof(RefusesSecretBindingAttribute), inherit: false).Cast<RefusesSecretBindingAttribute>(),
+            refusal => refusal.InputKey == inputKey && refusal.Reason == SecretBindingRefusalReason.PersistedByActivity);
 }

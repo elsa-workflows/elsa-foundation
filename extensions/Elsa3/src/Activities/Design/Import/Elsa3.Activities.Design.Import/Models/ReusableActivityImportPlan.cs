@@ -1,4 +1,5 @@
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -461,9 +462,12 @@ public static class ReusableActivityImportIdentity
     public static string WorkflowVersion(string sourceVersionId, int converterRevision) =>
         Revised("workflow-version", sourceVersionId, converterRevision) ?? sourceVersionId;
 
-    /// <summary>The imported reusable activity version id of one Elsa 3 source version at one converter revision.</summary>
-    public static string ActivityVersion(string sourceVersionId, int converterRevision) =>
-        Revised("activity-version", sourceVersionId, converterRevision) ?? Create("activity-version", sourceVersionId);
+    /// <summary>
+    /// The id of one imported reusable activity version, the same on every host that imports or loads it, so callers can
+    /// name the version before it is published.
+    /// </summary>
+    public static string ActivityVersion(string sourceDefinitionId, int sourceVersion, int converterRevision) =>
+        ActivityCatalogStableIds.VersionId(ActivityTypeKey(sourceDefinitionId), ImportedVersion(sourceVersion, converterRevision))!;
 
     /// <summary>The draft an imported reusable activity version is published from, at one converter revision.</summary>
     public static string ActivityDraft(string sourceVersionId, int converterRevision) =>

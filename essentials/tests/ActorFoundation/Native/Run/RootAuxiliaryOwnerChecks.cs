@@ -88,12 +88,15 @@ internal static class RootAuxiliaryOwnerChecks
 
         IHostedService owner = sqlite is not null
             ? sqlite.CreateHostedServiceWithAuxiliaryActor(primary, auxiliary, Escalate, fenceInBatch: fenceInBatch)
+                .WithJobs(scope.Tenant, primary, auxiliary)
             : fenceInBatch
                 ? PostgresPreviewHostedService.CreateWithAuxiliaryActor(Open, node, primary, auxiliary, Escalate, requests: requests)
+                    .WithJobs(scope.Tenant, primary, auxiliary)
                 : new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests)
                 {
                     StartNode = (fault, stop) => PostgresPreviewHosting.StartAsync(Open, node, primary, Escalate, null,
-                        stop, fault, requests, fenceInBatch: false, auxiliaryActor: auxiliary)
+                        stop, fault, requests, fenceInBatch: false, auxiliaryActor: auxiliary,
+                        jobWorkers: CheckJobWorkers.For(scope.Tenant, primary, auxiliary))
                 };
         await using var lifetime = (IAsyncDisposable)owner;
         await owner.StartAsync(token);

@@ -141,10 +141,14 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.ContainingNamespace.ToDisplayString() == RegisteredNamespace &&
-                current.ContainingAssembly.Name == "Elsa.Activities.Contracts" &&
-                current.MetadataName is "Activity`1" or "StatefulActivity`3")
+            if (current.ContainingNamespace.ToDisplayString() != RegisteredNamespace ||
+                current.ContainingAssembly.Name != "Elsa.Activities.Contracts")
+                continue;
+            if (current.MetadataName is "Activity`1" or "StatefulActivity`3" or "CompositeActivity`1")
                 return current.TypeArguments[0];
+            // A composite without a declared result returns no value.
+            if (current.MetadataName == "CompositeActivity")
+                return current.ContainingAssembly.GetTypeByMetadataName(RegisteredNamespace + ".ActivityUnit");
         }
 
         return null;

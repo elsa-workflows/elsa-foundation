@@ -258,8 +258,6 @@ public sealed class RuntimeInputBindingCompiler(
 
     internal RuntimeVariableDeclaration CompileVariableDeclaration(string nodeId, VariableDefinition variable)
     {
-        if (variable.CaptureAssignments && nodeId != VariableReference.WorkflowScopeId)
-            throw new ArgumentException("Assignment capture is supported only on a workflow-root variable.");
         var type = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
         // The built-in JSON driver encodes into the checkpoint itself; Studio advertises it for durable variable
         // declarations. Variable frames do not store values through any other driver yet (#5698).
@@ -288,10 +286,7 @@ public sealed class RuntimeInputBindingCompiler(
                 throw new ArgumentException($"Variable '{variable.ReferenceKey}' on activity node '{nodeId}' requires a persistable literal initial binding.");
         }
 
-        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding)
-        {
-            CaptureAssignments = variable.CaptureAssignments
-        };
+        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding);
     }
 
     private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)
@@ -574,8 +569,12 @@ public sealed class RuntimeInputBindingCompiler(
     private static ActivityValuePolicy DeclaredPolicy(InputDefinition inputDefinition) =>
         ValuePolicyCombiner.ApplyInputDeclaration(
             ValuePolicyCombiner.FromAuthoredStorage(inputDefinition.StorageDriverType),
-            inputDefinition.IsSensitive == true,
+            HidesValue(inputDefinition),
             inputDefinition.IsCredential == true);
+
+    // An activity or workflow that takes an input in a password box means it as a secret, whether or not it is also marked as one.
+    internal static bool HidesValue(InputDefinition input) =>
+        input.IsSensitive == true || input.IsCredential == true || string.Equals(input.UiHint, "password", StringComparison.OrdinalIgnoreCase);
 
     // A pinned contract's policy already carries what publication pinned. Its credential flag is applied again from
     // the flag itself, which is read explicitly and never inferred from the policy's RequiresEncryption.

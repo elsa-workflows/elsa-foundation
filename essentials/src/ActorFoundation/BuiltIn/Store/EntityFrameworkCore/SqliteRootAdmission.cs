@@ -2,12 +2,12 @@ using Kernel.Foundation.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
 
 internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow,
-    RootAdmissionPressure? pressure = null, string? scheduleActorType = null)
+    RootAdmissionPressure? pressure = null)
 {
     private sealed record Issuer(byte[] Key, int Partitions);
     private sealed record StartAdmission(long Now, string? Reference, byte[]? Key, int? Partitions);

@@ -39,7 +39,6 @@ public sealed class ExecutableNodeCompiler(
     IWellKnownTypeRegistry wellKnownTypeRegistry,
     RuntimeInputBindingCompiler inputBindingCompiler,
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
-    IEnumerable<IOperatorActivitySchedulingCapabilityProvider>? operatorSchedulingCapabilityProviders = null,
     ValueConversionPlanResolver? conversionPlanResolver = null,
     ScriptVariableReadResolver? scriptVariableReadResolver = null,
     IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
@@ -48,19 +47,18 @@ public sealed class ExecutableNodeCompiler(
 
     public ExecutableNodeCompiler(IActivityStructureService activityStructureService, IWellKnownTypeRegistry wellKnownTypeRegistry,
         RuntimeInputBindingCompiler inputBindingCompiler, RuntimeOutputCaptureCompiler outputCaptureCompiler,
-        IEnumerable<IOperatorActivitySchedulingCapabilityProvider>? operatorSchedulingCapabilityProviders,
         ValueConversionPlanResolver? conversionPlanResolver, ScriptVariableReadResolver? scriptVariableReadResolver,
         IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer,
         IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
         : this(activityStructureService, wellKnownTypeRegistry, inputBindingCompiler, outputCaptureCompiler,
-            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver, installedActivities)
+            conversionPlanResolver, scriptVariableReadResolver, installedActivities)
     {
         _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer;
     }
 
     internal ExecutableNodeCompiler WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(activityStructureService, wellKnownTypeRegistry, compiler, outputCaptureCompiler,
-            operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver, _scriptOutcomeAnalyzer,
+            conversionPlanResolver, scriptVariableReadResolver, _scriptOutcomeAnalyzer,
             _installedActivities) { _workflowOutputTypes = _workflowOutputTypes, InstalledRegistry = InstalledRegistry };
 
     internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
@@ -84,9 +82,6 @@ public sealed class ExecutableNodeCompiler(
         _workflowOutputTypes = outputs.ToDictionary(output => output.Name, output => output.Type, StringComparer.Ordinal);
         return this;
     }
-
-    private readonly IReadOnlyCollection<IOperatorActivitySchedulingCapabilityProvider> _operatorSchedulingCapabilityProviders =
-        (operatorSchedulingCapabilityProviders ?? []).ToArray();
 
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
 
@@ -232,7 +227,7 @@ public sealed class ExecutableNodeCompiler(
             out var bodyReadPlan,
             out var bodyWritePlan);
         RequireFittingReads(activity.NodeId, inputBindings, projection, workflowVariables, workflowInputs);
-        var childSlots = CompileChildSlots(activityType, activity.NodeId, projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs);
+        var childSlots = CompileChildSlots(projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs);
         var executionType = clrActivityType is not null && ActivityTypeMetadata.IsTrigger(clrActivityType)
             ? TriggerNodeMetadata.TriggerExecutionType
             : activityVersion.ExecutionType.ToString();
@@ -246,10 +241,12 @@ public sealed class ExecutableNodeCompiler(
             clrActivityType, activityType, registered, structure, inputBindings: inputBindings, outcomeProjection: outcomeProjection,
             structureInputKeys: projectedInputs.StructureKeys);
 
-        // A registered activity declares its own background placement; an author cannot add it.
+        // A registered activity declares its own background placement: an author cannot add it, and it holds without the author.
         if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && registered is { Background: null })
-            throw new InvalidOperationException(new BackgroundEligibilityRefusal(null, activity.NodeId, "the activity does not declare [Background]").Message);
-        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background)
+            throw new InvalidOperationException((registered.Kind == Contracts.ActivityKind.Composite
+                ? new BackgroundEligibilityRefusal(BackgroundEligibilityCriterion.C1, activity.NodeId, "structural activities and nodes with children are not supported")
+                : new(null, activity.NodeId, "the activity does not declare [Background]")).Message);
+        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background || registered?.Background is not null)
             EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
             {
                 TypeCheckedAtRunTime = registered is not null,
@@ -728,7 +725,7 @@ public sealed class ExecutableNodeCompiler(
                 ["authoredNodeId"] = activity.NodeId,
                 [TriggerNodeMetadata.ExecutionTypeKey] = ActivityExecutionType.Action.ToString()
             },
-            childSlots: CompileChildSlots(activityType, activity.NodeId, projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs),
+            childSlots: CompileChildSlots(projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs),
             structure: CompileStructure(activity),
             activityContract: null,
             intrinsicKind: runtimeKind,
@@ -1096,8 +1093,6 @@ public sealed class ExecutableNodeCompiler(
     }
 
     private IReadOnlyCollection<ExecutableChildSlot> CompileChildSlots(
-        string parentActivityType,
-        string parentExecutableNodeId,
         IEnumerable<ActivityChildProjection> childSlots,
         ActivityTreeProjection projection,
         IReadOnlyDictionary<string, ActivityDefinitionVersion> activityRows,
@@ -1110,19 +1105,7 @@ public sealed class ExecutableNodeCompiler(
             {
                 var children = slot.Activities.Select(activity => CompileNode(activity, projection, activityRows, placedActivities, workflowVariables, workflowInputs,
                     slot.OutcomeProjections.SingleOrDefault(outcomes => StringComparer.Ordinal.Equals(outcomes.NodeId, activity.NodeId)))).ToArray();
-                var context = new OperatorActivitySchedulingCapabilityCompilationContext(
-                    parentActivityType,
-                    parentExecutableNodeId,
-                    slot.Name,
-                    children.Select(child => child.ExecutableNodeId).ToArray());
-                var capabilities = _operatorSchedulingCapabilityProviders
-                    .Select(provider => provider.TryDescribe(context, out var capability) ? capability : null)
-                    .Where(capability => capability is not null)
-                    .ToArray();
-                if (capabilities.Length > 1)
-                    throw new InvalidOperationException($"More than one operator-scheduling capability provider matched '{parentActivityType}' slot '{slot.Name}'.");
-
-                return new ExecutableChildSlot(slot.Name, children, capabilities.SingleOrDefault());
+                return new ExecutableChildSlot(slot.Name, children);
             })
             .ToArray();
     }
@@ -1224,8 +1207,6 @@ public sealed class ExecutableNodeCompiler(
             .FirstOrDefault(group => group.Count() > 1);
         if (duplicate is not null)
             throw new ArgumentException($"Workflow variable '{duplicate.Key}' is declared more than once.");
-        if (authored.Count(variable => variable.CaptureAssignments) > 1)
-            throw new ArgumentException("Only one workflow-root variable can enable assignment capture.");
 
         return authored
             .Select(variable => CompileVariableDeclaration(VariableReference.WorkflowScopeId, variable))

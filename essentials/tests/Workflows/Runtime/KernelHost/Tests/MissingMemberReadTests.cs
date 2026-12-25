@@ -402,13 +402,14 @@ public sealed class MissingMemberReadTests
         var services = new ServiceCollection();
         Declared.ActivityServiceCollectionExtensions.AddActivity<NoteActivity>(services);
         Declared.ActivityServiceCollectionExtensions.AddActivity<LoopActivity>(services);
-        using var declared = services.BuildServiceProvider();
-        using var scope = declared.CreateScope();
         // The host's own Do and Switch, which read each condition when they need it; the fixture's stand-ins bind all inputs at once.
         // Its own Sequence, which declares variables.
-        RuntimeActivityRegistration[] own = [new(typeof(Elsa.Activities.Do.Activities.Do)), new(typeof(Elsa.Activities.Switch.Activities.Switch)),
-            new(typeof(Elsa.Activities.Sequence.Activities.Sequence))];
-        Declared.ActivityRegistration[] installed = [.. new LegacyActivitySource(own, declared).Activities(), .. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()];
+        Declared.ActivityServiceCollectionExtensions.AddActivity<Elsa.Activities.Do.Activities.Do>(services);
+        Declared.ActivityServiceCollectionExtensions.AddActivity<Elsa.Activities.Switch.Activities.Switch>(services);
+        Declared.ActivityServiceCollectionExtensions.AddActivity<Elsa.Activities.Sequence.Activities.Sequence>(services);
+        using var declared = services.BuildServiceProvider();
+        using var scope = declared.CreateScope();
+        Declared.ActivityRegistration[] installed = [.. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()];
         Declared.IActivityRegistry registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);

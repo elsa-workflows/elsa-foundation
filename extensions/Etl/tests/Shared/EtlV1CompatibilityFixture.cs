@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Elsa.Etl.Core;
@@ -72,30 +71,7 @@ internal sealed class EtlV1CompatibilityFixture
         var path = Path.GetFullPath(Path.Combine(RootDirectory, relativePath));
         if (!path.StartsWith(Path.GetFullPath(RootDirectory) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidDataException("A compatibility fixture path escaped its root.");
-        return !File.Exists(path) && File.Exists(path + ".gz") ? RestoreCompressed(path + ".gz") : path;
-    }
-
-    /// <summary>
-    /// Restores a captured file that the repository keeps as a lossless gzip copy, because CI refuses
-    /// files over 2 MB. The manifest still records the byte length and SHA-256 of the captured bytes, so
-    /// <see cref="VerifyFiles"/> checks the restored copy. The copy lives outside the repository.
-    /// </summary>
-    private static string RestoreCompressed(string compressedPath)
-    {
-        var compressed = File.ReadAllBytes(compressedPath);
-        var directory = Path.Combine(Path.GetTempPath(), "Elsa.Etl.FixtureRestore", Convert.ToHexString(SHA256.HashData(compressed)).ToLowerInvariant());
-        var restored = Path.Combine(directory, Path.GetFileNameWithoutExtension(compressedPath));
-        if (File.Exists(restored))
-            return restored;
-
-        Directory.CreateDirectory(directory);
-        var pending = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pending");
-        using (var input = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress))
-        using (var output = File.Create(pending))
-            input.CopyTo(output);
-        try { File.Move(pending, restored); }
-        catch (IOException) when (File.Exists(restored)) { File.Delete(pending); }
-        return restored;
+        return path;
     }
 
     public EtlArtifact ReadArtifact() =>
@@ -129,31 +105,6 @@ internal sealed class EtlV1CompatibilityFixture
         CopyDirectory(Path.Combine(RuntimeDirectory, "snapshots"), Path.Combine(destinationDirectory, "snapshots"));
         CopyDirectory(Path.Combine(RuntimeDirectory, "output"), Path.Combine(destinationDirectory, "output"));
     }
-
-    public static IReadOnlyList<EtlV1CompatibilityFile> DescribeFiles(string rootDirectory) =>
-        Directory.EnumerateFiles(rootDirectory, "*", SearchOption.AllDirectories)
-            .Where(path => !StringComparer.Ordinal.Equals(Path.GetFileName(path), "manifest.json"))
-            .Select(path =>
-            {
-                var bytes = File.ReadAllBytes(path);
-                return new EtlV1CompatibilityFile(
-                    Path.GetRelativePath(rootDirectory, path).Replace(Path.DirectorySeparatorChar, '/'),
-                    bytes.LongLength,
-                    Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
-            })
-            .OrderBy(item => item.Path, StringComparer.Ordinal)
-            .ToArray();
-
-    public static IReadOnlyList<EtlV1CompatibilityFile> DescribeFiles(string rootDirectory, IEnumerable<string> relativePaths) =>
-        relativePaths.Select(relativePath =>
-        {
-            var path = Path.GetFullPath(Path.Combine(rootDirectory, relativePath));
-            var bytes = File.ReadAllBytes(path);
-            return new EtlV1CompatibilityFile(
-                relativePath.Replace(Path.DirectorySeparatorChar, '/'),
-                bytes.LongLength,
-                Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
-        }).OrderBy(item => item.Path, StringComparer.Ordinal).ToArray();
 
     public static void CopyDirectory(string sourceDirectory, string destinationDirectory)
     {

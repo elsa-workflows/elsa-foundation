@@ -1,33 +1,20 @@
-using Elsa.Activities.Design.Reconciliation.Clr.Services;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using ForActivity = Elsa.Activities.For.Activities.For;
 
 namespace Elsa.Activities.For.Tests;
 
 public sealed class ForDesignMetadataTests
 {
     [Fact]
-    public void ClrScan_ExposesInputsInPresentationOrder_WithStepDefault()
+    public void Registration_describes_inputs_in_presentation_order_with_the_step_default()
     {
-        var scanner = new ClrAssemblyScanner(
-            new ActivityTypeVersionResolver(),
-            new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
+        using var module = new ServiceCollection().AddActivity<ForActivity>().BuildServiceProvider();
+        var inputs = module.GetRequiredService<ActivityRegistration>().Descriptor.Inputs.OrderBy(input => input.Order).ToArray();
 
-        var model = scanner.Scan(AppContext.BaseDirectory).Single(m => m.ActivityTypeKey == "Elsa.For");
-        var orderedNames = model.Inputs
-            .OrderBy(input => input.Order)
-            .ThenBy(input => input.Name, StringComparer.Ordinal)
-            .Select(input => input.Name)
-            .ToArray();
-        var inputs = model.Inputs.ToDictionary(input => input.Name, StringComparer.Ordinal);
-
-        Assert.Equal(new[] { "Start", "End", "Step", "EndInclusive" }, orderedNames);
-        Assert.Equal(0, inputs["Start"].Order);
-        Assert.Equal(10, inputs["End"].Order);
-        Assert.Equal(20, inputs["Step"].Order);
-        Assert.Equal(30, inputs["EndInclusive"].Order);
-        Assert.Equal(1, inputs["Step"].DefaultValue?.GetInt32());
-        Assert.Equal("Literal", inputs["Step"].DefaultSyntax);
+        Assert.Equal([("Start", 0f), ("End", 10f), ("Step", 20f), ("EndInclusive", 30f)], inputs.Select(input => (input.Key, input.Order)));
+        var step = inputs[2];
+        Assert.Equal(1, step.DefaultValue?.GetInt32());
+        Assert.Equal("Literal", step.DefaultSyntax);
     }
 }

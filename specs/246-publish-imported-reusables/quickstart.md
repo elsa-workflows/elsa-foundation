@@ -2,15 +2,14 @@
 
 Run from the worktree root. Build and test only these projects; leave the whole solution to CI.
 
-## 1. Publisher (requested version id, SC-006)
+## 1. Publisher (version id, SC-006)
 
 ```bash
 dotnet test Essentials/tests/Workflows/Publishing/Api/Tests
 dotnet test Essentials/tests/Workflows/Publishing/Persistence/EntityFrameworkCore/Tests
 ```
 
-Expect: the existing tests pass unchanged, and the new tests for a requested id (used, blank, in use, fingerprint)
-pass.
+Expect: all tests pass.
 
 ## 2. Conversion and compile proof (FR-015, FR-018, SC-003)
 

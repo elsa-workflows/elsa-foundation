@@ -92,7 +92,7 @@ public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Nati
         public void Unsubscribe(string key, string wait) => turn.Unsubscribe(key, wait);
         public string Publish(string key, string? payload, TimeSpan keepFor) => turn.Publish(key, payload, keepFor);
         public void Record(object entry) => turn.Record(entry);
-        public void CaptureAssignment(Contract.ActorAssignmentCapture assignment) => turn.CaptureAssignment(assignment);
+        public void RecordValue(Contract.ActorValueRecord value) => turn.RecordValue(value);
         public void Rebind(string workflow) => turn.Rebind(workflow);
         public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
         public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) =>

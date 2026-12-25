@@ -23,8 +23,8 @@ public sealed class ActivityVersionHashMismatchException : Exception
         string? persistedHash,
         string incomingHash)
         : base(
-            $"Activity definition '{activityTypeKey}' (id = '{definitionId}') already has version {persistedVersion} persisted with hash '{persistedHash}', but the reconciliation source contributed the same logical version ({incomingVersion}) with hash '{incomingHash}'. " +
-            "Same logical identity must imply same content (build metadata is ignored when matching versions). The source is broken — either fix the source-side projection or bump the Version number.")
+            $"Activity '{activityTypeKey}' {persistedVersion} is already on this host with other content, so version {incomingVersion} from the source is refused and nothing is replaced. " +
+            $"Give the changed activity a new version number; build metadata does not count. Definition '{definitionId}', stored hash '{persistedHash}', source hash '{incomingHash}'.")
     {
         DefinitionId = definitionId;
         ActivityTypeKey = activityTypeKey;

@@ -8,6 +8,7 @@ using Elsa.Primitives.Models;
 using Elsa3.Mapping.ActivityMap.Rewrites;
 using Elsa3.Mapping.Internal;
 using Elsa3.Models;
+using Elsa3.Mapping.Resolution;
 using Elsa.Serialization.Core;
 using System.Reflection;
 
@@ -30,10 +31,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         IReadOnlySet<string>? containerVariableIds = null,
         bool isReusable = false,
         Func<Elsa3Activity, string, TypeReference?>? inputTypeOf = null,
-        Func<Elsa3Activity, IReadOnlyList<(string Name, string ScopeNodeId)>>? ancestorScopeNames = null,
-        Func<Elsa3Activity, string?>? activityTypeKeyOf = null) =>
+        Func<Elsa3Activity, IReadOnlyList<(string Name, string ScopeNodeId)>>? ancestorScopeNames = null) =>
         LowerCore(definition, inventory, diagnosticMetadata, jsonPaths, sourceNameOf, isScriptBody,
-            containerVariableIds, isReusable, inputTypeOf, ancestorScopeNames, null, activityTypeKeyOf);
+            containerVariableIds, isReusable, inputTypeOf, ancestorScopeNames, null);
 
     internal IReadOnlyList<Elsa3MigrationDiagnostic> Lower(Elsa3ConversionPlan plan, Elsa3MemoryReferenceInventory inventory,
         Func<Elsa3Activity, IReadOnlyList<(string Name, string ScopeNodeId)>> ancestorScopeNames) =>
@@ -44,7 +44,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             (node, name) => plan.Find(node)?.Resolved?.Inputs
                 .FirstOrDefault(input => input.ReferenceKey.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                                          input.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Type,
-            ancestorScopeNames, plan, node => plan.Find(node)?.Resolved?.ActivityTypeKey);
+            ancestorScopeNames, plan);
 
     private IReadOnlyList<Elsa3MigrationDiagnostic> LowerCore(
         Elsa3WorkflowDefinition definition,
@@ -57,8 +57,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         bool isReusable,
         Func<Elsa3Activity, string, TypeReference?>? inputTypeOf,
         Func<Elsa3Activity, IReadOnlyList<(string Name, string ScopeNodeId)>>? ancestorScopeNames,
-        Elsa3ConversionPlan? plan,
-        Func<Elsa3Activity, string?>? activityTypeKeyOf)
+        Elsa3ConversionPlan? plan)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(inventory);
@@ -253,7 +252,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 continue;
             }
 
-            if (!RewriteLiteral(input, ref property, diagnostics, activityTypeKeyOf?.Invoke(property.Activity))) continue;
+            if (!RewriteLiteral(input, ref property, diagnostics, plan?.Find(property.Activity)?.Resolved)) continue;
 
             if (isVariableExpression &&
                 variableDeclaration.ValueKind == JsonValueKind.Object &&
@@ -339,7 +338,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         return diagnostics;
     }
 
-    private bool RewriteLiteral(DiagnosticScope input, ref ActivityProperty property, List<Elsa3MigrationDiagnostic> diagnostics, string? activityTypeKey)
+    private bool RewriteLiteral(DiagnosticScope input, ref ActivityProperty property, List<Elsa3MigrationDiagnostic> diagnostics, Elsa3ResolvedActivity? resolved)
     {
         // An earlier script can have expanded this node's outcomes since CollectProperties took its snapshot.
         var current = property.Activity.AdditionalProperties[property.PropertyName];
@@ -362,7 +361,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var options = new Elsa3ConversionOptions { DateInterpretation = expressionRewriter.DateInterpretation, SourceTimeZone = expressionRewriter.SourceTimeZone };
         try
         {
-            var conversion = ConversionForInput(targetType, property.InputContract.StablePropertyKey, activityTypeKey);
+            var conversion = ConversionForInput(targetType, property.InputContract.StablePropertyKey, resolved);
             var shape = conversion.Options.GetTypeInfo(scalarTarget).Kind;
             // Elsa 3 encodes structured contracts as document text. String-backed converters
             // such as Uri consume the string token itself, without parsing its contents as JSON.
@@ -408,18 +407,17 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         }
     }
 
-    private JsonConversionContract ConversionForInput(Type targetType, string inputKey, string? activityTypeKey)
+    private JsonConversionContract ConversionForInput(Type targetType, string inputKey, Elsa3ResolvedActivity? resolved)
     {
-        var member = RegisteredInput(activityTypeKey, inputKey) ?? (activityTypeKey is not null && typeRegistry.TryGetTypeOrDefault(activityTypeKey, out var activityType)
+        var member = RegisteredInput(resolved, inputKey) ?? (resolved?.ActivityTypeKey is { } typeKey && typeRegistry.TryGetTypeOrDefault(typeKey, out var activityType)
             ? activityType.GetProperties(BindingFlags.Public | BindingFlags.Instance).SingleOrDefault(property => InputKey(property) == inputKey)
             : null);
         return JsonConversionContract.For(targetType, member);
     }
 
-    private PropertyInfo? RegisteredInput(string? activityTypeKey, string inputKey) => activityRegistry?.All
-        .Where(registration => registration.Descriptor.Type == activityTypeKey)
-        .Select(registration => registration.FindInputMember(inputKey))
-        .FirstOrDefault(member => member is not null);
+    // The class that runs the version the conversion chose; another installed version may name its members differently.
+    private PropertyInfo? RegisteredInput(Elsa3ResolvedActivity? resolved, string inputKey) =>
+        resolved is { ActivityTypeKey: { } type, Version: { } version } ? activityRegistry?.Find(type, version)?.FindInputMember(inputKey) : null;
 
     private static string? InputKey(PropertyInfo property)
     {

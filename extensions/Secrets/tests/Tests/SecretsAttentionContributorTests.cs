@@ -65,10 +65,10 @@ public sealed class SecretsAttentionContributorTests
         {
             var deleted = Secret($"reused-{deletion:D3}", SecretStatus.Deleted, Now.AddDays(-1));
             deleted.Name = "reused.name";
-            await repository.SaveAsync(deleted);
+            await repository.TryAddAsync(deleted);
         }
 
-        await repository.SaveAsync(Secret("revoked", SecretStatus.Revoked, Now.AddDays(90)));
+        await repository.TryAddAsync(Secret("revoked", SecretStatus.Revoked, Now.AddDays(90)));
         var contributor = new SecretsAttentionContributor(repository, new FakeTimeProvider(Now));
 
         var result = await contributor.EvaluateAsync(Context(1));
@@ -212,6 +212,8 @@ public sealed class SecretsAttentionContributorTests
 
         public ValueTask<Secret?> FindAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<bool> TryAddAsync(Secret secret, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask SaveAsync(Secret secret, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<SecretRevisionedRecord?> FindWithRevisionAsync(string tenantId, string normalizedName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<SecretRevisionSaveResult> SaveAsync(Secret secret, string? expectedRevision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

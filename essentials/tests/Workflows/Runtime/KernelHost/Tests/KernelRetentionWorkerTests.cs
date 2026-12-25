@@ -45,12 +45,14 @@ public sealed class KernelRetentionWorkerTests
     [Fact]
     public async Task Stops_waiting_for_runs_that_stay()
     {
-        var reads = new RunsDeletedAfter(new() { [new("first")] = int.MaxValue, [new("second")] = int.MaxValue });
+        ActorRef[] runs = [.. Enumerable.Range(0, 10).Select(number => new ActorRef($"run-{number}"))];
+        var reads = new RunsDeletedAfter(runs.ToDictionary(run => run, _ => int.MaxValue));
 
         var started = Stopwatch.GetTimestamp();
-        await KernelRetentionWorker.WaitUntilDeletedAsync(reads, Tenant, [new("first"), new("second")], CancellationToken.None);
+        await KernelRetentionWorker.WaitUntilDeletedAsync(reads, Tenant, runs, CancellationToken.None);
 
-        Assert.InRange(Stopwatch.GetElapsedTime(started), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1.9));
+        // One second for all runs together. One second for each would take ten.
+        Assert.InRange(Stopwatch.GetElapsedTime(started), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(8));
     }
 
     private static ActorView Ended(string id, ActorStatus status) =>

@@ -53,6 +53,7 @@ public sealed class ActivitiesDesignApiContractTests
         ["Forks.GetStatus"] = "Elsa.Activities.Design.Api.Commands.GetReusableActivityForkStatus",
         ["Versions.Dependencies"] = "Elsa.Activities.Design.Api.Requests.GetActivityDependencies",
         ["Versions.Diff"] = "Elsa.Activities.Design.Api.Requests.CompareActivityVersions",
+        ["Versions.Export"] = "Elsa.Activities.Design.Api.Requests.ExportReusableActivityVersion",
         ["Versions.Get"] = "Elsa.Activities.Design.Api.Commands.GetReusableActivityVersion",
         ["Versions.Retire"] = "Elsa.Activities.Design.Api.Commands.RetireReusableActivityVersion",
         ["Versions.Restore"] = "Elsa.Activities.Design.Api.Commands.RestoreReusableActivityVersion",
@@ -96,6 +97,7 @@ public sealed class ActivitiesDesignApiContractTests
         ["Forks.GetStatus"] = "Elsa.Activities.Design.Api.Models.ActivityForkReceiptView",
         ["Versions.Dependencies"] = "Elsa.Activities.Design.Api.Models.ActivityDependencyPageView",
         ["Versions.Diff"] = "Elsa.Activities.Design.Api.Models.ActivityVersionDiffView",
+        ["Versions.Export"] = "System.Text.Json.JsonElement",
         ["Versions.Get"] = "Elsa.Activities.Design.Api.Models.ReusableActivityVersionView",
         ["Versions.Retire"] = "Elsa.Activities.Design.Api.Models.ReusableActivityVersionLifecycleView",
         ["Versions.Restore"] = "Elsa.Activities.Design.Api.Models.ReusableActivityVersionLifecycleView",
@@ -113,8 +115,8 @@ public sealed class ActivitiesDesignApiContractTests
         await using var host = await ActivitiesDesignMinimalApiHost.StartAsync();
         var endpoints = OwnedEndpoints(host).ToArray();
 
-        Assert.Equal(43, endpoints.Length);
-        Assert.Equal(43, endpoints.Select(endpoint => Identity(endpoint)).Distinct().Count());
+        Assert.Equal(44, endpoints.Length);
+        Assert.Equal(44, endpoints.Select(endpoint => Identity(endpoint)).Distinct().Count());
         Assert.Equal(
             ActivitiesDesignCompatibilityCases.Manifest.Select(route => route.Endpoint)
                 .Append(new EndpointIdentity("/design/activities/drafts/{draftId}/activity-data/context", "POST"))

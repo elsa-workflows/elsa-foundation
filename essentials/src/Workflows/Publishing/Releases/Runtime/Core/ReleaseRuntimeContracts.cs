@@ -133,7 +133,6 @@ public static class ReleaseRuntimeSiteKinds
     public const string Provider = "runtime.activity-provider";
     public const string PublicContract = "runtime.activity-contract";
     public const string TemplateOverlay = "runtime.template-overlay";
-    public const string Operator = "runtime.operator-policy";
     public const string ModelProtocol = "runtime.model-protocol";
     public const string Compatibility = "runtime.compatibility";
     public const string InputMetadata = "runtime.input-metadata";

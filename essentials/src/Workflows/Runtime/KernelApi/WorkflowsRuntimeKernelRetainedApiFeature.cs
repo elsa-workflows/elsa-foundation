@@ -8,6 +8,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Capabilities;
+using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -63,7 +64,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         var links = RuntimeApiCapabilities.StaticDeclaration.Links.Where(link => link.Rel is
             "workflow-executables" or "workflow-executable" or "workflow-executable-provenance" or
             "workflow-activation-slots" or "workflow-activation-slot" or "workflow-instances" or "workflow-instances-page" or
-            "workflow-instance" or "activity-execution").ToList();
+            "workflow-instance" or "activity-execution" or "activity-execution-value-evidence" or "activity-execution-value-payload").ToList();
         links.Add(new("activity-executions", "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true));
         // Native member paths split on '.', so publishing refuses a member that contains a dot or is empty
         // (NativeExecutableMapper.RequireSegment). Studio reads this link to refuse such a name while authoring (#6692).
@@ -83,7 +84,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         KernelParkRecovery.Map(endpoints);
         KernelRunCancellation.Map(endpoints);
         KernelParkInspection.Map(endpoints);
-        KernelAssignmentHistory.Map(endpoints);
+        KernelRecordedValueEndpoints.Map(endpoints);
     }
 
     private static void ConfigureKernelServices(IServiceCollection services)
@@ -100,7 +101,8 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         services.AddScoped<KernelHistoryCursor>();
         services.AddScoped<KernelPlaybackCursor>();
         services.AddApiCapabilitySource<KernelHistoryCapabilitySource>();
-        services.AddApiCapabilitySource<KernelAssignmentHistoryCapabilitySource>();
+        services.AddScoped<KernelRecordedValues>();
+        services.AddScoped<IActivityExecutionValuePayloadReader>(provider => provider.GetRequiredService<KernelRecordedValues>());
         services.AddApiCapabilitySource<KernelParkInspectionCapabilitySource>();
         ReplaceService(typeof(IWorkflowInstanceListService), typeof(KernelWorkflowInstanceListService));
         ReplaceService(typeof(IWorkflowInstanceDetailsService), typeof(KernelWorkflowInstanceDetailsService));

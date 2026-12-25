@@ -33,7 +33,7 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
   history. Timer and Cron start triggers require a schedule-actor host.
 
 The shipped store's tables come from the EF migrations of the `ActorFoundation` module, and its marker holds one format
-number, `StoreFormat.RootFailedDeliveryRecovery`. A host refuses a store with another number, with pending migrations, or with
+number, `StoreFormat.Shipped`. A host refuses a store with another number, with pending migrations, or with
 a missing or altered [worker index](../../../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md#worker-indexes).
 
 ## PostgreSQL operations

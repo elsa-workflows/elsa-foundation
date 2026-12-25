@@ -68,6 +68,7 @@ internal static class InMemoryReconcilerHarness
             Options.Create(new ActivityVersionReconcilerOptions { DuplicateHandling = duplicateHandling }),
             definitionStore,
             versionStore,
+            new InMemoryAuthoringStore(store),
             new InMemoryAddActivityDefinitionCommand(store),
             new InMemoryAddVersionCommand(store),
             new InMemoryRefreshVersionCommand(store),
@@ -80,6 +81,7 @@ internal static class InMemoryReconcilerHarness
     {
         public List<ActivityDefinition> Definitions { get; } = [];
         public List<ActivityDefinitionVersion> Versions { get; } = [];
+        public List<ActivityDefinitionAuthoringState> Authoring { get; } = [];
     }
 
     public sealed class InMemorySource(string sourceId, string sourceKind, params ActivityVersionReconciliationModel[] models) : IActivityReconciliationSource
@@ -97,6 +99,15 @@ internal static class InMemoryReconcilerHarness
             if (@event is ActivityVersionsReconciling reconciling)
                 await handler.Handle(reconciling, cancellationToken);
         }
+    }
+
+    private sealed class InMemoryAuthoringStore(CatalogStore store) : IActivityDefinitionAuthoringStore
+    {
+        public Task<ActivityDefinitionAuthoringState?> FindAsync(string definitionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(store.Authoring.SingleOrDefault(state => state.DefinitionId == definitionId));
+
+        public Task<IReadOnlyList<ActivityDefinitionAuthoringState>> ListAsync(IEnumerable<string> definitionIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ActivityDefinitionAuthoringState>>(store.Authoring.Where(state => definitionIds.Contains(state.DefinitionId)).ToArray());
     }
 
     private sealed class InMemoryAddActivityDefinitionCommand(CatalogStore store) : IAddActivityDefinitionCommand

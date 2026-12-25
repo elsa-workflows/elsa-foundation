@@ -176,7 +176,8 @@ internal static class SecretBindingCompilerFixture
     private static bool IsRegistered(Type activityType) => typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(activityType) &&
         !activityType.IsDefined(typeof(ActivityAttribute), inherit: false);
 
-    private static ActivityDefinitionVersion RegisteredActivityVersion(Type activityType)
+    /// <summary>The catalog version a module's registration of <paramref name="activityType"/> reconciles to.</summary>
+    public static ActivityDefinitionVersion RegisteredActivityVersion(Type activityType, string? id = null)
     {
         var services = new ServiceCollection().AddLogging().AddSingleton(RegistryOf([activityType]));
         new ClrActivityReconciliationFeature().ConfigureServices(services);
@@ -185,7 +186,7 @@ internal static class SecretBindingCompilerFixture
         var row = Assert.Single(scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>().Read(default).AsTask().GetAwaiter().GetResult());
         return new(row.Version, $"{activityType.FullName}-definition")
         {
-            Id = activityType.FullName!,
+            Id = id ?? activityType.FullName!,
             Definition = new ActivityDefinition { Id = $"{activityType.FullName}-definition", ActivityTypeKey = row.ActivityTypeKey, Category = "Test" },
             ProviderKey = row.ProviderKey,
             ProviderSchemaVersion = row.ProviderSchemaVersion,
@@ -194,7 +195,8 @@ internal static class SecretBindingCompilerFixture
             DescriptorPayload = RegisteredPayload(row.Descriptor),
             ExecutionType = row.ExecutionType,
             Inputs = row.Inputs.ToArray(),
-            Outputs = row.Outputs.ToArray()
+            Outputs = row.Outputs.ToArray(),
+            DesignFacets = row.DesignFacets.ToArray()
         };
     }
 
