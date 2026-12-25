@@ -23,7 +23,7 @@ export function register(api: ElsaStudioModuleApi) {
     label: "Forecast",
     path: "/weather/:date",
     component: function ForecastRoute({ navigate }) {
-      const date = decodeURIComponent(useStudioRouteLocation().pathname.split("/").at(-1) ?? "");
+      const date = decodeURIComponent(useStudioRouteLocation().pathname.split("/")[2]);
       return <ForecastPage key={date} api={api} date={date} navigate={navigate} />;
     }
   });

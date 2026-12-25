@@ -17,6 +17,16 @@ test("the sample module passes the page check", async ({ page }) => {
   expect(page.viewportSize()).toEqual(size);
 });
 
+test("a check that fails leaves the page as it was", async ({ page }) => {
+  await openSampleModule(page);
+  const mode = await page.locator("html").getAttribute("data-theme-mode");
+  const size = page.viewportSize();
+  await page.evaluate(() => Object.defineProperty(window, "axe", { get: () => ({ run: () => Promise.reject(new Error("Axe failed")) }), set() {} }));
+  await expect(checkStudioPage(page)).rejects.toThrow("Axe failed");
+  expect(await page.locator("html").getAttribute("data-theme-mode")).toBe(mode);
+  expect(page.viewportSize()).toEqual(size);
+});
+
 test("a forecast opens from the list, saves and passes the page check", async ({ page }) => {
   const forecast = { date: "2026-10-31", summary: "Sunny", temperatureC: 20, temperatureF: 68 };
   await openSampleModule(page);
@@ -30,6 +40,12 @@ test("a forecast opens from the list, saves and passes the page check", async ({
   await checkStudioPage(page);
   await page.getByRole("button", { name: "Discard" }).click();
   await expect(summary).toHaveValue("Sunny");
+  await page.route("**/samples/weather-forecast/2026-10-31", route => route.fulfill({ status: 500 }), { times: 1 });
+  await summary.fill("Windy");
+  await summary.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("could not be saved");
+  await summary.fill("Sunny");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await summary.fill("Windy");
   await summary.press("Enter");
   await expect(page.getByText("You have unsaved changes.")).toHaveCount(0);

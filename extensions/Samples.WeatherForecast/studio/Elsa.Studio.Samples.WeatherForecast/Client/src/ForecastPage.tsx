@@ -38,8 +38,8 @@ export function ForecastPage({ api, date, navigate }: { api: ElsaStudioModuleApi
     catch { setSaveError("The forecast could not be saved. Check your connection and try again."); }
     finally { setSaving(false); }
   }
-  function discard() {
-    setEdited(undefined);
+  function edit(value?: string) {
+    setEdited(value);
     setSaveError(null);
   }
 
@@ -47,9 +47,9 @@ export function ForecastPage({ api, date, navigate }: { api: ElsaStudioModuleApi
 
   return <StudioDetailPage title={`Forecast for ${date}`} subject="forecast" loading={loading} error={error} onRefresh={load}
     breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "Weather", onClick: () => navigate("/weather"), disabled: saving }]} current={date} />}
-    save={{ dirty, saving, error: saveError, onSave: save, onDiscard: discard }}>
+    save={{ dirty, saving, error: saveError, onSave: save, onDiscard: () => edit() }}>
     {forecast ? <StudioPageSection title="Details">
-      <StudioField label="Summary"><input value={summary} onChange={event => setEdited(event.target.value)} /></StudioField>
+      <StudioField label="Summary"><input value={summary} onChange={event => edit(event.target.value)} /></StudioField>
       <StudioFactList>
         <div><dt>Temperature</dt><dd>{forecast.temperatureC} °C ({forecast.temperatureF} °F)</dd></div>
       </StudioFactList>
